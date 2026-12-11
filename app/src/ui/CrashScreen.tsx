@@ -8,7 +8,7 @@
 // from the old localStorage slot, the way platform/autosaveStore.ts writes them: that module's database
 // name, store name, record shape and skipped-slots key are duplicated below on purpose. It names the file
 // the way platform/files.ts does.
-import { settingsAppName } from '../platform/slowEngine';
+import { isAppleWebKit, settingsAppName } from '../platform/slowEngine';
 import { Component, useEffect, useRef, useState, type ErrorInfo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { buildLabel } from '../buildLabel';
 import './crash.css';
@@ -253,13 +253,17 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   const hasSave = !!saved?.any;
   const engine = kind === 'engine';
   // Lockdown Mode on iPhone, iPad and Mac switches WebAssembly off, so the engine can't start at all;
-  // nothing else in a current browser removes it, so the card names the setting the player can change. Excluding
+  // nothing else in a current Apple browser removes it, so there the card names the setting the player can change.
+  // Elsewhere the cause is unknown (an old browser, a policy), so the card states the symptom. Excluding
   // the app from Lockdown Mode brings WebAssembly back but not the fast compilers, so the card says to turn it off
   // (the Guide explains the per-app setting).
   const noWasm = engine && typeof WebAssembly === 'undefined';
-  const heading = noWasm ? 'Turn off Lockdown Mode to play' : engine ? 'The game could not load' : 'Something went wrong';
+  const lockdown = noWasm && isAppleWebKit();
+  const heading = lockdown ? 'Turn off Lockdown Mode to play' : noWasm ? 'This browser cannot run the game' : engine ? 'The game could not load' : 'Something went wrong';
   const goBack = !engine && !!saved?.again && saved.earlier;
-  const sentence = noWasm
+  const sentence = noWasm && !lockdown
+    ? 'The game needs WebAssembly, which this browser has switched off. Open the game in a current version of Chrome, Safari, Edge or Firefox.'
+    : lockdown
     ? `Lockdown Mode blocks the game. Turn it off in ${settingsAppName()}\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game.`
     : engine
     ? 'The game did not finish loading. Check your connection, then reload the page.'

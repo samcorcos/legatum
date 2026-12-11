@@ -70,5 +70,5 @@ export function settingsAppName(ua: string = navigator.userAgent): string {
 
 /** The title screen's line when the engine runs slowly. */
 export function slowEngineNotice(ua: string = navigator.userAgent): string {
-  return `Lockdown Mode slows the game: turns can take 30 seconds. For full speed, turn it off in ${settingsAppName(ua)}\u00a0> Privacy & Security\u00a0> Lockdown Mode.`;
+  return `Turns may take longer on this device. If Lockdown Mode is on, turning it off in ${settingsAppName(ua)}\u00a0> Privacy & Security\u00a0> Lockdown Mode restores full speed.`;
 }

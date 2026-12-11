@@ -115,8 +115,11 @@ it('the engine card says the engine did not load', async () => {
   expect(host.textContent).toContain('Check your connection, then reload the page.');
 });
 
-it('with WebAssembly switched off (Lockdown Mode) the engine card names the setting', async () => {
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+
+it('with WebAssembly switched off on an Apple device (Lockdown Mode) the engine card names the setting', async () => {
   vi.stubGlobal('WebAssembly', undefined);
+  vi.stubGlobal('navigator', { ...navigator, userAgent: IPHONE_UA, maxTouchPoints: 5 });
   try {
     await show(<CrashCard error={new ReferenceError("Can't find variable: WebAssembly")} kind="engine" handlers={{ reload: vi.fn() }} />);
   } finally { vi.unstubAllGlobals(); }
@@ -124,6 +127,16 @@ it('with WebAssembly switched off (Lockdown Mode) the engine card names the sett
   expect(host.textContent).toContain('Privacy & Security\u00a0> Lockdown Mode');
   expect(button('Reload')).toBeTruthy();
   expect(host.textContent).not.toContain('Check your connection');
+});
+
+it('with WebAssembly missing elsewhere the card states the symptom, not Lockdown Mode', async () => {
+  vi.stubGlobal('WebAssembly', undefined);
+  try {
+    await show(<CrashCard error={new ReferenceError('WebAssembly is not defined')} kind="engine" handlers={{ reload: vi.fn() }} />);
+  } finally { vi.unstubAllGlobals(); }
+  expect(host.querySelector('h1')!.textContent).toBe('This browser cannot run the game');
+  expect(host.textContent).toContain('needs WebAssembly');
+  expect(host.textContent).not.toContain('Lockdown');
 });
 
 it('on a Mac the Lockdown Mode card names System Settings', async () => {
