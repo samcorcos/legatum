@@ -198,12 +198,12 @@ export function campaignOffer(view: PlayerView, orders: readonly Order[], declin
   return null;
 }
 
-/** The enemy city a unit could start or join a campaign against: the one it is ordered at, or the nearest open campaign. */
+/**
+ * The enemy city a unit could start or join a campaign against: only the one it is ordered at. A unit
+ * elsewhere on the map is never offered a campaign it was not sent toward, so one stray click cannot hand it over.
+ */
 export function campaignChoiceFor(view: PlayerView, orders: readonly Order[], unit: UnitView): CityView | null {
   if (!canJoinCampaign(unit) || unit.owner !== view.me) return null;
   const to = headedFor(unit, orders);
-  const aimed = to ? view.cities.find((c) => hexEq(c.pos, to) && hostileCity(view, orders, c)) : undefined;
-  if (aimed) return aimed;
-  const open = campaignsOf(view, orders).flatMap((c) => c.target && hostileCity(view, orders, c.target) ? [c.target] : []);
-  return open.sort((a, b) => distance(a.pos, unit.pos) - distance(b.pos, unit.pos))[0] ?? null;
+  return (to && view.cities.find((c) => hexEq(c.pos, to) && hostileCity(view, orders, c))) ?? null;
 }

@@ -332,7 +332,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
-      {mine && !over && (
+      {/* A campaign member takes its orders from the campaign: its card leads with the army, not with orders to give.
+          Leave campaign hands it back; a veteran's promotion is a free choice and stays. */}
+      {mine && !over && campaignCity !== null && <>
+        {unit.promotion_choices && <div className="actions"><VeteranPromotionPicker unit={unit} pending={pendingPromote} /></div>}
+        <CampaignCard view={view} unit={unit} />
+      </>}
+      {mine && !over && campaignCity === null && (
         <div className="actions">
           {primaryImprovement && improvements}
           {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
@@ -391,7 +397,6 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </div>
         </div>
       )}
-      {mine && !over && campaignCity !== null && <CampaignCard view={view} unit={unit} />}
       {/* Contextual notes stay in the scrolling side panel. */}
       <div className="up-hints">
         {onWater && <div className="hint" data-testid="embarked-note">Embarked on Coast: no terrain defence or fortification bonus.</div>}
