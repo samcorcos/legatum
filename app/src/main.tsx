@@ -15,7 +15,7 @@ import { setMusicForView } from './feel/sound';
 import { loadTerrainSprites } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
-import { NarrowGate } from './ui/NarrowPlate';
+import './phonePregame.css';
 
 // First, so an error anywhere below is logged and a fatal one reaches the crash card, not a blank page.
 installGlobalErrorHandlers();
@@ -53,9 +53,7 @@ void Promise.all([
         <CrashCard error={engineFailure} kind="engine" />
       ) : (
         <RootErrorBoundary>
-          <NarrowGate>
-            <App />
-          </NarrowGate>
+          <App />
         </RootErrorBoundary>
       )}
     </StrictMode>,

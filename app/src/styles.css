@@ -780,52 +780,6 @@ dialog.settings-modal {
   .title-foot { bottom: 30px; }
   .title-actions .btn.big.primary.title-resume { min-height: 52px; margin-bottom: 2px; }
 }
-/* Phones (portrait, 320-430pt wide): the frame, wordmark, menu and footer fit the width and stay clear of
-   the notch and home indicator (viewport-fit=cover hands the whole screen to the page). */
-@media (max-width: 699px) {
-  .title-frame {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    right: calc(env(safe-area-inset-right, 0px) + 10px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-    left: calc(env(safe-area-inset-left, 0px) + 10px);
-  }
-  .title-frame i { width: 14px; height: 14px; }
-  .title-frame i::after { inset: 4px; }
-  .title-frame i:nth-child(1), .title-frame i:nth-child(3) { left: 8px; }
-  .title-frame i:nth-child(2), .title-frame i:nth-child(4) { right: 8px; }
-  .title-frame i:nth-child(1), .title-frame i:nth-child(2) { top: 8px; }
-  .title-frame i:nth-child(3), .title-frame i:nth-child(4) { bottom: 8px; }
-  .title-inner {
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 calc(env(safe-area-inset-bottom, 0px) + 56px);
-  }
-  .title-inner::before { flex-basis: clamp(24px, 8vh, 72px); min-height: 12px; }
-  .title-inner > .fan { display: block; width: 76px; height: auto; margin-bottom: 8px; }
-  .title-logo .wordmark {
-    width: min(calc(100vw - 72px), 320px) !important; /* the Wordmark component sizes itself inline */
-    height: auto !important;
-    aspect-ratio: 236 / 50;
-  }
-  .title-menu {
-    margin-top: 24px;
-    box-sizing: border-box;
-    width: min(calc(100vw - 40px), 380px);
-    padding: 14px 16px 8px;
-  }
-  .title-menu .title-actions,
-  .title-menu .title-actions .btn.big { width: 100%; box-sizing: border-box; }
-  .title-notice { width: 100%; }
-  .title-foot {
-    left: 24px;
-    right: 24px;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
-    justify-content: center;
-    text-align: center;
-    font-size: 9px;
-    letter-spacing: 0.16em;
-  }
-  .title-foot span { white-space: normal; }
-  .title-foot-note { margin-left: 0; }
-}
 @keyframes rise {
   from {
     opacity: 0;
