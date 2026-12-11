@@ -573,7 +573,8 @@ mod tests {
         // is omitted when none.
         // Rules 137: a campaign that hurts the garrison of a broken city is not stalled (#1476);
         // save shape unchanged.
-        // Rules 138: a building the Inca can build gives its Gold as Food; save shape unchanged.
+        // Rules 138: a building the Inca can build gives its Gold as Food, and a Gold natural
+        // wonder's discovery reward is Science for them (#1540); save shape unchanged.
         assert_eq!(legatum_core::RULES_VERSION, 138);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
@@ -608,12 +609,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(136);
+        old["save_version"] = Value::from(137);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(136), current {}",
+                    "incompatible rules version: saved Some(137), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
