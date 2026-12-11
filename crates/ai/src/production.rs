@@ -2832,9 +2832,9 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && c.is_capital
-            && self.ctx.own_cities.len() == 1
-            && self.view().turn <= 30
-            && tally.army < 5
+            && self.ctx.own_cities.len() <= 2
+            && self.view().turn <= 45
+            && tally.army < 7
             && !self.rome_sparta_capital_rush(c)
             && !self.ctx.threat_units.iter().any(|e| {
                 e.military
@@ -4446,10 +4446,11 @@ impl Planner<'_> {
                     {
                         return 1900 + kind_bonus;
                     }
+                    // Only melee founds Roman cities: no mounted units while Rome still
+                    // wants more cities.
                     if self.faction == Faction::Rome
                         && self.hard_defense()
-                        && cities <= 2
-                        && self.view().turn <= 120
+                        && self.rome_wants_more_cities()
                         && composition::is_mounted(unit)
                     {
                         return 0;
