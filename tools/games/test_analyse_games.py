@@ -398,7 +398,7 @@ class Reviewer(unittest.TestCase):
 
 class PerfReport(unittest.TestCase):
     PHONE = {"metadata": {"turn_count": 12}, "perf": {
-        "v": 1, "load": {"titleMs": 4000, "wasmMs": 2500, "wasmDownloadMs": 900, "newGameMs": 1500, "firstDrawMs": 9000,
+        "v": 1, "load": {"titleMs": 4000, "wasmMs": 2500, "wasmDownloadMs": 900, "wasmCached": False, "newGameMs": 1500, "firstDrawMs": 9000,
                          "startedAtPhoneWidth": True},
         "env": {"form": "phone", "os": "ios", "browser": "safari", "shell": "ios-app", "heapMb": 150},
         "turns": {"early": {"n": 11, "total": {"p50": 800, "p95": 1200, "max": 1500}}},
@@ -432,7 +432,19 @@ class PerfReport(unittest.TestCase):
         self.assertEqual(summary["desktop windows web"]["reached_turn_1"], 0)
         self.assertIn("phone width, older build", summary)
         table = ag.perf_markdown(summary, 24, 5, 4)
-        self.assertIn("| phone ios ios-app | 2 | 2 | 2 / 4 / 0 | 4.0 / 4.0 | 2.5 / 2.5 | 0.9 / 0.9 | 1.5 / 1.5 | 9.0 / 9.0 |", table)
+        self.assertIn("| phone ios ios-app | 2 | 2 | 2 / 4 / 0 | 4.0 / 4.0 | 2.5 / 2.5 | 2.5 / 2.5 | - | 0.9 / 0.9 | - | 1.5 / 1.5 |", table)
+
+    def test_a_narrow_desktop_window_stays_desktop_and_builds_split(self):
+        narrow = {"metadata": {"turn_count": 4, "engine_commit": "a" * 40},
+                  "perf": {"load": {"titleMs": 900, "startedAtPhoneWidth": True}, "env": {"form": "desktop", "os": "mac"}}}
+        phone = {**self.PHONE, "metadata": {"turn_count": 1, "engine_commit": "b" * 40}}
+        summary = ag.summarise_perf([ag.perf_numbers(narrow), ag.perf_numbers(phone)])
+        self.assertEqual(summary["ALL desktop"]["games"], 1)
+        self.assertEqual(summary["ALL phones and tablets"]["games"], 1)
+        split = ag.summarise_perf([ag.perf_numbers(narrow), ag.perf_numbers(phone)], by_build=True)
+        self.assertIn("ALL desktop @ aaaaaaaaaa", split)
+        self.assertIn("phone ios ios-app @ bbbbbbbbbb", split)
+        self.assertEqual(ag.perf_numbers({"metadata": {"engine_commit": "not hex"}, "perf": {}}).get("engine"), None)
 
 
 if __name__ == "__main__":

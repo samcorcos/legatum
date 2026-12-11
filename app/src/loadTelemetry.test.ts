@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
-import { deviceClass, setBootPhase, startBootTracking, takePriorLoads, type DeviceProbe } from './loadTelemetry';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BOOT_KEY, VISIT_GLOBAL, deviceClass, priorLoadsFor, resetBootTrackingForTests, setBootPhase, startBootTracking, type DeviceProbe } from './loadTelemetry';
 
 const probe = (over: Partial<DeviceProbe>): DeviceProbe => ({
   userAgent: '', maxTouchPoints: 0, coarsePointer: false, shortSide: 900, standalone: false, nativePlatform: null, ...over,
@@ -38,53 +38,86 @@ describe('deviceClass', () => {
 });
 
 describe('boot tracking', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); resetBootTrackingForTests(); });
+  afterEach(() => resetBootTrackingForTests());
+
+  const MIN = 60_000;
 
   it('counts nothing for visits that reached the title or the map', () => {
-    startBootTracking(1_000);
-    setBootPhase('title', 2_000);
-    startBootTracking(10_000);
-    setBootPhase('engine', 10_500);
-    setBootPhase('title', 11_000);
-    setBootPhase('starting', 12_000);
-    setBootPhase('playing', 13_000);
-    startBootTracking(20_000);
-    expect(takePriorLoads()).toBeNull();
+    startBootTracking(0);
+    setBootPhase('title', 1_000);
+    resetBootTrackingForTests();
+    startBootTracking(10 * MIN);
+    setBootPhase('engine', 10 * MIN + 500);
+    setBootPhase('title', 10 * MIN + 1_000);
+    setBootPhase('starting', 10 * MIN + 2_000);
+    setBootPhase('playing', 10 * MIN + 3_000);
+    resetBootTrackingForTests();
+    startBootTracking(20 * MIN);
+    expect(priorLoadsFor('web-a')).toBeNull();
   });
 
   it('counts a visit that closed before the title and one that closed while starting a game', () => {
-    startBootTracking(1_000);
-    setBootPhase('engine', 1_500);
-    startBootTracking(9_560); // closed 8.06 s after the engine loaded
-    setBootPhase('title', 10_000);
-    setBootPhase('starting', 11_000);
-    startBootTracking(41_000);
-    expect(takePriorLoads()).toEqual({ stuckLoads: 1, stuckStarts: 1, crashes: 0, lastPhase: 'starting', lastWaitMs: 30_000 });
-    // Taken once: the next game starts clean.
-    expect(takePriorLoads()).toBeNull();
-  });
-
-  it('counts the crash card the crash screen marks, without a stuck phase', () => {
-    startBootTracking(1_000);
-    localStorage.setItem('legatum.boot.v1', JSON.stringify({ phase: 'crashed', since: 2_000 }));
-    startBootTracking(3_000);
-    expect(takePriorLoads()).toEqual({ stuckLoads: 0, stuckStarts: 0, crashes: 1 });
-  });
-
-  it('ignores an unfinished visit older than a week and junk in storage', () => {
     startBootTracking(0);
-    startBootTracking(8 * 86_400_000);
-    expect(takePriorLoads()).toBeNull();
-    localStorage.setItem('legatum.boot.v1', '{"phase":"nope","since":1}');
-    localStorage.setItem('legatum.bootPrior.v1', '{"stuckLoads":-4,"crashes":"x","lastPhase":"evil"}');
-    startBootTracking(10);
-    expect(takePriorLoads()).toBeNull();
+    setBootPhase('engine', 500);
+    resetBootTrackingForTests(); // the tab closed
+    startBootTracking(10 * MIN);
+    setBootPhase('title', 10 * MIN + 500);
+    setBootPhase('starting', 10 * MIN + 1_000);
+    resetBootTrackingForTests();
+    startBootTracking(20 * MIN);
+    expect(priorLoadsFor('web-a')).toEqual({ stuckLoads: 1, stuckStarts: 1, crashes: 0, lastPhase: 'starting' });
   });
 
-  it('caps the counts and the wait', () => {
-    localStorage.setItem('legatum.bootPrior.v1', JSON.stringify({ stuckLoads: 1e9, stuckStarts: 0, crashes: 0 }));
-    localStorage.setItem('legatum.boot.v1', JSON.stringify({ phase: 'boot', since: 0 }));
-    startBootTracking(5 * 86_400_000);
-    expect(takePriorLoads()).toEqual({ stuckLoads: 99, stuckStarts: 0, crashes: 0, lastPhase: 'boot', lastWaitMs: 600_000 });
+  it('never counts another tab that is still open', () => {
+    startBootTracking(0);
+    setBootPhase('starting', 1_000);
+    resetBootTrackingForTests(); // a second tab opens while the first is still starting (its beat is fresh)
+    startBootTracking(5_000);
+    expect(priorLoadsFor('web-a')).toBeNull();
+    expect(Object.keys(JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}'))).toHaveLength(2);
+  });
+
+  it('counts the crash card, which marks this visit through the global', () => {
+    startBootTracking(0);
+    const id = (globalThis as Record<string, unknown>)[VISIT_GLOBAL] as string;
+    const visits = JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}');
+    visits[id] = { phase: 'crashed', since: 100, beat: 100 };
+    localStorage.setItem(BOOT_KEY, JSON.stringify(visits));
+    resetBootTrackingForTests();
+    startBootTracking(MIN);
+    expect(priorLoadsFor('web-a')).toEqual({ stuckLoads: 0, stuckStarts: 0, crashes: 1 });
+  });
+
+  it('keeps the counts with the first game they were given to, across checkpoints and resumes', () => {
+    startBootTracking(0);
+    resetBootTrackingForTests();
+    startBootTracking(MIN);
+    const first = priorLoadsFor('web-a');
+    expect(first).toEqual({ stuckLoads: 1, stuckStarts: 0, crashes: 0, lastPhase: 'boot' });
+    expect(priorLoadsFor('web-a')).toEqual(first); // a later checkpoint
+    expect(priorLoadsFor('web-b')).toBeNull(); // the next game starts clean
+    resetBootTrackingForTests();
+    startBootTracking(MIN + 1_000); // the previous visit is still beating: not counted
+    expect(priorLoadsFor('web-a')).toEqual(first); // resumed in a new visit
+  });
+
+  it('ignores visits older than a week and junk in storage', () => {
+    startBootTracking(0);
+    resetBootTrackingForTests();
+    startBootTracking(8 * 86_400_000);
+    expect(priorLoadsFor('web-a')).toBeNull();
+    localStorage.setItem(BOOT_KEY, '{"x":{"phase":"nope","since":1,"beat":1},"BAD ID":{"phase":"boot","since":1,"beat":1}}');
+    localStorage.setItem('legatum.bootPrior.v2', '{"stuckLoads":-4,"crashes":"x","lastPhase":"evil"}');
+    resetBootTrackingForTests();
+    startBootTracking(9 * 86_400_000);
+    expect(priorLoadsFor('web-a')).toBeNull();
+  });
+
+  it('caps the counts', () => {
+    localStorage.setItem('legatum.bootPrior.v2', JSON.stringify({ stuckLoads: 1e9, stuckStarts: 0, crashes: 0 }));
+    localStorage.setItem(BOOT_KEY, JSON.stringify({ old1: { phase: 'boot', since: 0, beat: 0 } }));
+    startBootTracking(MIN);
+    expect(priorLoadsFor('web-a')).toEqual({ stuckLoads: 99, stuckStarts: 0, crashes: 0, lastPhase: 'boot' });
   });
 });

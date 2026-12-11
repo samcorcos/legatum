@@ -14,10 +14,17 @@ import './crash.css';
 
 /** store.ts AUTOSAVE_KEY (the single slot older builds wrote). Duplicated on purpose: this screen must not import the store. */
 export const CRASH_AUTOSAVE_KEY = 'legatum.autosave.v1';
-/** loadTelemetry.ts BOOT_KEY: this visit ends at the crash card, counted with the next uploaded game. Duplicated on purpose. */
-const BOOT_KEY = 'legatum.boot.v1';
+/** loadTelemetry.ts BOOT_KEY and VISIT_GLOBAL: this visit ends at the crash card, counted with a later uploaded game. Duplicated on purpose. */
+const BOOT_KEY = 'legatum.boot.v2';
 function markBootCrashed() {
-  try { localStorage.setItem(BOOT_KEY, JSON.stringify({ phase: 'crashed', since: Date.now() })); } catch { /* no storage */ }
+  try {
+    const id = (globalThis as Record<string, unknown>).__legatumVisit;
+    if (typeof id !== 'string') return;
+    const visits = JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}') as Record<string, unknown>;
+    const now = Date.now();
+    visits[id] = { phase: 'crashed', since: now, beat: now };
+    localStorage.setItem(BOOT_KEY, JSON.stringify(visits));
+  } catch { /* no storage */ }
 }
 /** platform/autosaveStore.ts AUTOSAVE_DB, its saves store, and SKIPPED_SLOTS_KEY. */
 const AUTOSAVE_DB = 'legatum-autosave-v1';

@@ -141,10 +141,7 @@ describe('perfTelemetry', () => {
     expect(s.env).toEqual({ renderer: '2d', dpr: 1 });
   });
 
-  it('times a game start to its first map draw, splits the engine load, and carries earlier unfinished visits', () => {
-    const data = new Map<string, string>();
-    vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k), clear: () => data.clear() });
-    localStorage.setItem('legatum.bootPrior.v1', JSON.stringify({ stuckLoads: 0, stuckStarts: 2, crashes: 1, lastPhase: 'starting', lastWaitMs: 41_000 }));
+  it('times a game start to its first map draw and splits the engine load', () => {
     const c = new PerfCollector();
     c.recordWasmResource(wasmResourceTiming([
       { name: 'https://playlegatum.com/assets/legatum_bg-1a2b.wasm', startTime: 100, responseEnd: 1_340.4, encodedBodySize: 3_456_789, transferSize: 3_457_000 } as unknown as PerformanceEntry,
@@ -161,11 +158,13 @@ describe('perfTelemetry', () => {
     const s = c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 });
     expect(s.load).toEqual({ startedAtPhoneWidth: true, wasmDownloadMs: 1240, wasmKb: 3400, wasmCached: false, terrainMs: 612, startToTurn1Ms: 1900, newGameMs: 1481, firstDrawMs: 8250 });
     expect(s.env.heapMb).toBe(175);
-    expect(s.prior).toEqual({ stuckLoads: 0, stuckStarts: 2, crashes: 1, lastPhase: 'starting', lastWaitMs: 41_000 });
-    expect(localStorage.getItem('legatum.bootPrior.v1')).toBeNull();
-    // The map drew: this visit is now playing, not stuck starting.
-    expect(JSON.parse(localStorage.getItem('legatum.boot.v1') ?? '{}').phase).toBe('playing');
-    // A cached engine and no resource entry.
+    expect(s.prior).toBeUndefined();
+    // A start that ends with a message, not a map, records no first draw.
+    c.markGameStart(30_000);
+    c.markGameStartEnded();
+    c.noteMapDrawn(40_000);
+    expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBeUndefined();
+    // A cached engine, and no resource entry.
     expect(wasmResourceTiming([{ name: '/x/legatum_bg.wasm', startTime: 5, responseEnd: 9, encodedBodySize: 2048, transferSize: 0 } as unknown as PerformanceEntry])).toEqual({ downloadMs: 4, kb: 0, cached: true });
     expect(wasmResourceTiming([{ name: '/x/app.js', startTime: 5, responseEnd: 9 } as unknown as PerformanceEntry])).toBeNull();
   });

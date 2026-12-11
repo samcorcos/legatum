@@ -73,7 +73,7 @@ import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoi
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
-import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameStart, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
@@ -1003,6 +1003,7 @@ export const useGame = create<State>((set, get) => {
       if (!saveHasCurrentRules(save.game)) {
         // The site may still serve the build that made it: the game continues there, on its own rules.
         if (await openInOwnBuild(save, resume)) {
+          markGameStartEnded();
           set({ busy: 'Opening the version this game started on…' });
           return;
         }
@@ -1030,6 +1031,7 @@ export const useGame = create<State>((set, get) => {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
+      markGameStartEnded();
       set({ busy: null, error: get().screen === 'game' ? `${refusal} Your current game is unchanged.` : refusal });
     }
   };
@@ -2330,6 +2332,7 @@ export const useGame = create<State>((set, get) => {
         if (views) writeAutosave(client, views);
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
+        markGameStartEnded();
         set({ busy: null, error: isMissingWasmError(message) ? message : `Could not start the game: ${message}` });
       }
     },

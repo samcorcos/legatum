@@ -76,12 +76,13 @@ export function deviceClass(p: DeviceProbe): DeviceClass {
 // ---- Loads that never finished --------------------------------------------------------------------------------
 
 /**
- * How far this visit got. `title` and `playing` are places a player may stop on purpose; a visit that ends at
- * `boot` or `engine` never reached the title screen, and one that ends at `starting` never saw its map.
+ * How far a visit got. `title` and `playing` are places a player may stop on purpose; a visit that ends at `boot` or
+ * `engine` never reached the title screen, and one that ends at `starting` never saw its map. A start that fails
+ * with a message goes back to `title` (the player was told), and the crash card writes `crashed`.
  */
 export type BootPhase = 'boot' | 'engine' | 'title' | 'starting' | 'playing' | 'crashed';
 
-/** Counts carried from earlier visits on this device into the next uploaded game. */
+/** Counts of earlier visits on this device, carried into an uploaded game. */
 export interface PriorLoads {
   /** Visits that closed before the title screen appeared. */
   stuckLoads: number;
@@ -89,21 +90,35 @@ export interface PriorLoads {
   stuckStarts: number;
   /** Visits that showed the crash card. */
   crashes: number;
-  /** The phase the most recent unfinished visit stopped in, and how long it had waited there (rounded to 100 ms). */
+  /** The phase the most recent unfinished visit stopped in. */
   lastPhase?: BootPhase;
-  lastWaitMs?: number;
 }
 
-const BOOT_KEY = 'legatum.boot.v1';
-const PRIOR_KEY = 'legatum.bootPrior.v1';
+/**
+ * Each open tab is a visit with its own entry, so a second tab never counts the first one as stuck. A visit's
+ * `beat` is refreshed while it is open; one whose beat stopped (the tab closed or was killed) is judged by the next
+ * visit to boot and removed.
+ */
+export const BOOT_KEY = 'legatum.boot.v2';
+const PENDING_KEY = 'legatum.bootPrior.v2';
+const GAMES_KEY = 'legatum.bootPriorGames.v1';
+/** Global the crash card reads to mark this visit (ui/CrashScreen.tsx imports nothing from the app). */
+export const VISIT_GLOBAL = '__legatumVisit';
+const BEAT_MS = 5_000;
+/** A visit whose beat is older than this is closed. */
+const DEAD_MS = 20_000;
 /** An unfinished visit older than this is not counted (the device was put away, not stuck). */
 const STALE_MS = 7 * 86_400_000;
+const MAX_VISITS = 8;
+const MAX_GAMES = 20;
 const MAX_COUNT = 99;
-const MAX_WAIT_MS = 600_000;
 
-interface BootState { phase: BootPhase; since: number }
+interface Visit { phase: BootPhase; since: number; beat: number }
+type Visits = Record<string, Visit>;
 
+let visitId: string | null = null;
 let phase: BootPhase | null = null;
+let beatTimer: ReturnType<typeof setInterval> | null = null;
 
 const readJson = <T,>(key: string): T | null => {
   try { const raw = localGet(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
@@ -114,56 +129,94 @@ const isPhase = (x: unknown): x is BootPhase =>
 
 const count = (x: unknown) => (Number.isInteger(x) && (x as number) >= 0 ? Math.min(MAX_COUNT, x as number) : 0);
 
-function readPrior(): PriorLoads {
-  const raw = readJson<Partial<PriorLoads>>(PRIOR_KEY) ?? {};
-  const out: PriorLoads = { stuckLoads: count(raw.stuckLoads), stuckStarts: count(raw.stuckStarts), crashes: count(raw.crashes) };
-  if (isPhase(raw.lastPhase)) out.lastPhase = raw.lastPhase;
-  if (Number.isFinite(raw.lastWaitMs)) out.lastWaitMs = Math.min(MAX_WAIT_MS, Math.max(0, Math.round((raw.lastWaitMs as number) / 100) * 100));
+function cleanPrior(raw: unknown): PriorLoads {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<PriorLoads>;
+  const out: PriorLoads = { stuckLoads: count(r.stuckLoads), stuckStarts: count(r.stuckStarts), crashes: count(r.crashes) };
+  if (isPhase(r.lastPhase)) out.lastPhase = r.lastPhase;
   return out;
 }
 
-const writePrior = (p: PriorLoads) => { localSet(PRIOR_KEY, JSON.stringify(p)); };
+const hasCounts = (p: PriorLoads) => p.stuckLoads + p.stuckStarts + p.crashes > 0;
 
-/**
- * Call once, first thing on page load: count the previous visit if it stopped while loading or starting a game,
- * then mark this one as booting. `now` is wall-clock ms (only differences are ever kept).
- */
-export function startBootTracking(now: number = Date.now()) {
-  const previous = readJson<Partial<BootState>>(BOOT_KEY);
-  if (previous && isPhase(previous.phase) && Number.isFinite(previous.since) && now - (previous.since as number) < STALE_MS) {
-    const stuckLoad = previous.phase === 'boot' || previous.phase === 'engine';
-    const stuckStart = previous.phase === 'starting';
-    // The crash card writes 'crashed' itself (ui/CrashScreen.tsx, which imports nothing from the app).
-    const crashed = previous.phase === 'crashed';
-    if (stuckLoad || stuckStart || crashed) {
-      const prior = readPrior();
-      if (crashed) prior.crashes = Math.min(MAX_COUNT, prior.crashes + 1);
-      else {
-        if (stuckLoad) prior.stuckLoads = Math.min(MAX_COUNT, prior.stuckLoads + 1);
-        else prior.stuckStarts = Math.min(MAX_COUNT, prior.stuckStarts + 1);
-        prior.lastPhase = previous.phase;
-        prior.lastWaitMs = Math.min(MAX_WAIT_MS, Math.max(0, Math.round((now - (previous.since as number)) / 100) * 100));
-      }
-      writePrior(prior);
+function readVisits(): Visits {
+  const raw = readJson<Record<string, Partial<Visit>>>(BOOT_KEY);
+  const out: Visits = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, v] of Object.entries(raw)) {
+    if (/^[0-9a-z]{1,16}$/.test(id) && v && isPhase(v.phase) && Number.isFinite(v.since) && Number.isFinite(v.beat)) {
+      out[id] = { phase: v.phase, since: v.since as number, beat: v.beat as number };
     }
   }
-  phase = null;
-  setBootPhase('boot', now);
+  return out;
 }
 
-/** Move this visit to a later phase. Cheap to call repeatedly: writes only when the phase changes. */
+function writeVisit(now: number) {
+  if (!visitId || !phase) return;
+  const visits = readVisits();
+  const mine = visits[visitId];
+  visits[visitId] = { phase, since: mine && mine.phase === phase ? mine.since : now, beat: now };
+  const kept = Object.entries(visits).sort((a, b) => b[1].beat - a[1].beat).slice(0, MAX_VISITS);
+  localSet(BOOT_KEY, JSON.stringify(Object.fromEntries(kept)));
+}
+
+/**
+ * Call once, first thing on page load: count every earlier visit that closed while loading or starting a game, or
+ * at the crash card, then register this visit as booting. `now` is wall-clock ms.
+ */
+export function startBootTracking(now: number = Date.now()) {
+  const visits = readVisits();
+  const pending = cleanPrior(readJson(PENDING_KEY));
+  let changed = false;
+  for (const [id, v] of Object.entries(visits)) {
+    if (now - v.beat < DEAD_MS) continue; // another tab, still open
+    delete visits[id];
+    if (now - v.beat >= STALE_MS) continue;
+    if (v.phase === 'crashed') pending.crashes = Math.min(MAX_COUNT, pending.crashes + 1);
+    else if (v.phase === 'boot' || v.phase === 'engine') pending.stuckLoads = Math.min(MAX_COUNT, pending.stuckLoads + 1);
+    else if (v.phase === 'starting') pending.stuckStarts = Math.min(MAX_COUNT, pending.stuckStarts + 1);
+    else continue;
+    if (v.phase !== 'crashed') pending.lastPhase = v.phase;
+    changed = true;
+  }
+  if (changed) localSet(PENDING_KEY, JSON.stringify(pending));
+  localSet(BOOT_KEY, JSON.stringify(visits));
+  visitId = Math.floor(Math.random() * 36 ** 8).toString(36);
+  try { (globalThis as Record<string, unknown>)[VISIT_GLOBAL] = visitId; } catch { /* frozen global */ }
+  phase = 'boot';
+  writeVisit(now);
+  if (beatTimer === null && typeof setInterval === 'function') {
+    beatTimer = setInterval(() => { if (phase !== 'crashed') writeVisit(Date.now()); }, BEAT_MS);
+  }
+}
+
+/** Move this visit to another phase. Cheap to call repeatedly: writes only when the phase changes. */
 export function setBootPhase(next: BootPhase, now: number = Date.now()) {
-  if (phase === next) return;
+  if (phase === next || phase === null) return;
   phase = next;
-  localSet(BOOT_KEY, JSON.stringify({ phase: next, since: now } satisfies BootState));
+  writeVisit(now);
 }
 
-/** Take the counts for the game starting now (they then belong to its record) and clear them. Null when none. */
-export function takePriorLoads(): PriorLoads | null {
-  const prior = readPrior();
-  if (!prior.stuckLoads && !prior.stuckStarts && !prior.crashes) return null;
-  safeRemoveItem('local', PRIOR_KEY);
-  return prior;
+/**
+ * The counts that belong to the uploaded game `gameId`. The first game uploaded after unfinished visits takes the
+ * pending counts and keeps them in every later checkpoint, in this visit or after a resume, so a replaced record
+ * never loses them. Null when the game has none.
+ */
+export function priorLoadsFor(gameId: string): PriorLoads | null {
+  const games = readJson<[string, unknown][]>(GAMES_KEY);
+  const list = Array.isArray(games) ? games.filter((g) => Array.isArray(g) && typeof g[0] === 'string') : [];
+  const found = list.find(([id]) => id === gameId);
+  if (found) { const p = cleanPrior(found[1]); return hasCounts(p) ? p : null; }
+  const pending = cleanPrior(readJson(PENDING_KEY));
+  if (!hasCounts(pending)) return null;
+  const written = localSet(GAMES_KEY, JSON.stringify([...list, [gameId, pending]].slice(-MAX_GAMES)));
+  if (written.ok) safeRemoveItem('local', PENDING_KEY);
+  return pending;
 }
 
 export const currentBootPhase = () => phase;
+
+/** Tests only: forget this visit. */
+export function resetBootTrackingForTests() {
+  if (beatTimer !== null) clearInterval(beatTimer);
+  beatTimer = null; visitId = null; phase = null;
+}

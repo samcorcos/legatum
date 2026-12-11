@@ -16,7 +16,7 @@ Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standa
 Usage: analyse_games.py poll [--home DIR] [--force] [--only KEY] [--no-review] [--dry-run]
        analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]  (numbers only, for agents; see telemetry_numbers)
        analyse_games.py phone-funnel --start-date YYYY-MM-DD  (one UTC day, aggregate uploaded-game counts only)
-       analyse_games.py perf-report [--hours N] [--limit N] [--json]  (load/turn/frame p50/p90 by kind of device)
+       analyse_games.py perf-report [--hours N] [--limit N] [--json] [--by-build]  (load/turn/frame p50/p90 by kind of device)
        analyse_games.py facts RECORD.json[.gz] [--events events.jsonl] [--narrative n.md]  (facts.md to stdout)
 """
 from __future__ import annotations
@@ -505,6 +505,9 @@ def perf_numbers(record) -> dict:
     perf = record["perf"]
     meta = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
     out["turns"] = whole(meta.get("turn_count"), 10_000) or 0
+    engine = meta.get("engine_commit")
+    if isinstance(engine, str) and ENGINE_RE.match(engine):
+        out["engine"] = engine[:10]
     load = perf.get("load") if isinstance(perf.get("load"), dict) else {}
     for k in PERF_LOAD_FIELDS:
         v = whole(load.get(k), MAX_MS)
@@ -512,6 +515,9 @@ def perf_numbers(record) -> dict:
             out[k] = v
     if load.get("startedAtPhoneWidth") is True:
         out["phone_width"] = 1
+    # The engine's load time, split by whether it came from the browser's cache or was downloaded.
+    if "wasmMs" in out and isinstance(load.get("wasmCached"), bool):
+        out["wasm_cached_ms" if load["wasmCached"] else "wasm_fresh_ms"] = out["wasmMs"]
     env = perf.get("env") if isinstance(perf.get("env"), dict) else {}
     for k, allowed in (("form", PERF_FORMS), ("os", PERF_OSES), ("browser", PERF_BROWSERS), ("shell", PERF_SHELLS)):
         v = pick(env.get(k), allowed)
@@ -551,6 +557,14 @@ def device_group(n: dict) -> str:
     return "phone width, older build" if n.get("phone_width") else "older build"
 
 
+def device_total(n: dict) -> str | None:
+    """Phones and tablets, or desktop. The device class decides where a record has one (a narrow desktop window is
+    still desktop); only older records without it fall back on the phone-layout flag."""
+    if "form" in n:
+        return "ALL phones and tablets" if n["form"] in ("phone", "tablet") else "ALL desktop"
+    return "ALL phones and tablets" if n.get("phone_width") else None
+
+
 def quantile(values: list[int], q: float) -> int | None:
     if not values:
         return None
@@ -559,21 +573,24 @@ def quantile(values: list[int], q: float) -> int | None:
 
 
 # Columns of the report: (heading, field, unit). Times in ms are shown in seconds.
-REPORT_COLUMNS = (("title screen", "titleMs", "s"), ("engine", "wasmMs", "s"), ("engine download", "wasmDownloadMs", "s"),
-                  ("map made", "newGameMs", "s"), ("start to map drawn", "firstDrawMs", "s"),
+REPORT_COLUMNS = (("title screen", "titleMs", "s"), ("engine", "wasmMs", "s"), ("engine, downloaded", "wasm_fresh_ms", "s"),
+                  ("engine, cached", "wasm_cached_ms", "s"), ("engine download", "wasmDownloadMs", "s"),
+                  ("terrain art", "terrainMs", "s"), ("map made", "newGameMs", "s"),
+                  ("start to engine ready", "startToTurn1Ms", "s"), ("start to map drawn", "firstDrawMs", "s"),
                   ("end turn T1-50", "turn_early_p50", "s"), ("end turn T121+", "turn_late_p50", "s"),
                   ("frame p95", "frame_p95", "ms"), ("dropped frames", "dropped_pct10", "%"), ("page memory", "heapMb", "MB"))
 
 
-def summarise_perf(rows: list[dict]) -> dict:
-    """p50 and p90 across games of each column, by device group and for every phone and every desktop game."""
+def summarise_perf(rows: list[dict], by_build: bool = False) -> dict:
+    """p50 and p90 across games of each column, by device group and for every phone and every desktop game; with
+    `by_build`, each group is split by the engine build that played it."""
     groups: dict[str, list[dict]] = {}
     for n in rows:
-        groups.setdefault(device_group(n), []).append(n)
-        if n.get("form") in ("phone", "tablet") or n.get("phone_width"):
-            groups.setdefault("ALL phones and tablets", []).append(n)
-        elif n.get("form") == "desktop":
-            groups.setdefault("ALL desktop", []).append(n)
+        build = f" @ {n.get('engine', 'unknown')}" if by_build else ""
+        groups.setdefault(device_group(n) + build, []).append(n)
+        total = device_total(n)
+        if total:
+            groups.setdefault(total + build, []).append(n)
     out = {}
     for name, games in sorted(groups.items(), key=lambda kv: (not kv[0].startswith("ALL"), -len(kv[1]), kv[0])):
         g = {"games": len(games), "reached_turn_1": sum(1 for n in games if n["turns"] >= 1),
@@ -626,7 +643,7 @@ def perf_report(args) -> int:
         if n:
             rows.append(n)
         time.sleep(0.05)
-    summary = summarise_perf(rows)
+    summary = summarise_perf(rows, by_build=args.by_build)
     if args.json:
         print(json.dumps({"hours": args.hours, "uploads": len(keys), "with_perf": len(rows), "groups": summary}, sort_keys=True))
     else:
@@ -1081,6 +1098,7 @@ def main() -> int:
     pr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours")
     pr.add_argument("--limit", type=int, default=3000, help="read at most this many games, newest first")
     pr.add_argument("--json", action="store_true", help="one JSON object instead of a Markdown table")
+    pr.add_argument("--by-build", action="store_true", help="split each device group by the engine build that played it")
     f = sub.add_parser("facts")
     f.add_argument("record")
     f.add_argument("--events")

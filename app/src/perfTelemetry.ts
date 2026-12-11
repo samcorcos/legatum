@@ -2,7 +2,7 @@
 // Zero JSON serialization or sorting on hot paths: raw samples stay in bounded integer arrays
 // and are summarized only when building an upload checkpoint.
 import { getGameFrameHealth, resetGameFrameTelemetry, type FrameHealth } from './frameTelemetry';
-import { deviceClass, probeDevice, setBootPhase, takePriorLoads, type AppShell, type BrowserFamily, type FormFactor, type OsFamily, type PriorLoads } from './loadTelemetry';
+import { currentBootPhase, deviceClass, probeDevice, setBootPhase, type BootPhase, type AppShell, type BrowserFamily, type FormFactor, type OsFamily, type PriorLoads } from './loadTelemetry';
 
 export type TurnBucketName = 'early' | 'mid' | 'late';
 export type RendererMode = '2d' | '3d';
@@ -64,7 +64,8 @@ export interface PerfSummary {
   turns: Partial<Record<TurnBucketName, TurnBucketSummary>>;
   frame?: FrameHealth;
   env: PerfEnv;
-  /** Earlier visits on this device that never finished loading or starting, or crashed (loadTelemetry.ts). */
+  /** Earlier visits on this device that never finished loading or starting, or crashed: added per game by
+   * platform/gameUpload.ts historyToRecord (loadTelemetry.ts priorLoadsFor). */
   prior?: PriorLoads;
 }
 
@@ -232,8 +233,9 @@ export class PerfCollector {
   private firstDrawMs: number | null = null;
   /** Page time when the latest game start began, until its first map draw. */
   private startedAt: number | null = null;
+  /** The visit's phase before this start (a load from inside a game goes back to `playing` if it is refused). */
+  private phaseBeforeStart: BootPhase = 'title';
   private heapMb: number | undefined;
-  private prior: PriorLoads | null = null;
   private device = (() => { const p = probeDevice(); return p ? deviceClass(p) : null; })();
   private renderer: RendererMode = '2d';
   private buckets: Record<TurnBucketName, TurnBucket> = {
@@ -272,9 +274,20 @@ export class PerfCollector {
 
   /** A game start (Start game or loading a save) began at page time `nowMs`; the next map draw ends it. */
   markGameStart(nowMs: number | null = perfNow()) {
+    if (this.startedAt === null) {
+      const before = currentBootPhase();
+      this.phaseBeforeStart = before === 'playing' ? 'playing' : 'title';
+    }
     this.startedAt = nowMs;
     this.firstDrawMs = null;
     setBootPhase('starting');
+  }
+
+  /** The start ended without a map (an error the player was shown, or a redirect): not a stuck start. */
+  markGameStartEnded() {
+    if (this.startedAt === null) return;
+    this.startedAt = null;
+    setBootPhase(this.phaseBeforeStart);
   }
 
   /** A map draw finished: the first one after a game start sets `firstDrawMs`. */
@@ -314,8 +327,6 @@ export class PerfCollector {
     this.startToTurn1Ms = null;
     this.newGameMs = null;
     this.heapMb = undefined;
-    // Counts from earlier visits belong to the first game started after them.
-    this.prior = takePriorLoads();
     this.buckets = {
       early: new TurnBucket(),
       mid: new TurnBucket(),
@@ -357,7 +368,6 @@ export class PerfCollector {
 
     const out: PerfSummary = { v: 1, load, turns, env };
     if (frameHealth.frames > 0) out.frame = frameHealth;
-    if (this.prior) out.prior = this.prior;
     return out;
   }
 }
@@ -369,6 +379,7 @@ export const recordWasmResource = (resource: WasmResource | null = wasmResourceT
 export const recordTerrainMs = (durationMs: number) => collector.recordTerrainMs(durationMs);
 export const recordNewGameMs = (durationMs: number) => collector.recordNewGameMs(durationMs);
 export const markGameStart = () => collector.markGameStart();
+export const markGameStartEnded = () => collector.markGameStartEnded();
 export const noteGameMapDrawn = () => collector.noteMapDrawn();
 export const recordWasmLoadMs = (durationMs: number) => collector.recordWasmLoadMs(durationMs);
 export const recordStartToTurn1Ms = (durationMs: number) => collector.recordStartToTurn1Ms(durationMs);
