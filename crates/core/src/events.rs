@@ -919,8 +919,13 @@ pub enum Event {
         player: PlayerId,
         reason: String,
     },
+    /// An empire with no city left is defeated (rules 134). `rebels` of its military units
+    /// turned barbarian where they stood (`rules::barbarians::raise_rebels`); its Settlers,
+    /// other civilians and Scouts were removed. Public.
     PlayerEliminated {
         player: PlayerId,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        rebels: u32,
     },
     /// A team reached its VP target and must now hold it for `turns_needed` turn ends to win.
     /// Public: every player gets the alarm.
@@ -950,4 +955,8 @@ pub enum Event {
 
 fn one_vp() -> u8 {
     1
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }

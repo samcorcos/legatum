@@ -9,16 +9,6 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
     "hp": 100,
     "id": 1,
     "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 3,
-    "pos": {
       "q": 9,
       "r": 8,
     },
@@ -31,7 +21,12 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -43,16 +38,6 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
     "fortify": 0,
     "hp": 100,
     "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 4,
     "pos": {
       "q": 8,
       "r": 8,
@@ -66,7 +51,12 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -74,26 +64,18 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
 
 exports[`city strike core behavior > a Settler escapes a pursuing Scout through the city firing ring, but is captured if held 6`] = `[]`;
 
-exports[`city strike core behavior > a Settler escapes a pursuing Scout through the city firing ring, but is captured if held 7`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a Settler escapes a pursuing Scout through the city firing ring, but is captured if held 7`] = `[]`;
 
 exports[`city strike core behavior > a Settler escapes a pursuing Scout through the city firing ring, but is captured if held 8`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -104,17 +86,7 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
   {
     "fortify": 0,
     "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 8,
@@ -124,7 +96,7 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
   {
     "fortify": 0,
     "hp": 100,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 7,
       "r": 8,
@@ -138,7 +110,12 @@ exports[`city strike core behavior > a Settler escapes a pursuing Scout through 
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -151,7 +128,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -177,7 +154,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 5,
+      "unit": 3,
       "unit_kind": "Pikeman",
     },
     "defender_hp_after": 0,
@@ -210,7 +187,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
     },
     "owner": 0,
     "type": "UnitDestroyed",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
   },
   {
@@ -220,7 +197,7 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 5,
+    "unit": 3,
     "unit_kind": "Pikeman",
   },
 ]
@@ -230,18 +207,8 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 40,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -254,33 +221,30 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
 exports[`city strike core behavior > a Soldier arriving one movement round later can capture after the garrison dies 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 20,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
 `;
 
-exports[`city strike core behavior > a Soldier arriving one movement round later can capture after the garrison dies 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a Soldier arriving one movement round later can capture after the garrison dies 4`] = `[]`;
 
 exports[`city strike core behavior > a Soldier arriving one movement round later can capture after the garrison dies 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -288,26 +252,18 @@ exports[`city strike core behavior > a Soldier arriving one movement round later
 
 exports[`city strike core behavior > a city at 0 HP fires 0 times 1`] = `[]`;
 
-exports[`city strike core behavior > a city at 0 HP fires 0 times 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a city at 0 HP fires 0 times 2`] = `[]`;
 
 exports[`city strike core behavior > a city at 0 HP fires 0 times 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -316,19 +272,9 @@ exports[`city strike core behavior > a city at 0 HP fires 0 times 3`] = `
 exports[`city strike core behavior > a city at 0 HP fires 0 times 4`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
     "fortify": 3,
     "hp": 100,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -341,8 +287,13 @@ exports[`city strike core behavior > a city at 0 HP fires 0 times 4`] = `
 exports[`city strike core behavior > a city at 0 HP fires 0 times 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -356,7 +307,7 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 1`] = `
       "r": 5,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 6,
@@ -391,7 +342,7 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 1`] = `
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 68,
@@ -412,26 +363,18 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 1`] = `
 ]
 `;
 
-exports[`city strike core behavior > a city at 1 HP fires 1 times 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a city at 1 HP fires 1 times 2`] = `[]`;
 
 exports[`city strike core behavior > a city at 1 HP fires 1 times 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 1,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -441,18 +384,8 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 4`] = `
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 68,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -465,8 +398,13 @@ exports[`city strike core behavior > a city at 1 HP fires 1 times 4`] = `
 exports[`city strike core behavior > a city at 1 HP fires 1 times 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 1,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -505,7 +443,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     "kind": "Archer",
     "owner": 1,
     "shielded": true,
-    "unit": 3,
+    "unit": 1,
   },
   "loss_chance": 0,
   "ranged": false,
@@ -546,7 +484,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     "kind": "Archer",
     "owner": 1,
     "shielded": true,
-    "unit": 3,
+    "unit": 1,
   },
   "loss_chance": 0,
   "ranged": true,
@@ -561,7 +499,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
       "q": 10,
       "r": 8,
     },
-    "attacker": 5,
+    "attacker": 3,
     "attacker_at": {
       "q": 8,
       "r": 8,
@@ -581,7 +519,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     "damage_to_attacker": 0,
     "damage_to_defender": 29,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -609,7 +547,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -629,7 +567,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
     "damage_to_attacker": 25,
     "damage_to_defender": 37,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -663,18 +601,8 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 75,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 9,
       "r": 8,
@@ -684,7 +612,7 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
   {
     "fortify": 0,
     "hp": 100,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 8,
       "r": 8,
@@ -697,8 +625,13 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
 exports[`city strike core behavior > a city with HP takes melee and ranged attacks; its garrison is safe and forecast as safe 5`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 134,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -707,19 +640,9 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
 exports[`city strike core behavior > a city with HP takes melee and ranged attacks; its garrison is safe and forecast as safe 6`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
     "fortify": 6,
     "hp": 100,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 10,
       "r": 8,
@@ -732,8 +655,13 @@ exports[`city strike core behavior > a city with HP takes melee and ranged attac
 exports[`city strike core behavior > a city with HP takes melee and ranged attacks; its garrison is safe and forecast as safe 7`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 134,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -746,7 +674,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -766,7 +694,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
     "damage_to_attacker": 6,
     "damage_to_defender": 50,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -798,7 +726,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       "q": 10,
       "r": 8,
     },
-    "attacker": 5,
+    "attacker": 3,
     "attacker_at": {
       "q": 10,
       "r": 7,
@@ -818,7 +746,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
     "damage_to_attacker": 6,
     "damage_to_defender": 50,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -850,7 +778,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
       "q": 10,
       "r": 8,
     },
-    "attacker": 6,
+    "attacker": 4,
     "attacker_at": {
       "q": 11,
       "r": 8,
@@ -870,7 +798,7 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
     "damage_to_attacker": 6,
     "damage_to_defender": 50,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -892,6 +820,202 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
         ],
       ],
       "total": 7,
+    },
+    "meeting": false,
+    "ranged": false,
+    "type": "Battle",
+  },
+  {
+    "at": {
+      "q": 10,
+      "r": 8,
+    },
+    "owner": 1,
+    "type": "UnitDestroyed",
+    "unit": 1,
+    "unit_kind": "Spearman",
+  },
+]
+`;
+
+exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 2`] = `
+[
+  {
+    "fortify": 0,
+    "hp": 94,
+    "id": 2,
+    "pos": {
+      "q": 10,
+      "r": 8,
+    },
+    "xp": 10,
+  },
+  {
+    "fortify": 0,
+    "hp": 94,
+    "id": 3,
+    "pos": {
+      "q": 10,
+      "r": 7,
+    },
+    "xp": 10,
+  },
+  {
+    "fortify": 0,
+    "hp": 94,
+    "id": 4,
+    "pos": {
+      "q": 11,
+      "r": 8,
+    },
+    "xp": 10,
+  },
+]
+`;
+
+exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 3`] = `
+[
+  {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 0,
+    "id": 3,
+    "owner": 0,
+  },
+]
+`;
+
+exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 4`] = `[]`;
+
+exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 5`] = `
+[
+  {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
+    "owner": 0,
+  },
+]
+`;
+
+exports[`city strike core behavior > a fallen city's 1-HP garrison splits one retaliation between both Soldiers 1`] = `
+[
+  {
+    "at": {
+      "q": 10,
+      "r": 8,
+    },
+    "attacker": 1,
+    "attacker_at": {
+      "q": 9,
+      "r": 8,
+    },
+    "attacker_hp_after": 16,
+    "attacker_owner": 0,
+    "attacker_roll": 100,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Spearman",
+          20,
+        ],
+        [
+          "Wounded",
+          -6,
+        ],
+      ],
+      "total": 14,
+    },
+    "damage_to_attacker": 24,
+    "damage_to_defender": 19,
+    "defender": {
+      "kind": "Unit",
+      "owner": 1,
+      "unit": 3,
+      "unit_kind": "Pikeman",
+    },
+    "defender_hp_after": 0,
+    "defender_roll": 100,
+    "defender_strength": {
+      "parts": [
+        [
+          "Reisläufer",
+          29,
+        ],
+        [
+          "Fortified",
+          6,
+        ],
+        [
+          "Wounded",
+          -9,
+        ],
+      ],
+      "total": 26,
+    },
+    "meeting": false,
+    "ranged": false,
+    "type": "Battle",
+  },
+  {
+    "at": {
+      "q": 10,
+      "r": 8,
+    },
+    "attacker": 2,
+    "attacker_at": {
+      "q": 10,
+      "r": 7,
+    },
+    "attacker_hp_after": 16,
+    "attacker_owner": 0,
+    "attacker_roll": 100,
+    "attacker_strength": {
+      "parts": [
+        [
+          "Spearman",
+          20,
+        ],
+        [
+          "Wounded",
+          -6,
+        ],
+      ],
+      "total": 14,
+    },
+    "damage_to_attacker": 24,
+    "damage_to_defender": 19,
+    "defender": {
+      "kind": "Unit",
+      "owner": 1,
+      "unit": 3,
+      "unit_kind": "Pikeman",
+    },
+    "defender_hp_after": 0,
+    "defender_roll": 100,
+    "defender_strength": {
+      "parts": [
+        [
+          "Reisläufer",
+          29,
+        ],
+        [
+          "Fortified",
+          6,
+        ],
+        [
+          "Wounded",
+          -9,
+        ],
+      ],
+      "total": 26,
     },
     "meeting": false,
     "ranged": false,
@@ -905,215 +1029,6 @@ exports[`city strike core behavior > a combined melee round breaks the city, kil
     "owner": 1,
     "type": "UnitDestroyed",
     "unit": 3,
-    "unit_kind": "Spearman",
-  },
-]
-`;
-
-exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 94,
-    "id": 4,
-    "pos": {
-      "q": 10,
-      "r": 8,
-    },
-    "xp": 10,
-  },
-  {
-    "fortify": 0,
-    "hp": 94,
-    "id": 5,
-    "pos": {
-      "q": 10,
-      "r": 7,
-    },
-    "xp": 10,
-  },
-  {
-    "fortify": 0,
-    "hp": 94,
-    "id": 6,
-    "pos": {
-      "q": 11,
-      "r": 8,
-    },
-    "xp": 10,
-  },
-]
-`;
-
-exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 3`] = `
-[
-  {
-    "hp": 0,
-    "id": 0,
-    "owner": 0,
-  },
-]
-`;
-
-exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
-
-exports[`city strike core behavior > a combined melee round breaks the city, kills the garrison by overflow and captures 5`] = `
-[
-  {
-    "hp": 200,
-    "id": 0,
-    "owner": 0,
-  },
-]
-`;
-
-exports[`city strike core behavior > a fallen city's 1-HP garrison splits one retaliation between both Soldiers 1`] = `
-[
-  {
-    "at": {
-      "q": 10,
-      "r": 8,
-    },
-    "attacker": 3,
-    "attacker_at": {
-      "q": 9,
-      "r": 8,
-    },
-    "attacker_hp_after": 16,
-    "attacker_owner": 0,
-    "attacker_roll": 100,
-    "attacker_strength": {
-      "parts": [
-        [
-          "Spearman",
-          20,
-        ],
-        [
-          "Wounded",
-          -6,
-        ],
-      ],
-      "total": 14,
-    },
-    "damage_to_attacker": 24,
-    "damage_to_defender": 19,
-    "defender": {
-      "kind": "Unit",
-      "owner": 1,
-      "unit": 5,
-      "unit_kind": "Pikeman",
-    },
-    "defender_hp_after": 0,
-    "defender_roll": 100,
-    "defender_strength": {
-      "parts": [
-        [
-          "Reisläufer",
-          29,
-        ],
-        [
-          "Fortified",
-          6,
-        ],
-        [
-          "Wounded",
-          -9,
-        ],
-      ],
-      "total": 26,
-    },
-    "meeting": false,
-    "ranged": false,
-    "type": "Battle",
-  },
-  {
-    "at": {
-      "q": 10,
-      "r": 8,
-    },
-    "attacker": 4,
-    "attacker_at": {
-      "q": 10,
-      "r": 7,
-    },
-    "attacker_hp_after": 16,
-    "attacker_owner": 0,
-    "attacker_roll": 100,
-    "attacker_strength": {
-      "parts": [
-        [
-          "Spearman",
-          20,
-        ],
-        [
-          "Wounded",
-          -6,
-        ],
-      ],
-      "total": 14,
-    },
-    "damage_to_attacker": 24,
-    "damage_to_defender": 19,
-    "defender": {
-      "kind": "Unit",
-      "owner": 1,
-      "unit": 5,
-      "unit_kind": "Pikeman",
-    },
-    "defender_hp_after": 0,
-    "defender_roll": 100,
-    "defender_strength": {
-      "parts": [
-        [
-          "Reisläufer",
-          29,
-        ],
-        [
-          "Fortified",
-          6,
-        ],
-        [
-          "Wounded",
-          -9,
-        ],
-      ],
-      "total": 26,
-    },
-    "meeting": false,
-    "ranged": false,
-    "type": "Battle",
-  },
-  {
-    "at": {
-      "q": 10,
-      "r": 8,
-    },
-    "owner": 1,
-    "type": "UnitDestroyed",
-    "unit": 5,
     "unit_kind": "Pikeman",
   },
 ]
@@ -1123,18 +1038,8 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 16,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 10,
       "r": 8,
@@ -1144,7 +1049,7 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
   {
     "fortify": 0,
     "hp": 16,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 7,
@@ -1157,33 +1062,30 @@ exports[`city strike core behavior > a fallen city's 1-HP garrison splits one re
 exports[`city strike core behavior > a fallen city's 1-HP garrison splits one retaliation between both Soldiers 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 20,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
 `;
 
-exports[`city strike core behavior > a fallen city's 1-HP garrison splits one retaliation between both Soldiers 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a fallen city's 1-HP garrison splits one retaliation between both Soldiers 4`] = `[]`;
 
 exports[`city strike core behavior > a fallen city's 1-HP garrison splits one retaliation between both Soldiers 5`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1196,7 +1098,7 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -1216,7 +1118,7 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
     "damage_to_attacker": 18,
     "damage_to_defender": 50,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -1250,18 +1152,8 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 82,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -1274,8 +1166,13 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
 exports[`city strike core behavior > a garrison stepping out of a breaking city takes no overflow 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1286,17 +1183,7 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
   {
     "fortify": 0,
     "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 11,
       "r": 8,
@@ -1309,8 +1196,13 @@ exports[`city strike core behavior > a garrison stepping out of a breaking city 
 exports[`city strike core behavior > a garrison stepping out of a breaking city takes no overflow 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1323,7 +1215,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
       "q": 7,
       "r": 5,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 9,
       "r": 5,
@@ -1345,7 +1237,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
@@ -1373,7 +1265,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
       "r": 5,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 6,
@@ -1408,7 +1300,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
@@ -1437,7 +1329,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
   },
 ]
@@ -1448,17 +1340,7 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
   {
     "fortify": 0,
     "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 9,
       "r": 5,
@@ -1471,33 +1353,30 @@ exports[`city strike core behavior > a unit shot by a Ranger and the city togeth
 exports[`city strike core behavior > a unit shot by a Ranger and the city together dies once; the kill XP goes to the Ranger 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 40,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
 `;
 
-exports[`city strike core behavior > a unit shot by a Ranger and the city together dies once; the kill XP goes to the Ranger 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a unit shot by a Ranger and the city together dies once; the kill XP goes to the Ranger 4`] = `[]`;
 
 exports[`city strike core behavior > a unit shot by a Ranger and the city together dies once; the kill XP goes to the Ranger 5`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1510,7 +1389,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 8,
       "r": 8,
@@ -1530,7 +1409,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
     "damage_to_attacker": 0,
     "damage_to_defender": 41,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -1562,7 +1441,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
       "q": 10,
       "r": 8,
     },
-    "attacker": 5,
+    "attacker": 3,
     "attacker_at": {
       "q": 10,
       "r": 6,
@@ -1582,7 +1461,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
     "damage_to_attacker": 0,
     "damage_to_defender": 41,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -1616,7 +1495,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
   },
 ]
@@ -1627,17 +1506,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
   {
     "fortify": 0,
     "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 8,
       "r": 8,
@@ -1647,7 +1516,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
   {
     "fortify": 0,
     "hp": 100,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 10,
       "r": 6,
@@ -1657,7 +1526,7 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
   {
     "fortify": 0,
     "hp": 100,
-    "id": 6,
+    "id": 4,
     "pos": {
       "q": 10,
       "r": 8,
@@ -1670,33 +1539,30 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
 exports[`city strike core behavior > a volley that breaks the city spills into the garrison; melee captures it the same turn 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
 `;
 
-exports[`city strike core behavior > a volley that breaks the city spills into the garrison; melee captures it the same turn 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > a volley that breaks the city spills into the garrison; melee captures it the same turn 4`] = `[]`;
 
 exports[`city strike core behavior > a volley that breaks the city spills into the garrison; melee captures it the same turn 5`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1704,26 +1570,18 @@ exports[`city strike core behavior > a volley that breaks the city spills into t
 
 exports[`city strike core behavior > an unwalled city never fires, and its attack forecast has no city shot 1`] = `[]`;
 
-exports[`city strike core behavior > an unwalled city never fires, and its attack forecast has no city shot 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > an unwalled city never fires, and its attack forecast has no city shot 2`] = `[]`;
 
 exports[`city strike core behavior > an unwalled city never fires, and its attack forecast has no city shot 3`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1732,19 +1590,9 @@ exports[`city strike core behavior > an unwalled city never fires, and its attac
 exports[`city strike core behavior > an unwalled city never fires, and its attack forecast has no city shot 4`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
     "fortify": 3,
     "hp": 40,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -1758,7 +1606,12 @@ exports[`city strike core behavior > an unwalled city never fires, and its attac
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -1831,7 +1684,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
     "kind": "Spearman",
     "owner": 1,
     "shielded": false,
-    "unit": 3,
+    "unit": 1,
   },
   "loss_chance": 0,
   "ranged": false,
@@ -1868,7 +1721,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
     "kind": "Spearman",
     "owner": 1,
     "shielded": false,
-    "unit": 3,
+    "unit": 1,
   },
   "loss_chance": 0,
   "ranged": true,
@@ -1883,7 +1736,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 8,
       "r": 8,
@@ -1905,7 +1758,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 75,
@@ -1931,17 +1784,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
   {
     "fortify": 0,
     "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 8,
       "r": 8,
@@ -1951,7 +1794,7 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
   {
     "fortify": 3,
     "hp": 100,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 9,
       "r": 8,
@@ -1964,8 +1807,13 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
 exports[`city strike core behavior > at 0 HP the garrison is the forecast defender and the ranged target 5`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -1975,18 +1823,8 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 75,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 10,
       "r": 8,
@@ -1999,8 +1837,13 @@ exports[`city strike core behavior > at 0 HP the garrison is the forecast defend
 exports[`city strike core behavior > at 0 HP the garrison is the forecast defender and the ranged target 7`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -2014,7 +1857,7 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 1`] 
       "r": 3,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 6,
@@ -2045,7 +1888,7 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 1`] 
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 17,
@@ -2070,26 +1913,18 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 1`] 
 ]
 `;
 
-exports[`city strike core behavior > breaks an HP tie by the lowest unit id 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > breaks an HP tie by the lowest unit id 2`] = `[]`;
 
 exports[`city strike core behavior > breaks an HP tie by the lowest unit id 3`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -2099,18 +1934,8 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 4`] 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 17,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 6,
       "r": 3,
@@ -2120,7 +1945,7 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 4`] 
   {
     "fortify": 3,
     "hp": 80,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 6,
       "r": 6,
@@ -2134,7 +1959,12 @@ exports[`city strike core behavior > breaks an HP tie by the lowest unit id 5`] 
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -2148,7 +1978,7 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
       "r": 3,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 6,
@@ -2179,7 +2009,7 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 4,
+      "unit": 2,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 20,
@@ -2212,26 +2042,18 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
 ]
 `;
 
-exports[`city strike core behavior > fires once at the lowest-HP unit in range, with the city and terrain breakdowns 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > fires once at the lowest-HP unit in range, with the city and terrain breakdowns 2`] = `[]`;
 
 exports[`city strike core behavior > fires once at the lowest-HP unit in range, with the city and terrain breakdowns 3`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -2240,19 +2062,9 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
 exports[`city strike core behavior > fires once at the lowest-HP unit in range, with the city and terrain breakdowns 4`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
     "fortify": 3,
     "hp": 100,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -2262,7 +2074,7 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
   {
     "fortify": 3,
     "hp": 20,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 8,
       "r": 3,
@@ -2276,7 +2088,12 @@ exports[`city strike core behavior > fires once at the lowest-HP unit in range, 
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -2312,7 +2129,7 @@ exports[`city strike core behavior > forecasts the city firing back when attacki
       ],
       "total": 18,
     },
-    "city": 0,
+    "city": 3,
     "city_strength": {
       "parts": [
         [
@@ -2475,26 +2292,23 @@ exports[`city strike core behavior > forecasts the city firing back when attacki
 
 exports[`city strike core behavior > ignores civilians, units out of range and empires at Peace 1`] = `[]`;
 
-exports[`city strike core behavior > ignores civilians, units out of range and empires at Peace 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > ignores civilians, units out of range and empires at Peace 2`] = `[]`;
 
 exports[`city strike core behavior > ignores civilians, units out of range and empires at Peace 3`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
+    "owner": 2,
+  },
+  {
+    "hp": 200,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -2504,18 +2318,8 @@ exports[`city strike core behavior > ignores civilians, units out of range and e
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 20,
-    "id": 4,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -2525,7 +2329,7 @@ exports[`city strike core behavior > ignores civilians, units out of range and e
   {
     "fortify": 3,
     "hp": 20,
-    "id": 5,
+    "id": 2,
     "pos": {
       "q": 3,
       "r": 5,
@@ -2539,7 +2343,12 @@ exports[`city strike core behavior > ignores civilians, units out of range and e
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -2548,19 +2357,9 @@ exports[`city strike core behavior > ignores civilians, units out of range and e
 exports[`city strike core behavior > ignores civilians, units out of range and empires at Peace 6`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 3,
-    "pos": {
-      "q": 8,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
     "fortify": 3,
     "hp": 20,
-    "id": 6,
+    "id": 3,
     "pos": {
       "q": 7,
       "r": 4,
@@ -2574,7 +2373,12 @@ exports[`city strike core behavior > ignores civilians, units out of range and e
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 3,
+    "owner": 2,
+  },
+  {
+    "hp": 200,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -2587,7 +2391,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "q": 6,
       "r": 5,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 5,
       "r": 5,
@@ -2611,7 +2415,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     "damage_to_attacker": 0,
     "damage_to_defender": 5,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 0,
     },
@@ -2644,7 +2448,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "r": 5,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 6,
@@ -2675,7 +2479,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 4,
+      "unit": 2,
       "unit_kind": "Archer",
     },
     "defender_hp_after": 0,
@@ -2703,7 +2507,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "r": 5,
     },
     "attacker": {
-      "city": 1,
+      "city": 4,
     },
     "attacker_at": {
       "q": 9,
@@ -2734,7 +2538,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 53,
@@ -2759,37 +2563,29 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 4,
+    "unit": 2,
     "unit_kind": "Archer",
   },
 ]
 `;
 
-exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 2`] = `[]`;
 
 exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 3`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
     "owner": 0,
   },
   {
     "hp": 200,
-    "id": 1,
+    "id": 3,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -2799,18 +2595,8 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 53,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -2824,12 +2610,17 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
   {
     "hp": 200,
-    "id": 1,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -2838,12 +2629,12 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
 exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 6`] = `
 [
   [
-    0,
-    4,
+    3,
+    2,
   ],
   [
+    4,
     1,
-    3,
   ],
 ]
 `;
@@ -2856,7 +2647,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "r": 5,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 6,
@@ -2887,7 +2678,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 6,
@@ -2911,7 +2702,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
       "r": 5,
     },
     "attacker": {
-      "city": 1,
+      "city": 4,
     },
     "attacker_at": {
       "q": 9,
@@ -2942,7 +2733,7 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 6,
@@ -2963,31 +2754,23 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
 ]
 `;
 
-exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 8`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 8`] = `[]`;
 
 exports[`city strike core behavior > several cities hit one unit, and a unit killed by a city still gets its shot 9`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
     "owner": 0,
   },
   {
     "hp": 200,
-    "id": 1,
+    "id": 3,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -2997,18 +2780,8 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 6,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 7,
       "r": 5,
@@ -3022,12 +2795,17 @@ exports[`city strike core behavior > several cities hit one unit, and a unit kil
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
   {
     "hp": 200,
-    "id": 1,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -3040,7 +2818,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "q": 10,
       "r": 8,
     },
-    "attacker": 5,
+    "attacker": 3,
     "attacker_at": {
       "q": 9,
       "r": 7,
@@ -3060,7 +2838,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     "damage_to_attacker": 0,
     "damage_to_defender": 8,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3092,7 +2870,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "q": 10,
       "r": 8,
     },
-    "attacker": 6,
+    "attacker": 4,
     "attacker_at": {
       "q": 10,
       "r": 6,
@@ -3112,7 +2890,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     "damage_to_attacker": 0,
     "damage_to_defender": 8,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3145,7 +2923,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "r": 8,
     },
     "attacker": {
-      "city": 0,
+      "city": 3,
     },
     "attacker_at": {
       "q": 10,
@@ -3176,7 +2954,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     "defender": {
       "kind": "Unit",
       "owner": 0,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 53,
@@ -3199,7 +2977,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -3223,7 +3001,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     "damage_to_attacker": 23,
     "damage_to_defender": 8,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3255,7 +3033,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 10,
       "r": 7,
@@ -3275,7 +3053,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     "damage_to_attacker": 24,
     "damage_to_defender": 9,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3307,7 +3085,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
       "q": 9,
       "r": 8,
     },
-    "attacker": 7,
+    "attacker": 5,
     "attacker_at": {
       "q": 8,
       "r": 8,
@@ -3333,7 +3111,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     "defender": {
       "kind": "Unit",
       "owner": 0,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
@@ -3362,7 +3140,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "owner": 0,
     "type": "UnitDestroyed",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
   },
   {
@@ -3372,7 +3150,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 7,
+    "unit": 5,
     "unit_kind": "Pikeman",
   },
 ]
@@ -3382,18 +3160,8 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 76,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 7,
@@ -3403,7 +3171,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
   {
     "fortify": 0,
     "hp": 100,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 9,
       "r": 7,
@@ -3413,7 +3181,7 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
   {
     "fortify": 0,
     "hp": 100,
-    "id": 6,
+    "id": 4,
     "pos": {
       "q": 10,
       "r": 6,
@@ -3427,32 +3195,29 @@ exports[`city strike core behavior > supporting melee attacks take retaliation a
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 1,
   },
 ]
 `;
 
-exports[`city strike core behavior > supporting melee attacks take retaliation and do not preempt simultaneous city attacks 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`city strike core behavior > supporting melee attacks take retaliation and do not preempt simultaneous city attacks 4`] = `[]`;
 
 exports[`city strike core behavior > supporting melee attacks take retaliation and do not preempt simultaneous city attacks 5`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -3465,7 +3230,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -3487,7 +3252,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
@@ -3514,7 +3279,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "q": 10,
       "r": 8,
     },
-    "attacker": 5,
+    "attacker": 3,
     "attacker_at": {
       "q": 10,
       "r": 7,
@@ -3536,7 +3301,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
@@ -3563,7 +3328,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
       "q": 10,
       "r": 8,
     },
-    "attacker": 6,
+    "attacker": 4,
     "attacker_at": {
       "q": 11,
       "r": 8,
@@ -3585,7 +3350,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 0,
@@ -3614,7 +3379,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
   },
 ]
@@ -3624,18 +3389,8 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 93,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -3645,7 +3400,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
   {
     "fortify": 0,
     "hp": 93,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 10,
       "r": 7,
@@ -3655,7 +3410,7 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
   {
     "fortify": 0,
     "hp": 93,
-    "id": 6,
+    "id": 4,
     "pos": {
       "q": 11,
       "r": 8,
@@ -3665,24 +3420,27 @@ exports[`city strike core behavior > three Soldiers split one counterattack from
 ]
 `;
 
-exports[`city strike core behavior > three Soldiers split one counterattack from a field unit (split counterattack) 3`] = `[]`;
-
-exports[`city strike core behavior > three Soldiers split one counterattack from a field unit (split counterattack) 4`] = `
+exports[`city strike core behavior > three Soldiers split one counterattack from a field unit (split counterattack) 3`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
   },
 ]
 `;
 
-exports[`city strike core behavior > three Soldiers split one counterattack from a field unit (split counterattack) 5`] = `[]`;
+exports[`city strike core behavior > three Soldiers split one counterattack from a field unit (split counterattack) 4`] = `[]`;
+
+exports[`city strike core behavior > three Soldiers split one counterattack from a field unit (split counterattack) 5`] = `
+[
+  {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+]
+`;
 
 exports[`reinforcement core behavior > a city with HP absorbs first and overflow wounds the new garrison 1`] = `
 [
@@ -3697,17 +3455,17 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
   {
     "at": {
       "q": 10,
       "r": 8,
     },
-    "city": 0,
+    "city": 3,
     "owner": 1,
     "type": "CityReinforced",
-    "unit": 4,
+    "unit": 2,
     "unit_kind": "Spearman",
   },
   {
@@ -3715,7 +3473,7 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -3735,7 +3493,7 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
     "damage_to_attacker": 18,
     "damage_to_defender": 50,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3769,18 +3527,8 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 82,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 9,
       "r": 8,
@@ -3793,8 +3541,13 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
 exports[`reinforcement core behavior > a city with HP absorbs first and overflow wounds the new garrison 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -3804,18 +3557,8 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 73,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -3828,8 +3571,13 @@ exports[`reinforcement core behavior > a city with HP absorbs first and overflow
 exports[`reinforcement core behavior > a city with HP absorbs first and overflow wounds the new garrison 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -3842,7 +3590,7 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -3870,7 +3618,7 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
     "damage_to_attacker": 7,
     "damage_to_defender": 67,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3902,7 +3650,7 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       "q": 10,
       "r": 8,
     },
-    "attacker": 5,
+    "attacker": 3,
     "attacker_at": {
       "q": 10,
       "r": 7,
@@ -3930,7 +3678,7 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
     "damage_to_attacker": 6,
     "damage_to_defender": 67,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -3964,14 +3712,14 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
   },
   {
     "hp_healed": 100,
     "player": 0,
     "type": "SpartaKillHeal",
-    "unit": 3,
+    "unit": 1,
     "unit_kind": "Spearman",
     "victim_owner": 1,
   },
@@ -3986,11 +3734,11 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
   {
     "bounty": 10000,
-    "city": 0,
+    "city": 3,
     "from": 1,
     "to": 0,
     "type": "CityCaptured",
@@ -4003,17 +3751,7 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
   {
     "fortify": 0,
     "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -4023,7 +3761,7 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
   {
     "fortify": 0,
     "hp": 100,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 10,
       "r": 7,
@@ -4036,33 +3774,30 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
 exports[`reinforcement core behavior > a garrison killed by overflow is a Spartan kill: everyone who hit the city tile shares the heal 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
 `;
 
-exports[`reinforcement core behavior > a garrison killed by overflow is a Spartan kill: everyone who hit the city tile shares the heal 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`reinforcement core behavior > a garrison killed by overflow is a Spartan kill: everyone who hit the city tile shares the heal 4`] = `[]`;
 
 exports[`reinforcement core behavior > a garrison killed by overflow is a Spartan kill: everyone who hit the city tile shares the heal 5`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -4081,17 +3816,17 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
   {
     "at": {
       "q": 10,
       "r": 8,
     },
-    "city": 0,
+    "city": 3,
     "owner": 1,
     "type": "CityReinforced",
-    "unit": 4,
+    "unit": 2,
     "unit_kind": "Spearman",
   },
   {
@@ -4099,7 +3834,7 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -4121,7 +3856,7 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 4,
+      "unit": 2,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 70,
@@ -4146,18 +3881,8 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 70,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 9,
       "r": 8,
@@ -4170,8 +3895,13 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
 exports[`reinforcement core behavior > a unit beats a same-round capture of its ruined city and the enemy fights it as the garrison 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -4181,18 +3911,8 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 70,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -4205,8 +3925,13 @@ exports[`reinforcement core behavior > a unit beats a same-round capture of its 
 exports[`reinforcement core behavior > a unit beats a same-round capture of its ruined city and the enemy fights it as the garrison 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -4219,7 +3944,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -4241,7 +3966,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 5,
+      "unit": 2,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 70,
@@ -4262,26 +3987,28 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 ]
 `;
 
-exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 2`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 2`] = `[]`;
 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
+    "owner": 2,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -4291,18 +4018,8 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 70,
-    "id": 5,
+    "id": 2,
     "pos": {
       "q": 11,
       "r": 8,
@@ -4315,8 +4032,23 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 5`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
+    "owner": 2,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -4326,18 +4058,8 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 3,
-    "pos": {
-      "q": 8,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 70,
-    "id": 4,
+    "id": 1,
     "pos": {
       "q": 9,
       "r": 8,
@@ -4350,8 +4072,13 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 7`] = `
 [
   {
+    "hp": 200,
+    "id": 3,
+    "owner": 2,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 4,
     "owner": 0,
   },
 ]
@@ -4364,7 +4091,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -4386,7 +4113,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 4,
+      "unit": 2,
       "unit_kind": "Archer",
     },
     "defender_hp_after": 52,
@@ -4411,18 +4138,8 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 81,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 9,
       "r": 8,
@@ -4435,8 +4152,13 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 10`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -4446,18 +4168,8 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 52,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 11,
       "r": 8,
@@ -4470,8 +4182,13 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 12`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -4490,7 +4207,7 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
 ]
 `;
@@ -4498,19 +4215,9 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 14`] = `
 [
   {
-    "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
     "fortify": 3,
     "hp": 100,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 9,
       "r": 8,
@@ -4523,8 +4230,13 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 15`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -4537,16 +4249,6 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
     "hp": 100,
     "id": 2,
     "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 4,
-    "pos": {
       "q": 10,
       "r": 8,
     },
@@ -4558,8 +4260,13 @@ exports[`reinforcement core behavior > allies and ranged units get no priority; 
 exports[`reinforcement core behavior > allies and ranged units get no priority; with nobody attacking it is a plain move 17`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -4578,7 +4285,7 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 3,
+    "unit": 1,
   },
   {
     "from": {
@@ -4591,11 +4298,11 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
   {
     "bounty": 10000,
-    "city": 0,
+    "city": 3,
     "from": 1,
     "to": 0,
     "type": "CityCaptured",
@@ -4605,7 +4312,7 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
       "q": 10,
       "r": 8,
     },
-    "attacker": 4,
+    "attacker": 2,
     "attacker_at": {
       "q": 11,
       "r": 8,
@@ -4627,7 +4334,7 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
     "defender": {
       "kind": "Unit",
       "owner": 0,
-      "unit": 3,
+      "unit": 1,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 70,
@@ -4652,18 +4359,8 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 70,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 10,
       "r": 8,
@@ -4676,8 +4373,13 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
 exports[`reinforcement core behavior > an earlier-round capture means the reinforcement is too late 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -4687,18 +4389,8 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 70,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 11,
       "r": 8,
@@ -4711,8 +4403,13 @@ exports[`reinforcement core behavior > an earlier-round capture means the reinfo
 exports[`reinforcement core behavior > an earlier-round capture means the reinforcement is too late 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -4731,17 +4428,17 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
   {
     "at": {
       "q": 10,
       "r": 8,
     },
-    "city": 0,
+    "city": 3,
     "owner": 1,
     "type": "CityReinforced",
-    "unit": 4,
+    "unit": 2,
     "unit_kind": "Spearman",
   },
   {
@@ -4749,7 +4446,7 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -4769,7 +4466,7 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
     "damage_to_attacker": 18,
     "damage_to_defender": 50,
     "defender": {
-      "city": 0,
+      "city": 3,
       "kind": "City",
       "owner": 1,
     },
@@ -4803,7 +4500,7 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
     },
     "owner": 1,
     "type": "UnitDestroyed",
-    "unit": 4,
+    "unit": 2,
     "unit_kind": "Spearman",
   },
   {
@@ -4817,11 +4514,11 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 3,
+    "unit": 1,
   },
   {
     "bounty": 10000,
-    "city": 0,
+    "city": 3,
     "from": 1,
     "to": 0,
     "type": "CityCaptured",
@@ -4833,18 +4530,8 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 82,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 10,
       "r": 8,
@@ -4857,33 +4544,30 @@ exports[`reinforcement core behavior > overflow can still kill the new garrison 
 exports[`reinforcement core behavior > overflow can still kill the new garrison and capture the city 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 0,
   },
 ]
 `;
 
-exports[`reinforcement core behavior > overflow can still kill the new garrison and capture the city 4`] = `
-[
-  {
-    "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-]
-`;
+exports[`reinforcement core behavior > overflow can still kill the new garrison and capture the city 4`] = `[]`;
 
 exports[`reinforcement core behavior > overflow can still kill the new garrison and capture the city 5`] = `
 [
   {
     "hp": 200,
-    "id": 0,
+    "id": 2,
+    "owner": 1,
+  },
+  {
+    "hp": 200,
+    "id": 3,
     "owner": 0,
   },
 ]
@@ -4902,17 +4586,17 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
       "r": 8,
     },
     "type": "UnitMoved",
-    "unit": 4,
+    "unit": 2,
   },
   {
     "at": {
       "q": 10,
       "r": 8,
     },
-    "city": 0,
+    "city": 3,
     "owner": 1,
     "type": "CityReinforced",
-    "unit": 4,
+    "unit": 2,
     "unit_kind": "Spearman",
   },
   {
@@ -4920,7 +4604,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
       "q": 10,
       "r": 8,
     },
-    "attacker": 3,
+    "attacker": 1,
     "attacker_at": {
       "q": 9,
       "r": 8,
@@ -4942,7 +4626,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
     "defender": {
       "kind": "Unit",
       "owner": 1,
-      "unit": 4,
+      "unit": 2,
       "unit_kind": "Spearman",
     },
     "defender_hp_after": 85,
@@ -4972,7 +4656,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
       "r": 8,
     },
     "type": "MoveBlocked",
-    "unit": 5,
+    "unit": 3,
   },
 ]
 `;
@@ -4981,18 +4665,8 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 1,
-    "pos": {
-      "q": -4,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 40,
-    "id": 3,
+    "id": 1,
     "pos": {
       "q": 9,
       "r": 8,
@@ -5005,8 +4679,13 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
 exports[`reinforcement core behavior > two equal reinforcers: the lower unit id garrisons and the other does not stack 3`] = `
 [
   {
+    "hp": 200,
+    "id": 1,
+    "owner": 0,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]
@@ -5016,18 +4695,8 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
 [
   {
     "fortify": 0,
-    "hp": 100,
-    "id": 2,
-    "pos": {
-      "q": 2,
-      "r": 11,
-    },
-    "xp": null,
-  },
-  {
-    "fortify": 0,
     "hp": 85,
-    "id": 4,
+    "id": 2,
     "pos": {
       "q": 10,
       "r": 8,
@@ -5037,7 +4706,7 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
   {
     "fortify": 0,
     "hp": 85,
-    "id": 5,
+    "id": 3,
     "pos": {
       "q": 10,
       "r": 9,
@@ -5050,8 +4719,13 @@ exports[`reinforcement core behavior > two equal reinforcers: the lower unit id 
 exports[`reinforcement core behavior > two equal reinforcers: the lower unit id garrisons and the other does not stack 5`] = `
 [
   {
+    "hp": 200,
+    "id": 2,
+    "owner": 1,
+  },
+  {
     "hp": 0,
-    "id": 0,
+    "id": 3,
     "owner": 1,
   },
 ]

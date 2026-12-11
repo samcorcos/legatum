@@ -111,8 +111,8 @@ fn corridor(faction: Faction, rough: Terrain, road: bool) -> (GameState, UnitId)
         }
     }
     let u = spawn_unit(&mut s, P0, UnitKind::Archer, at(1, 5));
-    spawn_unit(&mut s, P1, UnitKind::Settler, at(18, 18));
-    spawn_unit(&mut s, P0, UnitKind::Settler, at(1, 18));
+    crate::view::tests::add_city(&mut s, P1, at(18, 18), 1);
+    crate::view::tests::add_city(&mut s, P0, at(1, 18), 1);
     (s, u)
 }
 

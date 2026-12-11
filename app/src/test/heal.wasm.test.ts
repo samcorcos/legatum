@@ -7,7 +7,7 @@ import { coreFixture } from '../test/coreFixture';
 import { unitsNeedingOrders } from '../orders';
 import { contextFromViews, formatEvents } from '../format';
 import type { GameClient } from '../client';
-import { explorationFixture } from '../test/explorationFixture';
+import { explorationFixture, keepAliveInCorners } from '../test/explorationFixture';
 import { spawnUnit } from './fixtureEngine';
 import { fromOffset } from '../hex';
 import type { Event, Order } from '../types';
@@ -93,7 +93,7 @@ for (const engine of ['wasm'] as const) {
     fixture.terrain.fill('Plains'); fixture.ruin.fill(0);
     fixture.players[1].isHuman = true; fixture.setup.players[1].is_human = true;
     fixture.units[0].kind = kind; fixture.units[0].pos = fromOffset(6, 4);
-    fixture.units[1].pos = fromOffset(0, 0); fixture.units[2].pos = fromOffset(19, 9);
+    keepAliveInCorners(fixture);
     for (const player of fixture.players) player.explored.fill(1);
     const enemy = spawnUnit(fixture, 1, enemyKind, fromOffset(enemyColumn, 4), false);
     // Only armies of a team at War are threats; these tactical fixtures start at War.

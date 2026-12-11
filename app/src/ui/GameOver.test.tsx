@@ -160,7 +160,7 @@ it('shows an unfinished eliminated empire a labelled Defeat modal with turn, cau
   expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Defeat');
   expect(dialog.textContent).toContain('Your empire has fallen');
   expect(dialog.textContent).toContain('Eliminated on turn 7');
-  expect(dialog.textContent).toContain('No cities or settlers remain.');
+  expect(dialog.textContent).toContain('No cities remain.');
   expect(document.activeElement?.textContent).toBe('Watch the rest of the game');
   // Your own leader, drained of colour, under a red ribbon.
   expect(dialog.querySelector('.go-hero .pf')!.classList.contains('fallen')).toBe(true);

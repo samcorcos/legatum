@@ -8,7 +8,7 @@ import { fromOffset, hexEq, neighbors, within } from '../hex';
 import type { BuildingKind, Event, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { FixtureClient } from './fixtureEngine';
-import { developmentForecast } from './fixtureEngine';
+import { developmentForecast, keepAliveCity } from './fixtureEngine';
 import { buildingBlocker, buyCost, canProduce, cityYields, growthThreshold, IDLE_PRODUCTION_CAP, idxOf, productionCost, swissInterest, upkeepBreakdown } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -354,13 +354,13 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     }));
     s.nextCityId = count;
     s.players[0].hallCity = 2;
-    spawnUnit(s, 2, 'Settler', fromOffset(19, 19), false);
     s.owner.fill(-1);
     s.tileCity.fill(-1);
     for (const c of s.cities) for (const h of within(c.pos, 1)) {
       s.owner[idxOf(s, h)] = 0;
       s.tileCity[idxOf(s, h)] = c.id;
     }
+    keepAliveCity(s, 2, fromOffset(19, 19));
     const result = play(s, [{}, {}]);
     expect(result.reports.flat().filter((e) => e.type === 'FactionGoalCompleted')).toEqual([
       { type: 'FactionGoalCompleted', player: 0, faction, vp: factionGoalVp(faction) },
@@ -378,7 +378,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       s.tileCity.fill(-1);
       const first = spawnUnit(s, 0, 'Settler', fromOffset(4, 4), false);
       const second = spawnUnit(s, 0, 'Settler', fromOffset(13, 4), false);
-      spawnUnit(s, 2, 'Settler', fromOffset(13, 13), false);
+      keepAliveCity(s, 2, fromOffset(13, 13));
       const { state } = play(s, [{ 0: [{ type: 'FoundCity', unit: first.id }] }, { 0: [{ type: 'FoundCity', unit: second.id }] }]);
       const cities = state.cities.filter((c) => c.owner === 0);
       expect(cities.map((c) => cityYields(state, c).total.science)).toEqual([2, 0]);
@@ -393,6 +393,10 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     enemy.hp = 0;
     const attacker = spawnUnit(s, 0, 'Spearman', { q: enemy.pos.q - 1, r: enemy.pos.r }, false);
     const settler = spawnUnit(s, 2, 'Settler', fromOffset(13, 8), false);
+    // A far city keeps the Enemy alive after its capital falls (not an original capital, so no
+    // empire is left holding the only one). Not Byzantium, whose fallen capital takes every city.
+    keepAliveCity(s, 2, fromOffset(19, 19)).originalCapital = false;
+    s.players[2].faction = s.setup.players[2].faction = 'Germany';
     const { reports, state } = play(s, [
       { 0: [{ type: 'MoveUnit', unit: attacker.id, to: enemy.pos }] },
       { 2: [{ type: 'FoundCity', unit: settler.id }] }, {}, {},
@@ -402,7 +406,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(captured.resistance).toBeGreaterThan(0);
     expect(captured.isCapital).toBe(false);
     expect(cityYields(state, captured).sources.some((source) => source.label === 'Capital')).toBe(false);
-    const replacement = state.cities.find((c) => c.owner === 2)!;
+    const replacement = state.cities.find((c) => c.owner === 2 && hexEq(c.pos, fromOffset(13, 8)))!;
     expect(replacement.isCapital).toBe(true);
     expect(cityYields(state, replacement).sources.find((source) => source.label === 'Capital')!.yields.science).toBe(2);
   });
