@@ -129,3 +129,26 @@
 .et-cine .btn.et-skip:hover, .et-cine .btn.et-skip:focus-visible { background: rgb(14 10 5 / .92); border-color: var(--et-paper); }
 .et-cine .btn.et-skip .kbd { color: var(--et-paper); border-color: rgb(243 234 214 / .55); background: transparent; }
 .era-takeover.filming > :not(.et-cine), .era-takeover.filming > :not(.et-cine) * { animation-play-state: paused; }
+
+/* Portrait (a phone held upright): never crop a landscape film to a centre slice. The whole frame plays edge to edge,
+   letterboxed on a dark, softly lit backdrop, with its title set above it and Skip below. Landscape keeps the full bleed. */
+.et-cine-cap { display: none; }
+@media (max-aspect-ratio: 6/5) {
+  .et-cine {
+    --et-paper: #f3ead6; --et-gold: #c9a95e;
+    display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+    background:
+      radial-gradient(ellipse 90% 42% at 50% 50%, rgb(70 52 28 / .38), transparent 70%),
+      linear-gradient(180deg, #0d0a06 0%, #17110a 50%, #0d0a06 100%);
+  }
+  .et-cine video { grid-row: 2; width: 100%; height: auto; max-height: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000;
+    box-shadow: 0 0 0 1px rgb(201 169 94 / .22), 0 24px 70px rgb(0 0 0 / .7); }
+  .et-cine-cap { grid-row: 1; align-self: end; display: grid; justify-items: center; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 24px) 28px clamp(20px, 5vh, 40px); text-align: center; color: var(--et-paper);
+    animation: et-rise 600ms 150ms ease-out backwards; }
+  .et-cine-kicker { font: 600 11.5px/1.4 var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--et-gold); }
+  .et-cine-title { font-family: Cormorant, serif; font-weight: 600; font-size: clamp(30px, 9vw, 44px); line-height: 1.08; text-wrap: balance; }
+  .et-cine-rule { display: block; width: 96px; height: 1px; margin-top: 6px; background: linear-gradient(90deg, transparent, var(--et-gold), transparent); }
+  .et-cine .btn.et-skip { position: absolute; left: 50%; right: auto; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(20px, 6vh, 56px));
+    min-height: 44px; padding: 8px 28px; background: transparent; border-color: rgb(243 234 214 / .45); letter-spacing: .14em; }
+}

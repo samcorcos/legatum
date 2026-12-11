@@ -40,6 +40,16 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       const box = (await skip.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      if (viewport.width < viewport.height) {
+        // Upright phone: the whole landscape frame shows edge to edge, letterboxed, with its title above.
+        const frame = (await video.boundingBox())!;
+        expect(frame.width).toBeCloseTo(viewport.width, 0);
+        expect(frame.height).toBeCloseTo(viewport.width * 9 / 16, 0);
+        expect(await video.evaluate((v) => getComputedStyle(v).objectFit)).toBe('contain');
+        const caption = (await film.locator('.et-cine-title').boundingBox())!;
+        expect(caption.y + caption.height).toBeLessThanOrEqual(frame.y);
+        expect(box.y).toBeGreaterThanOrEqual(frame.y + frame.height);
+      } else await expect(film.locator('.et-cine-title')).toBeHidden();
       await page.mouse.move(2, 2);
       await page.screenshot({ path: info.outputPath(`${kind}-film.png`) });
       await page.keyboard.press('Tab');
@@ -60,10 +70,10 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       }
       await page.screenshot({ path: info.outputPath(`${kind}-card.png`), animations: 'disabled' });
       if (kind === 'opening') {
-        const title = (await card.locator('.pi-title').boundingBox())!;
+        const title = (await card.locator('.et-title').boundingBox())!;
         expect(title.x).toBeGreaterThanOrEqual(0);
         expect(title.x + title.width).toBeLessThanOrEqual(viewport.width);
-        expect(await card.locator('.pi-title').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await card.locator('.et-title').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       }
       await page.keyboard.press('Escape');
       await expect(card).toHaveCount(0);
