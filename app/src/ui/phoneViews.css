@@ -137,8 +137,6 @@
   html .co-table thead th { position: static; flex: none; width: auto !important; border: 0; background: transparent; }
   html .co-table thead th.co-go, html .co-table thead th:empty { display: none; }
   html .co-table thead th:last-child:not(:has(button)) { display: none; }
-  html .co-sort { width: auto; min-height: 40px; padding: 4px 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--panel); font-size: 12px; white-space: nowrap; }
-  html .co-table th.sorted .co-sort, html .co-table th[aria-sort="ascending"] .co-sort, html .co-table th[aria-sort="descending"] .co-sort { border-color: var(--ink); color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
   html .co-table thead th.co-select { padding: 0 !important; }
   html .co-select input { width: 26px; height: 26px; }
   html .co-table thead th.co-select { display: grid; place-items: center; width: 44px !important; height: 44px; }

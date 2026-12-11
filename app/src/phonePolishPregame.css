@@ -1,0 +1,27 @@
+/*
+ * Phone portrait, second pass (UI review 2026-12-11) for screens that also exist before a game: How to Play, Settings,
+ * Credits, Multiplayer, the game room and the "Replace your saved game?" dialog. Under the phone query, prefixed `:root`
+ * (lazily loaded screen CSS arrives later).
+ */
+
+/* A phone has no keyboard to move focus with: a takeover's first control (Close, Cancel, Reload) takes focus for a
+   keyboard user, and on a touch phone that must never draw a red ring the player did not ask for. VoiceOver draws
+   its own. */
+@media (max-width: 699px) and (hover: none) and (pointer: coarse) {
+  :root body :focus-visible { outline: none !important; }
+}
+
+@media (max-width: 699px) {
+  /* "Replace your saved game?": a bottom sheet with full-width buttons, the primary last, at the thumb. */
+  :root dialog.replace-game { position: fixed; inset: auto 0 0 0; width: 100vw; max-width: none; max-height: 88dvh; margin: 0; box-sizing: border-box;
+    padding: 22px 18px calc(env(safe-area-inset-bottom, 0px) + 14px); border: 0; border-top: 1px solid var(--rule-2); border-radius: 0;
+    box-shadow: 0 -16px 32px -18px rgb(21 15 8 / .55); overflow-y: auto; }
+  :root dialog.replace-game h2 { font-size: 24px; }
+  :root dialog.replace-game .end-turn-actions { flex-direction: column-reverse; flex-wrap: nowrap; gap: 10px; margin-top: 16px; }
+  :root dialog.replace-game .end-turn-actions .btn { width: 100%; min-height: 48px; justify-content: center; text-align: center; }
+
+  /* Credits: every link is a 44 px target (the padding reaches above and below the line without moving it). */
+  :root .guide-page a { padding-block: 12px; -webkit-tap-highlight-color: rgb(43 36 25 / .12); }
+  :root .guide-page li { padding-block: 3px; }
+  :root .guide-page details > summary { display: flex; align-items: center; min-height: 44px; }
+}

@@ -38,6 +38,7 @@ import { GoldStepper } from '../ui/GoldStepper';
 import { TreatyEmblem } from '../ui/ringMedallion';
 import { armyLine, People, Plate, Top } from './PeaceTalks';
 import './dealTable.css';
+import { keepNameTogether } from '../ui/nameWrap';
 
 interface SideResource {
   resource: Resource;
@@ -250,13 +251,13 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const proposeTone = answer === 'more' || answer === 'no' ? 'quiet' : 'primary';
 
   return <Plate view={view} team={team} mode="deal" onClose={close}>
-    <Top view={view} team={team} kicker={`Deal with ${name}`} extraFacts={armies ? [armies] : []} />
+    <Top view={view} team={team} kicker={`Deal with ${keepNameTogether(name)}`} extraFacts={armies ? [armies] : []} />
     <main className="pt-terms-main">
       <People view={view} team={view.team} own />
       <section className="pt-deal-card dt-card" aria-label={`Deal with ${name}`}>
         <div className="dt-scroll">
         <div className="pt-deal-head dt-head">
-          <h1>Deal with {name}</h1>
+          <h1>Deal with {keepNameTogether(name)}</h1>
           <p className="pt-deal-sub">You have {freeGold(view, rest)} Gold free · +{freeGpt(view, rest)} a turn</p>
         </div>
 

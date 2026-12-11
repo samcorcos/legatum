@@ -15,6 +15,7 @@ import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type Cit
 import { TOMB_CITY_NOTE, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
 import { ArmyOverview } from './ArmyOverview';
+import { usePhoneLayout } from './usePhoneLayout';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
@@ -40,6 +41,13 @@ const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' 
   { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
   { key: 'build', label: 'Building', hint: 'Sort by what needs you most: idle cities first, then the nearest to finishing' },
 ];
+
+/** The phone's sort order button, in words. */
+function sortOrderWord(sort: CitySort) {
+  if (sort.key === 'name') return sort.dir === 'asc' ? 'A–Z' : 'Z–A';
+  if (sort.key === 'build') return sort.dir === 'asc' ? 'Idle first' : 'Idle last';
+  return sort.dir === 'asc' ? 'Lowest first' : 'Highest first';
+}
 
 function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
@@ -71,6 +79,7 @@ export function CitiesOverview() {
   const open = useGame((s) => s.citiesOpen);
   const set = useGame((s) => s.set);
   const [tab, setTab] = useState<'cities' | 'army'>('cities');
+  const phone = usePhoneLayout();
   const errors = useGame((s) => s.errors[s.seat]);
   const humans = useGame((s) => s.humans);
   const [sort, setSort] = useState<CitySort>(loadSort);
@@ -139,11 +148,23 @@ export function CitiesOverview() {
         <button className="btn" aria-pressed={tab === 'army'} onClick={() => setTab('army')}>Army</button>
       </nav>
       {tab === 'army' ? <ArmyOverview view={view} orders={orders ?? []} errors={errors ?? []} readOnly={readOnly} /> : <>
-      <div className="co-automation" aria-label="Automate selected cities">
+      <div className="co-automation" aria-label="Automate selected cities" data-chosen={chosen.length || undefined}>
         <span>{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
         <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={readOnly || !chosen.length} onClick={() => apply('Economy')}>Automate</button>
         <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
       </div>
+      {/* A phone sorts with one control (the column heads are gone: each city is a card). */}
+      {phone && rows.length > 0 && <div className="co-phone-sort" data-testid="cities-phone-sort">
+        <label className="co-check co-all"><input type="checkbox" disabled={readOnly} aria-label="Select every city" checked={chosen.length === rows.length} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></label>
+        <label className="co-sort-pick"><span>Sort by</span>
+          <select value={effectiveSort.key} onChange={(e) => sortBy(e.target.value as CitySortKey)}>
+            {visibleColumns.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn quiet co-sort-dir" onClick={() => sortBy(effectiveSort.key)} aria-label={`${sortOrderWord(effectiveSort)}. Tap to reverse.`} title={sortOrderWord(effectiveSort)}>
+          <Icon name={effectiveSort.dir === 'asc' ? 'ui-chevron-up' : 'ui-chevron-down'} size={16} />
+        </button>
+      </div>}
       <div className="co-scroll" tabIndex={-1}>
         {rows.length === 0 ? <p className="co-empty">You have no cities yet. Found one with a Settler.</p> : (
           <table className="co-table">

@@ -9,7 +9,6 @@
   /* No key names on a phone (takeovers included). */
   :root body kbd,
   :root body .kbd { display: none; }
-  :root .guide-page kbd { display: inline-block; } /* a key named inside a sentence of the rulebook stays */
 
   /* ---------- Shared controls ---------- */
   :root :is(.title-screen, .setup-screen, .settings-modal, .guide, .faction-stage, .crash-screen, .replace-game) .btn:not(.big) {
