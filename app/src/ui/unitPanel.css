@@ -20,6 +20,7 @@
 .game .refined-unit-panel .up-stat .lbl { display: flex; align-items: center; gap: 5px; font: 500 11px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
 .game .refined-unit-panel .up-stat .bar { flex: 1; }
 .game .refined-unit-panel .up-stat b { margin-left: auto; padding: 0; font-size: 14px; }
+.game .refined-unit-panel .up-stat .move-pips { margin-left: auto; }
 .game .refined-unit-panel .up-strength-key { grid-column: 1 / -1; }
 .game .refined-unit-panel .actions { display: flex; flex-direction: column; flex-wrap: nowrap; padding: 0; gap: 8px; min-width: 0; }
 .game .refined-unit-panel .unit-movement-actions { display: contents; }
@@ -203,3 +204,6 @@
   background: var(--primary-bg); border: 1px solid var(--primary-bg); border-radius: 2px;
 }
 
+/* Experience toward the next promotion: a hairline gilt bar under the rank (PromotionLine). */
+.up-xp { display: block; flex: 0 0 100%; max-width: 150px; height: 3px; margin-top: 2px; border-radius: 1px; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule); overflow: hidden; }
+.up-xp i { display: block; height: 100%; background: var(--gilt, #8f6f1c); }

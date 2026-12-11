@@ -24,6 +24,8 @@ describe('wonder bonus text', () => {
     expect(wonderRewardText('Uluru')).toBe('80 Gold');
     expect(wonderDiscoveryLine('Uluru', false)).toBe('Discovery reward: 80 Gold, paid once to the first empire to see it.');
     expect(wonderDiscoveryLine('Uluru', true)).toContain('already paid');
+    expect(wonderRewardText('Uluru', true)).toBe('50 Science');
+    expect(wonderDiscoveryLine('VictoriaFalls', false, true)).toBe('Discovery reward: 50 Science, paid once to the first empire to see it.');
   });
   it('recognises the core breakdown label and names the line', () => {
     expect(wonderOfLabel('Grand Canyon (+25%)')).toBe('GrandCanyon');

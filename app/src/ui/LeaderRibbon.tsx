@@ -6,7 +6,7 @@ import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
 import { bordersOpen } from '../deals';
-import { empireVars } from './vpParts';
+import { empireVars, VpPips } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import type { RowRelation } from './VpHoldings';
@@ -170,7 +170,7 @@ export function LeaderRibbon({
                   className="lr-vp"
                   data-celebration-counter={row.isMine && !observing ? 'vp' : undefined}
                 >
-                  <b>{row.vp}</b><small>/{row.target}</small>
+                  <VpPips vp={row.vp} target={row.target} perRow={row.target > 10 ? 10 : 5} mine={row.isMine && !observing} />
                   {row.isMine && !observing && <CounterDelta counter="vp" />}
                 </span>
               </button>

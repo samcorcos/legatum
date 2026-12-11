@@ -84,7 +84,7 @@ test('Single Player: choose capital production and play six turns with VP visibl
     await endTurn(page, turn);
     await expect(vp).toBeVisible();
     await expect(vp.getByTestId('leader-ribbon-mine')).toBeVisible();
-    await expect(vp).toContainText('/10');
+    await expect(vp.getByTestId('leader-ribbon-mine').getByRole('img', { name: /^\d+ of 10 VP$/ })).toBeVisible();
     if (turn === 3) await expect(page.getByRole('button', { name: `Build ${first}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
   expect(await autosave(page)).toMatchObject({ client: 'wasm', turn: 7 });

@@ -140,3 +140,34 @@ it('interrupts celebration hooks while keeping city and battle losses queued', a
   await vi.advanceTimersByTimeAsync(600);
   expect(window.__feelLog?.map((e) => e.name)).toEqual(['turnResolved', 'cityLost', 'battleLost']);
 });
+
+it('uses the iPhone app\'s native haptics when the game runs in it, and never the Vibration API there', async () => {
+  vi.resetModules();
+  const calls: unknown[][] = [];
+  vi.stubGlobal('navigator', { userAgent: 'iPhone', maxTouchPoints: 5 });
+  window.Capacitor = {
+    isNativePlatform: () => true,
+    isPluginAvailable: (name) => name === 'Haptics',
+    nativePromise: (...args) => { calls.push(args); return Promise.resolve(); },
+  };
+  try {
+    const mod = await import('./haptics');
+    expect(mod.hapticsAvailable()).toBe(true);
+    mod.feel.commit();
+    vi.advanceTimersByTime(200);
+    mod.feel.select();
+    expect(calls).toEqual([
+      ['Haptics', 'impact', { style: 'MEDIUM' }],
+      ['Haptics', 'selectionStart', {}], ['Haptics', 'selectionChanged', {}], ['Haptics', 'selectionEnd', {}],
+    ]);
+  } finally {
+    delete window.Capacitor;
+  }
+});
+
+it('stays off in a browser on an iPhone, which has no haptics', async () => {
+  vi.resetModules();
+  vi.stubGlobal('navigator', { userAgent: 'iPhone', maxTouchPoints: 5 });
+  const mod = await import('./haptics');
+  expect(mod.hapticsAvailable()).toBe(false);
+});

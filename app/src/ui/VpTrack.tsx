@@ -7,6 +7,8 @@ import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { isReadOnlyObserver, useGame } from '../store';
 import { buildTracks } from '../vp';
+import { VpPips } from './vpParts';
+import { playerInk } from '../theme';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { usePhoneLayout } from './usePhoneLayout';
 import { feel } from '../feel';
@@ -232,8 +234,8 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     <>
       {phone && <button className="phone-vp-strip" data-overlay-slot="victory-race" aria-label={`Victory race: you ${mine?.vp ?? 0} of ${mine?.target ?? 0} VP; leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`}
         aria-haspopup="dialog" onClick={() => { set({ vpExpanded: true }); feel.select(); }}>
-        <span>You <b data-celebration-counter="vp">{mine?.vp ?? 0}/{mine?.target ?? 0}</b></span>
-        <span>Lead {leader?.vp ?? 0}/{leader?.target ?? 0} <span aria-hidden="true">▾</span></span>
+        <span aria-hidden="true">You <span data-celebration-counter="vp"><VpPips vp={mine?.vp ?? 0} target={mine?.target ?? 10} perRow={10} mine /></span></span>
+        <span aria-hidden="true">Lead <VpPips vp={leader?.vp ?? 0} target={leader?.target ?? 10} perRow={10} mine={!!leader?.isMine} ink={leader?.members[0] ? playerInk(leader.members[0].id) : undefined} /> <span>▾</span></span>
       </button>}
       {!phone && <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
         {raceDetails}

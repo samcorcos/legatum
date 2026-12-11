@@ -657,6 +657,18 @@ export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: nu
   return pathTurns(path, viewCost(view, mover), maxMoves, maxMoves + turnStartBonus(from, roads, bonus, coast), from, roads, bonus, crossable, coast);
 }
 
+/** Moves `unit` has in the turn being planned: full moves plus the road/Coast start-of-turn bonus (core `reset_turn`). The view's `moves_left` is what last turn left over. */
+export function comingTurnMoves(view: PlayerView, unit: UnitView): number {
+  return unit.max_moves + turnStartBonus(unit.pos, viewRoads(view), roadMoves(view), viewCoast(view, unit.owner));
+}
+
+/** Where `unit`'s start-of-turn bonus moves come from, by the same check as `comingTurnMoves`: a road (a railway once Railways adds more), the Coast, or none. */
+export function moveBonusSource(view: PlayerView, unit: UnitView): 'road' | 'railway' | 'coast' | null {
+  if (viewRoads(view)?.(unit.pos)) return roadMoves(view) > ROAD_MOVES ? 'railway' : 'road';
+  if (viewCoast(view, unit.owner)?.(unit.pos)) return 'coast';
+  return null;
+}
+
 /** "+1 move" / "+2 moves (Railways)": the extra moves a unit gets for starting a turn on a road, from the same rule the planner uses. */
 export function roadBonusText(view: PlayerView): string {
   const n = roadMoves(view);
