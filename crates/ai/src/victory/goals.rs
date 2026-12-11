@@ -242,11 +242,11 @@ impl Planner<'_> {
         }
         picks.sort_by(|a, b| b.cmp(a));
         let (mut sum, mut used) = (0, 0);
-        while base + sum < GOAL + 3 && used < picks.len() && used * 2 < self.ctx.own_cities.len() {
+        while base + sum < GOAL + 3 && used < picks.len() && used < 2 {
             sum += picks[used].0;
             used += 1;
         }
-        if base < GOAL - 40 || base + sum < GOAL + 3 {
+        if base < GOAL - 20 || base + sum < GOAL + 3 {
             return;
         }
         for &(_, city) in &picks[..used] {
