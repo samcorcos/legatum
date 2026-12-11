@@ -35,7 +35,7 @@ import { peacefulRangedAt } from './diplomacy';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
-import { spotsIn, strikeRange, type Hold } from './airWing';
+import { settleHealing, spotsIn, strikeRange, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, releasedGarrisonLines, settlerSiteLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { buildCombatPlan, captureTime, planAttackers, type CombatPlan } from './map/combatFx';
@@ -1259,6 +1259,7 @@ export const useGame = create<State>((set, get) => {
     if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
     set({
       views: next,
+      airHeld: settleHealing(get().airHeld, next),
       unitIntros,
       goalDecisionSeen: seenGoalsAfterTurn(prev, get().goalDecisionSeen),
       unlockReopen: null,

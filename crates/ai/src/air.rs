@@ -152,12 +152,17 @@ pub(crate) fn air_orders_with_prizes(
         let Some(city) = view.cities.iter().find(|c| c.id == plane.city) else {
             continue;
         };
-        let mut best: Option<(i32, legatum_core::Hex, i32, u32)> = None;
+        let mut best: Option<(i32, legatum_core::Hex, i32)> = None;
         let mut consider = |pos: legatum_core::Hex, worth: i32, hp: i32| {
             if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
+                // A badly damaged aircraft rests in its hangar to heal (an aircraft with no order
+                // heals there): it considers only strikes that surely destroy their target.
+                if plane.hp < REST_BELOW_HP && f.win_chance < 100 {
+                    return;
+                }
                 let remaining = if marginal_strikes {
                     (hp - committed.get(&pos).copied().unwrap_or_default()).max(0)
                 } else {
@@ -169,8 +174,8 @@ pub(crate) fn air_orders_with_prizes(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                if best.is_none_or(|(v, p, _, _)| (value, p) > (v, pos)) && value > 0 {
-                    best = Some((value, pos, damage, f.win_chance));
+                if best.is_none_or(|(v, p, _)| (value, p) > (v, pos)) && value > 0 {
+                    best = Some((value, pos, damage));
                 }
             }
         };
@@ -195,10 +200,7 @@ pub(crate) fn air_orders_with_prizes(
         {
             consider(c.pos, 120, c.hp);
         }
-        // A badly damaged aircraft rests in its hangar to heal (an aircraft with no order heals
-        // there) unless the strike surely destroys its target.
-        let best = best.filter(|&(_, _, _, win)| plane.hp >= REST_BELOW_HP || win >= 100);
-        if let Some((value, target, damage, _)) = best {
+        if let Some((value, target, damage)) = best {
             let guard = if defense > 0 {
                 coverage::guard_value(
                     view,
@@ -610,6 +612,31 @@ mod tests {
             vec![Order::AirStrike {
                 plane: UnitId(30),
                 target: off(9, 8)
+            }]
+        );
+        // The sure kill is taken even when a richer target it cannot finish is also in range.
+        v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 100;
+        let mut weak = v.units.iter().find(|u| u.id == UnitId(2)).unwrap().clone();
+        weak.id = UnitId(3);
+        weak.kind = UnitKind::Spearman;
+        weak.pos = off(9, 9);
+        weak.hp = 1;
+        v.units.push(weak);
+        let mut full = v.clone();
+        full.aircraft[0].hp = 100;
+        assert_eq!(
+            air_orders(&full, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(9, 8)
+            }],
+            "at full health the Tank is the better target"
+        );
+        assert_eq!(
+            air_orders(&v, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(9, 9)
             }]
         );
     }

@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
+import { settleHealing } from '../airWing';
 import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
@@ -235,12 +236,22 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     } finally {
       document.body.removeEventListener('keydown', handleAircraftKey);
     }
-    // At full health the order ends: it needs orders again and says why.
+    // At full health the order ends when the turn's view arrives: it needs orders again and says why.
     view.aircraft![0].hp = 100;
+    act(() => useGame.setState((s) => ({ airHeld: settleHealing(s.airHeld, [view]) })));
+    expect(useGame.getState().airHeld[0].healing).toEqual([]);
     act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
     expect(card(900).querySelector('.up-status')?.textContent).toBe('Healed to full · needs orders');
     expect(card(900).querySelector('[data-testid="air-heal-hint"]')).toBeNull();
     expect(button(/^Heal/, card(900))).toBeUndefined();
+    // Damaged again on a later turn (say, by an interception): the finished Heal does not come back on its own.
+    view.aircraft![0].hp = 60;
+    act(() => useGame.setState((s) => ({ airHeld: settleHealing(s.airHeld, [view]) })));
+    expect(useGame.getState().airHeld[0].healing).toEqual([]);
+    expect(useGame.getState().airHeld[0].healed).toEqual([]);
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).querySelector('.up-status')?.textContent).not.toMatch(/^Heal/);
+    expect(button(/^Heal/, card(900)).classList.contains('active')).toBe(false);
   });
 
   it('a healing Bomber sits out a target in reach', () => {

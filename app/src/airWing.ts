@@ -39,8 +39,9 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
 }
 
 /** What the player answered for the aircraft. `planes`: kept as they are for `turn` only. `asleep`: kept until an enemy comes in reach (any turn).
- * `healing`: resting in the hangar until full health (Heal, H), whatever comes in reach; it asks for orders again once full. */
-export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[] }
+ * `healing`: resting in the hangar until full health (Heal, H), whatever comes in reach; it asks for orders again once full.
+ * `healed`: planes whose Heal ended at full health when this turn's view arrived (the "Healed to full" cue, this turn only). */
+export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[]; healed?: number[] }
 
 /** Whether the player has already answered this aircraft this turn by keeping it as it is. */
 const isHeld = (held: Hold | undefined, view: PlayerView, plane: number) => held?.turn === view.turn && held.planes.includes(plane);
@@ -48,7 +49,22 @@ const isAsleep = (held: Hold | undefined, plane: number) => !!held?.asleep?.incl
 /** On a Heal order and not yet at full health. */
 export const isHealing = (held: Hold | undefined, plane: AircraftView) => !!held?.healing?.includes(plane.id) && plane.hp < 100;
 /** Its Heal order just ended at full health: it needs orders again. */
-export const healedToFull = (held: Hold | undefined, plane: AircraftView) => !!held?.healing?.includes(plane.id) && plane.hp >= 100;
+export const healedToFull = (held: Hold | undefined, plane: AircraftView) => !!held?.healed?.includes(plane.id) && plane.hp >= 100;
+
+/** When a turn's views arrive, end each Heal that reached full health (or whose plane is gone), so a plane
+ * damaged again later is not silently put back on Heal; the finished ones keep the "Healed to full" cue for this turn. */
+export function settleHealing(airHeld: Record<number, Hold>, views: PlayerView[]): Record<number, Hold> {
+  let out = airHeld;
+  for (const v of views) {
+    const hold = out[v.me];
+    if (!hold?.healing?.length && !hold?.healed?.length) continue;
+    const hp = new Map((v.aircraft ?? []).map((a) => [a.id, a.hp]));
+    const healing = (hold.healing ?? []).filter((id) => (hp.get(id) ?? 100) < 100);
+    const healed = (hold.healing ?? []).filter((id) => (hp.get(id) ?? 0) >= 100);
+    out = { ...out, [v.me]: { ...hold, healing, healed } };
+  }
+  return out;
+}
 
 /** Turns a resting aircraft needs to reach full health (null: already full, or it heals nothing). */
 export function airTurnsToHeal(plane: AircraftView): number | null {
