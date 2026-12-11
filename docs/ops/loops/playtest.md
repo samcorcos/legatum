@@ -1,6 +1,6 @@
 # Playtest loop (shared by every agent family)
 
-Registry entries: [README.md](README.md#claude-playtest) and [README.md](README.md#astra-playtest). One prompt, run by every family that playtests. Each family's scheduler holds only the stub below, so a change merged here reaches every playtester on its next run. Mechanics differ by runner and live in the runner notes.
+Registry entries: [README.md](README.md#claude-playtest) and [Mobile](README.md#mobile-gameplay-loop) and [Desktop](README.md#desktop-gameplay-loop). The two Gameplay Loops use [their own shared instructions and platform sections](astra-playtest.md). Other runners use the stub below.
 
 ## Stub (the whole scheduled prompt)
 
@@ -85,9 +85,7 @@ The bar: Legatum on a phone should feel like a premium native game, not a web pa
 
 ### chatgpt (Astra)
 
-- Runner: the Astra (Codex) environment, while spare Codex capacity lasts.
-- Checkout `/workspace/legatum`; checkpoint `/workspace/astra-checkpoint.md` (keep the backlog and verdict record as sections in it); lock: a nonblocking exclusive lock on `/tmp/astra-active.lock` on Astra's host, held for the whole session.
-- Builds, the production upload block and saves: as in [playtest-setup.md](playtest-setup.md) ("Builds", "Saves"), with Astra's own browser control in place of the cloud recipe.
+Use the [Gameplay Loop stubs](astra-playtest.md) for mobile and desktop. Their independent checkpoint and review instructions replace this prompt for those schedules.
 
 ### gemini
 
