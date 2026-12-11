@@ -1,4 +1,4 @@
-// Bombardment on a phone (rules 140): tapping an empty fallen city while aiming previews "Kills 1 population",
+// Bombardment on a phone (rules 141): tapping an empty fallen city while aiming previews "Kills 1 population",
 // and your own exposed city's sheet says so. BOMBARD_SHOTS=<dir> picks where the screenshots go.
 import type { Page } from '@playwright/test';
 import { devices } from '@playwright/test';

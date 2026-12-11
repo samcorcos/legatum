@@ -971,7 +971,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
 [
   {
     "index": 0,
-    "message": "Mathematics requires Writing",
+    "message": "Mathematics requires Writing, Iron Working",
   },
 ]
 `;
@@ -980,7 +980,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
 [
   {
     "index": 0,
-    "message": "Mathematics requires Writing",
+    "message": "Mathematics requires Writing, Iron Working",
   },
 ]
 `;
@@ -992,7 +992,6 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
   "choices": [
     "Writing",
     "IronWorking",
-    "Horsemanship",
   ],
   "from": 0,
   "pending": 3,
@@ -1020,9 +1019,7 @@ exports[`eras: core behavior > a received free-technology grant is limited to th
   "broadcast": null,
   "free_techs": {
     "choices": [
-      "Mathematics",
       "IronWorking",
-      "Horsemanship",
       "CodeOfLaws",
       "Philosophy",
     ],
@@ -1825,7 +1822,7 @@ exports[`eras: core behavior > refuses and accepts research orders with the same
 [
   {
     "index": 0,
-    "message": "Mathematics requires Writing",
+    "message": "Mathematics requires Writing, Iron Working",
   },
 ]
 `;
@@ -2070,7 +2067,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 2`]
     },
     "era": 1,
     "known_by": 0,
-    "researchable": true,
+    "researchable": false,
     "tech": "Horsemanship",
     "turns": 5,
   },
@@ -2724,7 +2721,6 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 3`]
   "Currency",
   "Writing",
   "IronWorking",
-  "Horsemanship",
 ]
 `;
 
@@ -2926,7 +2922,7 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 6`]
     },
     "era": 1,
     "known_by": 0,
-    "researchable": true,
+    "researchable": false,
     "tech": "Horsemanship",
     "turns": 20,
   },
@@ -3579,7 +3575,6 @@ exports[`eras: core behavior > the research view, catalog and schedule agree 7`]
   "Sailing",
   "Writing",
   "IronWorking",
-  "Horsemanship",
 ]
 `;
 

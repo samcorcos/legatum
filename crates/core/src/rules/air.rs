@@ -416,7 +416,7 @@ fn validate_strike(
     battle::check_visible(state, player, target, vision)?;
     match battle::target_at(state, player, target) {
         Ok(_) => Ok(()),
-        // Rules 140: an empty barbarian camp can be blown up from the air.
+        // Rules 141: an empty barbarian camp can be blown up from the air.
         Err(_) if super::bombard::empty_camp_at(state, player, target).is_some() => Ok(()),
         Err(reason) => Err(reason),
     }
@@ -2036,7 +2036,7 @@ mod tests {
         );
     }
 
-    /// Rules 140: a strike on a fallen city with nobody in it kills one population, and earns no
+    /// Rules 141: a strike on a fallen city with nobody in it kills one population, and earns no
     /// XP; the strike on its last population destroys it.
     #[test]
     fn a_strike_on_an_empty_fallen_city_kills_population_then_destroys_it() {
@@ -2061,7 +2061,7 @@ mod tests {
         );
     }
 
-    /// Rules 140: an empty barbarian camp can be blown up from the air, for no Gold.
+    /// Rules 141: an empty barbarian camp can be blown up from the air, for no Gold.
     #[test]
     fn a_strike_destroys_an_empty_camp_for_no_gold() {
         let (mut s, a, _) = arena();

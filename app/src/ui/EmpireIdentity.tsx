@@ -1,5 +1,5 @@
 import { CrestMedallion } from '../brand/ornaments';
-import { describeLocation, empireLocation, empireMembers } from '../empires';
+import { describeLocation, empireLocation, empireMembers, unmetTeam } from '../empires';
 import { useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
 import type { PlayerView, TeamId } from '../types';
@@ -19,7 +19,7 @@ export function EmpireMark({ view, team, size = 26 }: { view: PlayerView; team: 
 export function EmpireWhere({ view, team }: { view: PlayerView; team: TeamId }) {
   const loc = empireLocation(view, team);
   return <span className="empire-where">
-    <span className="empire-where-text">{describeLocation(loc)}</span>
+    <span className="empire-where-text">{describeLocation(loc, !unmetTeam(view, team))}</span>
     {loc && <button className="link empire-show" onClick={() => {
       const game = useGame.getState();
       game.jumpTo(loc.at);

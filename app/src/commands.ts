@@ -53,7 +53,7 @@ export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: 
 
 export { peacefulAt, peacefulRangedAt, warDeclaration, warQueuedNow };
 
-/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians), or an empty barbarian camp in sight (rules 140: a shot destroys it). */
+/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians), or an empty barbarian camp in sight (rules 141: a shot destroys it). */
 export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
   return v.cities.some((c) => hexEq(c.pos, h) && atWar(v, c.owner))
     || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner))

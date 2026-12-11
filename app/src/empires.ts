@@ -140,8 +140,8 @@ export function empireLocation(view: PlayerView, team: TeamId): EmpireLocation |
 }
 
 /** One line: "Nearest city Harmonia ~16 tiles E of Astra". */
-export function describeLocation(loc: EmpireLocation | null): string {
-  if (!loc) return 'Location unknown: not met yet';
+export function describeLocation(loc: EmpireLocation | null, met = false): string {
+  if (!loc) return met ? 'Location unknown: no city or unit in sight' : 'Location unknown: not met yet';
   const where = loc.from === null ? '' : ` ~${loc.tiles} tile${loc.tiles === 1 ? '' : 's'} ${loc.direction} of ${loc.from}`;
   return loc.kind === 'city' ? `Nearest city ${loc.name}${where}` : `City not seen yet; their ${loc.name}${where}`;
 }

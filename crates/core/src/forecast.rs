@@ -101,14 +101,14 @@ pub struct BattleForecast {
     /// (`rules::air`). Omitted for every other attack, and for a Stealth Bomber, which passes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air_defence: Option<AirDefenceForecast>,
-    /// What a shot or strike does to what has no defence left (rules 140, `rules::bombard`): a
+    /// What a shot or strike does to what has no defence left (rules 141, `rules::bombard`): a
     /// hostile city seen at 0 HP with no garrison loses population, or an empty barbarian camp
     /// is destroyed. Omitted for every other attack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard: Option<BombardForecast>,
 }
 
-/// A bombarding hit (rules 140): one population killed per hit, the city destroyed by the hit
+/// A bombarding hit (rules 141): one population killed per hit, the city destroyed by the hit
 /// that kills its last; an empty camp destroyed outright. No XP, no Gold. A ground shot at an
 /// empty city still waits for a defender who slips in that turn (`rules::battle::HeldShot`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -709,7 +709,7 @@ pub fn forecast_attack_mode(
             era: view.era_of(c.owner),
         },
         (None, None) => {
-            // Rules 140: an empty barbarian camp in sight can be shot to pieces.
+            // Rules 141: an empty barbarian camp in sight can be shot to pieces.
             let camp = ranged
                 && view
                     .barbarian_camps

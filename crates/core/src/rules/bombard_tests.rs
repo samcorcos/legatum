@@ -1,4 +1,4 @@
-//! Rules 140: bombarding a fallen, empty city kills its population one hit at a time, and the
+//! Rules 141: bombarding a fallen, empty city kills its population one hit at a time, and the
 //! hit that kills its last population destroys it. Nothing is carried off and no XP is earned.
 use super::*;
 use crate::events::Defender;

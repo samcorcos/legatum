@@ -510,7 +510,7 @@ mod automatic_garrison_tests {
         assert_eq!(automatic_garrison_target(&peaceful, UnitId(10)), None);
     }
 
-    /// Rules 140: a shot at a fallen enemy city with nobody in it kills population. The planner
+    /// Rules 141: a shot at a fallen enemy city with nobody in it kills population. The planner
     /// takes it when nothing better is in reach; a garrison's standing auto-fire never does.
     #[test]
     fn the_planner_bombards_an_empty_fallen_city_but_auto_fire_does_not() {
@@ -550,7 +550,7 @@ mod automatic_garrison_tests {
         );
     }
 
-    /// Rules 140, the other side: a fallen city of ours with nobody in it and an enemy archer in
+    /// Rules 141, the other side: a fallen city of ours with nobody in it and an enemy archer in
     /// range would lose population to every shot, so a free unit nearby goes in to shield it.
     #[test]
     fn a_free_unit_covers_our_empty_fallen_city_from_bombardment() {

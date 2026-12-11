@@ -1051,6 +1051,13 @@ dialog.settings-modal {
 .tomb-readout { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font: 600 12px/1.1 var(--sans); white-space: nowrap; }
 .tomb-readout svg { color: var(--gilt, #8f6f1c); }
 .tomb-readout .tomb-short { display: none; }
+/* Egypt's tomb readout, short form: icon and "6/15" with a thin progress underline. Desktop switches to it
+   early in the top bar's compaction, so the brand and Gold income stay; phones always use it (the long label
+   ran over the Gold figure). */
+:is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-long { display: none; }
+:is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-short { display: inline; font: 600 16px/1 var(--num-font); }
+:is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) { position: relative; padding-bottom: 4px; }
+:is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short)::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
 .faction-goal-progress { display: grid; gap: 3px; padding: 4px 8px; border-left: 3px solid var(--gilt); background: color-mix(in srgb, var(--gilt) 10%, var(--panel)); font: 600 11px/1.25 var(--sans); color: var(--ink); cursor: help; }
 .faction-goal-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--gilt) 20%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule); }
 .faction-goal-meter i { display: block; height: 100%; background: var(--gilt); }
@@ -1086,11 +1093,6 @@ dialog.settings-modal {
   .topbar[data-compact~='brand'] .brand { display: none; }
   /* The Switzerland' hoard readout is also in the race row and the Gold tooltip. */
   .topbar[data-compact~='hoard'] .gold-hoard-readout { display: none; }
-  /* Egypt's tomb readout: icon and "6/15" with a thin progress underline, early, so the brand and Gold income stay. */
-  .topbar[data-compact~='tomb'] .tomb-readout .tomb-long { display: none; }
-  .topbar[data-compact~='tomb'] .tomb-readout .tomb-short { display: inline; font: 600 16px/1 var(--num-font); }
-  .topbar[data-compact~='tomb'] .tomb-readout { position: relative; padding-bottom: 4px; }
-  .topbar[data-compact~='tomb'] .tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
   /* Keep painted art legible; narrow chips shed figures before art. */
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
   .topbar[data-compact~='erachip'] .supply-stat b { font-size: 0; }
@@ -1810,7 +1812,7 @@ dialog.settings-modal {
 .cp-fire.fires {
   color: var(--ink);
 }
-/* Rules 140: a city at 0 health with nobody inside loses population to every hit. The ochre is the banner's notch colour. */
+/* Rules 141: a city at 0 health with nobody inside loses population to every hit. The ochre is the banner's notch colour. */
 .cp-exposed [data-testid="city-exposed"] {
   color: #8a5420;
 }

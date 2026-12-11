@@ -522,7 +522,7 @@ pub enum Event {
     /// A Celtic capture sack or an ordered Raze: the city burned. `sack_gold` is the Gold taken
     /// (60 per population for a sack, 10 for an ordered Raze); `camp` marks a Celtic warband camp.
     /// Ranged fire or air strikes killed population in a hostile city at 0 HP with nobody in it
-    /// (rules 140, `rules::bombard`). At 0 population left the city is destroyed (`CityRazed`
+    /// (rules 141, `rules::bombard`). At 0 population left the city is destroyed (`CityRazed`
     /// with `bombed`). Public, like the battles that caused it.
     CityBombarded {
         city: CityId,
@@ -546,7 +546,7 @@ pub enum Event {
         camp: Option<Hex>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
-        /// Destroyed by bombardment (rules 140, `rules::bombard`): its last population was killed by
+        /// Destroyed by bombardment (rules 141, `rules::bombard`): its last population was killed by
         /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
@@ -883,7 +883,7 @@ pub enum Event {
         by: PlayerId,
         unit: Option<UnitId>,
         gold: i32,
-        /// Destroyed by a shot or air strike on the empty camp (rules 140, `rules::bombard`): no Gold.
+        /// Destroyed by a shot or air strike on the empty camp (rules 141, `rules::bombard`): no Gold.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
     },

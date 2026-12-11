@@ -19,7 +19,7 @@ fn held_out_coalition_stall_seed_finishes() {
     // Baseline games on these maps end by turn 550. With promotions (G9) this seed followed a
     // different path through the same title deadlock (0 captures, every team at 5-9 VP) and
     // ended at turn 726; 900 still fails long before the old 1,200-turn stall. Since rules 62 a
-    // game with no limit still ends at `DEFAULT_TURN_LIMIT`; since rules 140 (one bombarded
+    // game with no limit still ends at `DEFAULT_TURN_LIMIT`; since rules 141 (one bombarded
     // city at turn 114 sends this seed down another path) it ends there in a three-way tie on
     // 8 VP, a draw the rules decide, not a stall: VP keeps moving all game.
     while !session.state.finished && session.state.turn < 900 {

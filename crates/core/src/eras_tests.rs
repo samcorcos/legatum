@@ -389,8 +389,8 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     let err = validate_city_order(&s, P0, &set_research(Education)).unwrap_err();
     assert!(err.contains("finish the Ancient era first"), "{err}");
 
-    // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics,
-    // without requiring Engineering, IronWorking, or CodeOfLaws.
+    // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics
+    // (and Iron Working, which Mathematics needs), without requiring Engineering or CodeOfLaws.
     let edu_path = eras::research_path(&BTreeSet::new(), Education);
     for ancient in eras::era_techs(0) {
         assert!(edu_path.contains(&ancient), "missing ancient {ancient:?}");
@@ -398,7 +398,7 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     assert!(edu_path.contains(&Philosophy));
     assert!(edu_path.contains(&Mathematics));
     assert!(!edu_path.contains(&Engineering));
-    assert!(!edu_path.contains(&IronWorking));
+    assert!(edu_path.contains(&IronWorking));
     assert!(!edu_path.contains(&CodeOfLaws));
     assert_eq!(edu_path.last(), Some(&Education));
 
@@ -551,7 +551,7 @@ fn finishing_the_last_tech_of_an_era_enters_the_next_that_turn() {
     assert_eq!(s.player(P0).researching, None, "a new plan is needed");
     assert!(s.player(P0).research_queue.is_empty());
     // And only the new era's unknown techs are researchable now.
-    assert!(economy::tech_available(&s, P0, TechId::Mathematics));
+    assert!(economy::tech_available(&s, P0, TechId::IronWorking));
     assert!(!economy::tech_available(&s, P0, TechId::Feudalism));
 }
 
@@ -1898,4 +1898,63 @@ fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
     known.remove(&TechId::Rocketry);
     known.insert(TechId::AirPower);
     assert_eq!(eras::research_blocker(&known, TechId::JetEngines), None);
+}
+
+/// A technology whose unlock uses a strategic resource (a unit, a supply building tier, or a
+/// better Siege tier) can never be researched before the technology that reveals that resource:
+/// the reveal is among its prerequisites, directly or through them and the era foundation.
+#[test]
+fn no_unlock_needs_a_resource_before_its_reveal_tech() {
+    use crate::resources::{Resource, building_need, siege_need, stats, unit_need};
+    use crate::types::{BuildingKind, Faction, UnitKind};
+    fn all_needed(t: TechId, out: &mut BTreeSet<TechId>) {
+        if let Some(max) = crate::eras::foundation_era(t) {
+            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
+                if out.insert(d.id) {
+                    all_needed(d.id, out);
+                }
+            }
+        }
+        for &p in crate::eras::prerequisites(t) {
+            if out.insert(p) {
+                all_needed(p, out);
+            }
+        }
+    }
+    let mut late = Vec::new();
+    let mut check = |what: String, tech: Option<TechId>, need: Option<Resource>| {
+        let (Some(tech), Some(need)) = (tech, need) else {
+            return;
+        };
+        let Some(reveal) = stats(need).revealed_by.filter(|r| *r != tech) else {
+            return;
+        };
+        let mut needed = BTreeSet::new();
+        all_needed(tech, &mut needed);
+        if !needed.contains(&reveal) {
+            late.push(format!(
+                "{what} ({tech:?}) uses {need:?}, revealed by {reveal:?}"
+            ));
+        }
+    };
+    for faction in Faction::ALL {
+        for unit in UnitKind::ALL {
+            let tech = crate::data::unit_stats_for(faction, unit).requires;
+            check(format!("{faction:?} {unit:?}"), tech, unit_need(unit));
+        }
+        for building in BuildingKind::ALL {
+            let tech = crate::data::building_stats_for(faction, building).requires;
+            check(
+                format!("{faction:?} {building:?}"),
+                tech,
+                building_need(building),
+            );
+        }
+    }
+    for tech in [TechId::Mathematics, TechId::Machinery, TechId::Metallurgy] {
+        check("Siege tier".into(), Some(tech), siege_need());
+    }
+    late.sort();
+    late.dedup();
+    assert!(late.is_empty(), "{late:#?}");
 }

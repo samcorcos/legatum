@@ -1,4 +1,4 @@
-// Fallen, empty cities for the bombardment UI (rules 140): a rival city at 0 health with nobody inside
+// Fallen, empty cities for the bombardment UI (rules 141): a rival city at 0 health with nobody inside
 // and an Archer in range, a one-population rival city, your own exposed city, and an empty barbarian camp.
 // Injected visual fixture only; not imported by the app. Built on the walls fixture's map.
 import { fromOffset } from '../hex';

@@ -408,7 +408,7 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
 }
 
 /**
- * The card for a bombarding hit (rules 140, core `forecast::BombardForecast`): what has no defence left is
+ * The card for a bombarding hit (rules 141, core `forecast::BombardForecast`): what has no defence left is
  * blown up, one population a hit, then the city; an empty camp at once. Board-game short: the Guide holds the rest.
  * `air`: an air strike lands at once; a ground shot still hits a unit that moves in first (core `HeldShot`).
  */

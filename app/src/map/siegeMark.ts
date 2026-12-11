@@ -29,7 +29,7 @@ function breath(time: number, level: SiegeLevel, reduced: boolean): number {
 export const POPULATION_EMBER = '#b9772f';
 
 /**
- * Rules 140: a city at 0 health with nobody inside loses 1 population to each hit. Its empty bar shows what is
+ * Rules 141: a city at 0 health with nobody inside loses 1 population to each hit. Its empty bar shows what is
  * left as one ochre notch per population (at most 24), so the next hits read as coming out of the city itself.
  */
 export function drawPopulationNotches(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, population: number) {

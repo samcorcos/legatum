@@ -1,4 +1,4 @@
-// Bombardment (rules 140): a city at 0 health with nobody inside loses 1 population to each ranged hit,
+// Bombardment (rules 141): a city at 0 health with nobody inside loses 1 population to each ranged hit,
 // and the last hit destroys it; an empty barbarian camp can be shot for no Gold. Checks the quiet banner
 // notches, the forecast card, the city card line and the turn report on the real WASM core.
 // BOMBARD_SHOTS=<dir> picks where the screenshots go.

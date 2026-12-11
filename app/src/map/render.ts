@@ -1435,7 +1435,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           // A Walls bar sits on a dark track with a small tower at its left end, so a rival's stone fill never reads as empty (UI review, PR 212).
           ctx.fillStyle = bar.walls ? WALLS_TRACK : TOKEN_INK.atlas.paper; ctx.fillRect(bx, by, bw, 4);
           ctx.fillStyle = bar.walls ? WALLS_STONE : healthColor(f); ctx.fillRect(bx, by, bw * f, 4);
-          // Rules 140: at 0 health with nobody inside, the empty bar shows the population the next hits kill.
+          // Rules 141: at 0 health with nobody inside, the empty bar shows the population the next hits kill.
           if (!bar.walls && cityExposed(view, c)) drawPopulationNotches(ctx, bx, by, bw, 4, c.population);
           ctx.strokeStyle = TOKEN_INK.atlas.ink; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 4);
           if (bar.walls) {
