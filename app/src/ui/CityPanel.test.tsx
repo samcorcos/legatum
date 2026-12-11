@@ -988,7 +988,7 @@ it('keeps the city selected after placing a world wonder so Great Works stays vi
   expect(container.querySelector('.cp-great-works')).not.toBeNull();
 });
 
-async function greatWorkCity(faction: 'Switzerland' | 'India') {
+async function greatWorkCity(faction: 'Switzerland' | 'India' | 'Egypt') {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', faction, 'Byzantium', 'Ada', 'Bo'));
   client.endTurn({});
@@ -1005,7 +1005,11 @@ async function greatWorkCity(faction: 'Switzerland' | 'India') {
   return { client, city: c };
 }
 
-it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production only', async (faction) => {
+it.each([
+  ['Switzerland', 'Production'],
+  ['India', 'Production'],
+  ['Egypt', 'Food'],
+] as const)('%s sees world wonders as %s only', async (faction, buildYield) => {
   await greatWorkCity(faction);
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelector(':scope > summary')).toBeNull();
@@ -1020,7 +1024,9 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(section.textContent).toContain('Wonders are built with Production only');
+  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
+  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
@@ -1029,6 +1035,11 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9 - buildableCount);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
+});
+
+it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
+  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
+  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {

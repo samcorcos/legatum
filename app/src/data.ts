@@ -1120,7 +1120,13 @@ export function greatWorkRequirement(building: BuildingKind): [BuildingKind, num
     default: return null;
   }
 }
-export const greatWorkRules = (_faction?: Faction) => `Each empire can complete one world wonder, and build only one at a time. There is one wonder per era; each can be completed only once in the world. Choose an owned land tile within three tiles of the city, outside its centre. The wonder replaces that tile's yield and improvement. Its builder scores +${GREAT_WORK_VP} VP while holding the tile; capturing a rival's wonder denies their point without awarding VP to the captor. Rival builders you have met are public. When a rival completes it first, banked Production on that wonder returns as Gold at 50%. A city in resistance makes no progress. Switching builds banks Production. Capturing a city clears its queue and banks. Completion uses up the builder's one wonder permanently.`;
+export const greatWorkRules = (faction?: Faction) => {
+  const buildYield = faction ? costYield(faction) : 'Production';
+  const refund = faction === 'Inca'
+    ? `When a rival completes it first, banked ${buildYield} on that wonder is lost.`
+    : `When a rival completes it first, banked ${buildYield} on that wonder returns as Gold at 50%.`;
+  return `Each empire can complete one world wonder, and build only one at a time. There is one wonder per era; each can be completed only once in the world. Choose an owned land tile within three tiles of the city, outside its centre. The wonder replaces that tile's yield and improvement. Its builder scores +${GREAT_WORK_VP} VP while holding the tile; capturing a rival's wonder denies their point without awarding VP to the captor. Rival builders you have met are public. ${refund} A city in resistance makes no progress. Switching builds banks ${buildYield}. Capturing a city clears its queue and banks. Completion uses up the builder's one wonder permanently.`;
+};
 
 // City spacing and faction range, matching core/data.rs.
 /** India may settle at distance 3; other factions require distance 4. */
