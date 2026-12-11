@@ -1515,7 +1515,6 @@ impl Planner<'_> {
             _ => true,
         });
         self.drop_settler_set_after_settler_buy();
-        self.keep_finishing_defense();
         // The reserve ledger closes the turn: troops the runway can't pay for pause in
         // non-front cities, optional purchases that would leave it short are withdrawn, and
         // only then are far-from-front units cut (`funding.rs`).
@@ -1561,46 +1560,6 @@ impl Planner<'_> {
                 .find(|c| c.id == *city)
                 .is_some_and(|c| c.population > data::SETTLER_MIN_POP),
             _ => true,
-        });
-    }
-
-    /// Hard (#1262): a defensive switch never drops a troop, or Walls that can still finish, when
-    /// it finishes no later than the replacement. Recorded sieges lost capitals while Spearman and
-    /// Archer swapped back and forth and nothing finished.
-    fn keep_finishing_defense(&mut self) {
-        if self.difficulty != AiDifficulty::Hard {
-            return;
-        }
-        let view = self.ctx.view;
-        self.orders.retain(|o| {
-            let Order::SetProduction { city, item } = o else {
-                return true;
-            };
-            let Some(d) = view
-                .cities
-                .iter()
-                .find(|c| c.id == *city)
-                .and_then(|c| c.detail.as_ref())
-            else {
-                return true;
-            };
-            let guard = |i: ProductionItem, walls_ok: bool| match i {
-                ProductionItem::Unit { unit } => legatum_core::rules::is_military(unit),
-                ProductionItem::Building {
-                    building: BuildingKind::Walls | BuildingKind::UpgradeWalls,
-                } => walls_ok,
-                _ => false,
-            };
-            let turns = d
-                .options
-                .iter()
-                .find(|op| op.item == *item)
-                .map_or(i32::MAX, |op| op.turns);
-            !(d.producing
-                .is_some_and(|cur| cur != *item && guard(cur, !d.walls_blocked))
-                && guard(*item, true)
-                && d.turns_to_complete
-                    .is_some_and(|t| (1..=turns).contains(&t)))
         });
     }
 
@@ -5564,8 +5523,8 @@ impl Planner<'_> {
                     && (!needs_ranged
                         || matches!(item, ProductionItem::Unit { unit }
                     if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
-            }) || (!falls
-                && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, None)))
+            }) || d.turns_to_complete == Some(1)
+                || (!falls && self.keeps_committed_unit(c, None))
             {
                 continue;
             }
