@@ -350,7 +350,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
               Managed by {owner?.name}.{' '}
             </>
           ) : (
-            <>{city.walls && <span data-testid="city-fog-walls">Walls {wallLevelLabel(city.walls_level ?? 1)}. </span>}Out of sight: other details may be old.</>
+            <>{city.walls && <span data-testid="city-fog-walls">Walls {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}. </span>}Out of sight: other details may be old.</>
           )}
         </div>}
         {!teammate && !observerActive && <ForeignCityActions city={city} view={view} />}

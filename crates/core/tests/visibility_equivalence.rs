@@ -304,7 +304,12 @@ fn shared_vision_updates_public_founding_capture_and_raze_without_private_fog() 
         let v = player_view(&s, p);
         let c = v.cities.iter().find(|c| c.id == city).unwrap();
         assert_eq!(c.owner, p3);
-        assert!(!c.visible && !c.walls);
+        assert!(!c.visible);
+        assert_eq!(
+            c.walls,
+            s.cities[&city].wall_tier() > 0,
+            "Walls are public through fog"
+        );
         assert!(v.tiles[index].ruin);
     }
     s.units.get_mut(&scout).unwrap().pos = site;

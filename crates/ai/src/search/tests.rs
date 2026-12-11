@@ -1054,8 +1054,8 @@ fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
     let fog_view = player_view(&state, p0);
     let fog_c = city_view(&fog_view, c_own);
     assert!(
-        !fog_c.walls && fog_c.walls_breached,
-        "unseen Walls rebuild in fog must not leak via walls_breached"
+        fog_c.walls && !fog_c.walls_breached,
+        "Walls rebuilt in fog are public and end the remembered breach"
     );
 
     // Regaining vision reveals the rebuilt Walls and clears walls_breached.

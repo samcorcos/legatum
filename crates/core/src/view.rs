@@ -2498,6 +2498,10 @@ pub fn player_view_cached(
                 if !seen.walls {
                     seen.walls_damage = 0;
                 }
+                // Rebuilt Walls are public too: a remembered breach ends with them.
+                if current.walls_breached_by.is_none() {
+                    seen.walls_breached_by = None;
+                }
                 seen
             };
             let mut observed = CityView::observed(
