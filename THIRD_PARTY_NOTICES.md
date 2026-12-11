@@ -7,9 +7,9 @@ against `Cargo.lock` (92 external Rust crates), `app/package-lock.json` (186 npm
 `app/public/audio/manifest.json` (127 audio files). No shipped code dependency is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
-devDependencies only, never shipped in the web build. Fourteen third-party audio files under
+devDependencies only, never shipped in the web build. Twelve third-party audio files under
 `app/public/audio/` are GPL-2.0-or-later and 53 are CC BY-SA 3.0; they remain under their original licences
-and the 14 GPL files are flagged for replacement before any commercial release.)
+and the 12 GPL files are flagged for replacement before any commercial release.)
 
 Where a component offers a choice of licences, Legatum uses it under MIT or, where MIT is not offered, Apache-2.0.
 
@@ -102,20 +102,20 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
   Ubuntu's `warzone2100-music` package), licensed under Creative Commons Attribution-ShareAlike 3.0
   (https://creativecommons.org/licenses/by-sa/3.0/). Cut to the first four minutes, loudness-matched and re-encoded
   (`tools/audio/build_later.py`); the edited files stay under CC BY-SA 3.0.
-- **GPL version 2 or later** (14 files, for sounds no CC source covered):
+- **GPL version 2 or later** (12 files, for sounds no CC source covered):
   6 music tracks for the Machine Age and the World War era from The Battle for Wesnoth (https://www.wesnoth.org/),
   by Mattias Westlund, Jeremy Nicoll, Tyler Johnson and Doug Kaufman; two musket shots by Richard Kettering (Jetrel)
   and three cries of a falling soldier by Lari Nieminen (zookeeper), also from The Battle for Wesnoth (author and licence of each file in the game's `copyrights.csv`); and one drone
-  sound and two machine-gun bursts (an aircraft's guns) from Warzone 2100 (https://wz2100.net/; Debian's copyright file for `warzone2100-data`). Trimmed,
-  loudness-matched and re-encoded (`tools/audio/build_gpl.py` and `tools/audio/build_air_guns.py`, which name each source file); the edited files stay
+  sound from Warzone 2100 (https://wz2100.net/; Debian's copyright file for `warzone2100-data`). Trimmed,
+  loudness-matched and re-encoded (`tools/audio/build_gpl.py`, which names each source file); the edited files stay
   under the GPL, version 2 or later. The licence text is in `app/public/audio/licenses/GPL-2.0-or-later.txt`. The
   GPL covers these audio files only: they are separate works that the game plays, and it does not extend to
   Legatum's code or art.
-- **CC BY 4.0** (11 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
+- **CC BY 4.0** (13 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
   (https://www.freecol.org/; Debian's copyright file for the game: `data/default/resources/music/default/*`),
   "Ritual Traps" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov;
-  https://opengameart.org/content/ritual-traps), for the Aztecs, and two Freesound recordings copied from Unciv: "uzzi_full_single" by Deganoth and "ceremonial cannon fire" by
-  DylanSmithSound. Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/);
+  https://opengameart.org/content/ritual-traps), for the Aztecs, and two Freesound recordings copied from Unciv: "uzzi_full_single" by Deganoth (also built into two bursts of an
+  aircraft's guns, `tools/audio/build_air_guns.py`) and "ceremonial cannon fire" by DylanSmithSound. Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/);
   trimmed, loudness-matched and re-encoded. The licence text is in `app/public/audio/licenses/CC-BY-4.0.txt`.
 - **CC BY 3.0** (4 files): "Great Pyramids", "Face to Face" and "Life in Forest" by Alexandr Zhelanov
   (https://soundcloud.com/alexandr-zhelanov; https://opengameart.org/content/forgotten-music-of-aztecs), music for

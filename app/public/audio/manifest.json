@@ -1973,27 +1973,27 @@
     "events": [
       "fx:airGuns:1"
     ],
-    "title": "Heavy machine gun (mgheavy.ogg)",
-    "author": "the Warzone 2100 Project",
-    "source": "https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-data_4.4.2-1build3_all.deb (usr/share/games/warzone2100/base.wz: audio/sfx/weapons/mgheavy.ogg)",
-    "attribution": "\"Heavy machine gun (mgheavy.ogg)\" by the Warzone 2100 Project (https://wz2100.net/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "title": "uzzi_full_single",
+    "author": "Deganoth",
+    "source": "https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/shot.mp3 (a copy of https://freesound.org/people/Deganoth/sounds/348685/)",
+    "attribution": "\"uzzi_full_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum",
     "rationale": "An aircraft's machine guns, when a Fighter or an Air Defence meets an air strike.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 1.1 s with a 0.25 s fade-out, 3 ms fade-in and 10 ms fade-out; static gain -6.6 dB (now -20.2 LUFS, -4.9 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
-    "gain": 0.64
+    "license": "CC-BY-4.0",
+    "modified": "one shot (silence trimmed, cut to 0.45 s; each round but the last cut to 0.07 s with a 20 ms decay, the last at half level) repeated 8 times 75 ms apart with fixed per-round pitch (±4%) and level changes, the burst fading 25%; 3 ms fade-in and 150 ms fade-out; static gain +0.8 dB (now -21.1 LUFS, -3.6 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "gain": 0.71
   },
   {
     "file": "fx/air-guns-2.m4a",
     "events": [
       "fx:airGuns:2"
     ],
-    "title": "Assault gun (asltmg.ogg)",
-    "author": "the Warzone 2100 Project",
-    "source": "https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-data_4.4.2-1build3_all.deb (usr/share/games/warzone2100/base.wz: audio/sfx/weapons/asltmg.ogg)",
-    "attribution": "\"Assault gun (asltmg.ogg)\" by the Warzone 2100 Project (https://wz2100.net/), GPL v2 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html), edited for Legatum",
+    "title": "uzzi_full_single",
+    "author": "Deganoth",
+    "source": "https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/shot.mp3 (a copy of https://freesound.org/people/Deganoth/sounds/348685/)",
+    "attribution": "\"uzzi_full_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum",
     "rationale": "An aircraft's machine guns, when a Fighter or an Air Defence meets an air strike.",
-    "license": "GPL-2.0-or-later",
-    "modified": "silence trimmed, cut to at most 1.1 s with a 0.25 s fade-out, 3 ms fade-in and 10 ms fade-out; static gain -7.4 dB (now -20.3 LUFS, -7.0 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
+    "license": "CC-BY-4.0",
+    "modified": "one shot (silence trimmed, cut to 0.45 s; each round but the last cut to 0.07 s with a 20 ms decay, the last at half level) repeated 10 times 60 ms apart with fixed per-round pitch (±4%) and level changes, the burst fading 25%; 3 ms fade-in and 150 ms fade-out; static gain +1.0 dB (now -20.3 LUFS, -4.6 dBTP); mixed to mono, resampled to 44.1 kHz, encoded as AAC-LC 64 kb/s .m4a; metadata stripped",
     "gain": 0.65
   }
 ]
