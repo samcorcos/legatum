@@ -256,7 +256,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   // Lockdown Mode on iPhone, iPad and Mac switches WebAssembly off, so the engine can't start at all.
   const noWasm = engine && typeof WebAssembly === 'undefined';
   const sentence = noWasm
-    ? 'This device has WebAssembly turned off, and the game needs it. If Lockdown Mode is on, turn it off for this app or site in Settings > Privacy & Security > Lockdown Mode > Configure Web Browsing.'
+    ? 'The game can\'t start on this device. If Lockdown Mode is on, turn it off for this app in Settings > Privacy & Security, then reload.'
     : engine
     ? 'The game did not finish loading. Check your connection, then reload the page.'
     : goBack
