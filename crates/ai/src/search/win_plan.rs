@@ -647,6 +647,7 @@ fn refine_diplomacy(
             | legatum_core::Faction::Sparta
             | legatum_core::Faction::Byzantium
             | legatum_core::Faction::Aztecs
+            | legatum_core::Faction::Switzerland
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -763,8 +764,8 @@ fn refine_gold_spending(
         && ctx.active_wars == 0
         && ctx.threatened_cities == 0
         && net_gpt > 0
-        && view.economy.gold >= 2_500
-        && view.economy.gold + net_gpt * 25 >= hoard;
+        && view.economy.gold >= 1_200
+        && view.economy.gold + net_gpt * 40 >= hoard;
     let swiss_dec = view
         .players
         .iter()

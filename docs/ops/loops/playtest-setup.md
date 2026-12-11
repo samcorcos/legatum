@@ -1,0 +1,77 @@
+# Playtest setup (Claude cloud container)
+
+Mechanics for the Claude runner of the [playtest loop](playtest.md); other families use the parts their runner notes point to. The loop's prompt covers judgment; this page covers how to build, play, save and coordinate. The Claude runner works only in the Claude cloud container. Never use the maintainer's Mac or their browser for playtests: browser control there competes with them for the screen, and the Mac's agent lanes stay browser-free.
+
+## Files (private project storage, not this repository)
+
+All under `/mnt/project-files/playtest/` (create it on the first run):
+
+| File | What |
+| --- | --- |
+| `lock.json` | The playtest lock (below). |
+| `checkpoint.md` | The campaign checkpoint the next session resumes from; newest entry on top. |
+| `backlog.md` | Findings ranked below the top three, with their evidence, for a later session to promote. |
+| `verdicts.md` | One row per reviewed issue: issue, category (ai, ui, art, text, rules, perf, crash), verdict (accepted, narrowed, rejected), date. |
+| `saves/<campaign>/` | Exported saves and game histories, named `<faction>-t<turn>-<build>.legatum.json`. |
+| `shots/<issue or date>/` | Screenshots used as evidence. |
+
+`/mnt/project-files` is a network mount: write a file, then read it back about ten seconds later before relying on it.
+
+## Lock
+
+Scheduled runs start in fresh containers, so a `/tmp` lock does not work. The lock is `/mnt/project-files/playtest/lock.json`: `{"session": "<session or thread name>", "started_at": "<UTC ISO>", "heartbeat_at": "<UTC ISO>"}`.
+
+1. If the file exists and `heartbeat_at` is less than 90 minutes old, another session is playing: skip this run.
+2. Otherwise write your own lock, wait ten seconds, read it back, and continue only if it still names your session (a race goes to whichever write landed last).
+3. Refresh `heartbeat_at` at least every 30 minutes while playing.
+4. Delete the file after the save is exported and the browser is closed. A lock left by a crashed run goes stale by rule 1.
+
+The Astra (Codex) loop runs on its own host with its own `/tmp` lock and checkpoint; it cannot see this lock. The two never share a campaign, so no shared lock is needed with it. Both search the same GitHub tracker before filing.
+
+## Builds
+
+Rotate between a fresh build of `origin/master` and production.
+
+**Master (default).** Build the exact fetched commit in its own worktree, with uploads off:
+
+```sh
+git fetch origin master && git worktree add /tmp/pt-master origin/master && cd /tmp/pt-master
+cargo install wasm-pack --version 0.15.0 --locked   # once per container, about 3 minutes
+LEGATUM_WASM_NO_OPT=1 CARGO_TARGET_DIR=/tmp/pt-target scripts/build-wasm.sh
+LEGATUM_RELAY_URL=none scripts/build-web.sh --skip-wasm
+cd app && npx vite preview --port 4173 --strictPort &   # http://127.0.0.1:4173/
+```
+
+Leave `LEGATUM_GAMES_URL` and `VITE_LEGATUM_GAMES_URL` unset: a build without them uploads nothing. Use `LEGATUM_RELAY_URL=none` for solo play. Record the commit (`git rev-parse --short HEAD`) and the rules version in the checkpoint. If the rules version moves and an old save no longer loads, keep that campaign on its old build (rebuild that commit) and use current master separately for checks of shipped changes.
+
+**Production.** `https://playlegatum.com/`. This container's network proxy is authorised for `games.playlegatum.com`, so an unblocked production game from here would upload as if a real player had played it. Before creating or loading any game on production:
+
+1. Use a fresh browser profile and route `https://games.playlegatum.com/**` to abort (`context.route(...)`). A route lives only while the script that set it is attached, so with the step-by-step recipe below every step script sets it again before it touches the page.
+2. Verify the block: from the page, `fetch('https://games.playlegatum.com/v1/games/x', {method: 'HEAD'})` must fail ("Failed to fetch"). Log every request to that host for the whole session.
+3. If either step fails, look at production read-only (title screen, menus, the Guide) and play on a local build instead.
+
+Record the web commit shown on the title screen. `?playtest=astra` marks a game as an agent playtest, but do not rely on it until persistence through save, reload and upload and the exclusion from human-player statistics have both been verified on the deployed build (see issue #1430 and [game-archive.md](../../game-archive.md#automated-browser-playtests)).
+
+## Browser recipe
+
+Chromium and Playwright are pre-installed in the container (`require('playwright')` works from any directory). Keep one browser alive for the whole session and drive it step by step, the way a player would:
+
+```sh
+/opt/pw-browsers/chromium --headless=new --no-sandbox --remote-debugging-port=9222 --user-data-dir=/tmp/pt-profile about:blank &
+```
+
+Each step is a short Node script that attaches with `chromium.connectOverCDP('http://127.0.0.1:9222')`, takes the open page, does one player action (click a visible button by its text or role, press a key, drag the map), waits for the screen to settle, and saves a screenshot that you then look at. Choose the next action from that screenshot, not from the page's code.
+
+Viewports: 1000x600 and 1440x900 for desktop, 390x844 with touch for iPhone (Playwright's iPhone device profile). Evidence screenshots for UI and art findings use all three; screenshots only you look at can use device scale 1.
+
+Known cloud noise: requests to `cinematics.playlegatum.com` fail here (blocked host), so cinematics do not play. That is not a finding.
+
+## Saves
+
+- Save with the game menu's **Save to file…** at least every 15 turns, at the first city capture in a rush session, and before closing the browser. Load with **Load from file…**. The menu's **Advanced → Export game history** writes the full history for replay.
+- Downloads land through Playwright's download event; move them to `saves/<campaign>/`, then reload the save once to verify it opens at the same turn.
+- A rush session where the AI clearly failed to respond: attach the save path and history to the AI issue, and propose the position as a candidate defence checkpoint for the recorded-game gate (`tools/sim/fixtures/human-checkpoints.json`, [human-bench README](../../sim-results/human-bench/README.md)). Agent games are not human games: they never enter `tools/sim/fixtures/human-games/`.
+
+## Verdicts
+
+After each session, read the new comments on issues labelled `author:claude` that this loop filed (their body ends "Filed by the claude playtest loop."), and add a row to `verdicts.md` for each new verdict. A category with at least five verdicts and fewer than a third accepted is switched off: write `off: <category> (<date>, n accepted of m)` at the top of `verdicts.md`. The maintainer turns a category back on by deleting that line.

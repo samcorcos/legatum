@@ -1,10 +1,5 @@
-//! Tuned decision parameters for the scripted AI, loaded from a JSON file (`--ai-params`).
-//!
-//! Pillar 6: this file can hold personality knobs and bounded tactical/macro decision weights.
-//! These parameters feed the planner's preferences and nothing else; the
-//! brain still sees only its fogged `PlayerView` and every order goes through the core's
-//! validation. There is no field for yields, costs, vision, prices or any other rule, and
-//! unknown fields are rejected, so a genome cannot change the game, only how the AI decides.
+//! Tuned decision parameters for the scripted AI (`--ai-params`).
+//! Pillar 6: preferences only; the brain sees only its fogged `PlayerView` and every order is validated by core.
 
 use crate::difficulty;
 use crate::knobs::Knobs;
@@ -891,34 +886,18 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome's base personality before difficulty scaling (`military + 20` on Hard -> 80):
-/// raises expansion (85) and mid-game aggression (40) while trimming military base to 60
-/// (final 80) and keeping high science/economy (95/95) paired with war-disciplined macro
-/// decision genes (`campaign_commit`, `peace_credibility`, `strike_eagerness`,
-/// `war_commit_ratio`, `era_entry_percent`, `scout_find`, `surplus_purchase_percent`,
-/// `recover_hp`).
+/// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
-
-/// Hard Sparta's base personality before difficulty scaling (#1050): raises mid-game
-/// economy (95), science (80), and expansion (75) while Easy/Normal keep `Knobs::for_faction`.
+/// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
-
-/// Hard Athens's base personality before difficulty scaling (#1115): pushes wide Lyceum
-/// expansion (`expansion = 100`) and mid-game economy (`economy = 90`) with a lean-but-firm
-/// defense (`military = 48`) so Athens snowballs cities, Lyceums, and tech into VP and
-/// conquest wins while Easy/Normal keep `Knobs::for_faction`.
+/// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
-
-/// Hard India's base personality before difficulty scaling (#1151): raises mid-game science (95)
-/// and economy (100) to compound India's +7%/neighbor city-network bonus and zero-upkeep
-/// Revenue Offices while keeping disciplined core expansion (75) and defense (58).
-/// Easy and Normal keep `Knobs::for_faction`.
+/// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
-
-/// Hard Germany's base personality before difficulty scaling (#1351): keeps stock Germany's
-/// tuned `BUILTIN_FACTION_DECISIONS` while nudging expansion (35), military (62), science (75),
-/// and aggression (25) from the legacy `(15, 59, 48, 100, 0)` base. Easy/Normal keep stock knobs.
+/// Hard Germany base knobs (#1351; Easy/Normal keep stock knobs).
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(35, 62, 75, 100, 25);
+/// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
+pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -928,6 +907,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
         (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
+        (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -1010,10 +990,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Athens, "strike_eagerness", 0),
     (Faction::Athens, "walls_near_enemy_bonus", 150),
     (Faction::Athens, "war_siege", 120),
-    // Hard India (#1151): pack a tight low-corruption core around the capital, rush Currency
-    // for zero-upkeep Revenue Offices and the Imperial Diwan (+2 VP), fortify frontier cities,
-    // and compound India's +7% network yields into economy, science, and decisive sieges.
-    // Easy and Normal keep `BUILTIN_FACTION_DECISIONS`.
+    // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),
     (Faction::India, "india_last_office_value", 1600),
@@ -1032,6 +1009,16 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
+    // Hard Switzerland (#1517): raise guard, 2nd-front discipline, wide expansion, and building/research weights.
+    (Faction::Switzerland, "army_hard_extra", 2),
+    (Faction::Switzerland, "second_front_temperament", -50),
+    (Faction::Switzerland, "production_building_percent", 120),
+    (Faction::Switzerland, "research_economy_percent", 110),
+    (Faction::Switzerland, "research_military_percent", 95),
+    (Faction::Switzerland, "settler_open_cities", 6),
+    (Faction::Switzerland, "settler_chain_priority", 1200),
+    (Faction::Switzerland, "settler_min_site_score", 40),
+    (Faction::Switzerland, "surplus_purchase_percent", 100),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City

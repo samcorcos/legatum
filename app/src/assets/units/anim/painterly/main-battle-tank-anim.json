@@ -10,7 +10,7 @@
     64,
     114
   ],
-  "figureHeightFrac": 0.3566,
+  "figureHeightFrac": 0.5234,
   "facings": [
     "se",
     "sw"
@@ -44,7 +44,7 @@
       "attackKind": "melee"
     }
   },
-  "figureWidthFrac": 0.9375,
-  "bodyHeightFrac": 0.2891,
-  "bodyWidthFrac": 0.8907
+  "figureWidthFrac": 0.7969,
+  "bodyHeightFrac": 0.4922,
+  "bodyWidthFrac": 0.8125
 }
