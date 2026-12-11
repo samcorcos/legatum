@@ -7,7 +7,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
-import { handleGameKey } from '../screens/gameKeyHandler';
+import { settleHealing } from '../airWing';
+import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
@@ -160,7 +161,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.getAttribute('data-air-state')).toBe('ready');
     expect(fighter.textContent).toMatch(/Ready: \d+ targets? within 5 tiles/);
     expect(fighter.textContent).toContain('stay on guard to intercept');
-    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'Rebase…R', 'Disband']);
+    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'HealH', 'Rebase…R', 'Disband']);
     // Staying on guard answers it for this turn.
     act(() => button(/Stay on guard/, fighter).click());
     expect(card(901).getAttribute('data-air-state')).toBe('guard');
@@ -183,12 +184,12 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.textContent).toContain('No enemy unit or city is visible within 5 tiles');
     expect(fighter.textContent).not.toContain('or rebase it');
     // The fixture has one city, so Rebase explains why it is unavailable.
-    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
+    expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Stay on guardF', 'HealH', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     expect(button(/^Rebase/, fighter).disabled).toBe(true);
     expect(fighter.textContent).toContain('Rebase unavailable: no other city');
     act(() => button(/^Stay on guard/, fighter).click());
     expect(card(901).textContent).toContain('Waiting on guard');
-    expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'WakeF', 'Rebase…R', 'Disband']);
+    expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'WakeF', 'HealH', 'Rebase…R', 'Disband']);
     expect(useGame.getState().airHeld[0].asleep).toEqual([901]);
   });
 
@@ -203,6 +204,69 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     // A card with nothing to strike still shows the next action: Wait is the one primary (8.9.6 UI review).
     expect(button(/^Wait for target/, bomber).classList.contains('primary')).toBe(true);
+  });
+
+  it('a damaged Bomber offers Heal (H): it rests in its hangar until full, then asks for orders again', () => {
+    render((view) => { quiet(view); view.aircraft![0].hp = 25; });
+    const bomber = card(900);
+    expect(bomber.querySelector('[data-testid="air-heal-hint"]')?.textContent?.trim()).toBe('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Wait for targetF', 'HealH', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
+    // One primary: Heal, not Wait, for a damaged plane with nothing in reach.
+    expect(button(/^Heal/, bomber).classList.contains('primary')).toBe(true);
+    expect(button(/^Wait for target/, bomber).classList.contains('primary')).toBe(false);
+    act(() => button(/^Heal/, bomber).click());
+    expect(useGame.getState().airHeld[0].healing).toEqual([900]);
+    const view = useGame.getState().views![0]!;
+    const city = view.cities.find((c) => c.id === view.aircraft![0].city)!;
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).querySelector('.up-status')?.textContent).toBe('Healing: full in 4 turns');
+    expect(card(900).textContent).toContain('Heals 20 health a turn. Asks for orders again at full health.');
+    expect(card(900).querySelector('[data-testid="air-heal-hint"]')).toBeNull();
+    expect(button(/^Heal/, card(900)).classList.contains('active')).toBe(true);
+    // While healing, Heal is the one rest control: Wait and Skip are gone.
+    expect([...card(900).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'HealH', 'Rebase…R', 'Disband']);
+    // H again stops it; with no selection the key does nothing.
+    act(() => useGame.getState().select({ kind: 'air', id: 900 }));
+    document.body.addEventListener('keydown', handleAircraftKey);
+    try {
+      act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' })); });
+      expect(useGame.getState().airHeld[0].healing).toEqual([]);
+      act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' })); });
+      expect(useGame.getState().airHeld[0].healing).toEqual([900]);
+    } finally {
+      document.body.removeEventListener('keydown', handleAircraftKey);
+    }
+    // At full health the order ends when the turn's view arrives: it needs orders again and says why.
+    view.aircraft![0].hp = 100;
+    act(() => useGame.setState((s) => ({ airHeld: settleHealing(s.airHeld, [view]) })));
+    expect(useGame.getState().airHeld[0].healing).toEqual([]);
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).querySelector('.up-status')?.textContent).toBe('Healed to full · needs orders');
+    expect(card(900).querySelector('[data-testid="air-heal-hint"]')).toBeNull();
+    expect(button(/^Heal/, card(900))).toBeUndefined();
+    // Damaged again on a later turn (say, by an interception): the finished Heal does not come back on its own.
+    view.aircraft![0].hp = 60;
+    act(() => useGame.setState((s) => ({ airHeld: settleHealing(s.airHeld, [view]) })));
+    expect(useGame.getState().airHeld[0].healing).toEqual([]);
+    expect(useGame.getState().airHeld[0].healed).toEqual([]);
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).querySelector('.up-status')?.textContent).not.toMatch(/^Heal/);
+    expect(button(/^Heal/, card(900)).classList.contains('active')).toBe(false);
+  });
+
+  it('a healing Bomber sits out a target in reach', () => {
+    render((view) => { view.aircraft![0].hp = 30; });
+    expect(card(900).getAttribute('data-air-state')).toBe('ready');
+    act(() => useGame.getState().healAir(900));
+    const view = useGame.getState().views![0]!;
+    const city = view.cities.find((c) => c.id === view.aircraft![0].city)!;
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).getAttribute('data-air-state')).toBe('idle');
+    expect(card(900).querySelector('.up-status')?.textContent).toBe('Healing: full in 4 turns');
+    // A strike ends the Heal order.
+    act(() => button(/^Strike/, card(900)).click());
+    act(() => container.querySelector<HTMLButtonElement>('.air-target')!.click());
+    expect(useGame.getState().airHeld[0].healing).toEqual([]);
   });
 
   it('a Bomber with targets is ready: Strike is the primary, Wait sets it aside for the turn', () => {

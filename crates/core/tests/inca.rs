@@ -199,7 +199,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
     );
     assert!(errs.is_empty(), "resource lease should be valid: {errs:?}");
 
-    // The Tribute World Age card is paid in Food by the Inca (rules 135), so it is not refused.
+    // The Tribute World Age card is paid in Food by the Inca (rules 136), so it is not refused.
     let tribute_seed = (1u64..500)
         .find(|&seed| {
             let mut setup = GameSetup::standard(seed, [Faction::Inca, Faction::Rome]);
