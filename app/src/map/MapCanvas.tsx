@@ -47,7 +47,7 @@ import { useBattlePreview } from './battlePreview';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor } from './orderMarks';
-import { campaignOf } from '../campaigns';
+import { campaignOf, campaignOffer, useCampaignOffers } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { placeCompass as compassPlace, type Rect } from './compass';
 import { observeHudLayout } from './hudObserver';
@@ -443,7 +443,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [view, orders, orderErrors, ownSel]);
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
-  const campaigns = useMemo(() => campaignArrowsFor(view, orders), [orders, view]);
+  const campaignDeclined = useGame((s) => s.campaignDeclined);
+  const campaignOffersOn = useCampaignOffers((s) => s.enabled);
+  const campaigns = useMemo(() => campaignArrowsFor(view, orders, view ? campaignOffer(view, orders, campaignDeclined, campaignOffersOn) : null),
+    [orders, view, campaignDeclined, campaignOffersOn]);
   const confirmTargets = useMemo(
     () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),
     [view, orders, orderErrors],

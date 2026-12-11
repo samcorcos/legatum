@@ -1,18 +1,37 @@
 // Campaigns (core `campaigns`): the player hands land units to the Hard AI's tactical planner to take one enemy city.
 // Membership is a free order (`SetCampaign`); at Ready each campaign's members get this turn's orders from WASM,
 // planned only from this seat's own view. A manual order to a member takes it out of the campaign.
-import type { CampaignView, CityId, CityView, Order, PlayerView, UnitId, UnitView } from './types';
+import { create } from 'zustand';
+import type { CampaignView, CityId, CityView, Hex, Order, PlayerView, UnitId, UnitView } from './types';
 import { RULES, landMilitary } from './data';
 import { UNIT_ACTIONS, orderUnit, pendingUnitOrder } from './orders';
-import { atWar } from './diplomacy';
+import { atWar, warQueuedNow } from './diplomacy';
 import { distance, hexEq } from './hex';
 
 export const CAMPAIGN_GATHER_RADIUS: number = RULES.campaignGatherRadius;
 export const CAMPAIGN_STALL_TURNS: number = RULES.campaignStallTurns;
 export const PREPARED_PERCENT: number = RULES.campaignPreparedPercent;
 export const PREPARED_TURNS: number = RULES.campaignPreparedTurns;
-/** Units ordered at one enemy city before the game offers a campaign. */
+/** Units headed for one enemy city before the game offers a campaign. */
 export const CAMPAIGN_OFFER_AT = 3;
+/** The offer waits for the mid game: before this turn or era (0 Ancient, 2 Medieval) wars are small enough to fight by hand. */
+export const CAMPAIGN_OFFER_TURN = 100;
+export const CAMPAIGN_OFFER_ERA = 2;
+
+export const CAMPAIGN_OFFERS_KEY = 'legatum.campaignOffers';
+function readOffersOn(): boolean {
+  try { return globalThis.localStorage?.getItem(CAMPAIGN_OFFERS_KEY) !== 'false'; }
+  catch { return true; }
+}
+/** The player's setting: offer campaigns at all (Settings, or the offer's "Stop offering campaigns"). */
+export const useCampaignOffers = create<{ enabled: boolean; setEnabled(enabled: boolean): void }>((set) => ({
+  enabled: readOffersOn(),
+  setEnabled: (enabled) => {
+    try { globalThis.localStorage?.setItem(CAMPAIGN_OFFERS_KEY, String(enabled)); }
+    catch { /* Keep the session preference when storage is unavailable. */ }
+    set({ enabled });
+  },
+}));
 
 export type CampaignPhase = 'March' | 'Gather' | 'Assault';
 export const PHASES: { phase: CampaignPhase | 'Taken'; label: string }[] = [
@@ -124,26 +143,54 @@ export async function addCampaignOrders(view: PlayerView, orders: Order[]): Prom
   return out;
 }
 
-/** Own land units, not yet in a campaign, with a move ordered onto this enemy city this turn. */
-export function orderedAt(view: PlayerView, orders: readonly Order[], city: CityView): UnitView[] {
-  return view.units.filter((u) => {
-    if (u.owner !== view.me || !canJoinCampaign(u) || campaignOf(u, orders) !== null) return false;
-    const o = pendingUnitOrder(orders as Order[], u.id);
-    return (o?.type === 'MoveUnit' || o?.type === 'MoveUnitPath') && hexEq(o.to, city.pos);
-  });
+/** Where a unit is headed: this turn's move, or with no order this turn, the march it is still on. */
+export function headedFor(unit: UnitView, orders: readonly Order[]): Hex | null {
+  const o = pendingUnitOrder(orders as Order[], unit.id);
+  return o?.type === 'MoveUnit' || o?.type === 'MoveUnitPath' ? o.to : o ? null : unit.goto ?? null;
 }
 
-/** Cities whose offer the player answered Not now, for this turn only. */
-export function declinedNow(view: PlayerView, declined: { turn: number; cities: readonly CityId[] }): ReadonlySet<CityId> {
-  return new Set(declined.turn === view.turn ? declined.cities : []);
+/** At War with this city's owner, or with war declared on it this turn. */
+export function hostileCity(view: PlayerView, orders: readonly Order[], city: CityView): boolean {
+  if (city.owner === view.me) return false;
+  if (atWar(view, city.owner)) return true;
+  const team = view.players.find((p) => p.id === city.owner)?.team;
+  return team !== undefined && team !== view.team && warQueuedNow(view, orders as Order[], team);
 }
 
-/** The enemy city the player has sent enough units at to be offered a campaign, if any. */
-export function campaignOffer(view: PlayerView, orders: readonly Order[], declined: ReadonlySet<CityId>): { city: CityView; units: UnitView[] } | null {
+/** Own land units outside every campaign, headed for this city (a unit leaving a campaign this turn is not offered back). */
+export function headedAt(view: PlayerView, orders: readonly Order[], city: CityView): UnitView[] {
+  return view.units.filter((u) => u.owner === view.me && canJoinCampaign(u) && (u.campaign ?? null) === null
+    && campaignOf(u, orders) === null && hexEq(headedFor(u, orders), city.pos));
+}
+
+/** Offers the player answered Not now: the city and the units it named. A unit sent there later asks again. */
+export type DeclinedOffers = readonly { city: CityId; units: readonly UnitId[] }[];
+
+export const offersDue = (view: PlayerView): boolean => view.turn >= CAMPAIGN_OFFER_TURN || view.research.era >= CAMPAIGN_OFFER_ERA;
+
+export interface CampaignOffer {
+  city: CityView;
+  /** The units the offer would send: headed there, outside every campaign. */
+  units: UnitView[];
+  /** The campaign against this city already under way, which they would join. */
+  joining: Campaign | null;
+}
+
+/**
+ * The offer to start (or join) a campaign: 3 or more land units headed for one hostile city, or any unit headed for a
+ * city a campaign already attacks. It never starts one by itself: only its Launch button does.
+ */
+export function campaignOffer(view: PlayerView, orders: readonly Order[], declined: DeclinedOffers, enabled = true): CampaignOffer | null {
+  if (!enabled || view.finished || !offersDue(view)) return null;
+  const open = campaignsOf(view, orders);
   for (const city of view.cities) {
-    if (city.owner === view.me || declined.has(city.id) || !atWar(view, city.owner)) continue;
-    const units = orderedAt(view, orders, city);
-    if (units.length >= CAMPAIGN_OFFER_AT) return { city, units };
+    if (!hostileCity(view, orders, city)) continue;
+    const units = headedAt(view, orders, city);
+    const joining = open.find((c) => c.city === city.id) ?? null;
+    if (units.length < (joining ? 1 : CAMPAIGN_OFFER_AT)) continue;
+    const asked = new Set(declined.filter((d) => d.city === city.id).flatMap((d) => d.units));
+    if (units.every((u) => asked.has(u.id))) continue;
+    return { city, units, joining };
   }
   return null;
 }
@@ -151,10 +198,9 @@ export function campaignOffer(view: PlayerView, orders: readonly Order[], declin
 /** The enemy city a unit could start or join a campaign against: the one it is ordered at, or the nearest open campaign. */
 export function campaignChoiceFor(view: PlayerView, orders: readonly Order[], unit: UnitView): CityView | null {
   if (!canJoinCampaign(unit) || unit.owner !== view.me) return null;
-  const o = pendingUnitOrder(orders as Order[], unit.id);
-  const to = o?.type === 'MoveUnit' || o?.type === 'MoveUnitPath' ? o.to : unit.goto;
-  const aimed = to ? view.cities.find((c) => hexEq(c.pos, to) && c.owner !== view.me && atWar(view, c.owner)) : undefined;
+  const to = headedFor(unit, orders);
+  const aimed = to ? view.cities.find((c) => hexEq(c.pos, to) && hostileCity(view, orders, c)) : undefined;
   if (aimed) return aimed;
-  const open = campaignsOf(view, orders).flatMap((c) => c.target && atWar(view, c.target.owner) ? [c.target] : []);
+  const open = campaignsOf(view, orders).flatMap((c) => c.target && hostileCity(view, orders, c.target) ? [c.target] : []);
   return open.sort((a, b) => distance(a.pos, unit.pos) - distance(b.pos, unit.pos))[0] ?? null;
 }

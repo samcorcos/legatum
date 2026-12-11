@@ -345,7 +345,47 @@ impl ScriptedBrain {
                 | Order::DisbandUnit { .. } => false,
                 _ => true,
             })
+            .collect::<Vec<_>>();
+        // Hard's planner may keep a member back as a city's garrison or a reserve. A campaign
+        // member is the player's to send: one still outside the gathering ring with nothing to do
+        // marches on the city instead (a member in its own city included).
+        let acts = |o: &Order| {
+            matches!(
+                o,
+                Order::MoveUnit { .. }
+                    | Order::MoveUnitPath { .. }
+                    | Order::RangedAttack { .. }
+                    | Order::Pillage { .. }
+            )
+        };
+        let idle: Vec<UnitId> = members
+            .iter()
+            .copied()
+            .filter(|id| {
+                view.units.iter().any(|u| {
+                    u.id == *id
+                        && u.owner == view.me
+                        && u.moves_left > 0
+                        && u.occupation_lock.is_none()
+                        && u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS
+                })
+            })
+            .filter(|id| {
+                !orders
+                    .iter()
+                    .any(|o| legatum_core::rules::units::order_unit(o) == Some(*id) && acts(o))
+            })
             .collect();
+        let mut orders: Vec<Order> = orders
+            .into_iter()
+            .filter(|o| {
+                legatum_core::rules::units::order_unit(o).is_none_or(|u| !idle.contains(&u))
+            })
+            .collect();
+        orders.extend(
+            idle.into_iter()
+                .map(|unit| Order::MoveUnit { unit, to: pos }),
+        );
         CampaignPlan { orders, ..status }
     }
 

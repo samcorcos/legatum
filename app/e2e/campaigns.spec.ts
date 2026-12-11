@@ -1,6 +1,7 @@
-// Campaigns: three units ordered at one enemy city bring the offer; launching hands them to the
-// generals (army card, This Turn row, map arrow), and the planner orders them at End turn.
-// Runs the real engine (WASM) on an injected save.
+// Campaigns: three units sent at one enemy city bring the offer; launching hands them to the
+// planner (army card, This Turn row, map arrow), which orders them at End turn. Then the offer's
+// rules, one scenario each: early game, Return, Not now, Stop offering, marching units, joining,
+// a member in its own city, a manual order and Call off. Runs the real engine (WASM) on an injected save.
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
@@ -11,27 +12,51 @@ import { fromOffset } from '../src/hex';
 
 type GameWindow = Window & { legatum: typeof useGame };
 
-async function start(page: Page, size: { width: number; height: number }) {
+/** The game store, in the page (set by the init script). */
+declare const S: () => ReturnType<typeof useGame['getState']>;
+
+/** Three Horsemen west of the open enemy city, a fourth for later, and one in your own city. */
+async function start(page: Page, size: { width: number; height: number }, turn = 100, arrange?: (f: ReturnType<typeof wallsFixture>, horses: number[]) => void) {
   const setup = wallsFixture();
-  const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  const horses = [[5, 6], [6, 6], [5, 7], [6, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  const home = setup.fixture.cities.find((c) => c.id === setup.own)!;
+  const keeper = spawnUnit(setup.fixture, 0, 'Horseman', home.pos, false).id;
+  arrange?.(setup, horses);
   refreshVision(setup.fixture);
-  setup.fixture.turn = 2;
+  setup.fixture.turn = turn;
   const game = coreFixture(setup.fixture);
-  await page.addInitScript(({ game }) => {
+  await page.addInitScript(({ game, turn }) => {
     if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
+    (window as unknown as { S: () => unknown }).S = () => (window as unknown as GameWindow).legatum.getState();
+    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game });
+  }, { game, turn });
+  // First-contact films come from the cinematics host; a stand-in that never answers keeps the test off the network.
+  await page.route('https://cinematics.playlegatum.com/**', () => {});
   await page.setViewportSize(size);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
-  return { horses, city: setup.open };
+  await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
+  await page.evaluate(() => S().set({ techOpen: false }));
+  return { horses: horses.slice(0, 3), spare: horses[3]!, keeper, city: setup.open };
 }
 
+const ordersNow = (page: Page) => page.evaluate(() => { const s = S(); return s.orders[s.seat] ?? []; });
+const select = (page: Page, id: number) => page.evaluate((id) => S().select({ kind: 'unit', id }, true), id);
+const endTurn = async (page: Page, turn: number) => {
+  await page.evaluate(() => S().set({ selection: null }));
+  await page.evaluate(() => S().toggleReady());
+  await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
+  // A rival's peace offer may open after the turn: leave it for later.
+  const talks = page.getByTestId('peace-talks');
+  await talks.waitFor({ timeout: 5000 }).then(() => talks.getByRole('button', { name: 'Decide later' }).click(), () => undefined);
+  await expect(talks).toHaveCount(0);
+  await page.evaluate(() => S().set({ reportOpen: false }));
+};
+const unitsNow = (page: Page, ids: number[]) => page.evaluate((ids) => { const s = S(); return s.views![s.seat]!.units.filter((u) => ids.includes(u.id)).map((u) => ({ id: u.id, pos: u.pos, campaign: u.campaign ?? null })); }, ids);
+
 const orderAt = (page: Page, units: number[], city: number) => page.evaluate(({ units, city }) => {
-  const s = (window as unknown as GameWindow).legatum.getState();
+  const s = S();
   const to = s.views![s.seat]!.cities.find((c) => c.id === city)!.pos;
   s.editOrders((orders) => [...orders.filter((o) => !('unit' in o && units.includes(o.unit))), ...units.map((unit) => ({ type: 'MoveUnit' as const, unit, to }))]);
 }, { units, city });
@@ -63,7 +88,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const before = await page.evaluate((ids) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.units.filter((u) => ids.includes(u.id)).map((u) => u.pos); }, horses);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null }));
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().toggleReady());
-    await expect(page.getByTestId('turn-number')).toHaveText('3');
+    await expect(page.getByTestId('turn-number')).toHaveText('101');
     const after = await page.evaluate((ids) => { const s = (window as unknown as GameWindow).legatum.getState(); const v = s.views![s.seat]!; return { pos: v.units.filter((u) => ids.includes(u.id)).map((u) => u.pos), campaigns: v.campaigns }; }, horses);
     expect(after.pos).not.toEqual(before);
     expect(after.campaigns?.map((c) => c.city)).toEqual([city]);
@@ -92,3 +117,97 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await shot('5-fallen');
   });
 }
+
+const small = { width: 1000, height: 600 };
+const launchCard = (page: Page) => page.getByTestId('campaign-launch');
+const noCampaignOrders = async (page: Page) => expect((await ordersNow(page)).filter((o) => o.type === 'SetCampaign')).toEqual([]);
+
+test('campaign offer: never early in the game; the unit card still offers one', async ({ page }) => {
+  const { horses, city } = await start(page, small, 20);
+  await orderAt(page, horses, city);
+  await page.waitForTimeout(300);
+  await expect(launchCard(page)).toHaveCount(0);
+  await select(page, horses[0]!);
+  await expect(page.getByRole('button', { name: /^Campaign on / })).toBeVisible();
+  await endTurn(page, 21);
+  expect((await unitsNow(page, horses)).every((u) => u.campaign === null)).toBe(true);
+});
+
+test('campaign offer: Return never launches it, and End turn leaves the units under your orders', async ({ page }, info) => {
+  const { horses, city } = await start(page, small);
+  await orderAt(page, horses, city);
+  await expect(launchCard(page)).toBeVisible();
+  // Nothing in the offer holds focus, so the key keeps its turn meaning.
+  expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="campaign-launch"]'))).toBe(false);
+  await page.screenshot({ path: info.outputPath('offer-1000x600.png') });
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
+  await noCampaignOrders(page);
+  await endTurn(page, 101);
+  expect((await unitsNow(page, horses)).every((u) => u.campaign === null)).toBe(true);
+});
+
+test('campaign offer: Not now holds it back until another unit is sent there', async ({ page }) => {
+  const { horses, spare, city } = await start(page, small);
+  await orderAt(page, horses, city);
+  await launchCard(page).getByRole('button', { name: 'Not now' }).click();
+  await expect(launchCard(page)).toHaveCount(0);
+  await orderAt(page, horses, city);
+  await page.waitForTimeout(300);
+  await expect(launchCard(page)).toHaveCount(0);
+  await orderAt(page, [spare], city);
+  await expect(launchCard(page)).toContainText('4 Horsemen');
+  await noCampaignOrders(page);
+});
+
+test('campaign offer: Stop offering turns it off until Settings turns it back on', async ({ page }) => {
+  const { horses, city } = await start(page, small);
+  await orderAt(page, horses, city);
+  await launchCard(page).getByRole('button', { name: 'Stop offering campaigns' }).click();
+  await expect(launchCard(page)).toHaveCount(0);
+  await noCampaignOrders(page);
+  expect(await page.evaluate(() => localStorage.getItem('legatum.campaignOffers'))).toBe('false');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const box = page.getByRole('checkbox', { name: 'Offer campaigns' });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await expect(launchCard(page)).toBeVisible();
+});
+
+test('campaign offer: a unit still marching on an earlier order counts', async ({ page }) => {
+  const { horses, city } = await start(page, small, 100, (setup, ids) => {
+    const target = setup.fixture.cities.find((c) => c.id === setup.open)!;
+    setup.fixture.units.find((u) => u.id === ids[2])!.goto = { ...target.pos };
+  });
+  await orderAt(page, horses.slice(0, 2), city);
+  await expect(launchCard(page)).toContainText('3 Horsemen');
+});
+
+test('campaign: joining, a member in its own city, a manual order and Call off', async ({ page }, info) => {
+  const { horses, spare, keeper, city } = await start(page, small);
+  await orderAt(page, horses, city);
+  await launchCard(page).getByRole('button', { name: 'Launch campaign' }).click();
+  // More units sent at the same city: the offer asks to add them, never more than once for the same units.
+  await orderAt(page, [spare, keeper], city);
+  await expect(launchCard(page).getByRole('heading')).toHaveText('Join the campaign?');
+  await expect(launchCard(page)).toContainText('Already in the campaign');
+  await page.screenshot({ path: info.outputPath('join-1000x600.png') });
+  await launchCard(page).getByRole('button', { name: 'Join campaign' }).click();
+  await expect(page.getByTestId('campaign-rows')).toContainText('5 units');
+  const before = await unitsNow(page, [keeper]);
+  await endTurn(page, 101);
+  const after = await unitsNow(page, [...horses, spare, keeper]);
+  expect(after.every((u) => u.campaign === city)).toBe(true);
+  // The Horseman that stood in its own city marched with the army.
+  expect(after.find((u) => u.id === keeper)!.pos).not.toEqual(before[0]!.pos);
+  // A manual order takes one member out; Call off ends it for the rest.
+  await page.evaluate((unit) => S().editOrders((o) => [...o, { type: 'SleepUnit', unit }]), horses[0]!);
+  await expect(page.getByTestId('campaign-rows')).toContainText('4 units');
+  await select(page, horses[1]!);
+  await page.getByTestId('campaign-card').getByRole('button', { name: 'Call off' }).click();
+  await expect(page.getByTestId('campaign-rows')).toHaveCount(0);
+  await expect(launchCard(page)).toHaveCount(0);
+  await endTurn(page, 102);
+  expect((await unitsNow(page, [...horses, spare, keeper])).every((u) => u.campaign === null)).toBe(true);
+});
