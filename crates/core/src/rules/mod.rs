@@ -893,7 +893,7 @@ pub(crate) mod test_support {
 
     /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
     /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
-    /// skipped too, so test empires need no cities or settlers; it is tested directly.
+    /// skipped too, so test empires need no cities; it is tested directly.
     pub fn resolve_units(
         state: &GameState,
         orders: &BTreeMap<PlayerId, Vec<Order>>,
@@ -946,8 +946,8 @@ mod tests {
         let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
         let _defender = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
         // Keep both empires alive in the full resolver, which also processes elimination.
-        unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
-        unit(&mut s, 1, UnitKind::Settler, hex(10, 8));
+        crate::rules::test_support::city(&mut s, 0, hex(1, 1), 1);
+        crate::rules::test_support::city(&mut s, 1, hex(10, 8), 1);
         let os = orders(
             0,
             vec![Order::MoveUnit {
@@ -974,7 +974,7 @@ mod tests {
         unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
         let siege = unit(&mut s, 0, UnitKind::Archer, hex(3, 5));
-        unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
+        crate::rules::test_support::city(&mut s, 0, hex(1, 1), 1);
         let os = orders(
             0,
             vec![

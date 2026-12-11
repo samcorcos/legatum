@@ -22,7 +22,7 @@ fn move_to(unit: UnitId, to: Hex) -> Order {
 }
 
 /// P1's city at (5,4) at 0 HP with one badly hurt Spearman inside; P0 has two Archers next to
-/// it. Both empires keep a Settler far away so the full resolver does not eliminate anyone.
+/// it. Both empires keep a city far away so the full resolver does not eliminate anyone.
 struct Siege {
     s: GameState,
     city: CityId,
@@ -42,8 +42,8 @@ fn siege() -> Siege {
         unit(&mut s, 0, UnitKind::Archer, city_at.neighbor(2)),
         unit(&mut s, 0, UnitKind::Archer, city_at.neighbor(4)),
     ];
-    unit(&mut s, 0, UnitKind::Settler, hex(0, 0));
-    unit(&mut s, 1, UnitKind::Settler, hex(11, 9));
+    crate::rules::test_support::city(&mut s, 0, hex(0, 0), 1);
+    crate::rules::test_support::city(&mut s, 1, hex(11, 9), 1);
     Siege {
         s,
         city,
@@ -163,8 +163,8 @@ fn a_confirmed_path_or_a_long_goto_into_the_city_is_bounced() {
     let city_at = hex(5, 4);
     let city = city(&mut s, 1, city_at, 3);
     s.cities.get_mut(&city).unwrap().hp = 0;
-    unit(&mut s, 0, UnitKind::Settler, hex(0, 0));
-    unit(&mut s, 1, UnitKind::Settler, hex(11, 9));
+    crate::rules::test_support::city(&mut s, 0, hex(0, 0), 1);
+    crate::rules::test_support::city(&mut s, 1, hex(11, 9), 1);
     // The map's route preview sends a confirmed path; two tiles out, ending on the city.
     let near = city_at.neighbor(3);
     let start = near.neighbor(3);

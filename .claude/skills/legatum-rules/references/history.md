@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 131 (2026-12-11).** Defeat on the last city, and rebels (`barbarians.md`, `turn-and-orders.md`): an empire with no city is eliminated even if it still has Settlers (`rules::units::check_elimination`); its military units become barbarian rebels (`barbarians::raise_rebels`) and its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged; version-130 saves are refused as usual.
+
 **Rules 130 (2026-12-10).** Switching the active unit to a newer form of it along its upgrade line keeps its progress (#1342; `cities-and-production.md`). Save shape is unchanged; version-129 saves are refused as usual.
 
 **Rules 129 (2026-12-10).** Disband works on owned aircraft (#1338; `air.md`). It frees a hangar slot and Oil or Silicon supply. Save shape is unchanged; version-128 saves are refused as usual.

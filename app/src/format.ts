@@ -1698,7 +1698,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'PlayerEliminated': {
       const name = who(ctx, e.player);
-      return line('victory', e.player === ctx.me ? 'You have been eliminated' : `${name} ${pluralPeople(name) ? 'have' : 'has'} been eliminated`, {
+      const mine = e.player === ctx.me;
+      const fallen = mine ? 'You have been eliminated' : `${name} ${pluralPeople(name) ? 'have' : 'has'} been eliminated`;
+      const rebels = e.rebels ?? 0;
+      const their = mine ? 'your' : pluralPeople(name) ? 'their' : 'its';
+      const rose = rebels === 0 ? '' : ` and ${rebels} of ${their} units became ${rebels === 1 ? 'a barbarian rebel' : 'barbarian rebels'}`;
+      return line('victory', fallen + rose, {
         players: [e.player],
         weight: 2,
         tone: toneFor(e.player, false),

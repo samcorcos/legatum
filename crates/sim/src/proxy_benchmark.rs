@@ -331,7 +331,7 @@ impl Game {
                     *self.ai_cities_founded.entry(owner.0).or_default() += 1
                 }
                 Event::CityCaptured { to, .. } if to.0 == self.seat => self.proxy_captures += 1,
-                Event::PlayerEliminated { player } if player.0 != self.seat => {
+                Event::PlayerEliminated { player, .. } if player.0 != self.seat => {
                     self.ai_gold_at_elimination
                         .insert(player.0, state.player(*player).gold);
                 }
@@ -839,6 +839,7 @@ mod tests {
                 },
                 Event::PlayerEliminated {
                     player: PlayerId(1),
+                    rebels: 0,
                 },
             ],
         );

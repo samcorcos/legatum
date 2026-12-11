@@ -1598,7 +1598,7 @@ export type Event =
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
-  | { type: 'PlayerEliminated'; player: PlayerId }
+  | { type: 'PlayerEliminated'; player: PlayerId; rebels?: number }
   /** A team reached its VP target and now has to hold it for `turns_needed` turns. Public to every player. */
   | { type: 'VictoryHoldStarted'; team: TeamId; vp: number; target: number; turns_needed: number }
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */

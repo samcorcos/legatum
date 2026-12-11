@@ -1469,19 +1469,21 @@ pub fn found_city_candidates(
     out
 }
 
-/// An empire with no cities and no settlers is eliminated and its units removed.
+/// An empire with no city left is eliminated (rules 131: Settlers no longer keep it alive, since
+/// every empire starts with a city). Its military units turn rebel
+/// (`barbarians::raise_rebels`); its Settlers, other civilians, Scouts and any unit that could
+/// not rise are removed.
 pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
     for i in 0..state.players.len() {
         let p = state.players[i].id;
         if !state.players[i].alive {
             continue;
         }
-        let has_city = state.cities_of(p).next().is_some();
-        let has_settler = state.units_of(p).any(|u| u.kind == UnitKind::Settler);
-        if !has_city && !has_settler {
+        if state.cities_of(p).next().is_none() {
             state.player_mut(p).alive = false;
+            let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);
-            events.push(Event::PlayerEliminated { player: p });
+            events.push(Event::PlayerEliminated { player: p, rebels });
         }
     }
 }
@@ -2933,6 +2935,7 @@ mod tests {
         let existing = city(&mut s, 0, Hex::new(4, 4), 1);
         let city_index = s.map.index(Hex::new(4, 4)).unwrap();
         s.players[1].explored.set(city_index);
+        city(&mut s, 1, Hex::new(0, 9), 1);
         let invalid = unit(&mut s, 1, UnitKind::Settler, Hex::new(7, 4));
         let legal = unit(&mut s, 0, UnitKind::Settler, Hex::new(8, 4));
         let mut submitted = orders(0, vec![Order::FoundCity { unit: legal }]);
@@ -3015,22 +3018,68 @@ mod tests {
     }
 
     #[test]
-    fn elimination_removes_empires_without_cities_or_settlers() {
+    fn elimination_removes_empires_without_cities_even_with_settlers() {
         let mut s = game(&[0, 1, 2]);
         city(&mut s, 0, hex(2, 2), 1);
-        unit(&mut s, 1, UnitKind::Settler, hex(6, 6));
+        let settler = unit(&mut s, 1, UnitKind::Settler, hex(6, 6));
         let doomed = unit(&mut s, 2, UnitKind::Spearman, hex(9, 9));
         let mut events = Vec::new();
         check_elimination(&mut s, &mut events);
-        assert!(s.player(PlayerId(0)).alive && s.player(PlayerId(1)).alive);
-        assert!(!s.player(PlayerId(2)).alive);
-        assert!(!s.units.contains_key(&doomed));
+        assert!(s.player(PlayerId(0)).alive);
+        assert!(!s.player(PlayerId(1)).alive && !s.player(PlayerId(2)).alive);
+        // Barbarians off: nothing turns rebel, every unit goes.
+        assert!(!s.units.contains_key(&settler) && !s.units.contains_key(&doomed));
+        assert_eq!(
+            events,
+            vec![
+                Event::PlayerEliminated {
+                    player: PlayerId(1),
+                    rebels: 0
+                },
+                Event::PlayerEliminated {
+                    player: PlayerId(2),
+                    rebels: 0
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_defeated_empires_army_turns_rebel_against_its_lost_city() {
+        let mut s = game(&[0, 1]);
+        s.barbarians = Some(super::super::barbarians::BarbarianState::default());
+        let taken = city(&mut s, 0, hex(2, 2), 1);
+        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        let veteran = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
+        {
+            let u = s.units.get_mut(&veteran).unwrap();
+            u.hp = 70;
+            u.xp = 40;
+            u.goto = Some(hex(2, 3));
+            u.standing_order = Some(StandingOrder::Sleep);
+        }
+        let archer = unit(&mut s, 1, UnitKind::Archer, hex(8, 8));
+        let scout = unit(&mut s, 1, UnitKind::Scout, hex(9, 9));
+        let settler = unit(&mut s, 1, UnitKind::Settler, hex(5, 5));
+        let mut events = Vec::new();
+        check_elimination(&mut s, &mut events);
+        assert!(!s.player(PlayerId(1)).alive);
         assert_eq!(
             events,
             vec![Event::PlayerEliminated {
-                player: PlayerId(2)
+                player: PlayerId(1),
+                rebels: 2
             }]
         );
+        let v = &s.units[&veteran];
+        assert!(v.owner.is_barbarian());
+        assert_eq!((v.hp, v.xp, v.pos), (70, 40, hex(5, 5)));
+        assert_eq!((v.goto, v.standing_order), (None, None));
+        assert!(s.units[&archer].owner.is_barbarian());
+        assert!(!s.units.contains_key(&scout) && !s.units.contains_key(&settler));
+        let b = s.barbarians.as_ref().unwrap();
+        assert_eq!(b.uprisings.get(&veteran), Some(&taken));
+        assert_eq!(b.uprisings.get(&archer), Some(&taken));
     }
 
     #[test]

@@ -18,14 +18,16 @@ fn game(players: usize, deals: bool) -> GameState {
     setup.deals = deals;
     let mut s = blank_game(&setup, Map::new(16, 12, Terrain::Grassland));
     for i in 0..players {
-        // Settlers keep every empire alive; Switzerland has no passage or attrition rule.
+        // A city in the bottom row keeps every empire alive (no cities = eliminated);
+        // Switzerland has no passage or attrition rule.
         s.player_mut(PlayerId(i as u8)).faction = Faction::Switzerland;
-        spawn_unit(
+        let settler = spawn_unit(
             &mut s,
             PlayerId(i as u8),
             UnitKind::Settler,
-            h(i as i32 * 3, 11),
+            h(i as i32 * 5, 11),
         );
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
     }
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
@@ -508,10 +510,11 @@ fn gpt_deal_cancels_immediately_on_elimination() {
     let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
     assert_eq!(s.diplomacy.as_ref().unwrap().gpt_deals.len(), 1);
 
-    // Remove payer's only settler so check_elimination eliminates them before process_cities.
-    let settler_ids: Vec<UnitId> = s.units_of(PlayerId(0)).map(|u| u.id).collect();
-    for uid in settler_ids {
-        s.units.remove(&uid);
+    // Remove payer's only city so check_elimination eliminates them before process_cities.
+    let city_ids: Vec<CityId> = s.cities_of(PlayerId(0)).map(|c| c.id).collect();
+    for id in city_ids {
+        let pos = s.cities.remove(&id).unwrap().pos;
+        s.map.get_mut(pos).unwrap().city = None;
     }
     let (after, _) = step(&s, &[]);
     assert!(!after.player(PlayerId(0)).alive);
@@ -521,26 +524,26 @@ fn gpt_deal_cancels_immediately_on_elimination() {
 #[test]
 fn gpt_solvency_cap_blocks_excess_offers_and_cumulative_overcommit() {
     let mut s = game(3, true);
-    // 500 Gold Swiss -> +5 net GPT each.
+    // 500 Gold Swiss -> +5 interest and +1 from the city center = +6 net GPT each.
     for p in &mut s.players {
         p.gold = 500;
     }
-    assert_eq!(diplomacy::available_gpt(&s, PlayerId(0)), 5);
+    assert_eq!(diplomacy::available_gpt(&s, PlayerId(0)), 6);
 
-    // Exceeding net GPT (6 > 5) is rejected.
-    let errs = errors(&s, 0, &[propose_gpt(1, TreatyKind::OpenBorders, 0, 6)]);
+    // Exceeding net GPT (7 > 6) is rejected.
+    let errs = errors(&s, 0, &[propose_gpt(1, TreatyKind::OpenBorders, 0, 7)]);
     assert!(
         !errs.is_empty() && errs[0].contains("Gold a turn"),
         "{errs:?}"
     );
 
-    // Two same-turn offers (3 + 3 = 6 > 5) reject the second.
+    // Two same-turn offers (3 + 4 = 7 > 6) reject the second.
     let errs = errors(
         &s,
         0,
         &[
             propose_gpt(1, TreatyKind::OpenBorders, 0, 3),
-            propose_gpt(2, TreatyKind::OpenBorders, 0, 3),
+            propose_gpt(2, TreatyKind::OpenBorders, 0, 4),
         ],
     );
     assert_eq!(errs.len(), 1, "{errs:?}");
@@ -549,7 +552,7 @@ fn gpt_solvency_cap_blocks_excess_offers_and_cumulative_overcommit() {
     // Accepting an incoming demand exceeding net GPT is also rejected.
     let (s, _) = step(
         &s,
-        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, -6)])],
+        &[(0, vec![propose_gpt(1, TreatyKind::OpenBorders, 0, -7)])],
     );
     let id = proposal_id(&s);
     let errs = errors(&s, 1, &[accept(id)]);
@@ -572,19 +575,18 @@ fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
     let id = proposal_id(&s);
     let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
 
-    // Full insolvency: drain payer's treasury to 0 (Swiss interest drops to 0).
-    // Compare against an identical baseline with no GPT deal: neither side changes, zero Gold minted.
+    // Full insolvency: drain payer's treasury to 0 (Swiss interest drops to 0, leaving only the
+    // city center's 1 Gold). Compare against an identical baseline with no GPT deal: only that
+    // 1 Gold moves, the payer ends at 0 and zero Gold is minted.
     s.player_mut(PlayerId(0)).gold = 0;
     let mut baseline = s.clone();
     baseline.diplomacy.as_mut().unwrap().gpt_deals.clear();
 
-    assert_eq!(
-        economy::player_income(&s, PlayerId(0)).gold.total,
-        economy::player_income(&baseline, PlayerId(0)).gold.total
-    );
+    assert_eq!(economy::player_income(&baseline, PlayerId(0)).gold.total, 1);
+    assert_eq!(economy::player_income(&s, PlayerId(0)).gold.total, 0);
     assert_eq!(
         economy::player_income(&s, PlayerId(1)).gold.total,
-        economy::player_income(&baseline, PlayerId(1)).gold.total
+        economy::player_income(&baseline, PlayerId(1)).gold.total + 1
     );
 
     let (after, _) = step(&s, &[]);
@@ -592,16 +594,16 @@ fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
     let payer_delta = after.player(PlayerId(0)).gold - base_after.player(PlayerId(0)).gold;
     let recip_delta = after.player(PlayerId(1)).gold - base_after.player(PlayerId(1)).gold;
     assert_eq!(after.player(PlayerId(0)).gold, 0);
-    assert_eq!(payer_delta, 0);
-    assert_eq!(recip_delta, 0);
+    assert_eq!(payer_delta, -1);
+    assert_eq!(recip_delta, 1);
     assert_eq!(payer_delta + recip_delta, 0);
     assert_eq!(
         after.diplomacy.as_ref().unwrap().gpt_deals[0].turns_left,
         diplomacy::GPT_DEAL_TURNS - 1
     );
 
-    // Partial shortfall: payer has only 2 Gold left (0 income) against a 5 GPT deal.
-    // Exactly 2 Gold transfers: payer delta -2, recipient delta +2 (exact conservation).
+    // Partial shortfall: payer has only 2 Gold left (+1 city center income) against a 5 GPT
+    // deal. Exactly 3 Gold transfers: payer delta -3, recipient delta +3 (exact conservation).
     let mut partial = after;
     partial.player_mut(PlayerId(0)).gold = 2;
     let mut partial_base = partial.clone();
@@ -613,7 +615,7 @@ fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
         economy::player_income(&partial_base, PlayerId(1))
             .gold
             .total
-            + 2
+            + 3
     );
 
     let (partial_after, _) = step(&partial, &[]);
@@ -623,8 +625,8 @@ fn gpt_insolvency_clamps_treasury_at_zero_without_crash() {
     let r_delta =
         partial_after.player(PlayerId(1)).gold - partial_base_after.player(PlayerId(1)).gold;
     assert_eq!(partial_after.player(PlayerId(0)).gold, 0);
-    assert_eq!(p_delta, -2);
-    assert_eq!(r_delta, 2);
+    assert_eq!(p_delta, -3);
+    assert_eq!(r_delta, 3);
     assert_eq!(p_delta + r_delta, 0);
 }
 
@@ -641,7 +643,8 @@ fn incoming_gpt_covers_recipient_upkeep_before_bankruptcy_check() {
     let id = proposal_id(&s);
     let (mut s, _) = step(&s, &[(1, vec![accept(id)])]);
 
-    // Give recipient P1 0 Gold and 4 Spearmen costing 6 upkeep (0 base income - 6 upkeep + 20 GPT = +14).
+    // Give recipient P1 0 Gold and 4 Spearmen costing 6 upkeep
+    // (+1 city center - 6 upkeep + 20 GPT = +15).
     s.player_mut(PlayerId(1)).gold = 0;
     for k in 0..4 {
         spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(4 + k, 4));
@@ -651,8 +654,8 @@ fn incoming_gpt_covers_recipient_upkeep_before_bankruptcy_check() {
 
     let view = player_view(&s, PlayerId(1));
     assert_eq!(view.economy.bankruptcy, None);
-    assert_eq!(view.economy.gold_per_turn.total, 14);
-    assert_eq!(economy::player_income(&s, PlayerId(1)).gold.total, 14);
+    assert_eq!(view.economy.gold_per_turn.total, 15);
+    assert_eq!(economy::player_income(&s, PlayerId(1)).gold.total, 15);
 
     let spearmen_before = s
         .units_of(PlayerId(1))
@@ -671,7 +674,7 @@ fn incoming_gpt_covers_recipient_upkeep_before_bankruptcy_check() {
         "incoming GPT must prevent recipient bankruptcy disband: {events:?}"
     );
     assert_eq!(spearmen_after, spearmen_before);
-    assert_eq!(after.player(PlayerId(1)).gold, 14);
+    assert_eq!(after.player(PlayerId(1)).gold, 15);
 }
 
 fn propose_trade(
@@ -701,6 +704,8 @@ fn grant_iron_deposit(s: &mut GameState, player: PlayerId, at: Hex) {
 #[test]
 fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
     let mut s = game(3, true);
+    // Over 30 turns barbarians would raid the cities and kill the Phalangite the test watches.
+    s.barbarians = None;
     for p in &mut s.players {
         p.gold = 1000;
         p.techs.insert(TechId::IronWorking);
