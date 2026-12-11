@@ -14,7 +14,7 @@ import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel } from '../feel';
-import { onMapCamera } from '../map/camera';
+import { centerOnWorld, mapViewport, onMapCamera } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
 
@@ -134,10 +134,13 @@ type Side = 'center' | 'left' | 'right';
 
 /**
  * Where the offer stands so it never covers its own target: centred over the map, or at the map's left or right
- * edge when the city (and its banner above it) would sit under the centred card. Follows pans and zooms.
+ * edge when the city (and its banner above it) would sit under the centred card. Where neither edge clears it (a
+ * narrow window with a unit card open), the map glides once to bring the city out beside the card. Follows pans
+ * and zooms.
  */
 function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null): Side {
   const [side, setSide] = useState<Side>('center');
+  const panned = useRef<string | null>(null);
   const q = target?.q, r = target?.r;
   useLayoutEffect(() => {
     if (q === undefined || r === undefined) { setSide('center'); return; }
@@ -145,15 +148,34 @@ function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: numb
       const el = card.current, game = el?.offsetParent as HTMLElement | null | undefined;
       const at = tileOnScreen({ q, r });
       if (!el || !game || !at) return;
-      const box = el.getBoundingClientRect(), area = game.getBoundingClientRect();
-      const css = getComputedStyle(game);
-      const storyLeft = parseFloat(css.getPropertyValue('--story-left')) || 16;
-      const storyRight = parseFloat(css.getPropertyValue('--story-right')) || 16;
-      // The centred card's span, whichever side it stands at now, so the choice never flickers between two places.
-      const mid = area.left + storyLeft + (area.width - storyLeft - storyRight) / 2;
-      const reach = Math.max(at.radius * 2, 40); // the city's banner rides above its tile
-      const covered = Math.abs(at.x - mid) < box.width / 2 + reach && at.y > box.top - reach && at.y < box.bottom + reach;
-      setSide(!covered ? 'center' : at.x < mid ? 'right' : 'left');
+      const box = el.getBoundingClientRect();
+      // The free map between the side panels, as Campaigns.css places the card (the story insets may be calc()s).
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;top:0;height:0;visibility:hidden;left:var(--story-left,16px);right:var(--story-right,16px)';
+      game.appendChild(probe);
+      const story = probe.getBoundingClientRect();
+      probe.remove();
+      // The city's name banner rides above its tile and is wider than it.
+      const reachX = at.radius * 3, reachY = at.radius * 2;
+      if (at.y < box.top - reachY || at.y > box.bottom + reachY) { setSide('center'); return; }
+      // The card's left edge at each place, measured from the same insets, so the choice never flickers between places.
+      const mid = story.left + story.width / 2;
+      const lefts: Record<Side, number> = { center: mid - box.width / 2, left: story.left + 16, right: story.right - 16 - box.width };
+      const clear = (s: Side) => at.x + reachX <= lefts[s] || at.x - reachX >= lefts[s] + box.width;
+      const away: Side = at.x < mid ? 'right' : 'left';
+      const pick = (['center', away, away === 'left' ? 'right' : 'left'] as const).find(clear);
+      if (pick) { setSide(pick); return; }
+      // No place clears it (a narrow window with a unit card open): glide the map once so the city stands beside
+      // the centred card, on a side no panel covers.
+      setSide('center');
+      const key = `${q},${r}`, view = mapViewport();
+      if (panned.current === key || !view) return;
+      panned.current = key;
+      const panels = [...document.querySelectorAll('.game .unit-panel, .game .city-panel, .game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap')]
+        .map((e) => e.getBoundingClientRect()).filter((p) => p.width > 0 && p.top < at.y + reachY && p.bottom > at.y - reachY);
+      const spots = [lefts.center + box.width + reachX + 8, lefts.center - reachX - 8].sort((x, y) => Math.abs(x - at.x) - Math.abs(y - at.x));
+      const to = spots.find((x) => x - reachX >= 0 && x + reachX <= innerWidth && !panels.some((p) => p.left < x + reachX && p.right > x - reachX)) ?? spots[0]!;
+      centerOnWorld(view.x - (to - at.x) / view.zoom, view.y, true);
     };
     place();
     return onMapCamera(place);
