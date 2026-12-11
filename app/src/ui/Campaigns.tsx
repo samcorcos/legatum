@@ -2,10 +2,10 @@
 // unit card, the This Turn row, and the dispatch when a campaign ends or stalls.
 import { useState } from 'react';
 import { useGame } from '../store';
-import type { CityId, CityView, Event, PlayerView, UnitId, UnitView } from '../types';
+import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
-  campaignsOf, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
+  campaignsOf, hostileOwner, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
@@ -35,9 +35,9 @@ export function armyWords(view: PlayerView, units: UnitView[]): string {
 
 const defence = (c: CityView) => ({ now: c.hp + (c.walls_hp ?? 0), max: c.max_hp + (c.walls_max_hp ?? 0) });
 
-/** Enemy military the army can see within 2 tiles of the city. */
-function inTheWay(view: PlayerView, city: CityView): UnitView[] {
-  return view.units.filter((u) => u.military && u.owner !== view.me && atWar(view, u.owner) && distance(u.pos, city.pos) <= 2);
+/** Enemy military the army can see within 2 tiles of the city (War declared this turn counts). */
+export function inTheWay(view: PlayerView, orders: readonly Order[], city: CityView): UnitView[] {
+  return view.units.filter((u) => u.military && u.owner !== view.me && hostileOwner(view, orders, u.owner) && distance(u.pos, city.pos) <= 2);
 }
 
 function Track({ c }: { c: Campaign }) {
@@ -64,7 +64,7 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
   const c = campaignsOf(view, orders).find((x) => x.city === city);
   if (!c || !c.target) return null;
   const d = defence(c.target);
-  const foes = inTheWay(view, c.target);
+  const foes = inTheWay(view, orders, c.target);
   return <section className="campaign-card" data-testid="campaign-card" aria-label={`Campaign of ${c.target.name}`}>
     <div className="campaign-kicker">Campaign{c.record ? ` · turn ${view.turn - c.record.started + 1}` : ' · starts this turn'}</div>
     <h4 className="campaign-title">Campaign of {c.target.name}</h4>
@@ -141,7 +141,7 @@ export function CampaignLaunch() {
   const offer = campaignOffer(view, orders, declined, enabled);
   if (!offer) return null;
   const { city, units, joining } = offer;
-  const foes = inTheWay(view, city);
+  const foes = inTheWay(view, orders, city);
   const d = defence(city);
   const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };

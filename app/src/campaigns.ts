@@ -149,13 +149,16 @@ export function headedFor(unit: UnitView, orders: readonly Order[]): Hex | null 
   return o?.type === 'MoveUnit' || o?.type === 'MoveUnitPath' ? o.to : o ? null : unit.goto ?? null;
 }
 
-/** At War with this city's owner, or with war declared on it this turn. */
-export function hostileCity(view: PlayerView, orders: readonly Order[], city: CityView): boolean {
-  if (city.owner === view.me) return false;
-  if (atWar(view, city.owner)) return true;
-  const team = view.players.find((p) => p.id === city.owner)?.team;
+/** At War with this empire, or with war declared on it this turn. */
+export function hostileOwner(view: PlayerView, orders: readonly Order[], owner: number): boolean {
+  if (owner === view.me) return false;
+  if (atWar(view, owner)) return true;
+  const team = view.players.find((p) => p.id === owner)?.team;
   return team !== undefined && team !== view.team && warQueuedNow(view, orders as Order[], team);
 }
+
+/** At War with this city's owner, or with war declared on it this turn. */
+export const hostileCity = (view: PlayerView, orders: readonly Order[], city: CityView): boolean => hostileOwner(view, orders, city.owner);
 
 /** Own land units outside every campaign, headed for this city (a unit leaving a campaign this turn is not offered back). */
 export function headedAt(view: PlayerView, orders: readonly Order[], city: CityView): UnitView[] {

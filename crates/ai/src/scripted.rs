@@ -365,7 +365,8 @@ impl ScriptedBrain {
                 view.units.iter().any(|u| {
                     u.id == *id
                         && u.owner == view.me
-                        && u.moves_left > 0
+                        // The view's `moves_left` is what last turn left; the coming turn refreshes it.
+                        && u.max_moves > 0
                         && u.occupation_lock.is_none()
                         && u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS
                 })

@@ -7,6 +7,7 @@ import { wallsFixture } from './test/wallsFixture';
 import { fromOffset } from './hex';
 import { setUnitOrder, unitsNeedingOrders, UNIT_ACTIONS } from './orders';
 import { campaignArrowsFor, pendingMarksFor } from './map/orderMarks';
+import { inTheWay } from './ui/Campaigns';
 import type { Order } from './types';
 
 function army() {
@@ -100,4 +101,30 @@ it('offers units sent at a city a campaign already attacks the chance to join it
   expect(offer?.units.map((u) => u.id)).toEqual([horses[2]]);
   // A member given its own order toward the city is leaving: it is not offered back.
   expect(campaignOffer(members, [{ type: 'MoveUnit', unit: horses[0]!, to: target.pos }], [])).toBeNull();
+});
+
+it('counts a war declared this turn: the offer shows and a visible defender is in the way', async () => {
+  await loadWasmModule();
+  const setup = wallsFixture();
+  const f = setup.fixture;
+  const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(f, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  const target = f.cities.find((c) => c.id === setup.open)!;
+  spawnUnit(f, target.owner, 'Spearman', target.pos, false);
+  refreshVision(f);
+  const client = new FixtureClient();
+  client.load(coreFixture(f));
+  const base = client.view(0);
+  const team = base.players.find((p) => p.id === target.owner)!.team;
+  // At Peace with the owner, with a declaration that opens this turn.
+  const view = { ...base, turn: 100, diplomacy: { ...base.diplomacy!,
+    relations: base.diplomacy!.relations.map((r) => (r.a === team || r.b === team) && (r.a === base.team || r.b === base.team) ? { ...r, state: 'Peace' as const } : r),
+    actions: [...(base.diplomacy!.actions ?? []).filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === team)),
+      { order: { type: 'DeclareWar' as const, against: team }, effective_turn: 100, blocked_reason: null } as never] } };
+  const city = view.cities.find((c) => c.id === setup.open)!;
+  const moves: Order[] = horses.map((unit) => ({ type: 'MoveUnit', unit, to: city.pos }));
+  expect(campaignOffer(view, moves, [])).toBeNull();
+  expect(inTheWay(view, moves, city)).toHaveLength(0);
+  const declared: Order[] = [{ type: 'DeclareWar', against: team }, ...moves];
+  expect(campaignOffer(view, declared, [])?.city.id).toBe(setup.open);
+  expect(inTheWay(view, declared, city).map((u) => u.kind)).toEqual(['Spearman']);
 });

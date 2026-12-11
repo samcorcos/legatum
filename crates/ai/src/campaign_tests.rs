@@ -949,3 +949,31 @@ fn player_campaign_forecast_counts_only_members() {
         "a non-member must not change the forecast"
     );
 }
+
+/// Player campaigns: a member Hard's planner would keep back (the lone unit in its own city)
+/// still marches on the target, even when last turn left it no moves (the view's `moves_left`
+/// is last turn's; the coming turn refreshes it). A unit locked by an occupation stays.
+#[test]
+fn player_campaign_sends_a_member_kept_in_its_city() {
+    let mut view = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, Hex::new(9, 8))
+        .unit(2, ME, UnitKind::Spearman, Hex::new(9, 9))
+        .unit(5, ME, UnitKind::Spearman, Hex::new(3, 8))
+        .build();
+    view.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(5))
+        .unwrap()
+        .moves_left = 0;
+    let brain =
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+    let members = [UnitId(1), UnitId(2), UnitId(5)];
+    let orders = brain.campaign_orders(&view, CityId(9), &members);
+    assert!(
+        orders.iter().any(|o| matches!(o,
+            Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. } if *unit == UnitId(5))),
+        "the member in its own city marches: {orders:?}"
+    );
+}
