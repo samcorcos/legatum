@@ -38,8 +38,10 @@ async function expectFilmFraming(film: Locator, viewport: { width: number; heigh
   expect(skip.y).toBeGreaterThanOrEqual(frame.y + frame.height);
   if (viewport.height * 3 < viewport.width * 4) { await expect(caption).toBeHidden(); return; }
   // Tall: the title sits above the frame, whole, even when it wraps to several lines.
+  const title = film.locator('.et-cine-title');
+  const original = await title.textContent();
   for (const text of [null, 'You meet the Byzantine Empire · Constantine the Great']) {
-    if (text) await film.locator('.et-cine-title').evaluate((el, t) => { el.textContent = t; }, text);
+    if (text) await title.evaluate((el, t) => { el.textContent = t; }, text);
     const cap = (await caption.boundingBox())!;
     const now = (await video.boundingBox())!;
     expect(cap.y).toBeGreaterThanOrEqual(0);
@@ -47,6 +49,8 @@ async function expectFilmFraming(film: Locator, viewport: { width: number; heigh
     expect(now.y + now.height).toBeLessThanOrEqual(skip.y + 1);
     expect(await film.getByRole('button', { name: /^Skip/ }).evaluate((b) => b.getBoundingClientRect().bottom)).toBeLessThanOrEqual(viewport.height);
   }
+  // The tour's screenshots are the record of what players see: put the film's own title back.
+  await title.evaluate((el, t) => { el.textContent = t; }, original);
 }
 
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {

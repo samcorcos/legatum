@@ -133,7 +133,7 @@
 /* Portrait (a phone held upright): never crop a landscape film to a centre slice. The whole frame plays edge to edge,
    letterboxed on a dark, softly lit backdrop, with Skip below it; on a tall screen (3:4 or taller) its title is set above.
    The bands are grid rows sized at least to their content, so a long title moves the film down rather than off screen.
-   Landscape and square screens keep the full bleed. Keep in step with e2e/tour/cinematics.spec.ts. */
+   Landscape screens keep the full bleed. Keep in step with e2e/tour/cinematics.spec.ts. */
 .et-cine-cap { display: none; }
 @media (orientation: portrait) {
   .et-cine {
