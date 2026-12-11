@@ -80,6 +80,17 @@ class UnitSpriteSheetTests(unittest.TestCase):
         move[8, 31, 3] = 15
         self.assertEqual(M.figure_width_fraction([idle, move], 16), 0.875)
 
+    def test_body_height_ignores_a_thin_spear_above_the_head(self):
+        frame = np.zeros((128, 128, 4), dtype=np.uint8)
+        frame[60:114, 56:72, 3] = 255  # body and head, 16 px wide
+        frame[20:60, 70:72, 3] = 255  # 2 px spear shaft rising above the head
+        self.assertAlmostEqual(M.body_height_fraction([frame], 114), round(54 / 128, 4))
+        frame[52:60, 60:68, 3] = 255  # an 8 px crest on the helmet still counts as body
+        self.assertAlmostEqual(M.body_height_fraction([frame], 114), round(62 / 128, 4))
+        frame[90:92, 72:120, 3] = 255  # a 2 px pike held out to the right widens the figure but not the body
+        self.assertGreater(M.figure_width_fraction([frame], 64), M.body_width_fraction([frame], 64))
+        self.assertAlmostEqual(M.body_width_fraction([frame], 64), 16 / 128)
+
     def test_find_best_loop_recovers_synthetic_period(self):
         period = 16
         frames = []
@@ -223,8 +234,12 @@ class UnitSpriteSheetTests(unittest.TestCase):
                             for x in range(0, sheet.width, 128)
                         ]
                         self.assertEqual(meta["figureWidthFrac"], M.figure_width_fraction(cells, meta["pivot"][0]))
+                        self.assertGreater(meta["bodyHeightFrac"], 0)
+                        self.assertLessEqual(meta["bodyWidthFrac"], meta["figureWidthFrac"])
                     else:
                         self.assertNotIn("figureWidthFrac", meta)
+                        self.assertNotIn("bodyHeightFrac", meta)
+                        self.assertNotIn("bodyWidthFrac", meta)
 
     def test_square_pad_force_pad_keeps_uniform_scale_across_wing_content(self):
         # 320x180 landscape frame: center figure inside 180x180, second frame adds a wing puff.

@@ -6,7 +6,7 @@ import type { LookId } from '../brand/look';
 import { iconEpoch, tintedIcon } from '../icons';
 import { unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage, roundelImage } from '../unitArt';
-import type { UnitAnimFrame } from '../unitAnim';
+import type { FigureClass, UnitAnimFrame } from '../unitAnim';
 import { healthColor, playerInk, rgba } from '../theme';
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
 import type { Rect } from './compass';
@@ -205,6 +205,13 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 
+/**
+ * Body height of each figure class as a fraction of the token side (#1475). Foot is the usual standing soldier's body
+ * (most foot units drew there already); a long spear or pike may rise above it. Riders stand about 15% taller, kneeling
+ * and prone figures lower, and guns and vehicles stay grounded (wide hulls are capped by the token's width first).
+ */
+export const FIGURE_BODY_HEIGHT: Record<FigureClass, number> = { foot: 0.8, kneel: 0.6, prone: 0.3, mounted: 0.92, gun: 0.6, armour: 0.68 };
+
 /** Screen-space destination rectangle for an animated unit sprite's atlas cell at anchor `(x, y)` and token half-width `w`. */
 export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: number, w: number): { x: number; y: number; w: number; h: number } {
   const q = Math.round(w * 2) / 2;
@@ -212,12 +219,16 @@ export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: nu
   const [cw, ch] = meta.cell;
   const [px, py] = meta.pivot;
   const footY = y + S * 0.4;
-  // Match upright figures to the static miniature, while keeping wide idle/move figures inside its width.
-  const heightScale = meta.figureHeightFrac
-    ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
-    : 1;
-  const widthScale = meta.figureWidthFrac ? 1 / meta.figureWidthFrac : Infinity;
-  const drawW = S * Math.min(heightScale * (meta.displayScale ?? 1), widthScale);
+  // Size the body (weapons excluded) by figure class, so units compare by body rather than by how far a spear sticks up;
+  // sheets without a body measure fall back to matching the bbox to the static miniature. Wide bodies stay inside its width.
+  const heightScale = meta.bodyHeightFrac
+    ? Math.min(2.1, FIGURE_BODY_HEIGHT[meta.figureClass ?? 'foot'] / meta.bodyHeightFrac)
+    : meta.figureHeightFrac
+      ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
+      : 1;
+  const widthFrac = meta.bodyWidthFrac ?? meta.figureWidthFrac;
+  const widthScale = widthFrac ? 1 / widthFrac : Infinity;
+  const drawW = S * Math.min(heightScale, widthScale);
   const drawH = drawW * (ch / Math.max(1, cw));
   return {
     x: x - (px / Math.max(1, cw)) * drawW,
