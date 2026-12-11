@@ -28,7 +28,7 @@ it('forecasts a goal from its missing prerequisites and older foundations, at on
   const cols = techTreeLayout(catalog).bands.map((b) => b.techs);
   // Feudalism (Medieval, era 2) requires CodeOfLaws + Mathematics (Classical) plus every Ancient tech (already known here).
   const goal = cols[2][0];
-  const view = { turn: 10, economy: { science_per_turn: { total: 1000 } }, research: { known: cols[0], catalog, progress: 0, era: 1 } } as unknown as PlayerView;
+  const view = { me: 0, players: [], turn: 10, economy: { science_per_turn: { total: 1000 } }, research: { known: cols[0], catalog, progress: 0, era: 1 } } as unknown as PlayerView;
   const f = goalForecast(view, goal);
   expect(f.before).toBe(2);
   expect(f.turns).toBe(3);

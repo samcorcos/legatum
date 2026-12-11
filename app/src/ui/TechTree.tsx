@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TECH_NAME, effectiveTurnLimit } from '../data';
 import type { Faction, PlayerView, TechId } from '../types';
-import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, unpaidTreatise, afterTreatise, turnsText, type QueueSlot } from './eraResearch';
+import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, unpaidTreatise, techTurns, researchProgress, treatiseNotice, turnsText, type QueueSlot } from './eraResearch';
 import { techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
 import { Icon } from './bits';
@@ -137,7 +137,9 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const index = choice ? queue.indexOf(choice) : -1;
   const known = !!choice && r.known.includes(choice);
   const slot = schedule[index];
-  const after = (turns: number | null) => afterTreatise(turns, unpaidTreatise(view), view.economy.science_per_turn.total);
+  const solo = (t: TechId) => techTurns(view, t);
+  const notice = treatiseNotice(view);
+  const banked = researchProgress(view);
   const pathSchedule = choice && !known && index < 0 ? queueSchedule(r, queueThrough(r, [], choice), view.economy.science_per_turn.total, view.turn, unpaidTreatise(view)) : [];
   const forecast = goal && !r.known.includes(goal) ? goalForecast(view, goal) : null;
   const highlighted = new Set<TechId>(choice ? [choice] : []);
@@ -170,7 +172,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     : null;
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      <span data-testid="tree-status">{status ?? (queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to research it.')}</span>
+      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : 'Click a technology to research it.')}</span>
       <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
@@ -186,8 +188,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
             const done = r.known.includes(t), n = done ? -1 : queue.indexOf(t);
             const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : 'locked';
             const benefits = techCardUnlocks(r, t, faction);
-            const progress = Math.min(r.progress, opt.cost.total);
-            const meta = done ? 'Researched' : n === 0 ? duration(schedule[0]?.turns ?? after(opt.turns)) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(after(opt.turns)) : `${opt.cost.total} Science`;
+            const progress = Math.min(banked, opt.cost.total);
+            const meta = done ? 'Researched' : n === 0 ? duration(schedule[0]?.turns ?? solo(t)) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${opt.cost.total} Science`;
             const would = preview.get(t);
             const showAdd = !locked && !done && n < 0 && queue.length > 0;
             const showPreview = would !== undefined && would !== n + 1;
@@ -241,19 +243,19 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
       </div>
       {choice && option && !detailsHidden && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
         <div className="tree-detail-head"><span>{known ? 'Researched' : index === 0 ? 'Researching now · 1' : index > 0 ? `Research order · ${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`}</span><h3>{TECH_NAME[choice]}</h3>
-          {!known && <p>{option.cost.total} Science · {duration(slot?.turns ?? after(option.turns))}{!option.researchable && index < 0 ? ' once started' : ''}{slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : pathSchedule.at(-1)?.arrivalTurn ? ` · Turn ${pathSchedule.at(-1)!.arrivalTurn} if started now` : ''}</p>}
+          {!known && <p>{option.cost.total} Science · {duration(slot?.turns ?? solo(choice))}{!option.researchable && index < 0 ? ' once started' : ''}{slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : pathSchedule.at(-1)?.arrivalTurn ? ` · Turn ${pathSchedule.at(-1)!.arrivalTurn} if started now` : ''}</p>}
         </div>
         <div className="tree-detail-scroll">
           <h4>What you gain</h4><BenefitLedger entries={entries} faction={faction} />
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these technologies</h4><p>{directMissing.map(t => TECH_NAME[t]).join(', ')}</p></section>}
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older technologies</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
-          {unlock && <details className="research-detail"><summary>Build and upgrade forecasts</summary><UnlockDetail view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? after(option.turns) : pathSchedule.at(-1)?.turns ?? null} /></details>}
+          {unlock && <details className="research-detail"><summary>Build and upgrade forecasts</summary><UnlockDetail view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? solo(choice) : pathSchedule.at(-1)?.turns ?? null} /></details>}
           {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? `T${schedule[i].arrivalTurn}` : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
           {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > effectiveTurnLimit(view.turn_limit) ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
-          {locked ? <p>Viewing only</p> : known ? <p>Already researched.</p> : index === 0 ? <><b>Researching · {duration(slot?.turns ?? after(option.turns))}</b><button className="btn quiet" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button></>
+          {locked ? <p>Viewing only</p> : known ? <p>Already researched.</p> : index === 0 ? <><b>Researching · {duration(slot?.turns ?? solo(choice))}</b><button className="btn quiet" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button></>
             : index > 0 ? <>
               {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>Research {TECH_NAME[choice]} now</button> : <b>Queued · {index + 1}</b>}
               <button className="btn quiet" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>

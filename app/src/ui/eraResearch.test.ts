@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { afterTreatise, queueSchedule, unpaidTreatise, queueThrough, researchFirst } from './eraResearch';
+import { queueSchedule, researchProgress, techTurns, treatiseNotice, treatiseTurns, unpaidTreatise, queueThrough, researchFirst } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -61,9 +61,20 @@ describe('queue forecast during a Treatise', () => {
     expect(first.arrivalTurn).toBe(113);
     expect(second.turns).toBe(Math.ceil((448 + 125) / 41));
   });
-  it('never lands sooner than one turn after the Treatise fills', () => {
+  it('never lands sooner than the turn after the Treatise fills', () => {
+    // 30 unpaid, 100 Science: the Treatise fills on turn 1, research resumes on turn 2.
+    expect(queueSchedule(research(), ['Engineering'], 100, 5, 30)[0].turns).toBe(2);
+    // 50 unpaid, 20 banked, 10 Science: the bank pays first, the Treatise fills on turn 3.
+    expect(treatiseTurns(20, 50, 10)).toBe(3);
+    expect(queueSchedule(research({ progress: 20 }), ['Engineering'], 10, 5, 50)[0].turns).toBe(9);
+  });
+  it('pays a large bank into the Treatise and returns the overpayment (30 unpaid, 500 banked, 10 Science)', () => {
     const r = research({ progress: 500 });
-    expect(queueSchedule(r, ['Engineering'], 10, 5, 30)[0].turns).toBe(4);
+    expect(treatiseTurns(500, 30, 10)).toBe(1);
+    const [first, second] = queueSchedule(r, ['Engineering', 'IronWorking'], 10, 5, 30);
+    expect(first.turns).toBe(2);
+    expect(first.arrivalTurn).toBe(7);
+    expect(second.turns).toBe(3);
   });
   it('is unchanged with no Treatise', () => {
     const r = research({ progress: 10 });
@@ -74,13 +85,24 @@ describe('queue forecast during a Treatise', () => {
   it('has no arrival without Science while paying', () => {
     expect(queueSchedule(research(), ['Engineering'], 0, 3, 100)[0].arrivalTurn).toBeNull();
   });
-  it('reads the unpaid amount and pushes back core turns', () => {
-    const view = { me: 1, players: [{ id: 0 }, { id: 1, treatise: { price: 748, paid: 300 } }] };
+  it('reads the unpaid amount; one unqueued tech matches its queue forecast', () => {
+    const players = [{ id: 0 }, { id: 1, treatise: { price: 748, paid: 300 } }];
+    const view = { me: 1, players, turn: 100, research: research({ progress: 30 }), economy: { science_per_turn: { total: 41 } } };
     expect(unpaidTreatise(view)).toBe(448);
-    expect(unpaidTreatise({ me: 0, players: view.players })).toBe(0);
-    expect(afterTreatise(5, 448, 41)).toBe(16);
-    expect(afterTreatise(5, 0, 41)).toBe(5);
-    expect(afterTreatise(null, 448, 41)).toBeNull();
+    expect(unpaidTreatise({ me: 0, players })).toBe(0);
+    expect(techTurns(view, 'Engineering')).toBe(queueSchedule(view.research, ['Engineering'], 41, 100, 448)[0].turns);
+    expect(techTurns(view, 'Engineering')).toBe(12);
+    expect(techTurns({ ...view, me: 0 }, 'Engineering')).toBe(1);
+    expect(researchProgress(view)).toBe(0);
+    expect(researchProgress({ ...view, me: 0 })).toBe(30);
+  });
+  it('names the Treatise and the turn research resumes', () => {
+    const players = [{ id: 1, treatise: { price: 748, paid: 300 } }];
+    const view = { me: 1, players, turn: 100, research: research({ progress: 30 }), economy: { science_per_turn: { total: 41 } } };
+    expect(treatiseNotice(view)).toBe('Your Treatise takes all Science for 11 more turns; research resumes on turn 111.');
+    expect(treatiseNotice({ ...view, research: research({ progress: 500 }) })).toBe('Your Treatise takes all Science this turn; research resumes on turn 101.');
+    expect(treatiseNotice({ ...view, economy: { science_per_turn: { total: 0 } } })).toBe('Your Treatise takes all Science; research waits until it is paid.');
+    expect(treatiseNotice({ ...view, players: [{ id: 1 }] })).toBeNull();
   });
 });
 

@@ -33,6 +33,10 @@ export interface QueueSlot {
  */
 export function queueSchedule(r: ResearchView, queue: readonly TechId[], science: number, turn: number, unpaid = 0): QueueSlot[] {
   const price = new Map(r.catalog.map((t) => [t.tech, t.cost.total]));
+  // A Treatise being paid takes the bank and each turn's Science first; any overpayment returns to the
+  // bank and research resumes the turn after it fills (core `process_research`, `objectives::finish_treatise`).
+  const fill = treatiseTurns(r.progress, unpaid, science);
+  const floor = fill === null ? null : fill + 1;
   let cumulative = 0;
   let last = 0;
   let stuck = false;
@@ -40,13 +44,18 @@ export function queueSchedule(r: ResearchView, queue: readonly TechId[], science
     const cost = price.get(tech) ?? 0;
     cumulative += cost;
     const remaining = unpaid + cumulative - r.progress;
-    // A Treatise being paid takes all Science (and what is banked) first, including the turn it fills: research resumes the turn after.
-    const floor = unpaid > 0 ? Math.ceil(unpaid / Math.max(science, 1)) + 1 : 1;
-    const needed = unpaid > 0 && science <= 0 ? null : remaining <= 0 ? floor : science > 0 ? Math.max(floor, Math.ceil(remaining / science)) : null;
+    const needed = floor === null ? null : remaining <= 0 ? floor : science > 0 ? Math.max(floor, Math.ceil(remaining / science)) : null;
     if (needed === null || stuck) { stuck = true; return { tech, cost, turns: null, arrivalTurn: null }; }
     last = Math.max(needed, last + 1);
     return { tech, cost, turns: last, arrivalTurn: turn + last };
   });
+}
+
+/** Turns a running Treatise still takes all Science, counting the bank it is paid first: 0 with none, null if it never fills. */
+export function treatiseTurns(progress: number, unpaid: number, science: number): number | null {
+  if (unpaid <= 0) return 0;
+  if (progress >= unpaid) return 1;
+  return science > 0 ? Math.ceil((unpaid - progress) / science) : null;
 }
 
 /** Science still owed to this empire's running Treatise (price less paid), 0 with none. */
@@ -55,10 +64,25 @@ export function unpaidTreatise(view: { me: number | string; players: readonly { 
   return t ? Math.max(0, t.price - t.paid) : 0;
 }
 
-/** Core's turns for one tech, pushed back by the Treatise payment still owed; null with no Science. */
-export function afterTreatise(turns: number | null, unpaid: number, science: number): number | null {
-  if (turns === null || unpaid <= 0) return turns;
-  return science > 0 ? turns + Math.ceil(unpaid / science) : null;
+type ForecastView = Parameters<typeof unpaidTreatise>[0] & { research: ResearchView; turn: number; economy: { science_per_turn: { total: number } } };
+
+/** Turns until one tech is known if researched next: the same forecast as a one-tech queue, so every screen agrees. */
+export function techTurns(view: ForecastView, tech: TechId): number | null {
+  return queueSchedule(view.research, [tech], view.economy.science_per_turn.total, view.turn, unpaidTreatise(view))[0]?.turns ?? null;
+}
+
+/** Stored Science that will count toward research: what is left once the running Treatise is paid from the bank. */
+export function researchProgress(view: ForecastView): number {
+  return Math.max(0, view.research.progress - unpaidTreatise(view));
+}
+
+/** The one-line Treatise notice for research screens, null with no Treatise being paid. */
+export function treatiseNotice(view: ForecastView): string | null {
+  const unpaid = unpaidTreatise(view);
+  if (unpaid <= 0) return null;
+  const n = treatiseTurns(view.research.progress, unpaid, view.economy.science_per_turn.total);
+  if (n === null) return 'Your Treatise takes all Science; research waits until it is paid.';
+  return `Your Treatise takes all Science ${n === 1 ? 'this turn' : `for ${n} more turns`}; research resumes on turn ${view.turn + n}.`;
 }
 
 export const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;

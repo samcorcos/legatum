@@ -9,6 +9,7 @@ import type { Faction, PlayerView, TechId } from '../types';
 import { momentsForTurn } from './moments';
 import { contextFromViews, formatEvent } from '../format';
 import { unlockCardFor } from './unlockCard';
+import { queueSchedule } from '../ui/eraResearch';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 const views = new Map<Faction, PlayerView>();
@@ -87,9 +88,11 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
 
   it('names the research that continues and the city that builds the unlock', () => {
     const view = structuredClone(views.get('India')!);
-    view.research.current = 'Currency'; view.research.turns_left = 12;
+    view.research.current = 'Currency';
     const card = unlockCardFor(view, 'BronzeWorking');
-    expect(card.next).toEqual({ name: 'Currency', turns: 12, unlocks: 'Revenue Office, Imperial Diwan' });
+    // The same forecast as the research queue (it counts a Treatise being paid).
+    const turns = queueSchedule(view.research, ['Currency'], view.economy.science_per_turn.total, view.turn)[0].turns;
+    expect(card.next).toEqual({ name: 'Currency', turns, unlocks: 'Revenue Office, Imperial Diwan' });
     // The fixture knows BronzeWorking, so its capital can build the Workshop now.
     const cityName = view.cities.find((city) => city.owner === view.me)!.name;
     expect(card.show).toMatchObject({ itemName: 'Workshop', cityName });
