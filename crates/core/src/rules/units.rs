@@ -1496,7 +1496,7 @@ pub fn found_city_candidates(
     out
 }
 
-/// An empire with no city left is eliminated (rules 133: Settlers no longer keep it alive, since
+/// An empire with no city left is eliminated (rules 134: Settlers no longer keep it alive, since
 /// every empire starts with a city). Its military units turn rebel
 /// (`barbarians::raise_rebels`); its Settlers, other civilians, Scouts and any unit that could
 /// not rise are removed.
