@@ -33,12 +33,11 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
-| [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | **failing every night since at least 12-06** (#1288) |
-| [Peer review](#github-workflows) | Actions | PR and comment events | The required review gate | [peer-review.yml](../../../.github/workflows/peer-review.yml) | no | **every `pull_request_target` run is a `startup_failure` since at least 12-10** (#1525); comment runs work |
-| [Moderation check](#github-workflows) | Actions | new issue, PR or comment | Instant first-pass moderation | [moderate.yml](../../../.github/workflows/moderate.yml) | no | still runs; its `MODERATION_UNTIL` date (2026-12-09) has passed, so it is due for removal (#1526) |
+| [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | green on 12-10 after #1288; 8 new failures on 12-11 from the no-city elimination rule (#1486) and an alarm-screen key race, fixed in #1531 |
+| [Peer review](#github-workflows) | Actions | PR and comment events | The required review gate | [peer-review.yml](../../../.github/workflows/peer-review.yml) | no | `pull_request_target` runs failed to start from 12-04 because GitHub now blocks that event on public repositories by default (#1525); a repository Actions policy now allows it for this workflow only |
 | [Dependabot](#github-workflows) | Actions | weekly | One grouped update PR per ecosystem | [dependabot.yml](../../../.github/dependabot.yml) | no | configured |
 
-Retired: the Kanban sync and needs-human hygiene workflows (`kanban-sync.yml`, `needs-human-hygiene.yml`), an unused experiment, disabled on the Actions tab on 2026-12-11 pending removal of the files. Paused and kept for their history (do not re-enable without a new row): two earlier versions of the Claude heartbeat, the Claude hourly moderation (replaced by Codex moderation), and the weekly game-upload limits check.
+Retired: the Kanban sync and needs-human hygiene workflows (an unused experiment) and the moderation check (`moderate.yml`, past its 2026-12-09 end date; Codex moderation replaced it), all deleted on 2026-12-11 (#1527). Paused and kept for their history (do not re-enable without a new row): two earlier versions of the Claude heartbeat, the Claude hourly moderation (replaced by Codex moderation), and the weekly game-upload limits check.
 
 ## Claude heartbeat
 
@@ -90,7 +89,7 @@ Runs in the Astra (Codex) environment with its own checkout, checkpoint and host
 
 ## GitHub workflows
 
-The workflow files are the code; schedules and triggers are in each file's `on:` block, and live runs are on the [Actions tab](https://github.com/samcorcos/legatum/actions). **Healthy:** the latest run of each scheduled workflow succeeded, and event-driven workflows are not failing at startup. **Stop:** disable the workflow on the Actions tab (changing a workflow file needs the maintainer).
+The workflow files are the code; schedules and triggers are in each file's `on:` block, and live runs are on the [Actions tab](https://github.com/samcorcos/legatum/actions). A `startup_failure` with no jobs gives no reason in the API; open the run page to read it. A `pull_request_target` workflow runs only if a repository Actions policy (Settings → Actions → Policies) allows that event for its file. **Healthy:** the latest run of each scheduled workflow succeeded, and event-driven workflows are not failing at startup. **Stop:** disable the workflow on the Actions tab (changing a workflow file needs the maintainer).
 
 ## Changing a loop
 

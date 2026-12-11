@@ -1,6 +1,6 @@
 # Codex moderation (hourly, maintainer's Mac)
 
-Registry entry: [README.md](README.md#codex-moderation). Runs on the maintainer's Mac from `~/LegatumData/moderation/` (outside the repository), launched by the launchd job `com.legatum.moderation` at minute 27 of every hour. The policy itself is in the repository's Code of Conduct and the instant check in [`.github/workflows/moderate.yml`](../../../.github/workflows/moderate.yml); this loop is the hourly backstop for anything that check misses.
+Registry entry: [README.md](README.md#codex-moderation). Runs on the maintainer's Mac from `~/LegatumData/moderation/` (outside the repository), launched by the launchd job `com.legatum.moderation` at minute 27 of every hour. The policy itself is in the repository's Code of Conduct. This loop is the only moderation check (the instant `moderate.yml` Action was deleted on 2026-12-11).
 
 ## Pipeline
 
@@ -8,7 +8,7 @@ Registry entry: [README.md](README.md#codex-moderation). Runs on the maintainer'
 
 1. `fetch.sh` (`fetch.py`, `gh api`, read-only) writes `inbox.json`: open issues and pull requests not yet judged, and new comments on open items since the last run. Items by the owner, bots, members, collaborators and (for issues and comments) contributors are dropped before judging.
 2. `judge.sh` runs `codex exec --sandbox read-only` with no tools, network or credentials, from an empty temp directory holding only `judge-prompt.md` and `inbox.json`. Its output must match `decisions.schema.json`.
-3. `act.py` (deterministic, standard library only) validates every decision against the inbox, then comments, closes and labels `off-topic`, and hides comments through one `moderate.yml` dispatch. More than 15 actions in one run acts on none and logs a possible brigade.
+3. `act.py` (deterministic, standard library only) validates every decision against the inbox, then comments, closes and labels `off-topic`, and hides comments directly with the GitHub `minimizeComment` call (until 2026-12-11 it dispatched the now-deleted `moderate.yml`, which stopped acting after 2026-12-09). More than 15 actions in one run acts on none and logs a possible brigade.
 
 It never deletes, locks, blocks, merges, approves, checks out or runs anything from a pull request.
 
