@@ -69,3 +69,5 @@ dialog.co-sheet::backdrop { background: var(--scrim); }
 /* Egypt's Royal Tomb: every city is stopped while the work is on. */
 .co-tomb .co-build-top svg { color: var(--gilt, #8f6f1c); }
 .co-tomb-count { color: var(--ink-2); }
+/* The whole cell is the checkbox's target, not only the box. */
+.co-check { display: grid; place-items: center; min-width: 30px; min-height: 30px; cursor: pointer; }

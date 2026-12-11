@@ -6,6 +6,7 @@ import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, res
 import { techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
 import { Icon } from './bits';
+import { useCoarsePointer } from './useCoarsePointer';
 import { BenefitLedger, benefitLine } from './BenefitLedger';
 import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
@@ -78,6 +79,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const [hovered, hover] = useState<TechId | null>(null);
   const [hoverAppend, setHoverAppend] = useState(false);
   const [shiftHeld, setShiftHeld] = useState(false);
+  const touch = useCoarsePointer();
   // The side panel can be put away so another era fits; the choice is remembered.
   const [detailsHidden, setDetailsHidden] = useState(readDetailsHidden);
   const toggleDetails = () => setDetailsHidden((was) => { try { localStorage.setItem(DETAILS_KEY, was ? 'shown' : 'hidden'); } catch { /* storage blocked */ } return !was; });
@@ -261,6 +263,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
         </div>
       </aside>}
     </div>
-    <div className="tree-note">{branching ? 'Click to switch path · Shift+click or + to add to queue · Lines show prerequisites.' : 'Click to switch path · Shift+click or + to add to queue · Complete every technology in an era to advance.'}</div>
+    <div className="tree-note">{touch
+      ? (branching ? 'Tap to switch path · + adds to the queue · Lines show prerequisites.' : 'Tap to switch path · + adds to the queue · Finish every technology in an era to advance.')
+      : branching ? 'Click to switch path · Shift+click or + to add to queue · Lines show prerequisites.' : 'Click to switch path · Shift+click or + to add to queue · Complete every technology in an era to advance.'}</div>
   </div>;
 }

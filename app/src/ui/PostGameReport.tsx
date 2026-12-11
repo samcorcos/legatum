@@ -2,6 +2,7 @@
 // population, Science, Gold and military over time, a timeline of the landmark events, and a statistics table.
 // Everything comes from the core's recorded history (`PlayerView.history`, only once the game is over).
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCoarsePointer } from './useCoarsePointer';
 import { Star } from '../brand/ornaments';
 import { METRICS, drawnLength, growthMetrics, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
 import { playerColor } from '../theme';
@@ -66,6 +67,7 @@ function lines(pg: PostGame, view: PlayerView, metric: Metric): ChartLine[] {
 
 function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const [box, height] = useHeight(180);
+  const touch = useCoarsePointer();
   const data = useMemo(() => lines(pg, view, 'vp'), [pg, view]);
   const final = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
   return (
@@ -77,7 +79,7 @@ function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView;
         </div>
         <Legend pg={pg} values={final} focus={focus} onFocus={onFocus} unit="VP" />
       </div>
-      <p className="pg-note">VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. Point at the chart for every empire's VP on that turn; click an empire on the right to pick out its line.</p>
+      <p className="pg-note">VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}</p>
     </div>
   );
 }
@@ -86,6 +88,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
   const choices = useMemo(() => growthMetrics(view.history!), [view.history]);
   const [metric, setMetric] = useState<Metric>('cities');
   const [box, height] = useHeight(160);
+  const touch = useCoarsePointer();
   const data = useMemo(() => lines(pg, view, metric), [pg, view, metric]);
   const final = (id: PlayerId) => seriesOf(view.history!, metric, id).at(-1) ?? 0;
   const m = METRICS[metric];
@@ -105,7 +108,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
         </div>
         <Legend pg={pg} values={final} focus={focus} onFocus={onFocus} unit={m.short} />
       </div>
-      <p className="pg-note">{m.note}. Point at the chart for every empire's number on that turn; click an empire on the right to pick out its line.</p>
+      <p className="pg-note">{m.note}. {touch ? 'Touch the chart for every empire’s number on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s number on that turn; click an empire on the right to pick out its line.'}</p>
     </div>
   );
 }
