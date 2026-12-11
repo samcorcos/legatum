@@ -75,6 +75,10 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   const best = sites.filter((s) => s.rank !== null).sort((a, b) => a.rank! - b.rank!);
   const coloniaBest = coloniaFounder && best.length > 0 && best.every((s) => s.colonia);
   const yieldsTooltip = isDocked ? `${OVERLAY_HINTS.yields} ${OVERLAY_LEGENDS.yields}` : OVERLAY_HINTS.yields;
+  const yieldsToggle = <button type="button" role="checkbox" aria-checked={overlays.yields} aria-keyshortcuts={OVERLAY_KEYS.yields} data-overlay="yields" className="overlay-toggle" title={phone ? undefined : yieldsTooltip} onClick={() => toggleOverlay('yields')}>
+    <i className="overlay-box" aria-hidden="true">{overlays.yields && <svg viewBox="0 0 10 10"><path d="M1.8 5.4 4.1 7.6 8.3 2.6" /></svg>}</i>
+    {OVERLAY_NAMES.yields}{!phone && <kbd>{OVERLAY_KEYS.yields}</kbd>}
+  </button>;
   const settleLegend = <div className="settle-legend">
     <p>Better places to found a city are darker green. {touch ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.</p>
     <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
@@ -87,7 +91,9 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   }}>
     {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
     <div id={contentId} className="lens-content" data-overlay-slot={phone && open ? 'map-inspector' : undefined} hidden={compact && !open} role={compact ? 'region' : undefined} aria-label={compact ? 'Choose map options' : undefined}>
-    {compact && <div className="lens-sheet-head"><b>Choose map options</b><button className="btn quiet" aria-label="Close map options" onClick={close}>Close</button></div>}
+    {compact && !phone && <div className="lens-sheet-head"><b>Choose map options</b><button className="btn quiet" aria-label="Close map options" onClick={close}>Close</button></div>}
+    {/* A phone's Lens is a short sheet: its name and a bare close glyph, then one row of choices (the toggle hides). */}
+    {phone && <div className="lens-sheet-head"><b>Map lens</b><button type="button" className="lens-sheet-close" aria-label="Close map options" onClick={close}>×</button></div>}
     <div className="lens-bar">
     <div role="radiogroup" aria-label="Map lens" className="lens-options" onKeyDown={(e) => {
       const step = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 0;
@@ -99,14 +105,11 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     }}>
       {LENSES.map((id) => <button key={id} type="button" role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
-    <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>
-      <button type="button" role="checkbox" aria-checked={overlays.yields} aria-keyshortcuts={OVERLAY_KEYS.yields} data-overlay="yields" className="overlay-toggle" title={yieldsTooltip} onClick={() => toggleOverlay('yields')}>
-        <i className="overlay-box" aria-hidden="true">{overlays.yields && <svg viewBox="0 0 10 10"><path d="M1.8 5.4 4.1 7.6 8.3 2.6" /></svg>}</i>
-        {OVERLAY_NAMES.yields}<kbd>{OVERLAY_KEYS.yields}</kbd>
-      </button>
-    </Tip>
+    {phone ? yieldsToggle : <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
     </div>
-    {!isDocked && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => (k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt') && (k !== 'gold' || players.find((p) => p.id === me)?.faction !== 'Inca')).map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
+    {/* On a phone the explanation is one plain line under the row, not a separate ⓘ to tap. */}
+    {phone && <p className="lens-note" data-testid="lens-note">{overlays.yields ? OVERLAY_LEGENDS.yields : 'Yields shows what each tile gives.'}</p>}
+    {!isDocked && !phone && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => (k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt') && (k !== 'gold' || players.find((p) => p.id === me)?.faction !== 'Inca')).map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
     {lens === 'settle' && <div className="lens-legend" aria-live="polite">
       <>
         {!persistentLegend && settleLegend}

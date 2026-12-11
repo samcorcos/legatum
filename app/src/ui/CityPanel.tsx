@@ -48,10 +48,11 @@ import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
 import { ProgressBar } from './ProgressBar';
 import { claimSummary, growthProgress, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
-import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
+import { revealBelowStickyHead, revealIdleProductionPicker, revealPhoneChoice } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -152,6 +153,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
   const bounty = noGold || !city.visible || city.capture_bounty === undefined || city.capture_bounty === null
     || (city.owner === view.me && city.capture_bounty < OWN_BOUNTY_SHOWN) ? null : city.capture_bounty;
+  // A phone's sheet keeps the build list close: your own city's warnings that only say what it lacks ("No Walls: can't
+  // fire", what a captor would take) move into the Strength tip, and the sheet shows the decision instead.
+  const phone = usePhoneLayout();
+  const tuckWarnings = phone && city.owner === view.me;
+  const tuckedFire = tuckWarnings && fire && !fire.fires ? fire.text : null;
+  const tuckedBounty = tuckWarnings && bounty !== null ? bounty : null;
   const col = playerInk(city.owner);
   const d = city.detail;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -210,6 +217,24 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const scroller = panel.current, dd = city.detail;
     if (city.owner !== view.me || !scroller || !dd || dd.producing || dd.production_queue?.length) return;
     if (orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id)) return;
+    // A phone's sheet scrolls as a whole: the heading of the choice opens just under the pinned head, so the first
+    // option is on screen without a lesson pointing at it.
+    const sheet = phone ? scroller.closest<HTMLElement>('.phone-sheet-body') : null;
+    if (sheet) {
+      // Card art and fonts settle over the first frames and change the heights: place it again until the player
+      // touches the sheet.
+      // A lesson on screen scrolls to what it rings: the sheet leaves that to it.
+      const lesson = () => !!document.querySelector('.advisor-card');
+      if (!lesson()) revealPhoneChoice(sheet);
+      let touched = false;
+      const stop = () => { touched = true; };
+      sheet.addEventListener('pointerdown', stop);
+      sheet.addEventListener('wheel', stop);
+      const again = () => { if (!touched && sheet.isConnected && !lesson()) revealPhoneChoice(sheet); };
+      const frame = requestAnimationFrame(again);
+      const timers = [150, 400, 800].map((ms) => setTimeout(again, ms));
+      return () => { cancelAnimationFrame(frame); timers.forEach(clearTimeout); sheet.removeEventListener('pointerdown', stop); sheet.removeEventListener('wheel', stop); };
+    }
     revealIdleProductionPicker(scroller);
   }, [city.id, city.owner, view.me]);
   // A production warning that appears while the panel is scrolled to the build list (Ready with an automated
@@ -250,7 +275,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           <span className="cp-population" title={`${city.population} population`}>
             <span className="cp-pop">{city.population}</span> population
           </span>
-          <Tip content={cityStrengthRule(city, owner?.faction, owner ? owner.era - 1 : 0)}>
+          <Tip content={[cityStrengthRule(city, owner?.faction, owner ? owner.era - 1 : 0), tuckedFire && `${tuckedFire}.`,
+            tuckedBounty !== null && `If captured, the rival gains about ${tuckedBounty} Gold.`].filter(Boolean).join(' ')}>
             <span className="lbl">Strength</span>
             <b>{city.strength}</b>
           </Tip>
@@ -290,16 +316,16 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
       {city.owner === view.me && <CityBuy view={view} city={city} />}
-      {(fire || heal || bounty !== null || city.greece_captive_at_risk) && <div className="cp-status">
+      {((fire && !tuckedFire) || heal || (bounty !== null && tuckedBounty === null) || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
           <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
             label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color="var(--good)" tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
-        {fire && <Tip content={CITY_STRIKE_RULE}>
+        {fire && !tuckedFire && <Tip content={CITY_STRIKE_RULE}>
           <span className={`cp-fire ${fire.fires ? 'fires' : 'quiet'}`} data-testid="city-fire">{fire.text}</span>
         </Tip>}
-        {bounty !== null && <Tip content="A Switzerland city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
+        {bounty !== null && tuckedBounty === null && <Tip content="A Switzerland city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
           {/* From the viewer's side: a prize to take from a rival, a loss to defend at home. */}
           <span className={`cp-bounty ${owner?.team === view.team ? 'risk' : 'gain'}`}>
             <span aria-hidden="true"><ToneIcon tone={owner?.team === view.team ? 'bad' : 'good'} /> </span>Capture bounty ~<Amount n={bounty} unit="Gold" />
@@ -1062,7 +1088,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             </Tip>
           </div>
         </details>
-        {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
+        {city.owner === view.me && !phone && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
       </div>
       {/* A building city has its picker far below the fold, so the tile purchase sits right under the tile count (an idle city keeps it in the picker's head). */}
       {!idleChoice && !occupiedLine && buyTile('territory')}

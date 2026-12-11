@@ -31,6 +31,7 @@ import {
 } from '../commands';
 import { healthColor, playerInk } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
+import { usePhoneLayout } from './usePhoneLayout';
 import { Action, UnitBadge } from './UnitAction';
 import { placeName } from '../empires';
 import { isExploring } from '../automation';
@@ -75,6 +76,8 @@ function coloniaSiteHere(view: PlayerView, unit: UnitView): boolean {
 }
 
 export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: PlayerView; peek?: boolean }) {
+  // A phone's full card gives the unit a proper portrait beside its name.
+  const phone = usePhoneLayout();
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -222,7 +225,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   return (
     <div className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: col }}>
       <div className="up-head">
-        <UnitBadge unit={unit} faction={madeBy} />
+        <UnitBadge unit={unit} faction={madeBy} size={phone ? 64 : undefined} />
         <div className="up-title">
           <div className="up-kind" title={fromLabel}>{fromLabel}</div>
           {(veteranName || canRename) && (

@@ -12,6 +12,7 @@ import { CATEGORY_ICON } from '../reportIcons';
 import { RingMedallion, TreatyEmblem } from './ringMedallion';
 import { StarDivider } from './premium';
 import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
 import './why.css';
@@ -44,6 +45,8 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const seat = useGame((s) => s.seat);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
+  // A phone spells the turn out in sentence case ("Turn report (turn 1)"): its tracked-caps "T1" read as a code.
+  const phone = usePhoneLayout();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
     const view = views?.[seat];
@@ -55,7 +58,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
     <button className={`btn quiet last-turn ${className}`} disabled={!report} aria-expanded={open}
       onClick={toggleLastTurnReport}
       title={report ? `${open ? 'Close' : 'Open'} the turn report (L)` : 'No report yet: one appears when this turn ends'}>
-      <span className="last-turn-label">Turn report{report ? ` · T${report.turn}` : ''}</span>
+      <span className="last-turn-label">Turn report{report ? (phone ? ` (turn ${report.turn})` : ` · T${report.turn}`) : ''}</span>
       {counts && (counts.bad > 0 || counts.good > 0) && <span className="last-turn-counts">
         {counts.bad > 0 && <span className="chip-count bad"><ToneIcon tone="bad" />{counts.bad}<span className="sr-only"> bad</span></span>}
         {counts.good > 0 && <span className="chip-count good"><ToneIcon tone="good" />{counts.good}<span className="sr-only"> good</span></span>}

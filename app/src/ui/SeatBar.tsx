@@ -299,7 +299,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
     </div>
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
-      <PanelHead title="This Turn" sub={report ? <LastTurnButton /> : race ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      <PanelHead title="This Turn" sub={report ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
@@ -311,7 +311,8 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}
       <CityList view={view} />
-      <div className="orders-box">
+      {/* A phone's sheet leaves out an empty orders list: "Pending orders 0" says nothing a player can act on. */}
+      {!(phoneDetails && seatOrders.length + automated.length === 0 && myErrors.length === 0) && <div className="orders-box">
         <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
           {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
           <span className={`orders-disclosure${showOrders ? ' open' : ''}`} aria-hidden="true">▶</span>
@@ -322,7 +323,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, race }: { phoneDe
           <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={view}
             busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
         </div>
-      </div>
+      </div>}
       {(bankruptcy || wounded.length > 0) && (
         <div className="turn-review">
           <div className="lbl">Things to review</div>
