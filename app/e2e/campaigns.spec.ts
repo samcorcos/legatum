@@ -271,14 +271,33 @@ test('campaign offer: the longest card (walled city, defenders, mixed and hurt a
   await page.screenshot({ path: info.outputPath('worst-1000x600.png') });
 });
 
-/** The offer's box and the target city's banner on screen, in viewport pixels. */
-const offerAndBanner = (page: Page, city: number) => page.evaluate((city) => {
+/** A card's box (the offer, or a dispatch) and the target city's banner on screen, in viewport pixels. */
+const offerAndBanner = (page: Page, city: number, testId = 'campaign-launch') => page.evaluate(({ city, testId }) => {
   const w = window as unknown as { legatumMap: { banners: { city: number; cover: { x: number; y: number; w: number; h: number } }[] } };
   const canvas = document.querySelector('[data-game-map]')!.getBoundingClientRect();
   const b = w.legatumMap.banners.find((x) => x.city === city)?.cover;
-  const card = document.querySelector('[data-testid="campaign-launch"]')!.getBoundingClientRect();
+  const card = document.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect();
   return { card: { l: card.left, r: card.right, t: card.top, b: card.bottom },
     banner: b ? { l: canvas.left + b.x, r: canvas.left + b.x + b.w, t: canvas.top + b.y, b: canvas.top + b.y + b.h } : null };
+}, { city, testId });
+
+/** Pan the map so the city stands at (x, y) in the map canvas. */
+const putCityAt = (page: Page, city: number, x: number, y: number) => page.evaluate(({ city, x, y }) => {
+  const w = window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
+  const s = S();
+  const pos = s.views![s.seat]!.cities.find((c) => c.id === city)!.pos;
+  const at = w.legatumMap.toScreen(pos);
+  w.legatumMap.camera.x += (at.x - x) / w.legatumMap.camera.zoom;
+  w.legatumMap.camera.y += (at.y - y) / w.legatumMap.camera.zoom;
+  w.legatumMap.redraw();
+}, { city, x, y });
+
+/** A fresh turn report holding one stalled campaign at the city, shown once the report is closed. */
+const reportStalled = (page: Page, city: number) => page.evaluate((city) => {
+  const s = S();
+  const v = s.views![s.seat]!;
+  const name = v.cities.find((c) => c.id === city)!.name;
+  s.set({ reportOpen: false, report: { turn: v.turn, lines: [[]], events: [[{ type: 'CampaignStalled', owner: v.me, city, city_name: name }]] } as never });
 }, city);
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
@@ -290,15 +309,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const box = await launchCard(page).boundingBox();
     await launchCard(page).getByRole('button', { name: 'Not now' }).click();
     await expect(launchCard(page)).toHaveCount(0);
-    await page.evaluate(({ city, x, y }) => {
-      const w = window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
-      const s = S();
-      const pos = s.views![s.seat]!.cities.find((c) => c.id === city)!.pos;
-      const at = w.legatumMap.toScreen(pos);
-      w.legatumMap.camera.x += (at.x - x) / w.legatumMap.camera.zoom;
-      w.legatumMap.camera.y += (at.y - y) / w.legatumMap.camera.zoom;
-      w.legatumMap.redraw();
-    }, { city, x: box!.x + box!.width / 2 - (await page.locator('[data-game-map]').first().boundingBox())!.x, y: box!.y + box!.height / 3 - (await page.locator('[data-game-map]').first().boundingBox())!.y });
+    const map = (await page.locator('[data-game-map]').first().boundingBox())!;
+    await putCityAt(page, city, box!.x + box!.width / 2 - map.x, box!.y + box!.height / 3 - map.y);
     // Another unit sent there brings the offer back, and the map glides once to bring the city out beside it.
     await orderAt(page, [spare], city);
     await expect(launchCard(page)).toContainText('4 Horsemen');
@@ -307,5 +319,28 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       return !!banner && !(card.l < banner.r && banner.l < card.r && card.t < banner.b && banner.t < card.b);
     }).toBe(true);
     await page.screenshot({ path: info.outputPath(`${size.width}x${size.height}-offer-clear-of-city.png`) });
+  });
+}
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`campaign stalled dispatch: stands clear of its city's banner at ${size.width}x${size.height}`, async ({ page }, info) => {
+    const { city } = await start(page, size);
+    const stalled = page.getByTestId('campaign-stalled');
+    const map = (await page.locator('[data-game-map]').first().boundingBox())!;
+    // Note where the dispatch stands, close it, and pan the map so the city stands just under that place.
+    await reportStalled(page, city);
+    await expect(stalled).toBeVisible();
+    const box = (await stalled.boundingBox())!;
+    await stalled.getByRole('button', { name: 'Keep attacking' }).click();
+    await expect(stalled).toHaveCount(0);
+    await putCityAt(page, city, box.x + box.width / 2 - map.x, box.y + box.height / 2 - map.y);
+    // The next report's dispatch glides the map once to bring the city out beside it.
+    await reportStalled(page, city);
+    await expect(stalled).toBeVisible();
+    await expect.poll(async () => {
+      const { card, banner } = await offerAndBanner(page, city, 'campaign-stalled');
+      return !!banner && !(card.l < banner.r && banner.l < card.r && card.t < banner.b && banner.t < card.b);
+    }).toBe(true);
+    await page.screenshot({ path: info.outputPath(`${size.width}x${size.height}-stalled-clear-of-city.png`) });
   });
 }

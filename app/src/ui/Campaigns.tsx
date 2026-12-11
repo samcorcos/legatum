@@ -133,8 +133,8 @@ function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
 }
 
 /**
- * The offer never covers its own target: when the city (and its banner above it) would sit under the card, the map
- * glides once, each time the offer appears, to bring the city out beside it, on a side no panel covers. The free map between the side panels is
+ * The offer and the dispatch never cover their city: when the city (and its banner above it) would sit under the card, the map
+ * glides once, each time the card appears, to bring the city out beside it, on a side no panel covers. The free map between the side panels is
  * rarely much wider than the card, so moving the card instead would not clear the city.
  */
 function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: number; r: number } | null) {
@@ -235,15 +235,17 @@ export function useCampaignDispatchUp(): boolean {
   return useOpenDispatch() !== null && !observer;
 }
 
-/** After the turn: a city fallen (with the army's next target) or a campaign stalled. */
+/** After the turn: a city fallen (with the army's next target) or a campaign stalled. Like the offer, it never covers its city. */
 export function CampaignDispatch() {
   const view = useGame((s) => s.views?.[s.seat]);
   const open = useOpenDispatch();
+  const card = useRef<HTMLDivElement>(null);
+  useClearOf(card, (open && view?.cities.find((c) => c.id === open.e.city)?.pos) ?? null);
   if (!view || !open) return null;
   const { e, close } = open;
   if (e.type === 'CampaignStalled') {
     const c = campaignsOf(view, st().orders[st().seat] ?? []).find((x) => x.city === e.city);
-    return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
+    return <div ref={card} className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-stalled">
       <Icon name="mark-campaign" size={30} className="campaign-seal" />
       <div className="campaign-kicker">Campaign stalled</div>
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
@@ -256,7 +258,7 @@ export function CampaignDispatch() {
   }
   const army = (e.army ?? []).flatMap((id) => view.units.filter((u) => u.id === id));
   const next = army.length ? nextTarget(view, army) : null;
-  return <div className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-fallen">
+  return <div ref={card} className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-fallen">
     <Icon name="mark-campaign" size={30} className="campaign-seal" />
     <div className="campaign-kicker">Campaign · {e.turns} turn{e.turns === 1 ? '' : 's'}</div>
     <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} has fallen</h3>

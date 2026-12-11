@@ -1,0 +1,4 @@
+## 2026-12-11: The campaign dispatch glides like the offer; at 1000x600 with a unit card open it can't always clear
+
+- Change: the after-turn campaign dispatches (stalled, fallen) now share the offer's `useClearOf` glide in `app/src/ui/Campaigns.tsx`, and `app/e2e/campaigns.spec.ts` checks the stalled one clears its city's banner at both sizes (red before, green after).
+- Limit found on the way: at 1000x600 with a unit card open, the free map between the unit card (right edge 336 px) and This Turn (left edge 704 px) is 368 px for a 280 px card, and the minimap sits under the card. Neither side spot nor a spot below the card is free, so the glide falls back to the nearer side spot and the banner can still touch the card's bottom-left corner (seen: about 17 px of overlap). Clearing that case needs the card or the side panels to move, not a different pan.
