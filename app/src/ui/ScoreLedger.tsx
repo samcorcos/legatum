@@ -317,7 +317,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
 
   const subs = {
     kept: 'Faction goals +2 each',
-    held: 'Lost if you lose them. Faction goals +2. World wonders and rival capitals +1.',
+    held: 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
     eras: `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`,
   };
   const head = <header className="sl-head">

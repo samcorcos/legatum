@@ -554,6 +554,8 @@ function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPrefer
 interface AdvisorState extends AdvisorPreferences {
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
+  /** True while the advisor is off or must stay silent (paused, the Guide, a takeover, a celebration, no game). */
+  quiet: boolean;
   skippedTurn: number;
   skipped: string[];
   markSeen(id: string, turn?: number): void;
@@ -570,7 +572,7 @@ interface AdvisorState extends AdvisorPreferences {
   setEnabled(enabled: boolean): void;
 }
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), showing: null, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(), showing: null, quiet: true, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
   practise: (kinds, turn) => set((s) => {
     const done = s.practisedTurn === turn ? s.practised : [];
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));

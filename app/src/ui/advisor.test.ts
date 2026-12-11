@@ -369,6 +369,16 @@ describe('one decision at a time', () => {
       .toEqual({ instruction: `Tap ${action}.`, key: undefined, target: { kind: 'control', name: 'fortify' } });
     expect(advisorSuggestion({ ...planned, plan: null }, seen, [])?.steps[1])
       .toEqual({ instruction: `Click ${action}, or move it, or press Space to skip.`, target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, plan: null, touch: true }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Tap ${action}, or move it, or tap Skip this turn.`, target: { kind: 'control', name: 'fortify' } });
+  });
+
+  it('teaches the welcome and the Turn report in touch words on a touch screen', async () => {
+    const { view, ctx } = await opening();
+    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.why).toContain('where to tap');
+    view.turn = 2;
+    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
+    expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {

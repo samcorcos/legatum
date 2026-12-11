@@ -20,7 +20,7 @@ export function notePhoneNext(): void {
 
 /**
  * A phone's "Next: Build" lands on the build the advisor would pick: the same gilt ring, scrolled into view in the
- * sheet, as the advisor's own Build step. Shown only while no advisor card is up (that card rings it itself) and the
+ * sheet, as the advisor's own Build step. Shown only while the advisor is on and free to speak, no advisor card is up (that card rings it itself) and the
  * city still needs a build.
  */
 export function PhoneNextBuildRing() {
@@ -30,6 +30,8 @@ export function PhoneNextBuildRing() {
   const view = useGame((s) => s.views?.[s.seat]);
   const orders = useGame((s) => s.orders[s.seat]);
   const showing = useAdvisor((s) => s.showing);
+  // The ring is the advisor's: off when the advisor is off or silent (paused, the Guide, a takeover, a celebration).
+  const quiet = useAdvisor((s) => s.quiet || !s.enabled);
   const animationsOn = useCombatFx((s) => s.enabled);
   const [, planned] = useState(0);
   const here = city !== null && selection?.kind === 'city' && selection.id === city;
@@ -41,7 +43,7 @@ export function PhoneNextBuildRing() {
     return () => { live = false; };
   }, [here]);
   const key = (() => {
-    if (!phone || !here || showing || !view) return null;
+    if (!phone || !here || showing || quiet || !view) return null;
     const c = view.cities.find((x) => x.id === city);
     const d = c?.detail;
     if (!c || !d || c.owner !== view.me || d.producing || d.production_queue?.length) return null;
