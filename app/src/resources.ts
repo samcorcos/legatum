@@ -199,14 +199,19 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
- * and, for strategic ones, the supply a deposit inside your borders gives.
+ * and, for strategic ones, the supply a deposit inside your borders gives and what uses it.
  */
 export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction)];
-  if (info.class === 'Strategic') lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+  if (info.class === 'Strategic') {
+    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
+    const users = resourceUsers(r, faction);
+    if (users) lines.push(`Used by ${users}`);
+  }
   return lines;
 }
 
