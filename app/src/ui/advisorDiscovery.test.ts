@@ -414,6 +414,12 @@ describe('feature discovery', () => {
     const noGold = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
     expect(noGold!.why).toBe('Pillaging an enemy Mine stops its tile bonus until repaired.');
 
+    // The Inca's pillage pays its Gold as Food in their nearest city (rules 144): both texts say so.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 0, food: { city: city.id, food: 25 } };
+    const food = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(food!.why).toBe(`Pillaging an enemy Mine pays 25 Food in ${city.name} and stops its tile bonus until repaired.`);
+    expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain(`25 Food in ${city.name}`);
+
     // Repair recommendations say Repair rather than Build.
     const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };
     const d = city.detail!;

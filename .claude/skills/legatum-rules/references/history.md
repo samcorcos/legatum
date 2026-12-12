@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 144 (2026-12-12).** The Inca's camp and pillage rewards (#1696; `barbarians.md`, `turn-and-orders.md`, `factions.md`): an empire that uses no Gold takes the 50 Gold for clearing a barbarian camp, and a Gold improvement's pillage payout, as the same amount of Food (one Food per Gold, the Inca Tribute's rate) in its city nearest the camp or tile (`rules::gold_as_food_target`, `credit_food_reward`). The reward card, turn report and Pillage button name the Food and the city. Bombed camps, border-dispersed camps and a camp raised by the clearer's own team still pay nothing; razing is unchanged. Save shape: optional `food` on `Event::BarbarianCampCleared`, `Event::TilePillaged` and `PillagePreview` (default none).
+
 **Rules 143 (2026-12-12).** A dead barbarian scout's report dies with it (#1667; `barbarians.md`): its camp forgets the city it spotted, so the replacement scout no longer launches that raid. The turn report drops "Kill it before it reaches its camp" when the spotting scout was destroyed the same turn (#1653). Save shape unchanged; version-142 saves are refused as usual.
 
 **Rules 142 (2026-12-12).** Battle records and earned names (#1543; `combat.md`): every land and sea unit keeps a battle record (battles, enemy units destroyed, cities taken, where), and the name earned with the third veteran promotion now comes from it (its people's epithet for its best-known deed plus the nearest city, e.g. "Ironsides of Amyclae") instead of a numbered stock title; `Event::UnitNamed`, `UnitView::record`; the app plays a naming ceremony the next turn. Save shape gains `Unit::record`.

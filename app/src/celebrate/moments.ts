@@ -405,13 +405,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // Borders growing over an empty camp pays nothing: the minor report line already covers it.
         if (e.unit === null) break;
         const place = placeName(after, e.at, Infinity);
-        const deltas: Moment['deltas'] = [{ counter: 'gold', amount: e.gold }];
+        const food = e.food;
+        const reward = food ? `+${food.food} Food${food.city != null ? ` in ${cityName(food.city)}` : ''}` : `+${e.gold} Gold`;
+        const deltas: Moment['deltas'] = food ? [] : [{ counter: 'gold', amount: e.gold }];
         push(i, e.by, { tier: 'notable', at: e.at, title: 'The raiders’ camp falls',
-          effect: `+${e.gold} Gold`,
-          lore: 'Their fires are cold. What they hoarded is yours now.',
+          effect: reward,
+          lore: food ? 'Their fires are cold. Their stores feed your people now.' : 'Their fires are cold. What they hoarded is yours now.',
           details: [place ? `Cleared ${place}.` : 'Cleared in the field.'],
           deltas, emblem: 'camp',
-          gains: [{ icon: 'yield-gold', text: `+${e.gold} Gold` }] }); break;
+          gains: [{ icon: food ? 'yield-food' : 'yield-gold', text: reward }] }); break;
       }
       case 'CityFounded': {
         const first = (founded.get(e.owner) ?? 0) === 0;

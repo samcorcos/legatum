@@ -333,9 +333,6 @@ dialog.diplomacy-takeover::backdrop {
   }
 }
 .empire-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
-.empire-relation { display: inline-flex; align-items: center; gap: 4px; border: 1px solid currentColor; color: var(--ink); font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
-.empire-relation.war { color: var(--bad); }
-.empire-relation.alliance { color: var(--ink); background: var(--panel-2); }
 .empire-vp { line-height: 0; }
 .empire-vp-pips.vh-pips { --pip: 6px; --pip-gap: 2px; }
 .empire-row > .empire-where { padding-left: 38px; margin-top: 2px; font-size: 12px; }
