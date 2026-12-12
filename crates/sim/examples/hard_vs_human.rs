@@ -1956,12 +1956,14 @@ mod tests {
         // Hard Mongols overhaul (#957) gives 2/3/3 cities and 1 VP at T60/T100, no win.
         // Hard Mongols Keshig Horsemanship push & survival fixes (#957, #1263) keep 2/3/3 cities
         // and 1 VP at T100 (0 VP at T60), no win.
+        // Scoped recent-fight peace redeclaration veto (#1727) raises T62 cities to 4 (2/3/4)
+        // with 1 VP at T100 (0 VP at T60), no win.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 3,
-                "cities_t62": 3,
+                "cities_t62": 4,
                 "vp_t100": 1,
                 "vp_t60": 0,
                 "win": false,
