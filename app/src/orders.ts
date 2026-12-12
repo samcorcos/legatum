@@ -325,7 +325,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `Leave the Alliance with ${teamName(view, o.with)}${cost} · ends turn ${view.turn + 1}`;
     case 'DeclareWar': {
       const allied = view.diplomacy?.relations.some((r) => r.state === 'Alliance' && [r.a, r.b].includes(view.team) && [r.a, r.b].includes(o.against));
-      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal` : ''} · begins turn ${view.turn + 1}`;
+      // A surprise war on a team at plain Peace starts the same turn; only breaking an Alliance waits a turn (core `diplomacy`).
+      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
     }
     case 'ProposeTreaty': {
       const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === o.to && a.order.kind === o.kind);

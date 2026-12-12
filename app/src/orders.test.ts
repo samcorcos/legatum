@@ -272,3 +272,28 @@ describe('queueAfterBuild with Upgrade Walls copies', () => {
     expect(queueAfterBuild([spear, granary], spear, granary)).toEqual([granary]);
   });
 });
+
+describe('pending orders date a declaration of war (#1644)', () => {
+  // Rome (team 0) at plain Peace with Sparta (team 1), allied with India (team 2), on turn 42.
+  const v = {
+    me: 0,
+    team: 0,
+    turn: 42,
+    players: [{ id: 0, team: 0, faction: 'Rome' }, { id: 1, team: 1, faction: 'Sparta' }, { id: 2, team: 2, faction: 'India' }],
+    empires: [{ team: 1, name: 'Sparta' }, { team: 2, name: 'India' }],
+    diplomacy: { relations: [{ a: 0, b: 1, state: 'Peace' }, { a: 0, b: 2, state: 'Alliance' }], proposals: [], actions: [] },
+    units: [],
+    cities: [],
+  } as unknown as PlayerView;
+
+  it('a surprise war on a team at Peace begins this turn', () => {
+    const text = describeOrder({ type: 'DeclareWar', against: 1 }, v);
+    expect(text).toMatch(/^Declare War on .+ · begins this turn$/);
+    expect(text).not.toContain('turn 43');
+  });
+
+  it('breaking an Alliance still waits a turn and is a betrayal', () => {
+    const text = describeOrder({ type: 'DeclareWar', against: 2 }, v);
+    expect(text).toMatch(/^Declare War on your ally .+ · betrayal · begins turn 43$/);
+  });
+});
