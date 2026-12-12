@@ -259,12 +259,14 @@ function withJoiners(alone: Forecast, joined: Forecast, k: number): Forecast {
   if (joined.turns === null || (alone.turns !== null && joined.turns >= alone.turns)) return alone;
   const n = joined.turns, who = k === 1 ? 'the enemy unit nearby joins' : `the ${k} enemy units nearby join`;
   const sooner = n <= 1 ? 'next turn' : `in about ${n} turns`;
-  const text = `${alone.text}. It falls ${sooner} if ${who}`;
+  // Ranged units alone only wear it to 0 health: one deadline in the headline, the 0-health estimate in the detail.
+  const rangedOnly = alone.turns === null && /0 health/.test(alone.short);
+  const text = rangedOnly ? `Ranged attacks alone can't take it. It falls ${sooner} if ${who}` : `${alone.text}. It falls ${sooner} if ${who}`;
   const short = alone.turns !== null ? `falls in ${n}–${alone.turns} turns` : `may fall ${sooner}`;
   const level: SiegeLevel = n <= 1 ? 'now' : n <= 3 ? 'soon' : 'holding';
   const rank = { now: 0, soon: 1, holding: 2, quiet: 3 };
   return { ...alone, joinTurns: n, text, short, level: rank[level] < rank[alone.level] ? level : alone.level,
-    detail: `${alone.detail} If ${who}, it falls ${sooner}.` };
+    detail: `${rangedOnly ? `${alone.text}. ` : ''}${alone.detail} If ${who}, it falls ${sooner}.` };
 }
 
 /**
