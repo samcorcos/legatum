@@ -285,6 +285,33 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(skip.querySelector('.action-check')).not.toBeNull();
   });
 
+  it('marks each strike target with the real relation: War, Peace, Alliance, and a War declared this turn', () => {
+    const rows = (state?: 'Peace' | 'Alliance' | 'War', declare = false) => {
+      act(() => root.render(<></>));
+      const { view: shown } = render((view) => {
+        if (!state) return;
+        const enemy = view.players.find((p) => p.id !== view.me)!;
+        // A surprise War on a Peace takes effect this turn (the declaration's action says so).
+        const actions = declare ? [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn, cost: 0 }] : [];
+        view.diplomacy = { ...view.diplomacy, legacy: false, actions, relations: [{ a: view.team, b: enemy.team, state }] } as typeof view.diplomacy;
+      });
+      const enemyTeam = shown.players.find((p) => p.id !== shown.me)!.team;
+      act(() => useGame.getState().set({ air: { plane: 900, what: 'strike', hover: null }, ...(declare ? { orders: [[{ type: 'DeclareWar', against: enemyTeam }]] } : {}) }));
+      return [...container.querySelectorAll<HTMLElement>('.air-target')];
+    };
+    const war = rows('War');
+    expect(war.length).toBeGreaterThan(0);
+    for (const r of war) { expect(r.dataset.relation).toBe('War'); expect(r.classList.contains('at-war')).toBe(true); expect(r.querySelector('.empire-relation')?.textContent).toBe('War'); }
+    const peace = rows('Peace');
+    for (const r of peace) { expect(r.dataset.relation).toBe('Peace'); expect(r.classList.contains('at-peace')).toBe(true); expect(r.textContent).toContain('Declare War and strike'); }
+    const ally = rows('Alliance');
+    expect(ally.length).toBeGreaterThan(0);
+    for (const r of ally) { expect(r.dataset.relation).toBe('Alliance'); expect(r.querySelector('.empire-relation')?.textContent).toBe('Alliance'); }
+    const declared = rows('Peace', true);
+    expect(declared.length).toBeGreaterThan(0);
+    for (const r of declared) { expect(r.dataset.relation).toBe('War'); expect(r.classList.contains('at-war')).toBe(true); }
+  });
+
   it('a Fighter with only an at-Peace rival in reach keeps Strike as the primary and says why there is no target', () => {
     render((view) => {
       const enemy = view.players.find((p) => p.id !== view.me)!;

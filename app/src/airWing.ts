@@ -33,7 +33,8 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
     ...cities.map((c) => {
       const garrison = kindsAt(c.pos);
       // A city target names its empire as unit targets do, unless the city shares the name (Athens of Athens).
-      const empire = ownerName(view, c.owner).split(' · ')[0];
+      // The full empire name keeps the player suffix when two rival teams share a faction ("Athens · AI 7").
+      const empire = ownerName(view, c.owner);
       return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: `${garrison ? `${c.name} (${garrison})` : c.name}${empire === c.name ? '' : ` · ${empire}`}` };
     }),
     ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
