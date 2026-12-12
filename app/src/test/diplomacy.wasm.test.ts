@@ -244,7 +244,8 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
       (expect(p.fixtureClient.view(id).economy).toMatchSnapshot(), void (p.core.view(id).economy));
     }
     // Upkeep: one line per Alliance in each member's gold breakdown, and in total upkeep.
-    const label = (team: number) => p.core.view(0).players.filter((x) => x.team === team).map((x) => x.name).join(' & ');
+    // Core names a team by faction ("India"), once per faction for a one-faction team.
+    const label = (team: number) => (team === 0 ? 'Germany' : 'India');
     for (const id of [0, 1, 3]) {
       const v = p.core.view(id);
       expect(v.economy.gold_per_turn.parts.filter(([l]) => l.startsWith('Treaty upkeep: '))).toEqual([[`Treaty upkeep: Alliance with ${label(id === 1 ? 0 : 1)}`, -1]]);
@@ -267,8 +268,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     // Upkeep is charged with the turn's income, before the exit at the boundary.
     expect(p.core.view(0).economy.gold).toBe(before.gold + before.gold_per_turn.total - 120);
     // The victim refuses the betrayer's Alliance offers until the record expires; not the reverse.
-    const team0 = v.players.filter((x) => x.team === 0).map((x) => x.name).join(' & ');
-    const reason = `Bo won't ally with ${team0} until turn ${turn + 20}: betrayed on turn ${turn}`;
+    const reason = `India won't ally with Germany until turn ${turn + 20}: betrayed on turn ${turn}`;
     for (const client of [p.fixtureClient, p.core]) {
       expect(client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')?.blocked_reason).toBe(reason);
       expect(client.validate(0, [offer(1)])).toEqual([{ index: 0, message: reason }]);
@@ -281,7 +281,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     for (const client of [p.fixtureClient, p.core]) {
       const v = client.view(0);
       expect(v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && !a.order.breach && a.order.against === 1)?.blocked_reason)
-        .toBe('You are allied with Bo: leave the Alliance first, or declare war on your ally as a betrayal');
+        .toBe('You are allied with India: leave the Alliance first, or declare war on your ally as a betrayal');
       expect(v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.breach && a.order.against === 1)).toMatchObject({ cost: 0, betrayal: true, effective_turn: v.turn + 1 });
     }
     step(p, { 0: [war(1, true)] });

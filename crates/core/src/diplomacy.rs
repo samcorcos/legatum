@@ -3380,7 +3380,13 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
                 faction.to_string()
             }
         })
-        .collect::<Vec<_>>()
+        .fold(Vec::<String>::new(), |mut names, name| {
+            // A permanent team of one faction reads "Germany", not "Germany & Germany".
+            if !names.contains(&name) {
+                names.push(name);
+            }
+            names
+        })
         .join(" & ")
 }
 fn check_kind(r: &Relation, kind: TreatyKind) -> Result<(), String> {

@@ -31,7 +31,7 @@ exports[`Sakoku core behavior > closes, blocks war and Alliances, counts publicl
   },
   {
     "index": 1,
-    "message": "P0 has closed the country (Sakoku): a closed country can't join an Alliance",
+    "message": "India has closed the country (Sakoku): a closed country can't join an Alliance",
   },
 ]
 `;
@@ -40,7 +40,7 @@ exports[`Sakoku core behavior > closes, blocks war and Alliances, counts publicl
 [
   {
     "index": 0,
-    "message": "P0 has closed the country (Sakoku): a closed country can't join an Alliance",
+    "message": "India has closed the country (Sakoku): a closed country can't join an Alliance",
   },
 ]
 `;
@@ -51,7 +51,7 @@ exports[`Sakoku core behavior > closes, blocks war and Alliances, counts publicl
   "You have closed the country (Sakoku): it can't declare war. Reopen it first",
   "No Alliance to leave",
   "Peace offers require War",
-  "P0 has closed the country (Sakoku): a closed country can't join an Alliance",
+  "India has closed the country (Sakoku): a closed country can't join an Alliance",
 ]
 `;
 
@@ -237,7 +237,7 @@ exports[`Sakoku core behavior > validates the vow the same way: Alliance, riders
 [
   {
     "index": 0,
-    "message": "Leave your Alliance with P1 first: a closed country can't be allied",
+    "message": "Leave your Alliance with Mongols first: a closed country can't be allied",
   },
 ]
 `;
