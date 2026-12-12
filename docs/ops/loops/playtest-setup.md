@@ -26,7 +26,7 @@ Scheduled runs start in fresh containers, so a `/tmp` lock does not work. The lo
 3. Refresh `heartbeat_at` at least every 30 minutes while playing.
 4. Delete the file after the save is exported and the browser is closed. A lock left by a crashed run goes stale by rule 1.
 
-The Astra (Codex) loop runs on its own host with its own `/tmp` lock and checkpoint; it cannot see this lock. The two never share a campaign, so no shared lock is needed with it. Both search the same GitHub tracker before filing.
+This lock applies only to Claude. The [Codex runners](playtest.md#chatgpt-astra) keep private run directories and search the same GitHub tracker before filing.
 
 ## Builds
 
