@@ -48,11 +48,11 @@ function SiegeCard({ a }: { a: CityAlarm }) {
     ? (a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away')
     : null;
   // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
-  const falls = a.attackedLastTurn ? 'Falls' : 'Could fall';
+  const hit = a.attackedLastTurn;
   const compactForecast = a.hp <= 0 ? a.forecast.text
-    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? `${falls} in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
-    : a.forecast.turns === 1 ? `${falls} next turn`
-    : a.forecast.turns !== null ? `${falls} in ${a.forecast.turns} turns`
+    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : `Could fall in ${a.forecast.joinTurns}–${a.forecast.turns} turns`) : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
+    : a.forecast.turns === 1 ? (hit ? 'Falls next turn' : 'Could fall next turn')
+    : a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.turns} turns` : `Could fall in ${a.forecast.turns} turns`)
       : a.forecast.text;
   return (
     <section className={`siege-card ${a.kind} ${a.forecast.level}`} aria-label={title} data-city={a.cityId} data-level={a.forecast.level} data-kind={a.kind}>
