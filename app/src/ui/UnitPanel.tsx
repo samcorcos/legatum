@@ -160,6 +160,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const veteran = mine ? retireEntry(view, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
+  // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do. A lethal total
+  // means no order can save it: the card leads with that red line alone and offers no orders (#1632).
+  const cityFire = mine ? unitCityFireText(view, unit) : null;
+  const doomed = !!cityFire && cityFireIsLethal(view, unit);
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour · leaves the army when the turn ends'
     : pending
@@ -169,7 +173,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       : released ? `${releasedFrom} is secure, needs orders`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
       : standing === 'AutoFire' ? 'Auto-fire: holding this city and shooting visible enemies in range'
-      : mine && !over ? locked ? '' : healedLastTurn ? 'Healed to full, needs orders' : 'Needs orders' : '';
+      : mine && !over ? locked || doomed ? '' : healedLastTurn ? 'Healed to full, needs orders' : 'Needs orders' : '';
   // An order that won't resolve: its reason, as a sentence, under the unit's status.
   const broken = mine && errs.length > 0;
   const why = errs.map((m) => `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? '' : '.'}`).join(' ');
@@ -189,7 +193,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const improvePrimary = !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;
   // Occupation lock: a unit holding its captured city fortifies by itself, so the card offers only what the lock still allows (Heal, Upgrade, a shot).
-  const movePrimary = !roleAction && !improvePrimary;
+  const movePrimary = !roleAction && !improvePrimary && !doomed;
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
   const foundBlocked = canFound ? foundCityUnitBlocker(view, unit) : null;
@@ -200,9 +204,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const healBlocked = mine ? healBlocker(unit) : null;
   const healOffered = mine && (unit.hp < 100 || standing === 'Heal');
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do; a lethal total replaces the heal forecasts.
-  const cityFire = mine ? unitCityFireText(view, unit) : null;
-  const doomed = !!cityFire && cityFireIsLethal(view, unit);
-  const healForecastText = doomed ? cityFire : healForecast(unit);
+  const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const lead = unitLead({ leads, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote });
@@ -233,6 +235,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   </div>;
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
+    if (doomed && !pending) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint warn" role="alert" data-testid="phone-city-fire">{cityFire}</p></div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';
     const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
@@ -353,6 +356,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         <div className="actions">
           {primaryImprovement && improvements}
           {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
+          {/* A doomed unit (city fire destroys it before anyone moves) is offered no orders: none could save it. */}
+          {!doomed && <>
           {unit.kind === 'Scout' && exploreAction}
           {canFound && (
             <Action label={foundLabel} hotkey="B" primary={lead === 'found'} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
@@ -400,6 +405,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             </div>
             {healOffered && healBlocked && standing !== 'Heal' && <p className="act-reason" id={healReasonId} data-testid="heal-blocked">{healBlocked}</p>}
           </div>
+          </>}
           {!primaryImprovement && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
