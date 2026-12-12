@@ -7,14 +7,17 @@ import { usePerfOverlay } from './ui/perfOverlayState';
 import { installPressFeedback } from './feel/pressFeedback';
 import { ClientErrorScreen } from './screens/ClientErrorScreen';
 import { markTitleReady } from './perfTelemetry';
+import { terrainSpritesReady } from './map/terrainVariant';
 import './feel/pressFeedback.css';
 
-// Non-initial screens and the opt-in performance overlay stay out of the Title screen entry bundle.
-const LobbyScreen = lazy(() => import('./screens/LobbyScreen').then((m) => ({ default: m.LobbyScreen })));
-const JoinScreen = lazy(() => import('./screens/JoinScreen').then((m) => ({ default: m.JoinScreen })));
-const OnlineLobbyScreen = lazy(() => import('./screens/OnlineLobbyScreen').then((m) => ({ default: m.OnlineLobbyScreen })));
+// Non-initial screens and the opt-in performance overlay stay out of the Title screen entry bundle. Every one of
+// them but Staging paints terrain (a map or a world backdrop), so each of those also waits for the terrain art, which loads behind the title.
+const withTerrain = <T,>(load: Promise<T>): Promise<T> => Promise.all([load, terrainSpritesReady()]).then(([m]) => m);
+const LobbyScreen = lazy(() => withTerrain(import('./screens/LobbyScreen')).then((m) => ({ default: m.LobbyScreen })));
+const JoinScreen = lazy(() => withTerrain(import('./screens/JoinScreen')).then((m) => ({ default: m.JoinScreen })));
+const OnlineLobbyScreen = lazy(() => withTerrain(import('./screens/OnlineLobbyScreen')).then((m) => ({ default: m.OnlineLobbyScreen })));
 const StagingScreen = lazy(() => import('./screens/StagingScreen').then((m) => ({ default: m.StagingScreen })));
-const GameScreen = lazy(() => import('./screens/GameScreen').then((m) => ({ default: m.GameScreen })));
+const GameScreen = lazy(() => withTerrain(import('./screens/GameScreen')).then((m) => ({ default: m.GameScreen })));
 const PerfOverlay = lazy(() => import('./ui/PerfOverlay').then((m) => ({ default: m.PerfOverlay })));
 
 /** Store `busy` tasks that load the engine, generate a world or open a save: they get the full loading screen. */
@@ -32,7 +35,10 @@ export function App() {
     boot();
   }, [boot]);
   useEffect(() => {
-    if (booted && screen === 'title') markTitleReady();
+    if (!booted || screen !== 'title') return;
+    markTitleReady();
+    // Behind the title: the map art first (every next screen waits for it), then the setup screen's code and portraits.
+    void terrainSpritesReady().then(() => { void import('./screens/LobbyScreen'); void import('./artWarm').then((m) => m.warmSetupArt()); });
   }, [booted, screen]);
   const loading = !!busy && LOADING_TASKS.has(busy);
   const plate = useLoadingPlate(loading, busy);
