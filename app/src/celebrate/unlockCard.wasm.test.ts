@@ -48,6 +48,10 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       'Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it.',
       'Build an Alpine Redoubt in any city: +15 city strength in the Ancient era, adjusted by era. Walls cost 100 Production and give +10 city strength',
     ]);
+    // Rome's Castrum only adds a rule to Walls: the card states that rule once and says its numbers match Walls.
+    const castrum = sentence('Rome', 'Masonry').filter((line) => line?.includes('Castrum'));
+    expect(castrum).toEqual(['Build a Castrum in any city: +10 city strength, same as Walls. Upgrading a melee unit here restores 50 health']);
+    expect(sentence('Rome', 'Masonry').join(' ').match(/restores 50 health/g)).toHaveLength(1);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
     expect(sentence('Germany', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Germany', 'IronWorking').some((line) => line?.includes('Ruhr Foundry'))).toBe(true);

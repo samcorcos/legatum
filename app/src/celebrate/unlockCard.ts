@@ -1,6 +1,6 @@
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
-import { BUILDING_STATS, FACTION_PIECES, buildingStatsFor, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
-import { addsText, pieceComparison, standardText } from '../pieceCompare';
+import { BUILDING_STATS, FACTION_PIECES, buildingStatsFor, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
 import { vowelSound } from '../plural';
@@ -63,6 +63,9 @@ export function unlockSentence(item: ProductionItem, faction: Faction): string {
   // A faction piece also says how it differs from the standard item it replaces.
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
+  // A unique piece's own line already states its rules, so a piece that only adds rules says once that its numbers match.
+  const unique = FACTION_PIECES[faction];
+  if (onlyAddsRules(c) && unique && sameItem(item, unique.item)) return plainSentence(item, faction, `same as ${theName(c.against)}`);
   return c.mode === 'adds' ? `${sentence}. ${addsText(c).replace(/\.$/, '')}` : `${sentence}. ${standardText(c)}`;
 }
 
@@ -80,14 +83,14 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
 }
 
-function plainSentence(item: ProductionItem, faction: Faction): string {
+function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string): string {
   const name = itemName(item, faction);
   const description = itemDescription(item, faction);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const unique = FACTION_PIECES[faction];
   if (unique && sameItem(item, unique.item)) {
-    const gain = uniquePieceGain(faction);
+    const gain = uniquePieceGain(faction, sameAs);
     if (item.kind === 'Unit') return `Train ${withArticle(name)} in any city: ${gain}`;
     const stats = BUILDING_STATS[item.building];
     if (stats.predecessor) {
