@@ -156,7 +156,7 @@ export function FactionPicker({
           <h1 id={titleId}>{phone && chooseTitle ? chooseTitle : 'Choose your empire'}</h1>
           <span className="fs-chosen" role="status" data-testid="faction-chosen">
             <Icon name="ui-check" size={14} className="ui-mark" />
-            <span>Chosen: <strong>{shownName}</strong></span>
+            <span>Chosen: <strong>{value === 'Random' ? 'Random' : FACTION_INFO[value].name}</strong></span>
           </span>
           {phone
             ? <button type="button" className="fs-close fs-x" onClick={close} aria-label="Close faction picker">×</button>
@@ -290,7 +290,7 @@ export function FactionSheetView({
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">
           <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</div>
-          {paid && <p className="fs-paid fs-paid-note" data-testid="fs-paid-note"><Icon name="mark-lock" size={12} className="ui-mark" /> {info.name} is a paid faction. AI empires can play it.</p>}
+          {paid && <p className="fs-paid fs-paid-note" data-testid="fs-paid-note"><Icon name="mark-lock" size={12} className="ui-mark" /> A paid faction. AI empires can play it.</p>}
           <p className="fs-lore">{sheet.lore}</p>
           <div className="fs-ratings">
             <Pips label="Aggression" value={sheet.ratings.aggression} />

@@ -30,7 +30,9 @@ it('marks paid factions on a locked seat and does not let them be chosen', () =>
   expect(onChange).not.toHaveBeenCalled();
   // Its sheet opens to read, saying it is paid; the seat keeps its faction.
   expect(host.querySelector('[data-testid="faction-sheet"]')?.getAttribute('data-faction')).toBe('Rome');
-  expect(host.querySelector('[data-testid="fs-paid-note"]')?.textContent).toContain('Rome is a paid faction');
+  expect(host.querySelector('[data-testid="fs-paid-note"]')?.textContent).toContain('A paid faction');
+  // The header names the seat's real choice, never the faction being read.
+  expect(host.querySelector('[data-testid="faction-chosen"]')?.textContent).toContain('Athens');
   act(() => athens.click());
   expect(onChange).toHaveBeenCalledWith('Sparta');
 });
