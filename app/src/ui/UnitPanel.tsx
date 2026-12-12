@@ -167,6 +167,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
   const lastShot = doomed && hasRangedShot(view, unit);
+  const fireLine = lastShot ? `${cityFire} This unit's shot still lands.` : cityFire;
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour · leaves the army when the turn ends'
     : pending
@@ -239,7 +240,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
     if (doomed && !pending) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
-      <p className="hint warn" role="alert" data-testid="phone-city-fire">{cityFire}</p>
+      <p className="hint warn" role="alert" data-testid="phone-city-fire">{fireLine}</p>
       {lastShot && <button className="btn primary" data-primary-action disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
     </div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
@@ -311,7 +312,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
-        {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {cityFire}</p>}
+        {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
         {unit.unsupplied && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>}
         {onRoad && <p className="up-status-why road" data-testid="open-road-note"><Icon name="building-yamrelaystation" size={14} /> The open road: {ownerName(view, roadOwner!)}’s Yam Relay Station lets every empire cross their land at Peace. If the Hall changes hands this land closes behind you.</p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}

@@ -102,7 +102,7 @@ it('a doomed unit with a legal shot still asks, and its card leads with Ranged A
   fire.unit = unit.id;
   expect(unitsNeedingOrders(view, []).map((u) => u.id)).toContain(unit.id);
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(LINE);
+  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(`${LINE} This unit's shot still lands.`);
   expect(container.textContent).toContain('Needs orders');
   const primary = container.querySelectorAll('button.primary');
   expect(primary.length).toBe(1);
@@ -116,7 +116,7 @@ it('the phone row shows the city-fire line and the shot', async () => {
   const { view, unit } = await archerGame();
   fire.unit = unit.id;
   act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(LINE);
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} This unit's shot still lands.`);
   const buttons = [...container.querySelectorAll('button')];
   expect(buttons.map((b) => b.textContent)).toEqual(['Ranged Attack']);
   expect(buttons[0]!.classList.contains('primary')).toBe(true);
