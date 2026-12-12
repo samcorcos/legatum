@@ -1,5 +1,5 @@
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, withThe } from './resources';
+import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, levyClause, levyUntil, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
@@ -171,6 +171,8 @@ export interface ReportContext {
   unitKindBefore?(id: number): UnitKind | null;
   /** Names of the idle users, including aircraft in hangars, for the shortage report. */
   idleSupplyNames?(resource: Resource): string[];
+  /** While your Levy takes this resource, the turn it stops (the shortage report blames the Levy, not a missing deposit). */
+  levyUntil?(resource: Resource): number | null;
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
   growthUnlocks?(city: number, population: number): string | null;
   /** A claimed border tile's terrain and yields as its owner works it, when the viewer knows it. */
@@ -247,6 +249,10 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     idleSupplyNames: (resource) => {
       const supply = after.supply?.find((x) => x.resource === resource);
       return supply ? idleEntries(after, supply).map((x) => x.label) : [];
+    },
+    levyUntil: (resource) => {
+      const supply = after.supply?.find((x) => x.resource === resource);
+      return supply ? levyUntil(after, supply) : null;
     },
     growthUnlocks: (city, population) => growthUnlocks(after, city, population),
     claimedTile: (tile, owner) => claimedTile(after, tile, players.get(owner)?.faction),
@@ -1705,11 +1711,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'SupplyShortage': {
       const name = RESOURCE_INFO[e.resource].name;
       const idleNames = mine(e.player) ? ctx.idleSupplyNames?.(e.resource) ?? [] : [];
+      const levy = e.player === ctx.me ? ctx.levyUntil?.(e.resource) ?? null : null;
       const users = idleNames.length > 0
         ? ` Idle: ${idleNames.slice(0, 3).join(', ')}${idleNames.length > 3 ? `, and ${idleNames.length - 3} more` : ''}.`
         : '';
       return e.idle === 0
         ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
+        : levy !== null
+        ? line('economy', `Short of ${name}: ${idleCountText(e.idle)}, because ${levyClause(e.resource, levy).replace(/^T/, 't')}${users}`, {
+          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: 2, tone: toneFor(e.player, false),
+        })
         : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
         });

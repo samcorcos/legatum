@@ -107,7 +107,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   (`shortage_text`): "No Iron to spare: your deposits supply 6 and 5 are in use, plus 1 held for the Forge in
   Bern. Win another Iron deposit, or build a Mine on one (+1 Iron)"; none at all: "Needs 1 Iron: you have no
   Iron yet. Bring an Iron deposit inside your borders"; unrevealed: "Needs Iron: Iron Working reveals Iron on
-  the map". Upgrades: "upgrading to Pikeman: no Iron to spare: …".
+  the map". Under a Levy that takes the resource, none-at-all reads "Needs 1 Iron: the Levy takes all your Iron until turn N." (`resources::levy_text`; see victory-and-scoring.md, Levy). Upgrades: "upgrading to Pikeman: no Iron to spare: …".
   The top-bar supply alert is red only for an active shortage or a build/upgrade currently blocked by supply; an upgrade whose technology is still unknown does not make a 0/0 chip red.
 - **Short of supply, the newest users go idle** (`update_supply`, run once at the end of resolution, after
   borders and the ResourcesRevealed announcement): each empire keeps `Player::supply`, one `SupplyRecord` per
