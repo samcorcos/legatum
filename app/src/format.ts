@@ -1803,6 +1803,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} Gold. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
       });
     case 'BarbarianScoutSpotted':
+      // A scout destroyed the same turn takes its report with it: keep the history, drop the chase.
+      if ((ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.unit === e.unit)) {
+        return line('combat', `A barbarian scout spotted ${ctx.cityName(e.city)} but was destroyed before it got home.`, {
+          at: e.at,
+          players: [e.owner],
+          weight: 1,
+        });
+      }
       return line('combat', `A barbarian scout spotted ${ctx.cityName(e.city)} and is heading home. Kill it before it reaches its camp, or raiders will follow.`, {
         at: e.at,
         players: [e.owner],

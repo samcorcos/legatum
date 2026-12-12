@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { PlayerView, UnitView } from './types';
+import type { Event, PlayerView, UnitView } from './types';
 import { BARBARIAN, campAt, CAMP_CLEAR_GOLD, ownerName } from './barbarians';
 import { atWar } from './diplomacy';
 import { enemyAt } from './commands';
@@ -51,6 +51,19 @@ const ctx: ReportContext = {
   cityName: (id) => (id === 1 ? 'Tithe Station' : 'a city'),
   cityPos: (id) => (id === 1 ? { q: 2, r: 2 } : null),
 };
+
+it('drops the chase from a scout sighting when that scout died the same turn', () => {
+  const spotted: Event = { type: 'BarbarianScoutSpotted', unit: 9, city: 1, owner: 0, at: { q: 4, r: 2 } };
+  const killed = (unit: number): Event => ({ type: 'UnitDestroyed', unit, owner: BARBARIAN, unit_kind: 'Scout', at: { q: 4, r: 3 } });
+  const dead = formatEvent(spotted, { ...ctx, events: [spotted, killed(9)] });
+  expect(dead.text).toBe('A barbarian scout spotted Tithe Station but was destroyed before it got home.');
+  expect(dead.weight).toBe(1);
+  expect(dead.tone).not.toBe('bad');
+  // Another scout died; this one is still on its way home.
+  expect(formatEvent(spotted, { ...ctx, events: [spotted, killed(12)] })).toMatchObject({
+    tone: 'bad', weight: 2, text: expect.stringContaining('Kill it before it reaches its camp'),
+  });
+});
 
 it('reports camps, scouts, raids and clearing in the turn report', () => {
   expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: { q: 6, r: 0 } }, ctx)).toMatchObject({
