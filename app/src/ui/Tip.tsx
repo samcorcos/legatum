@@ -366,7 +366,14 @@ export function placeBubble(
     return clamp({ ...pos, top: a.bottom + gap });
   };
   const holders = avoid.filter((a) => a.left <= trigger.left && a.right >= trigger.right && a.top <= trigger.top && a.bottom >= trigger.bottom);
-  const candidates = FALLBACKS[placement].flatMap((side) => [at(side), ...holders.map((a) => escape(side, a))]);
+  const sides = FALLBACKS[placement].flatMap((side) => [at(side), ...holders.map((a) => escape(side, a))].map((pos) => ({ side, pos })));
+  // Last resort when every side covers something (a sidebar bubble whose only way out is past a notice over the map):
+  // a side bubble may slide up or down, by no more than its own height, to clear the box in its way.
+  const slides = sides.filter(({ side }) => side === 'left' || side === 'right').flatMap(({ pos }) =>
+    avoid.flatMap((a) => [a.bottom + gap, a.top - size.height - gap])
+      .filter((top) => Math.abs(top - pos.top) <= size.height)
+      .map((top) => clamp({ left: pos.left, top })));
+  const candidates = [...sides.map(({ pos }) => pos), ...slides];
   let best: { pos: { left: number; top: number }; score: number } | null = null;
   for (const pos of candidates) {
     const b = box(pos);

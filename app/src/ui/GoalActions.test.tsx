@@ -164,7 +164,7 @@ it('a queued Spartan retirement does not ask for the same veteran again', () => 
   expect(pendingDecisions(s.views![0], orders, [], useGame.getState()).some((d) => d.kind === 'goal')).toBe(false);
   render(<GoalActionRow />);
   expect((host.querySelector('[data-goal-action="Retire"] .goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
-  expect(host.querySelector('.goal-action-why')?.textContent).toContain('already have retirement orders');
+  expect(host.querySelector('.goal-action-why')?.textContent).toContain('already retiring with honour this turn');
 });
 
 it('an empire whose goal rule is the Swarm sees The New Fire in the race panel, opens its confirm, and can cancel the order', () => {
@@ -336,10 +336,10 @@ it('Sparta row shows progress and a direct route to a veteran', () => {
   const veteran = useGame.getState().views![0].actions!.retire!.veterans.find((v) => !v.blocker)!;
   act(() => useGame.setState({ orders: [[{ type: 'Action', action: { action: 'RetireVeteran', unit: veteran.unit } }]] }));
   expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', 'next', '']);
-  expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired, 1 more ordered this turn');
+  expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired, 1 more retiring with honour this turn');
   expect(pips.querySelector('.pbar-amount')!.textContent).toBe('1/3');
   // The short window hides the label and the pips; the sentence stays as the count's screen-reader line and hover.
-  expect(pips.querySelector('.goal-pips-compact-name')!.textContent).toBe('1 of 3 veterans retired, 1 more ordered this turn');
+  expect(pips.querySelector('.goal-pips-compact-name')!.textContent).toBe('1 of 3 veterans retired, 1 more retiring with honour this turn');
   expect(pips.querySelector('.pbar-amount')!.getAttribute('aria-hidden')).toBe('true');
   expect(pips.querySelector('.goal-pips-tip')).not.toBeNull();
   // The veteran already ordered no longer counts as in place, and the button now leads to the next one.
