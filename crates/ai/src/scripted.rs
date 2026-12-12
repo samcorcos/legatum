@@ -469,12 +469,38 @@ impl ScriptedBrain {
         while !run.step(8, clock().saturating_sub(start)) {}
         let unit = legatum_core::rules::units::order_unit;
         let mut result = run.finish(clock().saturating_sub(start));
-        result
+        let found: Vec<Order> = result
             .orders
             .remove(&view.me)
             .unwrap_or_default()
             .into_iter()
             .filter(|o| unit(o).is_some_and(|u| only.contains(&u)))
+            .collect();
+        // The same leash as `campaign_plan`: a healthy member the search would move farther from
+        // the target than it stands plays its planner orders instead. A member below
+        // `CAMPAIGN_HEAL_HP` may still be pulled back to heal.
+        let Some(pos) = view.cities.iter().find(|c| c.id == target).map(|c| c.pos) else {
+            return base;
+        };
+        let strays: BTreeSet<UnitId> = found
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit)
+                    .filter(|u| u.hp >= CAMPAIGN_HEAL_HP && to.distance(pos) > u.pos.distance(pos))
+                    .map(|u| u.id),
+                _ => None,
+            })
+            .collect();
+        found
+            .into_iter()
+            .filter(|o| unit(o).is_none_or(|u| !strays.contains(&u)))
+            .chain(
+                base.into_iter()
+                    .filter(|o| unit(o).is_some_and(|u| strays.contains(&u))),
+            )
             .collect()
     }
 
