@@ -403,7 +403,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const to = p[p.length - 1];
           const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
           const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, !!enemyAt(view, to)), civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, to), civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
         }
       }
     }
@@ -411,7 +411,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
     const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
-    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, !!enemyAt(view, previewTarget)), civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, previewTarget), civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
   }, [view, ownSel, previewTarget, orders, waypointBase]);
   /** A route warning belongs to the tile it previews (hover or the open preview card). */
   /** The reinforcement note for a move into your own threatened, ungarrisoned city. */

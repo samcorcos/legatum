@@ -19,9 +19,9 @@ const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', imp
 let makeCore: () => WasmClient;
 const middle = fromOffset(8, 5);
 
-function addCity(s: MState, owner: number, pos: Hex, walls = true) {
+function addCity(s: MState, owner: number, pos: Hex, walls = true, name = 'Agra') {
   s.nextCityId += 1;
-  const c = { id: s.nextCityId, owner, founder: owner, name: 'Agra', pos, population: 3, food: 0, prod: 0, producing: null,
+  const c = { id: s.nextCityId, owner, founder: owner, name, pos, population: 3, food: 0, prod: 0, producing: null,
     bought: null, buildings: walls ? ['Walls'] : [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: false, foundedTurn: 1, resistance: 0 };
   s.cities.push(c as MState['cities'][number]); s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
   return c;
@@ -55,7 +55,7 @@ describe.skipIf(!available)('move preview city fire', () => {
     const shot = core.endTurn({}).events.find((e): e is Extract<Event, { type: 'Battle' }> => e.type === 'Battle' && typeof e.attacker !== 'number');
     expect(shot).toBeDefined();
     expect(text).toBe(`Agra shoots this unit before it moves: −${shot!.damage_to_defender} health.`);
-    expect(routeCityFireText(view, me, [step(middle, 1, true)], true)).toBeNull();
+    expect(routeCityFireText(view, me, [step(middle, 1, true)], middle)).toBeNull();
   });
 
   it('says when that shot destroys the unit', () => {
@@ -63,6 +63,31 @@ describe.skipIf(!available)('move preview city fire', () => {
     const u = spawnUnit(s, 1, 'Spearman', away(middle, 0, 1), false); u.hp = 5;
     const view = load(s).view(1);
     expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, null)).toBe('Agra destroys this unit before it moves (−5 health).');
+  });
+
+  it('keeps a lethal shot on a move that captures a civilian: no attack card shows it', () => {
+    const s = swissWarFixture(); addCity(s, 0, middle);
+    const u = spawnUnit(s, 1, 'Spearman', away(middle, 0, 1), false); u.hp = 5;
+    const prey = away(middle, 0, 2);
+    spawnUnit(s, 0, 'Settler', prey, false);
+    const view = load(s).view(1);
+    expect(view.units.some((x) => x.kind === 'Settler' && x.owner === 0 && x.pos.q === prey.q && x.pos.r === prey.r)).toBe(true);
+    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, [step(prey, 1, true)], prey)).toBe('Agra destroys this unit before it moves (−5 health).');
+  });
+
+  it('on an attack on one walled city, still names the shot from a second one', () => {
+    const s = swissWarFixture(); addCity(s, 0, middle);
+    const other = away(middle, 0, 3); addCity(s, 0, other, true, 'Delhi');
+    const at = away(middle, 0, 1);
+    expect(distance(at, other)).toBe(2);
+    const u = spawnUnit(s, 1, 'Spearman', at, false);
+    const view = load(s).view(1);
+    const me = view.units.find((x) => x.id === u.id)!;
+    const both = routeCityFireText(view, me, null);
+    expect(both).toMatch(/^Agra shoots this unit before it moves: −\d+ health\. Delhi shoots this unit before it moves: −\d+ health\.$/);
+    const onAgra = routeCityFireText(view, me, [step(middle, 1, true)], middle);
+    expect(onAgra).toMatch(/^Delhi shoots this unit before it moves: −\d+ health\.$/);
+    expect(both!.endsWith(onAgra!)).toBe(true);
   });
 
   it('says nothing when a weaker friend in range draws the shot, or the city has no Walls', () => {

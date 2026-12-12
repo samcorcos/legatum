@@ -46,14 +46,15 @@ function firesAt(view: PlayerView, city: CityView, at: Hex): boolean {
 /**
  * The move preview's city-fire lines: the shot this unit takes before it moves, and the walled
  * enemy cities the route ends a turn in range of on its way (the destination is the player's own
- * pick and is left out). `attack` is true when the destination holds an enemy: the attack card
- * already counts the city's shot, so it is not named twice. Null when nothing applies.
+ * pick and is left out). `target` is the tile the route ends on: when it is a walled city that shoots
+ * this unit, that city's attack card already counts its shot, so that one shot is not named twice.
+ * Every other shot is named, also on a move onto a civilian or a field unit. Null when nothing applies.
  */
-export function routeCityFireText(view: PlayerView, unit: UnitView, steps: readonly PathStep[] | null, attack = false): string | null {
+export function routeCityFireText(view: PlayerView, unit: UnitView, steps: readonly PathStep[] | null, target: Hex | null = null): string | null {
   if (!unit.military || unit.owner !== view.me) return null;
   const lines: string[] = [];
   let hp = unit.hp;
-  for (const { city, damage } of attack ? [] : cityFireOnUnit(view, unit)) {
+  for (const { city, damage } of cityFireOnUnit(view, unit).filter((shot) => !target || !hexEq(shot.city.pos, target))) {
     if (damage >= hp) return [...lines, `${city.name} destroys this unit before it moves (−${damage} health).`].join(' ');
     lines.push(`${city.name} shoots this unit before it moves: −${damage} health.`);
     hp -= damage;
