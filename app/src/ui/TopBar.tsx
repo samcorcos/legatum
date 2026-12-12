@@ -23,6 +23,7 @@ import { TrainingLine, TrainingTip } from './Training';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { empireOfPlayer } from '../empires';
+import { shortNumber } from './RivalsTable';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
@@ -105,6 +106,7 @@ export function TopBar() {
   const queued = e.gold - gold;
   const goldNotes = <>
     {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
+    {phone && gold >= 1000 && queued <= 0 && <div className="bd-note" data-testid="treasury-note">Treasury <Amount n={gold.toLocaleString('en-US')} unit="Gold" /></div>}
     {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
   </>;
@@ -145,7 +147,9 @@ export function TopBar() {
             {/* Phones have no room for the warning cell: the Gold cell carries the alarm and its tip the details. */}
             {phone && warning && <span className="gold-warn-mark" role="img" aria-label="Treasury warning"><Icon name="ui-alert" size={14} /></span>}
             <YieldIcon k="gold" size={16} />
-            <b data-celebration-counter="gold">{gold}<CounterDelta counter="gold" /></b>
+            {/* Phones group the figure ("1,234", "12k" from 10,000); under 360 px beside Egypt's tomb cell it shortens
+                from 1,000 ("1.2k"). The exact figure is in the tap tip. */}
+            <b data-celebration-counter="gold">{phone ? <><span className="gold-full">{shortNumber(gold)}</span><span className="gold-tiny">{tinyGold(gold)}</span></> : gold}<CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
             <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
           </Tip>
@@ -226,4 +230,11 @@ export function TopBar() {
       </div>
     </header>
   );
+}
+
+/** The phone Gold figure at its narrowest (under 360 px beside Egypt's tomb cell): "1.2k" from 1,000, "12k" from 10,000.
+ * Rounds down below 10,000 so 9,999 reads "9.9k", never "10.0k". */
+export function tinyGold(n: number): string {
+  if (Math.abs(n) < 1000 || Math.abs(n) >= 10_000) return shortNumber(n);
+  return `${Math.trunc(n / 100) / 10}k`;
 }

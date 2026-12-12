@@ -170,6 +170,12 @@
   /* Under 360 px (iPhone SE) the count would squeeze Research: the icon and its progress underline stay, the
      count is in the tap tip. */
   @media (max-width: 359px) { .topbar .tomb-stat .tomb-readout.is-short .tomb-short { display: none; } }
+  /* The phone Gold figure: grouped ("1,234", "12k"); under 360 px with the tomb cell on, the short "1.2k" (#1585). */
+  .topbar .gold-stat .gold-tiny { display: none; }
+  @media (max-width: 359px) {
+    .topbar:has(.tomb-stat) .gold-stat .gold-full { display: none; }
+    .topbar:has(.tomb-stat) .gold-stat .gold-tiny { display: inline; }
+  }
   /* Every resource keeps its own 44 px tap target in a second top-bar row. */
   .topbar .supplies { position: absolute; top: 52px; left: 0; right: 0; height: 44px; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rule); background: var(--topbar-bg); }
   .topbar .supplies .supply-stat { height: 44px; min-width: 44px; padding: 0 7px; border-left: 1px solid var(--rule); flex: none; flex-wrap: nowrap; }
