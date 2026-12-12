@@ -443,6 +443,17 @@ describe('victory hold lines', () => {
   });
 });
 
+describe('wonder lines', () => {
+  it('agree with the viewer: you hold it, a rival holds it', () => {
+    const done = (player: number, again = false) => ev({ type: 'GreatWorkCompleted', player, of: player, building: 'GreatLibrary', vp: 2, again });
+    const [mine] = formatEvents([done(0)], ctx);
+    expect(mine.text).toMatch(/^You hold the .+ \(\+2 VP\)$/);
+    const [rival] = formatEvents([done(2)], ctx);
+    expect(rival.text).toMatch(/^P2 holds the .+ \(\+2 VP\)$/);
+    expect(formatEvents([done(0, true)], ctx)[0].text).toMatch(/^You retook the /);
+  });
+});
+
 describe('coalition lines', () => {
   it('name the viewer as you, whether it joins or is the target', () => {
     expect(formatEvents([ev({ type: 'Coalition', target: 0, team: 2, change: { kind: 'Joined' } })], ctx)[0].text).toBe('Team 2 joined the coalition against you');

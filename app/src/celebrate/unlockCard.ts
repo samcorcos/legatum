@@ -1,5 +1,5 @@
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
-import { BUILDING_STATS, FACTION_PIECES, buildingStatsFor, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, RULES, buildingStatsFor, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -90,10 +90,17 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
 }
 
+/** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
+const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, () => string>> = {
+  ImperialDiwan: () => `Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
+  WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: stronger Walls, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
+};
+
 function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string): string {
   const name = itemName(item, faction);
   const description = itemDescription(item, faction);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
+  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!();
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const unique = FACTION_PIECES[faction];
   if (unique && sameItem(item, unique.item)) {

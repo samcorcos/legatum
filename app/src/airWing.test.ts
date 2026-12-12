@@ -347,6 +347,23 @@ describe('the turn report', () => {
   });
 });
 
+describe('strike targets: one per tile', () => {
+  it('a city and its garrison are one target; same-named units on different tiles stay apart', () => {
+    const { v, city, bomber } = wing(null, (view) => {
+      const surat = addCity(view, 2, 'Surat', fromOffset(11, 8));
+      surat.visible = true;
+      addUnit(view, 2, 'Rifleman', fromOffset(11, 8));
+      addUnit(view, 2, 'Spearman', fromOffset(9, 8));
+      addUnit(view, 2, 'Spearman', fromOffset(8, 10));
+    });
+    const { hostile } = spotsIn(v, city, 5);
+    expect(hostile.map((s) => s.name).sort()).toEqual(['Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Surat (Rifleman)'].sort());
+    expect(hostile.find((s) => s.city)).toMatchObject({ at: fromOffset(11, 8), name: 'Surat (Rifleman)' });
+    // The count on the card matches the rows: three tiles, three targets.
+    expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 3 });
+  });
+});
+
 describe('a strike on the turn war is declared', () => {
   /** A rival at Peace with a Spearman 2 tiles east, and the War declaration core offers (it starts this turn). */
   function peace() {

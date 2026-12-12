@@ -112,3 +112,5 @@
 .settlement-colonia svg { flex: 0 0 auto; color: #8f6f1c; }
 /* An open lens sheet or the Settle legend is what the player asked for: keep it above the advisor card (z-index 65) on short windows. */
 .game .map-lenses[data-open='true'], .map-lenses:has(.lens-legend) { z-index: 67; }
+/* ...but an open Turn report (z-index 9) stays readable above the Settle legend. */
+.game:has(.report) .map-lenses:has(.lens-legend) { z-index: 8; }

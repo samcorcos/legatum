@@ -35,7 +35,9 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
 | [Hard AI ratchet](#hard-ai-ratchet) | Gemini (handoff-ready) | continuous on demand (paused) | Two-track Hard AI faction win-rate ratchet (#1160) on 6-player FFA | [hard-ai-ratchet.md](hard-ai-ratchet.md) | own | paused 2026-12-11 after merging Rome (#1496) and Switzerland (#1518) |
 | [Game analysis](#game-analysis) | Gemini (handoff-ready) | every 8m when active (paused) | Replays uploaded human games from R2, files/fixes reproducible engine & AI bugs | [game-analysis.md](game-analysis.md) | own | paused 2026-12-11 after Pass 158 (469 games analysed) |
-| [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
+| [Mobile Gameplay Loop](#mobile-gameplay-loop) | Codex | Browser sessions with hourly checks | Touch, phone layouts and gestures | [shared instructions and mobile checks](astra-playtest.md#mobile-gameplay-loop) | own | Paused 2026-12-12 by request |
+| [Desktop Gameplay Loop](#desktop-gameplay-loop) | Codex | Browser sessions with hourly checks | Mouse, keyboard and window layouts | [shared instructions and desktop checks](astra-playtest.md#desktop-gameplay-loop) | own | Enabled 2026-12-12, check progress.json |
+| [Gameplay Loop daily report](#gameplay-loop-daily-report) | Codex | 09:00 America/New_York daily | Combined mobile and desktop digest | [Report instructions](astra-playtest.md#daily-report) | own | Enabled 2026-12-12, check digest delivery |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
 | [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | green on 12-10 after #1288; 8 new failures on 12-11 from the no-city elimination rule (#1486) and an alarm-screen key race, fixed in #1531 |
@@ -110,9 +112,18 @@ Long-lived interactive loop (currently run by Gemini in Antigravity, written so 
 
 Single-owner loop (currently run by Gemini in Antigravity on the maintainer's Mac, self-scheduling a `+8m` one-off timer while active; paused on 2026-12-11 after Pass 158). Acquires the exclusive ledger lock (`~/LegatumData/game-analysis-ledger/.lock`, matching `tools/games/analyse_games.py`), polls Cloudflare R2 (`https://games.playlegatum.com/v1/read/games`), replays up to 2 due human games per pass on trusted `origin/master` commits (`game_dump` stdout for hash mismatches + `events.jsonl` for `OrderFailed`, skipping tape replay when `initial_state` is present, and `legatum-analyze` for archive/incident analysis), and files issues or Draft PRs under two-key peer review. Persistent ledger: `~/LegatumData/game-analysis-ledger/ledger.json` (`469` analysed games); cached engine binaries: `~/LegatumData/game-analysis/engine/bin/` and `~/LegatumData/game-analysis-ledger/engine/bin/`. Designed so any agent family (`gemini`, `claude`, or `chatgpt`) with `$LEGATUM_GAMES_READ_TOKEN` and the ledger can take it over. **Healthy:** `ledger.json` advances on new due uploads (or logs quiet ticks) when active. **Stop:** tell the running session to pause/stop, cancel its scheduled timer, and mark it paused here.
 
-## Astra playtest
+## Mobile Gameplay Loop
 
-Runs in the Astra (Codex) environment with its own checkout, checkpoint and host lock, while spare Codex capacity lasts. It moves to the [shared playtest prompt](playtest.md) (as `chatgpt`) once its scheduler holds that file's stub. That prompt also brings the phone sessions and the small UI-fix step (4b), so after the switch this loop fixes small phone defects too, in PRs another model family reviews. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
+Touch, phone layouts and gestures. Use the [mobile stub](astra-playtest.md#mobile-gameplay-loop). Gaps between sessions are normal. At each hourly check, [resume or recover](astra-playtest.md#continuous-play-and-recovery) from the latest verified save under `/workspace/astra-runs/mobile/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+
+## Desktop Gameplay Loop
+
+Mouse, keyboard and window layouts. Use the [desktop stub](astra-playtest.md#desktop-gameplay-loop). Gaps between sessions are normal. At each hourly check, [resume or recover](astra-playtest.md#continuous-play-and-recovery) from the latest verified save under `/workspace/astra-runs/desktop/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+
+## Gameplay Loop daily report
+
+Check for one digest covering both platforms, including any missing data. [Report instructions](astra-playtest.md#daily-report). Pause the report separately by name in Codex. This leaves both playtests unchanged.
+
 
 ## GitHub workflows
 

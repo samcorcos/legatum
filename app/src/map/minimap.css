@@ -147,6 +147,10 @@
 .game .minimap:has(.lens-legend) {
   z-index: 67;
 }
+/* An open Turn report is the newer ask: the legend gives way under it (report z-index 9) instead of hiding its rows. */
+.game:has(.report) .minimap:has(.lens-legend) {
+  z-index: 8;
+}
 @media (max-height: 700px) {
   .game .minimap { --minimap-max-w: 236px; --minimap-max-h: 108px; }
 }

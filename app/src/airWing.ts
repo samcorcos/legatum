@@ -19,17 +19,23 @@ const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? 
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }
 
 /**
- * Visible enemy military units and cities within `range` of the city. `hostile` can be struck this turn: at
+ * Visible enemy military units and cities within `range` of the city, one spot per tile: a strike targets a tile, so a
+ * city and its garrison are one target, named together ("Surat (Rifleman)"). `hostile` can be struck this turn: at
  * war already, or a War declared this turn (in `orders`) opens before the strike resolves. `peaceful` needs a
  * War declaration first.
  */
 export function spotsIn(view: PlayerView, city: CityView, range: number, orders: Order[] = []): { hostile: Spot[]; peaceful: Spot[] } {
   const teamOf = (owner: number) => view.players.find((p) => p.id === owner)?.team ?? -1;
+  const units = view.units.filter((u) => u.military && u.owner !== view.me && distance(u.pos, city.pos) <= range);
+  const cities = view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range);
+  const kindsAt = (at: Hex) => units.filter((u) => hexEq(u.pos, at)).map((u) => UNIT_NAME[u.kind]).join(', ');
   const spots: Spot[] = [
-    ...view.units.filter((u) => u.military && u.owner !== view.me && distance(u.pos, city.pos) <= range)
-      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${UNIT_NAME[u.kind]} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
-    ...view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range)
-      .map((c) => ({ at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: c.name })),
+    ...cities.map((c) => {
+      const garrison = kindsAt(c.pos);
+      return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: garrison ? `${c.name} (${garrison})` : c.name };
+    }),
+    ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
+      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
     // Rules 141: an empty barbarian camp in sight can be blown up from the air (no Gold).
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
