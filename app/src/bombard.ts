@@ -19,6 +19,6 @@ export function cityExposedLine(view: Pick<PlayerView, 'me' | 'units' | 'players
   if (!cityExposed(view, city)) return null;
   const team = (id: number) => view.players.find((p) => p.id === id)?.team;
   return team(city.owner) === team(view.me)
-    ? 'Undefended: each hit kills 1 population. Move a unit in to protect it.'
+    ? 'Undefended: each hit kills 1 population. Move a unit in: it takes the hits first.'
     : city.population <= 1 ? 'Undefended: the next hit destroys it.' : 'Undefended: each hit kills 1 population. The last hit destroys it.';
 }

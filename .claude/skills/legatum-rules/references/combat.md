@@ -106,7 +106,7 @@ function decides what an attack on a hostile city's tile damages:
   part of `population_lost` that came this way. Forecast: `BattleForecast::spill`
   (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
   list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
-  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "Damage to spare…" line
+  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "The strike has damage left over…" line
   (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes after its
   garrison fell". AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
   population), also for strikes after planned ones kill the garrison (`spill_population`), never

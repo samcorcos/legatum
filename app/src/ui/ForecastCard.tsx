@@ -172,6 +172,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
       : fire?.win ?? f.win_chance;
   const winLabel = city && assault
     ? assault.can_capture ? 'capture the city' : assault.garrison ? 'destroy the garrison' : 'drop it to 0 health'
+    : f.spill?.destroys && city ? `destroy the garrison and ${city.name}`
     : forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
   // An upper bound never becomes certain death: only an exact share decides the loss.
   const taken = intercept ? intercept.expected_damage_to_attacker
@@ -685,7 +686,7 @@ export function ForecastCard({
       {spartaKill && <div className="forecast-foot forecast-note" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
       {!ranged && <div className="forecast-foot forecast-note">Based on visible positions. Incoming units can change the defender and fight without terrain or fortify bonuses.</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
-      {city && !m.assault && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{cityEntryWarning(unit, ranged)}</div>}
+      {city && !m.assault && !f.spill?.destroys && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{cityEntryWarning(unit, ranged)}</div>}
       {city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{cityEntryWarning(unit, ranged)}</span></details>}
       {!ranged && <div className="forecast-foot forecast-pursuit forecast-note">
         {outriderEscapes

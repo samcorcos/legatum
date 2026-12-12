@@ -240,7 +240,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
     // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
     const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
-    if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits instead.`;
+    if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits first; an air strike that kills it can still reach the people.`;
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
     if (home) return `Move closer to ${home.name}.`;

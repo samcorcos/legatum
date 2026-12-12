@@ -828,14 +828,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityBombarded': {
       const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
       const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
-      // Rules 144: air strikes that outlasted the garrison killed some or all of it.
+      // Rules 144: air strikes that outlasted the garrison killed all of it (some of it: plain "bombardment").
       const over = e.overkill ?? 0;
-      const how = over > 0 ? 'air strikes after its garrison fell' : 'bombardment';
+      const how = over > 0 && over === e.population_lost ? 'air strikes after its garrison fell' : 'bombardment';
       return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${e.population_left} left`, {
         at: e.at, players: [e.by, e.owner], weight: mine(e.owner) ? 2 : 1,
         tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
-          ? (mine(e.owner) ? 'Each air strike left over after the garrison fell killed 1 population. Fighters or an Air Defence stop strikes.' : 'Each air strike left over after the garrison fell killed 1 population.')
+          ? (mine(e.owner) ? 'Each air strike after the garrison fell killed 1 population. Fighters or an Air Defence stop strikes.' : 'Each air strike after the garrison fell killed 1 population.')
           : mine(e.owner) ? 'A unit inside takes the hits instead.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
       });
     }

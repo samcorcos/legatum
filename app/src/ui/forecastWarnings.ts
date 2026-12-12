@@ -181,6 +181,7 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
     return `${cityName} absorbs damage first. The hit that empties its health carries on to the ${name} garrison with the part of its damage the city did not absorb; later hits strike the garrison in full.`
       + (ranged ? ' Ranged fire cannot capture.' : ' A melee attacker captures if the garrison falls.');
   }
+  if (ranged && f.spill?.destroys) return `${cityName} has fallen: this strike hits its ${name} garrison (${g.hp} health).`;
   return ranged
     ? `${cityName} has fallen: this shot hits its ${name} garrison (${g.hp} health). Only a melee attack can capture the city.`
     : `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
@@ -420,8 +421,8 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
  * to spare, and the rest reaches the people. Board-game short.
  */
 export function spillLine(b: BombardForecast, cityName: string): string {
-  if (b.destroys) return `Damage to spare destroys ${cityName}: it kills its last population. Nothing is captured.`;
-  return `Damage to spare kills ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
+  if (b.destroys) return `The strike has damage left over, so it destroys ${cityName}. Nothing is captured.`;
+  return `The strike has damage left over and kills ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
 }
 
 /**
