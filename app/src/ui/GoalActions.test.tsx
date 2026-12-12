@@ -331,6 +331,12 @@ it('Sparta row shows progress and a direct route to a veteran', () => {
   expect(pips.textContent).toBe('Veterans retired1/3');
   expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired');
   expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', '', '']);
+  // An ordered retirement shows as an outlined pip after the retired one; the count stays the real one.
+  const veteran = useGame.getState().views![0].actions!.retire!.veterans.find((v) => !v.blocker)!;
+  act(() => useGame.setState({ orders: [[{ type: 'Action', action: { action: 'RetireVeteran', unit: veteran.unit } }]] }));
+  expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', 'next', '']);
+  expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired, 1 more ordered this turn');
+  expect(pips.querySelector('.pbar-amount')!.textContent).toBe('1/3');
   act(() => root.render(<div />));
   seat(retireState(3));
   render(<GoalActionRow />);
