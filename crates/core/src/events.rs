@@ -543,7 +543,7 @@ pub enum Event {
         population_lost: i32,
         population_left: i32,
         /// Of `population_lost`, what air strikes killed after the city's last defender fell
-        /// this turn (rules 145, overkill carried over).
+        /// this turn (rules 146, overkill carried over).
         #[serde(default, skip_serializing_if = "is_zero_i32")]
         overkill: i32,
     },

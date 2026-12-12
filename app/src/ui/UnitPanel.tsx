@@ -174,7 +174,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
-    : exploring ? 'Auto-exploring' : campaignName ? `On campaign: ${campaignName}` : unit.goto
+    : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : campaignName ? `On campaign: ${campaignName}` : unit.goto
       ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'the marked tile'}`
       : released ? `${releasedFrom} is secure, needs orders`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
@@ -230,7 +230,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const exploreAction = canAutoExplore(unit.kind) && !locked && (
     <Action label={exploring ? 'Stop auto-explore' : 'Auto-explore'} hotkey="E" primary={lead === 'explore'} active={exploring}
       onClick={toggleAutoExploreSelected}
-      tip="Explore reachable land and ruins using known terrain. Avoid known armies, retreat when hurt, and stop below 60 health or when threatened or blocked. Any manual order takes control; the map marks exploring units with A." />
+      tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
   const moveAction = movePrimary && !locked && (
     <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}

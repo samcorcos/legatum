@@ -2695,23 +2695,20 @@ mod tests {
     }
 
     #[test]
-    fn blocked_automated_route_stops_instead_of_becoming_a_persistent_goto() {
+    fn blocked_automated_route_stays_automated_without_a_persistent_goto() {
         let mut s = game(&[0, 1]);
         let u = unit(&mut s, 0, UnitKind::Scout, hex(4, 4));
         unit(&mut s, 0, UnitKind::Spearman, hex(5, 4));
         crate::visibility::update_explored(&mut s);
         let (s, events) = resolve_units(&s, &orders(0, vec![auto(u, vec![hex(5, 4)])]));
-        assert_eq!(s.units[&u].automation, None);
+        assert_eq!(s.units[&u].automation, Some(Automation::Explore));
         assert_eq!(s.units[&u].goto, None);
-        assert_eq!(s.units[&u].fortify, FORTIFY_PER_TURN);
-        assert!(s.units[&u].needs_orders);
-        assert!(events.iter().any(|e| matches!(
-            e,
-            Event::AutomationStopped {
-                reason: ExploreStopReason::Blocked,
-                ..
-            }
-        )));
+        assert!(!s.units[&u].needs_orders);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::AutomationStopped { .. }))
+        );
     }
 
     #[test]

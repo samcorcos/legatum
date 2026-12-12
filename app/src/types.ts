@@ -1572,7 +1572,7 @@ export type Event =
   | { type: 'GoldGiven'; from: PlayerId; to: PlayerId; amount: number }
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
-  | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 145). */ overkill?: number }
+  | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 146). */ overkill?: number }
   | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
@@ -1687,7 +1687,7 @@ export interface BattleForecast {
   air_defence?: AirDefenceForecast;
   /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
   bombard?: BombardForecast;
-  /** Rules 145: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
+  /** Rules 146: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
   spill?: BombardForecast;
 }
 

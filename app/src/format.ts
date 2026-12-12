@@ -831,7 +831,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityBombarded': {
       const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
       const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
-      // Rules 145: air strikes that outlasted the garrison killed all of it (some of it: plain "bombardment").
+      // Rules 146: air strikes that outlasted the garrison killed all of it (some of it: plain "bombardment").
       const over = e.overkill ?? 0;
       const how = over > 0 && over === e.population_lost ? 'air strikes after its garrison fell' : 'bombardment';
       return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${e.population_left} left`, {

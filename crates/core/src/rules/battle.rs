@@ -462,7 +462,7 @@ pub struct Carry {
     /// when it has one), with the city's terrain they defend on: each adds its own
     /// counterattack to the side's reply (`split_counterattacks`).
     pub support: BTreeMap<Target, (Terrain, Vec<UnitId>)>,
-    /// Air strikes on a city at 0 HP whose damage outlasts the city's last defender (rules 145,
+    /// Air strikes on a city at 0 HP whose damage outlasts the city's last defender (rules 146,
     /// `bombard`): the strike that kills the last of them with damage to spare, and every later
     /// strike that finds them all dead, by index into the stage's fights. Each kills one
     /// population once the stage is over, if no defender is left standing on the tile.
@@ -503,7 +503,7 @@ pub fn carried_damage(
         Target::Unit(_) => None,
     }));
     // Cities whose garrison is struck from the air while the city is at 0 HP are walked too, but
-    // only to find the strikes that spill over (rules 145): nothing else they plan is kept, so
+    // only to find the strikes that spill over (rules 146): nothing else they plan is kept, so
     // the damage those hits deal is exactly what it was before.
     let spill_only: BTreeSet<CityId> = fights
         .iter()
@@ -595,7 +595,7 @@ pub fn carried_damage(
             }
             let living: Vec<usize> = (0..pool.len()).filter(|&k| pool[k].hp > 0).collect();
             let n = living.len() as i32;
-            // Rules 145: an air strike on a city at 0 HP spills onto its population when it finds
+            // Rules 146: an air strike on a city at 0 HP spills onto its population when it finds
             // every defender already dead, or kills the last of them with damage to spare.
             let spills = f.kind == FightKind::Ranged
                 && front_hp <= 0
@@ -899,7 +899,7 @@ fn apply_stage(
     for (unit, damage) in &carry.damage {
         *unit_damage.entry(*unit).or_default() += damage;
     }
-    // Rules 145: air strikes whose damage outlasted a fallen city's defenders. Judged once the
+    // Rules 146: air strikes whose damage outlasted a fallen city's defenders. Judged once the
     // stage's dead are gone (`bombard::apply`), so a defender still standing shields it.
     let mut spilled = super::bombard::Hits::new();
     for &index in carry.spill.iter().filter(|i| !bombarding.contains(i)) {

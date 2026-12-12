@@ -417,7 +417,7 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
 }
 
 /**
- * Rules 145 (core `forecast::BattleForecast::spill`): the strike kills the fallen city's garrison with damage
+ * Rules 146 (core `forecast::BattleForecast::spill`): the strike kills the fallen city's garrison with damage
  * to spare, and the rest reaches the people. Board-game short.
  */
 export function spillLine(b: BombardForecast, cityName: string): string {

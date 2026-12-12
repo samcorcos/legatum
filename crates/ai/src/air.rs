@@ -66,7 +66,7 @@ const BOMBARD_VALUE: i32 = 40;
 const BOMBARD_DESTROY_VALUE: i32 = 90;
 
 /// The population of the fallen enemy city at `pos` when this strike carries past its garrison
-/// (rules 145): the forecast says the strike alone outlasts it, or `dead` (the strikes already
+/// (rules 146): the forecast says the strike alone outlasts it, or `dead` (the strikes already
 /// planned kill it first).
 fn spill_population(
     view: &PlayerView,
@@ -163,7 +163,7 @@ pub(crate) fn air_orders_with_prizes(
             }
         }
     }
-    // Rules 145: strikes planned to carry past a fallen city's garrison, one population each.
+    // Rules 146: strikes planned to carry past a fallen city's garrison, one population each.
     let mut spilled: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
@@ -233,7 +233,7 @@ pub(crate) fn air_orders_with_prizes(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                // Rules 145: a strike that outlasts a fallen city's garrison (alone, or after the
+                // Rules 146: a strike that outlasts a fallen city's garrison (alone, or after the
                 // strikes already planned have killed it) kills one population too.
                 let dead = marginal_strikes
                     && f.garrison.as_ref().is_some_and(|g| {
@@ -690,7 +690,7 @@ mod tests {
         assert!(air_orders(&near, true).is_empty());
     }
 
-    /// Rules 145: a strike that outlasts a fallen city's garrison kills population too, so the
+    /// Rules 146: a strike that outlasts a fallen city's garrison kills population too, so the
     /// Bombers keep striking once the garrison is dead, but never blow up a city our melee can
     /// walk into this turn.
     #[test]

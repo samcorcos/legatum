@@ -163,7 +163,7 @@ pub(super) fn guard_value(
         .iter()
         .filter(|c| c.owner == view.me && exposed(c.pos))
         // A city at 0 HP loses a population to every strike that outlasts its garrison
-        // (rules 145): its people count double.
+        // (rules 146): its people count double.
         .map(|c| 120 + c.population.max(0) * if c.hp <= 0 { 40 } else { 20 });
     let units = view
         .units

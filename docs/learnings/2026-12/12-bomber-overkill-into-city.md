@@ -1,4 +1,4 @@
-# Bomber overkill on a fallen garrison was wasted (rules 145)
+# Bomber overkill on a fallen garrison was wasted (rules 146)
 
 - **What happened.** In a recorded turn-213 position, six Jet Bombers struck a fallen (0 HP) one-population city held by a 32-HP Tank: 1,084 damage, the Tank died on the first strike, and the city was untouched. The same pattern (strikes spent on an already dead garrison) shows up in the recorded game from turn 184 onwards.
 - **Why.** Every hit of a stage plans from the stage-start snapshot, so all six strikes aimed at the Tank; damage past a dead defender was discarded (`battle::carried_damage` shares only among living defenders) and rules 141's bombardment only counted hits on a city that was empty at the start of the stage (`bombard::garrisoned`).

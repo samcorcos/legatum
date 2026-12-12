@@ -1,3 +1,4 @@
+import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 import { aircraftNeedingOrders, airHeadline, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
@@ -357,10 +358,22 @@ describe('strike targets: one per tile', () => {
       addUnit(view, 2, 'Spearman', fromOffset(8, 10));
     });
     const { hostile } = spotsIn(v, city, 5);
-    expect(hostile.map((s) => s.name).sort()).toEqual(['Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Surat (Rifleman)'].sort());
-    expect(hostile.find((s) => s.city)).toMatchObject({ at: fromOffset(11, 8), name: 'Surat (Rifleman)' });
+    expect(hostile.map((s) => s.name).sort()).toEqual(['Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Surat (Rifleman) · ' + v.players.find((p) => p.id === 2)!.faction].sort());
+    expect(hostile.find((s) => s.city)).toMatchObject({ at: fromOffset(11, 8), name: 'Surat (Rifleman) · ' + v.players.find((p) => p.id === 2)!.faction });
     // The count on the card matches the rows: three tiles, three targets.
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 3 });
+  });
+  it('a city target keeps the player suffix when two rival teams share a faction', () => {
+    const { v, city } = wing(null, (view) => {
+      const surat = addCity(view, 2, 'Surat', fromOffset(11, 8));
+      surat.visible = true;
+      const rival = view.players.find((p) => p.id === 2)!;
+      const twin = view.players.find((p) => p.id !== 2 && p.id !== view.me && p.team !== rival.team)!;
+      twin.faction = rival.faction;
+    });
+    const target = spotsIn(v, city, 5).hostile.find((s) => s.city)!;
+    expect(target.name).toBe(`Surat · ${empireOfPlayer(v, 2)}`);
+    expect(empireOfPlayer(v, 2)).toContain(' · ');
   });
 });
 
