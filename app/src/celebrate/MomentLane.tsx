@@ -146,7 +146,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     }
     setPlay((p) => p ? { ...p, index: p.index + 1, started: performance.now(), released: true } : p);
   }, []);
-  // A card held for the player ignores stray gestures (map pans, taps, an opened report): only its own controls close it.
+  // A card held for the player ignores stray gestures (map pans, taps, an opened report): only its own controls close it
+  // (a natural wonder card with nothing to claim also closes on a tap on its backdrop, see `MomentCardFilm`).
   const interrupt = useCallback(() => { if (unlockUp.current) return; cancelCelebrationFeedback(); setPlay((p) => p ? { ...p, index: END } : p); }, []);
   unlockUp.current = heldMoment(active);
   useEffect(() => {
@@ -157,7 +158,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   }, [active, dismiss]);
   useEffect(() => {
     if (!active) return;
-    // A card held for the player ignores pointers entirely (a map pan or a click on End Turn leaves it up);
+    // A card held for the player ignores pointers (a map pan or a click on End Turn leaves it up; a natural wonder card
+    // with nothing to claim closes instead, see `MomentCardFilm`);
     // only its own buttons, Return and Esc act, and never while a dialog covers the screen.
     if (heldMoment(active)) {
       const card = active.unlock;
