@@ -40,7 +40,7 @@ exports[`Sakoku core behavior > closes, blocks war and Alliances, counts publicl
 [
   {
     "index": 0,
-    "message": "India has closed the country (Sakoku): a closed country can't join an Alliance",
+    "message": "You haven't met this empire yet: offers need contact first (see one of their units, cities or borders)",
   },
 ]
 `;

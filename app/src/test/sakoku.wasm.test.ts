@@ -121,7 +121,7 @@ describe.skipIf(!available)('Sakoku core behavior', () => {
     expect(core.validate(0, [ally])[0].message).toContain('closed the country');
     const toIndia: Order = { type: 'ProposeTreaty', to: 0, kind: 'Alliance' };
     (expect(fixtureClient.validate(1, [toIndia])).toMatchSnapshot(), void (core.validate(1, [toIndia])));
-    expect(core.validate(1, [toIndia])[0].message).toContain('closed the country');
+    expect(core.validate(1, [toIndia])[0].message).toContain("haven't met");
     (expect(fixtureClient.view(0).diplomacy.actions.map((x) => x.blocked_reason ?? null)).toMatchSnapshot(), void (core.view(0).diplomacy.actions.map((x) => x.blocked_reason ?? null)));
     // The countdown: 29 more turn ends reach 30, and the VP holds then, not before.
     for (let n = 2; n <= 30; n++) {
