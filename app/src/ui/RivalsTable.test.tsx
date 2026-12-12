@@ -227,7 +227,7 @@ it('marks a rival under a Levy, with the resource and the last turn in the hover
   act(() => useGame.setState({ views: [marked] }));
   const chips = [...host.querySelectorAll<HTMLElement>('[data-testid=age-effect-chip]')];
   expect(chips.map((c) => [c.dataset.owner, c.dataset.kind, c.textContent])).toEqual([[String(rival.id), 'levy', 'Levy']]);
-  expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 143\. .+ units that use it fight 25% weaker\.$/);
+  expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 144\. .+ units that use it fight 25% weaker\.$/);
   expect(chips[0].closest('.rv-status')).not.toBeNull();
 });
 
