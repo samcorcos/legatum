@@ -4425,7 +4425,12 @@ dialog.gameover::backdrop {
 
 /* Aircraft use the same left dock as ground units; the city holds only a hangar selector. */
 .city-hangar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 6px 18px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
-.city-hangar .btn { font-size: 11px; padding: 4px 6px; }
+.city-hangar .hangar-slot { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0 0 4px; border-radius: 4px; box-sizing: border-box; }
+.city-hangar .hangar-slot.filled { border: 1px solid color-mix(in srgb, var(--gilt) 60%, var(--rule)); background: color-mix(in srgb, var(--gilt) 8%, var(--panel)); color: var(--ink); cursor: pointer; }
+.city-hangar .hangar-slot.filled:hover, .city-hangar .hangar-slot.filled:focus-visible { border-color: var(--ink); }
+.city-hangar .hangar-slot.empty { border: 1px dashed var(--rule); opacity: 0.8; }
+.city-hangar .hangar-hp { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 2px; background: var(--rule); border-radius: 1px; overflow: hidden; }
+.city-hangar .hangar-hp > span { display: block; height: 100%; }
 .air-targets { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 @media (max-height: 700px) {
   /* Leave room below the last row when the browser rounds scrollIntoView's offset. */

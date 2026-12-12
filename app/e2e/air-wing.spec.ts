@@ -118,9 +118,10 @@ for (const size of SIZES) {
     test('the city keeps a compact hangar; selecting a plane opens the left unit card and its map art', async ({ page }) => {
       const setup = await start(page);
       await openCity(page, setup.own);
-      await expect(page.locator('.city-hangar')).toContainText('Hangar 2 / 2');
+      await expect(page.getByTestId('city-hangar')).toHaveAttribute('aria-label', 'City hangar: 2 of 2 slots used');
+      await expect(page.getByTestId('hangar-slot')).toHaveCount(2);
       await expect(page.getByTestId('air-wing')).toHaveCount(0);
-      await page.getByRole('button', { name: /Bomber · 100 health/ }).click();
+      await page.getByRole('button', { name: /Bomber, 100 health/ }).click();
       await expect(page.getByTestId('air-wing')).toBeVisible();
       await expect(page.getByTestId('air-wing')).toHaveAttribute('data-selected-plane', '900');
       await expect(page.getByTestId('air-wing').locator('.up-kind')).toHaveText('Bomber');
@@ -224,14 +225,15 @@ for (const size of SIZES) {
       await endPlanning(page);
       await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 25_000 });
       await openCity(page, setup.own);
-      await expect(page.locator('.city-hangar')).toContainText('Hangar 1 / 2');
+      await expect(page.getByTestId('city-hangar')).toHaveAttribute('aria-label', 'City hangar: 1 of 2 slots used');
+      await expect(page.getByTestId('hangar-slot-empty')).toHaveCount(1);
       expect(await store(page, (s) => s.views![s.seat].aircraft?.filter((p) => p.id === 900))).toEqual([]);
     });
 
     test('aircraft shortcuts open available pickers and explain a full hangar', async ({ page }) => {
       const setup = await start(page, { rebaseDestination: true });
       await openCity(page, setup.own);
-      await expect(page.getByRole('button', { name: /Bomber · 100 health/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Bomber, 100 health/ })).toBeVisible();
       await openPlane(page, 900);
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('s');
