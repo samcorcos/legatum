@@ -7,7 +7,8 @@ import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './ty
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
-import { rangedEnemyAt } from './rangedTargets';
+import { hasRangedShot, rangedEnemyAt } from './rangedTargets';
+import { cityFireIsLethal } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, suresToClear } from './path';
@@ -147,6 +148,17 @@ function lockedRefusal(u: UnitView): boolean {
   if (!why) return false;
   st().set({ error: `${why}.` });
   feel.invalid();
+  return true;
+}
+
+/**
+ * Walled-city fire destroys this unit before anyone moves: no order can save it, so its card offers none (#1632)
+ * and the keys queue none either. Says why, like a refused button.
+ */
+function doomedRefusal(u: UnitView): boolean {
+  const view = seatView();
+  if (!view || !cityFireIsLethal(view, u)) return false;
+  refuse('No order can save this unit: city fire destroys it before anyone moves');
   return true;
 }
 
@@ -306,7 +318,7 @@ export function rangedSelected(target: Hex) {
 
 export function sleepSelected() {
   const u = selectedOwnUnit();
-  if (u) issue({ type: 'SleepUnit', unit: u.id });
+  if (u && !doomedRefusal(u)) issue({ type: 'SleepUnit', unit: u.id });
 }
 
 /**
@@ -339,7 +351,7 @@ export function healForecast(u: UnitView): string | null {
 /** Rest like Fortify or Sleep, but wake and ask for orders the turn HP is full (H). */
 export function healSelected() {
   const u = selectedOwnUnit();
-  if (!u) return;
+  if (!u || doomedRefusal(u)) return;
   const blocked = healBlocker(u);
   if (blocked) {
     st().set({ error: blocked });
@@ -365,6 +377,7 @@ export function foundCitySelected() {
   const u = selectedOwnUnit();
   const v = seatView();
   // The button shows why it is disabled; the B key and map menu follow the same rule and say the same reason.
+  if (u && doomedRefusal(u)) return;
   const blocked = u && v ? foundCityUnitBlocker(v, u) : null;
   if (blocked) { refuse(blocked); return; }
   if (u && v) {
@@ -462,7 +475,7 @@ export function renameUnit(unitId: number, rawName: string): boolean {
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */
 export function pillageSelected() {
   const u = selectedOwnUnit();
-  if (u && u.pillage) issue({ type: 'Pillage', unit: u.id }, false);
+  if (u && u.pillage && !doomedRefusal(u)) issue({ type: 'Pillage', unit: u.id }, false);
 }
 
 export function cancelSelected() {
@@ -478,7 +491,9 @@ export function cancelSelected() {
 export function skipSelected() {
   const u = selectedOwnUnit();
   if (!u) return;
-  issue({ type: 'SkipUnit', unit: u.id }, false);
+  // A doomed unit has nothing to skip (it never asks for orders), so Space just moves on; a last shot can still be declined.
+  const v = seatView();
+  if (!v || !cityFireIsLethal(v, u) || hasRangedShot(v, u)) issue({ type: 'SkipUnit', unit: u.id }, false);
   st().nextUnit();
 }
 
@@ -511,7 +526,7 @@ export function toggleAutoExploreSelected() {
   const u = selectedOwnUnit();
   if (!u || !canAutoExplore(u.kind) || st().busy) return;
   const exploring = isExploring(u, st().orders[st().seat]);
-  if (!exploring && lockedRefusal(u)) return;
+  if (!exploring && (lockedRefusal(u) || doomedRefusal(u))) return;
   const automation = exploring ? null : 'Explore';
   st().editOrders((orders) => setUnitOrder(orders, { type: 'SetAutomation', unit: u.id, automation }));
   feel.select();

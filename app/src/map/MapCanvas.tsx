@@ -1769,6 +1769,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
               const place = placeName(view, touchInfo.hex);
               if (!activePreview) return place ?? 'Tile';
               if (mode === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
+              // No attack this turn (a later-turn attack, or a unit city fire destroys first): the title promises none (#1632).
+              if (pathAttack && !previewPeace && (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1)) return `Move toward ${target ?? place ?? 'here'}`;
               if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
               return place ? `Move to ${place}` : 'Move here';
             })()}</b>
