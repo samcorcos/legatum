@@ -1027,7 +1027,10 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
             b.add(
                 format!(
                     "{kind:?} with {partner} (free while at War with {}, close to winning)",
-                    crate::diplomacy::empire_label(state, winner)
+                    state.diplomacy.as_ref().map_or_else(
+                        || crate::diplomacy::empire_label(state, winner),
+                        |d| crate::diplomacy::empire_label_seen(state, d, &[team], winner)
+                    )
                 ),
                 -upkeep,
             );

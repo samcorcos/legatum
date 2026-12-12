@@ -622,10 +622,13 @@ impl DiplomacyState {
         let (sa, sb) = (self.side(a), self.side(b));
         sa.iter().find_map(|&x| {
             sb.iter().find(|&&y| self.at_war(x, y)).map(|&y| {
+                // Both the proposer and the recipient read this reason, so a team either of
+                // them hasn't met stays unnamed (first-contact rule).
+                let seen = |t| empire_label_seen(state, self, &[a, b], t);
                 format!(
                     "{} is at War with {}, and this Alliance would make them allies: end that War first",
-                    empire_label(state, x),
-                    empire_label(state, y)
+                    capitalized(&seen(x)),
+                    seen(y)
                 )
             })
         })
@@ -633,9 +636,11 @@ impl DiplomacyState {
 
     /// Why a set of new wars can't begin in planning turn `effective`: a team it would drag in
     /// holds a guaranteed peace with its new enemy.
+    /// `viewers` are the teams that read the reason: a team one of them hasn't met stays unnamed.
     pub fn join_blocked(
         &self,
         state: &GameState,
+        viewers: &[TeamId],
         effective: u32,
         wars: &[NewWar],
     ) -> Option<String> {
@@ -644,8 +649,8 @@ impl DiplomacyState {
             (effective < r.guarantee_until).then(|| {
                 format!(
                     "{} would have to join the war on {}, but their peace is guaranteed through turn {}",
-                    empire_label(state, w.team),
-                    empire_label(state, w.enemy),
+                    capitalized(&empire_label_seen(state, self, viewers, w.team)),
+                    empire_label_seen(state, self, viewers, w.enemy),
                     r.guarantee_until - 1
                 )
             })
@@ -946,7 +951,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             } else {
                 effective
             };
-            if let Some(reason) = d.join_blocked(state, join_turn, &wars) {
+            if let Some(reason) = d.join_blocked(state, &[team], join_turn, &wars) {
                 return Err(reason);
             }
         }
@@ -1108,7 +1113,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
 /// Why the call can no longer be answered, as of planning turn `turn` (a call is void when a
 /// team died, the Alliance or the war changed, or the team is already at war with the target).
 fn call_void_reason(state: &GameState, d: &DiplomacyState, call: &WarCall) -> Option<String> {
-    let label = |t| empire_label(state, t);
+    let label = |t| empire_label_seen(state, d, &[call.team], t);
     if ![call.team, call.ally, call.target]
         .into_iter()
         .all(|t| state.team_alive(t))
@@ -1127,7 +1132,7 @@ fn call_void_reason(state: &GameState, d: &DiplomacyState, call: &WarCall) -> Op
     {
         return Some(format!(
             "{}'s war on {} ended",
-            label(call.ally),
+            capitalized(&label(call.ally)),
             label(call.target)
         ));
     }
@@ -1145,12 +1150,12 @@ fn call_join_blocked(
     call: &WarCall,
     effective: u32,
 ) -> Option<String> {
-    let label = |t| empire_label(state, t);
+    let label = |t| empire_label_seen(state, d, &[call.team], t);
     let r = d.relation(call.team, call.target)?;
     if d.side(call.team).contains(&call.target) {
         return Some(format!(
             "{} is also your ally: leave that Alliance first, or decline",
-            label(call.target)
+            capitalized(&label(call.target))
         ));
     }
     if effective < r.guarantee_until {
@@ -1161,7 +1166,7 @@ fn call_join_blocked(
         ));
     }
     let (wars, _) = d.declare_wars(|team| state.team_alive(team), call.team, call.target, false);
-    d.join_blocked(state, effective, &wars)
+    d.join_blocked(state, &[call.team], effective, &wars)
 }
 
 /// A team's answer to a call to arms is valid: it is the team called, the window is open, the call
@@ -1208,7 +1213,7 @@ fn check_alliance(
         return Err(reason);
     }
     let (wars, _) = d.alliance_wars(|t| state.team_alive(t), a, b);
-    match d.join_blocked(state, effective, &wars) {
+    match d.join_blocked(state, &[a, b], effective, &wars) {
         Some(reason) => Err(reason),
         None => Ok(()),
     }
@@ -2326,7 +2331,7 @@ pub fn resolve_boundary(
                     continue;
                 }
                 let (wars, _) = d.declare_wars(|t| after.team_alive(t), team, other, breach);
-                if let Some(reason) = d.join_blocked(after, effective_turn, &wars) {
+                if let Some(reason) = d.join_blocked(after, &[team], effective_turn, &wars) {
                     events.push(Event::OrderFailed { player, reason });
                     continue;
                 }
@@ -3388,6 +3393,28 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
             names
         })
         .join(" & ")
+}
+/// What a reader in `viewers` may call `team`: its `empire_label`, or "an unknown empire" while any
+/// of them hasn't met it (first-contact rule: an unmet empire is never named).
+pub(crate) fn empire_label_seen(
+    state: &GameState,
+    d: &DiplomacyState,
+    viewers: &[TeamId],
+    team: TeamId,
+) -> String {
+    if viewers.iter().all(|&v| d.met(v, team)) {
+        empire_label(state, team)
+    } else {
+        "an unknown empire".into()
+    }
+}
+/// A label at the start of a sentence.
+fn capitalized(label: &str) -> String {
+    let mut chars = label.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 fn check_kind(r: &Relation, kind: TreatyKind) -> Result<(), String> {
     match (kind, r.state) {

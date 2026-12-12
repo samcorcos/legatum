@@ -2184,3 +2184,56 @@ fn diplomacy_reasons_name_empires_by_faction_not_player_name() {
         "{reason}"
     );
 }
+
+#[test]
+fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
+    // 0 is allied to 1, and 1 to 2; 2 is at War with 3. 0 has met 3 but never 2, so the reason
+    // 0's Alliance offer to 3 is refused must not name 2 (first-contact rule), on either side.
+    let mut s = rich(game(&[0, 1, 2, 3]));
+    for (p, f) in [
+        Faction::Rome,
+        Faction::Mongols,
+        Faction::Athens,
+        Faction::Celts,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.players[p].faction = f;
+    }
+    let s = alliance(&s, 0, 1);
+    let mut s = alliance(&s, 1, 2);
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(2), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        let mut contacts = std::collections::BTreeSet::new();
+        for (a, b) in [(0, 1), (1, 2), (0, 3), (1, 3), (2, 3)] {
+            contacts.insert(legatum_core::diplomacy::pair(TeamId(a), TeamId(b)));
+        }
+        d.contacts = Some(contacts);
+        assert!(!d.met(TeamId(0), TeamId(2)));
+    }
+    let reason = blocked(&s, 0, &ally_offer(3)).expect("the chained War blocks this Alliance");
+    assert_eq!(
+        reason,
+        "An unknown empire is at War with Celts, and this Alliance would make them allies: end that War first"
+    );
+    let d = s.diplomacy.as_ref().unwrap();
+    let recipient = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
+    assert_eq!(
+        recipient,
+        "Celts is at War with an unknown empire, and this Alliance would make them allies: end that War first"
+    );
+
+    // Once 0 has met 2, the reason names it.
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let reason = blocked(&s, 0, &ally_offer(3)).unwrap();
+    assert!(
+        reason.starts_with("Athens is at War with Celts"),
+        "{reason}"
+    );
+}
