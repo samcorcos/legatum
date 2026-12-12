@@ -103,6 +103,9 @@ impl Planner<'_> {
         // Gene `storm_fallen`: a fallen enemy city is entered before withdrawals and strikes.
         self.pass("storm_fallen");
         self.storm_fallen(&army);
+        // Rules 141: an empty fallen city of ours loses population to every shot; cover it.
+        self.pass("cover_fallen_cities");
+        self.cover_fallen_cities(&army);
         self.pass("withdraw_failed_campaign");
         if !self.rome_opening_active() {
             self.withdraw_failed_campaign(&army);
@@ -2538,14 +2541,32 @@ impl Planner<'_> {
             }
             let d = u.pos.distance(c.pos);
             let remaining = c.hp - committed.get(&c.pos).copied().unwrap_or(0);
-            // At zero HP a city needs occupation (or its garrison shot, above).
-            if !c.visible
-                || d < 1
-                || d > u.range
-                || c.hp <= 0
-                || remaining <= 0
-                || !self.ranged_unit_clear(u, u.pos, c.pos)
-            {
+            if !c.visible || d < 1 || d > u.range || !self.ranged_unit_clear(u, u.pos, c.pos) {
+                continue;
+            }
+            // At zero HP a city needs occupation (or its garrison shot, above). With nobody in
+            // it, a shot kills population (rules 141, `bombard_shot_value`); the shot waits for
+            // a defender who slips in and never spoils our own capture that turn.
+            if c.hp <= 0 {
+                // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
+                if !automatic
+                    && let Some(f) =
+                        forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                    && let Some(b) = &f.bombard
+                {
+                    let denial = i64::from(self.hold_denial_city(c));
+                    consider(
+                        (
+                            crate::tactics::bombard_shot_value(b) * (100 + denial) / 100,
+                            0,
+                            0,
+                        ),
+                        c.pos,
+                    );
+                }
+                continue;
+            }
+            if remaining <= 0 {
                 continue;
             }
             let Some(f) =

@@ -9,7 +9,8 @@
   the clouds near the seam, so it was not used.
 - The Capacitor shell injects `window.Capacitor` with `nativePromise(plugin, method, options)`. Calling
   `nativePromise('Haptics', 'impact', { style: 'MEDIUM' })` reaches the shell's `@capacitor/haptics` without adding
-  `@capacitor/core` to the web build. A selection tick needs `selectionStart`, `selectionChanged` and `selectionEnd`.
+  `@capacitor/core` to the web build. A selection tick (`selectionStart`, `selectionChanged`, `selectionEnd`) was too faint to
+  notice on a tap, so a tap plays a light impact on iOS instead.
 - `feel.*` plays a sound with every haptic. Menu taps use `touchHaptic` (haptic only), because routine click sounds
   were unwelcome.
 - In this cloud container Playwright's `recordVideo` writes nothing (browser build mismatch). A CDP

@@ -287,8 +287,12 @@ impl Collector {
                     .entry(kind.into())
                     .or_default() += 1;
             }
+            // A bombed city (rules 141) is not a sack.
             Event::CityRazed {
-                by, ordered: false, ..
+                by,
+                ordered: false,
+                bombed: false,
+                ..
             } => {
                 *self.celts_razes.entry(by.0).or_default() += 1;
             }

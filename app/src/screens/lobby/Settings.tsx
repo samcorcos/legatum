@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setSlot, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed } from './randomSeed';
 import { usePhoneLayout } from '../../ui/usePhoneLayout';
 
@@ -108,6 +108,13 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
           ]} onChange={(value: 'On' | 'Off') => onChange?.(value === 'On' ? { ...setDifficulty(lobby, 'Hard'), training: true } : { ...lobby, training: false })} />
         )}
         {change && lobby.mode !== 'host' && !lobby.observer && lobby.training && <div className="muted lobby-level-note" data-testid="training-note">The AI empires play Hard. In the background Hard also plays your seat; when you do something very different from it, a question asks why and you answer in a text box. Answers are saved on this computer.</div>}
+        {/* The phone setup has no seat-type select: watching an all-AI game is chosen here instead. */}
+        {phone && onChange && lobby.mode === 'solo' && (
+          <Segmented label="Your seat" value={lobby.slots[0]?.kind === 'ai' ? 'Watch' : 'Play'} options={[
+            { id: 'Play', label: 'Play', sub: 'You lead an empire' },
+            { id: 'Watch', label: 'Watch', sub: 'Every empire is AI' },
+          ]} onChange={(v: 'Play' | 'Watch') => onChange(setSlot(lobby, 0, { kind: v === 'Watch' ? 'ai' : 'you' }))} />
+        )}
         <div className="lobby-field">
           <div className="lbl">Map seed</div>
           <div className="seed">

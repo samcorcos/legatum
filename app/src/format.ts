@@ -819,7 +819,20 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const terms = allianceTerms();
   const sideName = (t: number) => (t === ctx.teamId ? 'you' : empire(t));
   switch (e.type) {
+    case 'CityBombarded': {
+      const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
+      const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
+      return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} bombardment: ${e.population_left} left`, {
+        at: e.at, players: [e.by, e.owner], weight: mine(e.owner) ? 2 : 1,
+        tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
+        details: [mine(e.owner) ? 'A unit inside takes the hits instead.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
+      });
+    }
     case 'CityRazed': {
+      if (e.bombed) return line('combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city)}: its last population was killed`, {
+        at: e.at, players: [e.by, e.from], weight: 2,
+        tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
+      });
       if (e.ordered) return line('combat', `${who(ctx, e.by)} razed ${at(ctx, e.at)}${e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
@@ -1800,6 +1813,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.unit === null) {
         return line('combat', `${possessive(ctx, e.by)} borders dispersed a barbarian camp ${at(ctx, e.at)}`, {
           at: e.at, players: [e.by], weight: 1, tone: toneFor(e.by),
+        });
+      }
+      if (e.bombed) {
+        return line('combat', `${unitLabel(ctx, e.unit, e.by)} destroyed an empty barbarian camp ${at(ctx, e.at)} (no Gold)`, {
+          at: e.at, players: [e.by], weight: 2, tone: toneFor(e.by),
         });
       }
       const gains = `+${e.gold} Gold` + (e.gold === 0 ? ' (no Gold for a camp your own rite raised)' : '');

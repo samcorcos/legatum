@@ -6,6 +6,7 @@ import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, impr
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
+import { cityExposed } from '../bombard';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
@@ -201,8 +202,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
-      // An empty city at 0 health is taken by walking in; a shot can't take it.
-      if (enemyCity && enemyCity.hp <= 0 && !enemy) return order.type === 'RangedAttack' ? `${enemyCity.name} has no health left to shoot at.` : `Walking in captures ${enemyCity.name}.`;
+      // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
+      if (enemyCity && enemyCity.hp <= 0 && !enemy) {
+        if (order.type !== 'RangedAttack') return `Walking in captures ${enemyCity.name}.`;
+        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in captures it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in captures it instead.`;
+      }
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
@@ -228,6 +232,9 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (supported) return `Support ${supported.name}: your ${itemName({ kind: 'Unit', unit: unit.kind }, factionOf(view))} stays beside it, shares its damage and fights back.`;
     if (unit.kind === 'Settler') return 'This is a good place for a city.';
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
+    // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
+    const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
+    if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits instead.`;
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
     if (home) return `Move closer to ${home.name}.`;
@@ -430,7 +437,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (ctx.techOpen && firstChosen && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
     const tech = TECH_NAME[firstChosen];
     return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
+      steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
   if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
@@ -451,7 +458,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen
-        ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
+        ? { instruction: ctx.phone ? 'Tap Done to leave Research.' : `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
         : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
