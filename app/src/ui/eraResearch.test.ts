@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Breakdown, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, researchProgress, techTurns, treatiseNotice, treatiseTurns, unpaidTreatise, queueThrough, researchFirst } from './eraResearch';
+import type { Breakdown, Order, OrderError, ResearchView, TechId, TechOption } from '../types';
+import { queueSchedule, researchProgress, techTurns, treatiseNotice, treatiseTurns, unpaidTreatise, queueThrough, researchFirst, withOrderedTreatise } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -137,4 +137,46 @@ describe('queue edits', () => {
     expect(path.indexOf('BronzeWorking')).toBeLessThan(path.indexOf('Machinery'));
   });
 
+});
+
+describe('a Treatise ordered this turn', () => {
+  // Turn 29: 2 Science stored, +11 a turn, the 130-Science Classical Treatise ordered but not yet resolved.
+  const pay: Order = { type: 'Action', action: { action: 'PayAgeCard', era: 1 } };
+  const eras = [{ era: 1, objectives: [{ price: { price: 'Science' as const, amount: 130 } }] }];
+  const base = { me: 1, players: [{ id: 0 }, { id: 1 }], eras, turn: 29, research: research({ progress: 2 }), economy: { science_per_turn: { total: 11 } } };
+
+  it('takes the bank and pauses research until the price is paid', () => {
+    const v = withOrderedTreatise(base, [pay]);
+    expect(unpaidTreatise(v)).toBe(128);
+    expect(researchProgress(v)).toBe(0);
+    // The bank (2) and this turn's 11 pay it first: 13 / 130 at turn 30, as the engine resolves it.
+    expect(treatiseNotice(v)).toBe('Your Treatise takes all Science for 12 more turns; research resumes on turn 41.');
+    expect(techTurns(v, 'CodeOfLaws')).toBe(Math.ceil((128 + 70) / 11)); // 18, not the 7 the bare view shows
+    expect(techTurns(base, 'CodeOfLaws')).toBe(7);
+  });
+  it('the tree, the top bar and the queue read the same date', () => {
+    const v = withOrderedTreatise(base, [pay]);
+    const queue = queueSchedule(v.research, ['CodeOfLaws', 'Engineering'], 11, 29, unpaidTreatise(v));
+    expect(queue[0].turns).toBe(techTurns(v, 'CodeOfLaws'));
+    expect(queue[0].arrivalTurn).toBe(29 + 18);
+  });
+  it('does not pause research when the bank already covers the price', () => {
+    const v = withOrderedTreatise({ ...base, research: research({ progress: 150 }) }, [pay]);
+    expect(unpaidTreatise(v)).toBeNull();
+    expect(treatiseNotice(v)).toBeNull();
+    expect(researchProgress(v)).toBe(20);
+    expect(techTurns(v, 'CodeOfLaws')).toBe(5); // (70 - 20) / 11
+  });
+  it('ignores a refused order, and cancelling the order restores the old date', () => {
+    const refused: OrderError[] = [{ index: 0, message: 'You are already paying a Treatise' }];
+    expect(withOrderedTreatise(base, [pay], refused)).toBe(base);
+    expect(withOrderedTreatise(base, [])).toBe(base);
+    expect(techTurns(withOrderedTreatise(base, []), 'CodeOfLaws')).toBe(7);
+  });
+  it('ignores a payment for a card with another price, and one already being paid', () => {
+    const gold = [{ era: 1, objectives: [{ price: { price: 'Gold' as const, amount: 130 } }] }];
+    expect(withOrderedTreatise({ ...base, eras: gold }, [pay])).toEqual({ ...base, eras: gold });
+    const paying = { ...base, players: [{ id: 1, treatise: { price: 130, paid: 50 } }] };
+    expect(withOrderedTreatise(paying, [pay])).toBe(paying);
+  });
 });

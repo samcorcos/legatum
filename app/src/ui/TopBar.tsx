@@ -4,7 +4,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
-import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, unpaidTreatise } from './eraResearch';
+import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
 import { GameMenu } from './GameMenu';
@@ -100,7 +100,10 @@ export function TopBar() {
   const pending = pendingResearchQueue(orders ?? []);
   const queue = effectiveResearchQueue(orders ?? [], r);
   const researching = queue[0];
-  const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn, unpaidTreatise(view));
+  // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
+  const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
+  const notice = treatiseNotice(forecastView);
+  const forecasts = queueSchedule(forecastView.research, queue, e.science_per_turn.total, view.turn, unpaidTreatise(forecastView));
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
@@ -165,8 +168,8 @@ export function TopBar() {
             <>
               <BreakdownTable b={e.science_per_turn} title="Science per turn" />
               {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
-              <div className="bd-note"><Amount n={r.progress} unit="Science" /> {treatiseNotice(view) ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}</div>
-              {treatiseNotice(view) && <div className="bd-note">{treatiseNotice(view)}</div>}
+              <div className="bd-note"><Amount n={r.progress} unit="Science" /> {notice ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}</div>
+              {notice && <div className="bd-note">{notice}</div>}
               {noScience && <div className="bd-note"><Amounts text={noScience} /></div>}
             </>
           }
@@ -189,7 +192,7 @@ export function TopBar() {
           </span>
         </Tip>}
         <div className="research-slot">
-          <button className={`research-chip ${researching ? '' : 'needs'}`} title={treatiseNotice(view) ?? undefined} onClick={() => set({ techOpen: true })}>
+          <button className={`research-chip ${researching ? '' : 'needs'}`} title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {/* Phones hide the plan; the cell still names what is being researched. */}
             {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
@@ -199,7 +202,7 @@ export function TopBar() {
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, Math.max(0, researchProgress(view) / r.cost * 100))}%` }} />
+              <span style={{ width: `${Math.min(100, Math.max(0, researchProgress(forecastView) / r.cost * 100))}%` }} />
             </span> : null}
           </button>
         </div>
