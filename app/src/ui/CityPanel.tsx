@@ -9,7 +9,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -149,6 +149,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const setClaimHover = (claimHover: boolean) => setTerritory({ claimHover });
   useEffect(() => () => { const s = useGame.getState(); if (s.territory.open || s.territory.claimHover) s.set({ territory: { open: false, claimHover: false } }); }, []);
   const owner = view.players.find((p) => p.id === city.owner);
+  const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
+  const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
@@ -1183,9 +1185,20 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {phoneNowFirst && nowBlock}
       {status}
       {!idleChoice && automationRow}
-      {city.owner === view.me && (view.aircraft ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="City hangar">
-        <b>Hangar {(view.aircraft ?? []).filter((a) => a.city === city.id).length} / {RULES.airBaseCap}</b>
-        {(view.aircraft ?? []).filter((a) => a.city === city.id).map((a) => <button key={a.id} className="btn quiet" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>{baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction)} · {a.hp} health</button>)}
+      {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
+        {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
+        <Tip content={`Aircraft based in ${city.name}: ${based.length} of ${hangarCap} hangar slots used.`}><b>Hangar</b></Tip>
+        {Array.from({ length: Math.max(hangarCap, based.length) }, (_, i) => {
+          const a = based[i];
+          if (!a) return <span key={`empty-${i}`} className="hangar-slot empty" role="img" aria-label="Empty hangar slot" data-testid="hangar-slot-empty" />;
+          const name = baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction);
+          return <Tip key={a.id} content={`${name} · ${a.hp} health. Select it.`}>
+            <button className="hangar-slot filled" aria-label={`${name}, ${a.hp} health`} data-testid="hangar-slot" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>
+              <Icon name={unitIconName(a.kind, owner?.faction)} size={18} />
+              <span className="hangar-hp" aria-hidden="true"><span style={{ width: `${a.hp}%`, background: healthColor(a.hp / 100) }} /></span>
+            </button>
+          </Tip>;
+        })}
       </div>}
       {city.owner !== view.me && city.visible && (view.air_sightings ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="Visible rival hangar">
         <b>Hangar in sight</b>
