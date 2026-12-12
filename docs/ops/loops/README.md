@@ -34,8 +34,9 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
 | [Hard AI ratchet](#hard-ai-ratchet) | Gemini (handoff-ready) | continuous on demand (paused) | Two-track Hard AI faction win-rate ratchet (#1160) on 6-player FFA | [hard-ai-ratchet.md](hard-ai-ratchet.md) | own | paused 2026-12-11 after merging Rome (#1496) and Switzerland (#1518) |
 | [Game analysis](#game-analysis) | Gemini (handoff-ready) | every 8m when active (paused) | Replays uploaded human games from R2, files/fixes reproducible engine & AI bugs | [game-analysis.md](game-analysis.md) | own | paused 2026-12-11 after Pass 158 (469 games analysed) |
-| [Mobile Gameplay Loop](#mobile-gameplay-loop) | Codex | hourly | Touch, phone layouts and gestures | [shared instructions and mobile checks](astra-playtest.md#mobile-gameplay-loop) | own | Check latest platform checkpoint |
-| [Desktop Gameplay Loop](#desktop-gameplay-loop) | Codex | hourly | Mouse, keyboard and window layouts | [shared instructions and desktop checks](astra-playtest.md#desktop-gameplay-loop) | own | Check latest platform checkpoint |
+| [Mobile Gameplay Loop](#mobile-gameplay-loop) | Codex | Continuous while capacity lasts, hourly recovery | Touch, phone layouts and gestures | [shared instructions and mobile checks](astra-playtest.md#mobile-gameplay-loop) | own | Enabled 2026-12-12, check progress.json |
+| [Desktop Gameplay Loop](#desktop-gameplay-loop) | Codex | Continuous while capacity lasts, hourly recovery | Mouse, keyboard and window layouts | [shared instructions and desktop checks](astra-playtest.md#desktop-gameplay-loop) | own | Enabled 2026-12-12, check progress.json |
+| [Gameplay Loop daily report](#gameplay-loop-daily-report) | Codex | 09:00 America/New_York daily | Combined mobile and desktop digest | [Report instructions](astra-playtest.md#daily-report) | own | Enabled 2026-12-12, check digest delivery |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
 | [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | green on 12-10 after #1288; 8 new failures on 12-11 from the no-city elimination rule (#1486) and an alarm-screen key race, fixed in #1531 |
@@ -106,11 +107,16 @@ Single-owner loop (currently run by Gemini in Antigravity on the maintainer's Ma
 
 ## Mobile Gameplay Loop
 
-Touch, phone layouts and gestures. Use the [mobile stub](astra-playtest.md#mobile-gameplay-loop). Check for a recent save and turn report under `/workspace/astra-runs/mobile/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+Touch, phone layouts and gestures. Use the [mobile stub](astra-playtest.md#mobile-gameplay-loop). Check for meaningful progress within 15 minutes and a verified save under `/workspace/astra-runs/mobile/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
 
 ## Desktop Gameplay Loop
 
-Mouse, keyboard and window layouts. Use the [desktop stub](astra-playtest.md#desktop-gameplay-loop). Check for a recent save and turn report under `/workspace/astra-runs/desktop/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+Mouse, keyboard and window layouts. Use the [desktop stub](astra-playtest.md#desktop-gameplay-loop). Check for meaningful progress within 15 minutes and a verified save under `/workspace/astra-runs/desktop/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+
+## Gameplay Loop daily report
+
+Check for one digest covering both platforms, including any missing data. [Report instructions](astra-playtest.md#daily-report). Pause the report separately by name in Codex. This leaves both playtests unchanged.
+
 
 ## GitHub workflows
 
