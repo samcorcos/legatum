@@ -150,9 +150,21 @@ pub struct Recording {
     /// Wall-clock play time is client telemetry and never participates in replay hashes.
     #[serde(default)]
     pub turn_times: Vec<TurnPlayTime>,
+    /// Online: the turns a Hard AI played a human seat whose player was away. Those orders are
+    /// AI play, though the seat is `human` in the metadata. Empty turns are left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stand_ins: Vec<StandInTurn>,
     /// How smoothly the browser ran each turn (client telemetry, never in replay hashes): read by the perf supervisor.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub frame_times: Vec<TurnFrameTime>,
+}
+
+/// The seats (player ids) a Hard AI played on one turn (`Recording::stand_ins`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StandInTurn {
+    pub turn: u32,
+    pub seats: Vec<u8>,
 }
 
 /// One turn's rendering and input timing in the browser, summed over the time the tab was visible.
@@ -385,6 +397,7 @@ impl Recording {
             initial_state: (!complete).then(|| json::state_to_json(state)),
             telemetry: vec![],
             turn_times: vec![],
+            stand_ins: vec![],
             frame_times: vec![],
         };
         this.update_metadata(state);
@@ -414,6 +427,13 @@ impl Recording {
         });
         self.telemetry.push(snapshot(turn, state));
         self.update_metadata(state);
+    }
+
+    /// Marks `turn` (just observed) as played by a stand-in for `seats`.
+    pub fn record_stand_ins(&mut self, turn: u32, seats: Vec<u8>) {
+        if !seats.is_empty() && self.tape.turns.last().is_some_and(|t| t.turn == turn) {
+            self.stand_ins.push(StandInTurn { turn, seats });
+        }
     }
 
     pub fn record_turn_time(&mut self, time: TurnPlayTime) -> Result<(), String> {
@@ -563,6 +583,20 @@ impl Recording {
                 return Err("archive turns are not consecutive".into());
             }
             crate::tape::parse_hash(&t.hash)?;
+        }
+        let mut previous_stand_in = None;
+        for s in &self.stand_ins {
+            if s.turn < m.first_turn
+                || s.turn >= m.first_turn + m.turn_count
+                || previous_stand_in.is_some_and(|turn| turn >= s.turn)
+                || s.seats.is_empty()
+                || s.seats
+                    .iter()
+                    .any(|&p| !m.seats.get(p as usize).is_some_and(|seat| seat.human))
+            {
+                return Err("invalid stand-in turn".into());
+            }
+            previous_stand_in = Some(s.turn);
         }
         let mut previous_turn = None;
         for time in &self.turn_times {

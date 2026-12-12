@@ -741,6 +741,11 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
     L.append(f"- Engine: `{m.get('engine_commit', '?')}`; started {m.get('created_at', '?')}; replay: {replay_note}")
     L.append("- Seats: " + "; ".join(f"{i}: {clip(s.get('faction'), 24)} {'HUMAN' if s.get('human') else clip(s.get('difficulty'), 12)}"
                                      for i, s in enumerate(seats)))
+    for i in human:
+        turns = [int(t["turn"]) for t in record.get("stand_ins") or [] if i in (t.get("seats") or [])]
+        if turns:
+            L.append(f"- Seat {i} was away on {len(turns)} turns ({min(turns)} to {max(turns)}): a Hard AI stand-in "
+                     "gave its orders then, so do not read them as the player's.")
     times = record.get("turn_times") or []
     if times:
         secs = sum(int(t.get("active_seconds", 0)) for t in times)

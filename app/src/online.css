@@ -642,6 +642,14 @@ div.seat {
   color: var(--muted);
   border-style: dashed;
 }
+/* "Away · AI plays" is too long to sit beside the name: it takes the row under the seat's line. */
+.game .seatbar .seats > .seat > .seat-ready.stand-in {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: start;
+  margin-top: 4px;
+  white-space: nowrap;
+}
 /* Back sits close under the doors, so the worst case (Resume, a notice and the name) fits at 1000x600. */
 .title-actions .mp-doors + .btn.quiet:not(.big) {
   margin-top: 6px;

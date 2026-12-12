@@ -139,6 +139,8 @@ pub struct SeatStatus {
     pub reserved: bool,
     pub ready: bool,
     pub orders: usize,
+    /// A Hard AI plays this absent seat's turn (`Game::stand_in`).
+    pub stand_in: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

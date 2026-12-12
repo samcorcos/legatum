@@ -131,6 +131,23 @@ pub struct Session {
     /// with his orders, and what it has seen (`legatum_ai::why`). Never saved; a loaded game
     /// starts them cold. The shadow has its own seed, so the game's RNG and hash are untouched.
     pub why: BTreeMap<PlayerId, (legatum_ai::ScriptedBrain, legatum_ai::why::History)>,
+    /// Online: the Hard brain playing a human seat while its player is away (`stand_in_orders`).
+    /// Never saved; the seat stays human in the setup and the save.
+    stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
+}
+
+/// War and treaties stay with the absent player, who would come back bound by them: the
+/// stand-in builds, researches, moves and defends only.
+fn stand_in_may_order(order: &Order) -> bool {
+    !matches!(
+        order,
+        Order::DeclareWar { .. }
+            | Order::BreakTreaty { .. }
+            | Order::ProposeTreaty { .. }
+            | Order::Coalition { .. }
+            | Order::RespondToProposal { .. }
+            | Order::WithdrawProposal { .. }
+    )
 }
 
 impl Session {
@@ -172,6 +189,7 @@ impl Session {
             outcomes: Default::default(),
             training_run: None,
             why: BTreeMap::new(),
+            stand_ins: BTreeMap::new(),
         }
     }
 
@@ -251,6 +269,33 @@ impl Session {
         let view = legatum_core::player_view(state, player);
         let next_city_name = legatum_core::rules::cities::next_city_name(state, player);
         legatum_ai::why::review(brain, history, &view, his, asked, &next_city_name)
+    }
+
+    /// Online: this turn's orders for an absent human seat, planned by Hard from the seat's own
+    /// view. The brain is kept between turns so its memory lasts the whole absence.
+    pub fn stand_in_orders(&mut self, player: PlayerId) -> Vec<Order> {
+        let state = &self.state;
+        let brain = self.stand_ins.entry(player).or_insert_with(|| {
+            legatum_ai::ScriptedBrain::with_difficulty(
+                state.player(player).faction,
+                brain_seed(state.setup.seed, player) ^ 0x5354_414e_445f_494e,
+                player,
+                AiDifficulty::Hard,
+            )
+        });
+        let mut orders = brain.orders(&legatum_core::player_view(state, player));
+        orders.retain(stand_in_may_order);
+        orders
+    }
+
+    /// The player is back: the next absence starts a fresh stand-in.
+    #[cfg(test)]
+    pub(crate) fn has_stand_in(&self, player: PlayerId) -> bool {
+        self.stand_ins.contains_key(&player)
+    }
+
+    pub fn end_stand_in(&mut self, player: PlayerId) {
+        self.stand_ins.remove(&player);
     }
 
     fn compute_pending_orders(&mut self) -> OrderMap {
@@ -602,6 +647,36 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stand_in_never_orders_war_or_treaties() {
+        let team = legatum_core::TeamId(1);
+        assert!(!stand_in_may_order(&Order::DeclareWar {
+            against: team,
+            breach: false,
+        }));
+        assert!(!stand_in_may_order(&Order::RespondToProposal {
+            proposal: legatum_core::diplomacy::ProposalId(1),
+            accept: true,
+            explanation: None,
+        }));
+        assert!(stand_in_may_order(&Order::SetResearch {
+            tech: legatum_core::TechId::Masonry,
+        }));
+        // Whatever Hard plans for an absent seat, none of it is diplomacy.
+        let setup = GameSetup::standard(
+            51,
+            [legatum_core::Faction::Athens, legatum_core::Faction::India],
+        );
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        for _ in 0..20 {
+            let mut orders = session.ai_orders();
+            let stood = session.stand_in_orders(PlayerId(1));
+            assert!(!stood.is_empty() && stood.iter().all(stand_in_may_order));
+            orders.insert(PlayerId(1), stood);
+            session.step(&orders);
+        }
+    }
 
     #[test]
     fn saved_auto_fire_uses_the_ai_target_and_holds_without_orders() {
