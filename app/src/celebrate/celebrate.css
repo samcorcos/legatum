@@ -206,8 +206,10 @@
   .moment-card.unlock { max-height: calc(100dvh - 54px - 16px); border-image: var(--frame-image); }
   .moment-card.unlock .unlock-kicker, .moment-card.unlock .unlock-quote { display: block; }
 }
-/* Above every dock and panel (they top out at 9), below menus and tooltips. */
+/* Above every dock and panel (they top out at 9), below menus and tooltips. The Settle legend and lens sheet
+   rise to 67 to clear the advisor card (65); the advisor hides while a card shows, so drop them back under it. */
 .moment-lane:has(.moment-card.unlock) { z-index: 12; }
+.game:has(.moment-card.unlock) :is(.minimap:has(.lens-legend), .map-lenses:has(.lens-legend), .map-lenses[data-open='true']) { z-index: 4; }
 /* An effect (no item behind it) is a plain statement beside its glyph, not a named thing. */
 .unlock-tile.effect .unlock-name { font: 600 15px/1.3 var(--sans); }
 .unlock-tile.effect .unlock-frame { width: 52px; height: 52px; }
