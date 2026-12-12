@@ -90,10 +90,10 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
 }
 
-/** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line. */
+/** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
 const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, () => string>> = {
   ImperialDiwan: () => `Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
-  WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: bigger Walls that grow each era and mend after ${RULES.constantinopleWallsQuietTurns} turns unattacked, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
+  WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: stronger Walls, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
 };
 
 function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string): string {

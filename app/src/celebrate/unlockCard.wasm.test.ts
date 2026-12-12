@@ -70,7 +70,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       'Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores 2 VP',
     ]);
     // A goal building says where it is built, never "in any city", and never chains two colons.
-    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toMatch(/^Build the Walls of Constantinople in your first capital: bigger Walls that grow each era and mend after \d+ turns unattacked, worth \d+ VP while they stand$/);
+    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital: stronger Walls, worth 2 VP while they stand');
     // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
     expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
       '+1 Food in every city',
