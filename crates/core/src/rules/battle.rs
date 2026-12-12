@@ -906,7 +906,11 @@ fn apply_stage(
         let f = &fights[index];
         let city = match f.target {
             Target::City(c) => Some(c),
-            Target::Unit(u) => state.units.get(&u).and_then(|u| state.city_at(u.pos)).map(|c| c.id),
+            Target::Unit(u) => state
+                .units
+                .get(&u)
+                .and_then(|u| state.city_at(u.pos))
+                .map(|c| c.id),
         };
         if let Some(c) = city {
             let by = state.units[&f.attacker].owner;

@@ -311,8 +311,14 @@ fn a_city_with_health_left_takes_strikes_on_its_health_not_its_people() {
     // More health than one strike takes (a Bomber's siege bonus empties a plain 200 HP city).
     s.cities.get_mut(&c).unwrap().hp = 1000;
     let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
-    assert!(next.cities[&c].hp > 0 && next.cities[&c].hp < 1000, "{events:#?}");
-    assert!(next.units.contains_key(&g), "the city's health shields its garrison");
+    assert!(
+        next.cities[&c].hp > 0 && next.cities[&c].hp < 1000,
+        "{events:#?}"
+    );
+    assert!(
+        next.units.contains_key(&g),
+        "the city's health shields its garrison"
+    );
     assert_eq!(next.cities[&c].population, 3);
     assert!(
         !events
@@ -328,7 +334,10 @@ fn the_strike_forecast_names_the_overkill() {
     let f = crate::forecast::forecast_air_strike(&view, planes[0], at).expect("a forecast");
     assert!(f.bombard.is_none(), "the garrison is the target");
     let spill = f.spill.expect("a spill line");
-    assert_eq!((spill.population, spill.population_lost, spill.destroys), (1, 1, true));
+    assert_eq!(
+        (spill.population, spill.population_lost, spill.destroys),
+        (1, 1, true)
+    );
     // A garrison the strike cannot kill: no spill.
     let (s, _, at, _, planes) = guarded(4, 100, 1);
     let view = crate::view::player_view(&s, PlayerId(0));
