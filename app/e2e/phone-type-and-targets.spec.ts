@@ -154,8 +154,11 @@ for (const name of PHONES) test.describe(`phone type and touch targets on ${name
     problems.push(...await audit(page, 'Lens'));
     await page.getByRole('button', { name: 'Close map options' }).tap();
 
-    // End turn with decisions pending: the check opens as a bottom sheet.
-    await page.locator('.phone-turn-dock').getByRole('button', { name: 'End turn' }).tap();
+    // With decisions pending the turn bar's primary walks to them; ending early is This Turn's quiet "End turn
+    // anyway", and the check opens as a bottom sheet.
+    await expect(page.locator('.phone-turn-dock').getByRole('button', { name: 'End turn' })).toHaveCount(0);
+    await page.locator('.phone-turn-dock').getByRole('button', { name: 'This Turn' }).tap();
+    await page.getByTestId('phone-end-anyway').tap();
     const check = page.locator('dialog.end-turn-confirmation[open]');
     await expect(check).toBeVisible();
     await page.waitForTimeout(400);

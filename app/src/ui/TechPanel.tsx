@@ -8,6 +8,7 @@ import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
+import { usePhoneLayout } from './usePhoneLayout';
 import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, unpaidTreatise, researchFirst } from './eraResearch';
 import './research.css';
 
@@ -20,6 +21,8 @@ export function TechPanel() {
   const editOrders = useGame((s) => s.editOrders);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  // A phone closes the tree with Done at the thumb (TechTree), so the head has no second Close.
+  const phone = usePhoneLayout();
   const closing = useRef(false);
   const titleId = useId();
   const visible = open && !!view;
@@ -120,9 +123,9 @@ export function TechPanel() {
       <div className="modal-head">
         <div className="research-head-main"><h2 id={titleId}>Research</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored · {knownCount} of {catalog.length} technologies known</div>
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
-        <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
+        {!(phone && !complete) && <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>}
       </div>
-      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
+      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} onClose={() => set({ techOpen: false })} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>

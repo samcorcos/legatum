@@ -46,7 +46,7 @@ export function UnitIntro({ card, dismiss }: { card: UnitIntroCard; dismiss(): v
   useEffect(() => { if (!playing) primary.current?.focus({ preventScroll: true }); }, [playing]);
   const copy = unitIntroCopy(card);
   return <section ref={panel} className="unit-intro" role="dialog" aria-modal="true" aria-label={`Introducing the ${copy.name}`} data-testid="unit-intro" data-game-overlay data-settling={settling || undefined}>
-    {playing && <Cinematic src={url!} started={() => played.add(card)} title={copy.name} done={finish} testId="unit-intro-film" />}
+    {playing && <Cinematic src={url!} started={() => played.add(card)} title={copy.name} kicker="Your first" done={finish} testId="unit-intro-film" />}
     <div className="unit-intro-card" hidden={playing}>
       <img src={unitMiniatureUrl(card.kind, card.faction) ?? undefined} alt="" />
       <div className="unit-intro-copy"><p className="unit-intro-kicker">Your first {copy.name}</p>

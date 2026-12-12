@@ -453,7 +453,7 @@ function riversLesson(v: PlayerView, unit: PlayerView['units'][number], touch: b
         ? 'Tap the highlighted river tile to compare its settlement yields.'
         : 'Hover over the highlighted river tile to compare its settlement yields.')
     : (touch
-        ? 'Tap the river tile to inspect its yields and crossing rules.'
+        ? 'Press and hold the river tile to see its yields and crossing rules.'
         : 'Hover over the river tile to inspect its yields and crossing rules.');
   return {
     id: 'rivers',
