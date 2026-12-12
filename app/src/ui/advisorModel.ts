@@ -430,7 +430,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (ctx.techOpen && firstChosen && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
     const tech = TECH_NAME[firstChosen];
     return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
+      steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
   if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
@@ -451,7 +451,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen
-        ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
+        ? { instruction: ctx.phone ? 'Tap Done to leave Research.' : `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
         : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);

@@ -61,7 +61,7 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     return () => window.removeEventListener('keydown', guard, true);
   }, []);
   return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
-    {playing ? <div className="moment-film" data-game-overlay="film"><Cinematic src={url!} title={moment.title} testId="moment-film" started={() => played.add(moment)} done={() => {
+    {playing ? <div className="moment-film" data-game-overlay="film"><Cinematic src={url!} title={moment.title} kicker={moment.kicker ?? (leadFaction ? 'First contact' : moment.wonder ? 'World wonder' : undefined)} testId="moment-film" started={() => played.add(moment)} done={() => {
       played.add(moment); ended.current = performance.now(); setDone(true); setSettling(true);
     }} /></div> : children}
   </div>;

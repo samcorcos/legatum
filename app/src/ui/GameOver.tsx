@@ -195,7 +195,7 @@ export function GameOver() {
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-      {film ? <Cinematic src={film} title={title} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
+      {film ? <Cinematic src={film} title={title} kicker={kicker} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (
