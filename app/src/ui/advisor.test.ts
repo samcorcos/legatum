@@ -320,6 +320,9 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([{ type: 'SetResearch', tech }]), ['welcome'], [])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), techOpen: true }, ['welcome'], ['closeResearch'])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([]), techOpen: true }, ['welcome'], [])?.id).not.toBe('closeResearch');
+    // A phone closes Research with its Done button, not Esc or Close.
+    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), touch: true, phone: true, techOpen: true }, ['welcome', 'researchQueue'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('accepts a different build and research choice as that decision made', async () => {
@@ -393,6 +396,8 @@ describe('one decision at a time', () => {
     // Inside Research the turn's button is under the takeover: the step names its Close instead.
     expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
       .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {

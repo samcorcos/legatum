@@ -2558,18 +2558,18 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
     use TechId::*;
     let mut s = two_players();
     let queue = |techs| Order::SetResearchQueue { techs };
-    // Mathematics requires Writing and Irrigation ahead of it in the queue.
+    // Philosophy requires Writing ahead of it in the queue.
     let short = queue(vec![
         Irrigation,
         Masonry,
         BronzeWorking,
         Currency,
-        Mathematics,
+        Philosophy,
         Writing,
     ]);
     let err = validate_city_order(&s, P0, &short).unwrap_err();
     assert!(err.contains("requires Writing queued before it"), "{err}");
-    assert!(validate_city_order(&s, P0, &queue(vec![Mathematics, Irrigation])).is_err());
+    assert!(validate_city_order(&s, P0, &queue(vec![Philosophy, Irrigation])).is_err());
     let path = vec![
         Irrigation,
         Masonry,
@@ -2577,7 +2577,7 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
         Sailing,
         Currency,
         Writing,
-        Mathematics,
+        Philosophy,
     ];
     assert!(validate_city_order(&s, P0, &queue(path.clone())).is_ok());
     apply_city_orders(&mut s, P0, &[queue(path.clone())], &mut Vec::new());
@@ -2588,10 +2588,10 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
         process_research(&mut s, &mut Vec::new());
     }
     assert_eq!(crate::eras::current_era(&s.player(P0).techs), 1);
-    assert_eq!(s.player(P0).research_queue, vec![Mathematics]);
-    assert_eq!(s.player(P0).researching, Some(Mathematics));
+    assert_eq!(s.player(P0).research_queue, vec![Philosophy]);
+    assert_eq!(s.player(P0).researching, Some(Philosophy));
     process_research(&mut s, &mut Vec::new());
-    assert!(s.player(P0).techs.contains(&Mathematics));
+    assert!(s.player(P0).techs.contains(&Philosophy));
 }
 
 #[test]
@@ -4152,12 +4152,12 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
     assert!(validate_city_order(&s, P0, &known_goal).is_err());
     // A later-era goal with an empty queue fills it with its prerequisite + foundation path.
     let goal = Order::SetResearchGoal {
-        tech: Some(Mathematics),
+        tech: Some(Philosophy),
     };
     assert!(validate_city_order(&s, P0, &goal).is_ok());
     apply_city_orders(&mut s, P0, &[goal], &mut Vec::new());
-    assert_eq!(s.player(P0).research_goal, Some(Mathematics));
-    assert_eq!(s.player(P0).research_queue, vec![Writing, Mathematics]);
+    assert_eq!(s.player(P0).research_goal, Some(Philosophy));
+    assert_eq!(s.player(P0).research_queue, vec![Writing, Philosophy]);
     assert_eq!(s.player(P0).researching, Some(Writing));
     // A queue the player set is never touched.
     apply_city_orders(
@@ -4171,14 +4171,14 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
     s.player_mut(P0).science_stored = 100_000;
     process_research(&mut s, &mut Vec::new());
     assert!(s.player(P0).techs.contains(&Writing));
-    // The queue ran out, so the goal refilled it directly with Mathematics (now unlocked).
-    assert_eq!(s.player(P0).research_queue, vec![Mathematics]);
-    assert_eq!(s.player(P0).researching, Some(Mathematics));
+    // The queue ran out, so the goal refilled it directly with Philosophy (now unlocked).
+    assert_eq!(s.player(P0).research_queue, vec![Philosophy]);
+    assert_eq!(s.player(P0).researching, Some(Philosophy));
     let saved = serde_json::to_string(&s).unwrap();
     let loaded: GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(loaded, s);
     process_research(&mut s, &mut Vec::new());
-    assert!(s.player(P0).techs.contains(&Mathematics));
+    assert!(s.player(P0).techs.contains(&Philosophy));
     assert_eq!(s.player(P0).research_goal, None, "a known goal is cleared");
     // Clearing a goal is always allowed.
     let clear = Order::SetResearchGoal { tech: None };

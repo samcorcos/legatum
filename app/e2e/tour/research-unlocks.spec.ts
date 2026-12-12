@@ -358,17 +358,17 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     test.setTimeout(150_000);
     const research = page.locator('dialog.tech-modal');
     // Egypt starts with Bronze Working known, leaving five available Ancient technologies. It can also research
-    // Iron Working and Horsemanship, which each need only Bronze Working.
+    // Iron Working, which needs only Bronze Working (Horsemanship also needs Iron Working).
     const egypt = researchFixture('Egypt');
     egypt.players[0].techs = ['BronzeWorking'];
     await loadFixture(page, coreFixture(egypt), 2);
     await shot(page, size, '93-egypt-topbar');
     await page.locator('.topbar .research-chip').click();
     await expect(research).toBeVisible();
-    await expect(research.locator('.tree-node.available')).toHaveCount(eraTechs(0).length - 1 + 2);
+    await expect(research.locator('.tree-node.available')).toHaveCount(eraTechs(0).length - 1 + 1);
     await expect(research.locator('.tree-node.available[data-tech="Sailing"]')).toHaveCount(1);
     await expect(research.locator('.tree-node.available[data-tech="IronWorking"]')).toHaveCount(1);
-    await expect(research.locator('.tree-node.available[data-tech="Horsemanship"]')).toHaveCount(1);
+    await expect(research.locator('.tree-node.available[data-tech="Horsemanship"]')).toHaveCount(0);
     await expect(research.locator('.tree-node[data-tech="BronzeWorking"]')).toHaveCount(0);
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
