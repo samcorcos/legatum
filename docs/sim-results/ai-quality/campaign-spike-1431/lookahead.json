@@ -1,0 +1,206 @@
+{
+ "stopgap_master": {
+  "all": {
+   "capture_rate": 0.7274305555555556,
+   "units_lost": 1.546875,
+   "mean_capture_turns": 5.39618138424821,
+   "fights": 1152
+  },
+  "ratio<2": {
+   "capture_rate": 0.5798611111111112,
+   "units_lost": 2.6597222222222223,
+   "mean_capture_turns": 6.323353293413174,
+   "fights": 576
+  },
+  "ratio>=2": {
+   "capture_rate": 0.875,
+   "units_lost": 0.4340277777777778,
+   "mean_capture_turns": 4.781746031746032,
+   "fights": 576
+  },
+  "ratio>=2,bystander": {
+   "capture_rate": 0.8680555555555556,
+   "units_lost": 0.4513888888888889,
+   "mean_capture_turns": 4.792,
+   "fights": 288
+  },
+  "ratio>=2,hills": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,no bystander": {
+   "capture_rate": 0.8819444444444444,
+   "units_lost": 0.4166666666666667,
+   "mean_capture_turns": 4.771653543307087,
+   "fights": 288
+  },
+  "ratio>=2,river": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,screen": {
+   "capture_rate": 1.0,
+   "units_lost": 0.2222222222222222,
+   "mean_capture_turns": 5.166666666666667,
+   "fights": 72
+  },
+  "ratio>=2,screen4": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,start 6 out": {
+   "capture_rate": 0.8888888888888888,
+   "units_lost": 0.4236111111111111,
+   "mean_capture_turns": 5.265625,
+   "fights": 288
+  },
+  "screen4": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  }
+ },
+ "lookahead_w300": {
+  "all": {
+   "capture_rate": 0.7265625,
+   "units_lost": 1.2881944444444444,
+   "mean_capture_turns": 5.43847072879331,
+   "fights": 1152
+  },
+  "ratio<2": {
+   "capture_rate": 0.6024305555555556,
+   "units_lost": 2.1510416666666665,
+   "mean_capture_turns": 6.412103746397695,
+   "fights": 576
+  },
+  "ratio>=2": {
+   "capture_rate": 0.8506944444444444,
+   "units_lost": 0.4253472222222222,
+   "mean_capture_turns": 4.748979591836735,
+   "fights": 576
+  },
+  "ratio>=2,bystander": {
+   "capture_rate": 0.8472222222222222,
+   "units_lost": 0.4270833333333333,
+   "mean_capture_turns": 4.770491803278689,
+   "fights": 288
+  },
+  "ratio>=2,hills": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,no bystander": {
+   "capture_rate": 0.8541666666666666,
+   "units_lost": 0.4236111111111111,
+   "mean_capture_turns": 4.727642276422764,
+   "fights": 288
+  },
+  "ratio>=2,river": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,screen": {
+   "capture_rate": 1.0,
+   "units_lost": 0.1388888888888889,
+   "mean_capture_turns": 5.236111111111111,
+   "fights": 72
+  },
+  "ratio>=2,screen4": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,start 6 out": {
+   "capture_rate": 0.8541666666666666,
+   "units_lost": 0.4548611111111111,
+   "mean_capture_turns": 5.227642276422764,
+   "fights": 288
+  },
+  "screen4": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  }
+ },
+ "lookahead_w600": {
+  "all": {
+   "capture_rate": 0.7352430555555556,
+   "units_lost": 1.2907986111111112,
+   "mean_capture_turns": 5.407319952774499,
+   "fights": 1152
+  },
+  "ratio<2": {
+   "capture_rate": 0.6163194444444444,
+   "units_lost": 2.1458333333333335,
+   "mean_capture_turns": 6.349295774647888,
+   "fights": 576
+  },
+  "ratio>=2": {
+   "capture_rate": 0.8541666666666666,
+   "units_lost": 0.4357638888888889,
+   "mean_capture_turns": 4.727642276422764,
+   "fights": 576
+  },
+  "ratio>=2,bystander": {
+   "capture_rate": 0.8541666666666666,
+   "units_lost": 0.4409722222222222,
+   "mean_capture_turns": 4.739837398373984,
+   "fights": 288
+  },
+  "ratio>=2,hills": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,no bystander": {
+   "capture_rate": 0.8541666666666666,
+   "units_lost": 0.4305555555555556,
+   "mean_capture_turns": 4.715447154471545,
+   "fights": 288
+  },
+  "ratio>=2,river": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,screen": {
+   "capture_rate": 1.0,
+   "units_lost": 0.1388888888888889,
+   "mean_capture_turns": 5.194444444444445,
+   "fights": 72
+  },
+  "ratio>=2,screen4": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  },
+  "ratio>=2,start 6 out": {
+   "capture_rate": 0.8541666666666666,
+   "units_lost": 0.4548611111111111,
+   "mean_capture_turns": 5.227642276422764,
+   "fights": 288
+  },
+  "screen4": {
+   "capture_rate": 0.0,
+   "units_lost": -0.0,
+   "mean_capture_turns": 0.0,
+   "fights": 0
+  }
+ }
+}

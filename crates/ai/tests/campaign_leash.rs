@@ -39,3 +39,30 @@ fn campaign_members_never_back_away_from_their_target() {
         assert_eq!(to, city, "{m:?} goes at the city: {orders:?}");
     }
 }
+
+/// The look-ahead the game plays (`campaign_search_plan`) still sends every member at the city
+/// here: three healthy Riflemen beside a city with its Walls at full.
+#[test]
+fn campaign_look_ahead_attacks_with_every_member() {
+    let state = state();
+    let view = player_view(&state, ME);
+    let city = view.cities.iter().find(|c| c.id == TARGET).unwrap().pos;
+    let brain = ScriptedBrain::with_difficulty(view.faction_of(ME), 0, ME, AiDifficulty::Hard);
+    let start = std::time::Instant::now();
+    let plan = brain.campaign_search_plan(&view, TARGET, &MEMBERS, &|| 0);
+    eprintln!("look-ahead: {:?} in {:?}", plan.orders, start.elapsed());
+    for m in MEMBERS {
+        let at = state.units[&m].pos;
+        let to = plan.orders.iter().find_map(|o| match o {
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } if *unit == m => {
+                Some(*to)
+            }
+            _ => None,
+        });
+        assert!(
+            to.is_some_and(|to| to.distance(city) <= at.distance(city)),
+            "{m:?} at {at:?}: {:?}",
+            plan.orders
+        );
+    }
+}

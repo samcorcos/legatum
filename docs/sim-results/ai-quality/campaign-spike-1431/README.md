@@ -162,3 +162,15 @@ A recorded game showed two of three members beside a walled city sent 4 tiles ba
 | Ratio below 2 | 52.4% / 2.20 | 58.0% / 2.66 |
 
 Leashing hurt members too and sending them at the city gave 85.4% / 0.46 at ratio 2 or more; leashing everyone and never sending them gave 87.2% / 0.47 and only 56.2% below 2.
+
+## Look-ahead (2026-12-12)
+
+Campaigns now search their battle (`ScriptedBrain::campaign_search_plan`): once members are within 2 tiles of the city, the training battle search tries other orders for each member and plays each candidate up to 8 turns ahead on a state built from the player's view, with members continuing as the campaign in the rollouts. Command: `combat_lab --campaign-compare OUT --repeats 2 --campaign-search 64,8,100,W` (rollouts, horizon, capture percent, turn weight); the default cells, 1,152 fights a policy (summary in [`lookahead.json`](lookahead.json)):
+
+| Campaign | stopgap (master) | look-ahead, turn = 300 | look-ahead, turn = 600 (shipped) |
+| --- | --- | --- | --- |
+| All cells: capture / units lost | 72.7% / 1.55 | 72.7% / 1.29 | 73.5% / 1.29 |
+| Ratio 2 or more | 87.5% / 0.43 | 85.1% / 0.43 | 85.4% / 0.44 |
+| Ratio below 2 | 58.0% / 2.66 | 60.2% / 2.15 | 61.6% / 2.15 |
+
+At Hard's own turn weight (15) the search took fewer cities (a 288-fight sample at ratio 2 or more: 86.1% to 77.1%). Its rollouts expected the city to fall within 1 to 4 turns where the lab's defender, which buys units with Gold the view doesn't show, held longer, so holding a turn to spare wounds looked nearly free. Weighting the city by 300% instead changed nothing; weighting each turn sooner at 300 or 600 fixed it.

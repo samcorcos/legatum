@@ -269,6 +269,26 @@ mod swiss_playbook_difficulty_tests {
 /// to heal); at or above it the leash keeps it on the target.
 const CAMPAIGN_HEAL_HP: i32 = 50;
 
+/// The player campaign look-ahead's budget: 64 rollouts of 8 turns for the battle at the target,
+/// at most `cap_ms` of the caller's clock, and a turn sooner worth `CAMPAIGN_TURN_WEIGHT`
+/// Production.
+pub fn campaign_search_config() -> crate::training::TrainingConfig {
+    crate::training::TrainingConfig {
+        max_rollouts_per_battle: 64,
+        horizon: 8,
+        cap_ms: 2_000,
+        max_battles: 1,
+        turn_weight: CAMPAIGN_TURN_WEIGHT,
+        source: "campaign".into(),
+        ..Default::default()
+    }
+}
+
+/// What a turn sooner is worth to a campaign's look-ahead, in Production (Hard's battle search
+/// uses 15). Its rollouts can't see the defender's Gold, so they expect the city to fall sooner
+/// than it does; at 15, holding a turn to spare wounds looked free and the lab took fewer cities.
+const CAMPAIGN_TURN_WEIGHT: i64 = 600;
+
 impl ScriptedBrain {
     /// Run Hard's existing tactical planner on a small arena view, without asking its
     /// strategic layer to fund a campaign or choose production. Offline studies only.
@@ -410,6 +430,75 @@ impl ScriptedBrain {
                 .map(|unit| Order::MoveUnit { unit, to: pos }),
         );
         CampaignPlan { orders, ..status }
+    }
+
+    /// `campaign_orders` with a look-ahead: once members are in reach of the city, the battle
+    /// search (`training.rs`) tries other orders for each member and plays every candidate a few
+    /// turns ahead, keeping the one that takes the city soonest at the least cost. It searches a
+    /// state built from the seat's own view (`search::determinize`), so it sees nothing the player
+    /// cannot. `cfg` sets its budget. Only members get orders.
+    pub fn campaign_search_orders(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+        cfg: &crate::training::TrainingConfig,
+        clock: &dyn Fn() -> u64,
+    ) -> Vec<Order> {
+        let base = self.campaign_orders(view, target, members);
+        let seed = self.seed ^ u64::from(view.turn);
+        let prior = crate::search::prior_map(view, seed);
+        let state = crate::search::determinize(view, &prior, seed);
+        let only: BTreeSet<UnitId> = members.iter().copied().collect();
+        let cfg = crate::training::TrainingConfig {
+            campaign: members.to_vec(),
+            ..cfg.clone()
+        };
+        let mut run = crate::training::TrainingRun::with_units(
+            &state,
+            BTreeMap::from([(view.me, base.clone())]),
+            &cfg,
+            &[],
+            |b| b.city == Some(target),
+            Some(&only),
+        );
+        if run.is_done() {
+            return base;
+        }
+        let start = clock();
+        while !run.step(8, clock().saturating_sub(start)) {}
+        let unit = legatum_core::rules::units::order_unit;
+        let mut result = run.finish(clock().saturating_sub(start));
+        result
+            .orders
+            .remove(&view.me)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|o| unit(o).is_some_and(|u| only.contains(&u)))
+            .collect()
+    }
+
+    /// `campaign_plan` with the look-ahead's orders (`campaign_search_orders` on
+    /// `campaign_search_config`): what the game plays for a player campaign. `clock` (ms) enforces
+    /// the config's time cap; the best orders found by then are played.
+    pub fn campaign_search_plan(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+        clock: &dyn Fn() -> u64,
+    ) -> CampaignPlan {
+        let status = campaign_status(view, target, members);
+        CampaignPlan {
+            orders: self.campaign_search_orders(
+                view,
+                target,
+                members,
+                &campaign_search_config(),
+                clock,
+            ),
+            ..status
+        }
     }
 
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
