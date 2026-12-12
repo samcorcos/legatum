@@ -231,10 +231,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.getByRole('tooltip')).toContainText('1 of 3 veterans retired, 1 more retiring with honour this turn');
     // The hover stays clear of the order's Undo notice.
     const toast = page.locator('.decision-notice');
-    if (await toast.count()) {
-      const [t, b] = [await toast.boundingBox(), await page.getByRole('tooltip').boundingBox()];
-      expect(!!t && !!b && (b.x + b.width <= t.x || t.x + t.width <= b.x || b.y + b.height <= t.y || t.y + t.height <= b.y)).toBe(true);
-    }
+    await expect(toast).toBeVisible();
+    const [t, b] = [await toast.boundingBox(), await page.getByRole('tooltip').boundingBox()];
+    expect(!!t && !!b && (b.x + b.width <= t.x || t.x + t.width <= b.x || b.y + b.height <= t.y || t.y + t.height <= b.y)).toBe(true);
     await shot(page, size, '93d-retire-ordered-count-hover');
     await page.mouse.move(5, size.height / 2);
     await endPlanning(page);
