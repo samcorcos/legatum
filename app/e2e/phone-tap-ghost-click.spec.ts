@@ -51,11 +51,16 @@ async function start(page: Page) {
 
 test('the tap that selects a unit does not also press the sheet that opens under it', async ({ page }, info) => {
   await start(page);
-  // Where the unit sheet's handle stands once it opens.
-  await page.evaluate(() => {
-    const s = (window as unknown as GameWindow).legatum.getState();
-    s.select({ kind: 'unit', id: 0 });
-  });
+  // Where the unit sheet's handle stands once it opens: select the unit with a tap where no sheet is yet.
+  const first = await page.evaluate((hex) => {
+    const w = window as unknown as GameWindow;
+    const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+    const p = w.legatumMap.toScreen(hex);
+    return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top) };
+  }, UNIT);
+  await page.touchscreen.tap(first.x, first.y);
+  const picked = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
+  expect(picked).toMatchObject({ kind: 'unit' });
   const grip = page.locator('.phone-sheet-grip');
   await expect(grip).toBeVisible();
   const box = (await grip.boundingBox())!;
@@ -75,7 +80,7 @@ test('the tap that selects a unit does not also press the sheet that opens under
   await page.touchscreen.tap(target.x, target.y);
   await page.waitForTimeout(400);
   const state = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
-  expect(state).toMatchObject({ kind: 'unit', id: 0 });
+  expect(state).toEqual(picked);
   await expect(page.locator('.phone-sheet')).toHaveCount(1);
   await expect(page.locator('.phone-sheet')).not.toHaveAttribute('data-tall', /.*/);
   await page.screenshot({ path: info.outputPath('01-unit-selected-short-sheet.png') });
