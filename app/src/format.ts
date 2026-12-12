@@ -836,7 +836,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
           ? (mine(e.owner) ? 'Each air strike after the garrison fell killed 1 population. Fighters or an Air Defence stop strikes.' : 'Each air strike after the garrison fell killed 1 population.')
-          : mine(e.owner) ? 'A unit inside takes the hits instead.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
+          : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
       });
     }
     case 'CityRazed': {
