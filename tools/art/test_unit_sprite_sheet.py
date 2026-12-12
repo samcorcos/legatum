@@ -52,6 +52,38 @@ def make_figure_frame(size: int, dx: int = 0, arm_ext: int = 0, bg=(255, 0, 255)
     return img
 
 
+class ShippedSheetTests(unittest.TestCase):
+    """Checks on the committed painterly sheets."""
+
+    # Guns and drones that roll back or fly out on the shot: their feet move by design.
+    MOVING_SHOOTERS = {"field-cannon", "rocket-artillery", "drone-swarm"}
+
+    def test_ranged_shooters_keep_their_feet_planted(self):
+        # A shooter stands still while it fires: a frame whose feet sit elsewhere makes it jump on the map (archer frame 6).
+        d = os.path.join(HERE, "..", "..", "app", "src", "assets", "units", "anim", "painterly")
+        checked = 0
+        for name in sorted(os.listdir(d)):
+            if not name.endswith("-anim.json"):
+                continue
+            meta = json.load(open(os.path.join(d, name)))
+            attack = meta["cycles"].get("attack")
+            if not attack or attack.get("attackKind") != "ranged" or meta["slug"] in self.MOVING_SHOOTERS:
+                continue
+            cell, foot_y = meta["cell"][0], meta["pivot"][1]
+            alpha = np.array(Image.open(os.path.join(d, attack["sheet"])).convert("RGBA"))[:, :, 3]
+            for row in range(alpha.shape[0] // cell):
+                feet = []
+                for col in range(alpha.shape[1] // cell):
+                    band = alpha[row * cell + foot_y - 8 : row * cell + foot_y + 1, col * cell : (col + 1) * cell] > 128
+                    xs = np.nonzero(band)[1]
+                    if len(xs):
+                        feet.append(float(xs.mean()))
+                jump = max((abs(a - b) for a, b in zip(feet, feet[1:])), default=0.0)
+                self.assertLessEqual(jump, 5.0, f"{meta['slug']} attack row {row}: feet jump {jump:.1f} px between frames")
+            checked += 1
+        self.assertGreater(checked, 10)
+
+
 class UnitSpriteSheetTests(unittest.TestCase):
     def test_chroma_key_strips_magenta_and_purple_shadow(self):
         frame = make_figure_frame(160)
