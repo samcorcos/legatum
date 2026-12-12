@@ -116,6 +116,30 @@ describe('cities under attack', () => {
     expect(guard.forecast.detail).toContain('must fall before it is taken');
   });
 
+  it('folds the units still on their way into the forecast when they would take the city sooner', () => {
+    const { view, own } = setup();
+    const alone = variant(view, { keep: 1, hp: 200, wallsHp: 0 });
+    const [solo] = citiesUnderAttack(alone, null);
+    expect(solo.approaching).toHaveLength(0);
+    expect(solo.forecast.joinTurns).toBeUndefined();
+    const pressed = variant(view, { keep: 1, hp: 200, wallsHp: 0, add: [{ kind: 'Spearman', at: [6, 5] }, { kind: 'Spearman', at: [6, 6] }] });
+    const [alarm] = citiesUnderAttack(pressed, null);
+    expect(alarm.cityId).toBe(own);
+    expect(alarm.attackers).toHaveLength(1);
+    expect(alarm.approaching).toHaveLength(2);
+    // The adjacent-only count stays; the joined one is sooner, and the headline gives both.
+    expect(alarm.forecast.turns).toBe(solo.forecast.turns);
+    const n = alarm.forecast.joinTurns!;
+    expect(n).toBeGreaterThan(1);
+    expect(n).toBeLessThan(alarm.forecast.turns!);
+    expect(alarm.forecast.text).toBe(`${solo.forecast.text}. It falls in about ${n} turns if the 2 enemy units nearby join`);
+    expect(alarm.forecast.short).toBe(`falls in ${n}–${alarm.forecast.turns} turns`);
+    expect(alarm.forecast.detail).toContain(`If the 2 enemy units nearby join, it falls in about ${n} turns.`);
+    // Joiners strike from the turn after next: never sooner than having all three beside it now.
+    const allNow = captureForecast(pressed, own, alarm.approaching.map((u) => ({ ...u, pos: alarm.attackers[0].pos })).concat(alarm.attackers));
+    expect(n).toBeGreaterThanOrEqual(allNow.forecast.turns!);
+  });
+
   it('says ranged units cannot take a city, and when it drops to 0 HP', () => {
     const { view, own } = setup();
     const rangers = variant(view, { keep: 0, hp: 30, wallsHp: 0, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] });
@@ -126,6 +150,29 @@ describe('cities under attack', () => {
     expect(alarm.cityId).toBe(own);
     const atZero = citiesUnderAttack(variant(view, { keep: 0, hp: 0, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] }), null)[0];
     expect(atZero.forecast).toMatchObject({ short: 'at 0 health', text: 'At 0 health; no melee unit to take it yet' });
+  });
+
+  it('gives one deadline when only ranged units are beside it and melee units are on their way', () => {
+    const { view, own } = setup();
+    const archers = [{ kind: 'Archer' as const, at: [5, 5] as [number, number] }];
+    const solo = citiesUnderAttack(variant(view, { keep: 0, hp: 30, wallsHp: 0, add: archers }), null)[0];
+    expect(solo.forecast.turns).toBeNull();
+    expect(solo.forecast.text).toMatch(/no melee unit to take it yet/);
+    const one = citiesUnderAttack(variant(view, { keep: 0, hp: 30, wallsHp: 0, add: [...archers, { kind: 'Spearman', at: [6, 5] }] }), null)[0];
+    expect(one.cityId).toBe(own);
+    expect(one.attackers).toHaveLength(1);
+    expect(one.approaching).toHaveLength(1);
+    const n = one.forecast.joinTurns!;
+    expect(n).toBeGreaterThan(1);
+    expect(one.forecast.turns).toBeNull();
+    expect(one.forecast.text).toBe(`Ranged attacks alone can't take it. It falls in about ${n} turns if the enemy unit nearby joins`);
+    expect(one.forecast.text).not.toMatch(/0 health/);
+    expect(one.forecast.text.split(/\s+/).length).toBeLessThanOrEqual(25);
+    // The 0-health estimate stays in the detail.
+    expect(one.forecast.detail.startsWith(`${solo.forecast.text}. `)).toBe(true);
+    expect(one.forecast.short).toBe(`may fall in about ${n} turns`);
+    const two = citiesUnderAttack(variant(view, { keep: 0, hp: 30, wallsHp: 0, add: [...archers, { kind: 'Spearman', at: [6, 5] }, { kind: 'Spearman', at: [6, 6] }] }), null)[0];
+    expect(two.forecast.text).toMatch(/^Ranged attacks alone can't take it\. It falls (next turn|in about \d+ turns) if the 2 enemy units nearby join$/);
   });
 
   it('warns when an army of two or more closes within three tiles, but not for a lone unit', () => {

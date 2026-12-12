@@ -46,6 +46,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
     ? (a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away')
     : null;
   const compactForecast = a.hp <= 0 ? a.forecast.text
+    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? `Falls in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
     : a.forecast.turns === 1 ? 'Falls next turn'
     : a.forecast.turns !== null ? `Falls in ${a.forecast.turns} turns`
       : a.forecast.text;

@@ -17,7 +17,8 @@ import type {
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
-import { diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
 import { withThe } from './resources';
@@ -273,6 +274,22 @@ export function sleepOrderText(unit: { military?: boolean; kind: string } | unde
   return unit?.military && unit.kind !== 'Scout' ? 'Fortified until woken' : 'Sleeping until woken';
 }
 
+/**
+ * What a move order attacks, named as the forecast card names it: the defender of a visible hostile unit or city on the
+ * destination (the forecast card's choice: a city with HP defends before its garrison). Null for a
+ * civilian mover, or a destination that is empty, friendly, at Peace or unseen.
+ */
+export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): string | null {
+  const u = view.units.find((x) => x.id === mover);
+  if (!u?.military) return null;
+  const d = defenderAt(view, to);
+  if (!d.unit && !d.city) return null;
+  // A remembered city seen through fog is not a known target: the order may only move there.
+  if (!d.unit && d.city?.visible === false) return null;
+  if (d.owner === u.owner || !atWar(view, d.owner)) return null;
+  return d.name;
+}
+
 /** A short human description of an order, for the pending orders list. */
 export function describeOrder(o: Order, view: PlayerView): string {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
@@ -333,8 +350,12 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'auto-explore (automated)' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
-    case 'MoveUnitPath': case 'MoveUnit':
-      return `${unit(o.unit)}: move to ${view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to)}`;
+    case 'MoveUnitPath': case 'MoveUnit': {
+      const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
+      const foe = attackTargetName(view, o.unit, o.to);
+      // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
+      return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;
+    }
     case 'SleepUnit': {
       const subject = view.units.find((u) => u.id === o.unit);
       const text = sleepOrderText(subject, !!o.until_healed);
