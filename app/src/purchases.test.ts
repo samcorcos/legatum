@@ -28,7 +28,7 @@ describe('paid factions (issue #1589)', () => {
 
   it('blocks a human seat on a paid faction, but not an AI seat', () => {
     const l = setSlot(setSlot(lobby(), 0, { faction: 'Rome' }), 1, { faction: 'Egypt' });
-    expect(problems(l, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Buy it to play as it, or choose another. AI empires can use it.']);
+    expect(problems(l, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose another for your seat, or give Rome to an AI empire.']);
     expect(problems(l, OWN_EVERYTHING)).toEqual([]);
     expect(problems(setSlot(l, 0, { faction: 'Athens' }), STARTERS_ONLY)).toEqual([]);
   });

@@ -66,6 +66,9 @@ export function FactionPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
+  const isLocked = (f: FactionChoice) => f !== 'Random' && locked?.(f) === true;
+  /** A locked tile's tagline: it says the faction is paid, on every layout, in place of its identity. */
+  const paidLine = <span className="fs-paid" data-testid="fs-paid"><Icon name="mark-lock" size={10} className="ui-mark" /> Paid</span>;
 
   useEffect(() => {
     const el = dialog.current;
@@ -84,7 +87,10 @@ export function FactionPicker({
   };
   // Arrow keys move the selection: the next faction becomes the seat's choice, same as a click.
   const move = (to: number) => {
-    const next = (to + choices.length) % choices.length;
+    const step = to < current ? -1 : 1;
+    let next = (to + choices.length) % choices.length;
+    // A paid faction a human seat does not own can't be chosen: skip over it.
+    for (let tries = 0; isLocked(choices[next]) && tries < choices.length; tries++) next = (next + step + choices.length) % choices.length;
     const choice = choices[next];
     if (!choice) return;
     onChange(choice);
@@ -109,7 +115,7 @@ export function FactionPicker({
         <PortraitRoundel faction={value} size={variant === 'hero' ? 76 : variant === 'row' ? 44 : 48} eager />
         <span className="faction-current-text">
           <span className="faction-current-name">{value === 'Random' ? (variant === 'select' || short ? value : 'Random people') : FACTION_INFO[value].name}</span>
-          {(variant !== 'row' || value !== 'Random') && <span className="faction-current-identity">{value === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[value].identity}</span>}
+          {(variant !== 'row' || value !== 'Random') && <span className="faction-current-identity">{value === 'Random' ? 'Decided by the map seed' : isLocked(value) ? paidLine : FACTION_SHEETS[value].identity}</span>}
         </span>
         {variant !== 'select' && <span className="faction-chevron" aria-hidden="true" />}
       </button>
@@ -162,11 +168,13 @@ export function FactionPicker({
                 data-faction={f}
                 tabIndex={current === i ? 0 : -1}
                 aria-selected={current === i}
+                aria-disabled={isLocked(f) || undefined}
                 aria-describedby={current === i ? sheetId : undefined}
-                className={`fs-tile ${current === i ? 'on' : ''}`}
+                className={`fs-tile ${current === i ? 'on' : ''} ${isLocked(f) ? 'locked' : ''}`}
                 // The click is the selection. Focus is set by hand because Safari does not focus a
                 // button on click, and the arrow keys need to start from the clicked tile.
                 onClick={(e) => {
+                  if (isLocked(f)) return;
                   if (phone && f !== value) touchHaptic('select');
                   onChange(f);
                   e.currentTarget.focus({ preventScroll: true });
@@ -174,8 +182,8 @@ export function FactionPicker({
               >
                 <PortraitRoundel faction={f} size={phone ? 52 : 32} className="fs-thumb" eager={phone} />
                 <span className="fs-tile-text">
-                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && locked?.(f) && <span className="fs-early-tag fs-paid-tag" data-testid="fs-paid" title="A paid faction: buy it to play as it. AI empires can use it.">Paid</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</span>
-                  <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[f].identity}</span>
+                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</span>
+                  <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : isLocked(f) ? paidLine : FACTION_SHEETS[f].identity}</span>
                 </span>
                 {current === i && <Icon name="ui-check" size={14} className="ui-mark fs-tile-check" />}
               </button>
@@ -198,7 +206,7 @@ export function FactionPicker({
               <section className="fs-random-candidates" aria-label="Possible factions">
                 <div className="fs-random-label">Could be any of these</div>
                 <div className="fs-random-seals">
-                  {FACTIONS.filter((f) => !FACTION_SHEETS[f].beta).map((f) => <span key={f} className="fs-random-seal">
+                  {FACTIONS.filter((f) => !FACTION_SHEETS[f].beta && !isLocked(f)).map((f) => <span key={f} className="fs-random-seal">
                     <PortraitRoundel faction={f} size={52} />
                     <span className="fs-random-seal-text">
                       <b>{FACTION_INFO[f].name}</b>

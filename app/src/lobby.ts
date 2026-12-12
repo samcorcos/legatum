@@ -377,7 +377,7 @@ export function problems(l: Lobby, own: Owned = owned()): string[] {
   if (active.length > cap) p.push(`Free games have up to ${cap} empires. Any purchase unlocks ${MAX_PLAYERS}.`);
   for (const s of active) {
     if (humanKind(s.kind) && s.faction !== 'Random' && !canPlay(own, s.faction)) {
-      p.push(`${FACTION_INFO[s.faction].name} is a paid faction. Buy it to play as it, or choose another. AI empires can use it.`);
+      p.push(`${FACTION_INFO[s.faction].name} is a paid faction. Choose another for your seat, or give ${FACTION_INFO[s.faction].name} to an AI empire.`);
     }
   }
   if (teams(l).length < 2) p.push('Everyone is on one team: put at least one empire on another team.');
