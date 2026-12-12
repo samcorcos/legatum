@@ -6,8 +6,8 @@ import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange }
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
-import { pendingAirOrder, queuedAircraftDisbands } from './orders';
-import type { AirPick, AircraftView, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
+import { pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
+import type { AirPick, AircraftView, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
@@ -32,7 +32,10 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
   const spots: Spot[] = [
     ...cities.map((c) => {
       const garrison = kindsAt(c.pos);
-      return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: garrison ? `${c.name} (${garrison})` : c.name };
+      // A city target names its empire as unit targets do, unless the city shares the name (Athens of Athens).
+      // The full empire name keeps the player suffix when two rival teams share a faction ("Athens · AI 7").
+      const empire = ownerName(view, c.owner);
+      return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: `${garrison ? `${c.name} (${garrison})` : c.name}${empire === c.name ? '' : ` · ${empire}`}` };
     }),
     ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
       .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
@@ -75,9 +78,18 @@ export function settleHealing(airHeld: Record<number, Hold>, views: PlayerView[]
   return out;
 }
 
+/** What a resting aircraft heals a turn, with a Ground Crew promotion queued this turn counted: the engine
+ * applies promotions before healing (core `air::resting_heal`), so the card must not show the old rate. */
+export function airRestingHeal(plane: AircraftView, orders: Order[] = []): Breakdown | null {
+  const base = plane.resting_heal ?? null;
+  if (!base || pendingPromoteOrder(orders, plane.id)?.perk !== 'GroundCrew' || !plane.promotion_choices?.includes('GroundCrew')) return base;
+  const crew = RULES.promotion.groundCrewHeal;
+  return { total: base.total + crew, parts: [...base.parts, ['Ground Crew', crew]] };
+}
+
 /** Turns a resting aircraft needs to reach full health (null: already full, or it heals nothing). */
-export function airTurnsToHeal(plane: AircraftView): number | null {
-  const rate = plane.resting_heal?.total ?? 0;
+export function airTurnsToHeal(plane: AircraftView, orders: Order[] = []): number | null {
+  const rate = airRestingHeal(plane, orders)?.total ?? 0;
   return plane.hp >= 100 || rate <= 0 ? null : Math.ceil((100 - plane.hp) / rate);
 }
 
@@ -115,12 +127,12 @@ export function airState(view: PlayerView, city: CityView, plane: AircraftView, 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The one line of what the aircraft is doing now, with its job in plain words. */
-export function airHeadline(plane: AircraftView, city: CityView, state: AirState, view?: PlayerView): string {
+export function airHeadline(plane: AircraftView, city: CityView, state: AirState, view?: PlayerView, orders: Order[] = []): string {
   const name = city.name;
   const unlimited = hasUnlimitedAirRange(plane.kind);
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
-    const turns = airTurnsToHeal(plane);
+    const turns = airTurnsToHeal(plane, orders);
     const full = turns ? `: full in ${plural(turns, 'turn')}` : '';
     return isFighter(plane.kind) ? `Healing on guard${full}` : `Healing${full}`;
   }

@@ -18,7 +18,7 @@
   ],
   "vars": {
     // Pages that may upload, comma separated. "*.legatum-game.pages.dev" covers preview deploys.
-    "ALLOWED_ORIGINS": "https://playlegatum.com,https://www.playlegatum.com,https://legatum-game.pages.dev,*.legatum-game.pages.dev,http://localhost:*,http://127.0.0.1:*",
+    "ALLOWED_ORIGINS": "https://playlegatum.com,https://www.playlegatum.com,https://legatum-game.pages.dev,*.legatum-game.pages.dev,http://localhost:*,http://127.0.0.1:*,capacitor://localhost",
     // New games (not later checkpoints of a stored game) one client address may store per UTC day; more get 429.
     // A string, as Worker vars are; a bad value means 50.
     "MAX_NEW_GAMES_PER_DAY": "50",

@@ -189,13 +189,22 @@ fn a_build_in_progress_holds_its_supply_and_gives_it_back_when_replaced() {
     assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![2]);
     assert!(
         errors[0].message.contains(
-            "2 are held for the Pikeman being built in City 1 and the Pikeman being built in City"
+            "2 are held for the Reisläufer being built in City 1 and the Reisläufer being built in City"
         ),
+        "{errors:?}"
+    );
+    assert!(
+        errors[0].message.contains("cannot start Reisläufer"),
         "{errors:?}"
     );
     let (next, _) = resolve_turn(&s, &orders(P0, vec![start(a), start(b)]));
     let chip = iron_view(&next);
     assert_eq!(chip.held.len(), 2);
+    assert!(
+        chip.held.iter().all(|h| h.starts_with("Reisläufer in ")),
+        "{:?}",
+        chip.held
+    );
     assert_eq!(chip.spare, 0);
     // The city's own build doesn't block itself, and replacing it frees its supply.
     assert_eq!(start_blocker(&next, &next.cities[&a], PIKEMAN), None);
@@ -1106,4 +1115,16 @@ fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
         assert!(u.siege);
         assert!(u.siege_offer.is_none());
     }
+}
+
+#[test]
+fn reservation_and_refusal_text_use_the_faction_name_of_the_item() {
+    use crate::rules::cities::item_name_for;
+    let wall = ProductionItem::Building {
+        building: BuildingKind::Walls,
+    };
+    assert_eq!(item_name_for(Faction::Switzerland, PIKEMAN), "Reisläufer");
+    assert_eq!(item_name_for(Faction::Athens, PIKEMAN), "Pikeman");
+    assert_eq!(item_name_for(Faction::Rome, wall), "Castrum");
+    assert_eq!(item_name_for(Faction::Athens, wall), "Walls");
 }

@@ -157,6 +157,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
     fire.lethal = false;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
+    // Auto-explore heals by itself and its card shows no Heal button.
+    scout.automation = 'Explore';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
+    scout.automation = null;
     scout.resting_heal.total = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
     scout.hp = 100; scout.kind = 'Archer'; scout.ranged = 5; scout.pos = city.pos;
@@ -413,6 +417,12 @@ describe('feature discovery', () => {
     scout.pillage = { improvement: 'Mine', heal: 0, gold: 0 };
     const noGold = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
     expect(noGold!.why).toBe('Pillaging an enemy Mine stops its tile bonus until repaired.');
+
+    // The Inca's pillage pays its Gold as Food in their nearest city (rules 144): both texts say so.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 0, food: { city: city.id, food: 25 } };
+    const food = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(food!.why).toBe(`Pillaging an enemy Mine pays 25 Food in ${city.name} and stops its tile bonus until repaired.`);
+    expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain(`25 Food in ${city.name}`);
 
     // Repair recommendations say Repair rather than Build.
     const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };

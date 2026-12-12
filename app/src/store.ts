@@ -2556,7 +2556,7 @@ export const useGame = create<State>((set, get) => {
       else if (decision.kind === 'research') set({ selection: null, techOpen: true, mode: 'normal' });
       else if (decision.kind === 'freeTechs') set({ selection: null, freeTechsOpen: true, mode: 'normal' });
       else if (decision.kind === 'promotion') {
-        get().select({ kind: 'unit', id: decision.id }, true);
+        get().select({ kind: view.aircraft?.some((a) => a.id === decision.id) ? 'air' : 'unit', id: decision.id }, true);
         set({ promotionModalOpen: true, mode: 'normal' });
       }
       else if (decision.kind === 'goal') {

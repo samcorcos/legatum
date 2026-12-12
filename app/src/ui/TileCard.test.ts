@@ -87,12 +87,15 @@ it('names every unit owner in the tile card and shows the matching faction emble
   const rows = [...host.querySelectorAll('.tilecard-unit')];
   expect(rows.map((row) => row.textContent)).toEqual([
     expect.stringContaining('Your Scout · Ancient\u00a0era · 100 health · strength 5'),
-    expect.stringContaining('Byzantine Scout · Ancient\u00a0era · 100 health · strength 5'),
+    expect.stringContaining('Byzantine Scout · War · Ancient\u00a0era · 100 health · strength 5'),
     expect.stringContaining('Barbarian Scout · Ancient\u00a0era · 100 health · strength 5'),
   ]);
   expect(rows[0].querySelector('.faction-mark')?.getAttribute('aria-label')).toBe('Mongols');
   expect(rows[1].querySelector('.faction-mark')?.getAttribute('aria-label')).toBe('Byzantium');
   expect(rows[2].querySelector('.faction-mark')).toBeNull();
+  // War or Peace beside a rival unit's name; barbarians carry no badge (their name says it).
+  expect(rows[1].querySelector('[data-relation]')?.getAttribute('data-relation')).toBe('War');
+  expect(rows[2].querySelector('[data-relation]')).toBeNull();
   await act(async () => root.unmount());
 });
 

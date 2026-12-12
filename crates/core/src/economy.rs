@@ -2115,7 +2115,10 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
                 {
                     return data::faction_unavailable_reason(item, faction).expect("no horses");
                 }
-                format!("{} cannot be bought", crate::rules::cities::item_name(item))
+                format!(
+                    "{} cannot be bought",
+                    crate::rules::cities::item_name_for(faction, item)
+                )
             }),
         ));
     };

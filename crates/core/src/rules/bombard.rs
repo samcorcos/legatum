@@ -137,6 +137,7 @@ pub(crate) fn destroy_camps(
             unit: Some(*unit),
             gold: 0,
             bombed: true,
+            food: None,
         });
     }
     state.barbarians = Some(barb);

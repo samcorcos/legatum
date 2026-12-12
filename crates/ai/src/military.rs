@@ -4988,7 +4988,7 @@ impl Planner<'_> {
     }
 
     /// Units already standing on a pillageable enemy resource tile pillage it when it pays
-    /// Gold, heals meaningful wounds, denies a strategic resource, or is a mounted raider.
+    /// Gold (Food for the Inca), heals meaningful wounds, denies a strategic resource, or is a mounted raider.
     pub(crate) fn pillage_standing(&mut self, army: &[&UnitView]) {
         let view = self.view();
         for u in self.free(army) {
@@ -5001,7 +5001,7 @@ impl Planner<'_> {
                 .tile(u.pos)
                 .and_then(|t| t.resource)
                 .is_some_and(legatum_core::resources::is_strategic);
-            if p.gold > 0 || (p.heal > 0 && u.hp < 90) || strategic || mounted {
+            if p.gold > 0 || p.food.is_some() || (p.heal > 0 && u.hp < 90) || strategic || mounted {
                 self.unit_order(u.id, Order::Pillage { unit: u.id });
             }
         }
@@ -5112,6 +5112,7 @@ mod pillage_ai_tests {
             improvement: ImprovementKind::Farm,
             heal: 50,
             gold: 0,
+            food: None,
         });
         let mut p = crate::fixture::planner(&view, 7);
         let army: Vec<&UnitView> = view.units.iter().collect();
@@ -5143,6 +5144,7 @@ mod pillage_ai_tests {
             improvement: ImprovementKind::Mine,
             heal: 0,
             gold: 50,
+            food: None,
         });
 
         let iron_hex = off(3, 5);

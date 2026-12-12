@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atWar, queueDiplomacy, teamName, warDeclaration } from './diplomacy';
+import { atWar, queueDiplomacy, relationKindOf, teamName, warDeclaration } from './diplomacy';
 import { previewPath } from './path';
 import { fromOffset, tileIndex } from './hex';
 import { reachTiles } from './map/reach';
@@ -15,6 +15,21 @@ function view(): PlayerView {
       relations: [{ a: 0, b: 1, state: 'Peace', effective_turn: 1, guarantee_until: 0, version: 0, war_id: null, declarers: [] }] },
   } as unknown as PlayerView;
 }
+
+describe('relationKindOf (the War / Peace badge)', () => {
+  it('reads War, Peace and Alliance per owner, War for barbarians, none for your own team', () => {
+    const v = view();
+    v.players.push({ id: 3, team: 0 } as PlayerView['players'][number]);
+    v.diplomacy.relations.push({ a: 0, b: 2, state: 'War', effective_turn: 1, guarantee_until: 0, version: 0, war_id: 1, declarers: [] } as unknown as PlayerView['diplomacy']['relations'][number]);
+    expect(relationKindOf(v, 1)).toBe('Peace');
+    expect(relationKindOf(v, 2)).toBe('War');
+    expect(relationKindOf(v, 3)).toBeNull();
+    expect(relationKindOf(v, 0)).toBeNull();
+    v.diplomacy.relations[0].state = 'Alliance';
+    expect(relationKindOf(v, 1)).toBe('Alliance');
+    expect(relationKindOf(v, 255)).toBe('War');
+  });
+});
 
 describe('diplomacy planning permissions', () => {
   it('names teams by faction in diplomatic text', () => {

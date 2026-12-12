@@ -211,19 +211,6 @@ exports[`automated rest retains normal fortification and healing in both engines
 ]
 `;
 
-exports[`blocked auto-explore stop preserves fortification and requests orders in both engines 1`] = `
-[
-  {
-    "q": 1,
-    "r": 4,
-  },
-  80,
-  6,
-  undefined,
-  true,
-]
-`;
-
 exports[`complete auto-explore stop preserves fortification and requests orders in both engines 1`] = `
 [
   {

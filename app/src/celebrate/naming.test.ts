@@ -22,4 +22,12 @@ describe('naming ceremony moments', () => {
     const after = view([{ id: 7, owner: 0, kind: 'Spearman', pos: { q: 1, r: 2 }, level: 3, name: 'The Iron Wall' }]);
     expect(namingMoments([named(0, 7)], after)[0]!.naming!.name).toBe('The Iron Wall');
   });
+
+  it('holds a card for an aircraft named in its hangar, centred on its city', () => {
+    const after = { ...view([]), aircraft: [{ id: 30, owner: 0, kind: 'Bomber', city: 4, hp: 100, level: 3, name: 'Pallas', record: { battles: 5 } }],
+      cities: [{ id: 4, owner: 0, pos: { q: 5, r: 6 } }] } as unknown as PlayerView;
+    const event: Event = { type: 'UnitNamed', unit: 30, owner: 0, unit_kind: 'Bomber', name: 'Pallas', deed: 'HeldGround', place: 'Athens', at: { q: 5, r: 6 } };
+    const card = namingMoments([event], after)[0]!.naming!;
+    expect(card).toMatchObject({ unit: 30, kind: 'Bomber', name: 'Pallas', air: true, at: { q: 5, r: 6 }, record: { battles: 5 } });
+  });
 });

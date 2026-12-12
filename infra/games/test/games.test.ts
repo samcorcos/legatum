@@ -296,6 +296,10 @@ describe("origin patterns", () => {
     expect(originAllowed("https://legatum-game.pages.dev", allowed)).toBe(true);
     expect(originAllowed("https://abc123.legatum-game.pages.dev", allowed)).toBe(true);
     expect(originAllowed("http://127.0.0.1:4173", allowed)).toBe(true);
+    // The iPhone app shell (Capacitor) serves the page from this fixed origin.
+    expect(originAllowed("capacitor://localhost", allowed)).toBe(true);
+    expect(originAllowed("capacitor://localhost.evil.example", allowed)).toBe(false);
+    expect(originAllowed("capacitor://evil", allowed)).toBe(false);
     expect(originAllowed("https://legatum-game.pages.dev.evil.example", allowed)).toBe(false);
     expect(originAllowed("https://evillegatum-game.pages.dev", allowed)).toBe(false);
     expect(originAllowed(null, allowed)).toBe(false);

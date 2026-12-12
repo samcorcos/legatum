@@ -47,7 +47,7 @@ it.skipIf(!available).each([100, 80, 59])('fixtureClient planner matches WASM fo
   expect(exploreStep(view, 0)).toEqual(plan(view, 0));
 });
 
-it.skipIf(!available)('both planners retreat out of adjacent enemy range before stopping', () => {
+it.skipIf(!available)('both planners retreat out of adjacent enemy range and stay on auto-explore', () => {
   const s = explorationFixture(); s.units[0].hp = 59;
   s.terrain.fill('Plains');
   s.units.push({ ...s.units[0], id: 9, owner: 1, kind: 'Spearman', pos: fromOffset(4, 4) });
@@ -57,7 +57,8 @@ it.skipIf(!available)('both planners retreat out of adjacent enemy range before 
   expect(exploreStep(view, 0)).toEqual(order);
   expect(order.type).toBe('SetAutomation');
   if (order.type !== 'SetAutomation') throw new Error('expected automation order');
-  expect(order.stop_reason).toBe('Damaged');
+  expect(order.stop_reason ?? null).toBeNull();
+  expect(order.automation).toBe('Explore');
   expect(order.path!.length).toBeGreaterThanOrEqual(2);
   expect(distance(order.path!.at(-1)!, fromOffset(4, 4))).toBeGreaterThan(view.units.find((u) => u.id === 9)!.max_moves);
 });
@@ -76,17 +77,13 @@ it.skipIf(!available)('automated rest retains normal fortification and healing i
   expect(a.fortify).toBe(6);
 });
 
-it.skipIf(!available).each(['complete', 'manual', 'blocked'] as const)('%s auto-explore stop preserves fortification and requests orders in both engines', (stop) => {
+it.skipIf(!available).each(['complete', 'manual'] as const)('%s auto-explore stop preserves fortification and requests orders in both engines', (stop) => {
   const s = explorationFixture();
   s.players[1].isHuman = true; s.setup.players[1].is_human = true;
   const scout = s.units[0];
   scout.hp = 70; scout.fortify = 3; scout.automation = 'Explore';
-  const target = fromOffset(4, 4);
-  if (stop === 'blocked') s.units.push({ ...scout, id: ++s.nextUnitId, kind: 'Spearman', pos: target, automation: null });
   const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s)); core.load(explorationCoreSave(s));
-  const order: Order = stop === 'blocked'
-    ? { type: 'SetAutomation', unit: 0, automation: 'Explore', path: [target] }
-    : { type: 'SetAutomation', unit: 0, automation: null, path: [], ...(stop === 'complete' ? { stop_reason: 'Complete' as const } : {}) };
+  const order: Order = { type: 'SetAutomation', unit: 0, automation: null, path: [], ...(stop === 'complete' ? { stop_reason: 'Complete' as const } : {}) };
   fixtureClient.endTurn({ 0: [order] }); core.endTurn({ 0: [order] });
   const a = fixtureClient.view(0).units.find((u) => u.id === 0)!;
   const b = core.view(0).units.find((u) => u.id === 0)!;
@@ -108,5 +105,25 @@ it.skipIf(!available).each(['complete', 'manual', 'blocked'] as const)('%s auto-
     expect(held.units.find((u) => u.id === 0)).toMatchObject({ fortify: 6 });
     expect(held.units.find((u) => u.id === 0)!.needs_orders).toBeFalsy();
     expect(unitsNeedingOrders(held, []).map((u) => u.id)).not.toContain(0);
+  }
+});
+
+// A route blocked during movement is no reason to ask for orders: next turn plans again from where it stopped.
+it.skipIf(!available)('a blocked auto-explore route stays automated in both engines', () => {
+  const s = explorationFixture();
+  s.players[1].isHuman = true; s.setup.players[1].is_human = true;
+  const scout = s.units[0];
+  scout.automation = 'Explore';
+  const target = fromOffset(4, 4);
+  s.units.push({ ...scout, id: ++s.nextUnitId, kind: 'Spearman', pos: target, automation: null });
+  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s)); core.load(explorationCoreSave(s));
+  const order: Order = { type: 'SetAutomation', unit: 0, automation: 'Explore', path: [target] };
+  const a = fixtureClient.endTurn({ 0: [order] }); const b = core.endTurn({ 0: [order] });
+  for (const [client, turn] of [[fixtureClient, a], [core, b]] as const) {
+    expect(turn.events.some((e) => e.type === 'AutomationStopped')).toBe(false);
+    const unit = client.view(0).units.find((u) => u.id === 0)!;
+    expect(unit).toMatchObject({ pos: scout.pos, automation: 'Explore' });
+    expect(unit.needs_orders).toBeFalsy();
+    expect(unitsNeedingOrders(client.view(0), []).map((u) => u.id)).not.toContain(0);
   }
 });

@@ -21,6 +21,8 @@ vi.mock('./screens/TitleScreen', () => ({
 }));
 vi.mock('./ui/Guide', () => ({ Guide: () => null }));
 vi.mock('./screens/LobbyScreen', () => lobbyModulePromise);
+// The real loader fetches every terrain image; the route only needs to know it finished.
+vi.mock('./map/terrainVariant', () => ({ terrainSpritesReady: () => Promise.resolve() }));
 
 let host: HTMLDivElement;
 let root: Root;

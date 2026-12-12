@@ -15,7 +15,7 @@ import { retryGameHistory } from './platform/archive';
 import { installSound } from './feel';
 import { installDisplay } from './platform/display';
 import { setMusicForView } from './feel/sound';
-import { loadTerrainSprites } from './map/terrainVariant';
+import { terrainSpritesReady } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
 import './phonePregame.css';
@@ -44,22 +44,22 @@ useGame.subscribe((state) => {
 });
 
 // The terrain art (organic S2; `?terrain=current` skips it) must be decoded before the first map chunk is baked.
+// It is several megabytes, so it loads behind the title screen: React mounts once the engine is ready, and the
+// screens that paint terrain (setup backdrops, the game) wait for it (App.tsx).
 // Until React mounts, index.html's static loading plate fills #root. An engine that is in the build but
 // fails to download or start shows the crash card with Reload instead of the app (a build without the
 // engine keeps its own "missing from this build" screen).
 let engineFailure: unknown = null;
 const terrainStart = perfNow();
-void Promise.all([
-  loadTerrainSprites().catch(() => undefined).finally(() => {
-    const end = perfNow();
-    if (terrainStart !== null && end !== null) recordTerrainMs(end - terrainStart);
-  }),
-  loadWasmModule().then(() => setBootPhase('engine'), (error: unknown) => {
-    if (!wasmAvailable()) return;
-    console.error('Legatum: the game engine did not load', error);
-    engineFailure = error ?? new Error('The game engine did not load');
-  }),
-]).then(() => {
+void terrainSpritesReady().finally(() => {
+  const end = perfNow();
+  if (terrainStart !== null && end !== null) recordTerrainMs(end - terrainStart);
+});
+void loadWasmModule().then(() => setBootPhase('engine'), (error: unknown) => {
+  if (!wasmAvailable()) return;
+  console.error('Legatum: the game engine did not load', error);
+  engineFailure = error ?? new Error('The game engine did not load');
+}).then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       {engineFailure ? (

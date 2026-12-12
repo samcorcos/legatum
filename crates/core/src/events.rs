@@ -173,6 +173,17 @@ pub enum TileContestRule {
     Draw,
 }
 
+/// A one-off Gold reward paid as Food to an empire that uses no Gold (the Inca, rules 144):
+/// `food` added to `city`'s Food store. `city` is always set in the engine's own events; an
+/// observer outside the recipient's team who cannot see that city gets it as `None`
+/// (`event_visibility::visible_events`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoodReward {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<CityId>,
+    pub food: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Event {
@@ -886,6 +897,10 @@ pub enum Event {
         /// Destroyed by a shot or air strike on the empty camp (rules 141, `rules::bombard`): no Gold.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         bombed: bool,
+        /// An empire that uses no Gold (the Inca) takes the reward as Food in its nearest city
+        /// instead (rules 144, `rules::gold_as_food_target`); `gold` is then 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<FoodReward>,
     },
     /// A strategic resource became usable (G11): deposits near `city` now add `supply`, or
     /// (with no city) a technology revealed the resource with no deposit inside the empire's
@@ -950,6 +965,10 @@ pub enum Event {
         gold: i32,
         /// Health restored (Farm/Pasture, capped at 100), 0 for Gold improvements.
         healed: i32,
+        /// An empire that uses no Gold (the Inca) takes a Gold improvement's payout as Food in
+        /// its nearest city instead (rules 144, `rules::gold_as_food_target`); `gold` is then 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<FoodReward>,
     },
     /// An order that could not be carried out at resolution time.
     OrderFailed {

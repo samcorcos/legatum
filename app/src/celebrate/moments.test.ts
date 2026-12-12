@@ -188,6 +188,18 @@ describe('barbarian camp clearing', () => {
     expect(lines[0].text).not.toContain('Science');
   });
 
+  it('the Inca, with no Gold, see the Food and the city it went to, never +0 Gold', () => {
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const events: Event[] = [{ ...cleared(0, 0), food: { city: city.id, food: 50 } } as Event];
+    const [m] = map(events);
+    expect(m.effect).toBe(`+50 Food in ${city.name}`);
+    expect(m.gains).toEqual([{ icon: 'yield-food', text: `+50 Food in ${city.name}` }]);
+    expect(m.deltas).toEqual([]);
+    const lines = formatEvents(events, contextFromViews(view, view));
+    expect(lines[0].text).toContain(`+50 Food in ${city.name}`);
+    expect(lines[0].text).not.toContain('Gold');
+  });
+
   it('borders growing over an empty camp pays nothing and earns no celebration', () => {
     const dispersed: Event = { type: 'BarbarianCampCleared', camp: 1, at: campAt, by: 0, unit: null, gold: 0 };
     expect(map([dispersed])).toEqual([]);

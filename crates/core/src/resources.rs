@@ -1287,7 +1287,7 @@ fn shortage_text(
             .map(|(c, item)| {
                 format!(
                     "the {} being built in {}",
-                    crate::rules::cities::item_name(*item),
+                    crate::rules::cities::item_name_for(state.player(p).faction, *item),
                     state.cities[c].name
                 )
             })
@@ -1553,7 +1553,7 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
                 .map(|(c, item)| {
                     format!(
                         "{} in {}",
-                        crate::rules::cities::item_name(item),
+                        crate::rules::cities::item_name_for(state.player(p).faction, item),
                         state.cities[&c].name
                     )
                 })

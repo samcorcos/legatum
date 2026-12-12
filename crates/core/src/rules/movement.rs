@@ -256,16 +256,9 @@ pub fn resolve_movement_with_standby(
     finish_pursuits(state, &pursuit, first_event, events);
     end_engaged_orders(state, &pursuit.engaged);
     stop_blocked_moves(state, &starts, first_event, events);
-    for (id, path) in paths {
+    // A blocked auto-explore route stays automated: next turn plans again from where it stopped.
+    for id in paths.keys() {
         if let Some(u) = state.units.get_mut(id) {
-            if path.last().is_some_and(|h| *h != u.pos) && u.automation.take().is_some() {
-                events.push(Event::AutomationStopped {
-                    unit: *id,
-                    owner: u.owner,
-                    at: u.pos,
-                    reason: ExploreStopReason::Blocked,
-                });
-            }
             u.goto = None;
         }
     }

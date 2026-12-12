@@ -3739,6 +3739,9 @@ mod tests {
             city: base,
             hp: data::UNIT_HP,
             xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
         });
         (s, city, spearman, plane)
     }

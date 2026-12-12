@@ -6,7 +6,7 @@ import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
 import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
-import { airState, airTurnsToHeal, reconBlocker } from '../airWing';
+import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
@@ -169,8 +169,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (pillager?.pillage && !ctx.orders.some((o) => 'unit' in o && o.unit === pillager.id)) {
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
+      const food = p.food;
+      const foodCity = food ? v.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city' : '';
       const payout = p.gold
         ? `pays ${p.gold} Gold and stops`
+        : food
+          ? `pays ${food.food} Food in ${foodCity} and stops`
         : p.heal
           ? `restores up to ${p.heal} health and stops`
           : 'stops';
@@ -322,8 +326,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (ctx.selection?.kind === 'air' && available('airHeal')) {
     const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);
     const base = plane && cities.find((c) => c.id === plane.city);
-    const heal = plane?.resting_heal?.total ?? 0;
-    const turns = plane ? airTurnsToHeal(plane) : null;
+    const heal = plane ? airRestingHeal(plane, ctx.orders)?.total ?? 0 : 0;
+    const turns = plane ? airTurnsToHeal(plane, ctx.orders) : null;
     const state = plane && base ? airState(v, base, plane, ctx.orders, ctx.local?.airHeld?.[v.me]) : null;
     if (plane && turns && heal > 0 && state && (state.kind === 'guard' || state.kind === 'idle') && !state.healing && state.targets === 0
       && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id)) {
@@ -406,7 +410,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)
+  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
     // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
     && !cityFireIsLethal(v, unit)) {
     return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);

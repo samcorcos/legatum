@@ -888,6 +888,9 @@ fn a_hangared_aircraft_does_not_count_toward_a_levy() {
         city,
         hp: 100,
         xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
     });
     assert_eq!(
         refusal(&s, pay(8)),

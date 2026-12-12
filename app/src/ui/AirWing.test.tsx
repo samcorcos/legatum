@@ -12,6 +12,7 @@ import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
+import type { Order } from '../types';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
 let client: WasmClient;
@@ -206,6 +207,31 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(button(/^Wait for target/, bomber).classList.contains('primary')).toBe(true);
   });
 
+  it('a queued Ground Crew promotion counts in the heal rate, hint, breakdown and time to full health', () => {
+    const { view, city } = render((v) => {
+      quiet(v);
+      Object.assign(v.aircraft![0], { hp: 25, level: 2, promotions: ['DiveBomber'], promotion_choices: ['PrecisionBombing', 'GroundCrew'] });
+    });
+    const hint = () => card(900).querySelector('[data-testid="air-heal-hint"]')?.textContent?.trim();
+    const show = (orders: Order[]) => {
+      act(() => useGame.setState({ orders: [orders] }));
+      act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    };
+    expect(hint()).toBe('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    // The engine applies the promotion before healing, so the card shows the new rate at once.
+    show([{ type: 'PromoteUnit', unit: 900, perk: 'GroundCrew' }]);
+    expect(hint()).toBe('Heals 30 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    // Switching to the other perk takes the bonus back off.
+    show([{ type: 'PromoteUnit', unit: 900, perk: 'PrecisionBombing' }]);
+    expect(hint()).toBe('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    // Healing this turn with Ground Crew queued: 75 health at 30 a turn is 3 turns, not 4.
+    show([{ type: 'PromoteUnit', unit: 900, perk: 'GroundCrew' }]);
+    act(() => button(/^Heal/, card(900)).click());
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).querySelector('.up-status')?.textContent).toBe('Healing: full in 3 turns');
+    expect(card(900).textContent).toContain('Heals 30 health a turn. Asks for orders again at full health.');
+  });
+
   it('a damaged Bomber offers Heal (H): it rests in its hangar until full, then asks for orders again', () => {
     render((view) => { quiet(view); view.aircraft![0].hp = 25; });
     const bomber = card(900);
@@ -283,6 +309,33 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const skip = button(/^Skip this turn/, card(900));
     expect(skip.getAttribute('aria-pressed')).toBe('true');
     expect(skip.querySelector('.action-check')).not.toBeNull();
+  });
+
+  it('marks each strike target with the real relation: War, Peace, Alliance, and a War declared this turn', () => {
+    const rows = (state?: 'Peace' | 'Alliance' | 'War', declare = false) => {
+      act(() => root.render(<></>));
+      const { view: shown } = render((view) => {
+        if (!state) return;
+        const enemy = view.players.find((p) => p.id !== view.me)!;
+        // A surprise War on a Peace takes effect this turn (the declaration's action says so).
+        const actions = declare ? [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn, cost: 0 }] : [];
+        view.diplomacy = { ...view.diplomacy, legacy: false, actions, relations: [{ a: view.team, b: enemy.team, state }] } as typeof view.diplomacy;
+      });
+      const enemyTeam = shown.players.find((p) => p.id !== shown.me)!.team;
+      act(() => useGame.getState().set({ air: { plane: 900, what: 'strike', hover: null }, ...(declare ? { orders: [[{ type: 'DeclareWar', against: enemyTeam }]] } : {}) }));
+      return [...container.querySelectorAll<HTMLElement>('.air-target')];
+    };
+    const war = rows('War');
+    expect(war.length).toBeGreaterThan(0);
+    for (const r of war) { expect(r.dataset.relation).toBe('War'); expect(r.classList.contains('at-war')).toBe(true); expect(r.querySelector('.empire-relation')?.textContent).toBe('War'); }
+    const peace = rows('Peace');
+    for (const r of peace) { expect(r.dataset.relation).toBe('Peace'); expect(r.classList.contains('at-peace')).toBe(true); expect(r.textContent).toContain('Declare War and strike'); }
+    const ally = rows('Alliance');
+    expect(ally.length).toBeGreaterThan(0);
+    for (const r of ally) { expect(r.dataset.relation).toBe('Alliance'); expect(r.querySelector('.empire-relation')?.textContent).toBe('Alliance'); }
+    const declared = rows('Peace', true);
+    expect(declared.length).toBeGreaterThan(0);
+    for (const r of declared) { expect(r.dataset.relation).toBe('War'); expect(r.classList.contains('at-war')).toBe(true); }
   });
 
   it('a Fighter with only an at-Peace rival in reach keeps Strike as the primary and says why there is no target', () => {

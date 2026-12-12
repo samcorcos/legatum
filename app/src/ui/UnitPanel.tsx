@@ -25,7 +25,7 @@ import {
   disbandSelected,
   foundCitySelected,
   pillageSelected,
-  promoteSelected,
+  promoteUnit,
   renameUnit,
   sleepSelected,
   healSelected,
@@ -174,7 +174,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
-    : exploring ? 'Auto-exploring' : campaignName ? `On campaign: ${campaignName}` : unit.goto
+    : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : campaignName ? `On campaign: ${campaignName}` : unit.goto
       ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'the marked tile'}`
       : released ? `${releasedFrom} is secure, needs orders`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
@@ -215,7 +215,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
   // Heal is offered to a damaged unit (or one already healing, to stop it); where nothing heals it says why, right under the row.
   const healBlocked = mine ? healBlocker(unit) : null;
-  const healOffered = mine && (unit.hp < 100 || standing === 'Heal');
+  const healOffered = mine && !exploring && (unit.hp < 100 || standing === 'Heal');
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do; a lethal total replaces the heal forecasts.
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
@@ -230,7 +230,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const exploreAction = canAutoExplore(unit.kind) && !locked && (
     <Action label={exploring ? 'Stop auto-explore' : 'Auto-explore'} hotkey="E" primary={lead === 'explore'} active={exploring}
       onClick={toggleAutoExploreSelected}
-      tip="Explore reachable land and ruins using known terrain. Avoid known armies, retreat when hurt, and stop below 60 health or when threatened or blocked. Any manual order takes control; the map marks exploring units with A." />
+      tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
   const moveAction = movePrimary && !locked && (
     <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
@@ -309,7 +309,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           {(unit.promotions?.length ?? 0) > 0 && (
             <div className="up-perks" data-testid="unit-veteran-perks">
               {unit.promotions!.map((perk) => (
-                <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Persists through unit upgrades.`}>
+                <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>
                   <Star size={9} /> {perkName(perk)}
                 </Tip>
               ))}
@@ -392,9 +392,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);
             const healGain = p.heal ? Math.min(p.heal, Math.max(0, 100 - unit.hp)) : 0;
-            const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
+            const food = p.food;
+            const foodCity = food ? view.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city' : '';
+            const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : food ? `Pillage ${imp} · +${food.food} Food` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
             const tip = p.gold
               ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its tile bonus.`
+              : food
+                ? `Spend this turn pillaging the ${imp}: gain ${food.food} Food in ${foodCity} and stop its tile bonus.`
               : healGain > 0
                 ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its tile bonus.`
                 : `Spend this turn pillaging the ${imp}: stop its tile bonus until repaired.`;
@@ -445,7 +449,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         {(unit.siege || builtInSiege(unit.kind as UnitKind)) && <div className="hint" data-testid="siege-note">{siegeNote(view, unit)}</div>}
         {firesIndirect(unit.kind) && <div className="hint">{ARTILLERY_HEADLINE}</div>}
         {closed && <p className="hint warn">Closed foreign territory: no attacks, healing or fortification. Every move must bring this unit closer to an exit.</p>}
-        {mine && !closed && !doomed && unit.resting_heal && unit.hp < 100 && <Tip as="div" className="hint" content={<BreakdownTable b={unit.resting_heal} title="Resting healing" unit="health" />}>Rest here: heal up to {Math.min(unit.resting_heal.total, 100 - unit.hp)} health this turn if you neither move nor fight.</Tip>}
+        {mine && !exploring && !closed && !doomed && unit.resting_heal && unit.hp < 100 && <Tip as="div" className="hint" content={<BreakdownTable b={unit.resting_heal} title="Resting healing" unit="health" />}>Rest here: heal up to {Math.min(unit.resting_heal.total, 100 - unit.hp)} health this turn if you neither move nor fight.</Tip>}
         {mode === 'ranged' && <div className="hint warn">Choose a target within range <span className="mouse-only">· Esc to cancel</span><button className="link touch-only" onClick={toggleRangedMode}>Cancel targeting</button></div>}
         {teammate && (
           <div className="hint">
@@ -482,7 +486,7 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
 }
 
 /** Level-3+ veteran name display and minimal inline rename control (strictly plain text). */
-function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: string | null; canRename: boolean }) {
+export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: string | null; canRename: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -566,17 +570,17 @@ function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: str
   );
 }
 
-/** Inline binary A/B veteran specialization picker shown when a ground combat unit has an unpicked tier ready. */
-function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: Order }) {
+/** Inline binary A/B veteran specialization picker shown when a combat unit or an aircraft has an unpicked tier ready. */
+export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: Pick<UnitView, 'id' | 'promotions' | 'promotion_choices'>; pending?: Order; air?: boolean }) {
   const choices = unit.promotion_choices;
   if (!choices) return null;
   const tier = (unit.promotions?.length ?? 0) + 1;
   // A phone has no ⓘ beside each choice (one tap target per row): the tooltip's rule is one line under them.
   const phone = usePhoneLayout();
   return (
-    <section className="unit-promote" aria-label="Veteran promotion" data-testid="veteran-promotion-picker">
+    <section className="unit-promote" aria-label={air ? 'Air promotion' : 'Veteran promotion'} data-testid="veteran-promotion-picker">
       <div className="promote-head">
-        <span><Star size={10} /> Promotion · Tier {tier}</span>
+        <span><Star size={10} /> {air ? 'Air promotion' : 'Promotion'} · Tier {tier}</span>
       </div>
       <div className="promote-choices">
         {choices.map((perk) => {
@@ -584,9 +588,9 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
           return (
             <Tip key={perk} className="promote-choice-wrap" content={<>
               <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
-              <p>Free action: this unit still acts this turn. It keeps the promotion when it upgrades.</p>
+              <p>{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'} It keeps the promotion when it upgrades.</p>
             </>}>
-              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteSelected(perk)}>
+              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteUnit(unit.id, perk)}>
                 <span className="promote-choice-name">{perkName(perk)}</span>
                 <small className="promote-choice-effect">{perkSummary(perk)}</small>
               </button>
@@ -594,7 +598,7 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
           );
         })}
       </div>
-      {phone && <p className="promote-note">Free action: this unit still acts this turn.</p>}
+      {phone && <p className="promote-note">{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</p>}
     </section>
   );
 }

@@ -27,7 +27,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'ItemBought': case 'TileBought': case 'TreatyPayment': return 'yield-gold';
     case 'TileBuyLost': return 'ui-alert';
     case 'CityLooted': case 'CityBombarded': return 'ui-alert';
-    case 'TilePillaged': return mine?.(e.raider) ? (e.healed > 0 ? 'mark-heal' : 'yield-gold') : 'ui-alert';
+    case 'TilePillaged': return mine?.(e.raider) ? (e.healed > 0 ? 'mark-heal' : e.food ? 'yield-food' : 'yield-gold') : 'ui-alert';
     case 'WonderRaceLost': return buildingIconName(e.building);
     case 'AircraftRebased': return unitIconName(e.kind, faction?.(e.owner));
     case 'UnitUpgraded': return unitIconName(e.to, faction?.(e.owner));

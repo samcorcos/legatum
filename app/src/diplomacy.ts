@@ -47,6 +47,14 @@ export function diplomaticTeams(event: Event): TeamId[] {
 export function relationWith(view: PlayerView, team: TeamId) {
   return view.diplomacy?.relations.find((r) => (r.a === view.team && r.b === team) || (r.b === view.team && r.a === team));
 }
+/** War, Peace or Alliance with a unit or city owner, for the relation badge; null for your own team. Barbarians read as War. */
+export function relationKindOf(view: PlayerView, owner: number): 'War' | 'Peace' | 'Alliance' | null {
+  if (isBarbarian(owner)) return 'War';
+  const team = view.players.find((p) => p.id === owner)?.team;
+  if (team === undefined || team === view.team) return null;
+  if (atWar(view, owner)) return 'War';
+  return relationWith(view, team)?.state === 'Alliance' ? 'Alliance' : 'Peace';
+}
 export function atWar(view: PlayerView, owner: number): boolean {
   // Barbarians are always hostile: no relation, no Declare War step.
   if (isBarbarian(owner)) return true;

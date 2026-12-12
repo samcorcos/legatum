@@ -100,6 +100,19 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
   expect(container.textContent).not.toContain('Capture bounty');
 });
 
+it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {
+  const { city, view } = await renderCity();
+  const campPos = neighbors(city.pos)[0];
+  view.barbarian_camps = [{ pos: campPos, visible: true }];
+  const text = () => { act(() => root.render(<TileCard view={view} hex={campPos} />)); return container.querySelector('.barbarian-camp')!.textContent!; };
+  expect(text()).toMatch(/50\s*Gold/);
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+  expect(text()).toMatch(/50\s*Food in your nearest city/);
+  expect(text()).not.toContain('Gold');
+  view.rule_experiments = { ...view.rule_experiments, faction_rules_off: ['inca_mita'] } as typeof view.rule_experiments;
+  expect(text()).toMatch(/50\s*Gold/);
+});
+
 it('shows public identity but no remembered city health or population under fog', async () => {
   const { city, view } = await renderCity();
   const fogged = { ...city, id: 90, owner: 2, name: 'Waypost Seven', visible: false,

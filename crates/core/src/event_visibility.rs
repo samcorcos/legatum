@@ -338,6 +338,23 @@ pub fn visible_events(
                 return None;
             }
             let mut event = event.clone();
+            // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
+            // outside that team who cannot see the city learns the amount, not the city.
+            if let Event::BarbarianCampCleared {
+                by: recipient,
+                food: Some(reward),
+                ..
+            }
+            | Event::TilePillaged {
+                raider: recipient,
+                food: Some(reward),
+                ..
+            } = &mut event
+                && !teammates.contains(recipient)
+                && reward.city.is_some_and(|c| !cities.contains(&c))
+            {
+                reward.city = None;
+            }
             // "From where?" only as far as the team saw: a shot from the fog keeps its attacker
             // but not the tile it came from.
             if let Event::Battle {
@@ -757,6 +774,90 @@ mod tests {
             serde_json::to_value(fog).unwrap(),
             "a teammate's position is always known"
         );
+    }
+
+    /// Rules 144: a no-Gold empire's camp or pillage Food names its receiving city. A rival who
+    /// sees the camp or tile learns the amount but not a city it cannot see now (unknown or only
+    /// remembered); the recipient's team keeps the city.
+    #[test]
+    fn a_food_reward_hides_its_city_from_rivals_who_cannot_see_it() {
+        let mut state = crate::new_game(&GameSetup::standard(
+            7,
+            [Faction::India, Faction::Byzantium],
+        ));
+        let city = state.cities_of(PlayerId(2)).next().unwrap().clone();
+        // Player 0 remembers this city but has no sight of it now.
+        let idx = state.map.index(city.pos).unwrap();
+        state.players[0].explored.set(idx);
+        let len = state.map.len();
+        let tile_owner = state.map.tiles[idx].owner;
+        let memory = &mut state.players[0].tile_memory;
+        memory.resize(len, None);
+        memory[idx] = Some(crate::state::TileMemory {
+            owner: tile_owner,
+            ruin: false,
+            improved: false,
+            terrain_improvement: None,
+            pillaged: false,
+            city: Some(crate::state::CityMemory::from(&city)),
+        });
+        let seen = state
+            .units
+            .values()
+            .find(|u| u.owner == PlayerId(0))
+            .unwrap()
+            .pos;
+        let view = player_view(&state, PlayerId(0));
+        assert!(view.cities.iter().any(|c| c.id == city.id && !c.visible));
+        assert!(view.tile(seen).unwrap().visible);
+        let reward = |c: CityId| crate::events::FoodReward {
+            city: Some(c),
+            food: 50,
+        };
+        let events = [
+            Event::BarbarianCampCleared {
+                camp: 1,
+                at: seen,
+                by: PlayerId(2),
+                unit: Some(crate::UnitId(900)),
+                gold: 0,
+                bombed: false,
+                food: Some(reward(city.id)),
+            },
+            Event::TilePillaged {
+                raider: PlayerId(2),
+                unit: crate::UnitId(900),
+                unit_kind: UnitKind::Horseman,
+                owner: PlayerId(0),
+                city: None,
+                at: seen,
+                improvement: crate::types::ImprovementKind::Mine,
+                gold: 0,
+                healed: 0,
+                food: Some(reward(CityId(999))),
+            },
+        ];
+        let raw = serde_json::to_value(visible_events(&events, &view, &view)).unwrap();
+        assert_eq!(
+            raw.as_array().unwrap().len(),
+            2,
+            "both actions stay visible"
+        );
+        for e in raw.as_array().unwrap() {
+            assert_eq!(
+                e["food"],
+                serde_json::json!({ "food": 50 }),
+                "amount kept, city hidden: {e}"
+            );
+        }
+        // The recipient's own team sees the city.
+        let own = player_view(&state, PlayerId(2));
+        let raw = serde_json::to_value(visible_events(&events, &own, &own)).unwrap();
+        assert_eq!(
+            raw[0]["food"]["city"],
+            serde_json::to_value(city.id).unwrap()
+        );
+        assert_eq!(raw[1]["food"]["city"], serde_json::json!(999));
     }
 
     #[test]

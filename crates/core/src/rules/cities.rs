@@ -39,6 +39,18 @@ pub fn bank_cap(state: &GameState, c: &City) -> i32 {
 /// worth one Food under the Balanced focus.
 pub const CLAIM_PULL_WEIGHT: i32 = 4;
 
+/// The item's name as `faction` sees it in its production list (e.g. the Swiss "Reisläufer"
+/// for a Pikeman, the Roman "Castrum" for Walls).
+pub fn item_name_for(faction: Faction, item: ProductionItem) -> &'static str {
+    match item {
+        ProductionItem::Unit { unit } => data::unit_name_for(faction, unit),
+        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
+            data::building_name_for(faction, building)
+        }
+        _ => item_name(item),
+    }
+}
+
 pub fn item_name(item: ProductionItem) -> &'static str {
     match item {
         ProductionItem::Unit { unit } => data::unit_name(unit),
@@ -189,7 +201,7 @@ fn check_order(
                 return Err(format!(
                     "{} cannot produce {}: {reason}",
                     c.name,
-                    item_name(item)
+                    item_name_for(state.player(c.owner).faction, item)
                 ));
             }
             if c.producing != Some(item)
@@ -198,7 +210,7 @@ fn check_order(
                 return Err(format!(
                     "{} cannot start {}: {reason}",
                     c.name,
-                    item_name(item)
+                    item_name_for(state.player(c.owner).faction, item)
                 ));
             }
         }
@@ -221,7 +233,7 @@ fn check_order(
                         "Queue item {}: {} cannot produce {}: {reason}",
                         index + 1,
                         c.name,
-                        item_name(item)
+                        item_name_for(state.player(c.owner).faction, item)
                     ));
                 }
                 // Only the head starts now; later items pay when they start.
@@ -232,7 +244,7 @@ fn check_order(
                     return Err(format!(
                         "{} cannot start {}: {reason}",
                         c.name,
-                        item_name(item)
+                        item_name_for(state.player(c.owner).faction, item)
                     ));
                 }
                 if data::is_great_work_item(item) {
@@ -2075,7 +2087,7 @@ fn advance_queue(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
                     reason: format!(
                         "{} skipped queued {}: {}{}",
                         c.name,
-                        item_name(item),
+                        item_name_for(state.player(c.owner).faction, item),
                         reason.trim_end_matches('.'),
                         if invalid.is_none() {
                             "; kept in queue"
@@ -2416,7 +2428,7 @@ pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events
             reason: format!(
                 "{} can no longer produce {}: {reason}{kept}",
                 c.name,
-                item_name(item)
+                item_name_for(state.player(c.owner).faction, item)
             ),
         });
         let c = state.cities.get_mut(&id).expect("city exists");

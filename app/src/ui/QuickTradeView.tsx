@@ -24,7 +24,7 @@ import { useAdvisor } from './advisorModel';
 import { Amount, Amounts } from './Amounts';
 import { useHostQuotes } from './dealQuotes';
 import { EmpireMark } from './EmpireIdentity';
-import { TreatyEmblem } from './ringMedallion';
+import { RelationBadge, TreatyEmblem } from './ringMedallion';
 import { useCoarsePointer } from './useCoarsePointer';
 
 type QuickDealsTab = 'treaties' | 'sell' | 'buy';
@@ -297,7 +297,7 @@ function ResourceTradeSection({
                         <span className="trade-empire-text">
                           <strong>{empire}</strong>
                           <span className="trade-empire-meta">
-                            <span className={`empire-relation ${state.toLowerCase()}`}><TreatyEmblem kind={state} size={13} />{state}</span>
+                            <RelationBadge kind={state} size={13} />
                             {side === 'buy' && row.theirSpare > 0 && (
                               <small className="trade-spare-tag">{row.theirSpare} spare {row.resource}</small>
                             )}
@@ -446,7 +446,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
                     <EmpireMark view={view} team={team} size={26} />
                     <span className="trade-empire-text">
                       <strong>{empireTitle(view, team)}</strong>
-                      <span className={`empire-relation ${state.toLowerCase()}`}><TreatyEmblem kind={state} size={13} />{state}</span>
+                      <RelationBadge kind={state} size={13} />
                       {joinWar && <small className="trade-note" data-testid="trade-join-war">Alliance: {joinWar.charAt(0).toLowerCase() + joinWar.slice(1)}</small>}
                     </span>
                   </span>
