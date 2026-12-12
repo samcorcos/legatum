@@ -707,8 +707,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A unit already off screen is one the player panned or jumped away from: a panel opening is no reason to fly back.
       if (origin.x < 0 || origin.y < 0 || origin.x > r.width || origin.y > r.height) return;
       const obstacles = hudObstacles(canvas, game);
-      const visible = visibleTilePoint(origin, Math.max(100, HEX_SIZE * camera.zoom * 2.5), bounds, obstacles)
-        ?? visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
+      const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
+      // A phone tap selects what is under the finger. While that tile is in view, keep it there, so the next tap
+      // at the same spot reaches it again (a garrison first, then its city).
+      if (phone && tile?.x === origin.x && tile.y === origin.y) return;
+      const visible = visibleTilePoint(origin, Math.max(100, HEX_SIZE * camera.zoom * 2.5), bounds, obstacles) ?? tile;
       if (!visible) return;
       camera.x += (origin.x - visible.x) / camera.zoom;
       camera.y += (origin.y - visible.y) / camera.zoom;
