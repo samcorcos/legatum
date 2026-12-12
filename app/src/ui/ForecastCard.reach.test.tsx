@@ -66,6 +66,16 @@ describe('a melee attack that lands on a later turn', () => {
     expect(container.textContent).not.toContain('→');
   });
 
+  it('a unit that can still shoot keeps its shot and says only the melee attack waits (#1551 review)', async () => {
+    const { v, horse, f, target } = await scene();
+    const shot = { ...f, ranged: true };
+    render(<ForecastCard forecast={f} ranged={false} view={v} unit={horse} target={target} reachTurns={2} shot={shot} />);
+    expect(byTestId('forecast-headline')!.textContent).toBe('No melee attack this turn');
+    expect(byTestId('forecast-shot-alt')!.textContent).toContain('Or shoot instead');
+    render(<ForecastSummary forecast={f} ranged={false} view={v} unit={horse} target={target} reachTurns={2} canShoot />);
+    expect(container.textContent).toContain('No melee attack this turn');
+  });
+
   it('an attack that lands this turn keeps the full forecast', async () => {
     const { v, horse, f, target } = await scene();
     render(<ForecastCard forecast={f} ranged={false} view={v} unit={horse} target={target} reachTurns={1} />);
