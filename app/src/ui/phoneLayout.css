@@ -196,6 +196,9 @@
   .game .map-touch-card:not(.at-top) { top: auto; bottom: calc(var(--phone-dock-h) + 8px); max-height: calc(50% - var(--phone-dock-h) - 28px); }
   .game .map-touch-card.at-top { top: var(--story-top); bottom: auto; max-height: max(180px, calc(50% - var(--story-top) - 28px)); }
   .game .map-touch-card .map-touch-head .btn { min-height: 44px; }
+  /* The card opens where the closed Lens chip and the Settle legend sit (the legend stays above cards, z-index 67).
+     While a card is open they step aside without leaving the layout, so the card's text and button are what a finger hits. */
+  .game:has(.map-touch-card) .map-lenses:not([data-open='true']) { visibility: hidden; }
 
   /* The Turn report is a panel of its own from under the top bar to the turn bar, over This Turn, its lines scrolling. */
   :root .game .report { top: calc(var(--phone-top) + 6px); bottom: calc(var(--phone-dock-h) + 8px); left: 8px; right: 8px; width: auto; max-height: none; z-index: 9; }

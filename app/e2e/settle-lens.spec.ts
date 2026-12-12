@@ -292,6 +292,40 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) for (const ad
   });
 });
 
+// Phone: the Settle legend sits above the lens chip at the foot of the map, where the site card opens too.
+test.describe('site inspector on a 390x844 phone (#1541)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('Best spot opens a card that the Lens chip and Settle legend do not cover', async ({ page }) => {
+    const away = settlerAwayFixture();
+    await open(page, false, away.fixture);
+    await frameSettler(page, 1, { id: away.settler!, at: away.settlerAt });
+    await expect(page.locator('.settle-persistent-legend')).toBeVisible();
+    await showMapOptions(page);
+    await page.getByRole('button', { name: 'Inspect best spot', exact: true }).click();
+    const inspector = page.getByLabel('Settlement suitability').last();
+    await expect(inspector.locator('[data-settle-band]')).toBeVisible();
+    const preview = page.getByRole('button', { name: 'Preview move to this site' });
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    // The closed Lens chip and the Settle legend share the card's place at the foot of the map: none of the
+    // card is under them, so what a finger hits anywhere on it is the card itself.
+    await expect.poll(() => inspector.evaluate((el) => {
+      const card = el.closest('.map-touch-card')!, c = card.getBoundingClientRect();
+      const covered: string[] = [];
+      for (let y = c.top + 4; y < c.bottom - 4; y += 12) for (let x = c.left + 8; x < c.right - 8; x += 24) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && !card.contains(hit)) covered.push(hit.className.toString());
+      }
+      return [...new Set(covered)];
+    }), { message: 'nothing covers the site card' }).toEqual([]);
+    await shot(page, '390x844', '06-inspect-preview-phone');
+    // Closing the card brings the chip and legend back.
+    await page.locator('.map-touch-card').getByRole('button', { name: /^Close/ }).click();
+    await expect(page.locator('.map-touch-card')).toHaveCount(0);
+    await expect(page.locator('.settle-persistent-legend')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Lens: / })).toBeVisible();
+  });
+});
+
 test.describe('hidden-city founding gap', () => {
   test.use({ viewport: { width: 1000, height: 600 } });
   test('removes a newly blocked explored site from the Settle lens and gives its anonymous tile-card reason', async ({ page }) => {
