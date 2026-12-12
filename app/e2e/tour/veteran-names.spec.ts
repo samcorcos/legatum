@@ -136,7 +136,9 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
     await expect(page.getByTestId('promotion-modal')).toBeVisible();
     await page.getByTestId('promo-modal-choice-Stalwart').click();
     if (size.name === PHONE.name) {
-      await page.getByRole('button', { name: /^End turn$/i }).click();
+      // While a unit still needs orders the phone turn bar offers only "Next"; ending early lives in the This Turn sheet.
+      await page.getByRole('button', { name: 'This Turn', exact: true }).click();
+      await page.getByTestId('phone-end-anyway').click();
       const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
       if (await dialog.isVisible().catch(() => false)) await dialog.getByRole('button', { name: 'End turn anyway', exact: true }).click();
     } else await endPlanning(page);

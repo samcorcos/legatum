@@ -1,7 +1,7 @@
 /* The naming ceremony: a dark takeover like the unit intro, the name set on a vellum ribbon like the one on the map. */
 .moment-lane:has(.naming) { z-index: 80; }
-.naming { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; overflow-y: auto; background: #100e0aeb; color: #eadfc9; pointer-events: auto; }
-.naming-card { width: min(620px, 100%); display: grid; justify-items: center; gap: 12px; padding: 28px 32px 24px; border: 1px solid #a68b52; background: #211e18; box-shadow: 0 16px 80px #0008; text-align: center; }
+.naming { position: fixed; inset: 0; z-index: 80; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px; overflow-y: auto; background: #100e0aeb; color: #eadfc9; pointer-events: auto; }
+.naming-card { width: min(620px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; padding: 28px 32px 24px; border: 1px solid #a68b52; background: #211e18; box-shadow: 0 16px 80px #0008; text-align: center; }
 .naming-art { width: 168px; height: 168px; object-fit: contain; }
 .naming-kicker { margin: 0; color: #c6ad73; font: 600 12px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .14em; }
 .naming-ribbon { position: relative; max-width: 100%; padding: 10px 56px 12px; background: linear-gradient(#efe4c8, #e2d3ae); color: #2a2216; box-shadow: inset 0 0 0 1px #b8995a, 0 2px 0 #0004;
