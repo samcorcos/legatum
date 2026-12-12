@@ -891,8 +891,11 @@ fn closed_refusal(
         Some(TreatyKind::OpenBorders) => "open its borders",
         _ => return None,
     };
+    // An unmet team's closure stays hidden: the proposer gets the ordinary first-contact refusal.
+    let met = state.diplomacy.as_ref().is_none_or(|d| d.met(team, other));
     [team, other]
         .into_iter()
+        .filter(|t| *t == team || met)
         .find(|t| crate::goals::team_closed(state, *t))
         .map(|t| {
             format!(
