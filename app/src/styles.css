@@ -576,6 +576,11 @@ p {
   background: color-mix(in srgb, var(--bad) 7%, var(--panel));
   border-left: 3px solid var(--bad);
 }
+/* A condition the player may keep on purpose (Lockdown Mode): ink, not the error red. */
+.title-notice.info {
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border-left-color: var(--ink);
+}
 .title-actions {
   display: flex;
   flex-direction: column;
