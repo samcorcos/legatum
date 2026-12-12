@@ -1719,6 +1719,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const users = idleNames.length > 0
         ? ` Idle: ${idleNames.slice(0, 3).join(', ')}${idleNames.length > 3 ? `, and ${idleNames.length - 3} more` : ''}.`
         : '';
+      // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
+      if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
       return e.idle === 0
         ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
         : levy !== null
