@@ -63,6 +63,7 @@ dialog.goal-dialog { width: min(660px, calc(100vw - 32px)); }
 .goal-dialog .goal-rows.tall th:first-child { width: 28%; }
 .goal-receivers { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0 0; padding: 0; list-style: none; max-height: none; }
 .goal-receivers li { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: 13px; }
+.goal-receiver-unknown { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--panel-2); border: 1px solid var(--rule); color: var(--ink-2); font: 700 14px/1 var(--display); }
 .goal-why { margin: 10px 0 0; font-weight: 600; color: var(--bad); }
 
 /* ---- a received broadcast: the prompt reuses the alarm screen (good news in gilt) ---- */
