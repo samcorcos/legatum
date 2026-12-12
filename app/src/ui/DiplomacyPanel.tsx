@@ -20,7 +20,7 @@ import { ALLIANCE_SHARES, allianceTerms, TREATY_TERMS, treatyDefinition } from '
 import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel } from './premium';
-import { RingMedallion, TreatyEmblem } from './ringMedallion';
+import { RelationBadge, RingMedallion, TreatyEmblem } from './ringMedallion';
 import { Amount, Amounts } from './Amounts';
 import { GIFT_RIVAL_RULE, GiftControl, TeamGifts } from './GiveGold';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
@@ -896,7 +896,7 @@ export function DiplomacyPanel() {
                     {aiMembers.some((p) => shownAiLevel(p, view.players)) && <small className="empire-pick-level">{aiMembers.map((p) => aiMembers.length === 1 ? `AI · ${shownAiLevel(p, view.players)}` : `${p.name}: ${shownAiLevel(p, view.players)}`).join(' · ')}</small>}
                     {bordersOpen(view, s.team) && <span className="empire-relation open-borders" title={treatyDefinition('OpenBorders') ?? undefined}><TreatyEmblem kind="OpenBorders" size={16} />Open Borders</span>}
                   </span>
-                  <span className={`empire-relation ${state.toLowerCase()}`} title={treatyDefinition(state) ?? undefined}><TreatyEmblem kind={state} size={16} />{state}{state !== 'War' && rowRelation && rowRelation.guarantee_until > view.turn && <> · truce through turn {rowRelation.guarantee_until - 1}</>}</span>
+                  <RelationBadge kind={state} title={treatyDefinition(state) ?? undefined}>{state !== 'War' && rowRelation && rowRelation.guarantee_until > view.turn && <> · truce through turn {rowRelation.guarantee_until - 1}</>}</RelationBadge>
                   <Tip hoverOnly className="empire-vp" content={`${s.vp} of ${s.target} VP`}><VpPips className="empire-vp-pips" vp={s.vp} target={s.target} perRow={s.target > 10 ? 10 : undefined} ink={playerInk(empireMembers(view, s.team)[0]?.id ?? 0)} /></Tip>
                 </button>
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}

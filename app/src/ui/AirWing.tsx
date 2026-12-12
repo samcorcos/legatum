@@ -32,7 +32,8 @@ import { RecordTally } from './TallyMarks';
 import { recordLine } from '../battleRecord';
 import { perkName, perkSummary } from '../promotion';
 import { ImproveRow } from './UnitImprovements';
-import { RingMedallion } from './ringMedallion';
+import { RelationBadge, RingMedallion } from './ringMedallion';
+import { relationKindOf } from '../diplomacy';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
@@ -281,16 +282,21 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </div>}
       {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>
         {(() => {
-          const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => client.forecast(view.me, plane.id, at, 'Ranged', pendingPromote ? [{ unit: plane.id, perk: pendingPromote.perk }] : undefined));
+          // The badge shows the real relation (an ally reads Alliance), apart from whether a strike needs a declaration first.
+          const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => client.forecast(view.me, plane.id, at, 'Ranged', pendingPromote ? [{ unit: plane.id, perk: pendingPromote.perk }] : undefined))
+            .map((t) => ({ ...t, relation: t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War' as const }));
           return targets.length === 0
             ? <li className="hint">{noTargetReason(view, city, plane.kind, orders)}</li>
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>
-              <button className={`air-target${air.hover && hexEq(air.hover, t.at) ? ' lit' : ''}`} onPointerEnter={() => ring(t.at)} onPointerLeave={() => ring(null)} onFocus={() => ring(t.at)} onBlur={() => ring(null)}
+              <button className={`air-target ${t.peace ? 'at-peace' : 'at-war'}${air.hover && hexEq(air.hover, t.at) ? ' lit' : ''}`} data-relation={t.relation} onPointerEnter={() => ring(t.at)} onPointerLeave={() => ring(null)} onFocus={() => ring(t.at)} onBlur={() => ring(null)}
                 onClick={() => (t.peace ? promptWar(t.spot.team, plane.id, t.at, true, true) : order({ type: 'AirStrike', plane: plane.id, target: t.at }))}>
                 <b>{t.name}</b>
                 <span className="muted air-where">{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)}</span>
-                <span className="air-forecast">{t.peace ? 'At Peace: Declare War and strike'
-                  : !t.forecast ? 'War declared this turn: the strike happens once the war begins'
+                <span className="air-forecast">{t.peace ? <RelationBadge kind={t.relation === 'Alliance' ? 'Alliance' : 'Peace'} quiet />
+                  : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}
+                  <span className="air-sep" aria-hidden="true">·</span>
+                  {t.peace ? 'Declare War and strike'
+                  : !t.forecast ? 'The strike happens once the war begins'
                   : t.forecast.air_defence ? <>Air Defence stops the strike: your {name} loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} />{t.forecast.air_defence.loss_chance > 0 ? ' and is destroyed' : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>

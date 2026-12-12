@@ -1,4 +1,4 @@
-//! Air promotions and nose-art names (rules 145): aircraft climb their own A/B ladder, the perks
+//! Air promotions and nose-art names (rules 146): aircraft climb their own A/B ladder, the perks
 //! fight in strikes and air duels, and the third promotion earns a name of their people.
 
 use super::air::{base_new, find};

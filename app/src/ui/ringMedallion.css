@@ -102,3 +102,11 @@
 /* Report lines: an era's numeral seal and a natural wonder's own painting stand in the ring. */
 .rm .rm-numeral { font-family: var(--display); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
 .rm .rm-wonder { border-radius: 50%; object-fit: cover; display: block; }
+
+/* RelationBadge: War / Peace / Alliance beside a rival's name. */
+.empire-relation { display: inline-flex; align-items: center; gap: 4px; border: 1px solid currentColor; color: var(--ink); font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+.empire-relation.war { color: var(--bad); }
+.empire-relation.alliance { color: var(--ink); background: var(--panel-2); }
+/* Inline in a line of text (hover card, target row): no box, the emblem and the word. */
+.empire-relation.quiet { border: 0; padding: 0; background: none; font-size: inherit; vertical-align: middle; }
+.empire-relation.peace.quiet { color: var(--ink-2); }

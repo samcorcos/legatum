@@ -1,4 +1,4 @@
-// Air promotions and nose-art names (rules 145): an aircraft's promotion opens the same popup as a land veteran's,
+// Air promotions and nose-art names (rules 146): an aircraft's promotion opens the same popup as a land veteran's,
 // its card shows the picker, perks and battle record, and its third perk earns a name in the naming ceremony.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
