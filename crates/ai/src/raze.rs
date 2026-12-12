@@ -13,7 +13,7 @@ use crate::analysis::defense_power;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::Planner;
 use legatum_core::view::CityView;
-use legatum_core::{BuildingKind, ProductionItem};
+use legatum_core::{BuildingKind, ProductionItem, UnitKind};
 
 /// Turns of a kept city's output the decision counts.
 const HORIZON: i32 = 40;
@@ -29,6 +29,12 @@ const FALL_FORECAST: i32 = 90;
 /// the unmatched share: an attack can reach it this turn, or not yet (troops can still come).
 const REACH_NOW: i32 = 75;
 const REACH_LATER: i32 = 40;
+/// Minimum forecast fall chance (percent) before `raze_save_veteran` credits an occupying
+/// garrison's value to razing.
+const GARRISON_FALL_MIN: i32 = 50;
+/// Fallback per-level veteran premium (percent) used by `raze_save_veteran` when
+/// `veteran_value_percent` is 0, so promoted veterans are still weighted above recruits.
+const GARRISON_VET_FALLBACK_PCT: i32 = 35;
 
 /// VP that would be restored to a former holder if this captured city were retaken.
 pub(crate) fn held_vp_at_city(city: &CityView) -> i32 {
@@ -172,7 +178,41 @@ impl Planner<'_> {
             .defend_cost(city, pressure - defense)
             .filter(|cost| *cost <= budget)
             .map_or(i32::MIN, |cost| worth - cost);
-        loot > risked.max(defended)
+        let save = self.garrison_save_value(city, fall, defended == i32::MIN);
+        loot.saturating_add(save) > risked.max(defended)
+    }
+
+    /// Gold-equivalent value of an endangered occupying military garrison at `city.pos` that
+    /// razing frees when the city is still frozen/locked, cannot afford reinforcements, and
+    /// faces high fall risk (`raze_save_veteran` gene, #1706). Uses only visible `PlayerView`
+    /// state.
+    fn garrison_save_value(&self, city: &CityView, fall: i32, cannot_reinforce: bool) -> i32 {
+        let weight = self.decisions.raze_save_veteran;
+        if weight <= 0 || !cannot_reinforce || fall < GARRISON_FALL_MIN {
+            return 0;
+        }
+        let frozen = city.detail.as_ref().is_some_and(|d| d.resistance > 0)
+            || city.occupation_lock.is_some();
+        if !frozen {
+            return 0;
+        }
+        let Some(garrison) = self
+            .ctx
+            .own_units
+            .iter()
+            .find(|u| u.pos == city.pos && u.military && u.kind != UnitKind::Scout)
+        else {
+            return 0;
+        };
+        let base_prod = self.effective_unit_cost(garrison);
+        let prod = if self.decisions.veteran_value_percent == 0 && garrison.level > 0 {
+            base_prod.saturating_mul(100 + i32::from(garrison.level) * GARRISON_VET_FALLBACK_PCT)
+                / 100
+        } else {
+            base_prod
+        };
+        let gold = prod.saturating_mul(legatum_core::data::BUY_COST_PERCENT) / 100;
+        gold.saturating_mul(fall) / 100 * weight / 100
     }
 
     /// Gold for enough of our cheapest buyable defender to cover `gap` power, or None
@@ -327,6 +367,148 @@ mod tests {
             planner(&v).own_capital_vp(&v.cities[0]),
             0,
             "our own capital scores nothing"
+        );
+    }
+
+    fn razes_with_save(view: &PlayerView, save_gene: i32) -> bool {
+        let mut p = crate::fixture::planner(view, 7);
+        p.decisions.raze_value = 1;
+        p.decisions.raze_save_veteran = save_gene;
+        p.plan_raze();
+        p.orders.iter().any(|o| matches!(o, Order::Raze { .. }))
+    }
+
+    #[test]
+    fn doomed_frozen_city_holding_promoted_veteran_razes_earlier_when_gene_enabled() {
+        // Enemy force threatens the city this turn without yet forecasting a same-turn fall
+        // (high `fall >= 50%`, cannot reinforce because home city has no buyable options),
+        // while a promoted wounded Musketman is pinned inside by occupation_lock + resistance.
+        let mut b = ViewBuilder::new(24, 18)
+            .city(1, ME, Hex::new(8, 8), 5)
+            .city(2, ME, Hex::new(16, 8), 4)
+            .unit(10, ME, UnitKind::Musketman, Hex::new(8, 8));
+        // Two enemy Musketmen + one Spearman at distance 2: they threaten this turn (`REACH_NOW`),
+        // pushing `fall` into the ~55% window where `raze_value` alone still keeps the city.
+        b = b
+            .unit(20, ENEMY, UnitKind::Musketman, Hex::new(10, 8))
+            .unit(21, ENEMY, UnitKind::Musketman, Hex::new(10, 7))
+            .unit(22, ENEMY, UnitKind::Spearman, Hex::new(8, 10));
+        let mut v_vet = b.build();
+        v_vet.cities[0].is_capital = false;
+        v_vet.cities[0].original_capital = false;
+        v_vet.cities[0].occupation_lock = Some(ENEMY);
+        let d = v_vet.cities[0].detail.as_mut().unwrap();
+        d.captured = true;
+        d.former_owner = Some(ENEMY);
+        d.raze_blocker = None;
+        d.resistance = 2;
+        let home = v_vet.cities[1].detail.as_mut().unwrap();
+        home.yields.total.food = 5;
+        home.yields.total.production = 4;
+        home.yields.total.gold = 2;
+        home.yields.total.science = 1;
+        let vet = v_vet.units.iter_mut().find(|u| u.id.0 == 10).unwrap();
+        vet.level = 2;
+        vet.hp = 65;
+        vet.occupation_lock = Some(ENEMY);
+
+        // Compare promoted veteran vs level-0 recruit save valuation directly.
+        let mut p_vet = crate::fixture::planner(&v_vet, 7);
+        p_vet.decisions.raze_value = 1;
+        p_vet.decisions.raze_save_veteran = 100;
+        let risk = p_vet.defense_risk(&v_vet.cities[0], None);
+        assert!(
+            risk.threatened && !risk.falls,
+            "fixture must test the pre-fall window (risk={risk:?})"
+        );
+        let vet_save = p_vet.garrison_save_value(&v_vet.cities[0], 60, true);
+
+        let mut v_rec = v_vet.clone();
+        v_rec.units.iter_mut().find(|u| u.id.0 == 10).unwrap().level = 0;
+        let mut p_rec = crate::fixture::planner(&v_rec, 7);
+        p_rec.decisions.raze_value = 1;
+        p_rec.decisions.raze_save_veteran = 100;
+        let rec_save = p_rec.garrison_save_value(&v_rec.cities[0], 60, true);
+        assert!(
+            vet_save > rec_save && rec_save > 0,
+            "promoted veteran ({vet_save}) must be valued strictly above a level-0 recruit ({rec_save})"
+        );
+
+        // With gene off, the city is kept (high worth vs non-guaranteed fall); with gene on,
+        // crediting the pinned veteran tips the decision to raze earlier.
+        assert!(
+            !razes_with_save(&v_vet, 0),
+            "default-off gene preserves existing raze_value decision"
+        );
+        assert!(
+            razes_with_save(&v_vet, 100),
+            "raze_save_veteran=100 razes earlier to save the pinned promoted veteran"
+        );
+
+        // Control: an empty city under the exact same threat does not get any garrison save.
+        let mut v_empty = v_vet.clone();
+        v_empty.units.retain(|u| u.id.0 != 10);
+        let mut p_empty = crate::fixture::planner(&v_empty, 7);
+        p_empty.decisions.raze_save_veteran = 100;
+        assert_eq!(
+            p_empty.garrison_save_value(&v_empty.cities[0], 60, true),
+            0,
+            "empty city has no occupying garrison to save"
+        );
+    }
+
+    #[test]
+    fn safe_or_reinforceable_or_unlocked_city_holding_veteran_is_not_razed() {
+        let b = ViewBuilder::new(24, 18)
+            .city(1, ME, Hex::new(8, 8), 3)
+            .city(2, ME, Hex::new(16, 8), 4)
+            .unit(10, ME, UnitKind::Musketman, Hex::new(8, 8));
+        let mut v = b.build();
+        v.cities[0].is_capital = false;
+        v.cities[0].occupation_lock = Some(ENEMY);
+        v.cities[0]
+            .great_works
+            .push(legatum_core::BuildingKind::GreatLibrary);
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.captured = true;
+        d.former_owner = Some(ENEMY);
+        d.raze_blocker = None;
+        d.resistance = 2;
+        let home = v.cities[1].detail.as_mut().unwrap();
+        home.yields.total.food = 5;
+        home.yields.total.production = 4;
+        home.yields.total.gold = 2;
+        home.yields.total.science = 1;
+        let vet = v.units.iter_mut().find(|u| u.id.0 == 10).unwrap();
+        vet.level = 3;
+        vet.hp = 60;
+        vet.occupation_lock = Some(ENEMY);
+
+        // Safe city holding a promoted veteran + Great Work must NOT be razed.
+        assert!(
+            !razes_with_save(&v, 100),
+            "safe city holding a veteran must not be razed"
+        );
+
+        // Reinforceable city (`cannot_reinforce = false`) gets zero garrison save credit.
+        let mut p = crate::fixture::planner(&v, 7);
+        p.decisions.raze_save_veteran = 100;
+        assert_eq!(
+            p.garrison_save_value(&v.cities[0], 75, false),
+            0,
+            "holdable/reinforceable city must not receive garrison save credit"
+        );
+
+        // Settled, unlocked city (`resistance == 0` and `occupation_lock == None`) gets zero
+        // garrison save credit because the veteran can evacuate without razing.
+        v.cities[0].occupation_lock = None;
+        v.cities[0].detail.as_mut().unwrap().resistance = 0;
+        let mut p_unlocked = crate::fixture::planner(&v, 7);
+        p_unlocked.decisions.raze_save_veteran = 100;
+        assert_eq!(
+            p_unlocked.garrison_save_value(&v.cities[0], 75, true),
+            0,
+            "unlocked settled city must not receive garrison save credit"
         );
     }
 }
