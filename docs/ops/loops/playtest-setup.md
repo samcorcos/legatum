@@ -29,12 +29,20 @@ Rotate between a fresh build of `origin/master` and production.
 **Master (default).** Build the exact fetched commit in its own worktree, with uploads off:
 
 ```sh
-git fetch origin master && git worktree add /tmp/pt-master origin/master && cd /tmp/pt-master
+set -e
+scratch=$(mktemp -d /tmp/pt-XXXXXXXXXX)
+git fetch origin master
+git worktree add --detach "$scratch/master" origin/master
+cd "$scratch/master"
+unset LEGATUM_GAMES_URL VITE_LEGATUM_GAMES_URL
 cargo install wasm-pack --version 0.15.0 --locked   # once per container, about 3 minutes
-LEGATUM_WASM_NO_OPT=1 CARGO_TARGET_DIR=/tmp/pt-target scripts/build-wasm.sh
+LEGATUM_WASM_NO_OPT=1 CARGO_TARGET_DIR="$scratch/target" scripts/build-wasm.sh
 LEGATUM_RELAY_URL=none scripts/build-web.sh --skip-wasm
-cd app && npx vite preview --port 4173 --strictPort &   # http://127.0.0.1:4173/
+cd app
+npx vite preview --host 127.0.0.1 --port 0
 ```
+
+Use the local URL printed by this preview. Stop it after the session and remove the clean worktree with `git worktree remove "$scratch/master"` from the original checkout. Keep the verified save outside the scratch directory.
 
 Leave `LEGATUM_GAMES_URL` and `VITE_LEGATUM_GAMES_URL` unset: a build without them uploads nothing. Use `LEGATUM_RELAY_URL=none` for solo play. Record the commit (`git rev-parse --short HEAD`) and the rules version in the checkpoint. If the rules version moves and an old save no longer loads, keep that campaign on its old build (rebuild that commit) and use current master separately for checks of shipped changes.
 
@@ -51,10 +59,11 @@ Record the web commit shown on the title screen. `?playtest=astra` marks a game 
 Chromium and Playwright are pre-installed in the container (`require('playwright')` works from any directory). Keep one browser alive for the whole session and drive it step by step, the way a player would:
 
 ```sh
-/opt/pw-browsers/chromium --headless=new --no-sandbox --remote-debugging-port=9222 --user-data-dir=/tmp/pt-profile about:blank &
+profile=$(mktemp -d /tmp/pt-profile-XXXXXXXXXX) || exit 1
+/opt/pw-browsers/chromium --headless=new --no-sandbox --remote-debugging-port=0 --user-data-dir="$profile" about:blank &
 ```
 
-Each step is a short Node script that attaches with `chromium.connectOverCDP('http://127.0.0.1:9222')`, takes the open page, does one player action (click a visible button by its text or role, press a key, drag the map), waits for the screen to settle, and saves a screenshot that you then look at. Choose the next action from that screenshot, not from the page's code.
+Use the full WebSocket URL printed by this browser after `DevTools listening on` as `PT_CDP_URL` in this session’s environment. Each step is a short Node script that attaches with `chromium.connectOverCDP(process.env.PT_CDP_URL)`, takes the open page, does one player action (click a visible button by its text or role, press a key, drag the map), waits for the screen to settle, and saves a screenshot that you then look at. Choose the next action from that screenshot, not from the page's code.
 
 Viewports: 1000x600 and 1440x900 for desktop, 390x844 with touch for iPhone (Playwright's iPhone device profile). Evidence screenshots for UI and art findings use all three; screenshots only you look at can use device scale 1.
 
