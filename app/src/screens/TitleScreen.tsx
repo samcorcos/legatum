@@ -203,7 +203,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
       openSetup('solo');
     }
   });
-  // A file chosen with Load Game replaces the saved game in progress, so it asks first, like a new game does.
+  // A file chosen with Load Game replaces the saved game, so it asks first, like a new game does.
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number } } | null>(null);
   const askThenLoad = async (save: SaveFile) => {
     if (needsOnlineHost(save)) {
