@@ -65,7 +65,7 @@ export function supplySummary(s: SupplyView, levy: number | null = null): string
   if (!s.revealed) return revealHint(s.resource);
   const idle = s.idle?.length ?? 0;
   if (idle > 0) return `${name}: needs ${s.used.total}, supplies ${s.supplied.total}, so ${idleCountText(idle)}`;
-  if (s.supplied.total === 0) return levy !== null ? `${name}: the Levy takes all of it until turn ${levy}` : `${name}: no deposit inside your borders yet`;
+  if (s.supplied.total === 0) return levy !== null ? `${name}: the Levy takes all your ${name} until turn ${levy}` : `${name}: no deposit inside your borders yet`;
   const spare = Math.max(0, s.spare);
   return `${name}: ${supplyAtWork(s)} of ${s.supplied.total} at work, ${spare} to spare`;
 }

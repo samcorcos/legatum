@@ -1717,7 +1717,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : '';
       return e.idle === 0
         ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
-        : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${levy !== null ? levyClause(e.resource, levy) : fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
+        : levy !== null
+        ? line('economy', `Short of ${name}: ${idleCountText(e.idle)}, because ${levyClause(e.resource, levy).replace(/^T/, 't')}${users}`, {
+          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: 2, tone: toneFor(e.player, false),
+        })
+        : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
         });
     }

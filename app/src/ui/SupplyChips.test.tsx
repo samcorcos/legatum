@@ -327,7 +327,7 @@ it.each(['Coal', 'Oil'] as const)('under a Levy the %s table keeps the Levy row 
   expect(tip.textContent).toContain('Given up for the Levy until turn 170−6');
   expect(tip.textContent).toContain(`The Levy takes all your ${resource} until turn 170.`);
   expect(tip.textContent).not.toMatch(/Bring (a|an|another) .* deposit/);
-  expect(supplySummary({ ...s, idle: [] }, levyUntil(view!, s))).toBe(`${resource}: the Levy takes all of it until turn 170`);
+  expect(supplySummary({ ...s, idle: [] }, levyUntil(view!, s))).toBe(`${resource}: the Levy takes all your ${resource} until turn 170`);
   expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe(`The Levy takes all your ${resource} until turn 170.`);
 });
 
