@@ -24,6 +24,7 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Daily commitments check](#daily-commitments-check) | Claude | daily 8:41 ET | Finds agreed work that has stalled or not landed | [commitments-check.md](commitments-check.md) | no | enabled, last run 13:41 OK |
 | [Nightly lean check](#nightly-lean-check) | Claude (Fable) | daily 2:13 ET | Speed and size regressions, real players' telemetry | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 07:13 OK |
 | [Weekly lean improvement](#weekly-lean-improvement) | Claude (Fable) | Sunday 3:41 ET | One small behaviour-identical speed or size PR | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 12-06 OK |
+| [Weekly player performance report](#weekly-player-performance-report) | Claude | Monday 14:20 | Load, turn and frame times by kind of device from players' uploads, phones first | [player-perf-report.md](player-perf-report.md) | yes | not scheduled yet: created after this row merges |
 | [Claude playtest](#claude-playtest) | Claude | hourly :35 | Plays the game, files the top three findings | [playtest.md](playtest.md) (shared) | yes (spare capacity only) | paused 2026-12-11 after run 8 (23:35); kept for its history |
 | [Growth daily](#growth-daily) | Claude (Growth project) | daily, US Eastern morning | Listens and replies on Legatum's channels, does one piece of the week's plan, records numbers | [growth-daily.md](growth-daily.md) | spend cap in the Growth project | not scheduled yet: created in the Growth project after this row merges |
 | [Growth weekly](#growth-weekly) | Claude (Growth project) | Monday, US Eastern morning | Scores the week, judges experiments, plans the next week, reports to the maintainer | [growth-weekly.md](growth-weekly.md) | spend cap in the Growth project | not scheduled yet |
@@ -62,6 +63,10 @@ Long-lived session, Fable. Budget gate, then players' telemetry from uploaded ga
 ## Weekly lean improvement
 
 Same session as the nightly check. One or two small behaviour-identical PRs a week. **Healthy:** a run in the last 8 days and, most weeks, a PR. **Stop:** pause it in Scheduled.
+
+## Weekly player performance report
+
+Long-lived cloud session, Monday. Budget gate, then `tools/games/analyse_games.py perf-report` over the week's uploads: p50 and p90 of title screen, engine, map making, start to map drawn, end turn, frame times and page memory, by kind of device, plus earlier visits that never finished loading or crashed. Flags thresholds and week-on-week regressions, finds causes, and posts the headline phone and desktop numbers. Reports in `/mnt/project-files/perf/players/` (private). **Healthy:** a report file dated in the last 8 days. **Stop:** pause it in Scheduled.
 
 ## Claude playtest
 

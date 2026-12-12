@@ -187,6 +187,8 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
+    ['yours bombarded to ruins', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at, bombed: true }), 'bad'],
+    ['you bombarded theirs to ruins', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at, bombed: true }), 'good'],
   ],
   BuildingDismantled: [['yours', ev({ type: 'BuildingDismantled', city: 1, owner: 0, building: 'Workshop', reason: 'experimental capture plunder' }), 'bad']],
   ItemBought: [['routine', ev({ type: 'ItemBought', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' }, gold: 60 }), 'neutral']],
@@ -212,6 +214,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   TileBuyLost: [
     ['yours', ev({ type: 'TileBuyLost', city: 1, owner: 0, tile: at, winner: 2, winner_city: 5, rule: 'Closer' }), 'bad'],
+  ],
+  CityBombarded: [
+    ['your city bombarded', ev({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at, population_lost: 1, population_left: 2 }), 'bad'],
+    ['you bombarded theirs', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 1, population_left: 1 }), 'good'],
   ],
   CityLooted: [
     ['your capital looted', ev({ type: 'CityLooted', city: 1, owner: 0, at, gold: 60, population_lost: 1 }), 'bad'],

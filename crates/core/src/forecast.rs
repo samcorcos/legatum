@@ -101,6 +101,39 @@ pub struct BattleForecast {
     /// (`rules::air`). Omitted for every other attack, and for a Stealth Bomber, which passes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air_defence: Option<AirDefenceForecast>,
+    /// What a shot or strike does to what has no defence left (rules 141, `rules::bombard`): a
+    /// hostile city seen at 0 HP with no garrison loses population, or an empty barbarian camp
+    /// is destroyed. Omitted for every other attack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bombard: Option<BombardForecast>,
+}
+
+/// A bombarding hit (rules 141): one population killed per hit, the city destroyed by the hit
+/// that kills its last; an empty camp destroyed outright. No XP, no Gold. A ground shot at an
+/// empty city still waits for a defender who slips in that turn (`rules::battle::HeldShot`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BombardForecast {
+    /// The city's population before the hit (0 for a camp).
+    pub population: i32,
+    /// Population the hit kills.
+    pub population_lost: i32,
+    /// The hit destroys the city (its last population) or the camp.
+    pub destroys: bool,
+    /// The target is an empty barbarian camp.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camp: bool,
+}
+
+impl BombardForecast {
+    fn city(population: i32) -> Self {
+        let lost = crate::rules::bombard::POPULATION_PER_HIT.min(population.max(0));
+        BombardForecast {
+            population,
+            population_lost: lost,
+            destroys: population - lost <= 0,
+            camp: false,
+        }
+    }
 }
 
 /// What an Air Defence does to one air strike on its city: it takes a Fighter's place in the duel
@@ -676,7 +709,39 @@ pub fn forecast_attack_mode(
             walls_hp: c.walls_hp,
             era: view.era_of(c.owner),
         },
-        (None, None) => return None,
+        (None, None) => {
+            // Rules 141: an empty barbarian camp in sight can be shot to pieces.
+            let camp = ranged
+                && view
+                    .barbarian_camps
+                    .iter()
+                    .any(|c| c.pos == target && c.visible)
+                && !att.owner.is_barbarian()
+                && !view.units.iter().any(|u| u.pos == target);
+            return camp.then(|| BattleForecast {
+                attacker_strength: Breakdown::default(),
+                defender_strength: Breakdown::default(),
+                win_chance: 100,
+                loss_chance: 0,
+                expected_damage_to_attacker: 0,
+                expected_damage_to_defender: 0,
+                attacker_hp: att.hp,
+                defender_hp: 0,
+                ranged: true,
+                city_strike: None,
+                garrison: None,
+                sack_gold: None,
+                walls: None,
+                city_hp_percent: None,
+                air_defence: None,
+                bombard: Some(BombardForecast {
+                    population: 0,
+                    population_lost: 0,
+                    destroys: true,
+                    camp: true,
+                }),
+            });
+        }
     };
 
     let defeated_city = matches!(defender, Defender::City { hp: 0, .. });
@@ -939,6 +1004,12 @@ pub fn forecast_attack_mode(
         walls,
         city_hp_percent,
         air_defence: None,
+        bombard: match defender {
+            Defender::City { hp, population, .. } if ranged && hp <= 0 => {
+                Some(BombardForecast::city(population))
+            }
+            _ => None,
+        },
     })
 }
 

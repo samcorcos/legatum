@@ -12,7 +12,7 @@ On a phone, a "Next: Build" that opens an idle city with no advisor card up ring
 
 | Feature | Trigger and target | Coverage |
 | --- | --- | --- |
-| Move, Found City, production, research, ranged attacks | Pending decision and Hard's fogged plan; selected unit/city, destination, Build or Research control | `advisor.test.ts`, `AdvisorCard.test.tsx` |
+| Move, Found City, production, research, ranged attacks | Pending decision and Hard's fogged plan; selected unit/city, destination, Build or Research control. Rules 141: a planned shot at an empty 0-health city says it kills 1 population (or destroys the city) and that walking in captures instead; a planned move into your own undefended 0-health city says each hit there kills 1 population | `advisor.test.ts`, `AdvisorCard.test.tsx` |
 | Coast embarkation (`Sailing`) | When Hard's plan recommends `Sailing` (`EMBARK_TECH`), `researchWhy` explains `"Sailing lets your land units cross Coast tiles."` at the existing Research target (`tech:Sailing` when Research is open); full embarkation rules live on the Sailing technology card and in How to Play | `advisorModel.ts::researchWhy`, `advisor.test.ts`, `GuideContent.tsx` |
 | Fortify, Sleep, Skip, Auto-explore, End turn | Relevant plan action. The idle-order lesson points to Fortify for eligible units on land and Sleep for Scouts, civilians and units on Coast. Routine steps stop after practice on three turns. | `advisorModel.ts::unitSuggestion` and `practiceKind`, `advisor.test.ts` |
 | Auto-explore discovery | From turn 5, an unassigned healthy Scout with unexplored land and no visible nearby threat; Scout then Auto-explore | `advisorDiscovery.test.ts`; independent of Hard choosing the order |

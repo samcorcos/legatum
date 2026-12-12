@@ -220,3 +220,16 @@ it('captures the record after each of the first five turns, then every fifth', a
   const turns = Array.from({ length: 22 }, (_, i) => i).filter(isHistoryCheckpoint);
   expect(turns).toEqual([0, 1, 2, 3, 4, 5, 10, 15, 20]);
 });
+
+it('historyToRecord gives earlier unfinished loads to one game and keeps them in its later checkpoints', async () => {
+  const data = new Map<string, string>([['legatum.bootPrior.v2', JSON.stringify({ stuckLoads: 0, stuckStarts: 1, crashes: 0, lastPhase: 'starting' })]]);
+  vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k) });
+  const { historyToRecord } = await import('./gameUpload');
+  const perf = { v: 1 as const, load: {}, turns: {}, env: { renderer: '2d' as const, dpr: 1 } };
+  const client = { archive: () => recording(), publicArchive: () => recording() };
+  const prior = { stuckLoads: 0, stuckStarts: 1, crashes: 0, lastPhase: 'starting' };
+  expect(JSON.parse(historyToRecord(client, [], [], perf)).perf.prior).toEqual(prior);
+  expect(JSON.parse(historyToRecord(client, [], [], perf)).perf.prior).toEqual(prior);
+  const other = { archive: () => recording('web-1795310626070-619872b4c1b6c000-89f1f0f11637b001'), publicArchive: () => recording('web-1795310626070-619872b4c1b6c000-89f1f0f11637b001') };
+  expect(JSON.parse(historyToRecord(other, [], [], perf)).perf).not.toHaveProperty('prior');
+});

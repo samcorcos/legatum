@@ -4,6 +4,8 @@ import './brand/tokens.css';
 import './brand/fonts';
 import './styles.css';
 import { startFrameTelemetry } from './frameTelemetry';
+import { startBootTracking, setBootPhase } from './loadTelemetry';
+import { perfNow, recordTerrainMs } from './perfTelemetry';
 import './online.css';
 import './touch.css';
 import { App } from './App';
@@ -23,6 +25,8 @@ import './phoneSetup.css';
 
 // First, so an error anywhere below is logged and a fatal one reaches the crash card, not a blank page.
 installGlobalErrorHandlers();
+// Counts the previous visit if it closed while still loading, for the next uploaded game (loadTelemetry.ts).
+startBootTracking();
 
 // Sound unlocks on the first gesture (autoplay rules). The committed viewer's
 // people and diplomacy state select the music; title and other screens use the title piece.
@@ -43,9 +47,13 @@ useGame.subscribe((state) => {
 // fails to download or start shows the crash card with Reload instead of the app (a build without the
 // engine keeps its own "missing from this build" screen).
 let engineFailure: unknown = null;
+const terrainStart = perfNow();
 void Promise.all([
-  loadTerrainSprites().catch(() => undefined),
-  loadWasmModule().catch((error: unknown) => {
+  loadTerrainSprites().catch(() => undefined).finally(() => {
+    const end = perfNow();
+    if (terrainStart !== null && end !== null) recordTerrainMs(end - terrainStart);
+  }),
+  loadWasmModule().then(() => setBootPhase('engine'), (error: unknown) => {
     if (!wasmAvailable()) return;
     console.error('Legatum: the game engine did not load', error);
     engineFailure = error ?? new Error('The game engine did not load');
