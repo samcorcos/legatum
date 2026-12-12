@@ -33,7 +33,7 @@ export function cardAsk(text: string, kind?: string): string {
   const ask = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : text;
   const sentence = ask.charAt(0).toUpperCase() + ask.slice(1);
   const rule = /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
-  return kind === 'HumbleTheMighty' ? `${rule} If you lead, even in a tie, target any rival with the most VP.` : rule;
+  return kind === 'HumbleTheMighty' ? `${rule} If first or tied for first, target your top rival.` : rule;
 }
 
 const resourceWords = (resources: readonly Resource[]): string => (resources.length === 1 ? resources[0] : 'strategic resource');
