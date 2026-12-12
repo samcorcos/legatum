@@ -441,13 +441,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
     return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
   }, [view, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
-  /** A route warning belongs to the tile it previews (hover or the open preview card). */
-  /** The reinforcement note for a move into your own threatened, ungarrisoned city. A unit the city fire
-   * destroys before it moves never arrives, so it promises no garrison or support. */
-  const reinforcementAt = (h: Hex | null | undefined) => (h && view && ownSel && !previewDoomed ? reinforcementNote(view, ownSel, h) ?? undefined : undefined);
-  const routeWarningAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.warning ?? undefined : undefined);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
+  /** The reinforcement note for a move into your own threatened, ungarrisoned city. A unit the city fire
+   * destroys before it moves never arrives, so it promises no garrison or support. */
+  const reinforcementAt = (h: Hex | null | undefined) => (h && view && ownSel && !previewDoomed ? reinforcementNote(view, ownSel, h, reachTurnsAt(h)) ?? undefined : undefined);
+  /** A route warning belongs to the tile it previews (hover or the open preview card). */
+  const routeWarningAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.warning ?? undefined : undefined);
   const settlePreviewBlocker = view && ownSel && isReadyFounder(view, ownSel) && previewTarget
     && view.tiles[tileIndex(previewTarget, view.width, view.height)]?.explored
     ? foundCityBlocker(view, previewTarget) : null;

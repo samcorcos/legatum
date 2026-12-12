@@ -7,6 +7,7 @@
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
+import { cityFireIsLethal } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
@@ -313,6 +314,8 @@ export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders
     const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && attacksInMelee(u.kind) && u.occupation_lock == null);
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
     if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
+    // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
+    if (cityFireIsLethal(v, unit)) continue;
     const enemies = strikers(v, city);
     if (!enemies.length) continue;
     // Already ordered: nothing to teach this turn.

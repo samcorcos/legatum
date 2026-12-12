@@ -478,7 +478,16 @@ describe('reinforcement note', () => {
     expect(note).toContain(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison`);
     expect(note).toContain("health absorbs the first hits");
     const far = neighbors(neighbors(city.pos)[3])[3];
-    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain('more than one step');
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain('A capture on an earlier step still beats it.');
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos, 1)).toContain('becomes its garrison');
+  });
+
+  it('promises no garrison when the route arrives on a later turn (#1647)', () => {
+    const unit = { ...own(), pos: neighbors(neighbors(city.pos)[3])[3] };
+    view.units = [unit, enemyNear(neighbors(city.pos)[0])];
+    const note = reinforcementNote(view, unit, city.pos, 3);
+    expect(note).toBe(`Your Spearman reaches ${city.name} in 3 turns. Until then the city stands empty.`);
+    expect(note).not.toContain('garrison');
   });
 
   it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {

@@ -164,7 +164,10 @@ function decides what an attack on a hostile city's tile damages:
   move). Order-independent: intents are keyed by unit id. UI: the report line "Your Legionary
   reached Keystone Wreck first and held it" (or "...fought as its garrison, but the city fell"),
   `app/src/format.ts`; a tile-card note on your own threatened, ungarrisoned city when a unit is
-  selected (`app/src/ui/forecastWarnings.ts::reinforcementNote`). Tests:
+  selected (`app/src/ui/forecastWarnings.ts::reinforcementNote`); the garrison promise shows only
+  when the drawn route arrives this turn, otherwise the note gives the arrival ("Your <Unit> reaches
+  <City> in N turns. Until then the city stands empty."), and the advisor's Support tip skips a unit
+  the city fire destroys before it moves (#1647). Tests:
   `rules/reinforcement_tests.rs`, parity in `app/src/test/cityStrike.wasm.test.ts`.
 - **Supported defence: the garrison and its supporters share the damage and all fight back; a
   city falls only when all of them are dead** (designer, 2026-11-15, replacing "relief chains in"
