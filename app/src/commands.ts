@@ -8,7 +8,7 @@ import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromot
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt } from './rangedTargets';
-import { cityFireIsLethal, lethalCityName } from './cityFire';
+import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, suresToClear } from './path';
@@ -158,7 +158,8 @@ function lockedRefusal(u: UnitView): boolean {
 function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
   if (!view || !cityFireIsLethal(view, u)) return false;
-  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. No order can save it.`);
+  // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade can save it.' : 'No order can save it.'}`);
   return true;
 }
 
@@ -418,7 +419,7 @@ function refuse(why: string): void {
 export function upgradeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  if (!u || !v || doomedRefusal(u)) return;
+  if (!u || !v || (!upgradeSaves(v, u) && doomedRefusal(u))) return;
   // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
   const s = st();
   const orders = s.orders[s.seat] ?? [];

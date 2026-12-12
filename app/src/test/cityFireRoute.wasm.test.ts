@@ -12,7 +12,7 @@ import { coreFixture } from './coreFixture';
 import { idxOf, refreshVision, spawnUnit } from './fixtureEngine';
 import type { MState } from './fixtureState';
 import { swissWarFixture } from './swissWarFixture';
-import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText } from '../cityFire';
+import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText, upgradeSaves } from '../cityFire';
 import type { PathStep } from '../path';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -37,6 +37,18 @@ function load(s: MState) {
   return core;
 }
 const step = (hex: Hex, turn: number, endsTurn = false): PathStep => ({ hex, turn, endsTurn });
+/** Agra walled at `middle`; `at` beside it is player 1's land, with Iron Working and an Iron deposit by its city (a Phalangite uses 1 Iron). */
+function upgradeFixture() {
+  const s = swissWarFixture({ gold: 1000 }); addCity(s, 0, middle);
+  const at = away(middle, 0, 1);
+  s.owner[idxOf(s, at)] = 1;
+  s.players[1]!.techs.push('IronWorking');
+  const keep = s.cities.find((c) => c.owner === 1)!;
+  const iron = neighbors(keep.pos)[0];
+  s.owner[idxOf(s, iron)] = 1; s.tileCity[idxOf(s, iron)] = keep.id;
+  (s.resource ??= s.terrain.map(() => null))[idxOf(s, iron)] = 'Iron';
+  return { s, at };
+}
 
 describe.skipIf(!available)('move preview city fire', () => {
   beforeAll(async () => {
@@ -150,5 +162,42 @@ describe.skipIf(!available)('move preview city fire', () => {
     expect(unitCityFireText(view, me)).toMatch(/^Agra fires at this unit before anyone moves \(−\d+ health\)\.$/);
     expect(cityFireIsLethal(view, me)).toBe(false);
     expect(unitCityFireText(view, view.units.find((x) => x.id === far.id)!)).toBeNull();
+  });
+
+  // Upgrades resolve before the ranged phase and the shot uses the new kind's defense (core
+  // `unit_phases_before_cities`, then `resolve_ranged`), so an upgrade can save a unit the shot would destroy.
+  it('an upgrade that lands before the shot can save a unit the shot would destroy', () => {
+    const { s, at } = upgradeFixture();
+    s.players[1]!.techs.push('Mathematics');
+    const u = spawnUnit(s, 1, 'Spearman', at, false);
+    const at_ = (hp: number) => { u.hp = hp; const core = load(s); const view = core.view(1); return { core, view, me: view.units.find((x) => x.id === u.id)! }; };
+    const hp = [...Array(99).keys()].map((k) => k + 1).find((h) => { const { view, me } = at_(h); return cityFireIsLethal(view, me) && upgradeSaves(view, me); });
+    expect(hp).toBeDefined();
+    const { core, me } = at_(hp!);
+    expect(me.upgrade_cost).not.toBeNull();
+    const events = core.endTurn({ 1: [{ type: 'UpgradeUnit', unit: u.id }] }).events;
+    expect(events.some((e) => e.type === 'UnitUpgraded' && e.unit === u.id)).toBe(true);
+    expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(false);
+    expect(core.view(1).units.find((x) => x.id === u.id)?.kind).toBe('Phalangite');
+    // Control: the same unit with no upgrade order is destroyed by the shot.
+    const plain = at_(hp!).core.endTurn({}).events;
+    expect(plain.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(true);
+  });
+
+  it('no upgrade saves a unit the engine would not upgrade, or one the upgraded kind still dies as', () => {
+    const { s, at } = upgradeFixture();
+    const u = spawnUnit(s, 1, 'Spearman', at, false); u.hp = 5;
+    // No Mathematics: no legal upgrade.
+    let view = load(s).view(1);
+    let me = view.units.find((x) => x.id === u.id)!;
+    expect(cityFireIsLethal(view, me)).toBe(true);
+    expect(upgradeSaves(view, me)).toBe(false);
+    // Legal, but 5 health dies as a Phalangite too.
+    s.players[1]!.techs.push('Mathematics');
+    view = load(s).view(1);
+    me = view.units.find((x) => x.id === u.id)!;
+    expect(me.upgrade_cost).not.toBeNull();
+    expect(cityFireIsLethal(view, me)).toBe(true);
+    expect(upgradeSaves(view, me)).toBe(false);
   });
 });

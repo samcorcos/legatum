@@ -5,7 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const fire = vi.hoisted(() => ({ unit: -1 }));
+const fire = vi.hoisted(() => ({ unit: -1, saves: false }));
 const LINE = 'Agra destroys this unit before anyone moves (−5 health).';
 vi.mock('../cityFire', async (importOriginal) => {
   const m = await importOriginal<typeof import('../cityFire')>();
@@ -14,6 +14,8 @@ vi.mock('../cityFire', async (importOriginal) => {
     cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => a[1].id === fire.unit || m.cityFireIsLethal(...a),
     unitCityFireText: (...a: Parameters<typeof m.unitCityFireText>) => a[1].id === fire.unit ? LINE : m.unitCityFireText(...a),
     lethalCityName: (...a: Parameters<typeof m.lethalCityName>) => a[1].id === fire.unit ? 'Agra' : m.lethalCityName(...a),
+    // Whether an upgrade saves it is forecast by the WASM core too (cityFireRoute.wasm.test.ts).
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => a[1].id === fire.unit ? fire.saves : m.upgradeSaves(...a),
   };
 });
 import { UnitPanel } from './UnitPanel';
@@ -33,6 +35,7 @@ beforeEach(() => {
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
   fire.unit = -1;
+  fire.saves = false;
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -48,6 +51,14 @@ async function game() {
   unit.hp = 5;
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   return { view, unit };
+}
+
+/** Make the unit a Spearman whose upgrade to a Phalangite is legal now: Mathematics known, on its own land, Gold to pay. */
+function legalUpgrade(view: PlayerView, unit: UnitView) {
+  view.research.known = [...view.research.known, 'Mathematics'];
+  view.tiles[tileIndex(unit.pos, view.width, view.height)]!.owner = view.me;
+  view.economy.gold = 1000;
+  Object.assign(unit, { kind: 'Spearman', upgrade_cost: 30, upgrade_to: 'Phalangite', upgrade_breakdown: { total: 30, parts: [['Base upgrade Gold', 30]] } });
 }
 
 it('a doomed unit is not waiting for orders and is never the next decision', async () => {
@@ -142,18 +153,57 @@ it('with no legal shot a doomed Archer is skipped like any other unit', async ()
   }
 });
 
-it('the F, H, Space and U keys queue no order for a doomed unit; F names the city', async () => {
-  const { unit } = await game();
+it('the F, U, H and Space keys queue no order for a doomed unit; F names the city', async () => {
+  const { view, unit } = await game();
+  legalUpgrade(view, unit);
   fire.unit = unit.id;
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   sleepSelected();
   expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. No order can save it.');
+  // U before Space: Space advances the selection.
+  upgradeSelected();
+  expect(useGame.getState().orders[0]).toEqual([]);
   healSelected();
   skipSelected();
-  upgradeSelected();
   expect(useGame.getState().orders[0]).toEqual([]);
   fire.unit = -1;
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+  upgradeSelected();
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'UpgradeUnit', unit: unit.id }]);
+});
+
+// An upgrade resolves before the shot and can raise the unit's defense enough to survive it (core
+// `unit_phases_before_cities`): then Upgrade is the one order left, and the unit still asks for orders.
+it('a doomed unit an upgrade saves asks for orders, and its card leads with Upgrade alone', async () => {
+  const { view, unit } = await game();
+  legalUpgrade(view, unit);
+  fire.unit = unit.id;
+  fire.saves = true;
+  expect(unitsNeedingOrders(view, []).map((u) => u.id)).toContain(unit.id);
+  // Selected, so its card holds the turn's lead (unitCardLeads).
+  useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(`${LINE} Only an upgrade saves it.`);
+  expect(container.textContent).toContain('Needs orders');
+  const primary = container.querySelectorAll('button.primary');
+  expect(primary.length).toBe(1);
+  expect(primary[0]!.textContent).toContain('Upgrade');
+  for (const label of ['Move', 'Heal', 'Fortify', 'Sleep', 'Skip this turn', 'Siege']) {
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.trim().startsWith(label))).toBe(false);
+  }
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} Only an upgrade saves it.`);
+  expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Upgrade to Phalangite']);
+});
+
+it('U upgrades a doomed unit the upgrade saves; other keys say only an upgrade can save it', async () => {
+  const { view, unit } = await game();
+  legalUpgrade(view, unit);
+  fire.unit = unit.id;
+  fire.saves = true;
+  useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   sleepSelected();
-  expect(useGame.getState().orders[0]).toEqual([{ type: 'SleepUnit', unit: unit.id }]);
+  expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. Only an upgrade can save it.');
+  upgradeSelected();
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'UpgradeUnit', unit: unit.id }]);
 });

@@ -54,9 +54,11 @@ export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['
   return changes.join(' · ');
 }
 
-export function UnitImprovements({ unit, view, check, primary, pending, gold, siegeGold, siegeBlocker }: {
+export function UnitImprovements({ unit, view, check, primary, pending, gold, siegeGold, siegeBlocker, noSiege = false }: {
   unit: UnitView; view: PlayerView; check: UpgradeCheck | null;
   primary: 'upgrade' | 'siege' | null; pending?: string; gold: number; siegeGold: number; siegeBlocker?: string | null;
+  /** Leave Siege out (a unit city fire destroys this turn: Siege can't save it). */
+  noSiege?: boolean;
 }) {
   const id = useId();
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
@@ -64,7 +66,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   const castrumHeal = faction === 'Rome' && unit.hp < 100
     && view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r && c.detail?.buildings.includes('Walls'))
     && unitClass(unit.kind) === 'Melee' ? Math.min(50, 100 - unit.hp) : 0;
-  const offer = unit.siege_offer;
+  const offer = noSiege ? undefined : unit.siege_offer;
   // The newer unit its supply holds back: one quiet line under the upgrade, as in the build list.
   const held = unit.upgrade_held_back;
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);

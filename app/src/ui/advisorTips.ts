@@ -7,7 +7,7 @@
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
-import { cityFireIsLethal } from '../cityFire';
+import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
@@ -477,8 +477,8 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit || orders.some((o) => 'unit' in o && o.unit === id)) continue;
-    // A doomed unit's card offers no Upgrade (#1632).
-    if (cityFireIsLethal(v, unit)) continue;
+    // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
+    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit)) continue;
     const check = upgradeCheck(unit, v, v.economy.gold);
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
