@@ -925,6 +925,18 @@ pub enum Event {
         perk: VeteranPerk,
         at: Hex,
     },
+    /// A ground combat unit earned its name with its third veteran promotion
+    /// (`rules::battle_record::earned_name`): the name, the deed it honours and the city it is
+    /// named for.
+    UnitNamed {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        name: String,
+        deed: crate::rules::battle_record::NameDeed,
+        place: String,
+        at: Hex,
+    },
     /// A land military unit pillaged an at-War empire's improved resource tile (`Order::Pillage`).
     TilePillaged {
         raider: PlayerId,

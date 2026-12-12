@@ -45,16 +45,5 @@ export function cityAttackXp(before: number, after: number): number {
   return after <= 0 ? P.cityDefeatedXp : P.cityAttackXp;
 }
 
-const TITLES = (P.veteranTitles ?? {}) as Partial<Record<Faction, Record<string, readonly string[]>>>;
-
-function ordinal(n: number): string {
-  const tens = n % 100, ones = n % 10;
-  const suffix = tens >= 11 && tens <= 13 ? 'th' : ones === 1 ? 'st' : ones === 2 ? 'nd' : ones === 3 ? 'rd' : 'th';
-  return `${n}${suffix}`;
-}
-
-/** The regimental name a unit earns with its third veteran perk (core `promotion::default_veteran_name`). */
-export function defaultVeteranName(faction: Faction | undefined, unitClass: string | null, id: number): string {
-  const titles = (faction && unitClass ? TITLES[faction]?.[unitClass] : undefined) ?? ['Veteran Corps', 'Guard Regiment', 'Vanguard'];
-  return `${ordinal(id + 1)} ${titles[id % titles.length]}`;
-}
+/** Enemy units a unit must destroy to be named for its kills (core `battle_record::SLAYER_KILLS`). */
+export const SLAYER_KILLS: number = P.slayerKills ?? 3;

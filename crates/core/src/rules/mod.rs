@@ -19,6 +19,7 @@ pub mod actions;
 pub mod air;
 pub mod barbarians;
 pub mod battle;
+pub mod battle_record;
 pub mod bombard;
 pub mod cities;
 pub mod city_names;
@@ -635,6 +636,7 @@ pub fn resolve_turn(
     }
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
+    battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
@@ -674,6 +676,7 @@ pub fn resolve_tactical_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     crate::campaigns::end_of_turn(&mut s, &mut events);
+    battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)
@@ -938,6 +941,7 @@ pub(crate) mod test_support {
         units::heal_and_fortify(&mut s);
         units::wake_healed(&mut s, &mut events);
         units::finish_automation(&mut s, &plan);
+        battle_record::record(&mut s, &events);
         s.turn += 1;
         (s, events)
     }

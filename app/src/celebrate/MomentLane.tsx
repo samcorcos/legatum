@@ -2,6 +2,7 @@ import { WonderHistory } from '../ui/WonderHistory';
 import { useGuide } from '../ui/guideState';
 import { MomentFilm } from './MomentFilm';
 import { UnitIntro } from './UnitIntro';
+import { NamingCeremony, showNamedUnit } from './NamingCeremony';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -172,10 +173,14 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
         const typing = !!target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
         if (e.key === 'Enter' && target?.closest('[data-unit-intro-guide], [data-wonder-history], a[href], summary')) return;
+        // The naming ceremony's rename form owns its keys (Return saves, Esc cancels), and Return on
+        // its Rename button opens the form rather than closing the ceremony.
+        if (target?.closest('[data-naming-rename]')) return;
+        if (e.key === 'Enter' && target?.closest('[data-naming-rename-open]')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
-          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
+          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
       window.addEventListener('keydown', held, true);
@@ -255,6 +260,7 @@ export function MomentLane() {
       {card?.vp && !card.wonder && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
+      {card?.naming && !deferred && <NamingCeremony key={card.id} card={card.naming} dismiss={dismiss} />}
       {card?.raid && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
       {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
       {card && (!heldMoment(card) || ((card.wonder || card.naturalWonder) && !deferred)) && <MomentCardFilm key={card.id} card={card}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder || card.naturalWonder ? 'moment-world-wonder' : ''}`} role={card.wonder || card.naturalWonder ? 'dialog' : undefined} aria-modal={card.wonder || card.naturalWonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder || card.naturalWonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !card.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>

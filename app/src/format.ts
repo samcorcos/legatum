@@ -1671,6 +1671,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         promotion: { level: e.level, faction: ctx.playerFaction?.(e.owner) },
       });
     }
+    case 'UnitNamed': {
+      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} earned its name: ${e.name}`, {
+        at: e.at,
+        players: [e.owner],
+        weight: 2,
+        tone: toneFor(e.owner),
+      });
+    }
     case 'UnitSpecialized': {
       return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,

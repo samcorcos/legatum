@@ -1,4 +1,5 @@
 import type { UnitIntroCard } from './unitIntroModel';
+import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, buildingStatsFor, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
@@ -43,6 +44,8 @@ export interface Moment {
   /** Your own finished technology: the centred unlock card, which waits for you rather than timing out. */
   unlock?: UnlockCard;
   unitIntro?: UnitIntroCard;
+  /** Your unit earned its name this turn: the naming ceremony (`NamingCeremony`), held like the unit intro. */
+  naming?: NamingCard;
   /** Only the viewer completing a current world wonder opens its film and held reward card. */
   wonder?: BuildingKind;
   /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
@@ -148,7 +151,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.naming || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
 
 /**
  * Natural wonders first revealed to the active seat this turn (from `before`/`after` tile exploration).
@@ -919,8 +922,8 @@ function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; 
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naturalWonder) && !m.vp);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naturalWonder && !m.vp));
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.naturalWonder) && !m.vp);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.naturalWonder && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

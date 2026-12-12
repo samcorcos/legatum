@@ -36,6 +36,10 @@ export type UnitKind =
   | 'MechanisedInfantry' | 'MainBattleTank' | 'RocketArtillery' | 'JetFighter' | 'JetBomber';
 /** A military unit's class (core `UnitClass`): melee beats mounted, ranged beats melee, mounted beats ranged. */
 export type UnitClass = 'Melee' | 'Ranged' | 'Mounted' | 'Air';
+/** A unit's battle record (core `state::BattleRecord`); zero counts are omitted. */
+export interface BattleRecord { battles?: number; kills?: number; cities?: number; site?: Hex | null; city_site?: Hex | null }
+/** The deed an earned name honours (core `battle_record::NameDeed`). */
+export type NameDeed = 'TookCity' | 'Destroyed' | 'HeldGround';
 export type VeteranPerk =
   | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
   | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
@@ -392,6 +396,8 @@ export interface UnitView {
   promotions?: VeteranPerk[];
   /** Deterministic or player-chosen veteran name (visible only where the unit is visible). */
   name?: string | null;
+  /** Own units only: battles fought, enemy units destroyed, cities taken (core `Unit::record`). */
+  record?: BattleRecord | null;
   /** Own ground combat units only: binary A/B specializations ready to pick via `PromoteUnit`. */
   promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Own units only, occupation lock: the civ this unit is locked in its city against. */
@@ -1627,6 +1633,7 @@ export type Event =
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
+  | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
