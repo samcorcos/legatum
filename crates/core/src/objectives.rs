@@ -1000,6 +1000,7 @@ fn record_fights(state: &mut GameState, events: &[Event], vp: &CaptureVpSnapshot
                 prize,
                 walled,
                 ordered: false,
+                bombed: false,
                 ..
             } => taken.push(Taken {
                 taker: *by,

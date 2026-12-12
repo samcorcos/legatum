@@ -3,9 +3,9 @@
 // for the Air wing card, the Return queue, This Turn and the map's range rings, so they never disagree.
 import { RULES, UNIT_NAME } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
-import { distance, hexAt, tileIndex, within } from './hex';
+import { distance, hexAt, hexEq, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
-import { isBarbarian, ownerName } from './barbarians';
+import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { pendingAirOrder, queuedAircraftDisbands } from './orders';
 import type { AirPick, AircraftView, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
@@ -16,7 +16,7 @@ export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice }
 const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? Infinity : strikeRange(kind);
 
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
-export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean }
+export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }
 
 /**
  * Visible enemy military units and cities within `range` of the city. `hostile` can be struck this turn: at
@@ -30,6 +30,9 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
       .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${UNIT_NAME[u.kind]} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
     ...view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range)
       .map((c) => ({ at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: c.name })),
+    // Rules 141: an empty barbarian camp in sight can be blown up from the air (no Gold).
+    ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
+      .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
   ].filter((s) => !view.players.some((p) => p.id === s.owner && p.team === view.team));
   const surprise = (s: Spot) => !atWar(view, s.owner) && warQueuedNow(view, orders, s.team);
   return {
@@ -90,7 +93,8 @@ export function airState(view: PlayerView, city: CityView, plane: AircraftView, 
   // Barbarians never attack the Celts, so they neither wake a sleeping plane nor ask for an answer: the Strike picker
   // still lists them (`spotsIn`), but the card does not demand a decision over them.
   const spared = barbariansSpareMe(view);
-  const hostile = spared ? struck.filter((s) => !isBarbarian(s.owner)) : struck;
+  // An empty camp can be struck from the picker but never asks for an answer on its own.
+  const hostile = struck.filter((s) => !s.camp && !(spared && isBarbarian(s.owner)));
   // Asleep until an enemy is in reach; held for this turn only.
   const asleep = isAsleep(held, plane.id) && !hostile.length;
   // Healing holds it until full health even with a target in reach: the point is to sit the fight out.

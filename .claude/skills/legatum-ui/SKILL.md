@@ -137,6 +137,8 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - A teammate's message arrives as an event: a named sender, and a control that looks like a button before hover and works from anywhere on the map ("Bo pinged · Go to ping"); live marks also show on the minimap.
 - A map mark in an empire's colour is checked for the reddest and the palest empire (Sparta, Germany), has its own shape (the ping is a ring with four ticks), and carries an ink keyline outside its halo. Marks sit under city banners.
 - A toggle's "on" state uses the shared ink fill (`--primary-bg`), never the accent red; a toggle with a key shows it as a key chip ("Ping P", "Cancel ping Esc").
+- A count drawn on a health bar (population on an undefended 0-health city, rules 141) is separate fixed-size pips with the empty track visible beside them, never segments stretched across the bar: on the map a bar's fill length always means health (UI review, 2026-12-11).
+- Every order that changes the map gets its resolve cue, even with no health damage (a bombard hit shows "−1 population"): check `map/cues.ts` and `combatFx.buildCombatPlan` cover any new event (2026-12-11).
 
 ## Cities, units and lists
 

@@ -227,6 +227,8 @@ export function cityShotKind(era: number): ShotKind {
  */
 export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan | null {
   if (!events.some((e) => e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityCaptured' || e.type === 'CityRazed' || e.type === 'CityLooted')) return null;
+  // A bombarding hit (rules 141) does no health damage but lands: show its impact like a hit.
+  const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'CityRazed' && x.bombed) || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
   const unitOf = (id: number | null): UnitView | null => id == null ? null
     : after.units.find((u) => u.id === id) ?? before?.units.find((u) => u.id === id) ?? null;
   const cityOf = (id: number) => after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id) ?? null;
@@ -283,7 +285,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
       from = { x: from.x + (to.x - from.x) / d * HEX_SIZE * 0.55, y: from.y + (to.y - from.y) / d * HEX_SIZE * 0.55 };
     }
-    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0, city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: AIR_CRAFT.find((k) => k === craftOf.get(id ?? -1)) ?? 'Bomber' as const } : {}) });
+    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: AIR_CRAFT.find((k) => k === craftOf.get(id ?? -1)) ?? 'Bomber' as const } : {}) });
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });
