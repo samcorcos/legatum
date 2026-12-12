@@ -65,5 +65,12 @@ for (const name of ['iPhone 8', 'iPhone 13'] as const) test.describe(name, () =>
     const go = (await plate.getByRole('button', { name: /^Continue/ }).boundingBox())!;
     expect(go.y + go.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     await page.screenshot({ path: info.outputPath(`meeting-${people}${team ? '-team' : ''}-${name.replace(/ /g, '-')}.png`) });
+    // Scrolled to the end, the last card ends above the sticky Diplomacy/Continue bar.
+    await plate.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await page.waitForTimeout(200);
+    const last = (await plate.locator('.et-col').last().boundingBox())!;
+    const foot = (await plate.locator('.et-foot').boundingBox())!;
+    expect(last.y + last.height, 'the last card ends above the buttons').toBeLessThanOrEqual(foot.y + 1);
+    await page.screenshot({ path: info.outputPath(`meeting-${people}${team ? '-team' : ''}-${name.replace(/ /g, '-')}-end.png`) });
   });
 });

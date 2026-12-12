@@ -337,17 +337,17 @@
   html .dt-remove { min-width: 44px; min-height: 44px; }
   /* Meeting a people: the people intro's phone layout (phoneLayout.css). A small portrait beside the kicker, name and
      motto, the greeting full width under them, the three cards one under another, and the plate scrolls when it is
-     taller than the screen. The desktop rows (header squeezed into what the cards leave) put a long name off the right
+     taller than the screen (`safe end` and `min-height: auto` so its top and its last card can both be reached). The desktop rows (header squeezed into what the cards leave) put a long name off the right
      edge, cut the portrait and slid the greeting behind the cards. */
-  html .era-takeover.meeting { grid-template-rows: auto auto; align-content: end; overflow-x: hidden; overflow-y: auto; }
-  html .meeting .mt-letter { grid-template-rows: auto auto; gap: 10px; }
+  html .era-takeover.meeting { grid-template-rows: auto auto; align-content: safe end; overflow-x: hidden; overflow-y: auto; }
+  html .meeting .mt-letter { grid-template-rows: auto auto; gap: 10px; min-height: auto; }
   html .meeting .mt-head {
     grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'portrait kicker' 'portrait title' 'portrait motto' 'greeting greeting';
     justify-content: stretch; align-items: end; gap: 2px 14px;
     padding: max(16px, calc(env(safe-area-inset-top, 0px) + 12px)) 16px 4px;
   }
   html .meeting .mt-title { display: contents; }
-  html .meeting .mt-portraits { grid-area: portrait; align-self: center; gap: 6px; }
+  html .meeting .mt-portraits { grid-area: portrait; align-self: center; gap: 10px; }
   html .meeting .mt-portrait { --pw: 84px; --ph: 108px; }
   html .meeting .mt-portraits .mt-portrait + .mt-portrait, html .meeting .mt-portraits:has(.mt-portrait + .mt-portrait) .mt-portrait { --pw: 62px; --ph: 80px; }
   html .meeting .mt-head .et-kicker { grid-area: kicker; }
