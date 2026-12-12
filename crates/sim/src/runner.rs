@@ -1074,88 +1074,6 @@ pub fn run_game_archived(
     run_game_archived_with_trace(index, first_seed, opts, archive, None)
 }
 
-// ---- INCA GENE PROBE (throwaway measurement commit; never merged) ----
-const PROBE_RANDOMIZE: bool = true;
-const PROBE_GENES: &[(&str, i32, i32)] = &[
-    ("walls_before_shooter", 0, 1),
-    ("keep_walls", 0, 1),
-    ("walls_under_way", 0, 1),
-    ("rush_prior_turn", 45, 80),
-    ("army_growth_trigger", 60, 150),
-    ("rival_radius", 12, 16),
-    ("threat_aim_slack", 1, 3),
-    ("keep_settler", 40, 90),
-    ("settler_risk_escort", 20, 40),
-    ("lone_city_radius", 4, 6),
-    ("door_defense", 100, 200),
-    ("sentry", 1, 2),
-    ("keep_unit_build", 1, 2),
-    ("defend_margin_percent", 200, 260),
-    ("rush_walls", 0, 1),
-    ("production_military_percent", 100, 130),
-    ("strike_eagerness", -40, 0),
-    ("recover_hp", 45, 60),
-    ("settler_priority", 0, 400),
-    ("treatise_max_turns", 20, 35),
-    ("production_settler_percent", 100, 140),
-    ("production_building_percent", 85, 100),
-    ("unit_preservation", 100, 135),
-    ("escort_home_distance", 0, 2),
-    ("army_hard_extra", 2, 3),
-    ("army_war_extra", 1, 3),
-];
-const PROBE_KNOBS: &[(&str, i32, i32)] = &[];
-fn probe_mix(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-fn probe_bit(seed: u64, i: usize) -> bool {
-    probe_mix(seed ^ probe_mix(i as u64 + 1)) & 1 == 1
-}
-fn probe_params(seed: u64) -> &'static legatum_ai::AiParams {
-    let mut ov = serde_json::Map::new();
-    for (i, (n, lo, hi)) in PROBE_GENES.iter().enumerate() {
-        ov.insert(
-            n.to_string(),
-            serde_json::json!(if probe_bit(seed, i) { *hi } else { *lo }),
-        );
-    }
-    let mut kn = serde_json::Map::new();
-    for (j, (n, lo, hi)) in PROBE_KNOBS.iter().enumerate() {
-        let i = PROBE_GENES.len() + j;
-        kn.insert(
-            n.to_string(),
-            serde_json::json!(if probe_bit(seed, i) { *hi } else { *lo }),
-        );
-    }
-    let v = if kn.is_empty() {
-        serde_json::json!({"schema": 1, "name": "probe", "faction_overrides": {"Inca": ov}})
-    } else {
-        serde_json::json!({"schema": 1, "name": "probe", "faction_overrides": {"Inca": ov}, "factions": {"Inca": kn}})
-    };
-    let p: legatum_ai::AiParams = serde_json::from_value(v).expect("probe params");
-    p.validate().expect("probe params valid");
-    Box::leak(Box::new(p))
-}
-fn probe_line(seed: u64, played: &Played) {
-    let st = &played.state;
-    let players: Vec<_> = st
-        .players
-        .iter()
-        .map(|p| {
-            serde_json::json!([
-                format!("{:?}", p.faction),
-                legatum_core::scoring::vp_total(st, p.id),
-                p.alive
-            ])
-        })
-        .collect();
-    let line = serde_json::json!({"seed": seed, "turns": played.turns, "winner": st.winner.map(|t| t.0), "p": players});
-    println!("PROBE {line}");
-}
-
 pub fn run_game_archived_with_trace(
     index: usize,
     first_seed: u64,
@@ -1167,16 +1085,6 @@ pub fn run_game_archived_with_trace(
     let policy_index = if opts.lobby.mirror { index / 2 } else { index };
     let setup = setup_for_game(seed, policy_index, &opts);
     let mut policies = opts.tuning.seats(policy_index, opts.lobby.players);
-    if PROBE_RANDOMIZE
-        && let Some(seat) = setup
-            .players
-            .iter()
-            .position(|p| p.faction == legatum_core::Faction::Inca && !p.is_human)
-    {
-        policies.params[seat] = Some(probe_params(seed));
-        policies.search[seat] =
-            Some(legatum_ai::search::SearchConfig::parse("k=0,jt,vf,wp").expect("probe search"));
-    }
     let mirrored = opts.lobby.mirror && index % 2 == 1;
     if mirrored {
         policies.params[..opts.lobby.players].reverse();
@@ -1221,7 +1129,6 @@ pub fn run_game_archived_with_trace(
         }
     };
     let mut rec = record(index, &first, wall_ms, opts.record);
-    probe_line(seed, &first);
     rec.mirrored = mirrored;
     if opts.determinism {
         rec.determinism = Some(check_determinism(&setup, &opts, proxy, policies, &first));
