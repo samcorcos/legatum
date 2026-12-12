@@ -95,7 +95,8 @@ export function AlarmScreen() {
       game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen: step >= total ? [...game.alarmSeen, seat] : game.alarmSeen, holdReopen: null });
     }
     else game.set({ holdReopen: null });
-    if (to) game.jumpTo(to);
+    // Show on map keeps the Turn report closed, so it can't open over the tile the map just centred on (L reopens it).
+    if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
   };
   // One Escape always returns the player to the turn, even if several stories queued up.
   const dismissAll = () => {
