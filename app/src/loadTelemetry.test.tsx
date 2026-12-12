@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BOOT_KEY, VISIT_GLOBAL, deviceClass, priorLoadsFor, resetBootTrackingForTests, setBootPhase, startBootTracking, type DeviceProbe } from './loadTelemetry';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CrashCard } from './ui/CrashScreen';
+import { BOOT_KEY, CRASH_KEY, VISIT_GLOBAL, deviceClass, priorLoadsFor, resetBootTrackingForTests, setBootPhase, startBootTracking, type DeviceProbe } from './loadTelemetry';
 
 const probe = (over: Partial<DeviceProbe>): DeviceProbe => ({
   userAgent: '', maxTouchPoints: 0, coarsePointer: false, shortSide: 900, standalone: false, nativePlatform: null, ...over,
@@ -78,15 +82,65 @@ describe('boot tracking', () => {
     expect(Object.keys(JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}'))).toHaveLength(2);
   });
 
-  it('counts the crash card, which marks this visit through the global', () => {
-    startBootTracking(0);
-    const id = (globalThis as Record<string, unknown>)[VISIT_GLOBAL] as string;
-    const visits = JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}');
-    visits[id] = { phase: 'crashed', since: 100, beat: 100 };
-    localStorage.setItem(BOOT_KEY, JSON.stringify(visits));
-    resetBootTrackingForTests();
-    startBootTracking(MIN);
-    expect(priorLoadsFor('web-a')).toEqual({ stuckLoads: 0, stuckStarts: 0, crashes: 1 });
+  // The real crash card, with the beat timer and the clock faked: the crash survives later beats and is counted
+  // exactly once, by an immediate reload as well as a later one.
+  const showCrashCard = async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    await act(async () => root.render(<CrashCard error={new Error('boom')} />));
+    return () => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); };
+  };
+
+  it.each([
+    ['while playing, reloaded at once', 'playing' as const, 1_000],
+    ['while booting, reopened later', 'engine' as const, 10 * MIN],
+  ])('counts the crash card once: %s', async (_name, before, reloadAfter) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      vi.setSystemTime(0);
+      startBootTracking();
+      setBootPhase(before);
+      vi.advanceTimersByTime(5_000); // one beat before the crash
+      const unmount = await showCrashCard();
+      const id = (globalThis as Record<string, unknown>)[VISIT_GLOBAL] as string;
+      expect(JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}')[id].phase).toBe('crashed');
+      vi.advanceTimersByTime(5_000); // one beat after: the crash stays
+      setBootPhase('playing'); // nothing moves a crashed visit on
+      expect(JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}')[id].phase).toBe('crashed');
+      expect(JSON.parse(localStorage.getItem(CRASH_KEY) ?? '{}')[id].counted).toBe(false);
+      unmount();
+      resetBootTrackingForTests();
+      vi.advanceTimersByTime(reloadAfter);
+      startBootTracking(); // the reload
+      expect(priorLoadsFor('web-a')).toEqual({ stuckLoads: 0, stuckStarts: 0, crashes: 1 });
+      setBootPhase('title');
+      resetBootTrackingForTests();
+      vi.advanceTimersByTime(10 * MIN);
+      startBootTracking(); // and the visit after counts nothing more
+      expect(priorLoadsFor('web-b')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts a crash written by the card without boot tracking, and stops the old beat writing over it', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      vi.setSystemTime(0);
+      startBootTracking();
+      setBootPhase('playing');
+      const id = (globalThis as Record<string, unknown>)[VISIT_GLOBAL] as string;
+      localStorage.setItem(CRASH_KEY, JSON.stringify({ [id]: { at: 100, counted: false } }));
+      vi.advanceTimersByTime(5_000);
+      expect(JSON.parse(localStorage.getItem(BOOT_KEY) ?? '{}')[id].phase).toBe('crashed');
+      resetBootTrackingForTests();
+      startBootTracking();
+      expect(priorLoadsFor('web-a')).toEqual({ stuckLoads: 0, stuckStarts: 0, crashes: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the counts with the first game they were given to, across checkpoints and resumes', () => {

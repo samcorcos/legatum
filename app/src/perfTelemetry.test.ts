@@ -159,10 +159,17 @@ describe('perfTelemetry', () => {
     expect(s.load).toEqual({ startedAtPhoneWidth: true, wasmDownloadMs: 1240, wasmKb: 3400, wasmCached: false, terrainMs: 612, startToTurn1Ms: 1900, newGameMs: 1481, firstDrawMs: 8250 });
     expect(s.env.heapMb).toBe(175);
     expect(s.prior).toBeUndefined();
-    // A start that ends with a message, not a map, records no first draw.
+    // A refused load during play (bad save file) ends with a message, not a map: the open game's timing stays, in
+    // this and every later checkpoint, and the next draw is not taken for a start.
     c.markGameStart(30_000);
     c.markGameStartEnded();
     c.noteMapDrawn(40_000);
+    c.recordEndTurn(3, { wasm: 1, io: 1, commit: 1, total: 3 }, 150);
+    expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBe(8250);
+    // A start that replaced the game and then failed has no first draw of its own.
+    c.markGameStart(50_000);
+    c.resetGame(true);
+    c.markGameStartEnded();
     expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBeUndefined();
     // A cached engine, and no resource entry.
     expect(wasmResourceTiming([{ name: '/x/legatum_bg.wasm', startTime: 5, responseEnd: 9, encodedBodySize: 2048, transferSize: 0 } as unknown as PerformanceEntry])).toEqual({ downloadMs: 4, kb: 0, cached: true });

@@ -235,6 +235,10 @@ export class PerfCollector {
   private startedAt: number | null = null;
   /** The visit's phase before this start (a load from inside a game goes back to `playing` if it is refused). */
   private phaseBeforeStart: BootPhase = 'title';
+  /** The open game's first-draw time, kept while a start is in flight so a refused load leaves it as it was. */
+  private firstDrawBeforeStart: number | null = null;
+  /** Set when the in-flight start replaced the open game (resetGame ran), so its old timing must not come back. */
+  private replacedSinceStart = false;
   private heapMb: number | undefined;
   private device = (() => { const p = probeDevice(); return p ? deviceClass(p) : null; })();
   private renderer: RendererMode = '2d';
@@ -277,6 +281,8 @@ export class PerfCollector {
     if (this.startedAt === null) {
       const before = currentBootPhase();
       this.phaseBeforeStart = before === 'playing' ? 'playing' : 'title';
+      this.firstDrawBeforeStart = this.firstDrawMs;
+      this.replacedSinceStart = false;
     }
     this.startedAt = nowMs;
     this.firstDrawMs = null;
@@ -287,6 +293,8 @@ export class PerfCollector {
   markGameStartEnded() {
     if (this.startedAt === null) return;
     this.startedAt = null;
+    if (!this.replacedSinceStart) this.firstDrawMs = this.firstDrawBeforeStart;
+    this.firstDrawBeforeStart = null;
     setBootPhase(this.phaseBeforeStart);
   }
 
@@ -297,6 +305,7 @@ export class PerfCollector {
     if (nowMs !== null) this.firstDrawMs = clampMs(nowMs - this.startedAt);
     try { performance.mark('legatum:first-map-draw'); } catch { /* no User Timing */ }
     this.startedAt = null;
+    this.firstDrawBeforeStart = null;
     setBootPhase('playing');
   }
 
@@ -326,6 +335,7 @@ export class PerfCollector {
     this.startedAtPhoneWidth = startedAtPhoneWidth;
     this.startToTurn1Ms = null;
     this.newGameMs = null;
+    this.replacedSinceStart = true;
     this.heapMb = undefined;
     this.buckets = {
       early: new TurnBucket(),

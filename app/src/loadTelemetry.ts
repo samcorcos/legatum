@@ -104,6 +104,15 @@ const PENDING_KEY = 'legatum.bootPrior.v2';
 const GAMES_KEY = 'legatum.bootPriorGames.v1';
 /** Global the crash card reads to mark this visit (ui/CrashScreen.tsx imports nothing from the app). */
 export const VISIT_GLOBAL = '__legatumVisit';
+/** Global function the crash card calls to end this visit as crashed. */
+export const CRASHED_GLOBAL = '__legatumBootCrashed';
+/**
+ * Visits that showed the crash card: id -> when, and whether a later boot has counted it. A crash is final for its
+ * visit and is counted once by the very next boot, even an immediate reload (no wait for the beat to stop). Counted
+ * entries stay a day so a crashed tab that is still open never writes its old phase back.
+ */
+export const CRASH_KEY = 'legatum.bootCrashes.v1';
+const CRASH_KEEP_MS = 86_400_000;
 const BEAT_MS = 5_000;
 /** A visit whose beat is older than this is closed. */
 const DEAD_MS = 20_000;
@@ -115,6 +124,8 @@ const MAX_COUNT = 99;
 
 interface Visit { phase: BootPhase; since: number; beat: number }
 type Visits = Record<string, Visit>;
+interface Crash { at: number; counted: boolean }
+type Crashes = Record<string, Crash>;
 
 let visitId: string | null = null;
 let phase: BootPhase | null = null;
@@ -143,15 +154,34 @@ function readVisits(): Visits {
   const out: Visits = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [id, v] of Object.entries(raw)) {
-    if (/^[0-9a-z]{1,16}$/.test(id) && v && isPhase(v.phase) && Number.isFinite(v.since) && Number.isFinite(v.beat)) {
+    if (VISIT_ID.test(id) && v && isPhase(v.phase) && Number.isFinite(v.since) && Number.isFinite(v.beat)) {
       out[id] = { phase: v.phase, since: v.since as number, beat: v.beat as number };
     }
   }
   return out;
 }
 
+const VISIT_ID = /^[0-9a-z]{1,16}$/;
+
+function readCrashes(): Crashes {
+  const raw = readJson<Record<string, Partial<Crash>>>(CRASH_KEY);
+  const out: Crashes = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, c] of Object.entries(raw)) {
+    if (VISIT_ID.test(id) && c && Number.isFinite(c.at)) out[id] = { at: c.at as number, counted: c.counted === true };
+  }
+  return out;
+}
+
+function stopBeat() {
+  if (beatTimer !== null) clearInterval(beatTimer);
+  beatTimer = null;
+}
+
 function writeVisit(now: number) {
   if (!visitId || !phase) return;
+  // The crash card may have marked this visit without going through markCrashed: the crash is final.
+  if (phase !== 'crashed' && readCrashes()[visitId]) { phase = 'crashed'; stopBeat(); }
   const visits = readVisits();
   const mine = visits[visitId];
   visits[visitId] = { phase, since: mine && mine.phase === phase ? mine.since : now, beat: now };
@@ -165,23 +195,35 @@ function writeVisit(now: number) {
  */
 export function startBootTracking(now: number = Date.now()) {
   const visits = readVisits();
+  const crashes = readCrashes();
   const pending = cleanPrior(readJson(PENDING_KEY));
   let changed = false;
+  for (const [id, c] of Object.entries(crashes)) {
+    delete visits[id]; // judged by its crash, never as an unfinished load
+    if (now - c.at >= CRASH_KEEP_MS) { delete crashes[id]; continue; }
+    if (c.counted) continue;
+    c.counted = true;
+    pending.crashes = Math.min(MAX_COUNT, pending.crashes + 1);
+    changed = true;
+  }
   for (const [id, v] of Object.entries(visits)) {
     if (now - v.beat < DEAD_MS) continue; // another tab, still open
     delete visits[id];
     if (now - v.beat >= STALE_MS) continue;
-    if (v.phase === 'crashed') pending.crashes = Math.min(MAX_COUNT, pending.crashes + 1);
-    else if (v.phase === 'boot' || v.phase === 'engine') pending.stuckLoads = Math.min(MAX_COUNT, pending.stuckLoads + 1);
+    if (v.phase === 'boot' || v.phase === 'engine') pending.stuckLoads = Math.min(MAX_COUNT, pending.stuckLoads + 1);
     else if (v.phase === 'starting') pending.stuckStarts = Math.min(MAX_COUNT, pending.stuckStarts + 1);
     else continue;
-    if (v.phase !== 'crashed') pending.lastPhase = v.phase;
+    pending.lastPhase = v.phase;
     changed = true;
   }
   if (changed) localSet(PENDING_KEY, JSON.stringify(pending));
+  localSet(CRASH_KEY, JSON.stringify(crashes));
   localSet(BOOT_KEY, JSON.stringify(visits));
   visitId = Math.floor(Math.random() * 36 ** 8).toString(36);
-  try { (globalThis as Record<string, unknown>)[VISIT_GLOBAL] = visitId; } catch { /* frozen global */ }
+  try {
+    (globalThis as Record<string, unknown>)[VISIT_GLOBAL] = visitId;
+    (globalThis as Record<string, unknown>)[CRASHED_GLOBAL] = () => markBootCrashed();
+  } catch { /* frozen global */ }
   phase = 'boot';
   writeVisit(now);
   if (beatTimer === null && typeof setInterval === 'function') {
@@ -189,9 +231,20 @@ export function startBootTracking(now: number = Date.now()) {
   }
 }
 
+/** The crash card is showing: end this visit as crashed (final; no later phase or beat overwrites it). */
+export function markBootCrashed(now: number = Date.now()) {
+  if (!visitId || phase === null) return;
+  stopBeat();
+  const crashes = readCrashes();
+  if (!crashes[visitId]) crashes[visitId] = { at: now, counted: false };
+  localSet(CRASH_KEY, JSON.stringify(crashes));
+  phase = 'crashed';
+  writeVisit(now);
+}
+
 /** Move this visit to another phase. Cheap to call repeatedly: writes only when the phase changes. */
 export function setBootPhase(next: BootPhase, now: number = Date.now()) {
-  if (phase === next || phase === null) return;
+  if (phase === next || phase === null || phase === 'crashed') return;
   phase = next;
   writeVisit(now);
 }
@@ -217,6 +270,7 @@ export const currentBootPhase = () => phase;
 
 /** Tests only: forget this visit. */
 export function resetBootTrackingForTests() {
-  if (beatTimer !== null) clearInterval(beatTimer);
-  beatTimer = null; visitId = null; phase = null;
+  stopBeat();
+  visitId = null; phase = null;
+  try { delete (globalThis as Record<string, unknown>)[CRASHED_GLOBAL]; } catch { /* frozen global */ }
 }
