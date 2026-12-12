@@ -881,7 +881,7 @@ fn units_leave_a_firing_citys_range_once_no_plan_attacks_it() {
 }
 
 /// Player campaigns spike (#1431): only members get orders, and no member falls back beyond
-/// the leash (4 tiles from the target, or where it stands if farther).
+/// the leash (never farther from the target than where it stands).
 #[test]
 fn player_campaign_orders_only_members_and_keeps_the_leash() {
     let view = ViewBuilder::new(30, 16)
@@ -903,7 +903,7 @@ fn player_campaign_orders_only_members_and_keeps_the_leash() {
         assert!(members.contains(&unit), "non-member ordered: {o:?}");
         if let Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } = o {
             let at = view.units.iter().find(|u| u.id == *unit).unwrap().pos;
-            assert!(to.distance(TARGET) <= at.distance(TARGET).max(4), "{o:?}");
+            assert!(to.distance(TARGET) <= at.distance(TARGET), "{o:?}");
         }
         assert!(
             !matches!(
