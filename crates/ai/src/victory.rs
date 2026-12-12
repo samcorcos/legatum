@@ -184,7 +184,7 @@ impl Planner<'_> {
             .any(|d| d.holder == self.ctx.me && d.city == city.id)
     }
 
-    /// Live goal points a city capture actually transfers or removes. Permanent points stay
+    /// Live points a city capture actually transfers or removes. Permanent points stay
     /// scored. This is kept separate from the tactical capture bounty: the win model needs
     /// the two teams' VP changed, not a single blended city value.
     pub(crate) fn capture_goal_swing(&self, city: &CityView) -> (i32, i32) {
@@ -198,7 +198,13 @@ impl Planner<'_> {
         let rules = self.view().rule_experiments;
         let goal_vp = |faction| legatum_core::goals::spec_in(rules, faction).vp as i32;
         let mut own = 0;
-        let mut denied = 0;
+        // Taking back our own capital can end a rival's hold even though we earn
+        // nothing. The captor's gain is already counted by capital_capture_vp.
+        let mut denied = v.players.iter().find(|p| p.id == city.owner)
+            .and_then(|p| p.vp_sources.iter().find_map(|(source, vp)| {
+                matches!(source, legatum_core::VpSource::CapitalTaken { capital } if *capital == city.id)
+                    .then_some(*vp as i32)
+            })).unwrap_or(0);
         if self.forge_denial_value(city) > 0 {
             denied += goal_vp(Faction::Germany);
         }

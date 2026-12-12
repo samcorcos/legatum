@@ -197,3 +197,26 @@ test('the War declared row says when the War starts', async ({ page }) => {
   await chip.hover();
   await expect(tip.filter({ hasText: 'Your declaration of War.' })).toContainText(`It starts on turn ${later}.`);
 });
+
+test('phone countdown opens coalition actions and yields to the War confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await open(page);
+  const { leader } = await stage(page);
+  await page.evaluate((leader) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v = structuredClone(s.views![s.seat]!);
+    const row = v.standings.find((x) => x.team === leader)!;
+    row.vp = row.target;
+    row.victory_hold = { turns_held: 5, turns_needed: 10 };
+    store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+  }, leader);
+  const strip = page.locator('.phone-vp-strip');
+  await expect(strip).toContainText('wins in 5');
+  await strip.click();
+  const sheet = page.getByTestId('objective-sheet');
+  await expect(sheet.locator('.sl-countdown')).toBeInViewport();
+  await sheet.getByTestId('join-coalition').click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId('war-alliance-offer')).toBeVisible();
+  expect((await orders(page)).some((o) => o.type === 'DeclareWar')).toBe(false);
+});

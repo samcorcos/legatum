@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addCampaignOrders, campaignOf, campaignOffer, campaignPhase, campaignsOf, setCampaign } from './campaigns';
+import { addCampaignOrders, campaignOf, campaignOffer, campaignPhase, campaignsOf, nearestReinforcement, phaseLabel, setCampaign } from './campaigns';
 import { loadWasmModule } from './wasmClient';
 import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
 import { coreFixture } from './test/coreFixture';
@@ -127,4 +127,22 @@ it('counts a war declared this turn: the offer shows and a visible defender is i
   const declared: Order[] = [{ type: 'DeclareWar', against: team }, ...moves];
   expect(campaignOffer(view, declared, [])?.city.id).toBe(setup.open);
   expect(inTheWay(view, declared, city).map((u) => u.kind)).toEqual(['Spearman']);
+});
+
+it('flags a ranged army after losing its last capturer and leaves other orders alone', async () => {
+  await loadWasmModule();
+  const { view, horses, city } = army();
+  view.units = view.units.filter((u) => horses.includes(u.id));
+  view.units[0]!.kind = 'Archer';
+  const joined = setCampaign([], view, horses.slice(0, 2), city);
+  const label = (orders: Order[]) => phaseLabel(campaignsOf(view, orders)[0]!);
+  expect(label(joined)).toBe('Marching');
+  const left = setCampaign(joined, view, [horses[1]!], null);
+  const orders: Order[] = [...left, { type: 'SleepUnit', unit: horses[1]! }];
+  expect(label(orders)).toBe('Needs a melee unit');
+  const target = view.cities.find((c) => c.id === city)!;
+  const idle = nearestReinforcement(view, orders, target.pos)!;
+  expect(idle.id).toBe(horses[2]);
+  expect(label(setCampaign(orders, view, [idle.id], city))).toBe('Marching');
+  expect(nearestReinforcement(view, [...orders, { type: 'SleepUnit', unit: idle.id }], target.pos)).toBeUndefined();
 });
