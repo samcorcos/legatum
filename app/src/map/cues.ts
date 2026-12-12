@@ -61,6 +61,13 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
       if (attacker && e.damage_to_attacker > 0) put(attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner));
     } else if (e.type === 'UnitDestroyed') {
       put(e.at, 'Destroyed', team.has(e.owner), true);
+    } else if (e.type === 'CityBombarded') {
+      // Bombardment (rules 141): the hit costs people, not health.
+      put(e.at, `−${e.population_lost} population`, team.has(e.owner), true);
+    } else if (e.type === 'CityRazed' && e.bombed) {
+      put(e.at, 'Destroyed', team.has(e.from), true);
+    } else if (e.type === 'BarbarianCampCleared' && e.bombed) {
+      put(e.at, 'Destroyed', false, true);
     }
   }
   return cues;

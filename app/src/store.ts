@@ -74,7 +74,7 @@ import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } f
 import { workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
-import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, perfNow, recordEndTurn, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
@@ -924,6 +924,8 @@ export const useGame = create<State>((set, get) => {
       perfGameGeneration++;
       resetGamePerf(startedAtPhoneWidth);
     }
+    // Reloading the same game keeps its samples but still swaps the map: draws from here on are the new one's.
+    markGameReplaced();
     stopResolving();
     clearObserverTimer();
     // A local game replaces any online session: its socket must not reinstall itself later.
@@ -998,11 +1000,13 @@ export const useGame = create<State>((set, get) => {
     stopPlanningAhead();
     stopResolving();
     set({ busy: 'Loading…', error: null });
+    markGameStart();
     try {
       checkSaveText(save.game);
       if (!saveHasCurrentRules(save.game)) {
         // The site may still serve the build that made it: the game continues there, on its own rules.
         if (await openInOwnBuild(save, resume)) {
+          markGameStartEnded();
           set({ busy: 'Opening the version this game started on…' });
           return;
         }
@@ -1030,6 +1034,7 @@ export const useGame = create<State>((set, get) => {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
+      markGameStartEnded();
       set({ busy: null, error: get().screen === 'game' ? `${refusal} Your current game is unchanged.` : refusal });
     }
   };
@@ -2304,12 +2309,18 @@ export const useGame = create<State>((set, get) => {
       const archivePlaytest = isAstraPlaytestPage();
       set({ busy: 'Surveying the map…', error: null });
       const tStart = perfNow();
+      markGameStart();
       try {
         const client = await createClient();
+        const tMap = perfNow();
         await client.newGame(setup);
+        const tMapDone = perfNow();
+        try { performance.mark('legatum:newgame-done'); } catch { /* no User Timing */ }
         if (archivePlaytest) archivePlaytests.add(client);
         afterLoad(client, startedAtPhoneWidth);
         const tReady = perfNow();
+        // After afterLoad, which starts this game's perf summary from zero.
+        if (tMap !== null && tMapDone !== null) recordNewGameMs(tMapDone - tMap);
         if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);
         const isObserver = get().observer.active;
         if (isObserver) {
@@ -2326,6 +2337,7 @@ export const useGame = create<State>((set, get) => {
         if (views) writeAutosave(client, views);
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
+        markGameStartEnded();
         set({ busy: null, error: isMissingWasmError(message) ? message : `Could not start the game: ${message}` });
       }
     },

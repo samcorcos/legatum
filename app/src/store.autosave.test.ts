@@ -24,7 +24,9 @@ it('writes the autosave to localStorage', async () => {
   await start();
   await autosavesSettled();
   expect(useGame.getState().error).toBeNull();
-  expect(setItem).toHaveBeenCalledExactlyOnceWith(AUTOSAVE_KEY, expect.stringContaining('"format":"legatum-save"'));
+  // Other keys (the load-phase marker, loadTelemetry.ts) may be written too; the autosave is written once.
+  const autosaveWrites = setItem.mock.calls.filter(([key]) => key === AUTOSAVE_KEY);
+  expect(autosaveWrites).toEqual([[AUTOSAVE_KEY, expect.stringContaining('"format":"legatum-save"')]]);
 });
 
 it('keeps the game going when localStorage is unavailable', async () => {

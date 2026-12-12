@@ -63,7 +63,12 @@ export function PhoneNextBuildRing() {
       if (!card || !sheet) return;
       const head = sheet.querySelector<HTMLElement>('.cp-head');
       const edge = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().bottom : sheet.getBoundingClientRect().top;
-      const delta = card.getBoundingClientRect().top - edge - 8;
+      // A first card in its section brings its heading ("Units") with it, clear of the pinned head's rule.
+      const heading = [...sheet.querySelectorAll<HTMLElement>('.cp-sub')].reverse()
+        .find((h) => h.getBoundingClientRect().bottom <= card.getBoundingClientRect().top + 1);
+      const gap = heading ? card.getBoundingClientRect().top - heading.getBoundingClientRect().bottom : Infinity;
+      const top = heading && gap < 24 ? heading.getBoundingClientRect().top - 6 : card.getBoundingClientRect().top;
+      const delta = top - edge - 8;
       if (Math.abs(delta) >= 1) sheet.scrollTop += delta;
     };
     const timers = [200, 650].map((ms) => window.setTimeout(place, ms));

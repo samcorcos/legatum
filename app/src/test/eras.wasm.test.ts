@@ -86,7 +86,7 @@ describe.skipIf(!available)('eras: core behavior', () => {
       [{ type: 'SetResearchQueue', techs: ['Currency', 'Writing', 'Masonry', 'BronzeWorking'] }],
     ];
     for (const o of orders) (expect(fixtureClient.validate(0, o)).toMatchSnapshot(), void (core.validate(0, o)));
-    expect(fixtureClient.validate(0, orders[0])[0].message).toBe('Mathematics requires Writing');
+    expect(fixtureClient.validate(0, orders[0])[0].message).toBe('Mathematics requires Writing, Iron Working');
   });
 
   it('entering the next era and the first-into-era mark happen in the same turn', () => {

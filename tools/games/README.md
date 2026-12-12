@@ -104,7 +104,7 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   with any bad field are dropped, and no string from a record is copied), beside the game's key and its engine
   commit, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
   only, so the tape and telemetry of an upload can hold any text. The `phone-funnel` command emits aggregate
-  counts without printing records or game IDs. The coach reads `facts.md`.
+  counts without printing records or game IDs. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The coach reads `facts.md`.
 - `install-mac.sh --token` hands the token to `wrangler` and `security` on stdin, never as an argument, so it
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
@@ -155,3 +155,13 @@ phone uploads. A completed first turn means the latest uploaded record has at le
 Compare cohorts after the same time has elapsed since each day ended. Uploads can arrive late, and resuming or
 rewinding can change a game's latest record. Report missing flags and unreadable games alongside the rate.
 Historical saves without the flag and games that never upload cannot establish the phone-start denominator.
+
+## Load and performance by device
+
+Same credential. Prints a Markdown table (or `--json`) of the week's uploads, phones first.
+
+```sh
+python3 tools/games/analyse_games.py perf-report --hours 168
+```
+
+Add `--by-build` to split every row by engine build. Rows are grouped by the device class in each record (a narrow desktop window counts as desktop); the engine load is shown for downloaded and cached visits separately.

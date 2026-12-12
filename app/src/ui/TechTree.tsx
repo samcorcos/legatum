@@ -44,6 +44,8 @@ interface Props {
   onQueue(t: TechId): void;
   onRemove(t: TechId): void;
   onClearQueue?(): void;
+  /** A phone closes Research with Done at the foot, its one primary. */
+  onClose?(): void;
   onGoal(t: TechId | null): void;
 }
 
@@ -70,7 +72,7 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
 const DETAILS_KEY = 'legatum.tech-tree-details.v1';
 const readDetailsHidden = () => { try { return localStorage.getItem(DETAILS_KEY) === 'hidden'; } catch { return false; } };
 
-export function TechTree({ view, faction, queue, schedule, goal, locked, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
+export function TechTree({ view, faction, queue, schedule, goal, locked, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal, onClose }: Props) {
   const r = view.research;
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -296,16 +298,29 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > effectiveTurnLimit(view.turn_limit) ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
-          {locked ? <p>Viewing only</p> : known ? <p>Already researched.</p> : index === 0 ? <><b>Researching · {duration(slot ? slot.turns : solo(choice))}</b><button className="btn quiet tree-remove" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button></>
-            : index > 0 ? <>
-              {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>{phone ? 'Research now' : `Research ${TECH_NAME[choice]} now`}</button> : <b>Queued · {index + 1}</b>}
-              <button className="btn quiet tree-remove" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>
-            </>
-            : phone ? <>
-              <button type="button" className="btn primary" data-primary-action data-tech={choice} onClick={() => pick(choice)}>Research</button>
-              {queue.length > 0 && <button type="button" className="btn tree-queue" onClick={() => pick(choice, true)}>+ Queue</button>}
-            </>
-            : null}
+          {phone ? <>
+            {/* A phone's one primary is Done: tapping cards already chose the order, so the button at the thumb
+                closes with it as picked. Changing the order is a quiet option in Details. */}
+            {peekOpen && !locked && !known && <div className="tree-peek-options">
+              {index > 0 && option.researchable && <button type="button" className="link" data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>Research first</button>}
+              {index < 0 && option.researchable && <button type="button" className="link" data-tech={choice} onClick={() => pick(choice)}>Research</button>}
+              {index < 0 && queue.length > 0 && <button type="button" className="link tree-queue" onClick={() => pick(choice, true)}>Add to queue</button>}
+              {index >= 0 && <button type="button" className="link tree-remove" onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove</button>}
+              {queue.length > 1 && onClearQueue && <button type="button" className="link tree-clear" aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}
+            </div>}
+            {onClose && <button type="button" className="btn primary tree-done" data-testid="research-done" onClick={onClose}>Done</button>}
+          </> : <>
+            {locked ? <p>Viewing only</p> : known ? <p>Already researched.</p> : index === 0 ? <><b>Researching · {duration(slot ? slot.turns : solo(choice))}</b><button className="btn quiet tree-remove" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button></>
+              : index > 0 ? <>
+                {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>{phone ? 'Research now' : `Research ${TECH_NAME[choice]} now`}</button> : <b>Queued · {index + 1}</b>}
+                <button className="btn quiet tree-remove" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>
+              </>
+              : phone ? <>
+                <button type="button" className="btn primary" data-primary-action data-tech={choice} onClick={() => pick(choice)}>Research</button>
+                {queue.length > 0 && <button type="button" className="btn tree-queue" onClick={() => pick(choice, true)}>+ Queue</button>}
+              </>
+              : null}
+          </>}
         </div>
       </aside>}
     </div>

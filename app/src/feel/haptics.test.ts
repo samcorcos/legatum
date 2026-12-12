@@ -158,7 +158,7 @@ it('uses the iPhone app\'s native haptics when the game runs in it, and never th
     mod.feel.select();
     expect(calls).toEqual([
       ['Haptics', 'impact', { style: 'MEDIUM' }],
-      ['Haptics', 'selectionStart', {}], ['Haptics', 'selectionChanged', {}], ['Haptics', 'selectionEnd', {}],
+      ['Haptics', 'impact', { style: 'LIGHT' }],
     ]);
   } finally {
     delete window.Capacitor;

@@ -1125,6 +1125,6 @@ describe('feature discovery', () => {
     expect(milLesson?.id).toBe('rivers');
     expect(milLesson?.steps[0].instruction).toBe('Hover over the river tile to inspect its yields and crossing rules.');
     expect(milLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
-    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Tap the river tile to inspect its yields and crossing rules.');
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Press and hold the river tile to see its yields and crossing rules.');
   });
 });

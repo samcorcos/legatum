@@ -101,6 +101,7 @@ import '../ui/phoneLayout.css';
 import '../ui/phoneViews.css';
 import '../ui/phonePolishViews.css';
 import '../ui/phonePolishHud.css';
+import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 
 export function GameErrorToast() {

@@ -24268,7 +24268,7 @@ exports[`WASM purchase behavior > research queue validation, advance, save/load 
 [
   {
     "index": 0,
-    "message": "Mathematics requires Writing, Irrigation queued before it",
+    "message": "Mathematics requires Writing, Irrigation, Iron Working queued before it",
   },
 ]
 `;
@@ -24277,7 +24277,7 @@ exports[`WASM purchase behavior > research queue validation, advance, save/load 
 [
   {
     "index": 0,
-    "message": "Mathematics requires Irrigation queued before it",
+    "message": "Mathematics requires Irrigation, Iron Working queued before it",
   },
 ]
 `;

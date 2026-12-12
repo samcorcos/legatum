@@ -19,6 +19,7 @@ pub mod actions;
 pub mod air;
 pub mod barbarians;
 pub mod battle;
+pub mod bombard;
 pub mod cities;
 pub mod city_names;
 #[cfg(test)]
