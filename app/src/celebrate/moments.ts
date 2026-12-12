@@ -50,6 +50,8 @@ export interface Moment {
   wonder?: BuildingKind;
   /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
   naturalWonder?: Wonder;
+  /** A natural wonder card with nothing to claim (found earlier, or no reward this turn): a tap beside it closes it. */
+  noReward?: boolean;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -195,6 +197,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       deltas: [],
       art: wonderArt(wonder, 'a'),
       naturalWonder: wonder,
+      noReward: true,
     });
   }
 }
