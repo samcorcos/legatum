@@ -392,6 +392,11 @@ describe('feature discovery', () => {
     scout.pillage = { improvement: 'Mine', heal: 0, gold: 50 };
     expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain('50 Gold');
 
+    // A faction without Gold (the Inca) is promised neither Gold nor 0 health.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 0 };
+    const noGold = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(noGold!.why).toBe('Pillaging an enemy Mine stops its tile bonus until repaired.');
+
     // Repair recommendations say Repair rather than Build.
     const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };
     const d = city.detail!;

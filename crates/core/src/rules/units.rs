@@ -667,12 +667,28 @@ pub fn pillage_preview(
     let tile = state.map.get(u.pos)?;
     let improvement = crate::improvements::tile_kind(state, tile)?;
     let era = crate::eras::current_era(&state.player(player).techs);
-    let (heal, gold) = crate::improvements::pillage_payout(improvement, era);
+    let (heal, gold) = raider_pillage_payout(state, player, improvement, era);
     Some(crate::view::PillagePreview {
         improvement,
         heal,
         gold,
     })
+}
+
+/// Heal and Gold a non-barbarian `player` gets for pillaging `improvement`: factions that
+/// never use Gold get none. Shared by the preview and resolution so the two cannot drift.
+fn raider_pillage_payout(
+    state: &GameState,
+    player: PlayerId,
+    improvement: crate::types::ImprovementKind,
+    era: u8,
+) -> (i32, i32) {
+    let (heal, gold) = crate::improvements::pillage_payout(improvement, era);
+    let no_gold = data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(player).faction,
+    );
+    (heal, if no_gold { 0 } else { gold })
 }
 
 /// Phase 4.5 (after ranged fire and movement combat): surviving raiders pillage their tile.
@@ -704,10 +720,15 @@ pub fn resolve_pillage(
         let barbarian = player.is_barbarian();
         let era =
             crate::eras::current_era(&state.player(if barbarian { owner } else { player }).techs);
-        let (heal_amount, mut gold_amount) = crate::improvements::pillage_payout(improvement, era);
-        if barbarian {
-            gold_amount = crate::improvements::PILLAGE_GOLD_PER_ERA * (i32::from(era) + 1);
-        }
+        let (heal_amount, gold_amount) = if barbarian {
+            let heal = crate::improvements::pillage_payout(improvement, era).0;
+            (
+                heal,
+                crate::improvements::PILLAGE_GOLD_PER_ERA * (i32::from(era) + 1),
+            )
+        } else {
+            raider_pillage_payout(state, player, improvement, era)
+        };
         let healed = if heal_amount > 0 {
             let u = state.units.get_mut(&unit_id).expect("unit");
             let before = u.hp;
@@ -719,15 +740,8 @@ pub fn resolve_pillage(
         if barbarian {
             super::barbarians::add_plunder(state, unit_id, pos, gold_amount);
         } else if gold_amount > 0 {
-            if data::no_gold_rules(
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(player).faction,
-            ) {
-                gold_amount = 0;
-            } else {
-                let before = state.player(player).gold;
-                state.player_mut(player).gold = crate::validation::credit_gold(before, gold_amount);
-            }
+            let before = state.player(player).gold;
+            state.player_mut(player).gold = crate::validation::credit_gold(before, gold_amount);
         }
         state.map.get_mut(pos).expect("tile").pillaged = true;
         events.push(Event::TilePillaged {
