@@ -555,9 +555,9 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },
   Mongols: { 'u:Cataphract': 'Rides or shoots at range 2; a shot cannot take a city' },
-  Athens: { 'b:Library': '+5 Science' },
-  Egypt: { 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
-  Russia: { 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
+  Athens: { 'b:Library': '+5 Science', 'b:Market': '+1 Gold' },
+  Egypt: { 'b:Granary': '+3 Food', 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
+  Russia: { 'b:Mill': '+4 Food, +1 Production; upgrades your Granary', 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
   Inca: {
     'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills`,
     'b:Roadworks': `+1 Food; links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways)`,
@@ -942,7 +942,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction): string
   const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
   if (faction && pieceText) return pieceText;
   if (faction === 'Sparta' && item.kind === 'Building' && item.building === 'Agoge') return BUILDING_STATS.Agoge.blurb;
-  if (faction === 'Athens' && item.kind === 'Building' && item.building === 'Market') return '+1 Gold';
+  if (faction === 'Athens' && item.kind === 'Building' && item.building === 'Market') return `Athens Markets yield +${buildingStatsFor('Athens', 'Market').yields.gold ?? 0} Gold instead of +${BUILDING_STATS.Market.yields.gold ?? 0}.`;
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
