@@ -583,6 +583,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const where = battleWhere(ctx, e.at);
   const upgraded = d.kind === 'Unit' && !!ctx.events?.some((x) => x.type === 'UnitUpgraded' && x.unit === d.unit);
   const beforeHp = e.ranged && d.kind === 'Unit' && !upgraded ? ctx.unitHpBefore?.(d.unit) ?? null : null;
+  const omitRangedUnitDebit = e.ranged && d.kind === 'Unit' && e.defender_hp_after <= 0 && beforeHp === null;
   const shownDefDamage = beforeHp !== null && e.defender_hp_after <= 0
     ? Math.min(e.damage_to_defender, Math.max(0, beforeHp))
     : e.damage_to_defender;
@@ -601,6 +602,9 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
 
   if (e.ranged) {
+    if (omitRangedUnitDebit) {
+      return line('combat', `${atk} bombarded ${def} ${where}${from && `,${from}`}: destroyed`, base);
+    }
     const text = e.defender_hp_after <= 0
       ? `${atk} bombarded ${def} ${where}${from && `,${from}`}: ${toDef.text}, ${d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'}`
       : `${atk} bombarded ${def} ${where}${from && `,${from}`}: ${toDef.text} (${e.defender_hp_after} left)`;
@@ -2041,9 +2045,9 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const targetText = fallenName ? `${fallenName} (${def})` : def;
       const result = d.kind === 'City'
         ? hpAfter <= 0
-          ? cityBefore !== null && cityBefore <= 0
-            ? `${rawTotal} total damage (0 health left)`
-            : `${rawTotal} total damage, the city fell to 0 health`
+          ? cityBefore !== null && cityBefore > 0
+            ? `${rawTotal} total damage, the city fell to 0 health`
+            : `${rawTotal} total damage (0 health left)`
           : `${rawTotal} total damage (${hpAfter} health left)`
         : (() => {
             const outcome = hpAfter <= 0 ? 'destroyed' : `(${hpAfter} left)`;

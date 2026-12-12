@@ -1140,6 +1140,15 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     ], upgradedCtx).filter((l) => l.category === 'combat');
     expect(upgradedLines).toHaveLength(1);
     expect(upgradedLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's Tank at this tile: destroyed");
+
+    // A single lethal ranged hit after a same-turn UnitUpgraded also omits the HP debit and keeps damage in details.
+    const singleUpgraded = formatEvents([
+      { type: 'UnitUpgraded', unit: 90, owner: 2, to: 'Tank', gold: 100 },
+      strike(10, 222, 0),
+    ], upgradedCtx).filter((l) => l.category === 'combat');
+    expect(singleUpgraded).toHaveLength(1);
+    expect(singleUpgraded[0].text).toBe("Your Bomber bombarded Hollow Crown's Tank at this tile, from 4 tiles NW: destroyed");
+    expect(singleUpgraded[0].details.join(' ')).toContain('Dealt 222 damage');
   });
 
   it('reports city volley total damage separately from remaining city health, including already-fallen cities', () => {
@@ -1175,6 +1184,11 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     const alreadyZeroLines = formatEvents([cityStrike(10, 40, 0), cityStrike(11, 35, 0)], alreadyZeroCtx).filter((l) => l.category === 'combat');
     expect(alreadyZeroLines).toHaveLength(1);
     expect(alreadyZeroLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
+
+    const unknownCityCtx: ReportContext = { ...bomberCtx, cityHpBefore: () => null };
+    const unknownCityLines = formatEvents([cityStrike(10, 40, 0), cityStrike(11, 35, 0)], unknownCityCtx).filter((l) => l.category === 'combat');
+    expect(unknownCityLines).toHaveLength(1);
+    expect(unknownCityLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
   });
 
   it('keeps surviving-city bombardment loss and folds last-population bombardment with bombed CityRazed, covering killing-strike overkill', () => {
