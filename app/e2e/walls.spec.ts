@@ -130,3 +130,27 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     await page.screenshot({ path: path.join(shots, `bastion-${name}.png`) });
   });
 }
+
+// A walled city shoots before anyone moves (#1577): a move away still takes the shot where the
+// unit stands, so the move preview names it like the attack card does.
+for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] as const) {
+  test(`the move preview names the walled city's shot before the move at ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await selectUnit(page, setup.nearWalled);
+    await cityPoint(page, setup.walled);
+    const warning = page.getByTestId('route-warning');
+    await expect.poll(async () => {
+      const at = await page.evaluate((hex) => {
+        const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+        const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top) };
+      }, setup.retreat);
+      await page.mouse.move(at.x + 3, at.y + 3);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      return warning.isVisible();
+    }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+    await expect(warning).toContainText(/^Berea fires before this unit moves: −\d+ health\./);
+    await page.waitForTimeout(400); // the tile card fades in
+    await page.screenshot({ path: path.join(shots, `move-preview-city-fire-${name}.png`) });
+  });
+}
