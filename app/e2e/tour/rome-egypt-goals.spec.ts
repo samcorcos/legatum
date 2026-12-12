@@ -138,7 +138,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const f = await open(page, 'egyptWork');
     await expect(page.getByTestId('tomb-readout')).toBeVisible();
     const row = page.locator('[data-goal-action="Tomb"]');
-    await expect(row).toContainText('6 of 15');
+    await expect(row).toContainText('6/15');
     await row.scrollIntoViewIfNeeded();
     await away(page, size.height);
     await shot(page, size, 'e03-egypt-work-topbar-sidebar');

@@ -19,6 +19,7 @@ import { Amount } from './Amounts';
 import { Icon, Kbd } from './bits';
 import { CostChip, ForYouLine } from './CostChip';
 import { PortraitFrame, PortraitRoundel, Ribbon } from './premium';
+import { ProgressBar } from './ProgressBar';
 import { RingMedallion } from './ringMedallion';
 import { closeTips, Tip } from './Tip';
 import { VpSeal } from './vpParts';
@@ -110,13 +111,21 @@ function TombStandingRow({ view, tomb }: { view: PlayerView; tomb: import('../ty
   </section>;
 }
 
-/** Sakoku's countdown in the race panel's row: turns closed against the turns needed, and what keeps the VP away. */
+/** A count of turns toward a goal as the shared bar: the count and the turns still needed beside it (the exact sentence is its accessible name). */
+function GoalTurnsBar({ label, name, value, target, paused = false }: { label: string; name: string; value: number; target: number; paused?: boolean }) {
+  const left = Math.max(0, target - value);
+  return <ProgressBar className="goal-action-bar" label={label} name={name} value={value} max={target} color="var(--gilt)"
+    amount={`${Math.min(value, target)}/${target}`} turns={`${left} ${left === 1 ? 'turn' : 'turns'}`} tone={paused ? 'paused' : 'neutral'} />;
+}
+
+/** Sakoku's countdown in the race panel's row: turns closed against the turns needed; once held, the one line says so. */
 function SakokuMeter({ view }: { view: PlayerView }) {
   const g = view.faction_goal, s = view.actions!.sakoku!;
   if (!g) return null;
   return <div className="goal-action-sakoku" data-testid="sakoku-progress">
-    <span className="goal-action-note goal-action-progress">{g.label}</span>
-    {s.closed && <span className="faction-goal-meter" role="progressbar" aria-label={`Sakoku: ${g.label}`} aria-valuemin={0} aria-valuemax={s.target} aria-valuenow={Math.min(s.turns, s.target)}><i style={{ width: `${Math.min(100, 100 * s.turns / Math.max(1, s.target))}%` }} /></span>}
+    {s.holding
+      ? <span className="goal-action-note goal-action-progress">{g.label}</span>
+      : <GoalTurnsBar label={s.closed ? 'Turns closed' : 'Not closed yet'} name={`Sakoku: ${g.label}`} value={s.closed ? s.turns : 0} target={s.target} />}
   </div>;
 }
 
@@ -127,10 +136,12 @@ function TombMeter({ view }: { view: PlayerView }) {
   const standing = t.tomb !== null, paused = !standing && !t.working && t.turns > 0;
   return <>
     <div className="goal-action-sakoku" data-testid="tomb-progress">
-      <span className="goal-action-note goal-action-progress">{paused ? `Paused: ${g.label}` : g.label}</span>
-      {!standing && t.turns > 0 && <span className="faction-goal-meter" role="progressbar" aria-label={`The Royal Tomb: ${t.turns} of ${t.target} turns`} aria-valuemin={0} aria-valuemax={t.target} aria-valuenow={Math.min(t.turns, t.target)}><i style={{ width: `${Math.min(100, 100 * t.turns / Math.max(1, t.target))}%` }} /></span>}
+      {standing
+        ? <span className="goal-action-note goal-action-progress">{g.label}</span>
+        : <GoalTurnsBar label={paused ? 'Paused' : t.working ? 'Building' : 'Turns of work'} name={`The Royal Tomb: ${paused ? 'paused at ' : ''}${t.turns} of ${t.target} turns of work`}
+          value={t.turns} target={t.target} paused={paused} />}
     </div>
-    {/* The short window hides the line above; a paused count still shows, since the top bar drops it while paused. */}
+    {/* The short window hides the bar above; a paused count still shows, since the top bar drops it while paused. */}
     {paused && <p className="goal-action-note goal-compact" data-testid="tomb-compact">Paused at {t.turns} of {t.target} turns</p>}
   </>;
 }
