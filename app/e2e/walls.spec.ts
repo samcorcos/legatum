@@ -239,6 +239,55 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
   });
 }
 
+  // A move into your own threatened, empty city: a unit the city fire destroys before it moves never
+  // gets there, so neither hover nor tap promises it becomes the garrison (#1632 item 9). A unit that
+  // survives the shot still gets the note.
+  for (const [label, hp, doomed] of [['doomed', 20, true], ['surviving', 100, false]] as const) {
+    test(`a ${label} unit's move into your threatened empty city ${doomed ? 'promises no garrison' : 'keeps the garrison note'}`, async ({ page }) => {
+      const board = structuredClone(setup.fixture);
+      board.units.find((u) => u.id === setup.nearWalled)!.hp = hp;
+      // A rival Spearman beside your city, which stands empty.
+      const own = board.cities.find((c) => c.id === setup.own)!;
+      spawnUnit(board, berea.owner, 'Spearman', neighbors(own.pos).find((h) => !board.units.some((u) => hexEq(u.pos, h))
+        && board.terrain[toOffset(h)[1] * board.width + toOffset(h)[0]] === 'Plains')!, false);
+      await page.addInitScript((game) => {
+        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
+      }, coreFixture(board));
+      await page.reload();
+      await page.getByRole('button', { name: /^Continue/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('2');
+      await selectUnit(page, setup.nearWalled);
+      const lethal = page.getByTestId('unit-city-fire');
+      if (doomed) await expect(lethal).toContainText(/Berea destroys this unit before anyone moves/);
+      const note = page.getByTestId('reinforcement-note');
+      // Hover: the tile card appears over your city.
+      const tile = page.locator('.tilecard');
+      await expect.poll(async () => {
+        const at = await cityPoint(page, setup.own);
+        await page.mouse.move(at.x + 3, at.y + 3);
+        await page.mouse.move(at.x, at.y, { steps: 3 });
+        return tile.isVisible();
+      }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+      await page.waitForTimeout(300);
+      if (doomed) await expect(note).toHaveCount(0);
+      else await expect(note).toContainText('gets there first and becomes its garrison');
+      await page.screenshot({ path: path.join(shots, `reinforce-${label}-hover.png`) });
+      // Tap: the move preview card.
+      await page.mouse.move(5, 5);
+      const at = await cityPoint(page, setup.own);
+      await page.touchscreen.tap(at.x, at.y);
+      const card = page.locator('.map-touch-card');
+      await expect(card).toBeVisible();
+      if (doomed) {
+        await expect(card).toContainText('destroys this unit before anyone moves');
+        await expect(card.getByTestId('reinforcement-note')).toHaveCount(0);
+      } else {
+        await expect(card.getByTestId('reinforcement-note')).toContainText('gets there first and becomes its garrison');
+      }
+      await page.screenshot({ path: path.join(shots, `reinforce-${label}-preview.png`) });
+    });
+  }
+
   // A two-turn attack on the city that shoots it: no arrival is promised, and the
   // lethal shot is named once (no attack card counts it this turn).
   for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] as const) {
