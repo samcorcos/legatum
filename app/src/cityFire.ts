@@ -45,24 +45,34 @@ function firesAt(view: PlayerView, city: CityView, at: Hex): boolean {
 
 /**
  * The move preview's city-fire lines: the shot this unit takes before it moves, and the walled
- * enemy city its route stops in range of tonight (only for a route longer than one turn). Null
- * when neither applies.
+ * enemy cities the route ends a turn in range of on its way (the destination is the player's own
+ * pick and is left out). `attack` is true when the destination holds an enemy: the attack card
+ * already counts the city's shot, so it is not named twice. Null when nothing applies.
  */
-export function routeCityFireText(view: PlayerView, unit: UnitView, steps: readonly PathStep[] | null): string | null {
+export function routeCityFireText(view: PlayerView, unit: UnitView, steps: readonly PathStep[] | null, attack = false): string | null {
   if (!unit.military || unit.owner !== view.me) return null;
   const lines: string[] = [];
   let hp = unit.hp;
-  for (const { city, damage } of cityFireOnUnit(view, unit)) {
-    const deadly = damage >= hp;
-    lines.push(`${city.name} fires before this unit moves: −${damage} health${deadly ? ', which destroys it' : ''}.`);
+  for (const { city, damage } of attack ? [] : cityFireOnUnit(view, unit)) {
+    if (damage >= hp) return [...lines, `${city.name} destroys this unit before it moves (−${damage} health).`].join(' ');
+    lines.push(`${city.name} shoots this unit before it moves: −${damage} health.`);
     hp -= damage;
-    if (deadly) return lines.join(' ');
   }
-  const night = steps?.find((s) => s.endsTurn && s.turn === 1);
   const last = steps?.at(-1);
-  if (night && last && !hexEq(night.hex, last.hex)) {
-    const city = (view.cities ?? []).find((c) => firesAt(view, c, night.hex));
-    if (city) lines.push(`Stops in range of ${city.name}'s Walls tonight.`);
+  const stops = new Map<number, { city: CityView; turns: number[] }>();
+  for (const s of steps ?? []) {
+    if (!s.endsTurn || !last || hexEq(s.hex, last.hex)) continue;
+    for (const city of (view.cities ?? []).filter((c) => firesAt(view, c, s.hex))) {
+      const entry = stops.get(city.id) ?? { city, turns: [] };
+      entry.turns.push(s.turn);
+      stops.set(city.id, entry);
+    }
+  }
+  for (const { city, turns } of stops.values()) {
+    const when = turns.length === 1 && turns[0] === 1 ? 'this turn' : `turn${turns.length > 1 ? 's' : ''} ${listTurns(turns)}`;
+    lines.push(`Ends ${when} within range of ${city.name}'s Walls.`);
   }
   return lines.length ? lines.join(' ') : null;
 }
+
+const listTurns = (t: number[]) => (t.length === 1 ? `${t[0]}` : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`);

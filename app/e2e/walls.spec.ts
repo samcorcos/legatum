@@ -149,8 +149,11 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return warning.isVisible();
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
-    await expect(warning).toContainText(/^Berea fires before this unit moves: −\d+ health\./);
+    await expect(warning).toContainText(/^Berea shoots this unit before it moves: −\d+ health\./);
     await page.waitForTimeout(400); // the tile card fades in
     await page.screenshot({ path: path.join(shots, `move-preview-city-fire-${name}.png`) });
+    // Attacking the city: its card already counts the shot, so the route line does not repeat it.
+    await hoverForecast(page, setup.walled, page.getByTestId('forecast-city-fire'));
+    await expect(page.locator('.forecast')).not.toContainText('before it moves');
   });
 }

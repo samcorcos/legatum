@@ -54,14 +54,15 @@ describe.skipIf(!available)('move preview city fire', () => {
     const text = routeCityFireText(view, me, [step(away(middle, 0, 2), 1, true)]);
     const shot = core.endTurn({}).events.find((e): e is Extract<Event, { type: 'Battle' }> => e.type === 'Battle' && typeof e.attacker !== 'number');
     expect(shot).toBeDefined();
-    expect(text).toBe(`Agra fires before this unit moves: −${shot!.damage_to_defender} health.`);
+    expect(text).toBe(`Agra shoots this unit before it moves: −${shot!.damage_to_defender} health.`);
+    expect(routeCityFireText(view, me, [step(middle, 1, true)], true)).toBeNull();
   });
 
   it('says when that shot destroys the unit', () => {
     const s = swissWarFixture(); addCity(s, 0, middle);
     const u = spawnUnit(s, 1, 'Spearman', away(middle, 0, 1), false); u.hp = 5;
     const view = load(s).view(1);
-    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, null)).toBe('Agra fires before this unit moves: −5 health, which destroys it.');
+    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, null)).toBe('Agra destroys this unit before it moves (−5 health).');
   });
 
   it('says nothing when a weaker friend in range draws the shot, or the city has no Walls', () => {
@@ -76,7 +77,7 @@ describe.skipIf(!available)('move preview city fire', () => {
     expect(routeCityFireText(open, open.units.find((x) => x.id === w.id)!, null)).toBeNull();
   });
 
-  it('warns when a two-turn route stops in range tonight, not when the route ends this turn', () => {
+  it('names every turn a route ends in range on its way, not the destination', () => {
     const s = swissWarFixture(); addCity(s, 0, middle);
     const start = away(middle, 0, 3);
     const u = spawnUnit(s, 1, 'Spearman', start, false);
@@ -84,7 +85,8 @@ describe.skipIf(!available)('move preview city fire', () => {
     const me = view.units.find((x) => x.id === u.id)!;
     const night = away(middle, 0, 2), beyond = away(middle, 3, 3);
     expect(view.cities.some((c) => c.name === 'Agra')).toBe(true);
-    expect(routeCityFireText(view, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Stops in range of Agra's Walls tonight.");
+    expect(routeCityFireText(view, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Walls.");
+    expect(routeCityFireText(view, me, [step(night, 1, true), step(away(middle, 2, 2), 2, true), step(beyond, 3, true)])).toBe("Ends turns 1 and 2 within range of Agra's Walls.");
     expect(routeCityFireText(view, me, [step(night, 1, true)])).toBeNull();
     expect(routeCityFireText(view, me, [step(away(middle, 0, 4), 1, true), step(night, 2, true)])).toBeNull();
   });
