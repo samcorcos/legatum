@@ -397,11 +397,9 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
     return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
   }
   // The garrison promise holds only for an arrival this turn (#1647).
-  if ((reachTurns ?? 1) > 1) return `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city stands empty.`;
+  if ((reachTurns ?? 1) > 1) return `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city has no garrison.`;
   const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
-  return distance(unit.pos, target) > 1
-    ? `${first} A capture on an earlier step still beats it.`
-    : `${first} The city's health absorbs the first hits.`;
+  return distance(unit.pos, target) > 1 ? `${first} An enemy can still take the city before your ${name}'s last step.` : first;
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
