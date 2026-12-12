@@ -39,7 +39,8 @@
 //!   become barbarian and walk to a camp; clearing the camp (or catching them on the way)
 //!   captures them back. Barbarians never explore ruins and never keep a city.
 //! - **Clearing**: an empire's military unit ending its move on a camp destroys it and its
-//!   owner gets [`CAMP_CLEAR_GOLD`] Gold (Civ 6's Prince value). Borders growing over a camp disperse it with no reward.
+//!   owner gets [`CAMP_CLEAR_GOLD`] Gold (Civ 6's Prince value); the Inca, who use no Gold, get
+//!   as much Food in their city nearest the camp (rules 144). Borders growing over a camp disperse it with no reward.
 //! - **Units by era**: barbarians advance through the melee and ranged lines through Modern
 //!   when half the living empires know each kind's required technology (Civ 6's
 //!   `BARBARIAN_TECH_PERCENT` = 50). The two early intermediate kinds stay skipped.
@@ -1351,7 +1352,8 @@ pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
 }
 
 /// After movement: an empire's military unit standing on a camp clears it, and its owner
-/// collects the Gold.
+/// collects the Gold (an empire with no Gold, the Inca, the same amount as Food in its city
+/// nearest the camp).
 pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
     let Some(mut barb) = state.barbarians.take() else {
         return;
@@ -1367,17 +1369,23 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
         match clearer {
             Some((unit, by)) => {
                 // The Celts (and their team) get nothing for a camp their own rite raised.
+                let reward = match camp.rite {
+                    Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
+                    _ => gold,
+                };
+                // An empire with no Gold (the Inca) takes it as Food in its nearest city.
+                let food = super::gold_as_food_target(state, by, camp.pos, reward);
                 let gold = if crate::data::no_gold_rules(
                     state.setup.rule_experiments.faction_rules_off,
                     state.player(by).faction,
                 ) {
                     0
                 } else {
-                    match camp.rite {
-                        Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
-                        _ => gold,
-                    }
+                    reward
                 };
+                if let Some(f) = food {
+                    super::credit_food_reward(state, f);
+                }
                 let p = state.player_mut(by);
                 p.gold = crate::validation::credit_gold(p.gold, gold);
                 events.push(Event::BarbarianCampCleared {
@@ -1387,6 +1395,7 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
                     unit: Some(unit),
                     gold,
                     bombed: false,
+                    food,
                 });
             }
             None => kept.push(camp),
@@ -1435,6 +1444,7 @@ pub fn end_of_turn(before: &GameState, state: &mut GameState, events: &mut Vec<E
                 unit: None,
                 gold: 0,
                 bombed: false,
+                food: None,
             }),
             None => kept.push(camp),
         }

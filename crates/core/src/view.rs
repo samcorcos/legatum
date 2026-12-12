@@ -116,6 +116,9 @@ pub struct PillagePreview {
     /// Instant Gold gained (Quarry/Mine/Saltpetre Works/Oil Well/Quartz Mine: 25 * (era + 1)), 0 for heal improvements.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gold: i32,
+    /// For an empire with no Gold (the Inca, rules 144): that payout as Food in its nearest city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub food: Option<crate::events::FoodReward>,
 }
 
 /// What building an improvement does, for its production option.

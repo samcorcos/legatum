@@ -169,8 +169,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (pillager?.pillage && !ctx.orders.some((o) => 'unit' in o && o.unit === pillager.id)) {
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
+      const food = p.food;
+      const foodCity = food ? v.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city' : '';
       const payout = p.gold
         ? `pays ${p.gold} Gold and stops`
+        : food
+          ? `pays ${food.food} Food in ${foodCity} and stops`
         : p.heal
           ? `restores up to ${p.heal} health and stops`
           : 'stops';
