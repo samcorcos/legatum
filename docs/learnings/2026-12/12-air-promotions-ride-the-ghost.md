@@ -7,3 +7,5 @@ Aircraft live in `GameState::aircraft`, not `GameState::units`, so every promoti
 - `battle_record::record` runs after the ghosts are written back, so it must look in `state.aircraft` too, or a plane's record never fills.
 - `PromoteUnit` is not an air mission (`air::mission_plane`), so it never uses the aircraft's one order. Keep it that way: the client's `clearAirOrder` filters by `plane`, and `PromoteUnit` carries `unit`.
 - Range perks were left out on purpose: strike range is read from `data` constants in at least ten AI and UI places (`BOMBER_RANGE` etc.), so a range perk would have to touch all of them to keep forecasts and AI honest.
+
+- A queued promotion is applied before healing in the same turn's resolution, so any UI number a perk changes (Ground Crew's hangar heal) must be projected from the queued `PromoteUnit` (`airWing.ts::airRestingHeal`), not read from the view's start-of-turn `resting_heal`. And the promotion popup must order land units and aircraft exactly as This Turn does, and honour the prompt it was opened from, or the prompt names one unit while the popup offers another's perks.
