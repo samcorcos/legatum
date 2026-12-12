@@ -424,7 +424,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const to = p[p.length - 1];
           const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
           const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, to), civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
         }
       }
     }
@@ -432,7 +432,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
     const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
-    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, previewTarget), civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
   }, [view, ownSel, previewTarget, orders, waypointBase]);
   /** A route warning belongs to the tile it previews (hover or the open preview card). */
   /** The reinforcement note for a move into your own threatened, ungarrisoned city. */
@@ -1732,7 +1732,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           </>}
           {activePreview && !previewPeace && <>
             {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} canShoot={!!shotForecast} />}
+            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
             {mode !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
             {/* A unit the city fire destroys before it moves gets no path promise (the warning above says why). */}
@@ -1740,7 +1740,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
             {!blockedShot && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
           </>}
-          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} />}
+          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
           {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
           {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
@@ -1761,7 +1761,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       )}
       {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} />}
       {!touchInfo && forecast && hover && ownSel && view && (
-        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} />
+        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
       )}
       {!touchInfo && !forecast && airForecast && airShot && hover && view && (
         <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} combined={combined} />

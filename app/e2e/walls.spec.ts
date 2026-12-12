@@ -9,7 +9,7 @@ import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { spawnUnit } from '../src/test/fixtureEngine';
-import { distance, hexEq, neighbors, toOffset } from '../src/hex';
+import { distance, fromOffset, hexEq, neighbors, toOffset } from '../src/hex';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const setup = wallsFixture();
@@ -235,4 +235,38 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     await page.screenshot({ path: path.join(shots, `lethal-unit-card-${name}.png`) });
   });
 }
+
+  // A two-turn attack on the city that shoots it: no arrival is promised, and the
+  // lethal shot is named once (no attack card counts it this turn).
+  for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] as const) {
+    test(`a doomed unit's later attack on the shooter promises no arrival at ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      // A 20-health Spearman two tiles from Berea whose route to it takes two turns.
+      const weak = structuredClone(setup.fixture);
+      const u = spawnUnit(weak, 0, 'Spearman', fromOffset(8, 6), false);
+      u.hp = 20;
+      await page.addInitScript((game) => {
+        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
+      }, coreFixture(weak));
+      await page.reload();
+      await page.getByRole('button', { name: /^Continue/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('2');
+      await selectUnit(page, u.id);
+      const headline = page.getByTestId('forecast-headline');
+      await hoverForecast(page, setup.walled, headline);
+      await expect(headline).toHaveText(/No attack this turn/);
+      await expect(page.locator('.forecast')).not.toContainText(/reaches|attacks then/);
+      await expect(page.locator('.forecast')).toContainText('Berea destroys this unit before it moves');
+      expect((await page.locator('.forecast').innerText()).match(/destroys this unit/g)?.length).toBe(1);
+      await page.screenshot({ path: path.join(shots, `doomed-later-attack-hover-${name}.png`) });
+      const at = await cityPoint(page, setup.walled);
+      await page.mouse.move(5, height - 5);
+      await page.touchscreen.tap(at.x, at.y);
+      const card = page.locator('.map-touch-card');
+      await expect(card).toContainText('No attack this turn');
+      await expect(card).not.toContainText(/reaches|attacks then|turn path/);
+      expect((await card.innerText()).match(/destroys this unit/g)?.length).toBe(1);
+      await page.screenshot({ path: path.join(shots, `doomed-later-attack-preview-${name}.png`) });
+    });
+  }
 });
