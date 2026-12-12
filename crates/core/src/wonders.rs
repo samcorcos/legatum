@@ -6,6 +6,10 @@ use crate::state::{GameSetup, GameState, Map};
 use crate::types::{Terrain, Yields};
 use serde::{Deserialize, Serialize};
 
+/// The one-time reward for first sighting a natural wonder: stored Science or Gold.
+pub const DISCOVERY_SCIENCE: i32 = 50;
+pub const DISCOVERY_GOLD: i32 = 80;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Wonder {
     MountFuji,
@@ -63,9 +67,9 @@ impl Wonder {
             self,
             Self::MountFuji | Self::GrandCanyon | Self::HaLongBay | Self::GreatBarrierReef
         ) {
-            (0, 50)
+            (0, DISCOVERY_SCIENCE)
         } else {
-            (80, 0)
+            (DISCOVERY_GOLD, 0)
         }
     }
 
@@ -150,12 +154,16 @@ pub fn discover(state: &mut GameState, events: &mut Vec<Event>) {
             })
             .map(|p| p.id);
         let Some(owner) = owner else { continue };
-        let (mut gold, science) = kind.discovery();
-        if crate::data::no_gold_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(owner).faction,
-        ) {
+        let (mut gold, mut science) = kind.discovery();
+        // A no-Gold empire takes a Gold reward as the Science reward, like a ruin's (rules 139).
+        if gold > 0
+            && crate::data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(owner).faction,
+            )
+        {
             gold = 0;
+            science = DISCOVERY_SCIENCE;
         }
         let player = state.player_mut(owner);
         player.gold = crate::validation::credit_gold(player.gold, gold);
@@ -323,6 +331,27 @@ mod tests {
         discover(&mut s, &mut events);
         assert_eq!(s.player(PlayerId(0)).science_stored, 50);
         assert_eq!(events.len(), 1);
+    }
+
+    #[test]
+    fn a_no_gold_empire_takes_a_gold_wonder_as_science() {
+        let mut s = fixture(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Inca;
+        let h = hex(5, 5);
+        s.map.get_mut(h).unwrap().wonder = Some(Wonder::VictoriaFalls);
+        unit(&mut s, 0, UnitKind::Scout, hex(4, 5));
+        let mut events = Vec::new();
+        discover(&mut s, &mut events);
+        assert!(matches!(
+            events.as_slice(),
+            [Event::WonderDiscovered {
+                gold: 0,
+                science: DISCOVERY_SCIENCE,
+                ..
+            }]
+        ));
+        assert_eq!(s.player(PlayerId(0)).gold, 0);
+        assert_eq!(s.player(PlayerId(0)).science_stored, DISCOVERY_SCIENCE);
     }
 
     #[test]

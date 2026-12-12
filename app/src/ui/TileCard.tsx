@@ -15,7 +15,7 @@ import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { useGame } from '../store';
-import { GREAT_WORK_VP, buildingIconName, factionGoalVp, isGrow, sameItem, wonderTileText } from '../data';
+import { GREAT_WORK_VP, buildingIconName, factionGoalVp, isGrow, sameItem, wallLevelLabel, wonderTileText } from '../data';
 import { atWar } from '../diplomacy';
 import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
@@ -154,7 +154,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {reinforcement && <div className="tilecard-row good" role="status" data-testid="reinforcement-note"><Amounts text={reinforcement} /></div>}
       {refusal && <div className="tilecard-row blocked" role="status" data-testid="tile-refusal"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={refusal} /></div>}
       {note && <div className="tilecard-row" role="status" data-testid="tile-note"><Amounts text={note} /></div>}
-      {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building) : 'This landmark follows its tile owner.'} /> The tile gives no Food, Production, Gold or Science while the landmark stands.</div>}
+      {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building, owner?.faction) : 'This landmark follows its tile owner.'} /> The tile gives no Food, Production, Gold or Science while the landmark stands.</div>}
       {(resource || t.wonder) && <div className="tilecard-terrain"><b>{t.terrain}</b></div>}
       <div className="tilecard-yields">
         {YIELD_KEYS.filter((k) => y0[k] > 0).map((k) => (
@@ -205,7 +205,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           <div className="muted">Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</div>
         </div>
       )}
-      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{(city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <> · Walls {city.walls_hp}/{city.walls_max_hp}</>}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : ' · out of sight'}</div>}
+      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{(city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <> · Walls {city.walls_hp}/{city.walls_max_hp}</>}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · Walls {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
       {city?.greece_captive_tech && <div className="tilecard-row">Capture it: +1 free technology</div>}
       {city && (() => {
         const mark = capitalMark(view, city);
@@ -258,7 +258,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           {u.standing_order === 'Heal' && ` · ${sleepOrderText(u, true).toLowerCase()}`}
         </div>
       ))}
-      {!t.visible && <div className="tilecard-row muted">Out of sight: owner and city are current; other details may be old.</div>}
+      {!t.visible && <div className="tilecard-row muted">Out of sight: owner and Walls are current; other details may be old.</div>}
     </div>
   );
 }
@@ -288,7 +288,7 @@ function WonderLead({ view, hex, t }: { view: PlayerView; hex: Hex; t: PlayerVie
             : holder ? <>Held by your city {holder.name}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
             : <>Held by {owner ? empireOfPlayer(view, owner.id) : 'another empire'}.</>}
         </li>
-        <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found)}</li>
+        <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view))}</li>
       </ul>
     </div>
   );

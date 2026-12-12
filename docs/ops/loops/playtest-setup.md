@@ -69,6 +69,8 @@ Phone sessions need a different setup, because a viewport or touch setting made 
 - Act only with touch: `page.touchscreen.tap(x, y)`, and pan or scroll a sheet with CDP `Input.dispatchTouchEvent` (`touchStart`, a few `touchMove`, `touchEnd`). Never use `page.mouse` in a phone session: it leaves a mouse hover behind, and the map then draws desktop tile tooltips over everything, which looks like a bug but is not.
 - Buttons styled in capitals often have a mixed-case accessible name: find them with `getByRole('button', { name: /…/i })`, not exact text.
 - For desktop evidence from the same game, open a second context at 1000x600 or 1440x900 in that process and load the exported save on the local build with uploads off. Routes do not carry over between contexts, so set and verify the upload block on the new context first.
+- Small-phone check: a second context from `devices['iPhone SE']` (375x667) in the same process, with the upload block set and verified again.
+- Timings for the rubric's budgets: measure in the page with `performance.now()` around the action (tap End turn, then wait for the next turn's number in the top bar and the map's next frame), and record median and worst. Note the build type (no-opt local build or production); a no-opt build is slower, so compare only like with like.
 
 Known cloud noise: requests to `cinematics.playlegatum.com` fail here (blocked host), so cinematics do not play. That is not a finding.
 

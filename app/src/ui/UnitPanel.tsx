@@ -8,7 +8,8 @@ import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
-import { comingTurnMoves, roadBonusText } from '../path';
+import { comingTurnMoves, moveBonusSource } from '../path';
+import { MovePips, movesSentence } from './MovePips';
 import { siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
@@ -122,10 +123,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   // Standing on a Yam Relay Station holder's land at Peace: the road is open now and closes if the Station changes hands.
   const roadOwner = mine ? unitTile?.owner ?? null : null;
   const onRoad = roadOwner !== null && view.players.find((p) => p.id === roadOwner)?.team !== view.team && !!view.courier_halls?.some((h) => h.holder === roadOwner) && !atWar(view, roadOwner);
-  // A unit that starts its turn on a road gets extra moves (+1, +2 with Railways): say so where the number is.
-  const onRoadTile = mine && !!unitTile?.road;
   // The moves this unit has in the turn being planned (the view's moves_left is last turn's leftover).
   const moves = comingTurnMoves(view, unit);
+  const moveBonus = moveBonusSource(view, unit);
   const level = unit.level ?? 0;
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
   const idleLoss = unit.unsupplied ? unit.unsupplied_loss ?? 0 : 0;
@@ -300,12 +300,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
           <b>{unit.hp}</b>
         </Tip>
-        <Tip content={`Moves per turn. Forest and hills cost 2; a unit can always take one step at full moves.${onRoadTile ? ` This unit stands on a road: ${unit.max_moves} moves, ${roadBonusText(view)} on a road. A unit that starts its turn on a road gets the bonus.` : ''}`} className="up-stat">
+        <Tip content={`${movesSentence(moves, unit.max_moves, moveBonus)} Forest and hills cost 2; a unit can always take one step at full moves.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
-          <b>
-            {moves}/{unit.max_moves}
-            {onRoadTile && moves > unit.max_moves && <span className="muted"> {roadBonusText(view).replace(' (Railways)', '')} road</span>}
-          </b>
+          <MovePips moves={moves} max={unit.max_moves} bonus={moveBonus} />
         </Tip>
         {unit.military && (
           <>
@@ -573,14 +570,18 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
   const topRank = isTopRank(faction, level);
   const name = topRank && faction === 'Sparta' ? 'Spartan Veteran' : topRank ? 'Veteran' : level ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : 'Not promoted';
   const detail = topRank ? `Level ${level} · +${level * STRENGTH_PERCENT}%` : own ? next !== null ? `${unit.xp}/${next} Experience` : `${unit.xp} Experience · max level` : '';
-  const tip = <><p>{level ? `Promotion level ${level}: +${level * STRENGTH_PERCENT}% strength.` : 'Not promoted yet.'} {progress}</p><p>{rule}</p></>;
+  // The card draws progress to the next level as a hairline bar under the rank (the numbers are in the hover).
+  const xpBar = !inline && !topRank && own && next !== null && next > 0
+    ? <span className="up-xp" role="progressbar" aria-label={`Experience toward level ${level + 1}`} aria-valuemin={0} aria-valuemax={next} aria-valuenow={Math.min(unit.xp!, next)}><i style={{ width: `${Math.min(100, (unit.xp! / next) * 100)}%` }} /></span>
+    : null;
+  const tip = <><p>{level ? `Promotion level ${level}: +${level * STRENGTH_PERCENT}% strength.` : 'Not promoted yet.'} {xpBar ? `Experience ${unit.xp} of ${next}: ${next! - unit.xp!} more to reach level ${level + 1}.` : progress}</p><p>{rule}</p></>;
   if (inline) return <Tip as="span" className="up-rank-inline" content={tip}>{name}{detail && ` · ${detail}`}</Tip>;
   return (
     <Tip className={`up-rank${topRank ? ' elite' : ''}`} content={tip}>
       <RankMark level={level} faction={faction} />
       <span className="up-rank-text">
         <span>{name}</span>
-        <span className="muted">{detail}</span>
+        {xpBar ?? <span className="muted">{detail}</span>}
       </span>
     </Tip>
   );
