@@ -447,6 +447,7 @@ it('an auto-exploring unit says when it is healing first and offers no Heal', as
     // Auto-explore heals by itself: no Heal button or its hint while it does.
     expect([...container.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Heal'))).toBe(false);
     expect(container.querySelector('[data-testid="heal-blocked"]')).toBeNull();
+    expect(container.textContent).not.toContain('Rest here');
   }
   act(() => root.render(<UnitPanel unit={{ ...unit, hp: 60, automation: null }} view={view} />));
   expect([...container.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Heal'))).toBe(true);
