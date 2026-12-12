@@ -268,19 +268,17 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
 
   const hasSave = !!saved?.any;
   const engine = kind === 'engine';
-  // Lockdown Mode on iPhone, iPad and Mac switches WebAssembly off, so the engine can't start at all;
-  // nothing else in a current Apple browser removes it, so there the card names the setting the player can change.
-  // Elsewhere the cause is unknown (an old browser, a policy), so the card states the symptom. Excluding
-  // the app from Lockdown Mode brings WebAssembly back but not the fast compilers, so the card says to turn it off
-  // (the Guide explains the per-app setting).
+  // A missing WebAssembly is stated as the symptom. On Apple's WebKit, Lockdown Mode is the likely cause, so the
+  // card adds the site-only exception as a condition, with its cost (turns stay slow): it never asks the player
+  // to lower a device-wide protection. Elsewhere it offers a current browser.
   const noWasm = engine && typeof WebAssembly === 'undefined';
   const lockdown = noWasm && isAppleWebKit();
-  const heading = lockdown ? 'Turn off Lockdown Mode to play' : noWasm ? 'This browser cannot run the game' : engine ? 'The game could not load' : 'Something went wrong';
+  const heading = noWasm ? 'This browser cannot run the game' : engine ? 'The game could not load' : 'Something went wrong';
   const goBack = !engine && !!saved?.again && saved.earlier;
   const sentence = noWasm && !lockdown
     ? 'Open the game in a current version of Chrome, Safari, Edge or Firefox.'
     : lockdown
-    ? `Lockdown Mode blocks the game. Turn it off in ${settingsAppName()}\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game.`
+    ? `The game needs a feature this device has switched off. If Lockdown Mode is on, you can allow this site in ${settingsAppName()}\u00a0> Privacy & Security\u00a0> Lockdown Mode\u00a0> Configure Web Browsing. Turns will be slower.`
     : engine
     ? 'The game did not finish loading. Check your connection, then reload the page.'
     : goBack

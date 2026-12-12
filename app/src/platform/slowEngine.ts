@@ -68,7 +68,8 @@ export function settingsAppName(ua: string = navigator.userAgent): string {
   return /Macintosh/.test(ua) && !touch ? 'System Settings' : 'Settings';
 }
 
-/** The title screen's line when the engine runs slowly. */
-export function slowEngineNotice(ua: string = navigator.userAgent): string {
-  return `Turns may take longer on this device. If Lockdown Mode is on, turn it off in ${settingsAppName(ua)}\u00a0> Privacy & Security\u00a0> Lockdown Mode for full speed.`;
+/** The title screen's line when the engine runs slowly. A timing sample cannot say why, so it states only the
+ * symptom; the Guide's Start page holds the possible causes. */
+export function slowEngineNotice(): string {
+  return 'Turns may take longer on this device.';
 }

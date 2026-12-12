@@ -49,13 +49,9 @@ describe('isAppleWebKit', () => {
 });
 
 describe('slowEngineNotice', () => {
-  it('states the symptom and makes Lockdown Mode conditional', () => {
-    expect(slowEngineNotice(IPHONE)).toMatch(/^Turns may take longer on this device\. If Lockdown Mode is on/);
-  });
-
-  it('names the Settings app of the device', () => {
-    expect(slowEngineNotice(IPHONE)).toContain('in Settings >');
-    expect(slowEngineNotice(MAC_SAFARI)).toContain('in System Settings >');
+  it('states only the symptom', () => {
+    expect(slowEngineNotice()).toBe('Turns may take longer on this device.');
+    expect(slowEngineNotice()).not.toContain('Lockdown');
   });
 });
 

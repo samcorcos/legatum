@@ -117,14 +117,17 @@ it('the engine card says the engine did not load', async () => {
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 
-it('with WebAssembly switched off on an Apple device (Lockdown Mode) the engine card names the setting', async () => {
+it('with WebAssembly switched off on an Apple device the card states the symptom and the site-only option', async () => {
   vi.stubGlobal('WebAssembly', undefined);
   vi.stubGlobal('navigator', { ...navigator, userAgent: IPHONE_UA, maxTouchPoints: 5 });
   try {
     await show(<CrashCard error={new ReferenceError("Can't find variable: WebAssembly")} kind="engine" handlers={{ reload: vi.fn() }} />);
   } finally { vi.unstubAllGlobals(); }
-  expect(host.querySelector('h1')!.textContent).toBe('Turn off Lockdown Mode to play');
-  expect(host.textContent).toContain('Privacy & Security\u00a0> Lockdown Mode');
+  expect(host.querySelector('h1')!.textContent).toBe('This browser cannot run the game');
+  expect(host.textContent).toContain('If Lockdown Mode is on, you can allow this site');
+  expect(host.textContent).toContain('Configure Web Browsing');
+  expect(host.textContent).toContain('Turns will be slower.');
+  expect(host.textContent).not.toMatch(/[Tt]urn (it|Lockdown Mode) off/);
   expect(button('Reload')).toBeTruthy();
   expect(host.textContent).not.toContain('Check your connection');
 });
@@ -145,7 +148,7 @@ it('on a Mac the Lockdown Mode card names System Settings', async () => {
   try {
     await show(<CrashCard error={new ReferenceError("Can't find variable: WebAssembly")} kind="engine" handlers={{ reload: vi.fn() }} />);
   } finally { vi.unstubAllGlobals(); }
-  expect(host.textContent).toContain('Turn it off in System Settings\u00a0> Privacy');
+  expect(host.textContent).toContain('allow this site in System Settings\u00a0> Privacy');
 });
 
 it('a fatal window error reaches the mounted boundary; a benign rejection is only logged', async () => {
