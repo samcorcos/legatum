@@ -171,6 +171,10 @@ describe('feature discovery', () => {
     const tile = view.tiles.find((t) => t.owner === view.me);
     expect(tile).toBeTruthy();
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('80 Gold'), steps: [{ target: { name: 'upgrade' } }] });
+    // A unit city fire destroys before anyone moves is offered no Upgrade (#1632).
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+    fire.lethal = false;
     view.economy.gold = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
@@ -232,6 +236,9 @@ describe('feature discovery', () => {
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
     expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    fire.lethal = false;
     // Suppressed when no spare Iron remains.
     view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');

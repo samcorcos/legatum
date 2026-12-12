@@ -357,7 +357,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     { instruction: `${click} your ${itemName({ kind: 'Unit', unit: unit.kind }, faction)}.`, target: { kind: 'tile', hex: unit.pos } },
     { instruction: `${click} ${instruction}.`, key: ctx.touch ? undefined : key, target: control(name) },
   ];
-  if (selected && available('modernize')) {
+  // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632).
+  if (selected && available('modernize') && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
     if (upgrade && !upgrade.blocker && upgrade.cost != null) {
@@ -367,7 +368,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
     }
   }
-  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker) {
+  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
     if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip Siege',
