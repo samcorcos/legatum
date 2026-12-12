@@ -540,6 +540,14 @@ pub struct IdleBuilding {
     pub resource: crate::resources::Resource,
 }
 
+/// The current owner captured this city on `turn` (the chronicle records every capture).
+fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
+    state.history.chronicle.iter().rev().any(|e| {
+        matches!(e, crate::history::Chronicle::Captured { turn: t, by, city, .. }
+            if *t == turn && *by == c.owner && *city == c.name)
+    })
+}
+
 /// Full detail, only for this player's own cities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityDetail {
@@ -656,9 +664,10 @@ pub struct CityDetail {
     /// passive Walls repair until it leaves.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_repair_blocked: bool,
-    /// The city took battle damage on the turn that just resolved (`City.last_attacked_turn`).
-    /// Owner-only like the rest of the detail; the app's siege alerts read it on a loaded game,
-    /// where no turn report exists.
+    /// The city took battle damage on the turn that just resolved (`City.last_attacked_turn`),
+    /// and the current owner already held it then: the hits that won a city are its new owner's own,
+    /// so a city taken that turn says no. Owner-only like the rest of the detail; the app's siege
+    /// alerts read it on a loaded game, where no turn report exists.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked_last_turn: bool,
     /// What this city can make only from a population (the Settler at 2, upgrade buildings), in
@@ -3608,7 +3617,9 @@ fn city_detail(
             .then(|| (data::CITY_HP - c.hp + data::CITY_HEAL - 1) / data::CITY_HEAL),
         heal_blocked: c.hp < data::CITY_HP
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
-        attacked_last_turn: c.last_attacked_turn.is_some_and(|t| t + 1 == state.turn),
+        attacked_last_turn: c
+            .last_attacked_turn
+            .is_some_and(|t| t + 1 == state.turn && !taken_on(state, c, t)),
         walls_blocked: crate::rules::cities::walls_work_blocked(state, c),
         walls_repair_in: if c.has_constantinople_walls() {
             (c.wall_tier() == 0 || c.walls_damage > 0).then(|| {
