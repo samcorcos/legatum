@@ -2899,6 +2899,82 @@ mod tests {
     }
 
     #[test]
+    fn recent_fight_redeclare_veto_requires_army_advantage_without_capture_hold() {
+        use crate::plan::{Plan, PlanKind};
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Aztecs)
+            .city(1, ME, off(4, 6), 6)
+            .city(2, ENEMY, off(14, 6), 3)
+            .build();
+        v.turn = 72;
+        v.diplomacy.legacy = false;
+        let against = v.team_of(ENEMY);
+        v.diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: v.team,
+                b: against,
+                state: RelationState::War,
+                effective_turn: 40,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![against],
+            });
+        let run = |my_army: i32, enemy_army: i32, kind: PlanKind| {
+            let mut view = v.clone();
+            crate::fixture::set_armies(&mut view, &[(ME, my_army), (ENEMY, enemy_army)]);
+            let mut p = Planner::new(
+                &view,
+                Knobs::for_faction(Faction::Aztecs),
+                Faction::Aztecs,
+                1,
+            );
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.plan_routing = true;
+            p.decisions.peace_redeclare = 2;
+            p.decisions.dead_war_peace = 0;
+            p.campaigns.plan.war_fights.insert(against, 66);
+            p.campaigns.plan.active = Some(Plan {
+                kind,
+                start_turn: 70,
+                review_turn: 80,
+                reserve: 0,
+                value: 0,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            assert!(!p.endangered());
+            (p.peace_would_be_broken(against), p.wants_peace_why(against))
+        };
+        // Peace plan, no capture hold, weaker army (e.g. after losing cities): recent
+        // fighting must not veto Peace on the assumption we would redeclare.
+        let (broken, (wants, _)) = run(40, 120, PlanKind::Peace { with: against });
+        assert!(!broken);
+        assert!(wants);
+        // Peace plan, no capture hold, stronger army pressing the war: the redeclaration
+        // veto still holds (preserving live-capture positions such as T187).
+        let (broken, (wants, gate)) = run(300, 40, PlanKind::Peace { with: against });
+        assert!(broken);
+        assert!(!wants);
+        assert_eq!(gate, "peace would be broken");
+        // Active Campaign against this enemy: Peace is still refused regardless of army
+        // ratio (preserving active-campaign positions such as T117).
+        let (_, (wants, gate)) = run(
+            40,
+            120,
+            PlanKind::Campaign {
+                against,
+                target: legatum_core::CityId(2),
+            },
+        );
+        assert!(!wants);
+        assert_eq!(gate, "plan fights this enemy");
+    }
+
+    #[test]
     fn peace_prices_a_rival_who_declared_and_kept_an_army_at_our_border() {
         use crate::plan::{Plan, PlanKind};
         let mut v = ViewBuilder::new(24, 16)

@@ -1216,7 +1216,8 @@ impl Planner<'_> {
                 || self.decisions.peace_redeclare >= 2
                     && self
                         .idle_war_turns(team)
-                        .is_some_and(|t| t <= self.decisions.recent_fight_turns as u32))
+                        .is_some_and(|t| t <= self.decisions.recent_fight_turns as u32)
+                    && strength(v, v.team) > strength(v, team))
         {
             return false;
         }
