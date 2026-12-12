@@ -247,7 +247,7 @@ function decides what an attack on a hostile city's tile damages:
     beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
     second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
     (`format.ts`). The advisor's support tip fires when the Hard plan for the seat moves a melee unit
-    into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed; its
+    into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed (skipping a unit the walled-city fire destroys before it moves, #1647); its
     defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
     Hard plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The
     Guide's combat section has "Supporting a city".
