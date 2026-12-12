@@ -326,7 +326,11 @@ it('Sparta row shows progress and a direct route to a veteran', () => {
   const row = host.querySelector('[data-goal-action="Retire"]')!;
   expect(row).not.toBeNull();
   expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(false);
-  expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 of 3 veterans retired · 1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 3 in place`);
+  expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 3 in place`);
+  const pips = row.querySelector('[data-testid="retire-pips"]')!;
+  expect(pips.textContent).toBe('Veterans retired1/3');
+  expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired');
+  expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', '', '']);
   act(() => root.render(<div />));
   seat(retireState(3));
   render(<GoalActionRow />);
@@ -385,16 +389,16 @@ it('a legacy Sakoku scenario holds after the countdown even when enemy units sta
 });
 
 it.each([
-  ['not started', 0, false, 'Turns of work', '0/15', '15 turns', 'The Royal Tomb: 0 of 15 turns of work'],
+  ['not started', 0, false, 'Turns of work', '0/15', null, 'The Royal Tomb: 0 of 15 turns of work'],
   ['building', 6, true, 'Building', '6/15', '9 turns', 'The Royal Tomb: 6 of 15 turns of work'],
-  ['paused', 6, false, 'Paused', '6/15', '9 turns', 'The Royal Tomb: paused at 6 of 15 turns of work'],
+  ['paused', 6, false, 'Paused', '6/15', null, 'The Royal Tomb: paused at 6 of 15 turns of work'],
 ] as const)('Egypt sees the Royal Tomb\'s turns of work as a bar under its button (%s)', (_state, turns, working, label, amount, left, name) => {
   seat(tombState(turns, working));
   render(<GoalActionRow />);
   const meter = host.querySelector('[data-goal-action="Tomb"] [data-testid="tomb-progress"]')!;
   expect(meter.querySelector('.pbar-label')!.textContent).toBe(label);
   expect(meter.querySelector('.pbar-amount')!.textContent).toBe(amount);
-  expect(meter.querySelector('.pbar-turns')!.textContent).toBe(left);
+  expect(meter.querySelector('.pbar-turns')?.textContent ?? null).toBe(left);
   const bar = meter.querySelector('[role="progressbar"]')!;
   expect(bar.getAttribute('aria-label')).toBe(name);
   expect(bar.getAttribute('aria-valuenow')).toBe(String(turns));
