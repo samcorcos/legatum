@@ -2125,7 +2125,7 @@ impl Planner<'_> {
             legatum_core::data::military_upkeep(self.faction)
         };
         let funded = if self.no_gold() {
-            self.inca_net_food() > 0 || t.army < 2
+            self.inca_troop_funded(t.army)
         } else {
             self.view().economy.gold_per_turn.total >= upkeep || self.gold_left >= 60 * upkeep
         };
@@ -2927,11 +2927,9 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
-            // A moneyless empire (the Inca) cannot buy that shooter when the attack comes, and
-            // Walls stop progressing once the city is attacked: it trains the shooter first.
             let first = if shooter_here
                 || (!walls_blocked && self.walls_beat_arrival(c))
-                || (self.redoubt_garrison() && !self.no_gold())
+                || self.redoubt_garrison()
             {
                 None
             } else {
@@ -3178,7 +3176,7 @@ impl Planner<'_> {
                 o.next_build.is_none() && tally.army < o.policy.numbers.war_army + 2
             })
             && (if self.no_gold() {
-                self.inca_net_food() > 0 || tally.army < 2
+                self.inca_troop_funded(tally.army)
             } else {
                 self.view().economy.gold_per_turn.total >= data::military_upkeep(self.faction)
                     || self.gold_left >= 60 * data::military_upkeep(self.faction)
@@ -3727,7 +3725,7 @@ impl Planner<'_> {
         let undefended = threat > self.local_defense(c);
         let cities = ctx.own_cities.len() as i32;
         let solvent = if self.no_gold() {
-            t.army < 2 || self.inca_net_food() > 0
+            self.inca_troop_funded(t.army)
         } else {
             self.view().economy.gold_per_turn.total > 0 || t.army < 2
         };

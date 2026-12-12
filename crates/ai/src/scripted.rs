@@ -2053,6 +2053,24 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
+    /// A moneyless (Mit'a) troop is paid in Food: a routine troop is funded while net Food stays
+    /// positive, and while the Imperial Granaries hold (+100 net Food), only if its Food upkeep
+    /// keeps them held. A threatened empire and the free units are always funded.
+    pub(crate) fn inca_troop_funded(&self, army: i32) -> bool {
+        let net = self.inca_net_food();
+        if army < legatum_core::data::FREE_MILITARY_UNITS {
+            return true;
+        }
+        let line = legatum_core::goals::INCA_GRANARIES_NET_FOOD;
+        if net >= line
+            && self.rule_on(legatum_core::experiments::FactionRule::IncaGoal)
+            && !self.ctx.threat.iter().any(|t| *t > 0)
+        {
+            return net - legatum_core::data::INCA_MITA_ARMY_FOOD_UPKEEP >= line;
+        }
+        net > 0
+    }
+
     /// Gold the AI keeps in hand before buying or upgrading.
     pub fn gold_reserve(&self) -> i32 {
         if self.no_gold() {
