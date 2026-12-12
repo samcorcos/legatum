@@ -165,8 +165,10 @@ function decides what an attack on a hostile city's tile damages:
   reached Keystone Wreck first and held it" (or "...fought as its garrison, but the city fell"),
   `app/src/format.ts`; a tile-card note on your own threatened, ungarrisoned city when a unit is
   selected (`app/src/ui/forecastWarnings.ts::reinforcementNote`); the garrison promise shows only
-  when the drawn route arrives this turn, otherwise the note gives the arrival ("Your <Unit> reaches
-  <City> in N turns. Until then the city has no garrison."), and the advisor's Support tip skips a unit
+  when the planned route arrives this turn (hovering your own city draws no route, so
+  `MapCanvas.tsx::routeTurnsTo` plans one for the note), otherwise the note gives the arrival in
+  the warning style, tilecard-warn with an alert icon ("Your <Unit> reaches <City> in N turns. Until
+  then the city has no garrison."), and the advisor's Support tip skips a unit
   the city fire destroys before it moves (#1647). Tests:
   `rules/reinforcement_tests.rs`, parity in `app/src/test/cityStrike.wasm.test.ts`.
 - **Supported defence: the garrison and its supporters share the damage and all fight back; a
