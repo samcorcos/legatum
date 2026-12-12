@@ -103,6 +103,18 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
   return `Bring ${any ? `another ${name} deposit` : `${withArticle(name)} deposit`} inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
 }
 
+/**
+ * The turn a Levy in force stops taking this resource from the viewer, or null (core `levy_text`; the Levy
+ * row in the supply table says the same turn). Only while the empire has a deposit the Levy is taking.
+ */
+export function levyUntil(view: Pick<PlayerView, 'players' | 'me'>, s: Pick<SupplyView, 'resource' | 'deposits'>): number | null {
+  const levy = view.players.find((p) => p.id === view.me)?.levy;
+  return levy && levy.resources.includes(s.resource) && (s.deposits ?? []).some((d) => d.supply > 0) ? levy.until + 1 : null;
+}
+
+/** In place of the shortage fix while a Levy holds the supply: "The Levy takes all your Coal until turn 170." */
+export const levyClause = (r: Resource, until: number): string => `The Levy takes all your ${RESOURCE_INFO[r].name} until turn ${until}.`;
+
 /** How much of a supply is at work: everything that wants it, less what is idle. */
 export const supplyAtWork = (s: SupplyView): number => s.used.total - (s.idle?.length ?? 0);
 

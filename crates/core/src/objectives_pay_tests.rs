@@ -747,6 +747,14 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     assert!(mine.units.iter().filter(|u| u.unsupplied.is_some()).count() >= 2);
     // The deposit is still there; it supplies nothing.
     assert!(crate::resources::supplied_ignoring_levy(&s, P0, Resource::Iron) >= 2);
+    // A shortage blames the Levy, not a missing deposit or Mine.
+    assert_eq!(
+        crate::resources::levy_text(&s, P0, Resource::Iron),
+        Some(format!(
+            "the Levy takes all your Iron until turn {}.",
+            paid_on + LEVY_TURNS + 1
+        ))
+    );
     let mut turns = 0;
     let mut ended = None;
     while units.iter().all(|u| unsupplied(&s, *u)) {
@@ -766,6 +774,7 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     assert_eq!(s.player(P0).levy, None);
     assert!(units.iter().all(|u| !unsupplied(&s, *u)));
     assert!(crate::resources::supplied(&s, P0, Resource::Iron) >= 2);
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
 }
 
 #[test]

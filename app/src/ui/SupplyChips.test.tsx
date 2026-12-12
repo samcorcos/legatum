@@ -4,8 +4,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { SupplyView } from '../types';
-import { heldEntries, usedEntries } from '../resources';
-import { SupplyIcon, SupplyTip, supplyFraction, supplySummary } from './SupplyChips';
+import { heldEntries, levyUntil, usedEntries } from '../resources';
+import { SupplyIcon, SupplyTip, depositRows, spareText, supplyFraction, supplySummary } from './SupplyChips';
 
 const iron = (over: Partial<SupplyView> = {}): SupplyView => ({
   resource: 'Iron', revealed: true, revealed_by: 'IronWorking',
@@ -303,4 +303,36 @@ it('the build card reads aircraft Oil from the generated core rules', () => {
   expect(unitNeed('Fighter')).toBe('Oil');
   expect(unitNeed('Bomber')).toBe('Oil');
   expect(needText(unitNeed('Bomber')!)).toBe('Uses 1 Oil');
+});
+
+// #1656: the Levy's row stays in the table so the sum reconciles, and the advice blames the Levy, not a missing Mine.
+const levied = (resource: 'Coal' | 'Oil', until: number | null) => {
+  const s: SupplyView = {
+    resource, revealed: true, revealed_by: null,
+    supplied: { total: 0, parts: [[`${resource} near Lucerne, with a Mine`, 3], [`${resource} near Lucerne, with a Mine`, 3], ['Given up for the Levy until turn 170', -6]] },
+    deposits: [{ hex: { q: 3, r: 4 }, city: 1, mined: true, supply: 3 }, { hex: { q: 5, r: 4 }, city: 1, mined: true, supply: 3 }],
+    used: { total: 2, parts: [['Cavalry ×2', 2]] }, idle: ['Cavalry', 'Cavalry'], held: [], spare: -2,
+  };
+  const view = { cities: [], me: 0, players: [{ id: 0, faction: 'Switzerland', levy: until === null ? null : { until, resources: [resource] } }] } as unknown as Parameters<typeof SupplyTip>[0]['view'];
+  return { s, view };
+};
+
+it.each(['Coal', 'Oil'] as const)('under a Levy the %s table keeps the Levy row and the advice names the Levy', (resource) => {
+  const { s, view } = levied(resource, 169);
+  const b = depositRows(s, view);
+  expect(b.parts.map(([, v]) => v)).toEqual([3, 3, -6]);
+  expect(b.parts.reduce((n, [, v]) => n + v, 0)).toBe(b.total);
+  const tip = document.createElement('div');
+  tip.innerHTML = renderToStaticMarkup(<SupplyTip s={s} view={view} missing={{ users: 'Cavalry need it.', holders: `The Levy takes all your ${resource} until turn 170.`, target: null }} />);
+  expect(tip.textContent).toContain('Given up for the Levy until turn 170−6');
+  expect(tip.textContent).toContain(`The Levy takes all your ${resource} until turn 170.`);
+  expect(tip.textContent).not.toMatch(/Bring (a|an|another) .* deposit/);
+  expect(supplySummary({ ...s, idle: [] }, levyUntil(view!, s))).toBe(`${resource}: the Levy takes all of it until turn 170`);
+  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe(`The Levy takes all your ${resource} until turn 170.`);
+});
+
+it('once the Levy ends the ordinary shortage advice returns', () => {
+  const { s, view } = levied('Coal', null);
+  expect(levyUntil(view!, s)).toBeNull();
+  expect(spareText({ ...s, supplied: { total: 6, parts: s.supplied.parts.slice(0, 2) }, spare: 0 }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
 });
