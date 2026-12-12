@@ -1,0 +1,3 @@
+# Pillage preview and resolution drifted for no-Gold factions
+
+`pillage_preview` returned the raw `improvements::pillage_payout` Gold while `resolve_pillage` zeroed it under `data::no_gold_rules`, so the Inca were offered "+150 Gold" for nothing (#1664). The Hard AI's `pillage_standing` reads the same preview Gold, so the wrong number also steered Inca AI raids. Fix: one helper (`rules/units.rs::raider_pillage_payout`) feeds both. Lesson: when a faction rule adjusts a payout at resolution, apply it in the shared payout function, not inline in the resolver, or every preview and AI reader goes stale.
