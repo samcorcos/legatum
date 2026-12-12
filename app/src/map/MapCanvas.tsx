@@ -92,6 +92,9 @@ export function frameChanged<T extends Record<string, unknown>>(prev: T, next: T
 
 /** The fields that follow the tile under the pointer: the hover mark and the selected unit's route preview. */
 const HOVER_FIELDS = new Set(['hover', 'hoverSelect', 'pathInfo', 'pathAttack']);
+/** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
+const GHOST_CLICK_MS = 600;
+const GHOST_CLICK_PX = 24;
 
 /** Whether every field that changed between two renders is one of the hover's (and at least one did). */
 export function hoverOnlyChange<T extends Record<string, unknown>>(prev: T, next: T): boolean {
@@ -170,6 +173,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
   const lastPointerType = useRef('mouse');
+  const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
   const [tapPreview, setTapPreview] = useState<TapOrder | null>(null);
   const [touchInfo, setTouchInfo] = useState<{ hex: Hex; context: boolean; placement: 'top' | 'bottom' } | null>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -1602,6 +1606,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
+    if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
@@ -1633,6 +1638,25 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // update synchronously; restarting a 120 ms ease on every tick starves and stutters them (#1322).
     zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0);
   };
+
+  // A tap selects on pointerup, which can open the phone's unit sheet under the finger; the browser then sends that
+  // tap's own click to whatever now stands there (the sheet's handle or an order button). Swallow that one click (#1623).
+  useEffect(() => {
+    const swallow = (e: MouseEvent) => {
+      const up = lastTouchUp.current;
+      if (!up) return;
+      lastTouchUp.current = null;
+      if (e.target === canvasRef.current || performance.now() - up.at > GHOST_CLICK_MS || Math.hypot(e.clientX - up.x, e.clientY - up.y) > GHOST_CLICK_PX) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    // A real press of its own (a later tap on a button) means the next click is not the map tap's: a drag or pinch
+    // that ended without a click must not eat it.
+    const pressed = () => { lastTouchUp.current = null; };
+    document.addEventListener('click', swallow, true);
+    document.addEventListener('pointerdown', pressed, true);
+    return () => { document.removeEventListener('click', swallow, true); document.removeEventListener('pointerdown', pressed, true); };
+  }, []);
 
   useEffect(() => {
     const c = canvasRef.current!;
