@@ -16,6 +16,7 @@ Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standa
 Usage: analyse_games.py poll [--home DIR] [--force] [--only KEY] [--no-review] [--dry-run]
        analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]  (numbers only, for agents; see telemetry_numbers)
        analyse_games.py phone-funnel --start-date YYYY-MM-DD  (one UTC day, aggregate uploaded-game counts only)
+       analyse_games.py workload SAVE_OR_RECORD [SAVE_OR_RECORD ...]  (local files only)
        analyse_games.py perf-report [--hours N] [--limit N] [--json] [--by-build]  (load/turn/frame p50/p90 by kind of device)
        analyse_games.py facts RECORD.json[.gz] [--events events.jsonl] [--narrative n.md]  (facts.md to stdout)
 """
@@ -312,6 +313,69 @@ def whole(value, top: int = 10**9) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= top else None
 
 
+# Fixed allowlist shared with the recording's TurnWorkload. No uploaded labels or event data.
+WORKLOAD_FIELDS = (
+    "cities", "units", "clicks", "taps", "key_presses", "city_inputs", "unit_inputs",
+    "map_inputs", "report_inputs", "city_opens", "order_edits", "production_edits",
+    "purchase_edits", "unit_edits", "skips", "cancellations", "invalid_edits",
+    "end_turn_prompts", "automated_orders",
+)
+
+
+def workload_rows(record):
+    """Yield only fully measured solo turns. Missing data in an older save never means zero."""
+    if not isinstance(record, dict):
+        return
+    times = record.get("turn_times")
+    if not isinstance(times, list):
+        return
+    seen = set()
+    for time in times:
+        if not isinstance(time, dict) or not isinstance(time.get("workload"), dict):
+            continue
+        turn = whole(time.get("turn"), 10_000)
+        era = whole(time.get("era"), 9)
+        seconds = whole(time.get("active_seconds"), 86_400)
+        w = time["workload"]
+        if w.get("partial", False) is not False:
+            continue  # Continue or load missed the beginning of this turn.
+        if not turn or turn in seen or not era or seconds is None or any(whole(w.get(k), 10**6) is None for k in WORKLOAD_FIELDS):
+            continue
+        seen.add(turn)
+        yield {"turn": turn, "era": era, "active_seconds": seconds,
+               "inputs": w["clicks"] + w["taps"] + w["key_presses"], **{k: w[k] for k in WORKLOAD_FIELDS}}
+
+
+def workload_summary(rows):
+    """Totals can be pooled across games without weighting a short game like a long one."""
+    def group(turns):
+        inputs = sorted(t["inputs"] for t in turns)
+        return {"turns": len(turns), "inputs_p50": inputs[(len(inputs) - 1) // 2],
+                "inputs_p90": inputs[(9 * len(inputs) - 1) // 10],
+                **{key: sum(t[key] for t in turns) for key in ("inputs", "active_seconds", *WORKLOAD_FIELDS)}}
+
+    result = {}
+    for name, match in (("under_10_cities", False), ("cities_10_plus", True)):
+        subset = [t for t in rows if (t["cities"] >= 10) == match]
+        if subset:
+            result[name] = group(subset)
+    return result
+
+
+def workload_report(records):
+    rows = [turn for record in records for turn in workload_rows(record)]
+    return {"measured_turns": len(rows), **workload_summary(rows),
+            "by_era": [{"era": era, **workload_summary([r for r in rows if r["era"] == era])}
+                       for era in sorted({r["era"] for r in rows})]}
+
+
+def workload_archive(path):
+    record = json_or_gzip(Path(path).read_bytes())
+    if isinstance(record, dict) and record.get("format") == "legatum-save":
+        record = json.loads(record["game"])
+    return record.get("archive", record) if isinstance(record, dict) else None
+
+
 def telemetry_numbers(record) -> dict:
     """What an agent with tools may see of an uploaded record: numbers only.
 
@@ -331,6 +395,8 @@ def telemetry_numbers(record) -> dict:
         out.update(timed_turns=len(times), play_seconds=sum(secs), turn_seconds_p50=secs[len(secs) // 2],
                    turn_seconds_p95=secs[min(len(secs) - 1, len(secs) * 95 // 100)],
                    turn_seconds_max=slowest["active_seconds"], turn_seconds_max_turn=slowest["turn"])
+    if workload := workload_summary(list(workload_rows(record))):
+        out["workload"] = workload
     frames = [f for f in (record.get("frame_times") or []) if isinstance(f, dict) and f.get("frames")
               and all(whole(f.get(k)) is not None for k in FRAME_FIELDS)]
     if frames:
@@ -681,6 +747,11 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
         sessions = len({t.get("session_id") for t in times})
         L.append(f"- Play time: {secs // 3600}h{(secs % 3600) // 60:02d}m active over {sessions} session(s), "
                  f"{secs / max(1, len(times)) / 60:.1f} min/turn")
+    for size, w in workload_summary(list(workload_rows(record))).items():
+        label = "10+ cities" if size == "cities_10_plus" else "under 10 cities"
+        L.append(f"- Turn workload ({label}, {w['turns']} measured turns): {w['inputs_p50']} inputs median, "
+                 f"{w['inputs_p90']} p90, {w['active_seconds'] / w['turns']:.1f} active seconds/turn, "
+                 f"{w['order_edits']} order edits, {w['skips']} skips, {w['end_turn_prompts']} end-turn prompts.")
     perf = frame_summary(record.get("frame_times") or [])
     if perf:
         L.append(perf)
@@ -1094,6 +1165,8 @@ def main() -> int:
     funnel = sub.add_parser("phone-funnel", help="aggregate turn-one counts for uploaded games started on one UTC date")
     funnel.add_argument("--start-date", required=True, type=utc_date, metavar="YYYY-MM-DD",
                         help="select by game start date, regardless of subsequent checkpoint upload dates")
+    workload = sub.add_parser("workload", help="per-turn input counts from local saves or game archives")
+    workload.add_argument("records", nargs="+")
     pr = sub.add_parser("perf-report", help="load, turn, frame and memory p50/p90 by kind of device, from recent uploads")
     pr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours")
     pr.add_argument("--limit", type=int, default=3000, help="read at most this many games, newest first")
@@ -1104,6 +1177,9 @@ def main() -> int:
     f.add_argument("--events")
     f.add_argument("--narrative")
     args = ap.parse_args()
+    if args.cmd == "workload":
+        print(json.dumps(workload_report(workload_archive(path) for path in args.records), indent=2))
+        return 0
     if args.cmd == "poll":
         return poll(args)
     if args.cmd in ("exclude", "include"):

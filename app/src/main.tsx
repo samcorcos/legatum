@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './brand/tokens.css';
 import './brand/fonts';
 import './styles.css';
+import { listenForWorkload } from './turnWorkload';
 import { startFrameTelemetry } from './frameTelemetry';
 import { startBootTracking, setBootPhase } from './loadTelemetry';
 import { perfNow, recordTerrainMs } from './perfTelemetry';
@@ -73,6 +74,7 @@ void Promise.all([
 });
 
 startFrameTelemetry();
+listenForWorkload(useGame.getState);
 
 // Handy for debugging and scripted play-throughs.
 (window as unknown as { legatum: typeof useGame }).legatum = useGame;

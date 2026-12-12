@@ -62,7 +62,7 @@ interface WasmGame {
   turn(): number;
   archive(): string;
   public_archive?(): string;
-  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string): void;
+  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   record_frame_time?(timeJson: string): void;
   fork_archive(): void;
   training_begin?(capMs: number): string;
@@ -513,7 +513,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (options.turnTime) {
       try {
         const t = options.turnTime;
-        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId);
+        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId, t.workloadJson);
       } catch { /* non-fatal */ }
     }
     if (options.frameTime) {
@@ -567,8 +567,8 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (this.lastPublicArchive !== null) return this.lastPublicArchive;
     return this.g.public_archive ? this.g.public_archive() : this.g.archive();
   }
-  recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string) {
-    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId);
+  recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string) {
+    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId, workloadJson);
     this.invalidateCaches();
   }
   recordFrameTime(time: TurnFrameTime) {
