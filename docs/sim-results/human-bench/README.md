@@ -25,7 +25,7 @@ Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games.
 
 ## What it is and is not
 
-The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings and one Inca game. The runs vary dice and AI draws on four fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded orders never land (`hybrid` conquest 0%), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
+The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings and one Inca game. The runs vary dice and AI draws on four fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded Rome orders never land (`hybrid` conquest 0%; on inca-1 they do, 100%, until the 2026-12-12 emergency-pass fix), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
 
 ## Held-out games
 
