@@ -5,6 +5,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // unit tokens and city banners. Tokens, banners and text are drawn in screen space so they stay
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
+import { noteGameMapDrawn } from '../perfTelemetry';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
@@ -1645,6 +1646,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   perf.frames++;
   perf.drawMs += ms;
   noteMapDraw(ms, terrain.lastWorkMs);
+  noteGameMapDrawn();
   perf.workMs += terrain.lastWorkMs;
   perf.maxMs = Math.max(perf.maxMs, ms);
   // City banners, so hover cards can keep clear of them (a card over your own city's banner hides it).

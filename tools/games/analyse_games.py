@@ -16,6 +16,7 @@ Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standa
 Usage: analyse_games.py poll [--home DIR] [--force] [--only KEY] [--no-review] [--dry-run]
        analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]  (numbers only, for agents; see telemetry_numbers)
        analyse_games.py phone-funnel --start-date YYYY-MM-DD  (one UTC day, aggregate uploaded-game counts only)
+       analyse_games.py perf-report [--hours N] [--limit N] [--json] [--by-build]  (load/turn/frame p50/p90 by kind of device)
        analyse_games.py facts RECORD.json[.gz] [--events events.jsonl] [--narrative n.md]  (facts.md to stdout)
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ import argparse
 import datetime as dt
 import gzip
 import json
+import math
 import os
 import re
 import shutil
@@ -480,6 +482,175 @@ def phone_funnel(args) -> int:
     return 0
 
 
+# The upload's `perf` summary (app/src/perfTelemetry.ts): which fields the report reads, and the only words it
+# may print. Everything else in a record is a stranger's text and never reaches the report.
+PERF_LOAD_FIELDS = ("titleMs", "wasmMs", "wasmDownloadMs", "terrainMs", "startToTurn1Ms", "newGameMs", "firstDrawMs")
+PERF_FORMS = ("phone", "tablet", "desktop")
+PERF_OSES = ("ios", "android", "mac", "windows", "linux", "chromeos", "other")
+PERF_BROWSERS = ("chrome", "safari", "firefox", "edge", "other")
+PERF_SHELLS = ("web", "installed", "ios-app", "android-app")
+MAX_MS = 3_600_000
+
+
+def pick(value, allowed: tuple) -> str | None:
+    """An uploaded word, only if it is one of ours (the returned string is our constant, not the upload's)."""
+    return next((a for a in allowed if a == value), None) if isinstance(value, str) else None
+
+
+def perf_numbers(record) -> dict:
+    """The checked part of one record's `perf` summary: whole numbers in range and words from fixed lists."""
+    out: dict = {}
+    if not isinstance(record, dict) or not isinstance(record.get("perf"), dict):
+        return out
+    perf = record["perf"]
+    meta = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+    out["turns"] = whole(meta.get("turn_count"), 10_000) or 0
+    engine = meta.get("engine_commit")
+    if isinstance(engine, str) and ENGINE_RE.match(engine):
+        out["engine"] = engine[:10]
+    load = perf.get("load") if isinstance(perf.get("load"), dict) else {}
+    for k in PERF_LOAD_FIELDS:
+        v = whole(load.get(k), MAX_MS)
+        if v is not None:
+            out[k] = v
+    if load.get("startedAtPhoneWidth") is True:
+        out["phone_width"] = 1
+    # The engine's load time, split by whether it came from the browser's cache or was downloaded.
+    if "wasmMs" in out and isinstance(load.get("wasmCached"), bool):
+        out["wasm_cached_ms" if load["wasmCached"] else "wasm_fresh_ms"] = out["wasmMs"]
+    env = perf.get("env") if isinstance(perf.get("env"), dict) else {}
+    for k, allowed in (("form", PERF_FORMS), ("os", PERF_OSES), ("browser", PERF_BROWSERS), ("shell", PERF_SHELLS)):
+        v = pick(env.get(k), allowed)
+        if v:
+            out[k] = v
+    for k, top in (("heapMb", 16_000), ("cores", 64)):
+        v = whole(env.get(k), top)
+        if v is not None:
+            out[k] = v
+    turns = perf.get("turns") if isinstance(perf.get("turns"), dict) else {}
+    for bucket in ("early", "mid", "late"):
+        b = turns.get(bucket)
+        total = b.get("total") if isinstance(b, dict) and isinstance(b.get("total"), dict) else {}
+        v = whole(total.get("p50"), MAX_MS)
+        if v is not None and whole(b.get("n"), 10_000):
+            out[f"turn_{bucket}_p50"] = v
+    frame = perf.get("frame") if isinstance(perf.get("frame"), dict) else {}
+    if whole(frame.get("frames")):
+        v = whole(frame.get("frameP95Ms"), 60_000)
+        if v is not None:
+            out["frame_p95"] = v
+        d = frame.get("droppedPct")
+        if isinstance(d, (int, float)) and not isinstance(d, bool) and 0 <= d <= 100:
+            out["dropped_pct10"] = round(d * 10)
+    prior = perf.get("prior") if isinstance(perf.get("prior"), dict) else {}
+    for k in ("stuckLoads", "stuckStarts", "crashes"):
+        v = whole(prior.get(k), 99)
+        if v:
+            out[k] = v
+    return out
+
+
+def device_group(n: dict) -> str:
+    """One label per kind of device, built from our own words only."""
+    if "form" in n:
+        return f"{n['form']} {n.get('os', 'other')} {n.get('shell', 'web')}"
+    return "phone width, older build" if n.get("phone_width") else "older build"
+
+
+def device_total(n: dict) -> str | None:
+    """Phones and tablets, or desktop. The device class decides where a record has one (a narrow desktop window is
+    still desktop); only older records without it fall back on the phone-layout flag."""
+    if "form" in n:
+        return "ALL phones and tablets" if n["form"] in ("phone", "tablet") else "ALL desktop"
+    return "ALL phones and tablets" if n.get("phone_width") else None
+
+
+def quantile(values: list[int], q: float) -> int | None:
+    if not values:
+        return None
+    s = sorted(values)
+    return s[min(len(s) - 1, max(0, math.ceil(len(s) * q) - 1))]
+
+
+# Columns of the report: (heading, field, unit). Times in ms are shown in seconds.
+REPORT_COLUMNS = (("title screen", "titleMs", "s"), ("engine", "wasmMs", "s"), ("engine, downloaded", "wasm_fresh_ms", "s"),
+                  ("engine, cached", "wasm_cached_ms", "s"), ("engine download", "wasmDownloadMs", "s"),
+                  ("terrain art", "terrainMs", "s"), ("map made", "newGameMs", "s"),
+                  ("start to engine ready", "startToTurn1Ms", "s"), ("start to map drawn", "firstDrawMs", "s"),
+                  ("end turn T1-50", "turn_early_p50", "s"), ("end turn T121+", "turn_late_p50", "s"),
+                  ("frame p95", "frame_p95", "ms"), ("dropped frames", "dropped_pct10", "%"), ("page memory", "heapMb", "MB"))
+
+
+def summarise_perf(rows: list[dict], by_build: bool = False) -> dict:
+    """p50 and p90 across games of each column, by device group and for every phone and every desktop game; with
+    `by_build`, each group is split by the engine build that played it."""
+    groups: dict[str, list[dict]] = {}
+    for n in rows:
+        build = f" @ {n.get('engine', 'unknown')}" if by_build else ""
+        groups.setdefault(device_group(n) + build, []).append(n)
+        total = device_total(n)
+        if total:
+            groups.setdefault(total + build, []).append(n)
+    out = {}
+    for name, games in sorted(groups.items(), key=lambda kv: (not kv[0].startswith("ALL"), -len(kv[1]), kv[0])):
+        g = {"games": len(games), "reached_turn_1": sum(1 for n in games if n["turns"] >= 1),
+             **{k: sum(n.get(k, 0) for n in games) for k in ("stuckLoads", "stuckStarts", "crashes")}}
+        for _, field, _ in REPORT_COLUMNS:
+            vals = [n[field] for n in games if field in n]
+            if vals:
+                g[field] = {"n": len(vals), "p50": quantile(vals, 0.5), "p90": quantile(vals, 0.9)}
+        out[name] = g
+    return out
+
+
+def perf_markdown(summary: dict, hours: int, uploads: int, read: int) -> str:
+    def cell(stat, unit):
+        if not stat:
+            return "-"
+        f = (lambda v: f"{v / 1000:.1f}") if unit == "s" else (lambda v: f"{v / 10:.1f}") if unit == "%" else str
+        return f"{f(stat['p50'])} / {f(stat['p90'])}"
+    head = ["device", "games", "reached T1", "stuck loads / starts / crashes"] + [f"{h} ({u})" for h, _, u in REPORT_COLUMNS]
+    lines = [f"Player performance, games uploaded in the last {hours} h: {uploads} uploads, {read} with a perf summary. "
+             "Cells are p50 / p90 across games.", "", "| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
+    for name, g in summary.items():
+        lines.append("| " + " | ".join([name, str(g["games"]), str(g["reached_turn_1"]),
+                                        f"{g['stuckLoads']} / {g['stuckStarts']} / {g['crashes']}"]
+                                       + [cell(g.get(f), u) for _, f, u in REPORT_COLUMNS]) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def perf_report(args) -> int:
+    """Load, turn, frame and memory numbers from players' uploads, p50 and p90 by kind of device."""
+    base = os.environ.get("LEGATUM_GAMES_URL", DEFAULT_URL).rstrip("/")
+    token = read_token()
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=args.hours)
+    keys = []
+    for g in list_games(base, token):
+        key = g.get("key") if isinstance(g, dict) else None
+        try:
+            uploaded = parse_iso(g.get("uploaded"))
+        except (TypeError, ValueError, AttributeError):
+            uploaded = None
+        if isinstance(key, str) and GAME_KEY_RE.match(key) and uploaded and uploaded >= since:
+            keys.append((uploaded, key))
+    keys.sort(reverse=True)
+    rows = []
+    for _, key in keys[:args.limit]:
+        try:
+            n = perf_numbers(json_or_gzip(get_patiently(game_url(base, key), token)))
+        except (OSError, ValueError, EOFError, RecursionError, zlib.error):
+            n = {}
+        if n:
+            rows.append(n)
+        time.sleep(0.05)
+    summary = summarise_perf(rows, by_build=args.by_build)
+    if args.json:
+        print(json.dumps({"hours": args.hours, "uploads": len(keys), "with_perf": len(rows), "groups": summary}, sort_keys=True))
+    else:
+        sys.stdout.write(perf_markdown(summary, args.hours, len(keys), len(rows)))
+    return 0
+
+
 # Keys the website adds to the uploaded copy only; the engine's Recording denies unknown fields, so they are
 # stripped before any record goes back to the engine.
 UPLOAD_ONLY_KEYS = ("coach_answers", "rewinds", "perf")
@@ -923,6 +1094,11 @@ def main() -> int:
     funnel = sub.add_parser("phone-funnel", help="aggregate turn-one counts for uploaded games started on one UTC date")
     funnel.add_argument("--start-date", required=True, type=utc_date, metavar="YYYY-MM-DD",
                         help="select by game start date, regardless of subsequent checkpoint upload dates")
+    pr = sub.add_parser("perf-report", help="load, turn, frame and memory p50/p90 by kind of device, from recent uploads")
+    pr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours")
+    pr.add_argument("--limit", type=int, default=3000, help="read at most this many games, newest first")
+    pr.add_argument("--json", action="store_true", help="one JSON object instead of a Markdown table")
+    pr.add_argument("--by-build", action="store_true", help="split each device group by the engine build that played it")
     f = sub.add_parser("facts")
     f.add_argument("record")
     f.add_argument("--events")
@@ -936,6 +1112,8 @@ def main() -> int:
         return telemetry(args)
     if args.cmd == "phone-funnel":
         return phone_funnel(args)
+    if args.cmd == "perf-report":
+        return perf_report(args)
     raw = Path(args.record).read_bytes()
     record = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     events = [json.loads(line) for line in open(args.events)] if args.events else None

@@ -1,5 +1,6 @@
 import { localGet, localSet } from './storage';
 import type { PerfSummary } from '../perfTelemetry';
+import { priorLoadsFor } from '../loadTelemetry';
 
 /**
  * Game uploads (infra/games): the hosted web build sends each game's record to a private Cloudflare R2 bucket,
@@ -45,11 +46,15 @@ export function historyToRecord(
   if (!uploadsGames()) return client.archive();
   const json = client.publicArchive ? client.publicArchive() : client.archive();
   if (!answers.length && !rewinds.length && !perf) return json;
+  const record = JSON.parse(json) as { metadata?: { game_id?: unknown } };
+  // Earlier visits on this device that never finished loading belong to one game, in all of its checkpoints.
+  const gameId = record.metadata?.game_id;
+  const prior = perf && typeof gameId === 'string' ? priorLoadsFor(gameId) : null;
   return JSON.stringify({
-    ...(JSON.parse(json) as object),
+    ...record,
     ...(answers.length ? { coach_answers: answers } : {}),
     ...(rewinds.length ? { rewinds } : {}),
-    ...(perf ? { perf } : {}),
+    ...(perf ? { perf: prior ? { ...perf, prior } : perf } : {}),
   });
 }
 
