@@ -557,7 +557,7 @@ export function ForecastCard({
   partners?: readonly PartnerForecast[] | null;
   /** Turn the melee route reaches the target (1 = this turn). Later: the card says there is no attack this turn and shows no numbers. */
   reachTurns?: number;
-  /** Walled-city fire destroys the unit before it moves (cityFire.ts): a later attack is never promised. */
+  /** Walled-city fire destroys the unit before anyone moves (cityFire.ts): a later attack is never promised. */
   doomed?: boolean;
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];

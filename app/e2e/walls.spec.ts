@@ -159,7 +159,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return warning.isVisible();
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
-    await expect(warning).toContainText(/^Berea fires at this unit before it moves: −\d+ health\./);
+    await expect(warning).toContainText(/^Berea fires at this unit before anyone moves \(−\d+ health\)\./);
     await page.waitForTimeout(400); // the tile card fades in
     await page.screenshot({ path: path.join(shots, `move-preview-city-fire-${name}.png`) });
     // Capturing the Settler: no attack card, so the route line keeps Berea's shot.
@@ -171,14 +171,14 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       }, prey);
       await page.mouse.move(at.x + 3, at.y + 3);
       await page.mouse.move(at.x, at.y, { steps: 3 });
-      return (await warning.isVisible()) && /Berea fires at this unit before it moves/.test(await warning.innerText());
+      return (await warning.isVisible()) && /Berea fires at this unit before anyone moves/.test(await warning.innerText());
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
     await expect(page.locator('.forecast')).toHaveCount(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(shots, `move-preview-city-fire-capture-${name}.png`) });
     // Attacking the city: its card already counts the shot, so the route line does not repeat it.
     await hoverForecast(page, setup.walled, page.getByTestId('forecast-city-fire'));
-    await expect(page.locator('.forecast')).not.toContainText('before it moves');
+    await expect(page.locator('.forecast')).not.toContainText('before anyone moves');
   });
 }
 
@@ -227,14 +227,66 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     const dest = await toTile(setup.retreat);
     await page.touchscreen.tap(dest.x, dest.y);
     await page.waitForTimeout(400);
-    await expect(page.locator('.map-touch-card')).toContainText('destroys this unit before it moves');
+    await expect(page.locator('.map-touch-card')).toContainText('destroys this unit before anyone moves');
     await expect(page.locator('.map-touch-card')).not.toContainText('turn path');
+    // No order saves it: Confirm is not the primary action, and no detour or arrival line is promised (#1632).
+    await expect(page.locator('.map-touch-card .confirm-order')).not.toHaveClass(/\bprimary\b/);
+    await expect(page.locator('.map-touch-card')).not.toContainText(/tap this tile again|longer route|waits behind/);
     await page.screenshot({ path: path.join(shots, `lethal-preview-${name}.png`) });
     await page.mouse.move(5, height - 5);
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(shots, `lethal-unit-card-${name}.png`) });
   });
 }
+
+  // A move into your own threatened, empty city: a unit the city fire destroys before it moves never
+  // gets there, so neither hover nor tap promises it becomes the garrison (#1632 item 9). A unit that
+  // survives the shot still gets the note.
+  for (const [label, hp, doomed] of [['doomed', 20, true], ['surviving', 100, false]] as const) {
+    test(`a ${label} unit's move into your threatened empty city ${doomed ? 'promises no garrison' : 'keeps the garrison note'}`, async ({ page }) => {
+      const board = structuredClone(setup.fixture);
+      board.units.find((u) => u.id === setup.nearWalled)!.hp = hp;
+      // A rival Spearman beside your city, which stands empty.
+      const own = board.cities.find((c) => c.id === setup.own)!;
+      spawnUnit(board, berea.owner, 'Spearman', neighbors(own.pos).find((h) => !board.units.some((u) => hexEq(u.pos, h))
+        && board.terrain[toOffset(h)[1] * board.width + toOffset(h)[0]] === 'Plains')!, false);
+      await page.addInitScript((game) => {
+        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
+      }, coreFixture(board));
+      await page.reload();
+      await page.getByRole('button', { name: /^Continue/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('2');
+      await selectUnit(page, setup.nearWalled);
+      const lethal = page.getByTestId('unit-city-fire');
+      if (doomed) await expect(lethal).toContainText(/Berea destroys this unit before anyone moves/);
+      const note = page.getByTestId('reinforcement-note');
+      // Hover: the tile card appears over your city.
+      const tile = page.locator('.tilecard');
+      await expect.poll(async () => {
+        const at = await cityPoint(page, setup.own);
+        await page.mouse.move(at.x + 3, at.y + 3);
+        await page.mouse.move(at.x, at.y, { steps: 3 });
+        return tile.isVisible();
+      }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+      await page.waitForTimeout(300);
+      if (doomed) await expect(note).toHaveCount(0);
+      else await expect(note).toContainText('gets there first and becomes its garrison');
+      await page.screenshot({ path: path.join(shots, `reinforce-${label}-hover.png`) });
+      // Tap: the move preview card.
+      await page.mouse.move(5, 5);
+      const at = await cityPoint(page, setup.own);
+      await page.touchscreen.tap(at.x, at.y);
+      const card = page.locator('.map-touch-card');
+      await expect(card).toBeVisible();
+      if (doomed) {
+        await expect(card).toContainText('destroys this unit before anyone moves');
+        await expect(card.getByTestId('reinforcement-note')).toHaveCount(0);
+      } else {
+        await expect(card.getByTestId('reinforcement-note')).toContainText('gets there first and becomes its garrison');
+      }
+      await page.screenshot({ path: path.join(shots, `reinforce-${label}-preview.png`) });
+    });
+  }
 
   // A two-turn attack on the city that shoots it: no arrival is promised, and the
   // lethal shot is named once (no attack card counts it this turn).
@@ -256,7 +308,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await hoverForecast(page, setup.walled, headline);
       await expect(headline).toHaveText(/No attack this turn/);
       await expect(page.locator('.forecast')).not.toContainText(/reaches|attacks then/);
-      await expect(page.locator('.forecast')).toContainText('Berea destroys this unit before it moves');
+      await expect(page.locator('.forecast')).toContainText('Berea destroys this unit before anyone moves');
       expect((await page.locator('.forecast').innerText()).match(/destroys this unit/g)?.length).toBe(1);
       await page.screenshot({ path: path.join(shots, `doomed-later-attack-hover-${name}.png`) });
       const at = await cityPoint(page, setup.walled);
