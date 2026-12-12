@@ -25,7 +25,7 @@ Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games.
 
 ## What it is and is not
 
-The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings. The runs vary dice and AI draws on three fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded orders never land (`hybrid` conquest 0%), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
+The recorded-game part is a regression tripwire for Hard AI defaults on three recorded Rome openings and one Inca game. The runs vary dice and AI draws on four fixed maps, so its intervals say nothing about maps it has not seen; more recorded wins widen it. At baseline the recorded orders never land (`hybrid` conquest 0%), so `hybrid` catches an early defence that comes too late, and `storm` conquest on rome-2 is already 100%, so it can only show gains there. `hybrid counter` is mostly the recorded orders marching away from home and carries little signal. The gate constrains Hard AI defaults only, not deliberate rules changes, such as one that makes early rushes stronger.
 
 ## Held-out games
 
@@ -82,8 +82,9 @@ Rules 124 (master `7fc74e5`), shipped Hard in every AI seat, one arm with defaul
 | rome-1 | train | Celts, turn 25 | 0% | 73% | 2% | 8% | 6.2 (11) |
 | rome-2 | train | India, turn 26 | 0% | 0% | 100% | 6% | 5.2 (16) |
 | rome-3 | held_out | Celts, turn 23 | 0% | 2% | 0% | 11% | 3.5 (14) |
+| inca-1 | train | Celts, turn 25 | 100% | 6% | 100% | 12% | 3.2 (11) |
 
-Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a quarter to a half of the human's cities.
+Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a quarter to a half of the human's cities. The inca-1 row was measured later, on master `d12f137` (rules 137): there the recorded orders take the Celtic capital in every run (the Celts leave one Spearman at home and switch builds while it is bombarded), so `hybrid` conquest on inca-1 can only show gains.
 
 **Checkpoints** (Hard's win or hold rate)
 
