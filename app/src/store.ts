@@ -211,6 +211,8 @@ export interface SaveFile {
   why?: WhyMemory;
   /** Every time the player went back to an earlier turn ("Load an earlier turn"), oldest first. Absent when never. */
   rewinds?: Rewind[];
+  /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
+  pendingOrders?: Order[][];
 }
 
 /** Old local saves with several human empires must be resumed through an online room. */
@@ -597,10 +599,14 @@ export function canResolveToEnd(view: PlayerView, net: NetState | null = null, s
 const archivePlaytests = new WeakSet<GameClient>();
 
 export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
+  const state = useGame.getState();
+  const pendingOrders = client === state.client && !state.observer.active && state.orders.some((seatOrders) => seatOrders.length > 0)
+    ? state.orders
+    : undefined;
   return {
-    startedAtPhoneWidth: client.kind === 'wasm' && client === useGame.getState().client ? getStartedAtPhoneWidth() : undefined,
+    startedAtPhoneWidth: client.kind === 'wasm' && client === state.client ? getStartedAtPhoneWidth() : undefined,
     ...(archivePlaytests.has(client) ? { archivePlaytest: ASTRA_PLAYTEST } : {}),
-    unitIntros: useGame.getState().unitIntros,
+    unitIntros: state.unitIntros,
     format: 'legatum-save',
     version: 1,
     client: client.kind === 'remote' ? 'wasm' : client.kind,
@@ -611,8 +617,9 @@ export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
     rulesVersion: RULES.saveVersion,
     playtest: buildLabel,
     ...(BUILD_ID ? { build: BUILD_ID } : {}),
-    ...(useGame.getState().why.enabled ? { why: useGame.getState().why } : {}),
-    ...(useGame.getState().rewinds.length ? { rewinds: useGame.getState().rewinds } : {}),
+    ...(state.why.enabled ? { why: state.why } : {}),
+    ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
+    ...(pendingOrders ? { pendingOrders } : {}),
   };
 }
 
@@ -1021,7 +1028,11 @@ export const useGame = create<State>((set, get) => {
       if (!save.online && save.archivePlaytest === ASTRA_PLAYTEST) archivePlaytests.add(client);
       // Read pending orders before afterLoad enters screen='game': avoids a window where the UI renders
       // empty orders or the 400ms persistence timer overwrites saved orders with null before read finishes.
-      const keptOrders = restoreOrders && resume ? await readPendingOrders(resume, client.view(0).turn) : null;
+      const keptOrders = restoreOrders && resume
+        ? await readPendingOrders(resume, client.view(0).turn)
+        : !rewind && Array.isArray(save.pendingOrders)
+          ? JSON.stringify(save.pendingOrders)
+          : null;
       campaign = resume ?? newCampaignId();
       const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
       measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
