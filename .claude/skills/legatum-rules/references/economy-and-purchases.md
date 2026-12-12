@@ -136,7 +136,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
     supply and the users' records return together after 30 turns.
 - **Events** (team-private): `ResourcesRevealed{player, resource, city, sources, supply}` (field renamed from
   `per_turn`)  and `SupplyShortage{player, resource, idle, supplied, used}` whenever
-  the idle count changes (idle 0: covered again).
+  the idle count changes (idle 0 with `used` > 0: covered again; idle 0 with `used` 0: the last user was lost, nothing came back, and the report says "No building or unit uses Coal any more", `format.ts` `SupplyShortage`).
 - **View:** `PlayerView.supply: Vec<SupplyView{resource, revealed_by, revealed, supplied: Breakdown (one line
   per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
   [labels, newest first], held: ["Forge in Bern"], spare}>`; `ProductionOption.supply_need` and

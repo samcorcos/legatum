@@ -11,7 +11,7 @@
 //! are still held for whoever slips in (`battle::HeldShot`), so a melee unit that walks in that
 //! turn captures the city whole; only the held shots that find nobody land on the population.
 //!
-//! Overkill carries over (rules 144): an air strike on a city at 0 HP that kills its last
+//! Overkill carries over (rules 145): an air strike on a city at 0 HP that kills its last
 //! defender with damage to spare, or lands after they are all dead, kills one population too, as
 //! if the city had been empty (`battle::Carry::spill`). Before this a volley of bombers on a
 //! fallen city spent itself on one wounded garrison and the rest of the damage vanished. Only
@@ -47,7 +47,7 @@ pub(crate) type Hits = BTreeMap<CityId, (i32, PlayerId)>;
 
 /// Kill the population the stage's bombarding hits took; a city that loses its last population
 /// is destroyed. `spilled` holds the air strikes that outlasted a fallen city's defenders this
-/// stage (rules 144): they count only where no defender is left standing on the tile. Runs after
+/// stage (rules 145): they count only where no defender is left standing on the tile. Runs after
 /// the stage's Battle events and deaths, so the events still name the city.
 pub(crate) fn apply(state: &mut GameState, hits: &Hits, spilled: &Hits, events: &mut Vec<Event>) {
     let mut all: BTreeMap<CityId, (i32, i32, PlayerId)> = BTreeMap::new();
@@ -161,6 +161,7 @@ pub(crate) fn destroy_camps(
             unit: Some(*unit),
             gold: 0,
             bombed: true,
+            food: None,
         });
     }
     state.barbarians = Some(barb);

@@ -11,7 +11,7 @@ import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, moveBonusSource } from '../path';
-import { cityFireIsLethal, unitCityFireText } from '../cityFire';
+import { cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import { MovePips, movesSentence } from './MovePips';
 import { siegeTier } from '../combat';
@@ -167,7 +167,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
   const lastShot = doomed && hasRangedShot(view, unit);
-  const fireLine = lastShot ? `${cityFire} This unit's shot still lands.` : cityFire;
+  // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
+  // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
+  const upgradeSavesIt = doomed && upgradeSaves(view, unit);
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
@@ -177,7 +179,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       : released ? `${releasedFrom} is secure, needs orders`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
       : standing === 'AutoFire' ? 'Auto-fire: holding this city and shooting visible enemies in range'
-      : mine && !over ? locked || (doomed && !lastShot) ? '' : healedLastTurn ? 'Healed to full, needs orders' : 'Needs orders' : '';
+      : mine && !over ? locked || (doomed && !lastShot && !upgradeSavesIt) ? '' : healedLastTurn ? 'Healed to full, needs orders' : 'Needs orders' : '';
   // An order that won't resolve: its reason, as a sentence, under the unit's status.
   const broken = mine && errs.length > 0;
   const why = errs.map((m) => `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? '' : '.'}`).join(' ');
@@ -191,10 +193,17 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
   const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply);
+  // Its other order buttons are gone, so the line says why (#1632 item 14). A queued choice sets the line.
+  const fireLine = !doomed ? cityFire
+    : upgradeSavesIt && pending?.type === 'UpgradeUnit' ? `${cityFire} The upgrade saves it.`
+    : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack' || !upgrade || !!upgrade.blocker) ? `${cityFire} This unit's shot still lands.`
+    : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
+    : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
+    : `${cityFire} No order can save it.`;
   const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && unit.siege_offer.price.total > 0 && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
     : unit.siege_offer && SIEGE_USES_IRON && (siegeBalance.supply.get('Iron') ?? 0) >= (view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) ? 'No Iron to spare after your queued orders.' : null);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
-  const improvePrimary = doomed ? null : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
+  const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;
   // Occupation lock: a unit holding its captured city fortifies by itself, so the card offers only what the lock still allows (Heal, Upgrade, a shot).
   const movePrimary = !roleAction && !improvePrimary && !doomed;
@@ -214,7 +223,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
-    pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} />;
+    pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
   // A Scout leads with it; any other land military unit has it beside Move, never as the primary.
   // A garrison held by the occupation lock is offered no movement orders, and exploring is one (its card leads with the lock).
@@ -239,9 +248,14 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   </div>;
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
-    if (doomed && !pending) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
+    // A doomed unit keeps this short sheet with its upgrade or last shot queued too: no other order is offered.
+    // One primary: an upgrade that saves it over a last shot; once either is queued, neither (the turn bar's Next leads).
+    const upgradeLeads = upgradeSavesIt && !!upgrade && !upgrade.blocker && !pending;
+    const shotLeads = lastShot && !upgradeLeads && !pending;
+    if (doomed && (!pending || (upgradeSavesIt && pending.type === 'UpgradeUnit') || (lastShot && pending.type === 'RangedAttack'))) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
       <p className="hint warn" role="alert" data-testid="phone-city-fire">{fireLine}</p>
-      {lastShot && <button className="btn primary" data-primary-action disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
+      {upgradeSavesIt && upgrade && <button className={`btn${upgradeLeads ? ' primary' : ''}`} data-primary-action={upgradeLeads || undefined} disabled={view.finished || (!!upgrade.blocker && pending?.type !== 'UpgradeUnit')} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
+      {lastShot && <button className={`btn${shotLeads ? ' primary' : ''}`} data-primary-action={shotLeads || undefined} disabled={view.finished} aria-pressed={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode}>Ranged Attack</button>}
     </div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';
@@ -378,9 +392,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);
             const healGain = p.heal ? Math.min(p.heal, Math.max(0, 100 - unit.hp)) : 0;
-            const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
+            const food = p.food;
+            const foodCity = food ? view.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city' : '';
+            const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : food ? `Pillage ${imp} · +${food.food} Food` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
             const tip = p.gold
               ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its tile bonus.`
+              : food
+                ? `Spend this turn pillaging the ${imp}: gain ${food.food} Food in ${foodCity} and stop its tile bonus.`
               : healGain > 0
                 ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its tile bonus.`
                 : `Spend this turn pillaging the ${imp}: stop its tile bonus until repaired.`;
@@ -413,9 +431,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             {healOffered && healBlocked && standing !== 'Heal' && <p className="act-reason" id={healReasonId} data-testid="heal-blocked">{healBlocked}</p>}
           </div>
           </>}
-          {/* ...except its last shot, which lands together with the city's fire: the one order left, so it leads. */}
-          {lastShot && rangedAction(true)}
-          {!primaryImprovement && improvements}
+          {/* ...except its last shot, which lands together with the city's fire: it leads unless an upgrade saves the unit. */}
+          {lastShot && rangedAction(!primaryImprovement)}
+          {/* Siege can't save a doomed unit, and Upgrade only when the upgraded unit survives the shot (#1632 item 20). */}
+          {!primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
             {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={disbandTip(unit.disband_saves)} quiet />}

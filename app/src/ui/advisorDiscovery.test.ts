@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
 // a switch stands in for it so the advisor's Heal guard can be checked on the fixture engine.
-const fire = vi.hoisted(() => ({ lethal: false }));
+const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
 vi.mock('../cityFire', async (importOriginal) => {
   const m = await importOriginal<typeof import('../cityFire')>();
-  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a) };
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+    // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
 });
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
@@ -171,6 +173,14 @@ describe('feature discovery', () => {
     const tile = view.tiles.find((t) => t.owner === view.me);
     expect(tile).toBeTruthy();
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('80 Gold'), steps: [{ target: { name: 'upgrade' } }] });
+    // A unit city fire destroys before anyone moves is offered no Upgrade (#1632).
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+    // ...unless the upgrade itself saves it: it lands before the shot.
+    fire.saves = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('modernize');
+    fire.saves = false;
+    fire.lethal = false;
     view.economy.gold = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
@@ -232,6 +242,13 @@ describe('feature discovery', () => {
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
     expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Siege never saves it, even where an upgrade would.
+    fire.saves = true;
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    fire.saves = false;
+    fire.lethal = false;
     // Suppressed when no spare Iron remains.
     view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
@@ -396,6 +413,12 @@ describe('feature discovery', () => {
     scout.pillage = { improvement: 'Mine', heal: 0, gold: 0 };
     const noGold = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
     expect(noGold!.why).toBe('Pillaging an enemy Mine stops its tile bonus until repaired.');
+
+    // The Inca's pillage pays its Gold as Food in their nearest city (rules 144): both texts say so.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 0, food: { city: city.id, food: 25 } };
+    const food = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(food!.why).toBe(`Pillaging an enemy Mine pays 25 Food in ${city.name} and stops its tile bonus until repaired.`);
+    expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain(`25 Food in ${city.name}`);
 
     // Repair recommendations say Repair rather than Build.
     const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };

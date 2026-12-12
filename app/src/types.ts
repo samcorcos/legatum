@@ -294,6 +294,15 @@ export interface PillagePreview {
   improvement: ImprovementKind;
   heal?: number;
   gold?: number;
+  /** An empire with no Gold (the Inca): the payout as Food in this city. */
+  food?: FoodReward | null;
+}
+
+/** A one-off Gold reward paid as Food to an empire that uses no Gold (the Inca). */
+export interface FoodReward {
+  /** Absent for a rival's reward when the city is out of sight. */
+  city?: CityId | null;
+  food: number;
 }
 
 /** What building an improvement does, shown with its production option. */
@@ -1563,7 +1572,7 @@ export type Event =
   | { type: 'GoldGiven'; from: PlayerId; to: PlayerId; amount: number }
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
-  | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 144). */ overkill?: number }
+  | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 145). */ overkill?: number }
   | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
@@ -1579,7 +1588,7 @@ export type Event =
   /** A same-turn purchase of this tile lost to another empire's city, decided by `rule`; no Gold was spent. */
   | { type: 'TileBuyLost'; city: CityId; owner: PlayerId; tile: Hex; winner: PlayerId; winner_city: CityId; rule: TileContestRule }
   | { type: 'CityLooted'; city: CityId; owner: PlayerId; at: Hex; gold: number; population_lost: number }
-  | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number }
+  | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number; food?: FoodReward | null }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }
   | { type: 'RuinExplored'; unit: UnitId; owner: PlayerId; at: Hex; reward: RuinReward }
@@ -1626,7 +1635,7 @@ export type Event =
   | { type: 'BarbarianScoutSpotted'; unit: UnitId; city: CityId; owner: PlayerId; at: Hex }
   | { type: 'BarbarianRaidLaunched'; camp: number; city: CityId; owner: PlayerId; direction: string }
   /** `bombed` (rules 141): blown up by a shot or air strike on the empty camp, for no Gold. */
-  | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean }
+  | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean; food?: FoodReward | null }
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
@@ -1678,7 +1687,7 @@ export interface BattleForecast {
   air_defence?: AirDefenceForecast;
   /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
   bombard?: BombardForecast;
-  /** Rules 144: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
+  /** Rules 145: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
   spill?: BombardForecast;
 }
 

@@ -185,6 +185,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const p = unit?.pillage;
     const imp = p ? improvementName(p.improvement, false) : 'tile';
     if (p?.gold) return `Pillage the enemy ${imp} for ${p.gold} Gold and stop its tile bonus.`;
+    if (p?.food) {
+      const food = p.food;
+      const city = view.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city';
+      return `Pillage the enemy ${imp} for ${food.food} Food in ${city} and stop its tile bonus.`;
+    }
     if (p?.heal) {
       const gain = Math.min(p.heal, Math.max(0, 100 - (unit?.hp ?? 100)));
       return gain > 0

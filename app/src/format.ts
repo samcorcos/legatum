@@ -14,7 +14,7 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, theName } from './data';
+import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
@@ -119,6 +119,8 @@ export interface ReportContext {
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
   playerFaction?(id: PlayerId): Faction | undefined;
+  /** The viewer uses no Gold (the Inca's Mit'a): rewards are paid as Food. */
+  noGold?: boolean;
   /** An era's name from the core ("Consolidation"), for the era events. */
   eraName?(era: number): string | undefined;
   /** World Ages: the rule behind one of an Age's cards (undefined in a game without them). */
@@ -203,6 +205,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
+    noGold: isNoGoldPlayer(after),
     eraName: (era) => after.eras?.find((x) => x.era === era)?.name,
     ageCard: (era, slot) => after.eras?.find((x) => x.era === era)?.objectives.find((o) => o.slot === slot)?.objective,
     techUnlocks: (tech) => techCardUnlocks(after.research, tech, players.get(after.me)?.faction ?? 'India').filter((u) => u.kind !== 'Effect').map(techUnlockSummary),
@@ -828,7 +831,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityBombarded': {
       const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
       const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
-      // Rules 144: air strikes that outlasted the garrison killed all of it (some of it: plain "bombardment").
+      // Rules 145: air strikes that outlasted the garrison killed all of it (some of it: plain "bombardment").
       const over = e.overkill ?? 0;
       const how = over > 0 && over === e.population_lost ? 'air strikes after its garrison fell' : 'bombardment';
       return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${e.population_left} left`, {
@@ -1395,7 +1398,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'TilePillaged': {
       const imp = improvementName(e.improvement, undefined);
-      const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)` : '';
+      const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)`
+        : e.food ? ` (+${e.food.food} Food${e.food.city != null ? ` in ${ctx.cityName(e.food.city)}` : ''})` : '';
       const place = e.city !== null ? ` near ${ctx.cityName(e.city)}` : ` ${at(ctx, e.at)}`;
       const whoOwner = mine(e.owner) ? 'your' : `${possessive(ctx, e.owner)}`;
       return line('combat', `${unitLabel(ctx, e.unit, e.raider, e.unit_kind)} pillaged ${whoOwner} ${imp}${place}${gain}`, {
@@ -1720,6 +1724,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const users = idleNames.length > 0
         ? ` Idle: ${idleNames.slice(0, 3).join(', ')}${idleNames.length > 3 ? `, and ${idleNames.length - 3} more` : ''}.`
         : '';
+      // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
+      if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
       return e.idle === 0
         ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
         : levy !== null
@@ -1816,7 +1822,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.at,
         players: ctx.team,
         weight: 1,
-        details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} Gold. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
+        details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} ${ctx.noGold ? 'Food in your nearest city' : 'Gold'}. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
       });
     case 'BarbarianScoutSpotted':
       // A scout destroyed the same turn takes its report with it: keep the history, drop the chase.
@@ -1852,7 +1858,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           at: e.at, players: [e.by], weight: 2, tone: toneFor(e.by),
         });
       }
-      const gains = `+${e.gold} Gold` + (e.gold === 0 ? ' (no Gold for a camp your own rite raised)' : '');
+      const gains = e.food ? `+${e.food.food} Food${e.food.city != null ? ` in ${ctx.cityName(e.food.city)}` : ''}`
+        : `+${e.gold} Gold` + (e.gold === 0 ? ' (no Gold for a camp your own rite raised)' : '');
       return line('combat', `${unitLabel(ctx, e.unit, e.by)} cleared a barbarian camp ${at(ctx, e.at)}: ${gains}`, {
         at: e.at,
         players: [e.by],

@@ -231,7 +231,7 @@ fn bombarding_a_city_to_nothing_is_no_kill_and_no_city_taken_on_the_battle_recor
     }
 }
 
-// Rules 144: overkill carries over. An air strike that outlasts a fallen city's garrison kills
+// Rules 145: overkill carries over. An air strike that outlasts a fallen city's garrison kills
 // population as if the city had stood empty.
 
 /// `fallen(pop)` with a Tank garrison at `garrison_hp` and `n` Bombers based in a P0 city two tiles away

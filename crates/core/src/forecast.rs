@@ -106,7 +106,7 @@ pub struct BattleForecast {
     /// is destroyed. Omitted for every other attack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard: Option<BombardForecast>,
-    /// Overkill carried over (rules 144, `rules::bombard`): this air strike kills the visible
+    /// Overkill carried over (rules 145, `rules::bombard`): this air strike kills the visible
     /// garrison of a city at 0 HP with damage to spare, so it also kills population as if the
     /// city stood empty (the city is destroyed by the strike that kills its last). Counted alone:
     /// another strike that kills the garrison first leaves this one the same result. Omitted for
@@ -524,7 +524,7 @@ pub fn forecast_air_strike(
     Some(forecast)
 }
 
-/// Rules 144: an air strike whose damage outlasts the visible garrison of a fallen city kills
+/// Rules 145: an air strike whose damage outlasts the visible garrison of a fallen city kills
 /// population too (`rules::battle::Carry::spill`). Combat has no roll, so this is exact for the
 /// strike alone.
 fn spill_forecast(view: &PlayerView, f: &BattleForecast, target: Hex) -> Option<BombardForecast> {

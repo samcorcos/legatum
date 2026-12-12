@@ -4917,7 +4917,7 @@ impl Planner<'_> {
         } else {
             0
         };
-        // Rules 144: a city at 0 HP loses population to every enemy strike that outlasts its
+        // Rules 145: a city at 0 HP loses population to every enemy strike that outlasts its
         // garrison, so an Air Defence there now saves people, not only the garrison.
         let fallen_air_bonus = if war_in_range && c.hp <= 0 {
             FALLEN_AIR_DEFENCE_BONUS + c.population.max(0) * 20
@@ -10208,5 +10208,5 @@ mod coastal_fish_tests {
 }
 
 /// Extra Air Defence score for a city of ours at 0 HP within reach of an enemy at war that flies
-/// (rules 144: its garrison no longer shields its people from a volley of strikes).
+/// (rules 145: its garrison no longer shields its people from a volley of strikes).
 const FALLEN_AIR_DEFENCE_BONUS: i32 = 200;

@@ -67,7 +67,7 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 export function strikeOutcome(f: BattleForecast, city: boolean): string {
   // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time.
   if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.destroys ? 'Destroys the city' : `−${f.bombard.population_lost} population`;
-  // Rules 144: the strike outlasts the fallen city's garrison, and the rest of it reaches the people.
+  // Rules 145: the strike outlasts the fallen city's garrison, and the rest of it reaches the people.
   if (f.spill) return f.spill.destroys ? 'Destroys the garrison and the city' : `Destroys the garrison · −${f.spill.population_lost} population`;
   if (f.win_chance >= 100) {
     const label = forecastWinLabel(f, city, true, true);

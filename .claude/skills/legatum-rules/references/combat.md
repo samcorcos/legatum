@@ -94,7 +94,7 @@ function decides what an attack on a hostile city's tile damages:
   after movement, so an own melee walk-in the same turn captures first; an air strike lands in
   the ranged phase, before movement, so a strike that kills the last population destroys the
   city even if a melee unit was ordered in (the forecast says so).
-- **Overkill carries over (rules 144, 2026-12-12; `rules/bombard.rs`, `battle.rs::Carry::spill`).**
+- **Overkill carries over (rules 145, 2026-12-12; `rules/bombard.rs`, `battle.rs::Carry::spill`).**
   An air strike (aircraft only, never a ground shot) on a hostile city at 0 health that kills
   the last defender on the tile with damage to spare, or lands after every defender there is
   already dead this stage, kills 1 population as if the city stood empty; the last population
