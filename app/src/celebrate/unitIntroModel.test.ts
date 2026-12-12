@@ -4,7 +4,7 @@ import type { Event, PlayerView, UnitKind } from '../types';
 import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId } from './unitIntroModel';
 import { isAircraft, strikeRange } from '../airText';
 import { heldMoment, planMoments } from './moments';
-import { FACTIONS, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
+import { FACTIONS, RULES, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
 let base: PlayerView;
 beforeAll(async () => {
   const client = new FixtureClient();
@@ -123,6 +123,20 @@ describe('unit intro copy agrees with its stat row', () => {
     }
     expect(unitIntroCopy({ id: 'archer', kind: 'Archer', faction: 'Rome' }).description).toBe('');
     expect(unitIntroCopy({ id: 'composite-archer', kind: 'CompositeArcher', faction: 'Rome' }).description).toBe('Classical composite bow.');
+  });
+  it('describes the Gaesatae charge bonus and defensive penalty while keeping generic Phalangite copy', () => {
+    const gaesatae = unitIntroCopy({ id: 'gaesatae', kind: 'Phalangite', faction: 'Celts' });
+    const phalangite = unitIntroCopy({ id: 'phalangite', kind: 'Phalangite', faction: 'India' });
+    expect(gaesatae.name).toBe('Gaesatae');
+    expect(gaesatae.summary).toContain(`+${RULES.specialUnitNumbers.gaesataeAttack} strength attacking`);
+    expect(gaesatae.summary).toContain(`−${-RULES.specialUnitNumbers.gaesataeDefense} defending`);
+    expect(gaesatae.summary).not.toMatch(/holds ground/i);
+    expect(gaesatae.description).toContain('Celtic charge infantry');
+    expect(gaesatae.description).toContain('not hold ground');
+    expect(gaesatae.description).not.toMatch(/pike phalanx/i);
+    expect(phalangite.name).toBe('Phalangite');
+    expect(phalangite.summary).toBe(UNIT_STATS.Phalangite.summary);
+    expect(phalangite.description).toBe(UNIT_STATS.Phalangite.blurb);
   });
   it('the Keshig card states the shot limit once', () => {
     const copy = unitIntroCopy({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
