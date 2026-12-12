@@ -487,6 +487,21 @@ it.each(['normal', 'ranged'] as const)('touch previews the same combat forecast 
   expect(useGame.getState().orders[0]).toEqual([mode === 'ranged' ? { type: 'RangedAttack', unit: archer.id, target: defender.pos } : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
 });
 
+it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack %i tiles away confirms with "%s" (no attack this turn when it lands later)', (gap, label) => {
+  vi.useFakeTimers(); capture();
+  const client = useGame.getState().client as FixtureClient;
+  const state = client.debugState();
+  for (const r of state.diplomacy?.relations ?? []) r.state = 'War';
+  const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
+  const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
+  state.units = [spear, defender]; state.terrain.fill('Grassland');
+  spear.pos = { q: 5, r: 5 }; defender.pos = { q: 5 + gap, r: 5 };
+  act(() => useGame.setState({ views: [client.view(0)], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe('Attack');
+  expect(document.querySelector('.confirm-order')?.textContent).toBe(label);
+});
+
 it('long-press opens actions without an order, including the native contextmenu and release', () => {
   vi.useFakeTimers(); capture();
   const unit = useGame.getState().views![0].units[0];
