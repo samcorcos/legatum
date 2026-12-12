@@ -257,14 +257,14 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
  */
 function withJoiners(alone: Forecast, joined: Forecast, k: number): Forecast {
   if (joined.turns === null || (alone.turns !== null && joined.turns >= alone.turns)) return alone;
-  const n = joined.turns, who = k === 1 ? 'the nearby unit joins' : `the ${k} nearby units join`;
+  const n = joined.turns, who = k === 1 ? 'the enemy unit nearby joins' : `the ${k} enemy units nearby join`;
   const sooner = n <= 1 ? 'next turn' : `in about ${n} turns`;
-  const text = `${alone.text}; ${n <= 1 ? 'falls next turn' : `about ${n} turns`} if ${who}`;
+  const text = `${alone.text}. It falls ${sooner} if ${who}`;
   const short = alone.turns !== null ? `falls in ${n}–${alone.turns} turns` : `may fall ${sooner}`;
   const level: SiegeLevel = n <= 1 ? 'now' : n <= 3 ? 'soon' : 'holding';
   const rank = { now: 0, soon: 1, holding: 2, quiet: 3 };
   return { ...alone, joinTurns: n, text, short, level: rank[level] < rank[alone.level] ? level : alone.level,
-    detail: `${alone.detail} If ${who} from the turn after next, it falls ${sooner}.` };
+    detail: `${alone.detail} If ${who}, it falls ${sooner}.` };
 }
 
 /**

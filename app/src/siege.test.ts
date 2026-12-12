@@ -132,9 +132,9 @@ describe('cities under attack', () => {
     const n = alarm.forecast.joinTurns!;
     expect(n).toBeGreaterThan(1);
     expect(n).toBeLessThan(alarm.forecast.turns!);
-    expect(alarm.forecast.text).toBe(`${solo.forecast.text}; about ${n} turns if the 2 nearby units join`);
+    expect(alarm.forecast.text).toBe(`${solo.forecast.text}. It falls in about ${n} turns if the 2 enemy units nearby join`);
     expect(alarm.forecast.short).toBe(`falls in ${n}–${alarm.forecast.turns} turns`);
-    expect(alarm.forecast.detail).toContain(`If the 2 nearby units join from the turn after next, it falls in about ${n} turns.`);
+    expect(alarm.forecast.detail).toContain(`If the 2 enemy units nearby join, it falls in about ${n} turns.`);
     // Joiners strike from the turn after next: never sooner than having all three beside it now.
     const allNow = captureForecast(pressed, own, alarm.approaching.map((u) => ({ ...u, pos: alarm.attackers[0].pos })).concat(alarm.attackers));
     expect(n).toBeGreaterThanOrEqual(allNow.forecast.turns!);
