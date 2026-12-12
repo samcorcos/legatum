@@ -1649,8 +1649,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       e.preventDefault();
       e.stopPropagation();
     };
+    // A real press of its own (a later tap on a button) means the next click is not the map tap's: a drag or pinch
+    // that ended without a click must not eat it.
+    const pressed = () => { lastTouchUp.current = null; };
     document.addEventListener('click', swallow, true);
-    return () => document.removeEventListener('click', swallow, true);
+    document.addEventListener('pointerdown', pressed, true);
+    return () => { document.removeEventListener('click', swallow, true); document.removeEventListener('pointerdown', pressed, true); };
   }, []);
 
   useEffect(() => {
