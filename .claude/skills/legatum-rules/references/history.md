@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 143 (2026-12-12).** A dead barbarian scout's report dies with it (#1667; `barbarians.md`): its camp forgets the city it spotted, so the replacement scout no longer launches that raid. The turn report drops "Kill it before it reaches its camp" when the spotting scout was destroyed the same turn (#1653). Save shape unchanged; version-142 saves are refused as usual.
+
 **Rules 142 (2026-12-12).** Battle records and earned names (#1543; `combat.md`): every land and sea unit keeps a battle record (battles, enemy units destroyed, cities taken, where), and the name earned with the third veteran promotion now comes from it (its people's epithet for its best-known deed plus the nearest city, e.g. "Ironsides of Amyclae") instead of a numbered stock title; `Event::UnitNamed`, `UnitView::record`; the app plays a naming ceremony the next turn. Save shape gains `Unit::record`.
 
 **Rules 141 (2026-12-11).** Bombardment kills population (`combat.md`, `barbarians.md`, `air.md`): a ranged hit or air strike on a hostile city at 0 health with no garrison kills 1 population, and the hit on the last destroys the city with no Gold or capture; a ground shot or strike destroys an empty barbarian camp for 0 Gold. New `Event::CityBombarded`; `CityRazed.bombed`, `BarbarianCampCleared.bombed`, `Chronicle::Razed.bombed` (serde default false); `BattleForecast::bombard`. Save shape otherwise unchanged; version-140 saves are refused as usual.
