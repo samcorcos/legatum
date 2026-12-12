@@ -14,6 +14,21 @@ import './crash.css';
 
 /** store.ts AUTOSAVE_KEY (the single slot older builds wrote). Duplicated on purpose: this screen must not import the store. */
 export const CRASH_AUTOSAVE_KEY = 'legatum.autosave.v1';
+/** loadTelemetry.ts CRASHED_GLOBAL, VISIT_GLOBAL and CRASH_KEY: this visit ends at the crash card, counted with a later uploaded game. Duplicated on purpose. */
+const CRASH_KEY = 'legatum.bootCrashes.v1';
+function markBootCrashed() {
+  try {
+    const g = globalThis as Record<string, unknown>;
+    const mark = g.__legatumBootCrashed;
+    if (typeof mark === 'function') { (mark as () => void)(); return; }
+    // Boot tracking's function is gone (should not happen): write the crash entry it reads at the next boot.
+    const id = g.__legatumVisit;
+    if (typeof id !== 'string') return;
+    const crashes = JSON.parse(localStorage.getItem(CRASH_KEY) ?? '{}') as Record<string, unknown>;
+    if (!crashes[id]) crashes[id] = { at: Date.now(), counted: false };
+    localStorage.setItem(CRASH_KEY, JSON.stringify(crashes));
+  } catch { /* no storage */ }
+}
 /** platform/autosaveStore.ts AUTOSAVE_DB, its saves store, and SKIPPED_SLOTS_KEY. */
 const AUTOSAVE_DB = 'legatum-autosave-v1';
 const SKIPPED_KEY = 'legatum.autosave.skipped.v1';
@@ -215,6 +230,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   useEffect(() => {
     if (counted.current) return;
     counted.current = true;
+    markBootCrashed();
     void readAutosaves().then((all) => setSaved({ any: all.length > 0, again: kind === 'crash' && all[0] !== undefined && noteCrash(all[0].turn) >= 2, earlier: all.length > 1 }));
   }, [kind]);
 

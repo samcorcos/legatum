@@ -60,6 +60,23 @@ fn bombers_likely(
 /// its strike does less (strength falls with health) and an interception could destroy it.
 pub(crate) const REST_BELOW_HP: i32 = 50;
 
+/// A strike that kills one population of a fallen, empty enemy city (rules 141), and one that
+/// destroys it: below a typical strike on a unit, so planes hit armies first.
+const BOMBARD_VALUE: i32 = 40;
+const BOMBARD_DESTROY_VALUE: i32 = 90;
+
+/// One of our melee units can walk into the city at `pos` this turn (a bombarding strike would
+/// only shrink the city it takes).
+fn captor_near(view: &PlayerView, pos: legatum_core::Hex) -> bool {
+    view.units.iter().any(|m| {
+        m.owner == view.me
+            && m.military
+            && m.kind != UnitKind::Scout
+            && crate::composition::charges(m.kind)
+            && m.pos.distance(pos) <= m.max_moves.max(1)
+    })
+}
+
 /// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
 /// and per Fighter a strike or none (on guard).
 #[cfg(test)]
@@ -158,6 +175,25 @@ pub(crate) fn air_orders_with_prizes(
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
+                // A fallen enemy city with nobody in it (rules 141): the strike kills population
+                // before the turn's movement, so it never hits a city our own melee can walk
+                // into this turn; otherwise it is worth a little per population, more for the
+                // hit that destroys the city. Commitments count hits, one population each.
+                if let Some(b) = &f.bombard {
+                    let planned = committed.get(&pos).copied().unwrap_or_default();
+                    if b.camp || planned >= b.population || captor_near(view, pos) {
+                        return;
+                    }
+                    let value = if b.population - planned <= b.population_lost {
+                        BOMBARD_DESTROY_VALUE
+                    } else {
+                        BOMBARD_VALUE
+                    };
+                    if best.is_none_or(|(v, p, _)| (value, p) > (v, pos)) {
+                        best = Some((value, pos, b.population_lost));
+                    }
+                    return;
+                }
                 // A badly damaged aircraft rests in its hangar to heal (an aircraft with no order
                 // heals there): it considers only strikes that surely destroy their target.
                 if plane.hp < REST_BELOW_HP && f.win_chance < 100 {
@@ -567,6 +603,40 @@ mod tests {
             .unit(2, RIVAL, UnitKind::Spearman, off(9, 8))
             .aircraft(30, UnitKind::Bomber, 1)
             .build()
+    }
+
+    /// Rules 141: with nothing else in reach, a Bomber bombards a fallen enemy city with nobody
+    /// in it, but never one our own melee can walk into this turn.
+    #[test]
+    fn a_bomber_bombards_an_empty_fallen_city_unless_our_melee_can_take_it() {
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(10, 8), 3)
+            .unit(1, ME, UnitKind::Scout, off(8, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        v.cities.iter_mut().find(|c| c.owner == RIVAL).unwrap().hp = 0;
+        assert_eq!(
+            air_orders(&v, true),
+            vec![Order::AirStrike {
+                plane: UnitId(30),
+                target: off(10, 8)
+            }]
+        );
+        let mut near = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(10, 8), 3)
+            .unit(1, ME, UnitKind::Spearman, off(9, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        near.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .hp = 0;
+        assert!(air_orders(&near, true).is_empty());
     }
 
     #[test]

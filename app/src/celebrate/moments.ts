@@ -805,15 +805,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
         const at = cities.get(e.city)?.pos ?? e.at;
         if (team.has(e.by) && !team.has(e.from)) {
-          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
-            effect: e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: 'captured', deltas: [],
+          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.bombed ? 'A city destroyed' : e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
+            effect: e.bombed ? 'Destroyed by bombardment' : e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.bombed ? 'Nothing was taken: the city is simply gone.' : e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: e.bombed ? 'ruin' : 'captured', deltas: [],
             details: [
               ...(e.sack_gold === undefined ? [] : [e.ordered ? `Gold gained: ${e.sack_gold}.` : `Gold taken: ${e.sack_gold}.`]),
               ...(e.camp === undefined ? [] : ['A warband camp was raised among the ruins.']),
             ] });
         } else if (team.has(e.from) && !team.has(e.by)) {
           push(i, e.from, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A former city razed' : 'A city is lost',
-            effect: `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
+            effect: e.bombed ? `Bombarded to ruins by ${nameOf(e.by)}` : `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered, emblem: 'captured' });
         }
         break;

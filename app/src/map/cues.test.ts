@@ -37,3 +37,12 @@ it('a city shot marks only the unit it hit', () => {
   const cues = battleCues([battle({ attacker: { city: 7 }, damage_to_attacker: 0 })], view);
   expect(cues).toEqual([expect.objectContaining({ hex: { q: 4, r: 3 }, text: '−31', tone: 'good' })]);
 });
+
+it('a bombarding hit marks the population it killed, and the last one marks the city destroyed', () => {
+  const city = { kind: 'City', city: 3, owner: 2 } as unknown as Extract<Event, { type: 'Battle' }>['defender'];
+  const hit = battle({ defender: city, damage_to_attacker: 0, damage_to_defender: 0 });
+  const bombarded = { type: 'CityBombarded', city: 3, owner: 2, by: 0, at: { q: 4, r: 3 }, population_lost: 1, population_left: 2 } as Event;
+  expect(battleCues([hit, bombarded], view)).toEqual([expect.objectContaining({ hex: { q: 4, r: 3 }, text: '−1 population', tone: 'good' })]);
+  const razed = { type: 'CityRazed', city: 3, from: 2, by: 0, at: { q: 4, r: 3 }, bombed: true } as Event;
+  expect(battleCues([hit, razed], view)).toEqual([expect.objectContaining({ text: 'Destroyed', tone: 'good' })]);
+});

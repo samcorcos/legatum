@@ -408,6 +408,7 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
         by: PlayerId(1),
         unit: Some(spearman),
         gold: reward,
+        bombed: false,
     }));
     let paid: i32 = events
         .iter()
@@ -1328,6 +1329,7 @@ fn the_celts_still_fight_camps_and_collect_the_gold() {
         by: PlayerId(0),
         unit: Some(spearman),
         gold: CAMP_CLEAR_GOLD,
+        bombed: false,
     }));
 }
 

@@ -6,6 +6,7 @@ import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, impr
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
+import { cityExposed } from '../bombard';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
@@ -202,8 +203,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
-      // An empty city at 0 health is taken by walking in; a shot can't take it.
-      if (enemyCity && enemyCity.hp <= 0 && !enemy) return order.type === 'RangedAttack' ? `${enemyCity.name} has no health left to shoot at.` : `Walking in captures ${enemyCity.name}.`;
+      // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
+      if (enemyCity && enemyCity.hp <= 0 && !enemy) {
+        if (order.type !== 'RangedAttack') return `Walking in captures ${enemyCity.name}.`;
+        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in captures it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in captures it instead.`;
+      }
       // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
       // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.
       const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
@@ -235,6 +239,9 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (supported) return `Support ${supported.name}: your ${itemName({ kind: 'Unit', unit: unit.kind }, factionOf(view))} stays beside it, shares its damage and fights back.`;
     if (unit.kind === 'Settler') return 'This is a good place for a city.';
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
+    // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
+    const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
+    if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits instead.`;
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
     if (home) return `Move closer to ${home.name}.`;

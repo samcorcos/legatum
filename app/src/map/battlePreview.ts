@@ -15,7 +15,7 @@ import type {
 import type { GameClient } from '../client';
 import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
-import { enemyAt, rangedEnemyAt } from '../commands';
+import { emptyCampAt, enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { planTurns, previewPath } from '../path';
 import { atWar } from '../diplomacy';
@@ -145,7 +145,7 @@ export function useBattlePreview(
     ? shotBlockReason(view, ownSel.pos, target, ownSel.kind) : null;
   const forecast: BattleForecast | null = useMemo(() => {
     if (!client || !view || !ownSel || !ownSel.military || !target) return null;
-    if (!enemyAt(view, target)) return null;
+    if (!enemyAt(view, target) && !(mode === 'ranged' && emptyCampAt(view, target))) return null;
     if (mode === 'ranged' && (distance(ownSel.pos, target) > ownSel.range || blockedShot)) return null;
     try {
       const m = mode === 'ranged' ? 'Ranged' : 'Melee';
