@@ -5,7 +5,8 @@
 import { resourceThumbUrls } from './icons';
 import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
 import { midArtUrls, thumbArtUrls } from './unlockArt';
-import { leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
+import { RANDOM_PORTRAIT_URL, leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
+import { newLobby } from './lobby';
 import { eraArt } from './celebrate/eraArt';
 import { techTreeArtUrls } from './ui/techTreeArt';
 import type { PlayerView } from './types';
@@ -98,4 +99,17 @@ export function warmDiplomacyArt(view: PlayerView): void {
     .filter((url): url is string => !!url && !diplomacyWarmed.has(url));
   for (const url of urls) diplomacyWarmed.add(url);
   if (urls.length) queueWarm(urls);
+}
+
+let setupWarmed = false;
+/**
+ * From the title screen, once its own art and the map art have loaded: the setup screen's portraits (your empire's
+ * and the "?" of a random seat), so Single Player opens with its pictures already decoded.
+ */
+export function warmSetupArt(): void {
+  if (setupWarmed || typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  setupWarmed = true;
+  const you = newLobby('solo', 'warm').slots[0]?.faction;
+  const urls = [you ? leaderPortraitUrl(you) : null, RANDOM_PORTRAIT_URL].filter((u): u is string => !!u);
+  queueWarm(urls);
 }
