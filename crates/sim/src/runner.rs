@@ -1074,6 +1074,106 @@ pub fn run_game_archived(
     run_game_archived_with_trace(index, first_seed, opts, archive, None)
 }
 
+// ---- INCA GENE PROBE (throwaway measurement commit; never merged) ----
+const PROBE_RANDOMIZE: bool = false;
+const PROBE_GENES: &[(&str, i32, i32)] = &[
+    ("army_banker", 0, 1),
+    ("army_hard_extra", 0, 2),
+    ("army_war_extra", 0, 3),
+    ("army_military_bonus", 0, 1),
+    ("production_military_percent", 70, 130),
+    ("production_settler_percent", 80, 140),
+    ("production_building_percent", 85, 130),
+    ("research_military_percent", 70, 130),
+    ("research_economy_percent", 80, 130),
+    ("research_science_percent", 85, 130),
+    ("settler_open_cities", 4, 6),
+    ("settler_min_site_score", 45, 60),
+    ("settler_chain_priority", 500, 1500),
+    ("settler_pipeline", 2, 3),
+    ("conquest_min_cities", 2, 4),
+    ("war_commit_ratio", 100, 140),
+    ("strike_eagerness", -40, 0),
+    ("peace_lean", 60, 150),
+    ("war_lean", 80, 150),
+    ("second_front_temperament", -50, 0),
+    ("walls_near_enemy_bonus", 0, 150),
+    ("unit_preservation", 100, 135),
+    ("veteran_value_percent", 0, 50),
+    ("modernization_upgrade", 100, 200),
+    ("modernization_value", 100, 150),
+    ("recover_hp", 45, 65),
+    ("era_entry_percent", 25, 50),
+    ("campaign_range", 10, 14),
+    ("treatise_max_turns", 20, 35),
+    ("age_card_patience", 6, 12),
+    ("capture_economy_percent", 100, 200),
+    ("relative_city_percent", 100, 140),
+    ("peace_credibility", 300, 500),
+    ("defend_margin_percent", 150, 200),
+    ("switch_margin", 40, 60),
+    ("industry_priority", 300, 500),
+    ("settler_priority", 0, 400),
+    ("reveal_tech_bonus", 150, 300),
+    ("air_defense", 100, 250),
+    ("age_card_war_share", 10, 30),
+    ("contain_leader_percent", 60, 70),
+    ("settler_max_site_distance", 8, 10),
+];
+const PROBE_KNOBS: &[(&str, i32, i32)] = &[
+    ("expansion", 60, 90),
+    ("military", 45, 70),
+    ("science", 65, 95),
+    ("economy", 75, 100),
+    ("aggression", 30, 60),
+];
+fn probe_mix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+fn probe_bit(seed: u64, i: usize) -> bool {
+    probe_mix(seed ^ probe_mix(i as u64 + 1)) & 1 == 1
+}
+fn probe_params(seed: u64) -> &'static legatum_ai::AiParams {
+    let mut ov = serde_json::Map::new();
+    for (i, (n, lo, hi)) in PROBE_GENES.iter().enumerate() {
+        ov.insert(
+            n.to_string(),
+            serde_json::json!(if probe_bit(seed, i) { *hi } else { *lo }),
+        );
+    }
+    let mut kn = serde_json::Map::new();
+    for (j, (n, lo, hi)) in PROBE_KNOBS.iter().enumerate() {
+        let i = PROBE_GENES.len() + j;
+        kn.insert(
+            n.to_string(),
+            serde_json::json!(if probe_bit(seed, i) { *hi } else { *lo }),
+        );
+    }
+    let v = serde_json::json!({"schema": 1, "name": "probe", "faction_overrides": {"Inca": ov}, "factions": {"Inca": kn}});
+    let p: legatum_ai::AiParams = serde_json::from_value(v).expect("probe params");
+    p.validate().expect("probe params valid");
+    Box::leak(Box::new(p))
+}
+fn probe_line(seed: u64, played: &Played) {
+    let st = &played.state;
+    let players: Vec<_> = st
+        .players
+        .iter()
+        .map(|p| {
+            serde_json::json!([
+                format!("{:?}", p.faction),
+                legatum_core::scoring::vp_total(st, p.id),
+                p.alive
+            ])
+        })
+        .collect();
+    let line = serde_json::json!({"seed": seed, "turns": played.turns, "winner": st.winner.map(|t| t.0), "p": players});
+    println!("PROBE {line}");
+}
+
 pub fn run_game_archived_with_trace(
     index: usize,
     first_seed: u64,
@@ -1085,6 +1185,16 @@ pub fn run_game_archived_with_trace(
     let policy_index = if opts.lobby.mirror { index / 2 } else { index };
     let setup = setup_for_game(seed, policy_index, &opts);
     let mut policies = opts.tuning.seats(policy_index, opts.lobby.players);
+    if PROBE_RANDOMIZE
+        && let Some(seat) = setup
+            .players
+            .iter()
+            .position(|p| p.faction == legatum_core::Faction::Inca && !p.is_human)
+    {
+        policies.params[seat] = Some(probe_params(seed));
+        policies.search[seat] =
+            Some(legatum_ai::search::SearchConfig::parse("k=0,jt,vf,wp").expect("probe search"));
+    }
     let mirrored = opts.lobby.mirror && index % 2 == 1;
     if mirrored {
         policies.params[..opts.lobby.players].reverse();
@@ -1129,6 +1239,7 @@ pub fn run_game_archived_with_trace(
         }
     };
     let mut rec = record(index, &first, wall_ms, opts.record);
+    probe_line(seed, &first);
     rec.mirrored = mirrored;
     if opts.determinism {
         rec.determinism = Some(check_determinism(&setup, &opts, proxy, policies, &first));
