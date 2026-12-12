@@ -31,6 +31,7 @@ import { cancelBattleSounds, playBattleSounds } from '../feel/sound';
 import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
+import { clearBand } from './clearBand';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
@@ -272,9 +273,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     placeInspector.current = null;
     if (phone || !touchInfo || !inspectedSite || !inspector || !wrap) return;
     const hex = touchInfo.hex;
-    // Desktop: beside the inspected hex (never over it or its units), in a band clear of the
+    // Desktop: beside the inspected hex (over it or its units only as a last resort), in a band clear of the
     // story above and the command dock below. Only when neither side fits (a cramped iPad
-    // layout), fall back to the centred slot between the story and the dock.
+    // layout), fall back to the centred slot between the story and the dock, or, when that is too
+    // short as well (a 1000x600 laptop with the advisor card up), to the tallest clear band.
     const above = [...document.querySelectorAll('.topbar, .advisor-card')];
     const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
@@ -306,11 +308,27 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         inspector.style.setProperty('--settle-inspector-height', `${spot.bottom - y}px`);
         return;
       }
-      inspector.dataset.beside = 'false';
       const left = area.left + area.width / 2 - width / 2, right = left + width;
       const inColumn = (el: Element) => { const b = el.getBoundingClientRect(); return shown(el) && b.left < right && b.right > left; };
       const top = Math.max(area.top + 8, ...above.filter(inColumn).map((el) => el.getBoundingClientRect().bottom + 12));
       const bottom = Math.min(area.bottom - 16, ...below.filter(inColumn).map((el) => el.getBoundingClientRect().top - 12));
+      if (bottom - top < 160) {
+        // The centre column is blocked too (a short laptop window: the advisor card and the Settle
+        // legend fill it). Use the tallest clear band anywhere on the map, off the hex if one fits;
+        // otherwise over the hex (its tint stays), which beats a card too short to show its button.
+        const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
+        const band = clearBand(area, width, [...obstacles, hexBox], hx) ?? clearBand(area, width, obstacles, hx);
+        if (band) {
+          const height = Math.min(inspector.scrollHeight, band.bottom - band.top);
+          const y = Math.max(band.top, Math.min(band.bottom - height, hy - height / 2));
+          inspector.dataset.beside = 'true';
+          inspector.style.setProperty('--settle-inspector-left', `${band.left - origin.left}px`);
+          inspector.style.setProperty('--settle-inspector-top', `${y - origin.top}px`);
+          inspector.style.setProperty('--settle-inspector-height', `${band.bottom - y}px`);
+          return;
+        }
+      }
+      inspector.dataset.beside = 'false';
       inspector.style.setProperty('--settle-inspector-bottom', `${area.bottom - bottom}px`);
       inspector.style.setProperty('--settle-inspector-height', `${Math.max(0, bottom - top)}px`);
     };

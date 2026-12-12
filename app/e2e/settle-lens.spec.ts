@@ -30,11 +30,11 @@ const test = base.extend<{}, { devURL: string }>({
 
 const { rich, indiaThreeHexSite, ...setup } = settleLensFixture();
 
-async function open(page: Page) {
-  await page.addInitScript(({ game }) => {
+async function open(page: Page, advisor = false) {
+  await page.addInitScript(({ game, advisor }) => {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(setup.fixture) });
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: [] }));
+  }, { game: coreFixture(setup.fixture), advisor });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');
@@ -169,6 +169,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         const legend = document.querySelector('.minimap .lens-legend')!.getBoundingClientRect();
         return card.right <= legend.left || card.left >= legend.right || card.bottom <= legend.top || card.top >= legend.bottom;
       }), { message: 'the ranked site inspector clears the Settle legend' }).toBe(true);
+      // A short laptop window (#1541): the card keeps room for its explanation and its button.
+      const inspectorCard = await inspector.evaluate((el) => el.closest('.map-touch-card')!.getBoundingClientRect().toJSON());
+      expect(inspectorCard.height, 'the site inspector is tall enough to read').toBeGreaterThanOrEqual(150);
+      const previewMove = page.getByRole('button', { name: 'Preview move to this site' });
+      if (await previewMove.count()) await expect(previewMove).toBeInViewport();
       const details = inspector.locator('.settlement-breakdown');
       await expect(details.locator('summary')).toHaveText('Details');
       expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
@@ -209,6 +214,30 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     });
   });
 }
+
+test.describe('site inspector on a short laptop window (#1541)', () => {
+  test.use({ viewport: { width: 1000, height: 600 } });
+  test('Best spot keeps a readable card when the advisor card and the Settle legend fill the centre', async ({ page }) => {
+    await open(page, true);
+    await frameSettler(page, 1);
+    await expect(page.locator('.advisor-card')).toBeVisible();
+    await showMapOptions(page);
+    await page.getByRole('button', { name: 'Inspect best spot', exact: true }).click();
+    const inspector = page.getByLabel('Settlement suitability').last();
+    await expect(inspector.locator('[data-settle-band]')).toBeVisible();
+    await expect.poll(() => inspector.evaluate((el) => Math.round(el.closest('.map-touch-card')!.getBoundingClientRect().height)),
+      { message: 'the site inspector is tall enough to read' }).toBeGreaterThanOrEqual(150);
+    const clear = await inspector.evaluate((el) => {
+      const card = el.closest('.map-touch-card')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.topbar, .advisor-card, .unit-panel, .minimap .lens-legend, .seatbar')].every((o) => {
+        const b = o.getBoundingClientRect();
+        return b.height === 0 || card.right <= b.left || card.left >= b.right || card.bottom <= b.top || card.top >= b.bottom;
+      });
+    });
+    expect(clear, 'the site inspector covers none of the top bar, advisor, unit panel, legend or seat bar').toBe(true);
+    await shot(page, '1000x600', '06-inspect-with-advisor');
+  });
+});
 
 test.describe('hidden-city founding gap', () => {
   test.use({ viewport: { width: 1000, height: 600 } });
