@@ -162,6 +162,18 @@
 
 .campaign-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .campaign-seal { align-self: center; color: var(--accent); }
+/* Stamp the campaign standard once on victory. Keep the dispatch and its controls still. */
+@media (prefers-reduced-motion: no-preference) {
+  .campaign-dispatch[data-testid='campaign-fallen'] .campaign-seal {
+    transform-origin: center;
+    animation: campaign-stamp 320ms ease-out;
+  }
+  @keyframes campaign-stamp {
+    from { transform: translateY(-4px) scale(1.3) rotate(-8deg); opacity: 0.35; }
+    55% { transform: scale(0.92); opacity: 1; }
+    to { transform: none; }
+  }
+}
 .campaign-dispatch[data-testid='campaign-fallen'] .campaign-title { text-align: center; }
 .campaign-dispatch[data-testid='campaign-fallen'] .campaign-kicker { text-align: center; }
 .campaign-pair > span.bad { color: var(--bad); }

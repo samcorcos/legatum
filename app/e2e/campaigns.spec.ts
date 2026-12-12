@@ -127,7 +127,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(fallen).toContainText('has fallen');
     await expect(fallen.locator('.campaign-seal')).toBeVisible();
     await settled(page);
+    const seal = fallen.locator('.campaign-seal');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(seal).toHaveCSS('animation-name', 'campaign-stamp');
     await shot('5-fallen');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(seal).toHaveCSS('animation-name', 'none');
   });
 }
 
