@@ -94,6 +94,9 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - Every button style that can be disabled has a visible `:disabled` state (dimmed, `cursor: progress` or `not-allowed`, no hover). A button that waits on the network also changes its label ("Asking the host…"), and a failed wait reads as a failure (warning ink), not in the same tone as an answer. A tour shoots the before and the in-flight state and checks they differ (UI review of online deal quotes, 2026-12-04).
 - A disabled reason is said once on a screen, under the item it belongs to; other items blocked by it say only what is different about them. A host or continue action names the game it acts on (peoples or players · turn). A tour shot of a map piece centres on that piece, not on its city (UI review of the save host flow and Royal Tomb, 2026-11-25).
 
+- A picker never shows "Chosen" or a "Play as X" button for a choice that would block starting the game: show the restriction where the choice is made, not only in the lobby footer (UI review of #1611, 2026-12-12). Paid factions a human seat doesn't own are dimmed and say "Paid" with a lock in place of their tagline; a click opens the sheet to read (with a "paid faction" line and, on phone, a disabled primary) without changing the seat. Every navigation key skips a locked choice, Home and End included. A header or status line that names the player's choice ("Chosen:") always shows the committed value, never a preview or hover (UI review of #1611).
+- A new tag on faction tiles gets its own class and look: reusing `.fs-early-tag` inherits the phone stage's `display: none` and reads as Beta (#1611).
+
 ## No hidden math (pillar 5)
 
 - Every number has a breakdown on hover or click; hover is for reading, click opens breakdowns; a hoverable bubble never covers its trigger.
@@ -279,6 +282,8 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 | British spelling | defence, labour, centre, armour, honour, colour, favour | defense, labor, center (in player text; code identifiers may differ) |
 
 **Enforced:** the copy lint (`app/src/test/copyRules.ts`) runs from `ui/textArtifacts.test.tsx` and `ui/copySource.test.ts`; the `legatum-plain-language-reviewer` checks player text on every PR. Before-and-after examples: `references/plain-language-examples.md`.
+
+- A blocker that states a restriction says the restriction and the action in at most two sentences; what it doesn't cover (AI seats, guests) goes to the Guide (plain-language review of #1611, 2026-12-12).
 
 ## References (open only when needed)
 

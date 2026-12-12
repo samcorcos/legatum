@@ -40,6 +40,8 @@ The first column gives the displayed people and stable internal ID. Detailed nam
 
 **"Early design" tag (user, 2026-11-22):** "i think we can take Rome out of 'early design', but we do need more hill climbing with the AI so it knows how to actually play them. will test egypt now." The in-game tag (`FactionSheet.early`) came off Rome then, and off Egypt on 2026-11-24 after his Egypt playtest (he approved removing it: "go"). No faction carries it now. Lead's reading: the tag means "not yet through his playtest", not only "no faction goal yet".
 
+**Faction tier (user, 2026-12-11, #1589):** every faction sheet declares `FactionSheet.tier` (`starter` or `paid`). Starters: Athens, Germany, India, Switzerland, Sparta, Aztecs; paid: Egypt, Rome, Inca, Byzantium, Celts, Mongols, Russia. The lock only applies to human seats when a build sets `VITE_LEGATUM_PAYWALL=1` (off by default); see `legatum-design` business model.
+
 **"Beta" tag and Random rotation exclusion (user, 2026-12-09):** New factions ship with `FactionSheet.beta = true`, which renders a `Beta` tag on the faction picker list tile and sheet header (`FactionPicker.tsx`) and excludes the faction from `'Random'`/default lobby rotation (`app/src/lobby.ts::resolveFactions` and `crates/wasm/src/host/staging.rs`) until out of beta, while still allowing players to select it manually for any human or AI seat. Russia and Inca ship in Beta under this rule.
 
 Japan is not a playable faction until Tokugawa lands: its `Faction` slot is India (`Japan` is a serde alias, so saves, scenarios and AI memory from before 2026-10-25 load as India), and Sakoku and the Rice Storehouse are reserved for the redesign, selectable by no faction (2026-10-31).

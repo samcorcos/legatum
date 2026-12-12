@@ -271,6 +271,8 @@
   :root .faction-stage .fs-tile-identity,
   :root .faction-stage .fs-tile .fs-early-tag,
   :root .faction-stage .fs-tile-check { display: none; }
+  /* A paid faction this seat does not own keeps its lock line on the phone rail. */
+  :root .faction-stage .fs-tile.locked .fs-tile-identity { display: block; font-size: 11px; }
   :root .faction-stage .fs-tile .fs-thumb { transition: box-shadow 160ms ease; }
   :root .faction-stage .fs-tile.on .fs-thumb { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
   :root .faction-stage .fs-tile.on .fs-tile-name { font-weight: 700; }

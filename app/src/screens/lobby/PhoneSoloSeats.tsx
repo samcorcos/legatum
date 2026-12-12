@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
-import { addSlot, MIN_SEATS, removeSlot, setSlot, type Lobby } from '../../lobby';
+import { addSlot, lockedFor, MIN_SEATS, removeSlot, setSlot, type Lobby } from '../../lobby';
 import { FactionPicker } from '../../ui/FactionPicker';
 import { PortraitRoundel } from '../../ui/premium';
 import { Icon } from '../../ui/bits';
@@ -58,7 +58,7 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
     <section className="lobby-card phone-seats" data-testid="phone-seats">
       <div className="ps-label">{watching ? 'An AI plays this empire' : 'You play'}</div>
       <div className={`ps-you ${teamsOpen ? 'with-team' : ''}`}>
-        <FactionPicker variant="hero" chooseTitle={watching ? 'Choose an empire' : undefined} value={you.faction} label={watching ? 'Empire 1 faction' : 'Your faction'} onChange={(faction) => onChange(setSlot(lobby, 0, { faction }))} />
+        <FactionPicker variant="hero" chooseTitle={watching ? 'Choose an empire' : undefined} value={you.faction} locked={watching ? undefined : lockedFor(you)} label={watching ? 'Empire 1 faction' : 'Your faction'} onChange={(faction) => onChange(setSlot(lobby, 0, { faction }))} />
         {teamsOpen && <TeamChip n={label(you.team)} onClick={() => setTeamFor(0)} label={watching ? 'Empire 1 team' : 'Your team'} />}
       </div>
 
