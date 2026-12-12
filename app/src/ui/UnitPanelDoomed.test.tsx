@@ -19,6 +19,7 @@ import { UnitPanel } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from '../orders';
+import { healSelected, skipSelected, sleepSelected } from '../commands';
 import { hasRangedShot } from '../rangedTargets';
 import { tileIndex } from '../hex';
 import type { PlayerView, UnitView } from '../types';
@@ -138,4 +139,19 @@ it('with no legal shot a doomed Archer is skipped like any other unit', async ()
     expect(unitsNeedingOrders(g.view, []).map((u) => u.id)).not.toContain(g.unit.id);
     fire.unit = -1;
   }
+});
+
+it('the F, H and Space keys queue no order for a doomed unit; F says why', async () => {
+  const { unit } = await game();
+  fire.unit = unit.id;
+  useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+  sleepSelected();
+  expect(useGame.getState().error).toBe('No order can save this unit: city fire destroys it before anyone moves.');
+  healSelected();
+  skipSelected();
+  expect(useGame.getState().orders[0]).toEqual([]);
+  fire.unit = -1;
+  useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+  sleepSelected();
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SleepUnit', unit: unit.id }]);
 });
