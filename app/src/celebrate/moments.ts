@@ -659,24 +659,23 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           break;
         }
         if (e.faction === 'Celts') {
-          // Only blame a rival when a visible non-team clearance happened on a tile owned by this Celtic empire.
-          const inBorders = (at: Hex) => {
-            const bi = before ? tileIndex(at, before.width, before.height) : -1;
-            const ai = tileIndex(at, after.width, after.height);
-            return (bi >= 0 && before?.tiles[bi]?.owner === e.player) || (ai >= 0 && after.tiles[ai]?.owner === e.player);
+          // Only blame a rival when a visible non-team clearance happened on a tile already owned by
+          // this Celtic empire before the turn resolved (never on a tile claimed later by founding).
+          const ownedBefore = (at: Hex) => {
+            if (!before) return false;
+            const bi = tileIndex(at, before.width, before.height);
+            return bi >= 0 && before.tiles[bi]?.owner === e.player;
           };
           const cleared = events.find((x): x is Extract<Event, { type: 'BarbarianCampCleared' }> =>
-            x.type === 'BarbarianCampCleared' && !team.has(x.by) && inBorders(x.at));
+            x.type === 'BarbarianCampCleared' && !team.has(x.by) && ownedBefore(x.at));
           if (cleared) {
             const near = [...cities.values()].filter((c) => c.owner === e.player).sort((a, b) => distance(a.pos, cleared.at) - distance(b.pos, cleared.at) || a.id - b.id)[0];
             push(i, e.player, { tier: 'major', at: cleared.at, title: 'A warband camp is cleared', kicker: 'A loss',
               effect: `−${e.vp} VP · ${Empire(cleared.by)} cleared the camp${near ? ` near ${near.name}` : ''}`,
               lore: 'What you raised, another hand has ended.', details: ['Raise the Warbands again to raise a camp in every city.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'camp' });
           } else {
-            const founded = events.find((x): x is Extract<Event, { type: 'CityFounded' }> => x.type === 'CityFounded' && x.owner === e.player);
-            const clause = founded ? `${founded.name} has no warband camp` : 'not every city has a warband camp';
-            push(i, e.player, { tier: 'major', at: founded?.at ?? capital(e.player), title: 'Warbands coverage lost', kicker: 'A loss',
-              effect: `−${e.vp} VP · ${clause}`,
+            push(i, e.player, { tier: 'major', at: capital(e.player), title: 'Warbands coverage lost', kicker: 'A loss',
+              effect: `−${e.vp} VP · not every city has a warband camp`,
               lore: 'Every city must hold a warband camp to keep the points.', details: ['Raise the Warbands again to raise a camp in every city.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'camp' });
           }
           break;
