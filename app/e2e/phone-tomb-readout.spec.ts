@@ -10,9 +10,9 @@ import { dismissCelebrations, loadFixture } from './tour/helpers';
 for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(name, () => {
   const { defaultBrowserType: _, ...device } = devices[name];
   test.use(device);
-  // Gold banks up while nothing can be built, so check a 5-digit treasury as well as a small one. Under 360 px a
-  // 4-digit treasury does not fit beside the tomb cell yet (#1585), so the SE checks 300 only.
-  for (const gold of name === 'iPhone SE' ? [300] : [300, 12345]) test(`the tomb count sits between Gold and Science without covering either (${gold} Gold)`, async ({ page }, info) => {
+  // Gold banks up while nothing can be built, so check 4- and 5-digit treasuries as well as a small one. Phones group
+  // the figure ("1,234", "12k"); under 360 px beside the tomb cell it shortens from 1,000 ("1.2k", #1585).
+  for (const gold of [300, 1234, 12345]) test(`the tomb count sits between Gold and Science without covering either (${gold} Gold)`, async ({ page }, info) => {
     const f = goalCitiesFixture('egyptWork');
     f.fixture.players[0].gold = gold;
     await loadFixture(page, coreFixture(f.fixture), f.fixture.turn);
@@ -22,6 +22,9 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(name, () =
     if (page.viewportSize()!.width >= 360) await expect(tomb.locator('.tomb-short')).toHaveText('6/15');
     else await expect(tomb.locator('.tomb-short')).toBeHidden();
     await expect(tomb.locator('.tomb-long')).toBeHidden();
+    const narrow = page.viewportSize()!.width < 360;
+    const shown = { 300: '300', 1234: narrow ? '1.2k' : '1,234', 12345: '12k' }[gold];
+    await expect(page.locator('.topbar .gold-stat :is(.gold-full, .gold-tiny):visible')).toHaveText(shown!);
     const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
     const goldFigure = await box('.topbar .gold-stat b'), count = await tomb.boundingBox(), science = await box('.topbar .science-stat');
     expect(count!.x, 'tomb count starts after the Gold figure').toBeGreaterThanOrEqual(goldFigure.x + goldFigure.width);
