@@ -326,6 +326,23 @@ test.describe('site inspector on a 390x844 phone (#1541)', () => {
   });
 });
 
+// Phone: the always-shown Settle key is its own slip, readable over dark forest and grassland (#1629).
+for (const [width, height] of [[390, 844], [375, 667]] as const) test.describe(`Settle key on a ${width}x${height} phone (#1629)`, () => {
+  test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  test('the Settle key sits on a slip with the selected Settler', async ({ page }) => {
+    await open(page);
+    await frameSettler(page, 1);
+    const legend = page.locator('.settle-persistent-legend');
+    if (height >= 700) {
+      await expect(legend).toBeVisible();
+      const look = await legend.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, border: s.borderTopStyle }; });
+      expect(look.bg, 'the key has a background of its own').not.toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/);
+      expect(look.border).not.toBe('none');
+    }
+    await shot(page, `${width}x${height}`, '07-phone-settle-key');
+  });
+});
+
 test.describe('hidden-city founding gap', () => {
   test.use({ viewport: { width: 1000, height: 600 } });
   test('removes a newly blocked explored site from the Settle lens and gives its anonymous tile-card reason', async ({ page }) => {
