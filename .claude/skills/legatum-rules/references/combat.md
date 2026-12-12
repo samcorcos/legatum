@@ -81,7 +81,7 @@ function decides what an attack on a hostile city's tile damages:
   `cities::settle_territory`. No experience (`promotion::city_attack_xp` already gives none
   at 0 HP), so a 0-HP city is no longer free XP or a free target. A melee unit walking in the
   same turn still captures the city whole: held shots only land after movement, and a city
-  captured by then takes nothing. A unit inside takes the hits instead. Garrison auto-fire
+  captured by then takes nothing. A unit inside takes the hits instead (but see "Overkill carries over" below for air strikes). Garrison auto-fire
   (`Automation`) never bombards. Forecast: `BattleForecast::bombard` (`BombardForecast {
   population, population_lost, destroys, camp }`). UI: the city banner shows the population
   left as separate ochre pips on the empty health track (`map/siegeMark.ts::drawPopulationNotches`),
