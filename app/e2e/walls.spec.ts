@@ -159,7 +159,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return warning.isVisible();
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
-    await expect(warning).toContainText(/^Berea fires at this unit before it moves: −\d+ health\./);
+    await expect(warning).toContainText(/^Berea fires at this unit before it moves: −\d+ health\./);
     await page.waitForTimeout(400); // the tile card fades in
     await page.screenshot({ path: path.join(shots, `move-preview-city-fire-${name}.png`) });
     // Capturing the Settler: no attack card, so the route line keeps Berea's shot.
@@ -201,7 +201,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     await selectUnit(page, setup.nearWalled);
     await cityPoint(page, setup.walled);
     const card = page.getByTestId('unit-city-fire');
-    await expect(card).toContainText(/Berea destroys this unit before it moves/);
+    await expect(card).toContainText(/Berea destroys this unit before anyone moves/);
     await expect(page.getByText(/Rest here: heal/)).toHaveCount(0);
     const toTile = async (hex: Hex) => page.evaluate((hex) => {
       const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);

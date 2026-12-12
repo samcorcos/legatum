@@ -1527,8 +1527,7 @@ dialog.settings-modal {
 .up-status-why.up-lock svg, .up-status-why.up-lock img {
   vertical-align: -2px;
 }
-/* City fire the unit takes before it moves: ink when it survives, red (.bad) when it does not. */
-.up-status-why.up-city-fire:not(.bad) { color: var(--ink); }
+/* City fire the unit takes before anyone moves: red, as on the move preview; "destroys" marks a lethal shot. */
 .up-status-why.up-city-fire svg, .up-status-why.up-city-fire img { vertical-align: -2px; }
 .up-status-why.road {
   color: var(--ink-2);

@@ -55,7 +55,7 @@ export function cityFireIsLethal(view: PlayerView, unit: UnitView): boolean {
  * whose shot another card already counts (the attacked city on an attack card): its damage still
  * counts toward a lethal total but is not named again. Lethality always counts every shot.
  */
-function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null): { lines: string[]; lethal: boolean } {
+function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null, who = 'it'): { lines: string[]; lethal: boolean } {
   const lines: string[] = [];
   let hp = unit.hp;
   let skipped: string | null = null;
@@ -63,21 +63,24 @@ function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null): { lines:
     const named = !skip || !hexEq(city.pos, skip);
     if (damage >= hp) {
       // The attack card names a lethal shot from the attacked city itself; said here only when earlier shots made it lethal.
-      if (named) lines.push(`${skipped ? `After ${skipped}'s shot, ` : ''}${city.name} destroys this unit before it moves (−${damage} health).`);
-      else if (lines.length) lines.push(`${city.name}'s shot then destroys it before it moves.`);
+      if (named) lines.push(`${skipped ? `After ${skipped}'s shot, ` : ''}${city.name} destroys this unit before ${who} moves (−${damage}\u00a0health).`);
+      else if (lines.length) lines.push(`${city.name}'s shot then destroys it before ${who} moves.`);
       return { lines, lethal: true };
     }
-    if (named) lines.push(`${city.name} fires at this unit before it moves: −${damage} health.`);
+    if (named) lines.push(`${city.name} fires at this unit before ${who} moves: −${damage}\u00a0health.`);
     else skipped = city.name;
     hp -= damage;
   }
   return { lines, lethal: false };
 }
 
-/** The unit card's city-fire line: the shots this unit takes this turn whatever it is ordered to do. Null when none. */
+/**
+ * The unit card's city-fire line: the shots this unit takes this turn whatever it is ordered to do
+ * ("before anyone moves": staying put does not dodge them). Null when none.
+ */
 export function unitCityFireText(view: PlayerView, unit: UnitView): string | null {
   if (!unit.military || unit.owner !== view.me) return null;
-  const { lines } = shotLines(view, unit, null);
+  const { lines } = shotLines(view, unit, null, 'anyone');
   return lines.length ? lines.join(' ') : null;
 }
 
