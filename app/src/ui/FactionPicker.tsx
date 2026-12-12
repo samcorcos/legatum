@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { RULES, FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp, type FactionGoal } from '../data';
 import { FACTION_SHEETS, sheetCards } from '../factionSheets';
 import type { FactionChoice } from '../lobby';
+import type { Faction } from '../types';
 import { Icon, Kbd } from './bits';
 import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
@@ -37,6 +38,7 @@ export function FactionPicker({
   variant = 'select',
   chooseTitle,
   short = false,
+  locked,
 }: {
   value: FactionChoice;
   onChange: (f: FactionChoice) => void;
@@ -50,6 +52,8 @@ export function FactionPicker({
   chooseTitle?: string;
   /** A row with something beside it (a team): Random reads "Random", the "?" portrait says the rest. */
   short?: boolean;
+  /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with carry a Paid tag. */
+  locked?: (f: Faction) => boolean;
 }) {
   const [open, setOpen] = useState(false);
   const touch = useCoarsePointer();
@@ -170,7 +174,7 @@ export function FactionPicker({
               >
                 <PortraitRoundel faction={f} size={phone ? 52 : 32} className="fs-thumb" eager={phone} />
                 <span className="fs-tile-text">
-                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</span>
+                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && locked?.(f) && <span className="fs-early-tag fs-paid-tag" data-testid="fs-paid" title="A paid faction: buy it to play as it. AI empires can use it.">Paid</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</span>
                   <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[f].identity}</span>
                 </span>
                 {current === i && <Icon name="ui-check" size={14} className="ui-mark fs-tile-check" />}
