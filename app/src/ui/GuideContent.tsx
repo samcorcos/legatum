@@ -1,4 +1,3 @@
-import { HUMBLE_LEAD_RULE } from '../ageCards';
 import { WonderHistory } from './WonderHistory';
 import { CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_OFFER_TURN, CAMPAIGN_STALL_TURNS, PREPARED_PERCENT, PREPARED_TURNS } from '../campaigns';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
@@ -379,9 +378,9 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>Two are not paid. They score by themselves when the turn ends:</p>
       <ul>
         <li><b>Breach.</b> Capture a city with Walls, or one whose Walls your team broke during this war (2 cities for 2 VP).</li>
-        <li><b>Humble the mighty.</b> Capture a city from an empire ahead of you on VP (2 cities for 2 VP). {HUMBLE_LEAD_RULE}</li>
+        <li><b>Humble the mighty.</b> Capture a city from an empire ahead of you on VP (2 cities for 2 VP). If you tie for first, only other leaders count. If you lead outright, anyone in second place counts. Use VP at the start of the turn.</li>
       </ul>
-      <p>Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city. At 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP.</p>
+      <p>Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city. For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP.</p>
       <p>For Breach, breaking a city’s Walls keeps it eligible for your team during the same war. Capturing the city or signing Peace clears that remembered breach. Rebuilding Walls also clears the remembered breach, though standing Walls still count.</p>
       <p>The Victory race shows every open card and its price or goal. A card you can pay now shows a Pay button. Each VP you gain is shown full screen with how you earned it, and a banner tells you when a rival gains one.</p>
       <h3>Original capitals · <Amount sign="+" n={1} unit="VP" /> each while you hold it</h3>

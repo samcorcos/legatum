@@ -28,14 +28,12 @@ export function cardHint(kind: string | undefined): string {
 /** A card's short name for compact places: "Tribute", "Humble the mighty". */
 export const cardName = (text: string): string => text.split(':')[0];
 
-export const HUMBLE_LEAD_RULE = 'If you tie for first, only other leaders count. If you lead outright, anyone in second place counts. Use VP at the start of the turn.';
-
 /** The card's rule as a sentence: "Pay 320 Gold." */
 export function cardAsk(text: string, kind?: string): string {
   const ask = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : text;
   const sentence = ask.charAt(0).toUpperCase() + ask.slice(1);
   const rule = /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
-  return kind === 'HumbleTheMighty' ? `${rule} ${HUMBLE_LEAD_RULE}` : rule;
+  return kind === 'HumbleTheMighty' ? `${rule} If you lead, even in a tie, target any rival with the most VP.` : rule;
 }
 
 const resourceWords = (resources: readonly Resource[]): string => (resources.length === 1 ? resources[0] : 'strategic resource');
