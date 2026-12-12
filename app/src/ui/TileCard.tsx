@@ -204,7 +204,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         <div className="tilecard-row barbarian-camp">
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
-          <div className="muted">Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</div>
+          <div className="muted">Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</div>
         </div>
       )}
       {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{(city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <> · Walls {city.walls_hp}/{city.walls_max_hp}</>}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · Walls {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}

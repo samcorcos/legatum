@@ -69,6 +69,11 @@ it('reports camps, scouts, raids and clearing in the turn report', () => {
   expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: { q: 6, r: 0 } }, ctx)).toMatchObject({
     category: 'discoveries', text: expect.stringContaining('Barbarian camp sighted'), details: [expect.stringContaining('50 Gold')],
   });
+  expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: { q: 6, r: 0 } }, { ...ctx, noGold: true }).details?.[0])
+    .toContain('for 50 Food in your nearest city');
+  // A rival's reward whose city is out of sight: the amount, no city.
+  expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 1, unit: 7, gold: 0, food: { food: 50 } }, ctx).text)
+    .toMatch(/cleared a barbarian camp at this tile: \+50 Food$/);
   expect(formatEvent({ type: 'BarbarianScoutSpotted', unit: 9, city: 1, owner: 0, at: { q: 4, r: 2 } }, ctx)).toMatchObject({
     tone: 'bad', weight: 2, text: expect.stringContaining('Kill it before it reaches its camp'),
   });
@@ -77,8 +82,12 @@ it('reports camps, scouts, raids and clearing in the turn report', () => {
   });
   expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 0, unit: 7, gold: 50 }, ctx).text)
     .toBe('Your Spearman cleared a barbarian camp at this tile: +50 Gold');
+  expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 0, unit: 7, gold: 0, food: { city: 1, food: 50 } }, ctx).text)
+    .toBe('Your Spearman cleared a barbarian camp at this tile: +50 Food in Tithe Station');
   expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 1, unit: null, gold: 0 }, ctx).text)
     .toBe("Ben's borders dispersed a barbarian camp at this tile");
+  expect(formatEvent({ type: 'TilePillaged', raider: 0, unit: 7, unit_kind: 'Horseman', owner: 1, city: null, at: { q: 6, r: 0 }, improvement: 'Mine', gold: 0, healed: 0, food: { city: 1, food: 25 } }, ctx).text)
+    .toContain('(+25 Food in Tithe Station)');
   expect(formatEvent({ type: 'SettlerCaptured', unit: 4, from: 0, to: BARBARIAN, at: { q: 1, r: 1 } }, ctx)).toMatchObject({
     text: 'Barbarians captured your Settler at this tile', tone: 'bad',
   });

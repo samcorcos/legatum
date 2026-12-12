@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-143 saved state as a current (rules-144) one, for analysis that starts from
+/// Read a rules-49 to rules-144 saved state as a current (rules-145) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 143) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 144) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -204,7 +204,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
         | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
-        | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) => upgrade_value_from_50(v),
+        | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -583,9 +585,11 @@ mod tests {
         // omitted when empty.
         // Rules 143: a barbarian scout's report dies with it, so a replacement scout never
         // launches the dead scout's raid (#1667); save shape unchanged.
-        // Rules 144: a blocked auto-explore route keeps the unit on auto-explore; save shape
+        // Rules 144: the Inca take a camp's or pillage's Gold reward as Food in their nearest city;
+        // the new `food` event fields default to none.
+        // Rules 145: a blocked auto-explore route keeps the unit on auto-explore; save shape
         // unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 144);
+        assert_eq!(legatum_core::RULES_VERSION, 145);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
