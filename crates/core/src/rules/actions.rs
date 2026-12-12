@@ -79,7 +79,7 @@ pub fn sakoku_blocker(state: &GameState, p: PlayerId, close: bool) -> Option<Str
     {
         return Some(format!(
             "Leave your Alliance with {} first: a closed country can't be allied",
-            crate::scoring::team_label(state, ally)
+            crate::diplomacy::empire_label(state, ally)
         ));
     }
     if goals::holds_open_road(state, p) {

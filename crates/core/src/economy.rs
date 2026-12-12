@@ -1021,13 +1021,13 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
         let other = if r.a == team { r.b } else { r.a };
         let kind = crate::diplomacy::TreatyKind::Alliance;
         let upkeep = kind.upkeep_for_cities(state.cities_of(p).count());
-        let partner = crate::scoring::team_label(state, other);
+        let partner = crate::diplomacy::empire_label(state, other);
         b.add(format!("{kind:?} with {partner}"), upkeep);
         if let Some(winner) = crate::diplomacy::upkeep_waived_by(state, team, other) {
             b.add(
                 format!(
                     "{kind:?} with {partner} (free while at War with {}, close to winning)",
-                    crate::scoring::team_label(state, winner)
+                    crate::diplomacy::empire_label(state, winner)
                 ),
                 -upkeep,
             );

@@ -425,7 +425,7 @@ pub fn check_pledge(
     {
         return Err(format!(
             "You are allied with {}",
-            crate::scoring::team_label(state, against)
+            crate::diplomacy::empire_label(state, against)
         ));
     }
     Ok(())
@@ -484,7 +484,7 @@ pub(crate) fn resolve(
             {
                 Err(format!(
                     "You are allied with {}",
-                    crate::scoring::team_label(after, against)
+                    crate::diplomacy::empire_label(after, against)
                 ))
             } else {
                 Ok(())
