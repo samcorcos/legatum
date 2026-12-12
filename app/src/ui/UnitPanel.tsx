@@ -170,13 +170,6 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
   const upgradeSavesIt = doomed && upgradeSaves(view, unit);
-  // Its other order buttons are gone, so the line says why (#1632 item 14). A queued choice sets the line.
-  const fireLine = !doomed ? cityFire
-    : upgradeSavesIt && pending?.type === 'UpgradeUnit' ? `${cityFire} The upgrade saves it.`
-    : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack') ? `${cityFire} This unit's shot still lands.`
-    : upgradeSavesIt && lastShot ? `${cityFire} Upgrade to save it, or take a last shot.`
-    : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
-    : `${cityFire} No order can save it.`;
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
@@ -200,6 +193,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
   const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply);
+  // Its other order buttons are gone, so the line says why (#1632 item 14). A queued choice sets the line.
+  const fireLine = !doomed ? cityFire
+    : upgradeSavesIt && pending?.type === 'UpgradeUnit' ? `${cityFire} The upgrade saves it.`
+    : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack' || !upgrade || !!upgrade.blocker) ? `${cityFire} This unit's shot still lands.`
+    : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
+    : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
+    : `${cityFire} No order can save it.`;
   const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && unit.siege_offer.price.total > 0 && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
     : unit.siege_offer && SIEGE_USES_IRON && (siegeBalance.supply.get('Iron') ?? 0) >= (view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) ? 'No Iron to spare after your queued orders.' : null);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
@@ -248,14 +248,14 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   </div>;
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
-    // A doomed unit keeps this short sheet with its upgrade queued too: no other order can save it.
-    // One primary: an upgrade that saves it over a last shot; once queued, neither (the turn bar's Next leads).
-    const upgradeLeads = upgradeSavesIt && !!upgrade && !upgrade.blocker && pending?.type !== 'UpgradeUnit';
-    const shotLeads = lastShot && !upgradeLeads && pending?.type !== 'UpgradeUnit';
-    if (doomed && (!pending || (upgradeSavesIt && pending.type === 'UpgradeUnit'))) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
+    // A doomed unit keeps this short sheet with its upgrade or last shot queued too: no other order is offered.
+    // One primary: an upgrade that saves it over a last shot; once either is queued, neither (the turn bar's Next leads).
+    const upgradeLeads = upgradeSavesIt && !!upgrade && !upgrade.blocker && !pending;
+    const shotLeads = lastShot && !upgradeLeads && !pending;
+    if (doomed && (!pending || (upgradeSavesIt && pending.type === 'UpgradeUnit') || (lastShot && pending.type === 'RangedAttack'))) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
       <p className="hint warn" role="alert" data-testid="phone-city-fire">{fireLine}</p>
       {upgradeSavesIt && upgrade && <button className={`btn${upgradeLeads ? ' primary' : ''}`} data-primary-action={upgradeLeads || undefined} disabled={view.finished || (!!upgrade.blocker && pending?.type !== 'UpgradeUnit')} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
-      {lastShot && <button className={`btn${shotLeads ? ' primary' : ''}`} data-primary-action={shotLeads || undefined} disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
+      {lastShot && <button className={`btn${shotLeads ? ' primary' : ''}`} data-primary-action={shotLeads || undefined} disabled={view.finished} aria-pressed={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode}>Ranged Attack</button>}
     </div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';

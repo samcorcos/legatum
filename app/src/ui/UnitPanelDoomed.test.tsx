@@ -255,10 +255,18 @@ it('a doomed ranged unit with a shot and a saving upgrade is offered both, Upgra
   useGame.setState({ orders: [[{ type: 'RangedAttack', unit: unit.id, target: { q: unit.pos.q + 1, r: unit.pos.r } }]] });
   act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} />));
   expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(`${LINE} This unit's shot still lands.`);
+  // ...and the phone keeps the doomed sheet: the line, both choices, the shot pressed, no primary.
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} This unit's shot still lands.`);
+  buttons = [...container.querySelectorAll('button')];
+  expect(buttons.map(label)).toEqual(['Upgrade to Composite Archer', 'Ranged Attack']);
+  expect(buttons[1]!.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('button.primary')).toBeNull();
   // No Gold: the upgrade can't be paid, so the shot leads again.
   useGame.setState({ orders: [[]] });
   view.economy.gold = 0;
   act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
   buttons = [...container.querySelectorAll('button')];
   expect(buttons.filter((b) => b.classList.contains('primary')).map(label)).toEqual(['Ranged Attack']);
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} This unit's shot still lands.`);
 });
