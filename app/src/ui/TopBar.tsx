@@ -199,7 +199,7 @@ export function TopBar() {
             {/* Phones hide the plan; the cell still names what is being researched. */}
             {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
             {researching ? <span className="research-chip-plan">
-              {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? 'Needs Science' : `until T${pause.resumes}`}</small></span>}
+              {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
               {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
             </span> : <b>{readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}

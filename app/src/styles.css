@@ -4322,8 +4322,8 @@ dialog.gameover::backdrop {
 .research-chip-plan > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .research-chip-plan small { color: var(--muted); }
 .research-chip-plan .research-queue-number { min-width: 16px; height: 16px; font-size: 10px; }
-/* A Treatise taking all Science: the pause reads first, in the accent ink, in place of the progress bar. */
-.research-chip-pause { color: var(--accent); font-weight: 600; }
+/* A Treatise taking all Science: the pause reads first, in bold chip ink (a chosen pause, not an alarm), in place of the progress bar. */
+.research-chip-pause { font-weight: 600; }
 .research-chip-pause small { font-weight: 400; }
 
 /* Disabled controls stay readable: a disabled label still says what is unavailable (and often
