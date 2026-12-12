@@ -37,7 +37,8 @@
 //!   still apply, research puts the techs he knew by then first, a FoundCity becomes a plan to
 //!   found on his tile. Other refused orders hand their unit or city to shipped Hard for the turn
 //!   (warm memory, his own view; never an upgrade, disband or founding of a unit he still
-//!   commands), as do live units and cities with no recorded counterpart. Paired units with no
+//!   commands), as do live units and cities with no recorded counterpart; the seat's aircraft always
+//!   go to Hard, since they have no recorded pairing and stand on no tile. Paired units with no
 //!   order are steered to where his recorded unit was heading. With `--hybrid-defend on` (the
 //!   default) a war the recording never had is defended: threatened cities and his home units
 //!   near them play Hard. His declarations and treaties stand whenever valid. Counted per run in
@@ -57,7 +58,8 @@
 //!
 //! Each line: mode, arm, salt, end turn, winner team and win turn (the last turn resolved), the
 //! seat's captures ([turn, from, city, name]), losses ([turn, to, city, name], plus "razed" when
-//! sacked), misfires, cities and VP at the end, its cities at the start of every 25th turn, every seat's cities, cities founded since the
+//! sacked), misfires, cities and VP at the end, its cities at the start of every 25th turn, every seat's cities, `air` ([seat strikes landed, seat strikes intercepted, AI strikes landed, AI strikes
+//! intercepted, AI aircraft at most, AI aircraft at the end]), cities founded since the
 //! branch, Science per turn and VP at `--report`, and the hybrid counters.
 //!
 //! Traces (stderr): `HILL_TRACE=<salt>:<arm>:<city name>` prints that city each turn (holder, HP, build, units
