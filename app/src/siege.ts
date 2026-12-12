@@ -25,24 +25,46 @@ export interface CityHit {
   before: number;
   after: number;
   lost: number;
+  /** Walls HP before the first hit and after the last, when standing Walls absorbed any damage. */
+  wallsBefore?: number;
+  wallsAfter?: number;
+  wallsLost?: number;
   /** The units that struck it, once each, in order of first strike. A city's own shot is not an attacker. */
   attackers: { unit: number; owner: number; kind: UnitKind | null }[];
   /** Where the first attacker stood, for the report's arrow. */
   from: Hex | null;
   /** Hits in order: attacker unit, damage and HP left, for the line's details. */
-  strikes: { unit: number; owner: number; kind: UnitKind | null; damage: number; left: number; ranged: boolean }[];
+  strikes: {
+    unit: number;
+    owner: number;
+    kind: UnitKind | null;
+    damage: number;
+    /** Portion of `damage` absorbed by standing Walls. */
+    wallsDamage?: number;
+    /** Portion of `damage` that reached city health (or carried past 0 HP). */
+    hpDamage?: number;
+    left: number;
+    ranged: boolean;
+  }[];
 }
 
 /**
  * Every team city that took damage in these events, in the order first hit. `mine` says whose
  * cities count (the viewer's team); `kindOf` names an attacker's unit kind when the viewer knows it;
- * `hpBefore` is the city's HP at the start of the turn when the view before it is known. One stage's
- * attacks are all aimed from the same snapshot, so every Battle of a stage reports the same HP left:
- * without the earlier view the starting HP is the HP left plus every hit (more than it really had
- * when a hit overshoots 0).
+ * `hpBefore` and `wallsBefore` are the city's HP and Walls HP at the start of the turn when the
+ * view before it is known. One stage's attacks are all aimed from the same snapshot, so every
+ * Battle of a stage reports the same HP left: without the earlier view the starting HP is the HP
+ * left plus every hit (more than it really had when a hit overshoots 0).
  */
-export function cityHits(events: readonly Event[], mine: (owner: number) => boolean, kindOf: (unit: number) => UnitKind | null, hpBefore?: (city: number) => number | null): CityHit[] {
+export function cityHits(
+  events: readonly Event[],
+  mine: (owner: number) => boolean,
+  kindOf: (unit: number) => UnitKind | null,
+  hpBefore?: (city: number) => number | null,
+  wallsBefore?: (city: number) => number | null,
+): CityHit[] {
   const out = new Map<number, CityHit>();
+  const rawTotal = new Map<number, number>();
   for (const e of events) {
     if (e.type !== 'Battle' || e.defender.kind !== 'City' || !mine(e.defender.owner) || mine(e.attacker_owner) || e.damage_to_defender <= 0) continue;
     if (typeof e.attacker !== 'number') continue;
@@ -54,14 +76,57 @@ export function cityHits(events: readonly Event[], mine: (owner: number) => bool
       out.set(id, hit);
     }
     hit.after = Math.min(hit.after, e.defender_hp_after);
-    hit.lost += e.damage_to_defender;
+    rawTotal.set(id, (rawTotal.get(id) ?? 0) + e.damage_to_defender);
     if (!hit.attackers.some((a) => a.unit === e.attacker)) hit.attackers.push({ unit: e.attacker, owner: e.attacker_owner, kind });
     hit.strikes.push({ unit: e.attacker, owner: e.attacker_owner, kind, damage: e.damage_to_defender, left: e.defender_hp_after, ranged: e.ranged });
   }
   for (const hit of out.values()) {
-    const known = hpBefore?.(hit.city) ?? null;
-    hit.before = known !== null && known >= hit.after ? known : hit.after + hit.lost;
-    hit.lost = hit.before - hit.after;
+    const totalRaw = rawTotal.get(hit.city) ?? 0;
+    const knownHp = hpBefore?.(hit.city) ?? null;
+    const knownWalls = wallsBefore?.(hit.city) ?? null;
+    if (knownWalls !== null && knownWalls > 0) {
+      // Core reports the actual Walls loss + HP loss + carried damage, so Walls consume this first;
+      // cap by damage not already accounted for by city HP loss.
+      const wallsBudget = knownHp !== null && knownHp >= hit.after
+        ? Math.min(knownWalls, Math.max(0, totalRaw - (knownHp - hit.after)))
+        : knownWalls;
+      if (wallsBudget > 0) {
+        let wallsRem = wallsBudget;
+        let totalHpDamage = 0;
+        for (const s of hit.strikes) {
+          const w = Math.min(wallsRem, s.damage);
+          const h = s.damage - w;
+          wallsRem -= w;
+          s.wallsDamage = w;
+          s.hpDamage = h;
+          totalHpDamage += h;
+        }
+        const wallsLost = wallsBudget - wallsRem;
+        hit.wallsBefore = knownWalls;
+        hit.wallsAfter = knownWalls - wallsLost;
+        hit.wallsLost = wallsLost;
+        hit.before = knownHp !== null && knownHp >= hit.after ? knownHp : hit.after + totalHpDamage;
+        hit.lost = hit.before - hit.after;
+      } else {
+        hit.before = knownHp !== null && knownHp >= hit.after ? knownHp : hit.after + totalRaw;
+        hit.lost = hit.before - hit.after;
+      }
+    } else if (knownWalls === null && knownHp !== null && knownHp >= hit.after && (knownHp - hit.after) < totalRaw && (hit.after > 0 || knownHp === hit.after)) {
+      // Without `wallsBefore`, unchanged (or less-than-expected) city HP proves Walls absorbed the difference.
+      let remWalls = totalRaw - (knownHp - hit.after);
+      hit.wallsLost = remWalls;
+      for (const s of hit.strikes) {
+        const w = Math.min(remWalls, s.damage);
+        remWalls -= w;
+        s.wallsDamage = w;
+        s.hpDamage = s.damage - w;
+      }
+      hit.before = knownHp;
+      hit.lost = knownHp - hit.after;
+    } else {
+      hit.before = knownHp !== null && knownHp >= hit.after ? knownHp : hit.after + totalRaw;
+      hit.lost = hit.before - hit.after;
+    }
   }
   return [...out.values()];
 }
@@ -71,7 +136,8 @@ export function hitsForTurn(events: readonly Event[], before: PlayerView | null,
   const ours = teamIds(after);
   const kinds = new Map([...(before?.units ?? []), ...after.units].map((u) => [u.id, u.kind]));
   const hp = new Map((before?.cities ?? []).map((c) => [c.id, c.hp]));
-  return cityHits(events, (o) => ours.has(o), (id) => kinds.get(id) ?? null, (id) => hp.get(id) ?? null);
+  const walls = new Map((before?.cities ?? []).map((c) => [c.id, c.walls_hp ?? 0]));
+  return cityHits(events, (o) => ours.has(o), (id) => kinds.get(id) ?? null, (id) => hp.get(id) ?? null, (id) => walls.get(id) ?? null);
 }
 
 /** "the Byzantium · Rival", "the barbarians": whose units these are, in the empire names used everywhere else. */

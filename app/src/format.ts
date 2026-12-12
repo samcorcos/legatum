@@ -161,6 +161,8 @@ export interface ReportContext {
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
   cityHpBefore?(id: number): number | null;
+  /** A city's Walls HP at the start of the turn that resolved, when the view before it is known. */
+  cityWallsBefore?(id: number): number | null;
   /** A city's Walls level before and after the turn that resolved, when the views are known. */
   cityWallsLevel?(id: number, when: 'before' | 'after'): number | null;
   /** A city's Walls upgrade count (0..5) before and after the turn that resolved, when the views are known. */
@@ -236,6 +238,10 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
+    cityWallsBefore: (id) => {
+      const c = before?.cities.find((x) => x.id === id);
+      return c && c.visible !== false ? (c.walls_hp ?? 0) : null;
+    },
     cityWallsLevel: (id, when) => {
       const c = (when === 'before' ? before : after)?.cities.find((x) => x.id === id);
       return c ? c.walls_level ?? Number(c.walls) : null;
@@ -340,9 +346,65 @@ function battleWhere(ctx: ReportContext, hex: Hex): string {
 type Battle = Extract<Event, { type: 'Battle' }>;
 type Mine = (p: PlayerId) => boolean;
 
-/** A signed HP loss as written in a line ("−35 HP"): bad when it is the viewer's, good when the viewer dealt it. */
+/** A signed HP loss as written in a line ("−35 health"): bad when it is the viewer's, good when the viewer dealt it. */
 function hpLoss(amount: number, owner: PlayerId, other: PlayerId, mine: Mine): HpMark {
   return { text: `−${amount} health`, tone: mine(owner) ? 'bad' : mine(other) ? 'good' : 'neutral' };
+}
+
+/** A signed Walls loss as written in a line ("−10 Walls"): bad when it is the viewer's, good when the viewer dealt it. */
+function wallsLoss(amount: number, owner: PlayerId, other: PlayerId, mine: Mine): HpMark {
+  return { text: `−${amount} Walls`, tone: mine(owner) ? 'bad' : mine(other) ? 'good' : 'neutral' };
+}
+
+interface CityBattleSplit {
+  wallsLost: number;
+  wallsBefore: number | null;
+  wallsAfter: number | null;
+  hpLost: number;
+}
+
+/**
+ * Splits a city battle's `damage_to_defender` into Walls vs city health loss.
+ * Core reports `hit.walls + hit.hp + hit.past`, so standing Walls consume the damage first
+ * across the turn's Battle events in order. Returns null when no Walls absorbed any of this hit.
+ */
+function cityBattleSplit(e: Battle, ctx: ReportContext): CityBattleSplit | null {
+  if (e.defender.kind !== 'City' || e.damage_to_defender <= 0) return null;
+  const cityId = e.defender.city;
+  const initialWalls = ctx.cityWallsBefore?.(cityId) ?? null;
+  if (initialWalls !== null && initialWalls > 0) {
+    const cityBattles = (ctx.events ?? [e]).filter((x): x is Battle =>
+      x.type === 'Battle' && x.defender.kind === 'City' && x.defender.city === cityId
+      && typeof x.attacker === 'number' && x.damage_to_defender > 0);
+    const totalRaw = cityBattles.reduce((s, x) => s + x.damage_to_defender, 0);
+    const hpAfterMin = Math.min(...cityBattles.map((x) => x.defender_hp_after));
+    const knownHp = ctx.cityHpBefore?.(cityId) ?? null;
+    const wallsBudget = knownHp !== null && knownHp >= hpAfterMin
+      ? Math.min(initialWalls, Math.max(0, totalRaw - (knownHp - hpAfterMin)))
+      : initialWalls;
+    if (wallsBudget <= 0) return null;
+    let wallsRem = wallsBudget;
+    let wallsCur = initialWalls;
+    for (const x of cityBattles) {
+      const wallsLost = Math.min(wallsRem, x.damage_to_defender);
+      const wallsAfter = wallsCur - wallsLost;
+      const hpLost = x.damage_to_defender - wallsLost;
+      if (x === e) {
+        return wallsLost > 0 ? { wallsLost, wallsBefore: wallsCur, wallsAfter, hpLost } : null;
+      }
+      wallsRem -= wallsLost;
+      wallsCur = wallsAfter;
+    }
+    const wallsLost = Math.min(wallsBudget, e.damage_to_defender);
+    return wallsLost > 0 ? { wallsLost, wallsBefore: initialWalls, wallsAfter: initialWalls - wallsLost, hpLost: e.damage_to_defender - wallsLost } : null;
+  }
+  if (initialWalls === null) {
+    const hpBefore = ctx.cityHpBefore?.(cityId) ?? null;
+    if (hpBefore !== null && hpBefore === e.defender_hp_after) {
+      return { wallsLost: e.damage_to_defender, wallsBefore: null, wallsAfter: null, hpLost: 0 };
+    }
+  }
+  return null;
 }
 
 /**
@@ -561,12 +623,22 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
   const from = battleFrom(e, mine);
   const where = battleWhere(ctx, e.at);
-  const toDef = hpLoss(e.damage_to_defender, d.owner, e.attacker_owner, mine);
+  const split = cityBattleSplit(e, ctx);
+  const toDefWalls = split ? wallsLoss(split.wallsLost, d.owner, e.attacker_owner, mine) : null;
+  const toDef = split
+    ? (split.hpLost > 0 ? hpLoss(split.hpLost, d.owner, e.attacker_owner, mine) : toDefWalls!)
+    : hpLoss(e.damage_to_defender, d.owner, e.attacker_owner, mine);
+  const defMarks = split && split.hpLost > 0 ? [toDefWalls!, toDef] : [toDef];
+  const defLossText = split && split.hpLost > 0 ? `${toDefWalls!.text} and ${toDef.text}` : toDef.text;
   const toAtk = hpLoss(e.damage_to_attacker, e.attacker_owner, d.owner, mine);
-  const details = [`Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
-    e.ranged
+  const damageDetail = split
+    ? split.hpLost > 0
+      ? `Dealt ${split.wallsLost} to Walls (breached) and ${split.hpLost} to city health${e.ranged ? ". A ranged attack, so the target couldn't hit back." : `, took ${e.damage_to_attacker}.`}`
+      : `Dealt ${split.wallsLost} to Walls${split.wallsBefore !== null && split.wallsAfter !== null ? ` (${split.wallsBefore} → ${split.wallsAfter})` : ''}, no health lost${e.ranged ? ". A ranged attack, so the target couldn't hit back." : `, took ${e.damage_to_attacker}.`}`
+    : e.ranged
       ? `Dealt ${e.damage_to_defender} damage. A ranged attack, so the target couldn't hit back.`
-      : `Dealt ${e.damage_to_defender}, took ${e.damage_to_attacker}.`];
+      : `Dealt ${e.damage_to_defender}, took ${e.damage_to_attacker}.`;
+  const details = [`Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`, damageDetail];
   if (e.meeting) details.push('Both units were moving and met head-on, so neither got a terrain or fortify bonus.');
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {
@@ -576,10 +648,23 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
 
   if (e.ranged) {
-    const text = e.defender_hp_after <= 0
-      ? `${atk} bombarded ${def} ${where}${from && `,${from}`}: ${toDef.text}, ${d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'}`
-      : `${atk} bombarded ${def} ${where}${from && `,${from}`}: ${toDef.text} (${e.defender_hp_after} left)`;
-    return line('combat', text, { ...base, hp: [toDef] });
+    let rangedOutcome: string;
+    if (e.defender_hp_after <= 0) {
+      rangedOutcome = `${defLossText}, ${d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'}`;
+    } else if (split && split.hpLost === 0) {
+      const leftText = split.wallsAfter === null
+        ? 'no health lost'
+        : split.wallsAfter > 0
+          ? `${split.wallsAfter} Walls left`
+          : `Walls breached, ${e.defender_hp_after} health left`;
+      rangedOutcome = `${defLossText} (${leftText})`;
+    } else if (split && split.hpLost > 0) {
+      rangedOutcome = `${defLossText} (${e.defender_hp_after} health left)`;
+    } else {
+      rangedOutcome = `${defLossText} (${e.defender_hp_after} left)`;
+    }
+    const text = `${atk} bombarded ${def} ${where}${from && `,${from}`}: ${rangedOutcome}`;
+    return line('combat', text, { ...base, hp: defMarks });
   }
 
   // G21: a melee hit on a unit pulling back. A survivor completes its move, and its attacker takes the tile it left.
@@ -605,13 +690,24 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   }
 
   const verb = e.meeting ? 'clashed with' : 'attacked';
-  const losses = `defender ${toDef.text}${e.damage_to_attacker > 0 ? `, attacker ${toAtk.text}` : ''}`;
-  const hp = e.damage_to_attacker > 0 ? [toDef, toAtk] : [toDef];
+  const losses = `defender ${defLossText}${e.damage_to_attacker > 0 ? `, attacker ${toAtk.text}` : ''}`;
+  const hp = e.damage_to_attacker > 0 ? [...defMarks, toAtk] : defMarks;
   if (both) {
     // One attack per order (G18): whoever attacked and left its opponent standing needs orders.
-    const mineLeft = mine(e.attacker_owner) ? e.attacker_hp_after : e.defender_hp_after;
     const next = mine(e.attacker_owner) || (e.meeting && mine(d.owner)) ? ' Needs orders.' : '';
-    const left = involved ? ` (${mineLeft} health left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
+    let left: string;
+    if (involved && !mine(e.attacker_owner) && split && split.hpLost === 0) {
+      left = split.wallsAfter === null
+        ? ' (no health lost)'
+        : split.wallsAfter > 0
+          ? ` (${split.wallsAfter} Walls left)`
+          : ` (Walls breached, ${e.defender_hp_after} health left)`;
+    } else if (!involved && split && split.hpLost === 0 && split.wallsAfter !== null && split.wallsAfter > 0) {
+      left = ` (${e.attacker_hp_after} health vs ${split.wallsAfter} Walls left)`;
+    } else {
+      const mineLeft = mine(e.attacker_owner) ? e.attacker_hp_after : e.defender_hp_after;
+      left = involved ? ` (${mineLeft} health left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
+    }
     return line('combat', `${atk} ${verb} ${def} ${where}${from && `,${from}`}: ${losses}${left}.${next}`, { ...base, hp });
   }
   const outcome = e.defender_hp_after <= 0
@@ -1919,18 +2015,38 @@ function cityProductionFailure(reason: string): { city: string; text: string } |
 function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   const captured = new Set(events.flatMap((x) => (x.type === 'CityCaptured' ? [x.city] : [])));
-  return cityHits(events, mine, (id) => ctx.unitKind(id), ctx.cityHpBefore).map((hit) => {
+  return cityHits(events, mine, (id) => ctx.unitKind(id), ctx.cityHpBefore, ctx.cityWallsBefore).map((hit) => {
     const name = ctx.cityName(hit.city);
-    const mark: HpMark = { text: `${hit.before} → ${hit.after} health`, tone: 'bad' };
+    const wallsHit = (hit.wallsLost ?? 0) > 0;
+    const wallsMark: HpMark | null = wallsHit
+      ? { text: hit.wallsBefore != null && hit.wallsAfter != null ? `Walls ${hit.wallsBefore} → ${hit.wallsAfter}` : `−${hit.wallsLost} Walls`, tone: 'bad' }
+      : null;
+    const hpMark: HpMark | null = !wallsHit || hit.lost > 0
+      ? { text: `${hit.before} → ${hit.after} health`, tone: 'bad' }
+      : null;
+    const marks = [wallsMark, hpMark].filter((m): m is HpMark => m !== null);
+    const damageSummary = marks.map((m) => m.text).join(', ');
     const force = forceText(hit.attackers.map((a) => ({ kind: a.kind, faction: ctx.playerFaction?.(a.owner) })));
     const fell = captured.has(hit.city) ? ', and it fell' : hit.after <= 0 ? ', and it is at 0 health' : '';
     const owners = fromText(hit.attackers.map((a) => a.owner), (id) => ctx.empireOf?.(id) ?? ctx.playerName(id));
-    return line('attack', `${name} was attacked: ${mark.text} by ${force}${owners ? ` from ${owners}` : ''}${fell}`, {
-      at: ctx.cityPos(hit.city), from: hit.from, hp: [mark], icon: 'ui-siege', weight: 2, tone: 'bad',
+    const strikeDetail = (s: typeof hit.strikes[number]) => {
+      const attacker = cap(unitName(ctx, s.unit, s.owner, s.kind));
+      const verb = s.ranged ? 'bombarded' : 'struck';
+      const w = s.wallsDamage ?? 0;
+      const h = s.hpDamage ?? (w > 0 ? 0 : s.damage);
+      if (w > 0 && h > 0) return `${attacker} ${verb} it for −${w} Walls and −${h} health.`;
+      if (w > 0) return `${attacker} ${verb} its Walls for −${w} Walls.`;
+      return `${attacker} ${verb} it for −${s.damage} health.`;
+    };
+    const ruleNote = wallsHit && hit.lost === 0
+      ? `Hits land on the Walls first; city health stayed at ${hit.after}.`
+      : CITY_HEAL_RULE;
+    return line('attack', `${name} was attacked: ${damageSummary} by ${force}${owners ? ` from ${owners}` : ''}${fell}`, {
+      at: ctx.cityPos(hit.city), from: hit.from, hp: marks, icon: 'ui-siege', weight: 2, tone: 'bad',
       players: [...new Set([ctx.me, ...hit.attackers.map((a) => a.owner)])],
       details: [
-        ...hit.strikes.map((s) => `${cap(unitName(ctx, s.unit, s.owner, s.kind))} ${s.ranged ? 'bombarded' : 'struck'} it for −${s.damage} health.`),
-        CITY_HEAL_RULE,
+        ...hit.strikes.map(strikeDetail),
+        ruleNote,
       ],
     });
   });
@@ -1975,15 +2091,33 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
         ? events.find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === d.unit)
         : undefined;
       const fallenName = fallen?.unit_name ?? null;
+      const splits = d.kind === 'City' ? group.map((b) => cityBattleSplit(b, ctx)) : [];
+      const allWallsOnly = d.kind === 'City' && splits.every((s) => s !== null && s.hpLost === 0);
+      const lastWallsAfter = allWallsOnly ? splits.at(-1)!.wallsAfter : null;
+      const cityLeft = hpAfter <= 0
+        ? ''
+        : allWallsOnly
+          ? lastWallsAfter === null
+            ? ' (no health lost)'
+            : lastWallsAfter > 0
+              ? ` (${lastWallsAfter} Walls left)`
+              : ` (Walls breached, ${hpAfter} health left)`
+          : ` (${hpAfter} health left)`;
       const text = d.kind === 'City'
-        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : 'held against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`
+        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : 'held against'} a combined assault by ${force}; ${split}${cityLeft}`
         : fallenName
           ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) fell ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
           : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : 'against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`;
       out.push(line('combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,
         tone: mine(e.attacker_owner) && !mine(d.owner) ? 'good' : mine(d.owner) && !mine(e.attacker_owner) ? 'bad' : 'neutral',
-        details: group.map((b) => `${unitLabel(ctx, b.attacker as number, b.attacker_owner)} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
+        details: group.map((b, i) => {
+          const s = splits[i];
+          const attacker = unitLabel(ctx, b.attacker as number, b.attacker_owner);
+          if (s && s.wallsLost > 0 && s.hpLost > 0) return `${attacker} dealt ${s.wallsLost} to Walls and ${s.hpLost} to city health, and took ${b.damage_to_attacker}.`;
+          if (s && s.wallsLost > 0) return `${attacker} dealt ${s.wallsLost} to Walls and took ${b.damage_to_attacker}.`;
+          return `${attacker} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`;
+        }),
         icon: d.kind === 'City' && hpAfter <= 0 ? 'emblem-captured' : d.kind === 'City' ? 'fortify' : 'unit-spearman',
         ...(fallenName ? { literalPrefix: fallenName } : {}),
       }));
