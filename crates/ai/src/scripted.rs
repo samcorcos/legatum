@@ -269,6 +269,41 @@ mod swiss_playbook_difficulty_tests {
 /// to heal); at or above it the leash keeps it on the target.
 const CAMPAIGN_HEAL_HP: i32 = 50;
 
+/// The same leash as `campaign_plan`, on the look-ahead's orders: a healthy member the search
+/// would move farther from the target than it stands plays its planner orders (`base`) instead.
+/// A member below `CAMPAIGN_HEAL_HP` may still be pulled back to heal.
+pub(crate) fn leash_search_orders(
+    view: &PlayerView,
+    target: legatum_core::CityId,
+    found: Vec<Order>,
+    base: Vec<Order>,
+) -> Vec<Order> {
+    let unit = legatum_core::rules::units::order_unit;
+    let Some(pos) = view.cities.iter().find(|c| c.id == target).map(|c| c.pos) else {
+        return base;
+    };
+    let strays: BTreeSet<UnitId> = found
+        .iter()
+        .filter_map(|o| match o {
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => view
+                .units
+                .iter()
+                .find(|u| u.id == *unit)
+                .filter(|u| u.hp >= CAMPAIGN_HEAL_HP && to.distance(pos) > u.pos.distance(pos))
+                .map(|u| u.id),
+            _ => None,
+        })
+        .collect();
+    found
+        .into_iter()
+        .filter(|o| unit(o).is_none_or(|u| !strays.contains(&u)))
+        .chain(
+            base.into_iter()
+                .filter(|o| unit(o).is_some_and(|u| strays.contains(&u))),
+        )
+        .collect()
+}
+
 /// The player campaign look-ahead's budget: 64 rollouts of 8 turns for the battle at the target,
 /// at most `cap_ms` of the caller's clock, and a turn sooner worth `CAMPAIGN_TURN_WEIGHT`
 /// Production.
@@ -476,32 +511,7 @@ impl ScriptedBrain {
             .into_iter()
             .filter(|o| unit(o).is_some_and(|u| only.contains(&u)))
             .collect();
-        // The same leash as `campaign_plan`: a healthy member the search would move farther from
-        // the target than it stands plays its planner orders instead. A member below
-        // `CAMPAIGN_HEAL_HP` may still be pulled back to heal.
-        let Some(pos) = view.cities.iter().find(|c| c.id == target).map(|c| c.pos) else {
-            return base;
-        };
-        let strays: BTreeSet<UnitId> = found
-            .iter()
-            .filter_map(|o| match o {
-                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => view
-                    .units
-                    .iter()
-                    .find(|u| u.id == *unit)
-                    .filter(|u| u.hp >= CAMPAIGN_HEAL_HP && to.distance(pos) > u.pos.distance(pos))
-                    .map(|u| u.id),
-                _ => None,
-            })
-            .collect();
-        found
-            .into_iter()
-            .filter(|o| unit(o).is_none_or(|u| !strays.contains(&u)))
-            .chain(
-                base.into_iter()
-                    .filter(|o| unit(o).is_some_and(|u| strays.contains(&u))),
-            )
-            .collect()
+        leash_search_orders(view, target, found, base)
     }
 
     /// `campaign_plan` with the look-ahead's orders (`campaign_search_orders` on
@@ -2256,5 +2266,68 @@ pub fn campaign_status(
         phase,
         in_place,
         total: alive.len() as u32,
+    }
+}
+
+#[cfg(test)]
+mod campaign_search_leash_tests {
+    use super::*;
+    use legatum_core::{CityId, GameState, PlayerId, player_view};
+
+    const ME: PlayerId = PlayerId(0);
+    const TARGET: CityId = CityId(31);
+    const MEMBER: UnitId = UnitId(198);
+
+    /// The recorded campaign of `tests/fixtures/campaign-leash-t131.md`, with member 198 at `hp`.
+    fn view(hp: i32) -> (PlayerView, Hex, Hex) {
+        let mut state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
+            &include_bytes!("../tests/fixtures/campaign-leash-t131.json.gz")[..],
+        ))
+        .unwrap();
+        state.units.get_mut(&MEMBER).unwrap().hp = hp;
+        let view = player_view(&state, ME);
+        let city = view.cities.iter().find(|c| c.id == TARGET).unwrap().pos;
+        let at = state.units[&MEMBER].pos;
+        let away = at
+            .neighbors()
+            .into_iter()
+            .max_by_key(|h| h.distance(city))
+            .unwrap();
+        assert!(away.distance(city) > at.distance(city));
+        (view, city, away)
+    }
+
+    #[test]
+    fn a_healthy_member_the_search_sends_away_plays_the_planner_order() {
+        let (view, city, away) = view(100);
+        let found = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: away,
+        }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found, base.clone()),
+            base
+        );
+    }
+
+    #[test]
+    fn a_hurt_member_may_pull_back_to_heal() {
+        let (view, city, away) = view(CAMPAIGN_HEAL_HP - 1);
+        let found = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: away,
+        }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found.clone(), base),
+            found
+        );
     }
 }
