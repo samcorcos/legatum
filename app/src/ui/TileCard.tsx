@@ -259,7 +259,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
             const relation = !isBarbarian(u.owner) && u.owner !== view.me ? relationKindOf(view, u.owner) : null;
             return <><span className="swatch" style={{ background: playerColor(u.owner) }} />
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
-              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}{relation && player?.team !== owner?.team && <> <RelationBadge kind={relation} quiet /></>}</>;
+              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && player?.team !== owner?.team && <> · <RelationBadge kind={relation} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}</>;
           })()}
           {u.owner === view.me && occupationTileLine(view, u) && <div data-testid="tile-lock"><Icon name="mark-lock" size={12} className="ui-mark" /> {occupationTileLine(view, u)}</div>}
           {u.fortify > 0 && ` · resting defence +${u.fortify}`}

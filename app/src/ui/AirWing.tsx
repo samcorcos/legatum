@@ -274,6 +274,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                 <span className="muted air-where">{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)}</span>
                 <span className="air-forecast">{t.peace ? <RelationBadge kind="Peace" quiet />
                   : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}
+                  <span className="air-sep" aria-hidden="true">·</span>
                   {t.peace ? 'Declare War and strike'
                   : !t.forecast ? 'The strike happens once the war begins'
                   : t.forecast.air_defence ? <>Air Defence stops the strike: your {name} loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} />{t.forecast.air_defence.loss_chance > 0 ? ' and is destroyed' : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>

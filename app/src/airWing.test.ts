@@ -357,8 +357,8 @@ describe('strike targets: one per tile', () => {
       addUnit(view, 2, 'Spearman', fromOffset(8, 10));
     });
     const { hostile } = spotsIn(v, city, 5);
-    expect(hostile.map((s) => s.name).sort()).toEqual(['Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Surat (Rifleman)'].sort());
-    expect(hostile.find((s) => s.city)).toMatchObject({ at: fromOffset(11, 8), name: 'Surat (Rifleman)' });
+    expect(hostile.map((s) => s.name).sort()).toEqual(['Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Spearman · ' + v.players.find((p) => p.id === 2)!.faction, 'Surat (Rifleman) · ' + v.players.find((p) => p.id === 2)!.faction].sort());
+    expect(hostile.find((s) => s.city)).toMatchObject({ at: fromOffset(11, 8), name: 'Surat (Rifleman) · ' + v.players.find((p) => p.id === 2)!.faction });
     // The count on the card matches the rows: three tiles, three targets.
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 3 });
   });
