@@ -126,11 +126,12 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         view.unit_step_cost_from(scout, from, to)
     };
     let live_unsafe = |h: Hex| live_danger_at(h) > 0;
-    // Dijkstra over known land. Inside an unsafe area a step must lower the danger. With
+    // Dijkstra over known land. Inside an unsafe area a step must lower the danger, judged
+    // live armies first and camps second, so a unit may step nearer a camp to get out of an
+    // army's reach (never the reverse). With
     // `through_units` set, units are ignored: they move away; terrain, borders and cities do
     // not.
-    let field = |unsafe_at: &dyn Fn(Hex) -> bool,
-                 danger_at: &dyn Fn(Hex) -> i32,
+    let field = |danger_at: &dyn Fn(Hex) -> (i32, i32),
                  through_units: bool|
      -> Option<(Vec<i32>, Vec<Option<Hex>>)> {
         let mut dist = vec![UNREACHABLE; view.tiles.len()];
@@ -146,7 +147,7 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
                 let Some(step) = step_cost(from, to) else {
                     continue;
                 };
-                if (unsafe_at(to) && danger_at(to) >= danger_at(from))
+                if (danger_at(to) != (0, 0) && danger_at(to) >= danger_at(from))
                     || if through_units {
                         walled(to)
                     } else {
@@ -188,7 +189,8 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             })
             .collect()
     };
-    let (dist, prev) = field(&unsafe_at, &danger_at, false)?;
+    let risk = |h: Hex| (live_danger_at(h), lurking_at(h));
+    let (dist, prev) = field(&risk, false)?;
     let faction = view.players.iter().find(|p| p.id == view.me)?.faction;
     let ruin_bonus = crate::DecisionParams::builtin_for(faction).ruin_bonus;
     // Reachable frontier tiles that are not unsafe, best first.
@@ -229,31 +231,45 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             None => 1,
             Some(_) => 2,
         };
-        let path = dist
-            .iter()
-            .enumerate()
-            .filter(|(_, d)| **d != UNREACHABLE)
-            .map(|(i, d)| (ctx.hex_at(i), *d))
+        let reachable = || {
+            dist.iter()
+                .enumerate()
+                .filter(|(_, d)| **d != UNREACHABLE)
+                .map(|(i, d)| (ctx.hex_at(i), *d))
+        };
+        let best = reachable()
             .filter(|(h, _)| *h == scout.pos || route(&prev, *h).last() == Some(h))
             .min_by_key(|(h, d)| {
                 let rest = if hurt { heal_rank(*h) } else { 0 };
-                (live_danger_at(*h), lurking_at(*h), rest, *d, *h)
+                (risk(*h), rest, *d, *h)
             })
-            .map(|(h, _)| route(&prev, h))
-            .unwrap_or_default();
-        return Some(explore(path));
+            .map_or(scout.pos, |(h, _)| h);
+        // Foreign land may not heal at all: a hurt unit that cannot leave it this turn walks
+        // toward the nearest safe land that heals, over as many turns as it takes, as long
+        // as this turn ends no less safe.
+        if hurt && heal_rank(best) == 2 {
+            let out = reachable()
+                .filter(|(h, _)| heal_rank(*h) < 2 && risk(*h) == (0, 0))
+                .min_by_key(|(h, d)| (*d, *h))
+                .map(|(h, _)| route(&prev, h))
+                .filter(|p| risk(p.last().copied().unwrap_or(scout.pos)) <= risk(best));
+            if let Some(path) = out {
+                return Some(explore(path));
+            }
+        }
+        return Some(explore(route(&prev, best)));
     }
     if let Some(&h) = targets(&dist, &unsafe_at).first() {
         return Some(explore(route(&prev, h)));
     }
     // Only land near known camps or remembered armies is left: explore it, still keeping out
     // of reach of every army in sight.
-    let (near_dist, near_prev) = field(&live_unsafe, &live_danger_at, false)?;
+    let (near_dist, near_prev) = field(&|h| (live_danger_at(h), 0), false)?;
     if let Some(&h) = targets(&near_dist, &live_unsafe).first() {
         return Some(explore(route(&near_prev, h)));
     }
     // Land is left but an army or a unit is in the way this turn: wait for it to move.
-    let (open, _) = field(&|_| false, &|_| 0, true)?;
+    let (open, _) = field(&|_| (0, 0), true)?;
     if !targets(&open, &|_| false).is_empty() {
         return Some(explore(Vec::new()));
     }
@@ -530,6 +546,83 @@ mod tests {
         let i = near.index(off(10, 5)).unwrap();
         near.tiles[i].owner = Some(ME);
         assert_eq!(plan(&near).0.last(), Some(&off(10, 5)));
+    }
+
+    /// Closed foreign land heals nothing: a hurt unit too deep inside to leave this turn walks
+    /// toward the nearest land that heals over several turns, then rests there, and explores
+    /// again once healed.
+    #[test]
+    fn hurt_unit_in_closed_foreign_land_walks_out_to_heal_then_explores() {
+        let mut b = ViewBuilder::new(24, 12).unexplored_from_col(20).unit_hp(
+            1,
+            ME,
+            UnitKind::Spearman,
+            off(11, 5),
+            60,
+        );
+        for col in 8..=14 {
+            for row in 1..=9 {
+                b = b.owner(off(col, row), ENEMY);
+            }
+        }
+        let mut v = b.build();
+        let outside = |v: &PlayerView, h: Hex| v.tile(h).is_some_and(|t| t.owner.is_none());
+        let exit_steps = |v: &PlayerView, from: Hex| {
+            v.tiles
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.owner.is_none() && t.explored)
+                .map(|(i, _)| from.distance(off(i as i32 % v.width, i as i32 / v.width)))
+                .min()
+                .unwrap()
+        };
+        assert!(exit_steps(&v, off(11, 5)) > v.units[0].max_moves);
+        let mut turns = 0;
+        while !outside(&v, v.units[0].pos) {
+            let before = exit_steps(&v, v.units[0].pos);
+            let (path, reason) = plan(&v);
+            assert_eq!(reason, None, "still on auto-explore");
+            let end = *path.last().expect("walks out, never rests in closed land");
+            assert!(exit_steps(&v, end) < before);
+            v.units[0].pos = end;
+            turns += 1;
+            assert!(turns <= 3);
+        }
+        assert!(turns >= 2, "needed more than one turn");
+        // Out of the closed land it rests where it stands, and explores once healed.
+        assert_eq!(plan(&v), (vec![], None));
+        v.units[0].hp = 100;
+        let (path, reason) = plan(&v);
+        assert_eq!(reason, None);
+        assert!(!path.is_empty());
+    }
+
+    /// Out of an army's reach comes first: in a corridor with the army behind it, an explorer
+    /// steps away even though that takes it closer to a known camp.
+    #[test]
+    fn retreat_from_an_army_may_step_nearer_a_camp() {
+        let camp = off(10, 5);
+        let mut b = ViewBuilder::new(20, 12)
+            .unexplored_from_col(17)
+            .unit(1, ME, UnitKind::Scout, off(6, 5))
+            .unit(2, ENEMY, UnitKind::Spearman, off(4, 5));
+        for col in 2..=15 {
+            for row in (0..12).filter(|r| *r != 5) {
+                b = b.terrain(off(col, row), Terrain::Mountains);
+            }
+        }
+        let mut v = b.build();
+        v.barbarian_camps
+            .push(legatum_core::view::BarbarianCampView {
+                pos: camp,
+                visible: false,
+            });
+        assert!(off(6, 5).distance(camp) < camp_safe_distance(&v));
+        let (path, reason) = plan(&v);
+        assert_eq!(reason, None);
+        let end = *path.last().expect("steps out of reach");
+        assert!(end.distance(off(4, 5)) > 2, "out of the Spearman's reach");
+        assert!(end.distance(camp) < off(6, 5).distance(camp));
     }
 
     #[test]
