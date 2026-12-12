@@ -8,6 +8,10 @@
 //! A ground combat unit that chooses its third veteran promotion earns a name drawn from that
 //! record (`earned_name`): an epithet of its people for the deed it is best known for, and the
 //! city nearest the place it did it ("Ironsides of Amyclae"). The player can rename it.
+//!
+//! Aircraft keep the same record in their hangar (`Aircraft::record`: strikes and air duels are
+//! its battles). An aircraft that chooses its third air promotion earns a nose-art name
+//! (`earned_air_name`): one of its people's names for its era of flight, propeller or jet.
 
 use crate::events::{Attacker, Defender, Event};
 use crate::hex::Hex;
@@ -34,6 +38,8 @@ pub fn record(state: &mut GameState, events: &[Event]) {
     let bump = |state: &mut GameState, id: UnitId, f: &dyn Fn(&mut crate::state::BattleRecord)| {
         if let Some(u) = state.units.get_mut(&id) {
             f(&mut u.record);
+        } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == id) {
+            f(&mut a.record);
         }
     };
     for event in events {
@@ -196,6 +202,244 @@ pub fn earned_name(state: &GameState, id: UnitId) -> Option<(String, NameDeed, S
         n += 1;
         name = format!("{base} {}", roman(n));
     }
+    Some((name, deed, place))
+}
+
+/// Nose-art names a people paints on its aircraft: six for the propeller era (Biplane, Fighter,
+/// Bomber) and six for the jet era (every later aircraft). Drawn from each people's own history,
+/// places and legends, in the style of the names crews painted on their planes.
+pub fn nose_art(faction: Option<Faction>, jet: bool) -> [&'static str; 6] {
+    use Faction::*;
+    match (faction, jet) {
+        (Some(Switzerland), false) => [
+            "Edelweiss",
+            "Helvetia",
+            "Alpenrose",
+            "Matterhorn",
+            "Föhn",
+            "William Tell",
+        ],
+        (Some(Switzerland), true) => ["Jungfrau", "Eiger", "Gotthard", "Säntis", "Bise", "Rütli"],
+        (Some(India), false) => [
+            "Lakshmi",
+            "Rani of Jhansi",
+            "Ganga",
+            "Kamala",
+            "Monsoon Lady",
+            "Saraswati",
+        ],
+        (Some(India), true) => ["Garuda", "Agni", "Indra", "Vayu", "Surya", "Himalaya"],
+        (Some(Byzantium), false) => [
+            "Theodora",
+            "Golden Horn",
+            "Basilissa",
+            "Purple Born",
+            "Bosporus Belle",
+            "Varangian",
+        ],
+        (Some(Byzantium), true) => [
+            "Akritas",
+            "Komnene",
+            "Nike of Nicaea",
+            "Chrysopolis",
+            "Strategos",
+            "Digenis",
+        ],
+        (Some(Germany), false) => [
+            "Lili Marleen",
+            "Lorelei",
+            "Rheingold",
+            "Schwarzwald",
+            "Berlin Bear",
+            "Rote Rose",
+        ],
+        (Some(Germany), true) => [
+            "Donnerkeil",
+            "Falke",
+            "Brocken",
+            "Zugspitze",
+            "Morgenstern",
+            "Adler",
+        ],
+        (Some(Celts), false) => ["Brigid", "Epona", "Boudica", "Emerald Lass", "Tara", "Lugh"],
+        (Some(Celts), true) => [
+            "Morrigan",
+            "Cú Chulainn",
+            "Taranis",
+            "Belenos",
+            "Fionn",
+            "Medb",
+        ],
+        (Some(Mongols), false) => [
+            "Börte",
+            "Khulan",
+            "Gobi Rose",
+            "Kherlen",
+            "Steppe Wind",
+            "Altan",
+        ],
+        (Some(Mongols), true) => ["Tengri", "Erdene", "Onon", "Altai", "Khangai", "Blue Sky"],
+        (Some(Sparta), false) => [
+            "Helen",
+            "Gorgo",
+            "Laconia",
+            "Eurotas",
+            "Taygetus",
+            "Spartan Belle",
+        ],
+        (Some(Sparta), true) => [
+            "Leonidas",
+            "Lykourgos",
+            "Thermopylae",
+            "Agoge",
+            "Xiphos",
+            "Ares",
+        ],
+        (Some(Athens), false) => [
+            "Pallas",
+            "Nike",
+            "Aspasia",
+            "Sappho",
+            "Piraeus",
+            "Athena's Owl",
+        ],
+        (Some(Athens), true) => [
+            "Pericles",
+            "Salamis",
+            "Parthenon",
+            "Hermes",
+            "Zephyros",
+            "Marathon",
+        ],
+        (Some(Aztecs), false) => [
+            "Xochitl",
+            "Citlali",
+            "Texcoco",
+            "Chapultepec",
+            "Flower Song",
+            "Coyolxauhqui",
+        ],
+        (Some(Aztecs), true) => [
+            "Quetzal",
+            "Ehecatl",
+            "Tlaloc",
+            "Itzpapalotl",
+            "Tezcatl",
+            "Popocatepetl",
+        ],
+        (Some(Egypt), false) => [
+            "Nefertiti",
+            "Cleopatra",
+            "Hathor",
+            "Nile Queen",
+            "Bastet",
+            "Lotus of Thebes",
+        ],
+        (Some(Egypt), true) => ["Horus", "Khepri", "Sekhmet", "Amun", "Ra", "Thoth"],
+        (Some(Rome), false) => [
+            "Lady Fortuna",
+            "Lupa",
+            "Aquila",
+            "Victrix",
+            "Bella Roma",
+            "Mars Ultor",
+        ],
+        (Some(Rome), true) => [
+            "Fulmen",
+            "Gladius",
+            "Celer",
+            "Iuppiter",
+            "Sol Invictus",
+            "Caelestis",
+        ],
+        (Some(Russia), false) => [
+            "Katyusha",
+            "Rodina",
+            "Volga",
+            "Natasha",
+            "Snegurochka",
+            "Matryoshka",
+        ],
+        (Some(Russia), true) => ["Sokol", "Taiga", "Baikal", "Zvezda", "Ural", "Yastreb"],
+        (Some(Inca), false) => [
+            "Mama Quilla",
+            "Coya",
+            "Cusi Coyllur",
+            "Titicaca",
+            "Vilcanota",
+            "Ñusta",
+        ],
+        (Some(Inca), true) => [
+            "Inti",
+            "Illapa",
+            "Viracocha",
+            "Machu Picchu",
+            "Apu",
+            "Huayna",
+        ],
+        (None, false) => [
+            "Lady Luck",
+            "Lucky Star",
+            "Night Owl",
+            "Wanderer",
+            "Morning Star",
+            "Old Faithful",
+        ],
+        (None, true) => ["Thunder", "Comet", "Falcon", "Arrow", "Meteor", "Tempest"],
+    }
+}
+
+/// Whether an aircraft belongs to the jet era for its nose-art name (`nose_art`).
+pub fn jet_era(kind: UnitKind) -> bool {
+    !matches!(
+        kind,
+        UnitKind::Biplane | UnitKind::Fighter | UnitKind::Bomber
+    )
+}
+
+/// The name a based aircraft earns with its third air promotion, the deed it honours and the
+/// place: a nose-art name of its people for its era (`nose_art`), the first its empire does not
+/// already fly, starting from its id so games differ. Deterministic and RNG-free. The deed is
+/// destroying [`SLAYER_KILLS`] enemy units or else its sorties, near the city closest to its
+/// latest battle (its home city before any).
+pub fn earned_air_name(state: &GameState, id: UnitId) -> Option<(String, NameDeed, String)> {
+    let a = state.aircraft.iter().find(|a| a.id == id)?;
+    let home = state.cities.get(&a.city)?;
+    let owner = home.owner;
+    let deed = if a.record.kills >= SLAYER_KILLS {
+        NameDeed::Destroyed
+    } else {
+        NameDeed::HeldGround
+    };
+    let place = nearest_city(state, owner, a.record.site.unwrap_or(home.pos))
+        .unwrap_or(home.name.as_str())
+        .to_string();
+    let taken = |name: &str| {
+        state
+            .units
+            .values()
+            .any(|o| o.owner == owner && o.name.as_deref() == Some(name))
+            || state.aircraft.iter().any(|o| {
+                o.id != id
+                    && o.name.as_deref() == Some(name)
+                    && state.cities.get(&o.city).map(|c| c.owner) == Some(owner)
+            })
+    };
+    let faction = (!owner.is_barbarian()).then(|| state.player(owner).faction);
+    let names = nose_art(faction, jet_era(a.kind));
+    let start = id.0 as usize % names.len();
+    let order = (0..names.len()).map(|i| names[(start + i) % names.len()]);
+    let name = order
+        .clone()
+        .find(|n| !taken(n))
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            let base = names[start];
+            (2..=10)
+                .map(|n| format!("{base} {}", roman(n)))
+                .find(|n| !taken(n))
+                .unwrap_or_else(|| base.to_string())
+        });
     Some((name, deed, place))
 }
 

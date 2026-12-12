@@ -25,7 +25,7 @@ import {
   disbandSelected,
   foundCitySelected,
   pillageSelected,
-  promoteSelected,
+  promoteUnit,
   renameUnit,
   sleepSelected,
   healSelected,
@@ -467,7 +467,7 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
 }
 
 /** Level-3+ veteran name display and minimal inline rename control (strictly plain text). */
-function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: string | null; canRename: boolean }) {
+export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: string | null; canRename: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -551,17 +551,17 @@ function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: str
   );
 }
 
-/** Inline binary A/B veteran specialization picker shown when a ground combat unit has an unpicked tier ready. */
-function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: Order }) {
+/** Inline binary A/B veteran specialization picker shown when a combat unit or an aircraft has an unpicked tier ready. */
+export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: Pick<UnitView, 'id' | 'promotions' | 'promotion_choices'>; pending?: Order; air?: boolean }) {
   const choices = unit.promotion_choices;
   if (!choices) return null;
   const tier = (unit.promotions?.length ?? 0) + 1;
   // A phone has no ⓘ beside each choice (one tap target per row): the tooltip's rule is one line under them.
   const phone = usePhoneLayout();
   return (
-    <section className="unit-promote" aria-label="Veteran promotion" data-testid="veteran-promotion-picker">
+    <section className="unit-promote" aria-label={air ? 'Air promotion' : 'Veteran promotion'} data-testid="veteran-promotion-picker">
       <div className="promote-head">
-        <span><Star size={10} /> Promotion · Tier {tier}</span>
+        <span><Star size={10} /> {air ? 'Air promotion' : 'Promotion'} · Tier {tier}</span>
       </div>
       <div className="promote-choices">
         {choices.map((perk) => {
@@ -569,9 +569,9 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
           return (
             <Tip key={perk} className="promote-choice-wrap" content={<>
               <p><b>{perkName(perk)}:</b> {perkSummary(perk)}.</p>
-              <p>Free action: this unit still acts this turn. It keeps the promotion when it upgrades.</p>
+              <p>{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'} It keeps the promotion when it upgrades.</p>
             </>}>
-              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteSelected(perk)}>
+              <button type="button" className={`promote-choice${active ? ' active' : ''}`} aria-pressed={active} data-testid={`promote-choice-${perk}`} onClick={() => promoteUnit(unit.id, perk)}>
                 <span className="promote-choice-name">{perkName(perk)}</span>
                 <small className="promote-choice-effect">{perkSummary(perk)}</small>
               </button>
@@ -579,7 +579,7 @@ function VeteranPromotionPicker({ unit, pending }: { unit: UnitView; pending?: O
           );
         })}
       </div>
-      {phone && <p className="promote-note">Free action: this unit still acts this turn.</p>}
+      {phone && <p className="promote-note">{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</p>}
     </section>
   );
 }

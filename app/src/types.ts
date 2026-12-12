@@ -43,7 +43,8 @@ export type NameDeed = 'TookCity' | 'Destroyed' | 'HeldGround';
 export type VeteranPerk =
   | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
   | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
-  | 'Charge' | 'Raider' | 'HeavyArmour' | 'Breakthrough' | 'Pursuit' | 'Outflank';
+  | 'Charge' | 'Raider' | 'HeavyArmour' | 'Breakthrough' | 'Pursuit' | 'Outflank'
+  | 'Dogfighter' | 'DiveBomber' | 'PrecisionBombing' | 'GroundCrew' | 'Ace' | 'Pathfinder';
 
 export interface PendingPromotion {
   unit: UnitId;
@@ -1799,7 +1800,12 @@ export interface DevelopmentForecast {
 /** An aircraft in a city's hangar (core `view::AircraftView`). */
 /** Core `view::AircraftUpgradeOption`: a line the aircraft can upgrade along now (`via`, the order's `to`), the form it becomes and the Gold. */
 export interface AircraftUpgradeOption { via: UnitKind; to: UnitKind; cost: number }
-export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null; upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
+export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null;
+  /** Chosen air veteran specializations (core `rules::promotion`). */ promotions?: VeteranPerk[];
+  /** The two air promotions ready to choose, if any (`Order::PromoteUnit`, a free action). */ promotion_choices?: [VeteranPerk, VeteranPerk] | null;
+  /** Its nose-art name, earned with its third air promotion or chosen by its owner. */ name?: string | null;
+  /** Strikes and air duels fought, enemy units destroyed. */ record?: BattleRecord;
+  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

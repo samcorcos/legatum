@@ -744,6 +744,18 @@ pub struct AircraftView {
     /// Cumulative XP for the next level; None at the maximum level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp_next: Option<u32>,
+    /// Chosen air veteran specializations; every strike and duel forecast includes them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promotions: Vec<crate::types::VeteranPerk>,
+    /// When an unpicked air promotion tier is ready, the two choices (`Order::PromoteUnit`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promotion_choices: Option<[crate::types::VeteranPerk; 2]>,
+    /// Its nose-art name, earned with its third air promotion or chosen by its owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its battle record: strikes and air duels fought, enemy units destroyed.
+    #[serde(default, skip_serializing_if = "crate::state::BattleRecord::is_empty")]
+    pub record: crate::state::BattleRecord,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_cost: Option<i32>,
     /// Every line it can upgrade along now, the default first (`data::upgrade_choices`): one
@@ -803,6 +815,16 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     state.player(owner).faction,
                     a.xp,
                 ),
+                promotions: a.promotions.clone(),
+                promotion_choices: crate::rules::promotion::next_choices_for_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(owner).faction,
+                    a.kind,
+                    a.xp,
+                    &a.promotions,
+                ),
+                name: a.name.clone(),
+                record: a.record.clone(),
                 upgrade_cost: crate::rules::air::upgrade_price(state, owner, a.id, None)
                     .ok()
                     .map(|(_, cost)| cost),
@@ -4184,6 +4206,9 @@ pub(crate) mod tests {
             city: near,
             hp: 41,
             xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
         });
         s.aircraft.push(crate::state::Aircraft {
             id: UnitId(91),
@@ -4191,6 +4216,9 @@ pub(crate) mod tests {
             city: far,
             hp: 85,
             xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
         });
         visibility::update_explored(&mut s);
         let seen = player_view(&s, P0);

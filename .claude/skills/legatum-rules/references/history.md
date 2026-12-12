@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 145 (2026-12-12).** Air promotions and nose-art names (`air.md`, `combat.md`): aircraft take A/B veteran specializations on their own ladder (Dogfighter or Dive Bomber, Precision Bombing or Ground Crew, Ace or Pathfinder) as a free `Order::PromoteUnit`, keep a battle record, and earn a nose-art name of their people for their era of flight with the third (`battle_record::earned_air_name`), renamable with `Order::RenameUnit`. Save shape gains `Aircraft::promotions`, `name` and `record` (all omitted when empty). Rules 144 was claimed by open branches at the time and is skipped here.
+
 **Rules 143 (2026-12-12).** A dead barbarian scout's report dies with it (#1667; `barbarians.md`): its camp forgets the city it spotted, so the replacement scout no longer launches that raid. The turn report drops "Kill it before it reaches its camp" when the spotting scout was destroyed the same turn (#1653). Save shape unchanged; version-142 saves are refused as usual.
 
 **Rules 142 (2026-12-12).** Battle records and earned names (#1543; `combat.md`): every land and sea unit keeps a battle record (battles, enemy units destroyed, cities taken, where), and the name earned with the third veteran promotion now comes from it (its people's epithet for its best-known deed plus the nearest city, e.g. "Ironsides of Amyclae") instead of a numbered stock title; `Event::UnitNamed`, `UnitView::record`; the app plays a naming ceremony the next turn. Save shape gains `Unit::record`.

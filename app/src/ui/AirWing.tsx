@@ -1,7 +1,7 @@
 import { coarsePointer } from './useCoarsePointer';
 import { useLayoutEffect } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, setAirOrder } from '../orders';
+import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, pendingPromoteOrder, pendingRenameOrder, setAirOrder } from '../orders';
 import { RULES, UNIT_NAME, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
@@ -27,7 +27,10 @@ import { Amounts } from './Amounts';
 import { forecastWinLabel } from './forecastWarnings';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
-import { PromotionLine } from './UnitPanel';
+import { PromotionLine, VeteranNameRow, VeteranPromotionPicker } from './UnitPanel';
+import { RecordTally } from './TallyMarks';
+import { recordLine } from '../battleRecord';
+import { perkName, perkSummary } from '../promotion';
 import { ImproveRow } from './UnitImprovements';
 import { RingMedallion } from './ringMedallion';
 import { useScrollHint } from './useScrollHint';
@@ -120,6 +123,10 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const canRebase = rebases.some((r) => r.available);
   const reconWhy = reconBlocker(view, city, plane, orders);
   const name = itemName({ kind: 'Unit', unit: plane.kind }, faction);
+  // Air promotions and its nose-art name (core `rules::promotion`, `battle_record::earned_air_name`).
+  const pendingPromote = pendingPromoteOrder(orders, plane.id);
+  const planeName = pendingRenameOrder(orders, plane.id)?.name ?? plane.name ?? null;
+  const canRename = !observerActive && !view.finished && plane.owner === view.me && (plane.level ?? 0) >= 3;
   const supply = unitNeed(plane.kind);
   const hangar = (view.aircraft ?? []).filter((a) => a.city === city.id).length;
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
@@ -186,6 +193,15 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       <div className="up-title">
         <div className="up-kind-row"><div className="up-kind" title={name}>{name}</div><PromotionLine unit={plane} faction={faction} inline /></div>
         <div className="up-owner"><PlayerBadge id={plane.owner} /> {ownerName(view, plane.owner)} · Air · {city.name}</div>
+        {(planeName || canRename) && <VeteranNameRow unitId={plane.id} name={planeName} canRename={canRename} />}
+        {(plane.promotions?.length ?? 0) > 0 && <div className="up-perks" data-testid="air-veteran-perks">
+          {plane.promotions!.map((perk) => <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Persists through upgrades.`}>
+            <Star size={9} /> {perkName(perk)}
+          </Tip>)}
+        </div>}
+        {!observerActive && recordLine(plane.record) && <p className="up-record" data-testid="air-battle-record">
+          <Tip as="span" content="An aircraft's third promotion gives it a name."><RecordTally record={plane.record} /></Tip>
+        </p>}
       </div>
       <div className={`up-status ${!observerActive && why.length ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered ? '' : 'standing'}`}>{status}</div>
       {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
@@ -219,6 +235,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         Heals {Math.min(heal, 100 - plane.hp)} health a turn while it rests in its hangar (no strike, scout or rebase).
       </Tip></div>}
       {!observerActive && <div className="actions">
+        {plane.promotion_choices && !view.finished && <VeteranPromotionPicker unit={plane} pending={pendingPromote} air />}
         {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
           tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} The target can't hit back.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
@@ -264,7 +281,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </div>}
       {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>
         {(() => {
-          const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => client.forecast(view.me, plane.id, at, 'Ranged'));
+          const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => client.forecast(view.me, plane.id, at, 'Ranged', pendingPromote ? [{ unit: plane.id, perk: pendingPromote.perk }] : undefined));
           return targets.length === 0
             ? <li className="hint">{noTargetReason(view, city, plane.kind, orders)}</li>
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>

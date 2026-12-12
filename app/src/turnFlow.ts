@@ -144,6 +144,14 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         const name = itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction);
         return { kind: 'promotion', id: u.id, label: `Promote ${name}: choose a veteran specialization` };
       }),
+    // Aircraft climb their own air ladder, the same free action from the hangar.
+    ...(view.aircraft ?? [])
+      .filter((a) => a.owner === view.me && a.promotion_choices != null && !pendingPromoteOrder(valid, a.id))
+      .sort((a, b) => a.id - b.id)
+      .map((a): PendingDecision => {
+        const name = itemName({ kind: 'Unit', unit: a.kind }, view.players.find((p) => p.id === a.owner)?.faction);
+        return { kind: 'promotion', id: a.id, label: `Promote ${name}: choose an air specialization` };
+      }),
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
     ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
       .map((c): PendingDecision => ({ kind: 'city', id: c.id, label: `Choose what ${c.name} builds · ${AUTOMATION_NO_CHOICE}` })),

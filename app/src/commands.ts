@@ -446,7 +446,8 @@ export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
   const s = st();
   const v = seatView();
   if (!v || v.finished || isReadOnlyObserver(s)) return false;
-  const u = v.units.find((x) => x.id === unitId && x.owner === v.me);
+  // A based aircraft climbs its own air ladder through the same free action.
+  const u = v.units.find((x) => x.id === unitId && x.owner === v.me) ?? v.aircraft?.find((a) => a.id === unitId && a.owner === v.me);
   if (!u?.promotion_choices?.includes(perk)) return false;
   s.editOrders((orders) => setPromoteOrder(orders, u.id, perk), 'commit');
   return true;
@@ -459,16 +460,17 @@ export function promoteSelected(perk: VeteranPerk) {
   promoteUnit(u.id, perk);
 }
 
-/** Queue a free-action veteran rename for a specific own level 3+ ground combat unit. */
+/** Queue a free-action veteran rename for a specific own level 3+ combat unit or aircraft. */
 export function renameUnit(unitId: number, rawName: string): boolean {
   const s = st();
   const v = seatView();
   if (!v || v.finished || isReadOnlyObserver(s)) return false;
   const u = v.units.find((x) => x.id === unitId && x.owner === v.me);
-  if (!u || !u.military || (u.level ?? 0) < 3) return false;
+  const plane = u ? undefined : v.aircraft?.find((a) => a.id === unitId && a.owner === v.me);
+  if (plane ? (plane.level ?? 0) < 3 : !u || !u.military || (u.level ?? 0) < 3) return false;
   const cleaned = rawName.trim().replace(/\s+/g, ' ');
   if (!cleaned) return false;
-  s.editOrders((orders) => setRenameOrder(orders, u.id, cleaned), 'commit');
+  s.editOrders((orders) => setRenameOrder(orders, unitId, cleaned), 'commit');
   return true;
 }
 

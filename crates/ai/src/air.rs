@@ -12,7 +12,9 @@
 
 use legatum_core::objectives::Price;
 use legatum_core::orders::Action;
-use legatum_core::{AttackMode, Order, PlayerView, TechId, UnitKind, data, forecast_attack_mode};
+use legatum_core::{
+    AttackMode, Order, PlayerView, TechId, UnitKind, VeteranPerk, data, forecast_attack_mode,
+};
 use std::collections::BTreeMap;
 
 mod coverage;
@@ -78,6 +80,54 @@ fn captor_near(view: &PlayerView, pos: legatum_core::Hex) -> bool {
 }
 
 /// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
+/// The air promotion an aircraft takes from `choices`: a Fighter climbs the duel line (Dogfighter,
+/// Ground Crew so it is back on guard sooner, Ace); a Bomber climbs the strike line (Dive Bomber,
+/// Precision Bombing, Pathfinder).
+pub fn choose_air_perk(kind: UnitKind, choices: [VeteranPerk; 2]) -> VeteranPerk {
+    use VeteranPerk::*;
+    let fighter = data::is_fighter(kind);
+    match choices {
+        [Dogfighter, DiveBomber] => {
+            if fighter {
+                Dogfighter
+            } else {
+                DiveBomber
+            }
+        }
+        [PrecisionBombing, GroundCrew] => {
+            if fighter {
+                GroundCrew
+            } else {
+                PrecisionBombing
+            }
+        }
+        [Ace, Pathfinder] => {
+            if fighter {
+                Ace
+            } else {
+                Pathfinder
+            }
+        }
+        [a, _] => a,
+    }
+}
+
+/// A `PromoteUnit` for every own aircraft with an air promotion ready (`choose_air_perk`).
+pub fn promotion_orders(view: &PlayerView) -> Vec<Order> {
+    view.aircraft
+        .iter()
+        .filter(|a| a.owner == view.me)
+        .filter_map(|a| {
+            let choices = a.promotion_choices?;
+            Some(Order::PromoteUnit {
+                unit: a.id,
+                perk: choose_air_perk(a.kind, choices),
+            })
+        })
+        .collect()
+}
+
+/// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
 /// and per Fighter a strike or none (on guard).
 #[cfg(test)]
 pub fn air_orders(view: &PlayerView, fighters_strike: bool) -> Vec<Order> {
@@ -131,7 +181,9 @@ pub(crate) fn air_orders_with_prizes(
     rebase: bool,
     prize_guard: bool,
 ) -> Vec<Order> {
-    let mut orders = Vec::new();
+    // Air promotions are free actions (they never use the aircraft's one order): take each one
+    // as soon as it is ready, so this turn's strike or interception already has it.
+    let mut orders = promotion_orders(view);
     let mut committed: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
     if marginal_strikes {
         for order in ground_orders {
@@ -928,6 +980,10 @@ mod tests {
             level: 0,
             xp: 0,
             xp_next: Some(15),
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
