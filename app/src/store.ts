@@ -73,7 +73,7 @@ import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoi
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
-import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
@@ -923,6 +923,8 @@ export const useGame = create<State>((set, get) => {
       perfGameGeneration++;
       resetGamePerf(startedAtPhoneWidth);
     }
+    // Reloading the same game keeps its samples but still swaps the map: draws from here on are the new one's.
+    markGameReplaced();
     stopResolving();
     clearObserverTimer();
     // A local game replaces any online session: its socket must not reinstall itself later.

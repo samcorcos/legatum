@@ -162,6 +162,7 @@ describe('perfTelemetry', () => {
     // A refused load during play (bad save file) ends with a message, not a map: the open game's timing stays, in
     // this and every later checkpoint, and the next draw is not taken for a start.
     c.markGameStart(30_000);
+    c.noteMapDrawn(30_010); // the old map is still on screen while the save is checked: not the new game's draw
     c.markGameStartEnded();
     c.noteMapDrawn(40_000);
     c.recordEndTurn(3, { wasm: 1, io: 1, commit: 1, total: 3 }, 150);
@@ -171,6 +172,18 @@ describe('perfTelemetry', () => {
     c.resetGame(true);
     c.markGameStartEnded();
     expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBeUndefined();
+    // A load that replaces the game: draws of the old map before the swap are ignored, the new map's first draw counts.
+    c.markGameStart(60_000);
+    c.noteMapDrawn(60_005);
+    c.resetGame(true);
+    c.noteMapDrawn(61_000);
+    expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBe(1000);
+    // Reloading the same game keeps its samples (no reset) but still counts the reloaded map's first draw.
+    c.markGameStart(70_000);
+    c.noteMapDrawn(70_005);
+    c.markGameReplaced();
+    c.noteMapDrawn(70_500);
+    expect(c.summary({ frames: 0, frameP95Ms: 0, droppedPct: 0, inputP95Ms: 0 }).load.firstDrawMs).toBe(500);
     // A cached engine, and no resource entry.
     expect(wasmResourceTiming([{ name: '/x/legatum_bg.wasm', startTime: 5, responseEnd: 9, encodedBodySize: 2048, transferSize: 0 } as unknown as PerformanceEntry])).toEqual({ downloadMs: 4, kb: 0, cached: true });
     expect(wasmResourceTiming([{ name: '/x/app.js', startTime: 5, responseEnd: 9 } as unknown as PerformanceEntry])).toBeNull();

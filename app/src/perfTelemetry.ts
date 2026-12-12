@@ -298,9 +298,14 @@ export class PerfCollector {
     setBootPhase(this.phaseBeforeStart);
   }
 
-  /** A map draw finished: the first one after a game start sets `firstDrawMs`. */
+  /** The new game is installed (its map can draw from now on); a draw before this is still the old game's map. */
+  markGameReplaced() {
+    this.replacedSinceStart = true;
+  }
+
+  /** A map draw finished: the first one after a game start, once the new game is installed, sets `firstDrawMs`. */
   noteMapDrawn(at?: number | null) {
-    if (this.startedAt === null) return;
+    if (this.startedAt === null || !this.replacedSinceStart) return;
     const nowMs = at === undefined ? perfNow() : at;
     if (nowMs !== null) this.firstDrawMs = clampMs(nowMs - this.startedAt);
     try { performance.mark('legatum:first-map-draw'); } catch { /* no User Timing */ }
@@ -335,7 +340,7 @@ export class PerfCollector {
     this.startedAtPhoneWidth = startedAtPhoneWidth;
     this.startToTurn1Ms = null;
     this.newGameMs = null;
-    this.replacedSinceStart = true;
+    this.markGameReplaced();
     this.heapMb = undefined;
     this.buckets = {
       early: new TurnBucket(),
@@ -390,6 +395,7 @@ export const recordTerrainMs = (durationMs: number) => collector.recordTerrainMs
 export const recordNewGameMs = (durationMs: number) => collector.recordNewGameMs(durationMs);
 export const markGameStart = () => collector.markGameStart();
 export const markGameStartEnded = () => collector.markGameStartEnded();
+export const markGameReplaced = () => collector.markGameReplaced();
 export const noteGameMapDrawn = () => collector.noteMapDrawn();
 export const recordWasmLoadMs = (durationMs: number) => collector.recordWasmLoadMs(durationMs);
 export const recordStartToTurn1Ms = (durationMs: number) => collector.recordStartToTurn1Ms(durationMs);
