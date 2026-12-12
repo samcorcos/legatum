@@ -138,7 +138,8 @@ pub mod rules;
 /// 139: A no-Gold empire (the Inca) that first sights a Gold-reward natural wonder gains its Science reward (`wonders::DISCOVERY_SCIENCE`, 50 stored Science) instead of nothing, as a ruin's Gold becomes Science (#1540). Save shape is unchanged.
 /// 140: A technology whose unit, supply building tier or Siege tier uses a strategic resource requires the technology that reveals that resource (`eras::TECHS`; `eras_tests::no_unlock_needs_a_resource_before_its_reveal_tech`). Save shape is unchanged.
 /// 141: Bombarding what has no defence left (`rules::bombard`): a ranged shot or air strike on a hostile city at 0 HP with no garrison kills one population (`Event::CityBombarded`), and the hit that kills its last population destroys the city (`Event::CityRazed { bombed: true }`; no Gold, not a capture). Held ground shots that find nobody land this way after movement. A shot or strike on a barbarian camp with no unit on it destroys the camp for no Gold (`Event::BarbarianCampCleared { bombed: true }`). Such hits still earn no XP. `BattleForecast::bombard` says what the hit will do. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 141;
+/// 142: Battle records and earned names (`rules::battle_record`). Every land and sea unit keeps a record of its battles, the enemy units it destroyed, the cities it took and where (`Unit::record`, read from the turn's events at the end of resolution; own units see it as `UnitView::record`). The name a ground unit earns with its third veteran promotion now comes from that record instead of a numbered stock title: its people's epithet for its best-known deed (took a city, destroyed 3 or more enemy units, or held its ground) and the city nearest where it did it, e.g. "Ironsides of Amyclae" (`battle_record::earned_name`); `Event::UnitNamed` announces it. Save shape gains `Unit::record`.
+pub const RULES_VERSION: u32 = 142;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

@@ -388,6 +388,9 @@ pub struct UnitView {
     /// Deterministic or player-chosen veteran name (visible only where the unit itself is visible).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Own units only: the unit's battle record (battles, enemies destroyed, cities taken).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<crate::state::BattleRecord>,
     /// Own ground combat units only: when an unpicked veteran promotion tier is ready, the two
     /// binary A/B choices available via `Order::PromoteUnit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3124,6 +3127,7 @@ fn unit_view(
         },
         promotions: u.promotions.clone(),
         name: u.name.clone(),
+        record: (own && !u.record.is_empty()).then(|| u.record.clone()),
         promotion_choices: if own {
             crate::rules::promotion::next_choices_for_rules(
                 state.setup.rule_experiments.faction_rules_off,

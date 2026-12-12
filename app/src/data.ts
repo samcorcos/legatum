@@ -498,10 +498,10 @@ export const uniquePieceBare = (faction: Faction): string => {
   const p = UNIQUE_PIECE[faction];
   return p ? [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${piecePrice(faction, p)}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ') : '';
 };
-/** What the unique piece does besides its price, as one run for an unlock card (no closing full stop, like the other unlock sentences): its numbers, then its rules. */
-export const uniquePieceGain = (faction: Faction): string => {
+/** What the unique piece does besides its price, as one run for an unlock card (no closing full stop, like the other unlock sentences): its numbers (followed by `sameAs`, e.g. "same as Walls"), then its rules. */
+export const uniquePieceGain = (faction: Faction, sameAs?: string): string => {
   const piece = UNIQUE_PIECE[faction];
-  return piece ? [piece.effect, ...piece.rules.map((r) => r.replace(/\.$/, ''))].join('. ') : '';
+  return piece ? [sameAs ? `${piece.effect}, ${sameAs}` : piece.effect, ...piece.rules.map((r) => r.replace(/\.$/, ''))].join('. ') : '';
 };
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
 /** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */

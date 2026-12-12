@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { distance, neighbors } from '../hex';
 import type { Hex } from '../types';
-import { departingFriendlyUnits, reachesThisTurn } from './battlePreview';
+import { departingFriendlyUnits, reachesThisTurn, turnMaxMoves } from './battlePreview';
 
 it('counts a queued charge in the whole fight only when it reaches the target on the coming turn', async () => {
   const client = new FixtureClient();
@@ -51,4 +51,17 @@ it('follows a confirmed route\'s stored waypoints using the coming turn\'s full 
   const away = { q: unit.pos.q - (target.q - unit.pos.q), r: unit.pos.r - (target.r - unit.pos.r) };
   const detour: Hex[] = [...Array.from({ length: unit.max_moves + 1 }, () => away), target];
   expect(reachesThisTurn(view, unit.id, target, order(detour))).toBe(false);
+});
+
+it('adds a movement perk queued this turn to the moves the route preview plans with (#1551 review)', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+  client.endTurn({});
+  const view = client.view(0);
+  const unit = { ...view.units.find((u) => u.owner === view.me && u.military)!, promotion_choices: ['Raider', 'Shock'] as ['Raider', 'Shock'] };
+  expect(turnMaxMoves(unit, [])).toBe(unit.max_moves);
+  expect(turnMaxMoves(unit, [{ type: 'PromoteUnit', unit: unit.id, perk: 'Raider' }])).toBe(unit.max_moves + 1);
+  // A perk the unit cannot take this turn, or a perk queued for another unit, adds nothing.
+  expect(turnMaxMoves(unit, [{ type: 'PromoteUnit', unit: unit.id, perk: 'Vanguard' }])).toBe(unit.max_moves);
+  expect(turnMaxMoves(unit, [{ type: 'PromoteUnit', unit: unit.id + 1, perk: 'Raider' }])).toBe(unit.max_moves);
 });

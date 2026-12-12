@@ -1698,6 +1698,7 @@ impl Game {
         active_seconds: u32,
         era: u8,
         session_id: &str,
+        workload_json: Option<String>,
     ) -> Result<(), JsError> {
         self.invalidate_view();
         self.session.invalidate_state_hash();
@@ -1712,6 +1713,10 @@ impl Game {
                     active_seconds,
                     era,
                     session_id: session_id.to_owned(),
+                    // A broken optional counter must not lose the turn's existing clock.
+                    workload: workload_json
+                        .as_deref()
+                        .and_then(|json| serde_json::from_str(json).ok()),
                 })
         }))
     }

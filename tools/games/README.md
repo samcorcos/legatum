@@ -29,6 +29,57 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
 
 Engine builds are heavy, so analysis waits while the Mac is on battery (`--force` overrides).
 
+## Measuring turn workload
+
+Run this from the repository root with one save per game. It reads files locally, including compressed game records.
+
+```sh
+python3 tools/games/analyse_games.py workload game.legatum.json record.json.gz
+```
+
+In a JSON save, parse the `game` string and inspect `archive.turn_times[].workload`. In a game record start at `turn_times`.
+Each row belongs to the turn the player just finished. It shares the existing turn number, era and active seconds.
+Only solo human planning turns on the local engine qualify. Online games, observers, multiple human seats and
+continued play after victory are excluded. Continue and loading a save restart the counters for the current turn.
+That row carries `workload.partial: true` because inputs before the load are unknown. The report omits partial and
+missing measurements from all totals, turn counts and percentiles. Fully measured turns with zero inputs still count.
+A game stopped before End Turn has no row for the unfinished turn. Older builds with strict archive readers may
+reject a save containing the new field.
+
+| Measure | What it counts |
+| --- | --- |
+| `inputs` | Physical input activity. Clicks (including right-click), taps and key presses count even when the game takes no action. Excludes drags over 8 CSS pixels, canceled gestures, key repeats, Shift alone, Ctrl/Alt/Meta keys and combinations, and typing in text fields. Wheel scrolling and pointer movement add nothing. |
+| `city_inputs`, `unit_inputs`, `map_inputs`, `report_inputs` | Subsets by input target, including keyboard focus. Other controls count only in the total. A city selected on the map is a map input. |
+| `city_opens`, `end_turn_prompts` | Transitions to a different owned city selection or into End Turn confirmation. The game can select a city automatically. |
+| `order_edits` | Changes to the pending list through the order editor, including changes later undone. One edit can affect multiple orders. |
+| `production_edits`, `purchase_edits`, `unit_edits`, `skips`, `invalid_edits`, `cancellations` | Overlapping edit counts. Purchases include items, tiles and cities. A skip is also a unit edit. Invalid means a new order failed validation. A cancellation removes orders without adding replacements. |
+| `automated_orders` | Submitted orders added by the unit, campaign or city planners at Ready. The tape holds all submitted orders. |
+
+The report groups measured turns by empire size and repeats the split within each era. It gives the median and
+90th percentile of inputs per turn (nearest rank). Other counts are totals. Divide by `turns` for per-turn rates,
+or divide `city_inputs` by `cities` for interactions per owned city per turn. `cities` and `units` sum the player's
+pre-resolution counts across turns. Use one checkpoint per campaign to avoid counting earlier turns twice.
+
+For a baseline, compare turns with **10 or more cities** within the same era, separating phone and desktop games
+when available. This follows the [earlier order study](../../docs/design/research/repetitive-input-2026-10-31.md).
+Check the median and the 90th percentile alongside active seconds, skips and order edits. Review repeated choices
+with [the order analysis](../analysis/repetitive_input.py) before calling any of those inputs busywork. A reduction
+in inputs can also mean that players have fewer interesting choices.
+
+### What to investigate next
+
+These are analysis ideas. No extra counters are collected for them.
+
+- **Which prompts earn their place?** For each type of End Turn warning, measure how often the player changes the
+  relevant order before proceeding. A common warning that rarely changes a choice is a candidate for a quieter
+  reminder. This would need counts by warning type and outcome.
+- **Where do players take control back?** Use the order tape to find the share of automated units or cities that
+  receive a manual override within two turns. Separate automatic stops and changes in danger from routine corrections.
+  Review the most common corrections before expanding automation.
+- **How long does a settled game last?** From existing scores, identify the last change of leader in finished games
+  and sum the active minutes from there to victory. Check how often a lead of that size was reversed in other games.
+  A long lead alone can still be a close race. Compare the same stage in abandoned games to avoid looking only at finishers.
+
 ## Safety
 
 Anyone can upload a game, so everything in an upload is treated as hostile:
@@ -54,7 +105,7 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   with any bad field are dropped, and no string from a record is copied), beside the game's key and its engine
   commit, which are printed only when they match a fixed digits-and-hex pattern. The Worker checks a record's metadata and coach answers
   only, so the tape and telemetry of an upload can hold any text. The `phone-funnel` command emits aggregate
-  counts without printing records or game IDs. The coach reads `facts.md`.
+  counts without printing records or game IDs. The `perf-report` command (the weekly player performance report, `docs/ops/loops/player-perf-report.md`) prints p50/p90 of load, turn, frame and memory numbers by kind of device; it reads only whole numbers in range and device words from its own fixed lists (`perf_numbers`), so no text from a record reaches it. The coach reads `facts.md`.
 - `install-mac.sh --token` hands the token to `wrangler` and `security` on stdin, never as an argument, so it
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
@@ -105,3 +156,13 @@ phone uploads. A completed first turn means the latest uploaded record has at le
 Compare cohorts after the same time has elapsed since each day ended. Uploads can arrive late, and resuming or
 rewinding can change a game's latest record. Report missing flags and unreadable games alongside the rate.
 Historical saves without the flag and games that never upload cannot establish the phone-start denominator.
+
+## Load and performance by device
+
+Same credential. Prints a Markdown table (or `--json`) of the week's uploads, phones first.
+
+```sh
+python3 tools/games/analyse_games.py perf-report --hours 168
+```
+
+Add `--by-build` to split every row by engine build. Rows are grouped by the device class in each record (a narrow desktop window counts as desktop); the engine load is shown for downloaded and cached visits separately.
