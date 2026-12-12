@@ -173,6 +173,13 @@ describe('cities under attack', () => {
     // Breaking Walls at 0 city HP with no remainder left deals 0 garrison damage on that strike.
     const zeroHpWalls = walledBreak(baseHit, 0, 5);
     expect(captureForecast(zeroHpWalls, own, citiesUnderAttack(zeroHpWalls, null)[0].attackers).forecast.turns).toBe(2);
+    // Simultaneous melee hits share the stage-start garrison defense snapshot (battle.rs): two Early Tanks
+    // against an 87-HP TrenchInfantry at 0 city HP cannot benefit from mid-stage wounds to finish on turn 1.
+    const simTwo: PlayerView = {
+      ...at0,
+      units: at0.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'TrenchInfantry' as const, strength: trenchStats.strength, ranged: 0, range: 0, hp: 87 }),
+    };
+    expect(captureForecast(simTwo, own, citiesUnderAttack(simTwo, null)[0].attackers).forecast.turns).toBe(2);
   });
 
   it('folds the units still on their way into the forecast when they would take the city sooner', () => {
