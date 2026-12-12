@@ -230,3 +230,108 @@ fn bombarding_a_city_to_nothing_is_no_kill_and_no_city_taken_on_the_battle_recor
         assert_eq!((r.kills, r.cities), (0, 0), "{r:?}");
     }
 }
+
+// Rules 146: overkill carries over. An air strike that outlasts a fallen city's garrison kills
+// population as if the city had stood empty.
+
+/// `fallen(pop)` with a Tank garrison at `garrison_hp` and `n` Bombers based in a P0 city two tiles away
+/// (the Archers beside the city give sight of it).
+fn guarded(pop: i32, garrison_hp: i32, n: usize) -> (GameState, CityId, Hex, UnitId, Vec<UnitId>) {
+    let (mut s, c, at, _) = fallen(pop);
+    let g = unit(&mut s, 1, UnitKind::Tank, at);
+    s.units.get_mut(&g).unwrap().hp = garrison_hp;
+    let base = city(&mut s, 0, hex(2, 6), 1);
+    for _ in 0..n {
+        crate::rules::air::base_new(&mut s, base, UnitKind::Bomber);
+    }
+    let planes = s.aircraft.iter().map(|a| a.id).collect();
+    (s, c, at, g, planes)
+}
+
+fn strikes(planes: &[UnitId], target: Hex) -> Vec<Order> {
+    planes
+        .iter()
+        .map(|&plane| Order::AirStrike { plane, target })
+        .collect()
+}
+
+#[test]
+fn air_strikes_that_outlast_the_garrison_kill_population() {
+    let (s, c, at, g, planes) = guarded(5, 1, 3);
+    let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
+    assert!(!next.units.contains_key(&g), "{events:#?}");
+    // The strike that killed the 1 HP garrison had damage to spare, and the two after it found
+    // nobody: one population each.
+    assert_eq!(next.cities[&c].population, 2, "{events:#?}");
+    assert!(events.iter().any(|e| matches!(e,
+        Event::CityBombarded { city, population_lost: 3, population_left: 2, overkill: 3, by: PlayerId(0), .. }
+            if *city == c)));
+    // The kill still earns its XP.
+    assert!(next.aircraft.iter().any(|a| a.xp > 0));
+}
+
+#[test]
+fn overkill_on_the_last_population_destroys_the_city() {
+    let (s, c, at, _, planes) = guarded(2, 1, 3);
+    let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
+    assert!(!next.cities.contains_key(&c), "{events:#?}");
+    assert!(events.iter().any(|e| matches!(e,
+        Event::CityRazed { city, bombed: true, sack_gold: None, .. } if *city == c)));
+}
+
+#[test]
+fn a_strike_the_garrison_survives_kills_no_population() {
+    let (s, c, at, g, planes) = guarded(3, 100, 1);
+    let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
+    assert!(next.units[&g].hp > 0, "{events:#?}");
+    assert_eq!(next.cities[&c].population, 3);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityBombarded { .. }))
+    );
+}
+
+#[test]
+fn a_ground_shot_that_overkills_the_garrison_kills_no_population() {
+    // A gun aims at a unit, and a city a melee unit can walk into must not shrink under its own
+    // side's fire: only aircraft carry overkill into the city.
+    let (mut s, c, at, archers) = fallen(3);
+    let g = unit(&mut s, 1, UnitKind::Spearman, at);
+    s.units.get_mut(&g).unwrap().hp = 1;
+    let orders = archers.iter().map(|a| shoot(*a, at)).collect();
+    let (next, events) = resolve_units(&s, &two(orders, vec![]));
+    assert!(!next.units.contains_key(&g), "{events:#?}");
+    assert_eq!(next.cities[&c].population, 3, "{events:#?}");
+}
+
+#[test]
+fn a_city_with_health_left_takes_strikes_on_its_health_not_its_people() {
+    let (mut s, c, at, g, planes) = guarded(3, 1, 1);
+    // More health than one strike takes (a Bomber's siege bonus empties a plain 200 HP city).
+    s.cities.get_mut(&c).unwrap().hp = 1000;
+    let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
+    assert!(next.cities[&c].hp > 0 && next.cities[&c].hp < 1000, "{events:#?}");
+    assert!(next.units.contains_key(&g), "the city's health shields its garrison");
+    assert_eq!(next.cities[&c].population, 3);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityBombarded { .. }))
+    );
+}
+
+#[test]
+fn the_strike_forecast_names_the_overkill() {
+    let (s, _, at, _, planes) = guarded(1, 1, 1);
+    let view = crate::view::player_view(&s, PlayerId(0));
+    let f = crate::forecast::forecast_air_strike(&view, planes[0], at).expect("a forecast");
+    assert!(f.bombard.is_none(), "the garrison is the target");
+    let spill = f.spill.expect("a spill line");
+    assert_eq!((spill.population, spill.population_lost, spill.destroys), (1, 1, true));
+    // A garrison the strike cannot kill: no spill.
+    let (s, _, at, _, planes) = guarded(4, 100, 1);
+    let view = crate::view::player_view(&s, PlayerId(0));
+    let f = crate::forecast::forecast_air_strike(&view, planes[0], at).unwrap();
+    assert!(f.spill.is_none());
+}

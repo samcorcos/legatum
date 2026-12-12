@@ -65,6 +65,27 @@ pub(crate) const REST_BELOW_HP: i32 = 50;
 const BOMBARD_VALUE: i32 = 40;
 const BOMBARD_DESTROY_VALUE: i32 = 90;
 
+/// The population of the fallen enemy city at `pos` when this strike carries past its garrison
+/// (rules 146): the forecast says the strike alone outlasts it, or `dead` (the strikes already
+/// planned kill it first).
+fn spill_population(
+    view: &PlayerView,
+    f: &legatum_core::forecast::BattleForecast,
+    pos: legatum_core::Hex,
+    dead: bool,
+) -> Option<i32> {
+    if let Some(s) = &f.spill {
+        return Some(s.population);
+    }
+    if !dead || f.garrison.as_ref().is_none_or(|g| g.shielded) {
+        return None;
+    }
+    view.cities
+        .iter()
+        .find(|c| c.pos == pos && c.hp <= 0 && view.at_war(view.me, c.owner))
+        .map(|c| c.population)
+}
+
 /// One of our melee units can walk into the city at `pos` this turn (a bombarding strike would
 /// only shrink the city it takes).
 fn captor_near(view: &PlayerView, pos: legatum_core::Hex) -> bool {
@@ -142,6 +163,8 @@ pub(crate) fn air_orders_with_prizes(
             }
         }
     }
+    // Rules 146: strikes planned to carry past a fallen city's garrison, one population each.
+    let mut spilled: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
     // Supply left after the ground and city orders; each upgrade below takes its share.
@@ -169,7 +192,7 @@ pub(crate) fn air_orders_with_prizes(
         let Some(city) = view.cities.iter().find(|c| c.id == plane.city) else {
             continue;
         };
-        let mut best: Option<(i32, legatum_core::Hex, i32)> = None;
+        let mut best: Option<(i32, legatum_core::Hex, i32, bool)> = None;
         let mut consider = |pos: legatum_core::Hex, worth: i32, hp: i32| {
             if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
@@ -189,8 +212,8 @@ pub(crate) fn air_orders_with_prizes(
                     } else {
                         BOMBARD_VALUE
                     };
-                    if best.is_none_or(|(v, p, _)| (value, p) > (v, pos)) {
-                        best = Some((value, pos, b.population_lost));
+                    if best.is_none_or(|(v, p, _, _)| (value, p) > (v, pos)) {
+                        best = Some((value, pos, b.population_lost, false));
                     }
                     return;
                 }
@@ -210,8 +233,33 @@ pub(crate) fn air_orders_with_prizes(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                if best.is_none_or(|(v, p, _)| (value, p) > (v, pos)) && value > 0 {
-                    best = Some((value, pos, damage));
+                // Rules 146: a strike that outlasts a fallen city's garrison (alone, or after the
+                // strikes already planned have killed it) kills one population too.
+                let dead = marginal_strikes
+                    && f.garrison.as_ref().is_some_and(|g| {
+                        !g.shielded && committed.get(&pos).copied().unwrap_or_default() >= g.hp
+                    });
+                let spill = spill_population(view, &f, pos, dead);
+                let mut spills = false;
+                if let Some(population) = spill {
+                    let planned = spilled.get(&pos).copied().unwrap_or_default();
+                    let left = population - planned;
+                    if left > 0 && captor_near(view, pos) {
+                        // Our melee can walk in: never blow up the city it would take.
+                        if left <= 1 {
+                            return;
+                        }
+                    } else if left > 0 {
+                        spills = true;
+                        value += if left <= 1 {
+                            BOMBARD_DESTROY_VALUE
+                        } else {
+                            BOMBARD_VALUE
+                        };
+                    }
+                }
+                if best.is_none_or(|(v, p, _, _)| (value, p) > (v, pos)) && value > 0 {
+                    best = Some((value, pos, damage, spills));
                 }
             }
         };
@@ -236,7 +284,7 @@ pub(crate) fn air_orders_with_prizes(
         {
             consider(c.pos, 120, c.hp);
         }
-        if let Some((value, target, damage)) = best {
+        if let Some((value, target, damage, spills)) = best {
             let guard = if defense > 0 {
                 coverage::guard_value(
                     view,
@@ -266,6 +314,9 @@ pub(crate) fn air_orders_with_prizes(
                     target,
                 });
                 *committed.entry(target).or_default() += damage;
+                if spills {
+                    *spilled.entry(target).or_default() += 1;
+                }
             }
         }
     }
@@ -637,6 +688,42 @@ mod tests {
             .unwrap()
             .hp = 0;
         assert!(air_orders(&near, true).is_empty());
+    }
+
+    /// Rules 146: a strike that outlasts a fallen city's garrison kills population too, so the
+    /// Bombers keep striking once the garrison is dead, but never blow up a city our melee can
+    /// walk into this turn.
+    #[test]
+    fn bombers_carry_past_a_fallen_garrison_unless_our_melee_can_take_the_city() {
+        let build = |pop: i32, melee: bool| {
+            let mut b = ViewBuilder::new(24, 16)
+                .faction(Faction::India)
+                .city(1, ME, off(5, 8), 3)
+                .city(2, RIVAL, off(10, 8), pop)
+                .unit(2, RIVAL, UnitKind::Tank, off(10, 8))
+                .aircraft(30, UnitKind::Bomber, 1)
+                .aircraft(31, UnitKind::Bomber, 1);
+            b = if melee {
+                b.unit(1, ME, UnitKind::Infantry, off(9, 8))
+            } else {
+                b.unit(1, ME, UnitKind::Scout, off(8, 8))
+            };
+            let mut v = b.build();
+            v.cities.iter_mut().find(|c| c.owner == RIVAL).unwrap().hp = 0;
+            v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 1;
+            v
+        };
+        let v = build(3, false);
+        let f = forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged).unwrap();
+        assert!(f.spill.is_some(), "{f:?}");
+        let strike = |plane| Order::AirStrike {
+            plane: UnitId(plane),
+            target: off(10, 8),
+        };
+        // The second Bomber strikes the garrison the first already kills: it carries over too.
+        assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
+        // A one-population city our Infantry can walk into: no strike would leave it standing.
+        assert!(air_orders(&build(1, true), true).is_empty());
     }
 
     #[test]

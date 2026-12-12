@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 146 (2026-12-12).** Overkill carries over (`combat.md`, `air.md`): an air strike on a hostile city at 0 health that kills its last defender with damage to spare, or lands after every defender there is dead, kills 1 population, and the last destroys the city. `Event::CityBombarded` gains `overkill` (omitted at 0); `BattleForecast::spill`. Save shape is unchanged.
+
 **Rules 145 (2026-12-12).** Auto-explore keeps going on its own (`turn-and-orders.md`): a route blocked during movement keeps the unit on auto-explore instead of stopping it with `AutomationStopped { Blocked }`. The client planner (`legatum_ai::explore_step`) no longer hands a unit back for a sighted army or low health: it steps back, rests or waits, and explores land near camps when nothing else is left; it stops only with `Complete`. Save shape unchanged; version-144 saves are refused as usual.
 
 **Rules 144 (2026-12-12).** The Inca's camp and pillage rewards (#1696; `barbarians.md`, `turn-and-orders.md`, `factions.md`): an empire that uses no Gold takes the 50 Gold for clearing a barbarian camp, and a Gold improvement's pillage payout, as the same amount of Food (one Food per Gold, the Inca Tribute's rate) in its city nearest the camp or tile (`rules::gold_as_food_target`, `credit_food_reward`). The reward card, turn report and Pillage button name the Food and the city. Bombed camps, border-dispersed camps and a camp raised by the clearer's own team still pay nothing; razing is unchanged. Save shape: optional `food` on `Event::BarbarianCampCleared`, `Event::TilePillaged` and `PillagePreview` (default none).

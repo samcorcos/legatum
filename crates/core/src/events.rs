@@ -542,6 +542,10 @@ pub enum Event {
         at: Hex,
         population_lost: i32,
         population_left: i32,
+        /// Of `population_lost`, what air strikes killed after the city's last defender fell
+        /// this turn (rules 146, overkill carried over).
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        overkill: i32,
     },
     CityRazed {
         city: CityId,
@@ -1015,4 +1019,8 @@ fn one_vp() -> u8 {
 
 fn is_zero_u32(n: &u32) -> bool {
     *n == 0
+}
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
 }

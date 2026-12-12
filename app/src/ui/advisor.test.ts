@@ -568,7 +568,7 @@ describe('one decision at a time', () => {
     const to = neighbors(unit.pos)[0];
     view.cities.push({ ...view.cities[0], id: 9997, owner: view.me, pos: to, hp: 0, visible: true, name: 'Ostia' });
     const order: Order = { type: 'MoveUnit', unit: unit.id, to };
-    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population. A unit inside takes the hits instead.');
+    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population. A unit inside takes the hits first.');
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {

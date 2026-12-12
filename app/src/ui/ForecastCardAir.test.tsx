@@ -55,5 +55,8 @@ describe('an air strike on a walled city', () => {
     expect(strikeOutcome({ ...strike, win_chance: 100 }, true)).toBe('Drops it to 0 health');
     expect(strikeOutcome({ ...strike, win_chance: 100, walls: undefined }, false)).toBe('Destroys it');
     expect(strikeOutcome({ ...strike, expected_damage_to_defender: 0, walls: undefined }, false)).toBe('No damage');
+    // Rules 146: damage to spare after a fallen city's garrison reaches its people.
+    expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 3, population_lost: 1, destroys: false } }, true)).toBe('Destroys the garrison · −1 population');
+    expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 1, population_lost: 1, destroys: true } }, true)).toBe('Destroys the garrison and the city');
   });
 });

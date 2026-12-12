@@ -142,7 +142,8 @@ pub mod rules;
 /// 143: A barbarian camp clears `scout_report` when it has no living scout (`rules::barbarians::prune`), so killing a scout on its way home stops the raid instead of handing it to the next scout (#1667). Save shape is unchanged.
 /// 144: An empire that uses no Gold (the Inca) takes a one-off Gold reward for clearing a barbarian camp or pillaging a Gold improvement as the same amount of Food (one Food per Gold) in its city nearest the camp or tile (`rules::gold_as_food_target`; `Event::BarbarianCampCleared::food`, `Event::TilePillaged::food`, `PillagePreview::food`). Its Hard AI pillages a Food-paying improvement as others pillage a Gold one. Save shape: the new `food` fields default to none.
 /// 145: An auto-explore route blocked during movement keeps the unit on auto-explore (no `Event::AutomationStopped`); its next turn is planned from where it stopped. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 145;
+/// 146: Overkill carries over (`rules::bombard`): an air strike on a hostile city at 0 HP that kills its last defender with damage to spare, or lands after every defender on the tile is dead, kills one population as if the city were empty (`battle::Carry::spill`), and the last population destroys the city. Counted only if no defender stands on the tile once the stage's dead are gone. `Event::CityBombarded` gains `overkill` (omitted at 0); `BattleForecast::spill` says when a strike will do it. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 146;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
