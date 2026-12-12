@@ -459,7 +459,7 @@ test.describe('the 8.9.2 save', () => {
       const planeCity = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].aircraft?.[0]?.city ?? null; });
       expect(planeCity).not.toBeNull();
       await openCity(page, planeCity!);
-      await page.getByRole('button', { name: /Fighter · \d+ health/ }).first().click();
+      await page.getByRole('button', { name: /Fighter, \d+ health/ }).first().click();
       const card = page.locator('[data-plane]').first();
       await expect(card).toHaveAttribute('data-air-state', /^(ready|guard)$/);
       const state = await card.getAttribute('data-air-state');
