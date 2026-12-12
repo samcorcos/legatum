@@ -100,7 +100,7 @@ export const BUILDING_WHY: Record<BuildingKind, string> = {
   Workshop: 'More Production in the city that builds your units and buildings: everything else gets built sooner.',
   Market: 'Gold pays for upkeep and buys the unit or building you need this turn.',
   Library: 'Science is how you reach the next era before your rivals.',
-  Walls: 'A stronger city holds out longer, and a walled city fires back at enemies within 2 tiles.',
+  Walls: 'A stronger city holds out longer, and a walled city fires at enemies within 2 tiles.',
   Mill: 'The next step up from the Granary: more Food in the city that already grows.',
   Forge: 'Upgrades the Workshop: more Production, and the step toward the Factory.',
   Agoge: 'Units trained here start one level higher, and veterans retire here to score.',

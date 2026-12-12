@@ -126,7 +126,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const { city, unit: defUnit, owner: defOwner, name: defName } = defenderAt(view, target);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitLabel = itemName({ kind: 'Unit', unit: unit.kind }, faction);
-  // The shot goes to the weakest of your units in range: fold it in only when that is this one.
+  // The shot goes to your unit with the least health in range: fold it in only when that is this one.
   const shotTarget = city && f.city_strike ? cityShotTarget(view, city) : null;
   const elsewhere = shotTarget && shotTarget.id !== unit.id ? shotTarget : null;
   const fire = elsewhere ? null : cityFireOutcome(f, faction, unit.kind);
@@ -343,7 +343,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     fortify: fortified > 0 && unfortified !== null && defUnit
       ? { bonus: fortified, win: unfortified, shoots: defUnit.ranged > 0 }
       : null,
-    elsewhereText: city && elsewhere ? `${city.name} fires at the weakest unit in range: likely your ${elsewhereName} (${elsewhere.hp} health), not this ${unitLabel}.` : null,
+    elsewhereText: city && elsewhere ? `${city.name} fires at the unit with the least health in range: likely your ${elsewhereName} (${elsewhere.hp} health), not this ${unitLabel}.` : null,
     // Only walled cities fire: say so when attacking one that can't, so no shot is expected.
     quiet: !!city && !city.walls && cityFireStatus(view, city) !== null,
   };
@@ -427,7 +427,7 @@ export function combinedSummary(c: CombinedUnitForecast) {
       key: 'city-fire',
       label: `${names} city fire`,
       detail: `−${c.city_fire_damage} health`,
-      note: '(auto, weakest in range)',
+      note: '(least health in range)',
     });
   }
   if (meleeCount > 0) {
@@ -676,7 +676,7 @@ export function ForecastCard({
         <BreakdownTable b={f.defender_strength} title="Their strength" />
       </div>
       {city && f.sack_gold !== undefined && <div className="forecast-foot" data-testid="forecast-sack">Sack: +{f.sack_gold} Gold ({RULES.celtsSackGoldPerPopulation} per population)</div>}
-      {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">It fires at the weakest unit in range. {strike.details}{ranged ? '' : ' Your attack then fights at the reduced health.'}</span></details>}
+      {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">It fires at the unit with the least health in range. {strike.details}{ranged ? '' : ' Your attack then fights at the reduced health.'}</span></details>}
       {strike && !fire && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">
         {m.elsewhereText ?? strike.text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{strike.details}</span></details>
       </div>}

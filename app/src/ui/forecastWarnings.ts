@@ -118,7 +118,7 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
   if (!cs) return null;
   const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
-    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the weakest unit in range.`,
+    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the unit with the least health in range.`,
     details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
     deadly,
   };

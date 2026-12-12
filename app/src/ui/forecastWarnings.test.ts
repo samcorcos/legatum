@@ -200,7 +200,7 @@ describe('city strike forecast', () => {
     attacker_defense: { total: 16, parts: [['Spearman', 20], ['Wounded', -4]] } } } as unknown as BattleForecast;
   it('says the city fires back, how hard, and at whom, with both breakdowns', () => {
     const w = cityStrikeWarning(f, 'Redoubt', 'Spearman')!;
-    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the weakest unit in range.');
+    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the unit with the least health in range.');
     expect(w.details).toContain('City 16 (City 10, Population +6) vs your defence 16 (Spearman 20, Wounded −4)');
     expect(w.deadly).toBe(false);
   });
