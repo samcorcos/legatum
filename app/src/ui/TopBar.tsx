@@ -149,7 +149,7 @@ export function TopBar() {
             <YieldIcon k="gold" size={16} />
             {/* Phones group the figure ("1,234", "12k" from 10,000); under 360 px beside Egypt's tomb cell it shortens
                 from 1,000 ("1.2k"). The exact figure is in the tap tip. */}
-            <b data-celebration-counter="gold">{phone ? <><span className="gold-full">{shortNumber(gold)}</span><span className="gold-tiny" aria-hidden="true">{tinyGold(gold)}</span></> : gold}<CounterDelta counter="gold" /></b>
+            <b data-celebration-counter="gold">{phone ? <><span className="gold-full">{shortNumber(gold)}</span><span className="gold-tiny">{tinyGold(gold)}</span></> : gold}<CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
             <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
           </Tip>
