@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airHeadline, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -408,5 +408,19 @@ describe('a strike on the turn war is declared', () => {
     const { v, city, bomber } = peace();
     (v.diplomacy as unknown as { actions: { effective_turn: number }[] }).actions[0].effective_turn = v.turn + 1;
     expect(airState(v, city, bomber, [declare(v)], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
+  });
+});
+
+describe('airRestingHeal', () => {
+  const plane = (extra: Partial<AircraftView> = {}): AircraftView => ({ id: 7, owner: 0, kind: 'Bomber', city: 1, hp: 25, level: 2, promotions: ['DiveBomber'], promotion_choices: ['PrecisionBombing', 'GroundCrew'], resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] }, ...extra });
+  const crew: Order[] = [{ type: 'PromoteUnit', unit: 7, perk: 'GroundCrew' }];
+  it('counts a queued Ground Crew promotion, which the engine applies before healing', () => {
+    expect(airRestingHeal(plane(), crew)).toEqual({ total: 30, parts: [['Resting in its hangar', 20], ['Ground Crew', 10]] });
+    expect(airTurnsToHeal(plane(), crew)).toBe(3);
+    expect(airTurnsToHeal(plane(), [])).toBe(4);
+  });
+  it('ignores the other perk, and a Ground Crew order the aircraft is not offered', () => {
+    expect(airRestingHeal(plane(), [{ type: 'PromoteUnit', unit: 7, perk: 'PrecisionBombing' }])?.total).toBe(20);
+    expect(airRestingHeal(plane({ promotion_choices: null }), crew)?.total).toBe(20);
   });
 });

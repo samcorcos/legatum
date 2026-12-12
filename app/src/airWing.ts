@@ -82,7 +82,7 @@ export function settleHealing(airHeld: Record<number, Hold>, views: PlayerView[]
  * applies promotions before healing (core `air::resting_heal`), so the card must not show the old rate. */
 export function airRestingHeal(plane: AircraftView, orders: Order[] = []): Breakdown | null {
   const base = plane.resting_heal ?? null;
-  if (!base || pendingPromoteOrder(orders, plane.id)?.perk !== 'GroundCrew' || plane.promotions?.includes('GroundCrew')) return base;
+  if (!base || pendingPromoteOrder(orders, plane.id)?.perk !== 'GroundCrew' || !plane.promotion_choices?.includes('GroundCrew')) return base;
   const crew = RULES.promotion.groundCrewHeal;
   return { total: base.total + crew, parts: [...base.parts, ['Ground Crew', crew]] };
 }
