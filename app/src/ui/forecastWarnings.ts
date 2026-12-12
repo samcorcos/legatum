@@ -173,7 +173,7 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
  * The forecast headline for attacking a garrisoned city (core `combat::city_tile_defender`): who
  * takes the damage, and what a win does. Null when the target city has no visible garrison.
  */
-export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean): string | null {
+export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false): string | null {
   const g = f.garrison;
   if (!g) return null;
   const name = itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction);
@@ -181,10 +181,11 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
     return `${cityName} absorbs damage first. The hit that empties its health carries on to the ${name} garrison with the part of its damage the city did not absorb; later hits strike the garrison in full.`
       + (ranged ? ' Ranged fire cannot capture.' : ' A melee attacker captures if the garrison falls.');
   }
-  if (ranged && f.spill?.destroys) return `${cityName} has fallen: this strike hits its ${name} garrison (${g.hp} health).`;
-  return ranged
-    ? `${cityName} has fallen: this shot hits its ${name} garrison (${g.hp} health). Only a melee attack can capture the city.`
-    : `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
+  if (ranged) {
+    const noun = air || f.spill?.destroys ? 'strike' : 'shot';
+    return `${cityName} has fallen: this ${noun} hits its ${name} garrison (${g.hp} health).`;
+  }
+  return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
 }
 
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */

@@ -4,7 +4,7 @@
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ForecastCard } from './ForecastCard';
+import { ForecastCard, ForecastSummary } from './ForecastCard';
 import { strikeOutcome } from './AirWing';
 import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
@@ -59,4 +59,45 @@ describe('an air strike on a walled city', () => {
     expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 3, population_lost: 1, destroys: false } }, true)).toBe('Destroys the garrison · −1 population');
     expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 1, population_lost: 1, destroys: true } }, true)).toBe('Destroys the garrison and the city');
   });
+
+  it('uses "strike" for aircraft, keeps one capture hint, and names population loss in full and compact forecasts', async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const archer = addUnit(v, 0, 'Archer', at(7, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    city.hp = 0;
+    const tank = addUnit(v, 2, 'Tank', at(8, 5));
+    tank.hp = 32;
+    const spillForecast: BattleForecast = {
+      ...strike,
+      walls: undefined,
+      win_chance: 100,
+      defender_hp: 32,
+      expected_damage_to_defender: 150,
+      garrison: { unit: tank.id, owner: 2, kind: 'Tank', hp: 32, shielded: false },
+      spill: { population: 3, population_lost: 1, destroys: false },
+    };
+
+    // Full card for air strike: "strike" verb, headline names population loss, single capture hint in footer only.
+    render(<ForecastCard forecast={spillForecast} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain('You will destroy the garrison and kill 1 population');
+    expect(container.querySelector('[data-testid="forecast-garrison"]')?.textContent)
+      .toBe('Nicaea has fallen: this strike hits its Tank garrison (32 health).');
+    expect(container.textContent).not.toContain('Only a melee attack can capture the city.');
+    expect(container.textContent).toContain("Ranged units can't capture cities; move a melee unit in to take it.");
+
+    // Compact summary for air strike: same headline and "strike" verb.
+    render(<ForecastSummary forecast={spillForecast} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain('You will destroy the garrison and kill 1 population');
+    expect(container.textContent).toContain('Nicaea has fallen: this strike hits its Tank garrison (32 health).');
+    expect(container.textContent).not.toContain('this shot hits');
+
+    // Ground ranged unit still uses "shot".
+    const groundForecast: BattleForecast = { ...spillForecast, spill: undefined };
+    render(<ForecastCard forecast={groundForecast} ranged view={v} unit={archer} target={city.pos} />);
+    expect(container.querySelector('[data-testid="forecast-garrison"]')?.textContent)
+      .toBe('Nicaea has fallen: this shot hits its Tank garrison (32 health).');
+    expect(container.textContent).not.toContain('Only a melee attack can capture the city.');
+  });
 });
+
