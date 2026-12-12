@@ -581,7 +581,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
   const from = battleFrom(e, mine);
   const where = battleWhere(ctx, e.at);
-  const beforeHp = e.ranged && d.kind === 'Unit' ? ctx.unitHpBefore?.(d.unit) ?? null : null;
+  const upgraded = d.kind === 'Unit' && !!ctx.events?.some((x) => x.type === 'UnitUpgraded' && x.unit === d.unit);
+  const beforeHp = e.ranged && d.kind === 'Unit' && !upgraded ? ctx.unitHpBefore?.(d.unit) ?? null : null;
   const shownDefDamage = beforeHp !== null && e.defender_hp_after <= 0
     ? Math.min(e.damage_to_defender, Math.max(0, beforeHp))
     : e.damage_to_defender;
@@ -855,14 +856,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityBombarded': {
       const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
       const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
-      // Rules 147: air strikes that outlasted the garrison killed all of it (some of it: plain "bombardment").
+      // Rules 147: air strikes that outlasted the garrison (including the killing strike with damage to spare).
       const over = e.overkill ?? 0;
-      const how = over > 0 && over === e.population_lost ? 'air strikes after its garrison fell' : 'bombardment';
+      const how = over > 0 && over === e.population_lost ? 'air strikes spilling past its garrison' : 'bombardment';
+      const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population.';
       return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${e.population_left} left`, {
         at: e.at, players: [e.by, e.owner], weight: mine(e.owner) ? 2 : 1,
         tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
-          ? (mine(e.owner) ? 'Each air strike after the garrison fell killed 1 population. Fighters or an Air Defence stop strikes.' : 'Each air strike after the garrison fell killed 1 population.')
+          ? (mine(e.owner) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
           : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
       });
     }
@@ -873,12 +875,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const over = bombed?.overkill ?? 0;
         const killed = bombed && bombed.population_lost > 1 ? `its last ${bombed.population_lost} population` : 'its last population';
         const how = bombed
-          ? (over > 0 && over === bombed.population_lost ? 'air strikes after its garrison fell' : 'bombardment')
+          ? (over > 0 && over === bombed.population_lost ? 'air strikes spilling past its garrison' : 'bombardment')
           : null;
         const reason = how ? `${killed} killed by ${how}` : 'its last population was killed';
+        const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population.';
         const details = bombed
           ? [over > 0
-            ? (mine(e.from) ? 'Each air strike after the garrison fell killed 1 population. Fighters or an Air Defence stop strikes.' : 'Each air strike after the garrison fell killed 1 population.')
+            ? (mine(e.from) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
             : mine(e.from) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.']
           : undefined;
         return line('combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${cityLabel}: ${reason}`, {
@@ -2022,24 +2025,32 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
       const where = battleWhere(ctx, e.at);
       const rawTotal = group.reduce((sum, b) => sum + b.damage_to_defender, 0);
-      const beforeHp = d.kind === 'Unit' ? ctx.unitHpBefore?.(d.unit) ?? null : null;
-      const shownLoss = d.kind === 'Unit'
+      const upgraded = d.kind === 'Unit' && events.some((x) => x.type === 'UnitUpgraded' && x.unit === d.unit);
+      const beforeHp = d.kind === 'Unit' && !upgraded ? ctx.unitHpBefore?.(d.unit) ?? null : null;
+      const cityBefore = d.kind === 'City' ? ctx.cityHpBefore?.(d.city) ?? null : null;
+      const shownUnitLoss = d.kind === 'Unit'
         ? beforeHp !== null
           ? Math.min(rawTotal, Math.max(0, beforeHp - hpAfter))
           : hpAfter > 0 ? rawTotal : null
-        : rawTotal;
-      const toDef = shownLoss !== null ? hpLoss(shownLoss, d.owner, e.attacker_owner, mine) : null;
+        : null;
+      const toDef = shownUnitLoss !== null ? hpLoss(shownUnitLoss, d.owner, e.attacker_owner, mine) : null;
       const fallen = d.kind === 'Unit' && hpAfter <= 0
         ? events.find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === d.unit)
         : undefined;
       const fallenName = fallen?.unit_name ?? null;
       const targetText = fallenName ? `${fallenName} (${def})` : def;
-      const outcome = hpAfter <= 0
-        ? d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'
-        : `(${hpAfter} left)`;
-      const result = toDef
-        ? hpAfter <= 0 ? `${toDef.text}, ${outcome}` : `${toDef.text} ${outcome}`
-        : outcome;
+      const result = d.kind === 'City'
+        ? hpAfter <= 0
+          ? cityBefore !== null && cityBefore <= 0
+            ? `${rawTotal} total damage (0 health left)`
+            : `${rawTotal} total damage, the city fell to 0 health`
+          : `${rawTotal} total damage (${hpAfter} health left)`
+        : (() => {
+            const outcome = hpAfter <= 0 ? 'destroyed' : `(${hpAfter} left)`;
+            return toDef
+              ? hpAfter <= 0 ? `${toDef.text}, ${outcome}` : `${toDef.text} ${outcome}`
+              : outcome;
+          })();
       const involved = group.some((b) => mine(b.attacker_owner)) || mine(d.owner);
       const tone: Tone = group.some((b) => mine(b.attacker_owner)) && !mine(d.owner)
         ? 'good'
@@ -2053,7 +2064,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
           const atk = b.air_strike && !ctx.unitKind(b.attacker as number)
             ? `${possessive(ctx, b.attacker_owner)} air strike`
             : unitLabel(ctx, b.attacker as number, b.attacker_owner);
-          return `${atk}: ${b.damage_to_defender} raw damage (strength ${formatBreakdown(b.attacker_strength)} vs ${formatBreakdown(b.defender_strength)}).`;
+          return `${atk}: ${b.damage_to_defender} damage (strength ${formatBreakdown(b.attacker_strength)} vs ${formatBreakdown(b.defender_strength)}).`;
         }),
       }));
       continue;
