@@ -222,16 +222,34 @@ fn hex_at(view: &PlayerView, i: usize) -> Hex {
     Hex::from_offset(i as i32 % view.width, i as i32 / view.width)
 }
 
-/// Elapsed movement points, including unused points at turn boundaries. Unlike ceil(path
-/// cost / moves), this handles 1 -> 2 cost steps and the full-moves expensive-step rule.
-fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, limit: i32) -> Vec<i32> {
-    let mut dist = vec![i32::MAX; view.tiles.len()];
+/// Start-of-turn bonus moves when a unit begins its turn on tile `i` (`rules::units::reset_turn`):
+/// +1 on a road (+2 once `view.me` knows Railways), or +1 on Coast when able to embark.
+fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
+    let t = &view.tiles[i];
+    if t.road != 0 {
+        if unit.owner == view.me && view.research.known.contains(&crate::TechId::Railways) {
+            data::RAILWAY_MOVES
+        } else {
+            data::ROAD_MOVES
+        }
+    } else if t.terrain == Some(Terrain::Coast) && view.can_embark_coast(unit.owner) {
+        data::COAST_MOVES
+    } else {
+        0
+    }
+}
+
+/// Minimum turns to reach each explored tile from `unit.pos` (`0` at `unit.pos`, `i32::MAX` when
+/// unreachable or beyond `max_turns`). Matches movement resolution (`view.unit_step_cost_from`,
+/// `rules::movement::can_step`, and `rules::units::reset_turn` road/Coast start-of-turn bonuses).
+fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i32) -> Vec<i32> {
+    let mut best = vec![(i32::MAX, i32::MAX); view.tiles.len()];
     let Some(start) = view.index(unit.pos) else {
-        return dist;
+        return vec![i32::MAX; view.tiles.len()];
     };
-    let moves = unit.max_moves.max(1);
-    dist[start] = 0;
-    let mut open = BinaryHeap::from([Reverse((0, start))]);
+    let max_moves = unit.max_moves.max(1);
+    best[start] = (0, 0);
+    let mut open = BinaryHeap::from([Reverse((0, 0, start))]);
     let mut blocked = vec![false; view.tiles.len()];
     let mut neutral = vec![false; view.tiles.len()];
     for (owner, pos) in view
@@ -257,42 +275,48 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, limit: i32) 
         for (i, tile) in view.tiles.iter().enumerate() {
             map.tiles[i].terrain = tile.terrain.unwrap_or(Terrain::Grassland);
         }
-        let exits = view.exit_distances(&map, enterable);
+        let exits = view.exit_distances_for(&map, unit.owner, enterable);
         (map, exits)
     });
-    while let Some(Reverse((d, i))) = open.pop() {
-        if d != dist[i] || (i != start && blocked[i]) {
+    while let Some(Reverse((turns, neg_rem, i))) = open.pop() {
+        if (turns, neg_rem) != best[i] || (i != start && blocked[i]) {
             continue;
         }
-        for h in hex_at(view, i).neighbors() {
+        let from = hex_at(view, i);
+        let (cur_turn, rem) = if turns == 0 {
+            (1, max_moves + turn_start_bonus(view, unit, i))
+        } else {
+            (turns, -neg_rem)
+        };
+        for h in from.neighbors() {
             let Some(j) = view.index(h) else { continue };
-            let t = &view.tiles[j];
-            let Some(cost) = Some(t).filter(|t| t.explored).and_then(|t| t.move_cost()) else {
+            if !view.tiles[j].explored {
+                continue;
+            }
+            let Some(cost) = view.unit_step_cost_from(unit, from, h) else {
                 continue;
             };
             let border_allowed = egress.as_ref().map_or_else(
                 || enterable(h),
-                |(map, exits)| {
-                    crate::path::border_step(map, hex_at(view, i), h, enterable, Some(exits))
-                },
+                |(map, exits)| crate::path::border_step(map, from, h, enterable, Some(exits)),
             );
             if !border_allowed || neutral[j] || (civilian && blocked[j]) {
                 continue;
             }
-            let cost = cost.min(moves);
-            let remaining = moves - d % moves;
-            let next = d + if cost > remaining {
-                remaining + cost
-            } else {
-                cost
-            };
-            if next <= limit && next < dist[j] {
-                dist[j] = next;
-                open.push(Reverse((next, j)));
+            let (next_turn, next_rem) =
+                if turns == 0 || crate::rules::movement::can_step(rem, max_moves, cost) {
+                    (cur_turn, (rem - cost).max(0))
+                } else {
+                    let fresh = max_moves + turn_start_bonus(view, unit, i);
+                    (cur_turn + 1, (fresh - cost).max(0))
+                };
+            if next_turn <= max_turns && (next_turn, -next_rem) < best[j] {
+                best[j] = (next_turn, -next_rem);
+                open.push(Reverse((next_turn, -next_rem, j)));
             }
         }
     }
-    dist
+    best.into_iter().map(|(turns, _)| turns).collect()
 }
 
 /// Potential attack reach next turn, only from known enemy military. Ranged orders fire
@@ -304,7 +328,7 @@ pub fn known_threats(view: &PlayerView) -> Vec<u32> {
         .iter()
         .filter(|u| u.military && view.is_threat(view.me, u.owner))
     {
-        let reach = travel_field(view, unit, false, unit.max_moves);
+        let reach = travel_field(view, unit, false, 1);
         for (i, count) in threats.iter_mut().enumerate() {
             if view.tiles[i].explored
                 && (reach[i] != i32::MAX
@@ -1047,7 +1071,6 @@ fn analyze_sites(
     let capital = own.iter().find(|c| c.is_capital);
     let travel = travel_field(view, unit, true, i32::MAX);
     let threats = basics.threats(view);
-    let moves = unit.max_moves.max(1);
     indices
         .into_iter()
         .filter_map(|i| {
@@ -1059,7 +1082,7 @@ fn analyze_sites(
             };
             let terrain = view.tiles[i].terrain.expect("legal terrain");
             let nearest_city = own.iter().map(|c| c.pos.distance(pos)).min();
-            let turns = (travel[i] != i32::MAX).then(|| (travel[i] + moves - 1) / moves);
+            let turns = (travel[i] != i32::MAX).then_some(travel[i]);
             let (potential_yields, foreign_tiles) = (facts.potential, facts.foreign);
             let initial = tile_score(potential_yields, CityFocus::Balanced);
             let mut score = initial;
@@ -1109,7 +1132,7 @@ fn analyze_sites(
             let quality = value;
             if let Some(turns) = turns {
                 let rate = if own.is_empty() {
-                    if travel[i] > 2 { 60 } else { 25 }
+                    if turns > 1 { 60 } else { 25 }
                 } else {
                     40
                 };
