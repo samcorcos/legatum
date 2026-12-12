@@ -203,7 +203,8 @@ impl Planner<'_> {
                         o.tech,
                         TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship
                     ) && self.mongol_iron_push();
-                let mut value = self.tech_value_with(o.tech, &signals);
+                let mut value =
+                    self.tech_value_with(o.tech, &signals) + self.air_tech_bonus(o.tech);
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
                 }
@@ -264,6 +265,38 @@ impl Planner<'_> {
             }
         }
         order
+    }
+
+    /// `air_tech`: Air Power, Jet Engines and Guided Missiles while the air war is live: we know
+    /// Flight and fight a rival, or a rival has shown aircraft (doubled for that evidence).
+    fn air_tech_bonus(&self, tech: TechId) -> i32 {
+        let bonus = self.decisions.air_tech;
+        if bonus == 0
+            || self.difficulty != legatum_core::AiDifficulty::Hard
+            || !matches!(
+                tech,
+                TechId::AirPower | TechId::JetEngines | TechId::GuidedMissiles
+            )
+        {
+            return 0;
+        }
+        let v = self.view();
+        let rival = |p: legatum_core::PlayerId| {
+            !p.is_barbarian() && !v.same_team(v.me, p) && !v.allied(v.me, p)
+        };
+        let evidence = v.air_sightings.iter().any(|a| rival(a.owner))
+            || v.air_contacts.iter().any(|a| rival(a.owner));
+        let at_war = v
+            .players
+            .iter()
+            .any(|p| p.alive && rival(p.id) && v.at_war(v.me, p.id));
+        if evidence {
+            2 * bonus
+        } else if at_war && v.research.known.contains(&TechId::Flight) {
+            bonus
+        } else {
+            0
+        }
     }
 
     /// The tech's own value, scaled by the committed strategy's research weight.

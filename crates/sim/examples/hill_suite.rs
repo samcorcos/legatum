@@ -37,7 +37,8 @@
 //!   still apply, research puts the techs he knew by then first, a FoundCity becomes a plan to
 //!   found on his tile. Other refused orders hand their unit or city to shipped Hard for the turn
 //!   (warm memory, his own view; never an upgrade, disband or founding of a unit he still
-//!   commands), as do live units and cities with no recorded counterpart. Paired units with no
+//!   commands), as do live units and cities with no recorded counterpart; the seat's aircraft always
+//!   go to Hard, since they have no recorded pairing and stand on no tile. Paired units with no
 //!   order are steered to where his recorded unit was heading. With `--hybrid-defend on` (the
 //!   default) a war the recording never had is defended: threatened cities and his home units
 //!   near them play Hard. His declarations and treaties stand whenever valid. Counted per run in
@@ -57,7 +58,8 @@
 //!
 //! Each line: mode, arm, salt, end turn, winner team and win turn (the last turn resolved), the
 //! seat's captures ([turn, from, city, name]), losses ([turn, to, city, name], plus "razed" when
-//! sacked), misfires, cities and VP at the end, its cities at the start of every 25th turn, every seat's cities, cities founded since the
+//! sacked), misfires, cities and VP at the end, its cities at the start of every 25th turn, every seat's cities, `air` ([seat strikes landed, seat strikes intercepted, AI strikes landed, AI strikes
+//! intercepted, AI aircraft at most, AI aircraft at the end]), cities founded since the
 //! branch, Science per turn and VP at `--report`, and the hybrid counters.
 //!
 //! Traces (stderr): `HILL_TRACE=<salt>:<arm>:<city name>` prints that city each turn (holder, HP, build, units
@@ -1136,6 +1138,15 @@ impl Hybrid {
             .filter(|u| u.owner == seat && !mapped_units.contains(&u.id.0))
             .map(|u| u.id.0)
             .collect();
+        // Aircraft have no recorded pairing (ids drift and they stand on no tile): Hard flies
+        // his planes, striking every turn as he did.
+        handed_units.extend(
+            state
+                .aircraft
+                .iter()
+                .filter(|a| state.cities.get(&a.city).is_some_and(|c| c.owner == seat))
+                .map(|a| a.id.0),
+        );
         let mut handed_cities: BTreeSet<u32> = state
             .cities
             .values()
@@ -1387,6 +1398,9 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
     let mut seat_orders = 0u32;
     let mut report: Option<Value> = None;
     let mut wars: Vec<Value> = Vec::new();
+    // Air war counters: [seat strikes landed, seat strikes intercepted, AI strikes landed,
+    // AI strikes intercepted, AI aircraft at most at once, AI aircraft at the end].
+    let mut air = [0u32; 6];
     let science_observer = args
         .science_trace
         .as_ref()
@@ -1543,7 +1557,24 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         }
         let (next, events) = resolve_turn(&state, &orders);
         let name = |c: &legatum_core::CityId| next.cities.get(c).map(|c| c.name.clone());
+        let ai_planes = next
+            .aircraft
+            .iter()
+            .filter(|a| next.cities.get(&a.city).is_some_and(|c| c.owner != seat))
+            .count() as u32;
+        air[4] = air[4].max(ai_planes);
+        air[5] = ai_planes;
         for e in &events {
+            if let Event::Battle {
+                attacker_owner,
+                air_strike: true,
+                ranged,
+                ..
+            } = e
+            {
+                let i = usize::from(*attacker_owner != seat) * 2 + usize::from(!*ranged);
+                air[i] += 1;
+            }
             match e {
                 Event::CityCaptured { city, from, to, .. } if *to == seat => {
                     captures.push(json!([turn, from.0, city.0, name(city)]));
@@ -1588,6 +1619,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         "cities": state.players.iter().map(|p| state.cities_of(p.id).count()).collect::<Vec<_>>(),
         "city_owner": state.cities.values().map(|c| (c.id.0, c.owner.0)).collect::<BTreeMap<_, _>>(),
         "founded": founded,
+        "air": air,
         "hybrid": hybrid.then(|| hy.report()),
         "report": report})
 }

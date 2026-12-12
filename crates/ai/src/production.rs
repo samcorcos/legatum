@@ -1485,6 +1485,9 @@ impl Planner<'_> {
                 });
             }
         }
+        if self.decisions.air_oil != 0 && self.difficulty == AiDifficulty::Hard {
+            self.air_orders_claim_oil_first();
+        }
         let bought_buildings: Vec<_> = self
             .orders
             .iter()
@@ -1524,6 +1527,33 @@ impl Planner<'_> {
         self.veto_plan_reserve(&defensive_buys);
         self.trim_unfunded_army();
         self.disband_if_this_turn_overspent();
+    }
+
+    /// Air Oil first (`air_oil`): `supply::within_budget` gives spare supply to city orders in list
+    /// order, so within each run of consecutive production orders the aircraft move ahead of the
+    /// others (stable otherwise). Any other order (a purchase, an upgrade) is a boundary that
+    /// nothing crosses, so a purchase keeps its claim on supply ahead of later production.
+    fn air_orders_claim_oil_first(&mut self) {
+        let is_air = |o: &Order| {
+            matches!(o, Order::SetProduction { item: ProductionItem::Unit { unit }, .. }
+                if data::is_aircraft(*unit))
+        };
+        let mut start = 0;
+        while start < self.orders.len() {
+            if !matches!(self.orders[start], Order::SetProduction { .. }) {
+                start += 1;
+                continue;
+            }
+            let end = self.orders[start..]
+                .iter()
+                .position(|o| !matches!(o, Order::SetProduction { .. }))
+                .map_or(self.orders.len(), |n| start + n);
+            let (air, rest): (Vec<Order>, Vec<Order>) =
+                self.orders.drain(start..end).partition(|o| is_air(o));
+            self.orders
+                .splice(start..start, air.into_iter().chain(rest));
+            start = end;
+        }
     }
 
     /// A bought Settler is built at once and takes a population: setting the same city to build
@@ -2772,6 +2802,17 @@ impl Planner<'_> {
                 .is_some_and(|o| {
                     o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
                 });
+        let oil = Some(legatum_core::resources::Resource::Oil);
+        if self.decisions.air_oil != 0
+            && matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit)
+                && legatum_core::resources::unit_need(unit) == oil)
+            && !data::is_aircraft(now)
+            && legatum_core::resources::unit_need(now) == oil
+            && !nearly_done
+        {
+            // Air Oil first: the aircraft takes the Oil this ground unit holds.
+            return false;
+        }
         match item {
             ProductionItem::Unit { unit } if composition::is_combat(unit) => {
                 (d.production_stored > 0 && tier(unit) <= tier(now)) || nearly_done || half_built
@@ -9657,6 +9698,98 @@ mod obsolete_and_thrashing_tests {
         assert!(
             !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
             "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
+        );
+    }
+
+    /// `air_oil`: a top-scored aircraft may take the Oil a ground unit under way holds (the
+    /// turn-234 Inca game: Hard picked a Biplane over its Early Tank every turn for 25 turns
+    /// and kept the Early Tank), and this turn's aircraft orders claim spare Oil first.
+    #[test]
+    fn air_oil_lets_an_aircraft_replace_a_ground_oil_build_and_claim_oil_first() {
+        let home = off(8, 8);
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let biplane = ProductionItem::Unit {
+            unit: UnitKind::Biplane,
+        };
+        let mut v = sparta_industrial_view(
+            home,
+            &[(UnitKind::EarlyTank, 300, 6), (UnitKind::Biplane, 340, 7)],
+        );
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(early_tank);
+            detail.production_stored = 60;
+            detail.turns_to_complete = Some(6);
+        }
+        let mut p = hard_planner(&v);
+        p.decisions.air_oil = 0;
+        let d = v.cities[0].detail.as_ref().unwrap();
+        assert!(
+            p.keeps_unit_build(d, biplane),
+            "off: the Early Tank under way is kept"
+        );
+        p.decisions.air_oil = 1;
+        assert!(
+            !p.keeps_unit_build(d, biplane),
+            "on: the Biplane takes its Oil"
+        );
+
+        let city = |id| legatum_core::CityId(id);
+        let tank = Order::SetProduction {
+            city: city(1),
+            item: early_tank,
+        };
+        let plane = Order::SetProduction {
+            city: city(2),
+            item: biplane,
+        };
+        let buy = Order::BuyItem {
+            city: city(3),
+            item: early_tank,
+        };
+        p.orders = vec![buy.clone(), tank.clone(), plane.clone()];
+        p.air_orders_claim_oil_first();
+        assert_eq!(p.orders, vec![buy.clone(), plane.clone(), tank.clone()]);
+
+        // Through the supply budget, with three cities and Oil to spare: the aircraft outranks
+        // a competing ground build, but never a purchase listed before it.
+        let mut sv = ViewBuilder::new(28, 18)
+            .city(1, ME, off(4, 4), 3)
+            .city(2, ME, off(10, 4), 3)
+            .city(3, ME, off(16, 4), 3)
+            .build();
+        sv.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::resources::Resource::Oil,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: vec![],
+            used: Default::default(),
+            idle: vec![],
+            held: vec![],
+            spare: 2,
+        });
+        assert_eq!(
+            crate::supply::within_budget(&sv, p.orders.clone()),
+            vec![buy.clone(), plane.clone()]
+        );
+        // A purchase that door defence appended after other production stays ahead of the
+        // aircraft: with one spare Oil the purchase keeps it.
+        let granary = Order::SetProduction {
+            city: city(1),
+            item: ProductionItem::Building {
+                building: legatum_core::BuildingKind::Granary,
+            },
+        };
+        p.orders = vec![granary.clone(), buy.clone(), plane.clone()];
+        p.air_orders_claim_oil_first();
+        assert_eq!(p.orders, vec![granary.clone(), buy.clone(), plane.clone()]);
+        sv.supply[0].spare = 1;
+        assert_eq!(
+            crate::supply::within_budget(&sv, p.orders.clone()),
+            vec![granary, buy]
         );
     }
 
