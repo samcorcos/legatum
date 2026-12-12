@@ -101,7 +101,8 @@ it.each([
   }
 });
 
-it.each(['normal', 'ranged'] as const)('forecasts the Archer attack that right-click submits in %s mode', (mode) => {
+// An Archer shoots from a plain tap or right-click too (rangedTargets.shootsOnTap); only Move mode charges.
+it.each(['normal', 'ranged', 'move'] as const)('forecasts the Archer attack that right-click submits in %s mode', (mode) => {
   vi.useFakeTimers();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
@@ -116,13 +117,13 @@ it.each(['normal', 'ranged'] as const)('forecasts the Archer attack that right-c
   act(() => useGame.setState({ views: [client.view(0)], mode, selection: { kind: 'unit', id: archer.id } }));
   const { x, y } = (window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } }).legatumMap.toScreen(defender.pos);
   act(() => map.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true })));
-  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode === 'ranged' ? 'Ranged' : 'Melee');
+  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode !== 'move' ? 'Ranged' : 'Melee');
   const shown = forecast.mock.results.at(-1)!.value;
-  expect(shown.expected_damage_to_attacker).toBe(mode === 'ranged' ? 0 : 20);
-  expect(shown.loss_chance).toBe(mode === 'ranged' ? 0 : 100);
-  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode === 'ranged' ? 'Ranged strike' : 'Attack');
+  expect(shown.expected_damage_to_attacker).toBe(mode !== 'move' ? 0 : 20);
+  expect(shown.loss_chance).toBe(mode !== 'move' ? 0 : 100);
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode !== 'move' ? 'Ranged strike' : 'Attack');
   act(() => map.dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, bubbles: true, cancelable: true })));
-  expect(useGame.getState().orders[0]).toEqual([mode === 'ranged'
+  expect(useGame.getState().orders[0]).toEqual([mode !== 'move'
     ? { type: 'RangedAttack', unit: archer.id, target: defender.pos }
     : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
 });
@@ -468,7 +469,8 @@ it('shows a tile card from mousemove when no pointermove arrives', () => {
   expect(document.querySelector('.tilecard')).not.toBeNull();
 });
 
-it.each(['normal', 'ranged'] as const)('touch previews the same combat forecast as right-click in %s mode', (mode) => {
+// An Archer shoots from a plain tap or right-click too (rangedTargets.shootsOnTap); only Move mode charges.
+it.each(['normal', 'ranged', 'move'] as const)('touch previews the same combat forecast as right-click in %s mode', (mode) => {
   vi.useFakeTimers(); capture();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
@@ -480,11 +482,11 @@ it.each(['normal', 'ranged'] as const)('touch previews the same combat forecast 
   const forecast = vi.spyOn(client, 'forecast');
   act(() => useGame.setState({ views: [client.view(0)], mode, selection: { kind: 'unit', id: archer.id } }));
   tap(defender.pos);
-  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode === 'ranged' ? 'Ranged' : 'Melee');
-  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode === 'ranged' ? 'Ranged strike' : 'Attack');
+  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode !== 'move' ? 'Ranged' : 'Melee');
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode !== 'move' ? 'Ranged strike' : 'Attack');
   expect(useGame.getState().orders[0]).toEqual([]);
   tap(defender.pos);
-  expect(useGame.getState().orders[0]).toEqual([mode === 'ranged' ? { type: 'RangedAttack', unit: archer.id, target: defender.pos } : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
+  expect(useGame.getState().orders[0]).toEqual([mode !== 'move' ? { type: 'RangedAttack', unit: archer.id, target: defender.pos } : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
 });
 
 it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack %i tiles away confirms with "%s" (no attack this turn when it lands later)', (gap, label) => {
