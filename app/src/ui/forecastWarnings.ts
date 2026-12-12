@@ -421,8 +421,8 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
  * to spare, and the rest reaches the people. Board-game short.
  */
 export function spillLine(b: BombardForecast, cityName: string): string {
-  if (b.destroys) return `The strike has damage left over, so it destroys ${cityName}. Nothing is captured.`;
-  return `The strike has damage left over and kills ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
+  if (b.destroys) return `This strike kills the garrison and destroys ${cityName}. Nothing is captured.`;
+  return `This strike kills the garrison and ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
 }
 
 /**
