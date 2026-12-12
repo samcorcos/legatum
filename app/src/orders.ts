@@ -24,6 +24,7 @@ import { empireOfPlayer, headNameIfMet, placeName } from './empires';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { cityFireIsLethal } from './cityFire';
+import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
@@ -199,7 +200,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
   return orders.filter((_, i) => i !== index);
 }
 
-/** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked. */
+/** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
   return view.units
     .filter((u) => {
@@ -210,7 +211,8 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       const joined = orders.findLast((o) => o.type === 'SetCampaign' && o.unit === u.id);
       if (joined?.type === 'SetCampaign' ? joined.city !== null : (u.campaign ?? null) !== null) return false;
       // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
-      if (cityFireIsLethal(view, u)) return false;
+      // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
+      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u)) return false;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);

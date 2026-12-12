@@ -12,6 +12,7 @@ import { improvementName } from '../improvements';
 import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireIsLethal, unitCityFireText } from '../cityFire';
+import { hasRangedShot } from '../rangedTargets';
 import { MovePips, movesSentence } from './MovePips';
 import { siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, SIEGE_USES_IRON, UNIT_STATS, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
@@ -164,6 +165,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   // means no order can save it: the card leads with that red line alone and offers no orders (#1632).
   const cityFire = mine ? unitCityFireText(view, unit) : null;
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
+  // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
+  const lastShot = doomed && hasRangedShot(view, unit);
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour · leaves the army when the turn ends'
     : pending
@@ -173,7 +176,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       : released ? `${releasedFrom} is secure, needs orders`
       : standing === 'Sleep' || standing === 'Heal' ? sleepOrderText(unit, standing === 'Heal')
       : standing === 'AutoFire' ? 'Auto-fire: holding this city and shooting visible enemies in range'
-      : mine && !over ? locked || doomed ? '' : healedLastTurn ? 'Healed to full, needs orders' : 'Needs orders' : '';
+      : mine && !over ? locked || (doomed && !lastShot) ? '' : healedLastTurn ? 'Healed to full, needs orders' : 'Needs orders' : '';
   // An order that won't resolve: its reason, as a sentence, under the unit's status.
   const broken = mine && errs.length > 0;
   const why = errs.map((m) => `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? '' : '.'}`).join(' ');
@@ -235,7 +238,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   </div>;
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
-    if (doomed && !pending) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint warn" role="alert" data-testid="phone-city-fire">{cityFire}</p></div>;
+    if (doomed && !pending) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
+      <p className="hint warn" role="alert" data-testid="phone-city-fire">{cityFire}</p>
+      {lastShot && <button className="btn primary" data-primary-action disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
+    </div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';
     const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
@@ -266,6 +272,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     </div>;
   }
 
+  const rangedAction = (primary: boolean) => (
+    <Action label="Ranged Attack" primary={primary} disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />);
   return (
     <div className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: col }}>
       <div className="up-head">
@@ -382,9 +390,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           })()}
           <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}</div>
           {joinCampaign && <Action label={joinCampaign.label} icon="mark-campaign" onClick={joinCampaign.run} tip={joinCampaign.tip} />}
-          {!locked && unit.ranged > 0 && (
-            <Action label="Ranged Attack" disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />
-          )}
+          {!locked && unit.ranged > 0 && rangedAction(false)}
           {!locked && unit.ranged > 0 && view.cities.some((c) => c.owner === view.me && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) && (
             <Action label={standing === 'AutoFire' ? 'Stop auto-fire' : 'Auto-fire from city'} icon="mark-autofire" hotkey="V"
               active={standing === 'AutoFire' || pending?.type === 'SetAutoFire' && pending.enabled}
@@ -406,6 +412,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             {healOffered && healBlocked && standing !== 'Heal' && <p className="act-reason" id={healReasonId} data-testid="heal-blocked">{healBlocked}</p>}
           </div>
           </>}
+          {/* ...except its last shot, which lands together with the city's fire: the one order left, so it leads. */}
+          {lastShot && rangedAction(true)}
           {!primaryImprovement && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">

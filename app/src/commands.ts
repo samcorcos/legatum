@@ -7,6 +7,7 @@ import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './ty
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
+import { rangedEnemyAt } from './rangedTargets';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, suresToClear } from './path';
@@ -53,18 +54,7 @@ export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: 
 
 export { peacefulAt, peacefulRangedAt, warDeclaration, warQueuedNow };
 
-/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians), or an empty barbarian camp in sight (rules 141: a shot destroys it). */
-export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
-  return v.cities.some((c) => hexEq(c.pos, h) && atWar(v, c.owner))
-    || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner))
-    || emptyCampAt(v, h);
-}
-
-/** A barbarian camp in sight with no unit on it: a shot or air strike destroys it (core `rules::bombard`, no Gold). */
-export function emptyCampAt(v: PlayerView, h: Hex): boolean {
-  return (v.barbarian_camps ?? []).some((c) => c.visible && hexEq(c.pos, h))
-    && !v.units.some((u) => hexEq(u.pos, h));
-}
+export { emptyCampAt, rangedEnemyAt } from './rangedTargets';
 
 /** Ask before attacking a team at Peace (Civ-style). `unit` null: declaring from a city card. */
 export function promptWar(team: TeamId, unit: number | null = null, target: Hex | null = null, ranged = false, air = false) {

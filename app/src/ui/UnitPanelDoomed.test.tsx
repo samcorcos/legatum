@@ -19,7 +19,9 @@ import { UnitPanel } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from '../orders';
-import type { PlayerView } from '../types';
+import { hasRangedShot } from '../rangedTargets';
+import { tileIndex } from '../hex';
+import type { PlayerView, UnitView } from '../types';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -77,4 +79,63 @@ it('the phone row shows the city-fire line instead of orders', async () => {
   act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
   expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(LINE);
   expect(container.querySelectorAll('button').length).toBe(0);
+});
+
+/** The same game with the unit made an Archer and a barbarian Spearman beside it in sight: a legal shot. */
+async function archerGame() {
+  const g = await game();
+  const { view, unit } = g;
+  Object.assign(unit, { kind: 'Archer', ranged: 25, range: 2, moves_left: 2, occupation_lock: null });
+  const at = { q: unit.pos.q + 1, r: unit.pos.r };
+  const tile = view.tiles[tileIndex(at, view.width, view.height)]!;
+  Object.assign(tile, { visible: true, terrain: 'Plains' });
+  const enemy: UnitView = { ...unit, id: 9999, owner: 255, kind: 'Spearman', pos: at, ranged: 0, range: 0 };
+  view.units = [...view.units.filter((u) => !(u.pos.q === at.q && u.pos.r === at.r)), enemy];
+  return { ...g, enemy };
+}
+
+// Ranged attacks land together with walled-city fire (core battle.rs `resolve_ranged`; its test
+// city_shots_choose_lowest_hp_then_id_once_and_resolve_simultaneously checks that a killed Archer still shoots).
+it('a doomed unit with a legal shot still asks, and its card leads with Ranged Attack alone', async () => {
+  const { view, unit } = await archerGame();
+  expect(hasRangedShot(view, unit)).toBe(true);
+  fire.unit = unit.id;
+  expect(unitsNeedingOrders(view, []).map((u) => u.id)).toContain(unit.id);
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(LINE);
+  expect(container.textContent).toContain('Needs orders');
+  const primary = container.querySelectorAll('button.primary');
+  expect(primary.length).toBe(1);
+  expect(primary[0]!.textContent).toContain('Ranged Attack');
+  for (const label of ['Move', 'Heal', 'Fortify', 'Sleep', 'Skip this turn']) {
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.trim().startsWith(label))).toBe(false);
+  }
+});
+
+it('the phone row shows the city-fire line and the shot', async () => {
+  const { view, unit } = await archerGame();
+  fire.unit = unit.id;
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(LINE);
+  const buttons = [...container.querySelectorAll('button')];
+  expect(buttons.map((b) => b.textContent)).toEqual(['Ranged Attack']);
+  expect(buttons[0]!.classList.contains('primary')).toBe(true);
+});
+
+it('with no legal shot a doomed Archer is skipped like any other unit', async () => {
+  const cases: ((g: Awaited<ReturnType<typeof archerGame>>) => void)[] = [
+    ({ view, enemy }) => { view.units = view.units.filter((u) => u.id !== enemy.id); },
+    ({ enemy, unit }) => { enemy.pos = { q: unit.pos.q + 3, r: unit.pos.r }; },
+    ({ view, enemy }) => { view.tiles[tileIndex(enemy.pos, view.width, view.height)]!.visible = false; },
+    ({ unit }) => { unit.moves_left = 0; },
+    ({ view, unit }) => { view.tiles[tileIndex(unit.pos, view.width, view.height)]!.terrain = 'Coast'; },
+  ];
+  for (const change of cases) {
+    const g = await archerGame();
+    change(g);
+    expect(hasRangedShot(g.view, g.unit)).toBe(false);
+    fire.unit = g.unit.id;
+    expect(unitsNeedingOrders(g.view, []).map((u) => u.id)).not.toContain(g.unit.id);
+    fire.unit = -1;
+  }
 });
