@@ -78,6 +78,20 @@ export function sakokuState(turns: number | null = null, enemyInLand = false): M
   return s;
 }
 
+/** Egypt with two cities and a rival: the Royal Tomb's work is `turns` along, on (`working`) or not. */
+export function tombState(turns = 0, working = false): MState {
+  const s = base('710108', 'Egypt', [{ faction: 'Celts', name: 'AI 2' }]);
+  const capital = city(s, 0, 8, 7, 'Thebes', 6, true);
+  city(s, 0, 14, 10, 'Memphis', 4);
+  city(s, 1, 26, 4, 'Greenwatch', 4, true);
+  spawnUnit(s, 0, 'Spearman', capital.pos, false);
+  s.players[0].tombTurns = turns;
+  s.players[0].tombWork = working;
+  s.turn = 80;
+  refreshVision(s);
+  return s;
+}
+
 /**
  * A Celtic human at war with a closed India (an AI) whose vow is held: a Celtic Spearman already stands inside Indian land,
  * so the held VP is gone (`parked`), or a rival Spearman waits outside (`!parked`) and the VP is held.

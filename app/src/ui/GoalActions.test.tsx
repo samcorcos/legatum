@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
 import { FixtureClient } from '../test/fixtureEngine';
-import { broadcastState, freeTechsState, retireState, sakokuState, scorchedEarthState, swarmState, wildCalledState, wildState } from '../test/goalActionsFixture';
+import { broadcastState, freeTechsState, retireState, sakokuState, scorchedEarthState, swarmState, tombState, wildCalledState, wildState } from '../test/goalActionsFixture';
 import { UnitPanel } from './UnitPanel';
 import { useGame } from '../store';
 import type { MState } from '../test/fixtureState';
@@ -338,7 +338,10 @@ it('a legacy Sakoku scenario closes the country from the race panel and explains
   render(<><GoalActionRow /><GoalActionDialog /></>);
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
   expect(row).not.toBeNull();
-  expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('Not closed yet · 0 of 30 turns');
+  const open = row.querySelector('[data-testid="sakoku-progress"]')!;
+  expect(open.textContent).toContain('Not closed yet');
+  expect(open.textContent).toContain('0/30');
+  expect(open.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Sakoku: Not closed yet · 0 of 30 turns');
   const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
   expect(button.textContent).toContain('Close the country');
   press(button);
@@ -360,7 +363,8 @@ it('a closed India sees its count and reopens after a confirm that says what is 
   seat(sakokuState(12));
   render(<><GoalActionRow /><GoalActionDialog /></>);
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
-  expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('12 of 30 turns closed');
+  expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('Turns closed12/30');
+  expect(row.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Sakoku: 12 of 30 turns closed');
   expect(row.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('12');
   const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
   expect(button.textContent).toContain('Reopen the country');
@@ -378,6 +382,24 @@ it('a legacy Sakoku scenario holds after the countdown even when enemy units sta
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
   expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('The country has stayed closed: holding');
   expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).not.toContain('enemy');
+});
+
+it.each([
+  ['not started', 0, false, 'Turns of work', '0/15', '15 turns', 'The Royal Tomb: 0 of 15 turns of work'],
+  ['building', 6, true, 'Building', '6/15', '9 turns', 'The Royal Tomb: 6 of 15 turns of work'],
+  ['paused', 6, false, 'Paused', '6/15', '9 turns', 'The Royal Tomb: paused at 6 of 15 turns of work'],
+] as const)('Egypt sees the Royal Tomb\'s turns of work as a bar under its button (%s)', (_state, turns, working, label, amount, left, name) => {
+  seat(tombState(turns, working));
+  render(<GoalActionRow />);
+  const meter = host.querySelector('[data-goal-action="Tomb"] [data-testid="tomb-progress"]')!;
+  expect(meter.querySelector('.pbar-label')!.textContent).toBe(label);
+  expect(meter.querySelector('.pbar-amount')!.textContent).toBe(amount);
+  expect(meter.querySelector('.pbar-turns')!.textContent).toBe(left);
+  const bar = meter.querySelector('[role="progressbar"]')!;
+  expect(bar.getAttribute('aria-label')).toBe(name);
+  expect(bar.getAttribute('aria-valuenow')).toBe(String(turns));
+  expect(bar.getAttribute('aria-valuemax')).toBe('15');
+  expect(meter.querySelector('.pbar')!.classList.contains('paused')).toBe(label === 'Paused');
 });
 
 it('India in an Alliance sees a disabled button and is told to leave it first', () => {
