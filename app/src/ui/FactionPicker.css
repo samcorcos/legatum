@@ -648,8 +648,13 @@
 
 /* A paid faction a human seat does not own (purchases.ts): dimmed, not choosable, and its tagline says so
    on every layout. AI seats never see this. */
-.fs-tile.locked {
-  cursor: default;
+.fs-tile.previewing {
+  outline: 1px dashed var(--frame);
+  outline-offset: -1px;
+}
+.fs-paid-note {
+  margin: 4px 0 0;
+  font-weight: 600;
 }
 .fs-tile.locked .fs-thumb,
 .fs-tile.locked .fs-tile-name {

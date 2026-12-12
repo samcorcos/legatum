@@ -28,6 +28,9 @@ it('marks paid factions on a locked seat and does not let them be chosen', () =>
   expect(athens.querySelector('[data-testid="fs-paid"]')).toBeNull();
   act(() => rome.click());
   expect(onChange).not.toHaveBeenCalled();
+  // Its sheet opens to read, saying it is paid; the seat keeps its faction.
+  expect(host.querySelector('[data-testid="faction-sheet"]')?.getAttribute('data-faction')).toBe('Rome');
+  expect(host.querySelector('[data-testid="fs-paid-note"]')?.textContent).toContain('Rome is a paid faction');
   act(() => athens.click());
   expect(onChange).toHaveBeenCalledWith('Sparta');
 });
@@ -35,4 +38,14 @@ it('marks paid factions on a locked seat and does not let them be chosen', () =>
 it('shows no Paid marks when nothing is locked', () => {
   act(() => root.render(createElement(FactionPicker, { value: 'Athens', onChange: () => {}, label: 'Seat 2 faction' })));
   expect(host.querySelectorAll('[data-testid="fs-paid"]')).toHaveLength(0);
+});
+
+const randomSeals = () => [...host.querySelectorAll('.fs-random-seal b')].map((b) => b.textContent);
+
+it('lists only drawable factions on a locked seat\'s Random sheet, and every one on an unlocked seat', () => {
+  const locked = (f: Faction) => !['Athens', 'Germany', 'India', 'Switzerland', 'Sparta', 'Aztecs'].includes(f);
+  act(() => root.render(createElement(FactionPicker, { value: 'Random', onChange: () => {}, label: 'Your faction', locked })));
+  expect(randomSeals()).toHaveLength(6);
+  act(() => root.render(createElement(FactionPicker, { value: 'Random', onChange: () => {}, label: 'Seat 2 faction' })));
+  expect(randomSeals().length).toBeGreaterThan(6);
 });

@@ -374,10 +374,10 @@ export function problems(l: Lobby, own: Owned = owned()): string[] {
   const active = l.slots.filter(isActive);
   if (active.length < MIN_SEATS) p.push('A game needs at least two empires.');
   const cap = empireCap(own);
-  if (active.length > cap) p.push(`Free games have up to ${cap} empires. Any purchase unlocks ${MAX_PLAYERS}.`);
+  if (active.length > cap) p.push(`Choose up to ${cap} empires to start this game.`);
   for (const s of active) {
     if (humanKind(s.kind) && s.faction !== 'Random' && !canPlay(own, s.faction)) {
-      p.push(`${FACTION_INFO[s.faction].name} is a paid faction. Choose another for your seat, or give ${FACTION_INFO[s.faction].name} to an AI empire.`);
+      p.push(`${FACTION_INFO[s.faction].name} is a paid faction. Choose a starter faction or Random.`);
     }
   }
   if (teams(l).length < 2) p.push('Everyone is on one team: put at least one empire on another team.');

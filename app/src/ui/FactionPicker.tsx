@@ -52,10 +52,13 @@ export function FactionPicker({
   chooseTitle?: string;
   /** A row with something beside it (a team): Random reads "Random", the "?" portrait says the rest. */
   short?: boolean;
-  /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with carry a Paid tag. */
+  /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with are dimmed,
+   *  say "Paid" in place of their tagline, and open their sheet to read without becoming the seat's choice. */
   locked?: (f: Faction) => boolean;
 }) {
   const [open, setOpen] = useState(false);
+  /** A paid faction this seat can't start with, opened to read its sheet: shown, never chosen. */
+  const [preview, setPreview] = useState<Faction | null>(null);
   const touch = useCoarsePointer();
   // Phone: a plain × leaves at the top; the primary, "Play as …", waits at the thumb.
   const phone = usePhoneLayout();
@@ -83,11 +86,13 @@ export function FactionPicker({
 
   const close = () => {
     setOpen(false);
+    setPreview(null);
     trigger.current?.focus();
   };
   // Arrow keys move the selection: the next faction becomes the seat's choice, same as a click.
-  const move = (to: number) => {
-    const step = to < current ? -1 : 1;
+  // `step` is the way to look for a choosable tile when the target is locked (End looks back from the end).
+  const move = (to: number, step: 1 | -1) => {
+    setPreview(null);
     let next = (to + choices.length) % choices.length;
     // A paid faction a human seat does not own can't be chosen: skip over it.
     for (let tries = 0; isLocked(choices[next]) && tries < choices.length; tries++) next = (next + step + choices.length) % choices.length;
@@ -98,7 +103,8 @@ export function FactionPicker({
     tiles.current[next]?.scrollIntoView({ block: 'nearest' });
   };
 
-  const shown = value;
+  const shown: FactionChoice = preview ?? value;
+  const shownLocked = isLocked(shown);
   const shownName = shown === 'Random' ? 'Random' : FACTION_INFO[shown].name;
 
   return (
@@ -137,9 +143,9 @@ export function FactionPicker({
             else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
           } else if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
             e.preventDefault();
-            if (e.key === 'Home') move(0);
-            else if (e.key === 'End') move(choices.length - 1);
-            else move(current + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1));
+            if (e.key === 'Home') move(0, 1);
+            else if (e.key === 'End') move(choices.length - 1, -1);
+            else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
           } else if (e.key === 'Enter') {
             e.preventDefault();
             close();
@@ -170,11 +176,17 @@ export function FactionPicker({
                 aria-selected={current === i}
                 aria-disabled={isLocked(f) || undefined}
                 aria-describedby={current === i ? sheetId : undefined}
-                className={`fs-tile ${current === i ? 'on' : ''} ${isLocked(f) ? 'locked' : ''}`}
+                className={`fs-tile ${current === i ? 'on' : ''} ${isLocked(f) ? 'locked' : ''} ${preview === f ? 'previewing' : ''}`}
                 // The click is the selection. Focus is set by hand because Safari does not focus a
                 // button on click, and the arrow keys need to start from the clicked tile.
                 onClick={(e) => {
-                  if (isLocked(f)) return;
+                  if (isLocked(f)) {
+                    // Read it, don't choose it: the seat keeps its faction.
+                    setPreview(f as Faction);
+                    e.currentTarget.focus({ preventScroll: true });
+                    return;
+                  }
+                  setPreview(null);
                   if (phone && f !== value) touchHaptic('select');
                   onChange(f);
                   e.currentTarget.focus({ preventScroll: true });
@@ -218,11 +230,11 @@ export function FactionPicker({
               </section>
             </div>
           ) : (
-            <FactionSheetView faction={shown} sheetId={sheetId} banner={phone} noKeys={touch || phone} />
+            <FactionSheetView faction={shown} sheetId={sheetId} banner={phone} noKeys={touch || phone} paid={shownLocked} />
           )}
         </div>
         {phone && <footer className="fs-foot">
-          <button className="btn primary fs-confirm" onClick={() => { touchHaptic('commit'); close(); }} data-testid="faction-play">{chooseTitle ? (shown === 'Random' ? 'Choose a random people' : `Choose ${shownName}`) : shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
+          <button className="btn primary fs-confirm" disabled={shownLocked} onClick={() => { touchHaptic('commit'); close(); }} data-testid="faction-play">{shownLocked ? `${shownName} is a paid faction` : chooseTitle ? (shown === 'Random' ? 'Choose a random people' : `Choose ${shownName}`) : shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
         </footer>}
       </dialog>
     </div>
@@ -254,6 +266,7 @@ export function FactionSheetView({
   sheetId,
   banner = false,
   noKeys = false,
+  paid = false,
 }: {
   faction: Exclude<FactionChoice, 'Random'>;
   sheetId: string;
@@ -261,6 +274,8 @@ export function FactionSheetView({
   banner?: boolean;
   /** A touch screen has no keys: the goal line drops "(G)". */
   noKeys?: boolean;
+  /** A paid faction this seat can't start with: one line under the name says so. */
+  paid?: boolean;
 }) {
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
@@ -275,6 +290,7 @@ export function FactionSheetView({
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">
           <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</div>
+          {paid && <p className="fs-paid fs-paid-note" data-testid="fs-paid-note"><Icon name="mark-lock" size={12} className="ui-mark" /> {info.name} is a paid faction. AI empires can play it.</p>}
           <p className="fs-lore">{sheet.lore}</p>
           <div className="fs-ratings">
             <Pips label="Aggression" value={sheet.ratings.aggression} />

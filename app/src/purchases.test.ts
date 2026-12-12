@@ -28,7 +28,7 @@ describe('paid factions (issue #1589)', () => {
 
   it('blocks a human seat on a paid faction, but not an AI seat', () => {
     const l = setSlot(setSlot(lobby(), 0, { faction: 'Rome' }), 1, { faction: 'Egypt' });
-    expect(problems(l, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose another for your seat, or give Rome to an AI empire.']);
+    expect(problems(l, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose a starter faction or Random.']);
     expect(problems(l, OWN_EVERYTHING)).toEqual([]);
     expect(problems(setSlot(l, 0, { faction: 'Athens' }), STARTERS_ONLY)).toEqual([]);
   });
@@ -37,7 +37,7 @@ describe('paid factions (issue #1589)', () => {
     let l = lobby();
     while (l.slots.length < 7) l = addSlot(l);
     expect(empireCap(STARTERS_ONLY)).toBe(FREE_EMPIRES);
-    expect(problems(l, STARTERS_ONLY)).toEqual(['Free games have up to 6 empires. Any purchase unlocks 8.']);
+    expect(problems(l, STARTERS_ONLY)).toEqual(['Choose up to 6 empires to start this game.']);
     expect(problems(l, { factions: STARTERS_ONLY.factions, anyPurchase: true })).toEqual([]);
   });
 
