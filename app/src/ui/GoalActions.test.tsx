@@ -328,15 +328,23 @@ it('Sparta row shows progress and a direct route to a veteran', () => {
   expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(false);
   expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 3 in place`);
   const pips = row.querySelector('[data-testid="retire-pips"]')!;
-  expect(pips.textContent).toBe('Veterans retired1/3');
+  expect(pips.textContent).toBe('Veterans retired1/31 of 3 veterans retired');
   expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired');
   expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', '', '']);
+  expect(row.querySelector('button.goal-action-btn')!.textContent).toContain('Retire this veteran');
   // An ordered retirement shows as an outlined pip after the retired one; the count stays the real one.
   const veteran = useGame.getState().views![0].actions!.retire!.veterans.find((v) => !v.blocker)!;
   act(() => useGame.setState({ orders: [[{ type: 'Action', action: { action: 'RetireVeteran', unit: veteran.unit } }]] }));
   expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', 'next', '']);
   expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired, 1 more ordered this turn');
   expect(pips.querySelector('.pbar-amount')!.textContent).toBe('1/3');
+  // The short window hides the label and the pips; the sentence stays as the count's screen-reader line and hover.
+  expect(pips.querySelector('.goal-pips-compact-name')!.textContent).toBe('1 of 3 veterans retired, 1 more ordered this turn');
+  expect(pips.querySelector('.pbar-amount')!.getAttribute('aria-hidden')).toBe('true');
+  expect(pips.querySelector('.goal-pips-tip')).not.toBeNull();
+  // The veteran already ordered no longer counts as in place, and the button now leads to the next one.
+  expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 2 in place`);
+  expect(row.querySelector('button.goal-action-btn')!.textContent).toContain('Retire another veteran');
   act(() => root.render(<div />));
   seat(retireState(3));
   render(<GoalActionRow />);
