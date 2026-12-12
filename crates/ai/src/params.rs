@@ -932,6 +932,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "second_front_temperament", -50),
     (Faction::Inca, "recover_hp", 45),
     (Faction::Inca, "strike_eagerness", -40),
+    (Faction::Inca, "rush_prior_turn", 80),
+    (Faction::Inca, "treatise_max_turns", 35),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),
