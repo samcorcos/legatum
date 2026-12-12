@@ -150,11 +150,11 @@ pub fn perk_summary(perk: VeteranPerk) -> &'static str {
         Breakthrough => "+20% attack vs cities",
         Pursuit => "+15% attack vs wounded units",
         Outflank => "+15% attack",
-        Dogfighter => "+15% in air duels",
+        Dogfighter => "+15% in interceptions",
         DiveBomber => "+15% strike vs units",
         PrecisionBombing => "+20% strike vs cities",
-        GroundCrew => "+10 healing per turn in its hangar",
-        Ace => "+15% in air duels",
+        GroundCrew => "+10 health healed per turn in its hangar",
+        Ace => "+15% in interceptions",
         Pathfinder => "+15% strike",
     }
 }

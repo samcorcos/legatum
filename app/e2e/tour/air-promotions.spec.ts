@@ -49,7 +49,7 @@ for (const size of [...SIZES, PHONE]) test.describe(`air promotions ${size.name}
     await expect(modal).toBeVisible();
     await expect(modal).toContainText('Air Promotion');
     await expect(modal).toContainText('this aircraft still flies this turn');
-    await expect(page.getByTestId('promo-modal-choice-Dogfighter')).toContainText('+15% in air duels');
+    await expect(page.getByTestId('promo-modal-choice-Dogfighter')).toContainText('+15% in interceptions');
     await page.mouse.move(20, 25);
     await shot(page, size as unknown as Size, '01-air-popup');
     await page.getByTestId('promo-modal-choice-DiveBomber').click();

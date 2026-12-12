@@ -285,7 +285,7 @@ export function PromotionModal() {
         </div>
 
         <div className="promo-foot">
-          <span className="promo-persist">Persists through unit upgrades.</span>
+          <span className="promo-persist">Kept when it upgrades.</span>
           <button
             type="button"
             className="btn quiet"

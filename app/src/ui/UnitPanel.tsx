@@ -309,7 +309,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           {(unit.promotions?.length ?? 0) > 0 && (
             <div className="up-perks" data-testid="unit-veteran-perks">
               {unit.promotions!.map((perk) => (
-                <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Persists through unit upgrades.`}>
+                <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>
                   <Star size={9} /> {perkName(perk)}
                 </Tip>
               ))}

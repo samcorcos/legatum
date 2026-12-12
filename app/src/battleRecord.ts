@@ -21,7 +21,7 @@ export function recordLine(record: BattleRecord | null | undefined): string | nu
 
 /** Why a unit carries its earned name, in one sentence. An aircraft never takes a city: it is named for its kills or its sorties. */
 export function deedStory(deed: NameDeed, place: string, air = false): string {
-  if (air) return deed === 'Destroyed' ? `Named for the enemies it destroyed near ${place}.` : `Named for its sorties over ${place}.`;
+  if (air) return deed === 'Destroyed' ? `Earned for the enemies it destroyed near ${place}.` : `Earned on its sorties over ${place}.`;
   switch (deed) {
     case 'TookCity': return `Named for the taking of ${place}.`;
     case 'Destroyed': return `Named for the enemies it destroyed near ${place}.`;
