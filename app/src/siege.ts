@@ -98,6 +98,9 @@ export type SiegeLevel = 'now' | 'soon' | 'holding' | 'quiet';
 export interface Forecast {
   /** Turns until the city is taken at this pace, or null when it is not on course to fall. */
   turns: number | null;
+  /** Turns until it is taken if the hostile units still on their way join the attack from the turn after next,
+   * when that is sooner than `turns` (the worst case the player should plan for). */
+  joinTurns?: number;
   /** The headline: "Falls next turn unless reinforced". */
   text: string;
   /** The same in a few words for the turn's call to action: "falls next turn", "falls in about 2 turns". */
@@ -169,9 +172,14 @@ function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee',
  * taken by the next melee attacker, a garrisoned one when the garrison falls too. Cities do not
  * heal while an enemy is adjacent.
  */
-export function captureForecast(view: PlayerView, cityId: number, attackers: readonly UnitView[]): { forecast: Forecast; perTurn: number; wallsPerTurn: number } {
+export function captureForecast(view: PlayerView, cityId: number, attackers: readonly UnitView[], joining: readonly UnitView[] = []): { forecast: Forecast; perTurn: number; wallsPerTurn: number } {
   const city = view.cities.find((c) => c.id === cityId)!;
   const modes = attackers.map((u) => ({ u, mode: strikeMode(u, city) })).filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
+  // Units still on their way spend next turn closing in and strike from the turn after, as if beside the city.
+  const joiners = joining.map((u) => ({ u, mode: u.ranged > 0 && !attacksInMelee(u.kind) ? 'ranged' as const : u.strength > 0 ? 'melee' as const : null }))
+    .filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
+  const later = [...modes, ...joiners];
+  const at = (t: number) => (t <= 1 ? modes : later);
   if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'Nothing beside it now', short: 'nothing beside it', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
   const wound = (h: number) => idiv(CITY_HP - h, 20);
   const defense = (hp: number) => Math.max(1, city.strength + wound(city.hp) - wound(hp));
@@ -201,7 +209,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
   for (let t = 1; t <= HORIZON && fell === null; t++) {
     if (walls > 0) {
-      for (const m of modes) {
+      for (const m of at(t)) {
         const d = hitOf(m, hp), pct = pctOf(m.u);
         if (walls <= 0) { hp = Math.max(0, hp - d); continue; }
         const toWalls = Math.floor((d * pct) / 100);
@@ -211,15 +219,15 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
         hp = Math.max(0, hp - Math.max(0, d - used));
       }
       if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && melee) fell = t;
+      if (hp <= 0 && !garrison && at(t).some((m) => m.mode === 'melee')) fell = t;
     } else if (hp > 0) {
-      hp = Math.max(0, hp - turnDamage(hp));
+      hp = Math.max(0, hp - at(t).reduce((sum, m) => sum + hitOf(m, hp), 0));
       if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && melee) fell = t;
+      if (hp <= 0 && !garrison && at(t).some((m) => m.mode === 'melee')) fell = t;
     } else if (garrison) {
-      grHp -= modes.reduce((sum, m) => sum + damage(strikeStrength(view, m.u, m.mode, false), garrisonDefense, 100), 0);
-      if (grHp <= 0 && melee) fell = t;
-    } else if (melee) fell = t;
+      grHp -= at(t).reduce((sum, m) => sum + damage(strikeStrength(view, m.u, m.mode, false), garrisonDefense, 100), 0);
+      if (grHp <= 0 && at(t).some((m) => m.mode === 'melee')) fell = t;
+    } else if (at(t).some((m) => m.mode === 'melee')) fell = t;
   }
   const standing = (city.walls_hp ?? 0) > 0;
   const wallLoss = firstWallLoss;
@@ -244,6 +252,22 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
 }
 
 /**
+ * The forecast with the hostile units still on their way folded in: when they would take the city sooner
+ * than the units already beside it, the headline gives both counts and the alarm is as loud as the sooner one.
+ */
+function withJoiners(alone: Forecast, joined: Forecast, k: number): Forecast {
+  if (joined.turns === null || (alone.turns !== null && joined.turns >= alone.turns)) return alone;
+  const n = joined.turns, who = k === 1 ? 'the nearby unit joins' : `the ${k} nearby units join`;
+  const sooner = n <= 1 ? 'next turn' : `in about ${n} turns`;
+  const text = `${alone.text}; ${n <= 1 ? 'falls next turn' : `about ${n} turns`} if ${who}`;
+  const short = alone.turns !== null ? `falls in ${n}–${alone.turns} turns` : `may fall ${sooner}`;
+  const level: SiegeLevel = n <= 1 ? 'now' : n <= 3 ? 'soon' : 'holding';
+  const rank = { now: 0, soon: 1, holding: 2, quiet: 3 };
+  return { ...alone, joinTurns: n, text, short, level: rank[level] < rank[alone.level] ? level : alone.level,
+    detail: `${alone.detail} If ${who} from the turn after next, it falls ${sooner}.` };
+}
+
+/**
  * One alarm per team city that took damage last turn or has an enemy beside it (or in ranged
  * reach), then an early warning for each other city an enemy army is closing on. Most urgent first.
  * `lastHits` are the hits of the turn that just resolved (`hitsForTurn`; null after a load).
@@ -264,7 +288,8 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
     const attackedLastTurn = !!hit || !!city.detail?.attacked_last_turn;
     const nearby = hostile.filter((u) => distance(u.pos, city.pos) <= APPROACH_RANGE && !attackers.includes(u));
     if (attackers.length || attackedLastTurn) {
-      const { forecast, perTurn, wallsPerTurn } = captureForecast(view, city.id, attackers);
+      const { forecast: alone, perTurn, wallsPerTurn } = captureForecast(view, city.id, attackers);
+      const forecast = attackers.length && nearby.length ? withJoiners(alone, captureForecast(view, city.id, attackers, nearby).forecast, nearby.length) : alone;
       out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
         force: forceText(attackers.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
         from: fromText(attackers.map((u) => u.owner), (id) => empireOfPlayer(view, id)) });

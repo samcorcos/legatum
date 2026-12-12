@@ -116,6 +116,30 @@ describe('cities under attack', () => {
     expect(guard.forecast.detail).toContain('must fall before it is taken');
   });
 
+  it('folds the units still on their way into the forecast when they would take the city sooner', () => {
+    const { view, own } = setup();
+    const alone = variant(view, { keep: 1, hp: 200, wallsHp: 0 });
+    const [solo] = citiesUnderAttack(alone, null);
+    expect(solo.approaching).toHaveLength(0);
+    expect(solo.forecast.joinTurns).toBeUndefined();
+    const pressed = variant(view, { keep: 1, hp: 200, wallsHp: 0, add: [{ kind: 'Spearman', at: [6, 5] }, { kind: 'Spearman', at: [6, 6] }] });
+    const [alarm] = citiesUnderAttack(pressed, null);
+    expect(alarm.cityId).toBe(own);
+    expect(alarm.attackers).toHaveLength(1);
+    expect(alarm.approaching).toHaveLength(2);
+    // The adjacent-only count stays; the joined one is sooner, and the headline gives both.
+    expect(alarm.forecast.turns).toBe(solo.forecast.turns);
+    const n = alarm.forecast.joinTurns!;
+    expect(n).toBeGreaterThan(1);
+    expect(n).toBeLessThan(alarm.forecast.turns!);
+    expect(alarm.forecast.text).toBe(`${solo.forecast.text}; about ${n} turns if the 2 nearby units join`);
+    expect(alarm.forecast.short).toBe(`falls in ${n}–${alarm.forecast.turns} turns`);
+    expect(alarm.forecast.detail).toContain(`If the 2 nearby units join from the turn after next, it falls in about ${n} turns.`);
+    // Joiners strike from the turn after next, so the count is never shorter than having them beside it now.
+    const allNow = captureForecast(pressed, own, pressed.units.filter((u) => u.owner !== pressed.me && u.military).map((u) => u));
+    expect(n).toBeGreaterThanOrEqual(allNow.forecast.turns ?? 0);
+  });
+
   it('says ranged units cannot take a city, and when it drops to 0 HP', () => {
     const { view, own } = setup();
     const rangers = variant(view, { keep: 0, hp: 30, wallsHp: 0, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] });
