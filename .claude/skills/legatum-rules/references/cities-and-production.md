@@ -111,7 +111,7 @@ tech tree, the AI through its options, `app/src/data.ts::availableToFaction`).
 text ("Only Egyptian cities can choose Grow", "Workshops, Forges and Factories do nothing for Egypt, which has no Production", otherwise "Does nothing for the X"),
 checked first in `economy.rs::production_blocker`; such items are not listed as unavailable,
 just absent. Faction replacements are the same item under the faction's name
-(`data.rs::building_name_for`, TS `factionItemName`).
+(`data.rs::building_name_for`, TS `factionItemName`). Engine text that names an item to its owner (production refusals, "cannot start X", Iron reservation and shortage lines, `resources.rs::shortage_text`, `supply_views`) uses that name too: `rules/cities.rs::item_name_for(faction, item)` gives the Swiss "Reisläufer" for a Pikeman and the Roman "Castrum" for Walls; plain `item_name` is the kind's generic name.
 
 **Borders: population is territory** (user decisions 2026-10-04; `rules/cities.rs`). The old per-city
 border timer is gone. Each city holds `grown_tiles` = population − 1 tiles claimed by growth, oldest
