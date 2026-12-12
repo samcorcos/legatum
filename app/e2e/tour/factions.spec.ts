@@ -220,6 +220,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // The ordered retirement shows in the race row as an outlined pip; the count stays the real one.
     await expect(row.locator('[data-testid="retire-pips"] ol')).toHaveAttribute('aria-label', '1 of 3 veterans retired, 1 more ordered this turn');
     await expect(row.locator('[data-testid="retire-pips"] .pbar-amount')).toHaveText('1/3');
+    // The short window hides the pips, so their sentence moves to a screen-reader line that only that layout shows.
+    const compactName = row.locator('.goal-pips-compact-name');
+    expect(await compactName.evaluate((el) => getComputedStyle(el).display !== 'none')).toBe(size.height <= 700);
+    if (size.height <= 700) await expect(row.getByText('1 of 3 veterans retired, 1 more ordered this turn', { exact: true })).toHaveCount(1);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93d-retire-ordered');
     // Hovering the count says it in words (the short window hides the pips but keeps the count).

@@ -30,7 +30,7 @@
   /* The one-line row keeps Sparta's retired count, "1/3", beside the button. */
   .goal-action .goal-pips-row { flex: none; margin: 0; }
   /* With the label and pips hidden, the count's screen-reader name moves to this line. */
-  .goal-action .goal-pips-compact-name { display: inline; }
+  .goal-action .goal-pips-row .goal-pips-compact-name { display: inline; }
   .goal-action-btn-wrap { flex: 1 1 0; min-width: 0; }
   .sidebar-goal-action .goal-action .goal-action-btn { min-height: 28px; padding-inline: 6px; font-size: 12px; line-height: 1.15; letter-spacing: .02em; text-transform: none; white-space: normal; text-wrap: balance; text-align: center; }
   .goal-action-btn .kbd { display: none; }
