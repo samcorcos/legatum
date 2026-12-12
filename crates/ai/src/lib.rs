@@ -26,6 +26,7 @@ mod capitals;
 mod celts_playbook;
 mod civilians;
 mod composition;
+mod cover_fallen;
 mod decisive_buy;
 mod economic_automation;
 mod exploration;
@@ -173,6 +174,7 @@ pub use proxy_v5::{HumanPlaybookBrain, PROXY_V5_VERSION};
 pub use random::RandomBrain;
 pub use scripted::{
     CampaignPhase, CampaignPlan, OrderStage, OrderTrace, RejectedOrder, ScriptedBrain,
+    campaign_search_config,
 };
 pub use strategy::Strategy;
 
@@ -507,6 +509,80 @@ mod automatic_garrison_tests {
         let mut peaceful = view.clone();
         peaceful.diplomacy.legacy = false;
         assert_eq!(automatic_garrison_target(&peaceful, UnitId(10)), None);
+    }
+
+    /// Rules 141: a shot at a fallen enemy city with nobody in it kills population. The planner
+    /// takes it when nothing better is in reach; a garrison's standing auto-fire never does.
+    #[test]
+    fn the_planner_bombards_an_empty_fallen_city_but_auto_fire_does_not() {
+        let home = crate::fixture::off(5, 5);
+        let theirs = crate::fixture::off(7, 5);
+        let mut view = crate::fixture::ViewBuilder::new(12, 12)
+            .city(1, crate::fixture::ME, home, 3)
+            .city(2, crate::fixture::ENEMY, theirs, 2)
+            .unit(10, crate::fixture::ME, UnitKind::Archer, home)
+            .build();
+        view.cities.iter_mut().find(|c| c.pos == theirs).unwrap().hp = 0;
+        assert_eq!(automatic_garrison_target(&view, UnitId(10)), None);
+        let faction = view.faction_of(view.me);
+        let planner = scripted::Planner::new(&view, knobs::Knobs::for_faction(faction), faction, 0);
+        let archer = view.units.iter().find(|u| u.id == UnitId(10)).unwrap();
+        assert_eq!(
+            planner.best_shot(archer, &std::collections::BTreeMap::new()),
+            Some(theirs)
+        );
+        // A real target in reach comes first.
+        let mut both = view.clone();
+        let spear = crate::fixture::ViewBuilder::new(12, 12)
+            .unit(
+                20,
+                crate::fixture::ENEMY,
+                UnitKind::Spearman,
+                crate::fixture::off(6, 4),
+            )
+            .build()
+            .units[0]
+            .clone();
+        both.units.push(spear);
+        let planner = scripted::Planner::new(&both, knobs::Knobs::for_faction(faction), faction, 0);
+        assert_eq!(
+            planner.best_shot(archer, &std::collections::BTreeMap::new()),
+            Some(crate::fixture::off(6, 4))
+        );
+    }
+
+    /// Rules 141, the other side: a fallen city of ours with nobody in it and an enemy archer in
+    /// range would lose population to every shot, so a free unit nearby goes in to shield it.
+    #[test]
+    fn a_free_unit_covers_our_empty_fallen_city_from_bombardment() {
+        let fallen = crate::fixture::off(6, 6);
+        let mut view = crate::fixture::ViewBuilder::new(20, 14)
+            .city(1, crate::fixture::ME, crate::fixture::off(2, 6), 3)
+            .city(2, crate::fixture::ME, fallen, 4)
+            .city(3, crate::fixture::ENEMY, crate::fixture::off(16, 6), 3)
+            .unit(
+                10,
+                crate::fixture::ME,
+                UnitKind::Spearman,
+                crate::fixture::off(4, 6),
+            )
+            .unit(
+                20,
+                crate::fixture::ENEMY,
+                UnitKind::Archer,
+                crate::fixture::off(8, 6),
+            )
+            .build();
+        view.cities.iter_mut().find(|c| c.pos == fallen).unwrap().hp = 0;
+        let mut p = crate::fixture::planner(&view, 1);
+        p.plan_military();
+        assert!(
+            p.orders.iter().any(|o| matches!(o,
+                legatum_core::Order::MoveUnit { unit, to } | legatum_core::Order::MoveUnitPath { unit, to, .. }
+                    if *unit == UnitId(10) && *to == fallen)),
+            "orders: {:?}",
+            p.orders
+        );
     }
 
     /// Barbarians never attack the Celts, so a Celtic garrison's standing auto-fire passes them

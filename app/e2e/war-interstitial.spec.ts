@@ -75,12 +75,13 @@ test('War declared on you: a full-screen declaration before the report; Return c
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('meeting-takeover')).toHaveCount(0);
 
-  // The event stays reachable: the report line (red, down arrow) and a new red war pin in the race.
-  await expect.poll(async () => {
-    // A moment card holds the report back; L opens it (the card has no Turn report button).
-    if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
-    return report(page).isVisible();
-  }).toBe(true);
+  // Show on map keeps the Turn report closed, so nothing opens over the threat it centred on.
+  expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
+  await expect(report(page)).toHaveCount(0);
+
+  // The event stays reachable: L opens the report line (red, down arrow), and the race has a new red war pin.
+  await page.keyboard.press('l');
+  await expect(report(page)).toBeVisible();
   const line = report(page).locator('.rline', { hasText: /Sparta declared war/ });
   await expect(line).toHaveAttribute('data-tone', 'bad');
   await expect(line.locator('.rline-tone .rm.bad .rm-sign .mask-icon')).toHaveCount(1);

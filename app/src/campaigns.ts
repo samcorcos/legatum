@@ -3,8 +3,8 @@
 // planned only from this seat's own view. A manual order to a member takes it out of the campaign.
 import { create } from 'zustand';
 import type { CampaignView, CityId, CityView, Hex, Order, PlayerView, UnitId, UnitView } from './types';
-import { RULES, landMilitary } from './data';
-import { UNIT_ACTIONS, orderUnit, pendingUnitOrder } from './orders';
+import { RULES, attacksInMelee, landMilitary } from './data';
+import { UNIT_ACTIONS, orderUnit, pendingUnitOrder, unitsNeedingOrders } from './orders';
 import { atWar, warQueuedNow } from './diplomacy';
 import { distance, hexEq } from './hex';
 
@@ -83,7 +83,17 @@ export function campaignPhase(c: Campaign): { phase: CampaignPhase; inPlace: num
   return { phase: c.record?.gathered || engaged ? 'Assault' : inPlace > 0 ? 'Gather' : 'March', inPlace };
 }
 
+export const canTakeCity = (members: readonly UnitView[]) => members.some((u) => attacksInMelee(u.kind));
+
+/** Straight-line proximity only. Selecting a unit leaves all orders to the player. */
+export function nearestReinforcement(view: PlayerView, orders: Order[], target: Hex) {
+  return unitsNeedingOrders(view, orders)
+    .filter((u) => canJoinCampaign(u) && attacksInMelee(u.kind))
+    .sort((a, b) => distance(a.pos, target) - distance(b.pos, target) || a.id - b.id)[0];
+}
+
 export const phaseLabel = (c: Campaign): string => {
+  if (!canTakeCity(c.members)) return 'Needs a melee unit';
   const { phase, inPlace } = campaignPhase(c);
   return phase === 'March' ? 'Marching' : phase === 'Gather' ? `Gathering · ${inPlace} of ${c.members.length} in place` : 'Assault';
 };

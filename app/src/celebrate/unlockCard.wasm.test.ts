@@ -48,6 +48,12 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       'Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it.',
       'Build an Alpine Redoubt in any city: +15 city strength in the Ancient era, adjusted by era. Walls cost 100 Production and give +10 city strength',
     ]);
+    // Rome's Castrum only adds a rule to Walls: the card states that rule once and says its numbers match Walls.
+    const castrum = sentence('Rome', 'Masonry').filter((line) => line?.includes('Castrum'));
+    expect(castrum).toEqual(['Build a Castrum in any city: +10 city strength, same as Walls. Upgrading a melee unit here restores 50 health']);
+    expect(sentence('Rome', 'Masonry').join(' ').match(/restores 50 health/g)).toHaveLength(1);
+    // India's Revenue Office card keeps its no-upkeep benefit, which only the comparison states.
+    expect(TECHS.flatMap((tech) => sentence('India', tech)).find((line) => line?.includes('Revenue Office'))).toMatch(/Same as the Market, plus its city pays no city upkeep$/);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
     expect(sentence('Germany', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Germany', 'IronWorking').some((line) => line?.includes('Ruhr Foundry'))).toBe(true);
@@ -61,8 +67,10 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
-      expect.stringMatching(/^Build an Imperial Diwan/),
+      'Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores 2 VP',
     ]);
+    // A goal building says where it is built, never "in any city", and never chains two colons.
+    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital: stronger Walls, worth 2 VP while they stand');
     // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
     expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
       '+1 Food in every city',

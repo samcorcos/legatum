@@ -43,7 +43,7 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
 /** A stable empty list: a fresh `[]` from the store selector re-renders forever. */
 const NO_ORDERS: Order[] = [];
 
-export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: string; note?: string; refusal?: string }) {
+export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
@@ -151,7 +151,9 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       )}
       {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'tilecard-warn route-note' : 'tilecard-warn'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
       {blockedReason && <div className="tilecard-row blocked" role="status" data-testid="tile-blocked-reason"><Amounts text={blockedReason} /></div>}
-      {reinforcement && <div className="tilecard-row good" role="status" data-testid="reinforcement-note"><Amounts text={reinforcement} /></div>}
+      {reinforcement && (reinforcement.late
+        ? <div className="tilecard-warn" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={reinforcement.text} /></div>
+        : <div className="tilecard-row good" role="status" data-testid="reinforcement-note"><Amounts text={reinforcement.text} /></div>)}
       {refusal && <div className="tilecard-row blocked" role="status" data-testid="tile-refusal"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={refusal} /></div>}
       {note && <div className="tilecard-row" role="status" data-testid="tile-note"><Amounts text={note} /></div>}
       {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building, owner?.faction) : 'This landmark follows its tile owner.'} /> The tile gives no Food, Production, Gold or Science while the landmark stands.</div>}

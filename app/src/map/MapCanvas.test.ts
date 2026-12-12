@@ -398,6 +398,37 @@ it('touch still selects an empty owned city when no unit is selected', () => {
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
+it.each([false, true])('a phone tap on a garrisoned city keeps the city under the finger unless the sheet covers it (covered: %s)', (covered) => {
+  vi.useFakeTimers(); capture();
+  Object.assign(preference, { matches: true });
+  const { client, unit, city } = selectSpearmanByCity();
+  client.debugState().units.find((u) => u.id === unit.id)!.pos = city.pos;
+  // A 390x664 phone with the city mid-map. The sheet leaves the city tile clear but not its neighbours, or covers it.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 390, 664);
+    if (this.matches('.phone-sheet')) return covered ? new DOMRect(0, 240, 390, 424) : new DOMRect(0, 420, 390, 244);
+    return new DOMRect();
+  });
+  act(() => useGame.setState({ views: [client.view(0)], selection: null, focus: { hex: city.pos, seq: 1 } }));
+  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'phone-garrison' }),
+    createElement('div', { className: 'right-sidebar' }, createElement('div', { className: 'phone-sheet' })))));
+  map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+  capture();
+  frame(performance.now());
+  const start = { ...camera() };
+  tap(city.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+  act(() => vi.advanceTimersByTime(500));
+  if (covered) {
+    expect(camera().y).toBeGreaterThan(start.y);
+    return;
+  }
+  expect(camera()).toEqual(start);
+  act(() => vi.advanceTimersByTime(1000)); // Not a double tap.
+  tap(city.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+});
+
 it('clicking an occupation-locked garrison never enters unit selection and shows the toast notice', () => {
   vi.useFakeTimers(); capture();
   const { unit, city } = selectSpearmanByCity();
@@ -454,6 +485,21 @@ it.each(['normal', 'ranged'] as const)('touch previews the same combat forecast 
   expect(useGame.getState().orders[0]).toEqual([]);
   tap(defender.pos);
   expect(useGame.getState().orders[0]).toEqual([mode === 'ranged' ? { type: 'RangedAttack', unit: archer.id, target: defender.pos } : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
+});
+
+it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack %i tiles away confirms with "%s" (no attack this turn when it lands later)', (gap, label) => {
+  vi.useFakeTimers(); capture();
+  const client = useGame.getState().client as FixtureClient;
+  const state = client.debugState();
+  for (const r of state.diplomacy?.relations ?? []) r.state = 'War';
+  const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
+  const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
+  state.units = [spear, defender]; state.terrain.fill('Grassland');
+  spear.pos = { q: 5, r: 5 }; defender.pos = { q: 5 + gap, r: 5 };
+  act(() => useGame.setState({ views: [client.view(0)], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe('Attack');
+  expect(document.querySelector('.confirm-order')?.textContent).toBe(label);
 });
 
 it('long-press opens actions without an order, including the native contextmenu and release', () => {

@@ -1,4 +1,5 @@
 import type { UnitIntroCard } from './unitIntroModel';
+import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, buildingStatsFor, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
@@ -43,10 +44,14 @@ export interface Moment {
   /** Your own finished technology: the centred unlock card, which waits for you rather than timing out. */
   unlock?: UnlockCard;
   unitIntro?: UnitIntroCard;
+  /** Your unit earned its name this turn: the naming ceremony (`NamingCeremony`), held like the unit intro. */
+  naming?: NamingCard;
   /** Only the viewer completing a current world wonder opens its film and held reward card. */
   wonder?: BuildingKind;
   /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
   naturalWonder?: Wonder;
+  /** A natural wonder card with nothing to claim (found earlier, or no reward this turn): a tap beside it closes it. */
+  noReward?: boolean;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
@@ -148,7 +153,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.naming || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
 
 /**
  * Natural wonders first revealed to the active seat this turn (from `before`/`after` tile exploration).
@@ -192,6 +197,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       deltas: [],
       art: wonderArt(wonder, 'a'),
       naturalWonder: wonder,
+      noReward: true,
     });
   }
 }
@@ -805,15 +811,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
         const at = cities.get(e.city)?.pos ?? e.at;
         if (team.has(e.by) && !team.has(e.from)) {
-          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
-            effect: e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: 'captured', deltas: [],
+          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.bombed ? 'A city destroyed' : e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
+            effect: e.bombed ? 'Destroyed by bombardment' : e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.bombed ? 'Nothing was taken: the city is simply gone.' : e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: e.bombed ? 'ruin' : 'captured', deltas: [],
             details: [
               ...(e.sack_gold === undefined ? [] : [e.ordered ? `Gold gained: ${e.sack_gold}.` : `Gold taken: ${e.sack_gold}.`]),
               ...(e.camp === undefined ? [] : ['A warband camp was raised among the ruins.']),
             ] });
         } else if (team.has(e.from) && !team.has(e.by)) {
           push(i, e.from, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A former city razed' : 'A city is lost',
-            effect: `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
+            effect: e.bombed ? `Bombarded to ruins by ${nameOf(e.by)}` : `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered, emblem: 'captured' });
         }
         break;
@@ -919,8 +925,8 @@ function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; 
  */
 export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naturalWonder) && !m.vp);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naturalWonder && !m.vp));
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.naturalWonder) && !m.vp);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.naturalWonder && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

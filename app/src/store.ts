@@ -1,5 +1,6 @@
 import { baselineUnitIntros, onlineUnitIntros, unitIntroMoments } from './celebrate/unitIntroModel';
 import { soundHooksForMoments } from './celebrate/feedback';
+import { namingMoments } from './celebrate/naming';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';
 import { RULES } from './data';
@@ -71,9 +72,10 @@ import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepA
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
+import { workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
-import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, perfNow, recordEndTurn, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
@@ -209,6 +211,8 @@ export interface SaveFile {
   why?: WhyMemory;
   /** Every time the player went back to an earlier turn ("Load an earlier turn"), oldest first. Absent when never. */
   rewinds?: Rewind[];
+  /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
+  pendingOrders?: Order[][];
 }
 
 /** Old local saves with several human empires must be resumed through an online room. */
@@ -595,10 +599,14 @@ export function canResolveToEnd(view: PlayerView, net: NetState | null = null, s
 const archivePlaytests = new WeakSet<GameClient>();
 
 export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
+  const state = useGame.getState();
+  const pendingOrders = client === state.client && !state.observer.active && state.orders.some((seatOrders) => seatOrders.length > 0)
+    ? state.orders
+    : undefined;
   return {
-    startedAtPhoneWidth: client.kind === 'wasm' && client === useGame.getState().client ? getStartedAtPhoneWidth() : undefined,
+    startedAtPhoneWidth: client.kind === 'wasm' && client === state.client ? getStartedAtPhoneWidth() : undefined,
     ...(archivePlaytests.has(client) ? { archivePlaytest: ASTRA_PLAYTEST } : {}),
-    unitIntros: useGame.getState().unitIntros,
+    unitIntros: state.unitIntros,
     format: 'legatum-save',
     version: 1,
     client: client.kind === 'remote' ? 'wasm' : client.kind,
@@ -609,8 +617,9 @@ export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
     rulesVersion: RULES.saveVersion,
     playtest: buildLabel,
     ...(BUILD_ID ? { build: BUILD_ID } : {}),
-    ...(useGame.getState().why.enabled ? { why: useGame.getState().why } : {}),
-    ...(useGame.getState().rewinds.length ? { rewinds: useGame.getState().rewinds } : {}),
+    ...(state.why.enabled ? { why: state.why } : {}),
+    ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
+    ...(pendingOrders ? { pendingOrders } : {}),
   };
 }
 
@@ -923,6 +932,8 @@ export const useGame = create<State>((set, get) => {
       perfGameGeneration++;
       resetGamePerf(startedAtPhoneWidth);
     }
+    // Reloading the same game keeps its samples but still swaps the map: draws from here on are the new one's.
+    markGameReplaced();
     stopResolving();
     clearObserverTimer();
     // A local game replaces any online session: its socket must not reinstall itself later.
@@ -997,11 +1008,13 @@ export const useGame = create<State>((set, get) => {
     stopPlanningAhead();
     stopResolving();
     set({ busy: 'Loading…', error: null });
+    markGameStart();
     try {
       checkSaveText(save.game);
       if (!saveHasCurrentRules(save.game)) {
         // The site may still serve the build that made it: the game continues there, on its own rules.
         if (await openInOwnBuild(save, resume)) {
+          markGameStartEnded();
           set({ busy: 'Opening the version this game started on…' });
           return;
         }
@@ -1015,10 +1028,16 @@ export const useGame = create<State>((set, get) => {
       if (!save.online && save.archivePlaytest === ASTRA_PLAYTEST) archivePlaytests.add(client);
       // Read pending orders before afterLoad enters screen='game': avoids a window where the UI renders
       // empty orders or the 400ms persistence timer overwrites saved orders with null before read finishes.
-      const keptOrders = restoreOrders && resume ? await readPendingOrders(resume, client.view(0).turn) : null;
+      const keptOrders = restoreOrders && resume
+        ? await readPendingOrders(resume, client.view(0).turn)
+        : !rewind && Array.isArray(save.pendingOrders)
+          ? JSON.stringify(save.pendingOrders)
+          : null;
       campaign = resume ?? newCampaignId();
       const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
       measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
+      // A loaded turn may already have taken work before this session.
+      workloadFor(get())?.markPartial();
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
       if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
       const views = get().views;
@@ -1029,6 +1048,7 @@ export const useGame = create<State>((set, get) => {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
+      markGameStartEnded();
       set({ busy: null, error: get().screen === 'game' ? `${refusal} Your current game is unchanged.` : refusal });
     }
   };
@@ -1254,7 +1274,7 @@ export const useGame = create<State>((set, get) => {
       }
     });
     const unitIntros = [...get().unitIntros];
-    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros)]),
+    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros), ...namingMoments(events[i] ?? [], v)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i] ?? [], prev[i] ?? null, v)) };
@@ -1613,6 +1633,7 @@ export const useGame = create<State>((set, get) => {
     if (!client || !views || busy) return;
     const endedAt = new Date().toISOString();
     const activeSeconds = currentActivePlaySeconds();
+    const workload = workloadFor(get());
     stopPlanningAhead();
     flushAutosave();
     const seq = ++turnSeq;
@@ -1712,7 +1733,8 @@ export const useGame = create<State>((set, get) => {
           orders: submitted[0] ?? [],
           asked: { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) },
         } : undefined,
-        turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId() } : undefined,
+        turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId(),
+          workloadJson: JSON.stringify(workload?.summary(view0, submitted[0] ?? [])) } : undefined,
         frameTime: !continued && client.recordFrameTime ? takeTurnFrameTime(view0.turn, {
           units: view0.units.length,
           cities: view0.cities.length,
@@ -1805,7 +1827,7 @@ export const useGame = create<State>((set, get) => {
       if (!view0.continued_after_victory && client.recordTurnTime) {
         try {
           const era = view0.players.find((player) => player.id === view0.me)?.era ?? 1;
-          client.recordTurnTime(view0.turn, endedAt, activeSeconds, era, currentPlaySessionId());
+          client.recordTurnTime(view0.turn, endedAt, activeSeconds, era, currentPlaySessionId(), JSON.stringify(workload?.summary(view0, submitted[0] ?? [])));
         } catch (e) {
           console.error('legatum: turn play time was not recorded', e);
         }
@@ -2301,12 +2323,18 @@ export const useGame = create<State>((set, get) => {
       const archivePlaytest = isAstraPlaytestPage();
       set({ busy: 'Surveying the map…', error: null });
       const tStart = perfNow();
+      markGameStart();
       try {
         const client = await createClient();
+        const tMap = perfNow();
         await client.newGame(setup);
+        const tMapDone = perfNow();
+        try { performance.mark('legatum:newgame-done'); } catch { /* no User Timing */ }
         if (archivePlaytest) archivePlaytests.add(client);
         afterLoad(client, startedAtPhoneWidth);
         const tReady = perfNow();
+        // After afterLoad, which starts this game's perf summary from zero.
+        if (tMap !== null && tMapDone !== null) recordNewGameMs(tMapDone - tMap);
         if (tStart !== null && tReady !== null) recordStartToTurn1Ms(tReady - tStart);
         const isObserver = get().observer.active;
         if (isObserver) {
@@ -2323,6 +2351,7 @@ export const useGame = create<State>((set, get) => {
         if (views) writeAutosave(client, views);
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
+        markGameStartEnded();
         set({ busy: null, error: isMissingWasmError(message) ? message : `Could not start the game: ${message}` });
       }
     },
@@ -2437,6 +2466,11 @@ export const useGame = create<State>((set, get) => {
         planes: oldHold.planes.filter((id) => !changedPlanes.includes(id)),
         asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)),
         healing: oldHold.healing?.filter((id) => !changedPlanes.includes(id)) } } : held;
+      workloadFor(s)?.edit(
+        changed.map((i) => next[i]!),
+        seatErrors.some((err) => changed.includes(err.index)),
+        next.length < curOrders.length,
+      );
       set({ orders: o, errors: e, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
@@ -2578,6 +2612,7 @@ export const useGame = create<State>((set, get) => {
           const plan = await addCityAutomatedOrders(seatView, await addCampaignOrders(seatView, await addAutomatedOrders(seatView, seatOrders)));
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
+          workloadFor(get())?.planned(seatOrders, plan.orders);
           submitted = orders.map((list, i) => i === s ? plan.orders : list);
           set({ orders: submitted });
           const firstUnchosen = plan.unchosen_cities[0];
@@ -3028,6 +3063,11 @@ useGame.subscribe((state, previous) => {
 
 useGame.subscribe((state, previous) => {
   if (state.screen !== previous.screen || state.client !== previous.client || state.seat !== previous.seat) cancelTurnFeedback();
+  if (state.endTurnConfirmation && !previous.endTurnConfirmation) workloadFor(state)?.prompted();
+  if (state.selection?.kind === 'city' && (previous.selection?.kind !== 'city' || previous.selection.id !== state.selection.id)) {
+    const view = state.views?.[state.seat];
+    if (view?.cities.some((c) => c.id === state.selection?.id && c.owner === view.me)) workloadFor(state)?.cityOpened();
+  }
 });
 
 // Orders entered for the turn in progress are kept beside its autosave, a moment after each change, and come back on Continue.

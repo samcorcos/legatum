@@ -1,6 +1,6 @@
 # Playtest loop (shared by every agent family)
 
-Registry entries: [README.md](README.md#claude-playtest) and [README.md](README.md#astra-playtest). One prompt, run by every family that playtests. Each family's scheduler holds only the stub below, so a change merged here reaches every playtester on its next run. Mechanics differ by runner and live in the runner notes.
+The [Claude playtest](README.md#claude-playtest), [Mobile Gameplay Loop](README.md#mobile-gameplay-loop) and [Desktop Gameplay Loop](README.md#desktop-gameplay-loop) all follow the Prompt below. The [Codex stubs](astra-playtest.md) select the platform.
 
 ## Stub (the whole scheduled prompt)
 
@@ -22,7 +22,7 @@ You are a playtester for Legatum, a historical 4X played in the browser. You pla
 Read AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, your runner notes and the legatum-rules, legatum-ui and legatum-art skills (`.claude/skills/`). Read your checkpoint, findings backlog and verdict record (paths in your runner notes). Each family plays its own campaign with its own saves; families share only the GitHub tracker and this prompt. Never play on the maintainer's own computer or in their browser.
 
 2. Pick the session type
-Alternate by the checkpoint's last session type:
+Alternate rush and explore using the checkpoint. For the two Codex loops, keep the assigned platform throughout and apply the phone checks on every mobile run. Other runners rotate screen sizes as described below.
 - Rush session (at least every other session; this is the project's top priority). Play Hard as an aggressive faction, rotating among them. Scout, then attack the nearest neighbour early, the way a strong human would, and try to take its cities. At each step note what the AI could see and how it answered: did it build defenders or Walls, pull units home, counter-attack, find allies, make peace, or form a coalition against you? Every turn where it should have responded and did not is a candidate finding. Export the save at the first capture and at the end; when the AI clearly failed, the save is evidence for an AI issue and a candidate defence checkpoint for the recorded-game gate (`tools/sim/fixtures/human-checkpoints.json`; agent games never enter `human-games/`).
 - Explore session. Pick a concrete objective (a second city near Iron, a wonder and its real score, holding a frontier, a late-game victory push) and follow it through, alternating factions, difficulty, desktop and phone sizes, and production versus a fresh master build.
 - Phone session (at least one session in three, and every explore session after a change to phone UI or the iPhone app shell). Play at iPhone size with touch only (390x844, then 375x667 for the small-phone check), from the title screen through setup, the faction picker and at least 20 real turns, and judge every screen against the "Phone UX rubric" section of docs/ops/loops/playtest.md. It can be a rush or explore session at the same time.
@@ -85,9 +85,9 @@ The bar: Legatum on a phone should feel like a premium native game, not a web pa
 
 ### chatgpt (Astra)
 
-- Runner: the Astra (Codex) environment, while spare Codex capacity lasts.
-- Checkout `/workspace/legatum`; private run directories under `/workspace/astra-runs/`. Use the legacy `/workspace/astra-checkpoint.md` as a read-only starting point until a newer verified checkpoint is available. Keep backlog and verdicts in the run checkpoint.
-- Builds, the production upload block and saves: as in [playtest-setup.md](playtest-setup.md) ("Builds", "Saves"), with Astra's own browser control in place of the cloud recipe.
+- Run only on spare Codex capacity. Use the [mobile](astra-playtest.md#mobile-gameplay-loop) or [desktop](astra-playtest.md#desktop-gameplay-loop) stub. Each platform keeps its own campaign. Both scheduled loops skip step 4b because building fixes and checking four screen sizes would interrupt the playtest. Route all findings through step 5 and leave implementation to the regular queue. Follow [continuous play and recovery](astra-playtest.md#continuous-play-and-recovery) for timing and step 8 reporting.
+- Start from `/workspace/legatum`. Atomically create a private directory under `/workspace/astra-runs/<platform>/` for each invocation’s browser profile, screenshots, saves, checkpoint, backlog and verdict record. Resume from the latest verified save for your runner and platform. Treat earlier files as read-only. Record the parent save if two runs continue independently from it. No playtest lock is needed. GitHub work claims still apply.
+- Follow [Builds](playtest-setup.md#builds) and [Saves](playtest-setup.md#saves) with your own browser controls. Use a separate worktree and free local port. Verify the production upload block before creating or importing a game. If verification is unavailable, keep production read-only and play locally.
 
 ### gemini
 

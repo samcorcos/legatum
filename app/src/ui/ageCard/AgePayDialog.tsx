@@ -53,7 +53,8 @@ export function payRows(view: PlayerView, card: AgeCard): Row[] {
       { label: price.resources.length === 1 ? 'Resource given up' : 'Resources given up', value: price.resources.join(', ') },
       { label: price.resources.length === 1 ? 'Your units that use it' : 'Your units that use them', value: `${card.unitsHit}` },
       { label: 'Their strength', value: `−${UNSUPPLIED_PERCENT}%`, tone: 'neg' },
-      { label: 'Supply returns', value: `turn ${view.turn + price.turns}` },
+      // Core lifts the Levy as turn `paid + turns` ends, so supply is back the turn after (`levy_text`'s "until turn N").
+      { label: 'Supply returns', value: `turn ${view.turn + price.turns + 1}` },
     ];
     case 'People': return card.cities.map((c) => ({ label: c.name, value: `${c.population} → ${c.population - c.lost} people`, tone: 'neg' as const }));
     case 'Captures': return [];

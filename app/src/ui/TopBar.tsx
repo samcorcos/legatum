@@ -4,7 +4,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
-import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, unpaidTreatise } from './eraResearch';
+import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
 import { GameMenu } from './GameMenu';
@@ -23,6 +23,7 @@ import { TrainingLine, TrainingTip } from './Training';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { empireOfPlayer } from '../empires';
+import { shortNumber } from './RivalsTable';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
@@ -99,12 +100,18 @@ export function TopBar() {
   const pending = pendingResearchQueue(orders ?? []);
   const queue = effectiveResearchQueue(orders ?? [], r);
   const researching = queue[0];
-  const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn, unpaidTreatise(view));
+  // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
+  const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
+  const notice = treatiseNotice(forecastView);
+  // While a Treatise takes all Science, the chip shows the pause in place of the progress bar.
+  const pause = treatisePause(forecastView);
+  const forecasts = queueSchedule(forecastView.research, queue, e.science_per_turn.total, view.turn, unpaidTreatise(forecastView));
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
   const goldNotes = <>
     {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
+    {phone && gold >= 1000 && queued <= 0 && <div className="bd-note" data-testid="treasury-note">Treasury <Amount n={gold.toLocaleString('en-US')} unit="Gold" /></div>}
     {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
   </>;
@@ -145,7 +152,9 @@ export function TopBar() {
             {/* Phones have no room for the warning cell: the Gold cell carries the alarm and its tip the details. */}
             {phone && warning && <span className="gold-warn-mark" role="img" aria-label="Treasury warning"><Icon name="ui-alert" size={14} /></span>}
             <YieldIcon k="gold" size={16} />
-            <b data-celebration-counter="gold">{gold}<CounterDelta counter="gold" /></b>
+            {/* Phones group the figure ("1,234", "12k" from 10,000); under 360 px beside Egypt's tomb cell it shortens
+                from 1,000 ("1.2k"). The exact figure is in the tap tip. */}
+            <b data-celebration-counter="gold">{phone ? <><span className="gold-full">{shortNumber(gold)}</span><span className="gold-tiny">{tinyGold(gold)}</span></> : gold}<CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
             <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
           </Tip>
@@ -161,8 +170,8 @@ export function TopBar() {
             <>
               <BreakdownTable b={e.science_per_turn} title="Science per turn" />
               {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
-              <div className="bd-note"><Amount n={r.progress} unit="Science" /> {treatiseNotice(view) ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}</div>
-              {treatiseNotice(view) && <div className="bd-note">{treatiseNotice(view)}</div>}
+              <div className="bd-note"><Amount n={r.progress} unit="Science" /> {notice ? 'stored; it goes to your Treatise first.' : 'stored toward research.'}</div>
+              {notice && <div className="bd-note">{notice}</div>}
               {noScience && <div className="bd-note"><Amounts text={noScience} /></div>}
             </>
           }
@@ -185,17 +194,18 @@ export function TopBar() {
           </span>
         </Tip>}
         <div className="research-slot">
-          <button className={`research-chip ${researching ? '' : 'needs'}`} title={treatiseNotice(view) ?? undefined} onClick={() => set({ techOpen: true })}>
+          <button className={`research-chip ${researching ? '' : 'needs'}`} title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {/* Phones hide the plan; the cell still names what is being researched. */}
             {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
             {researching ? <span className="research-chip-plan">
-              {forecasts.slice(0, 2).map((f, i) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === 1 && queue.length > 2 && ` +${queue.length - 2}`}</span>)}
+              {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
+              {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
             </span> : <b>{readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
-            {researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, Math.max(0, researchProgress(view) / r.cost * 100))}%` }} />
+            {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, Math.max(0, researchProgress(forecastView) / r.cost * 100))}%` }} />
             </span> : null}
           </button>
         </div>
@@ -226,4 +236,11 @@ export function TopBar() {
       </div>
     </header>
   );
+}
+
+/** The phone Gold figure at its narrowest (under 360 px beside Egypt's tomb cell): "1.2k" from 1,000, "12k" from 10,000.
+ * Rounds down below 10,000 so 9,999 reads "9.9k", never "10.0k". */
+export function tinyGold(n: number): string {
+  if (Math.abs(n) < 1000 || Math.abs(n) >= 10_000) return shortNumber(n);
+  return `${Math.trunc(n / 100) / 10}k`;
 }

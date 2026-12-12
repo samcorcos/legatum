@@ -432,7 +432,7 @@ describe('event formatting', () => {
     expect(mine.category).toBe('combat');
     expect(mine.text).toBe("Tithe Station fired on Hollow Crown's Scout: −14 health (66 left)");
     expect(mine.details[0]).toBe('Strength 16 (City 10, Population +6) vs 8 (Scout 5, Hills terrain +5, Wounded −2)');
-    expect(mine.details.join(' ')).toContain('weakest (least health) visible enemy military unit within 2 tiles');
+    expect(mine.details.join(' ')).toContain('fires at the enemy military unit with the least health within 2 tiles');
     expect(mine.tone).toBe('good');
     const theirs = formatEvent({ ...shot, attacker_owner: 2, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Spearman' } } as Event, ctx);
     expect(theirs.text).toBe("Hollow Crown's city Tithe Station fired on your Spearman: −14 health (66 left)");
@@ -810,6 +810,8 @@ it('reads the supply events: found, short and restored', () => {
   expect(short).toMatchObject({ text: 'Short of Iron: 2 buildings or units are idle. You have 6 Iron and need 8. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', tone: 'bad', category: 'economy', icon: 'resource-iron', at: here });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 2, used: 3 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have 2 Coal and need 3. Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toContain('You have no Coal and need 1. Bring a Coal deposit inside your borders');
+  // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2 }, { ...ctx, levyUntil: () => 170 }).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored: every building and unit works again', tone: 'good' });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 1, supplied: 1, used: 2 }, { ...ctx, idleSupplyNames: () => ['Bomber'] }).text).toContain('Short of Oil: 1 building or unit is idle. Idle: Bomber.');
 });

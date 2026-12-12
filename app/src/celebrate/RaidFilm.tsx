@@ -47,6 +47,6 @@ export function RaidFilm({ moment, campaign, dismiss }: { moment: Moment; campai
   }, [anim]);
   if (!src || !ready) return null;
   return <div className="era-takeover raid-film filming" role="dialog" aria-modal="true" aria-label={moment.title} data-game-overlay>
-    <Cinematic src={src} title={moment.title} testId="raid-film" started={() => markRaidFilmSeen(campaign, moment.owner)} done={dismiss} />
+    <Cinematic src={src} title={moment.title} kicker={moment.kicker} testId="raid-film" started={() => markRaidFilmSeen(campaign, moment.owner)} done={dismiss} />
   </div>;
 }

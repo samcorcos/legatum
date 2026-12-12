@@ -6,7 +6,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
-  campaignsOf, hostileOwner, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
+  campaignsOf, canTakeCity, hostileOwner, nearestReinforcement, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
@@ -62,6 +62,16 @@ function stageLine(c: Campaign): string {
   return prepared > 0 ? `Prepared assault: +${PREPARED_PERCENT}% on attacks for ${prepared} more turn${prepared === 1 ? '' : 's'} of fighting.` : `Attacking ${name}.`;
 }
 
+function NeedsMelee({ view, city, reinforcement, close }: { view: PlayerView; city: string; reinforcement?: UnitView; close?: () => void }) {
+  return <div className="campaign-line campaign-warning" role="status">
+    <b>This army can’t take {city}.</b> Send a melee or mounted unit to enter the city, even at zero city health.
+    {reinforcement && <button className="btn" onClick={() => {
+      close?.();
+      st().select({ kind: 'unit', id: reinforcement.id }, true);
+    }}>Select idle {unitName(view, reinforcement)}</button>}
+  </div>;
+}
+
 /** The army card, on the unit card of any member. */
 export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -73,8 +83,9 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
   return <section className="campaign-card" data-testid="campaign-card" aria-label={`Campaign of ${c.target.name}`}>
     <div className="campaign-kicker">Campaign{c.record ? ` · turn ${view.turn - c.record.started + 1}` : ' · starts this turn'}</div>
     <h4 className="campaign-title">Campaign of {c.target.name}</h4>
-    <Track c={c} />
-    <p className="campaign-line">{stageLine(c)}</p>
+    {canTakeCity(c.members)
+      ? <><Track c={c} /><p className="campaign-line">{stageLine(c)}</p></>
+      : <NeedsMelee view={view} city={c.target.name} reinforcement={nearestReinforcement(view, orders, c.target.pos)} />}
     <div className="campaign-group">
       <div className="campaign-lbl">Army · {c.members.length}{c.record?.lost ? ` · ${c.record.lost} lost` : ''}</div>
       {c.members.map((u) => <button key={u.id} className={`campaign-row${u.id === unit.id ? ' me' : ''}`} onClick={() => st().select({ kind: 'unit', id: u.id }, true)}>
@@ -225,9 +236,11 @@ export function CampaignLaunch() {
           <h3 id="campaign-launch-title" className="campaign-launch-title">{joining ? 'Join the campaign?' : `Take ${city.name}?`}</h3>
         </div>
       </div>
-      <p className="campaign-line">{joining
+      {!canTakeCity(units) && !canTakeCity(joining?.members ?? [])
+        ? <NeedsMelee view={view} city={city.name} />
+        : <p className="campaign-line">{joining
         ? `They join the army and attack ${city.name} with it.`
-        : `As a campaign, these units march on ${city.name} and attack together until it falls.`}</p>
+        : `As a campaign, these units march on ${city.name} and attack together until it falls.`}</p>}
       <section className="campaign-group" aria-label="Your units">
         <ArmyRows view={view} units={units} city={city} />
       </section>
@@ -285,7 +298,9 @@ export function CampaignDispatch() {
       <Icon name="mark-campaign" size={30} className="campaign-seal" />
       <div className="campaign-kicker">Campaign stalled</div>
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
-      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>
+      {c?.target && !canTakeCity(c.members)
+        ? <NeedsMelee view={view} city={e.city_name} reinforcement={nearestReinforcement(view, st().orders[st().seat] ?? [], c.target.pos)} close={close} />
+        : <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>}
       <div className="campaign-actions">
         <button className="campaign-go" autoFocus onClick={close}>Keep attacking</button>
         <button className="campaign-not-now" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>

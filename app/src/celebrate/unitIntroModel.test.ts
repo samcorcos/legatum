@@ -113,6 +113,17 @@ describe('unit intro copy agrees with its stat row', () => {
     if (copy.stats.moves !== UNIT_STATS.Tank.moves) expect(shown).toContain(`${copy.stats.moves} moves`);
     expect(copy.description).not.toContain(`${copy.stats.strength} strength`);
   });
+  it('no card repeats its lead line below the stats', () => {
+    for (const faction of FACTIONS) for (const kind of UNIT_KINDS) {
+      const id = unitIntroId(kind, faction);
+      if (!id) continue;
+      const copy = unitIntroCopy({ id, kind, faction });
+      const lead = copy.summary.replace(/\.$/, '');
+      expect(copy.description.split(/(?<=\.)\s+/).map(s => s.replace(/\.$/, ''))).not.toContain(lead);
+    }
+    expect(unitIntroCopy({ id: 'archer', kind: 'Archer', faction: 'Rome' }).description).toBe('');
+    expect(unitIntroCopy({ id: 'composite-archer', kind: 'CompositeArcher', faction: 'Rome' }).description).toBe('Classical composite bow.');
+  });
   it('the Keshig card states the shot limit once', () => {
     const copy = unitIntroCopy({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
     expect(`${copy.summary} ${copy.description}`.match(/take a city/g)?.length ?? 0).toBeLessThanOrEqual(1);

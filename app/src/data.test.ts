@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  DEFAULT_DECADENCE_SLOPE, ERA_NAMES, ageName, BUILDING_KINDS, BUILDING_STATS, RULES, decadenceCurveText, decadencePercent, decadenceRules, isProductionBuilding, itemName, pluralUnit,
+  DEFAULT_DECADENCE_SLOPE, ERA_NAMES, FACTIONS, ageName, BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, itemSummary, decadenceCurveText, decadencePercent, decadenceRules, isProductionBuilding, itemName, pluralUnit,
 } from './data';
 
 it('writes unit plurals the way the turn report and alarms say them', () => {
@@ -50,4 +50,19 @@ it('an Age is named once: the Machine Age era is not the "Machine Age Age"', () 
   expect(ageName('Machine Age')).toBe('Machine Age');
   expect(ERA_NAMES).toContain('Machine Age');
   for (const era of ERA_NAMES) expect(ageName(era)).not.toMatch(/Age Age/);
+});
+
+it("says each faction's own building yields on its build card, not the standard building's", () => {
+  // A card summary that opens with yields ("+3 Food; upgrades your Granary") must give this faction's numbers.
+  const lead = /^((?:\+\d+ [A-Z][a-z]+)(?:,? (?:and )?\+\d+ [A-Z][a-z]+)*)(?:;|$)/;
+  const parse = (text: string) => Object.fromEntries([...text.matchAll(/\+(\d+) ([A-Z][a-z]+)/g)].map(([, n, y]) => [y.toLowerCase(), Number(n)]));
+  const wrong: string[] = [];
+  for (const faction of FACTIONS) for (const building of BUILDING_KINDS) {
+    if (building === 'RiceStorehouse' || !lead.test(BUILDING_STATS[building].summary)) continue; // no people can build the Rice Storehouse
+    const said = itemSummary({ kind: 'Building', building }, faction).match(lead);
+    const real = Object.fromEntries(Object.entries(buildingStatsFor(faction, building).yields).filter(([, n]) => (n ?? 0) > 0));
+    if (!said || JSON.stringify(parse(said[1])) !== JSON.stringify(Object.fromEntries(Object.keys(parse(said[1])).map((k) => [k, real[k]])))
+      || Object.keys(real).some((k) => !(k in parse(said[1])))) wrong.push(`${faction} ${building}: "${said?.[1]}" vs ${JSON.stringify(real)}`);
+  }
+  expect(wrong).toEqual([]);
 });

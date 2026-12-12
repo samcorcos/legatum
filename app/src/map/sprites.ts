@@ -407,7 +407,7 @@ export function veteranNameLayout(ctx: CanvasRenderingContext2D, look: LookId, n
 }
 
 /**
- * A named veteran's regimental name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
+ * A named veteran's earned name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
  * inside it, the name in spaced display capitals (`veteranNameLayout`). Close zoom only (the far tier keeps the rank badge alone).
  */
 export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLayout, open = 1) {

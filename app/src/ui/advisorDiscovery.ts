@@ -14,6 +14,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
+import { cityFireIsLethal } from '../cityFire';
 
 export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -144,8 +145,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  // The third-perk popup offers the name itself, so the lesson is only for a veteran that has no name yet (its popup was put
-  // off) and is not being promoted this turn.
+  // The third perk earns the name (the naming ceremony shows it), so the lesson is only for a level 3+ veteran with no name
+  // yet (its third perk not taken) that is not being promoted this turn.
   if (!ctx.placingBuild && available('renameVeteran') && ctx.selection?.kind === 'unit') {
     const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3 && !u.name);
     if (veteran && !ctx.orders.some((o) => (o.type === 'RenameUnit' || o.type === 'PromoteUnit') && o.unit === veteran.id)) {
@@ -153,7 +154,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'renameVeteran',
         `Name your veteran ${unitLabel}`,
-        'Its third perk gives it a regimental name, or you can name it yourself now, for free. The name stays with the unit as it upgrades.',
+        'Its third perk earns it a name from its battles. You can also name it yourself now, for free.',
         [{ instruction: `${click} Name unit.`, target: control('renameVeteran') }],
         0,
       );
@@ -169,11 +170,13 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
       const payout = p.gold
-        ? `pays ${p.gold} Gold`
-        : `restores up to ${p.heal} health`;
+        ? `pays ${p.gold} Gold and stops`
+        : p.heal
+          ? `restores up to ${p.heal} health and stops`
+          : 'stops';
       const selectedPillager = ctx.selection?.kind === 'unit' && ctx.selection.id === pillager.id;
       return lesson('pillage', `Pillage the enemy ${imp}`,
-        `Pillaging an enemy ${imp} ${payout} and stops its tile bonus until repaired.`,
+        `Pillaging an enemy ${imp} ${payout} its tile bonus until repaired.`,
         [
           { instruction: `${click} your ${itemName({ kind: 'Unit', unit: pillager.kind }, faction)}.`, target: { kind: 'tile', hex: pillager.pos } },
           { instruction: `${click} Pillage.`, key: ctx.touch ? undefined : 'Shift+P', target: control('pillage') },
@@ -401,7 +404,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
+  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)
+    // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
+    && !cityFireIsLethal(v, unit)) {
     return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);
   }
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
@@ -453,7 +458,7 @@ function riversLesson(v: PlayerView, unit: PlayerView['units'][number], touch: b
         ? 'Tap the highlighted river tile to compare its settlement yields.'
         : 'Hover over the highlighted river tile to compare its settlement yields.')
     : (touch
-        ? 'Tap the river tile to inspect its yields and crossing rules.'
+        ? 'Press and hold the river tile to see its yields and crossing rules.'
         : 'Hover over the river tile to inspect its yields and crossing rules.');
   return {
     id: 'rivers',

@@ -6,4 +6,4 @@ The phone bar's cells already fill an iPhone SE exactly: Gold 64 px, Science 44,
 
 When adding anything to the phone top bar, measure on iPhone SE (320 px), not only iPhone 13 (390 px).
 
-Known gap (issue #1585): under 360 px a 4-digit Gold figure still does not fit beside the tomb cell, so the iPhone SE case checks 300 Gold only.
+Closed (issue #1585, 2026-12-12): the phone Gold figure is grouped ("1,234", "12k" from 10,000), and under 360 px beside the tomb cell it shortens from 1,000 ("1.2k", `TopBar.tsx::tinyGold`, switched by `touch.css`). The exact treasury is a "Treasury 1,234 Gold" line in the Gold tap tip. The iPhone SE case now checks 300, 1,234 and 12,345 Gold.

@@ -39,17 +39,17 @@ import { pendingSpend, goldOnHand } from './productionPurchases';
 /** `forecast` is null when core cannot forecast it yet: a War declared this turn (`spot.surprise`), or Peace (`spot.peace`: declare War first). */
 type Target = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
-/** Everything this aircraft could hit now, best first, with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. */
+/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first, with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. */
 function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: Hex) => BattleForecast | null): Target[] {
   const seen: Target[] = [];
   for (const s of hostile) {
-    if (seen.some((t) => hexEq(t.at, s.at) && t.name === s.name)) continue;
+    if (seen.some((t) => hexEq(t.at, s.at))) continue;
     const f = forecast(s.at);
     if (f || s.surprise) seen.push({ at: s.at, name: s.name, spot: s, peace: false, forecast: f });
   }
   const damage = (t: Target) => t.forecast?.expected_damage_to_defender ?? -1;
   seen.sort((a, b) => damage(b) - damage(a));
-  for (const s of peaceful) if (!seen.some((t) => hexEq(t.at, s.at) && t.name === s.name)) seen.push({ at: s.at, name: s.name, spot: s, peace: true, forecast: null });
+  for (const s of peaceful) if (!seen.some((t) => hexEq(t.at, s.at))) seen.push({ at: s.at, name: s.name, spot: s, peace: true, forecast: null });
   return seen;
 }
 
@@ -65,6 +65,8 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 /** What a strike that lands does, for the target picker: a certain result named as the card names it ("Drops it to 0
  * health" at a city), else the damage, with a walled city's Walls apart from its health. */
 export function strikeOutcome(f: BattleForecast, city: boolean): string {
+  // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time.
+  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.destroys ? 'Destroys the city' : `−${f.bombard.population_lost} population`;
   if (f.win_chance >= 100) {
     const label = forecastWinLabel(f, city, true, true);
     return label === 'destroy it' ? 'Destroys it' : label === 'destroy the garrison' ? 'Destroys the garrison' : 'Drops it to 0 health';
@@ -265,7 +267,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => client.forecast(view.me, plane.id, at, 'Ranged'));
           return targets.length === 0
             ? <li className="hint">{noTargetReason(view, city, plane.kind, orders)}</li>
-            : targets.map((t) => <li key={`${t.at.q},${t.at.r},${t.name}`}>
+            : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>
               <button className={`air-target${air.hover && hexEq(air.hover, t.at) ? ' lit' : ''}`} onPointerEnter={() => ring(t.at)} onPointerLeave={() => ring(null)} onFocus={() => ring(t.at)} onBlur={() => ring(null)}
                 onClick={() => (t.peace ? promptWar(t.spot.team, plane.id, t.at, true, true) : order({ type: 'AirStrike', plane: plane.id, target: t.at }))}>
                 <b>{t.name}</b>

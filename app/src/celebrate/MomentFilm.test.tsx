@@ -116,6 +116,27 @@ it('natural wonder discovery selects the slug film, runs Show on map on Return, 
   expect(jumpTo).toHaveBeenCalledWith(at);
   expect(host.querySelector('h2')).toBeNull();
 });
+it('a tap beside a natural wonder card with nothing to claim closes it; a rewarded card and the world wonder stay', async () => {
+  const report = useGame.getState().report!;
+  const base = report.moments![0][0];
+  const at = { q: 3, r: 2 };
+  const jumpTo = vi.fn();
+  useGame.setState({ jumpTo, report: { ...report, moments: [[
+    { ...base, id: 'nw-reward', wonder: undefined, naturalWonder: 'IguazuFalls', at, title: 'Iguazu Falls', kicker: 'Natural wonder discovered' },
+    { ...base, id: 'nw-claimed', wonder: undefined, naturalWonder: 'IguazuFalls', noReward: true, at, title: 'Iguazu Again', kicker: 'Natural wonder discovered' },
+    { ...base, id: 'ww', title: 'Marib Dam', wonder: 'MaribDam' },
+  ]] } });
+  render(); await act(async () => {});
+  const backdrop = () => host.querySelector<HTMLElement>('.world-wonder-backdrop')!;
+  // A rewarded discovery is held: a tap beside it does nothing.
+  act(() => backdrop().click()); expect(host.querySelector('h2')?.textContent).toBe('Iguazu Falls');
+  press('Escape'); expect(host.querySelector('h2')?.textContent).toBe('Iguazu Again');
+  // A tap on the card body keeps it; a tap beside it closes it without acting.
+  act(() => host.querySelector<HTMLElement>('article h2')!.click()); expect(host.querySelector('h2')?.textContent).toBe('Iguazu Again');
+  act(() => backdrop().click()); expect(jumpTo).not.toHaveBeenCalled();
+  expect(host.querySelector('h2')?.textContent).toBe('Marib Dam');
+  act(() => backdrop().click()); expect(host.querySelector('h2')?.textContent).toBe('Marib Dam');
+});
 it('per-seat natural wonder discovery handles two seats, shared vision, rejoin baseline, and crowded turns', () => {
   const view = useGame.getState().views![0];
   const at = { q: 2, r: 1 };
@@ -133,6 +154,7 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
   expect(later).toHaveLength(1);
   expect(later[0].deltas).toEqual([]);
   expect(later[0].at).toEqual(at);
+  expect(later[0].noReward).toBe(true);
 
   // 3. Shared vision teammate payout: teammate gets ONE card with both the film and partner reward attribution.
   const mateId = view.players.find((p) => p.id !== view.me)!.id;
@@ -142,6 +164,7 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
   expect(sharedNw).toHaveLength(1);
   expect(sharedNw[0].partner).toBe(true);
   expect(sharedNw[0].effect).toContain('+80 Gold');
+  expect(sharedNw[0].noReward).toBeUndefined();
 
   // 4. Crowded turn: naturalWonder is never folded into collapsed behind other major moments.
   const report = useGame.getState().report!;

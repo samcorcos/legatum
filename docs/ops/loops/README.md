@@ -24,17 +24,20 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Daily commitments check](#daily-commitments-check) | Claude | daily 8:41 ET | Finds agreed work that has stalled or not landed | [commitments-check.md](commitments-check.md) | no | enabled, last run 13:41 OK |
 | [Nightly lean check](#nightly-lean-check) | Claude (Fable) | daily 2:13 ET | Speed and size regressions, real players' telemetry | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 07:13 OK |
 | [Weekly lean improvement](#weekly-lean-improvement) | Claude (Fable) | Sunday 3:41 ET | One small behaviour-identical speed or size PR | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 12-06 OK |
+| [Weekly player performance report](#weekly-player-performance-report) | Claude | Monday 14:20 | Load, turn and frame times by kind of device from players' uploads, phones first | [player-perf-report.md](player-perf-report.md) | yes | scheduled 2026-12-12 (Claude task, first run 2026-12-14) |
 | [Claude playtest](#claude-playtest) | Claude | hourly :35 | Plays the game, files the top three findings | [playtest.md](playtest.md) (shared) | yes (spare capacity only) | paused 2026-12-11 after run 8 (23:35); kept for its history |
 | [Growth daily](#growth-daily) | Claude (Growth project) | daily, US Eastern morning | Listens and replies on Legatum's channels, does one piece of the week's plan, records numbers | [growth-daily.md](growth-daily.md) | spend cap in the Growth project | not scheduled yet: created in the Growth project after this row merges |
 | [Growth weekly](#growth-weekly) | Claude (Growth project) | Monday, US Eastern morning | Scores the week, judges experiments, plans the next week, reports to the maintainer | [growth-weekly.md](growth-weekly.md) | spend cap in the Growth project | not scheduled yet |
 | [Codex moderation](#codex-moderation) | Codex (Mac) | hourly :27 | Closes off-topic issues and PRs, hides off-topic comments | [codex-moderation.md](codex-moderation.md) | no | running, last log 14:27 "nothing new" |
-| [Codex supervisor](#codex-supervisor) | Codex (Mac) | hourly | Works a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | running, but every task on its list is done (see below) |
-| [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
+| [Codex supervisor](#codex-supervisor) | Codex (Mac) | retired 2026-12-12 | Worked a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | retired: every task on its list was done; launchd job unloaded, files kept |
+| [Mac housekeeping](#mac-housekeeping) | Mac (launchd) | daily 03:15 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | own launchd job since 2026-12-12; the 303-hour AWS session flagged on 12-11 ended with a reboot |
 | [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
 | [Hard AI ratchet](#hard-ai-ratchet) | Gemini (handoff-ready) | continuous on demand (paused) | Two-track Hard AI faction win-rate ratchet (#1160) on 6-player FFA | [hard-ai-ratchet.md](hard-ai-ratchet.md) | own | paused 2026-12-11 after merging Rome (#1496) and Switzerland (#1518) |
 | [Game analysis](#game-analysis) | Gemini (handoff-ready) | every 8m when active (paused) | Replays uploaded human games from R2, files/fixes reproducible engine & AI bugs | [game-analysis.md](game-analysis.md) | own | paused 2026-12-11 after Pass 158 (469 games analysed) |
-| [Astra playtest](#astra-playtest) | Codex | continuous while spare capacity | Plays the game, files findings for cross-family review | [playtest.md](playtest.md) (shared; earlier prompt in [astra-playtest.md](astra-playtest.md)) | own | not verifiable from a Claude session; switches to the shared stub when its scheduler is updated |
+| [Mobile Gameplay Loop](#mobile-gameplay-loop) | Codex | Browser sessions with hourly checks | Touch, phone layouts and gestures | [shared instructions and mobile checks](astra-playtest.md#mobile-gameplay-loop) | own | Paused 2026-12-12 by request |
+| [Desktop Gameplay Loop](#desktop-gameplay-loop) | Codex | Browser sessions with hourly checks | Mouse, keyboard and window layouts | [shared instructions and desktop checks](astra-playtest.md#desktop-gameplay-loop) | own | Enabled 2026-12-12, check progress.json |
+| [Gameplay Loop daily report](#gameplay-loop-daily-report) | Codex | 09:00 America/New_York daily | Combined mobile and desktop digest | [Report instructions](astra-playtest.md#daily-report) | own | Enabled 2026-12-12, check digest delivery |
 | [CI](#github-workflows) | Actions | every push and PR | `ci-ok`, the required check | [ci.yml](../../../.github/workflows/ci.yml) | no | running |
 | [Deploy web](#github-workflows) | Actions | push to `master` (app paths) | Deploys playlegatum.com | [deploy-web.yml](../../../.github/workflows/deploy-web.yml) | no | last deploy 14:05 OK |
 | [E2E nightly](#github-workflows) | Actions | daily 09:17 | Full browser suite on `master` | [e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml) | no | green on 12-10 after #1288; 8 new failures on 12-11 from the no-city elimination rule (#1486) and an alarm-screen key race, fixed in #1531 |
@@ -63,11 +66,15 @@ Long-lived session, Fable. Budget gate, then players' telemetry from uploaded ga
 
 Same session as the nightly check. One or two small behaviour-identical PRs a week. **Healthy:** a run in the last 8 days and, most weeks, a PR. **Stop:** pause it in Scheduled.
 
+## Weekly player performance report
+
+Long-lived cloud session, Monday. Budget gate, then `tools/games/analyse_games.py perf-report` over the week's uploads: p50 and p90 of title screen, engine, map making, start to map drawn, end turn, frame times and page memory, by kind of device, plus earlier visits that never finished loading or crashed. Flags thresholds and week-on-week regressions, finds causes, and posts the headline phone and desktop numbers. Reports in `/mnt/project-files/perf/players/` (private). **Healthy:** a report file dated in the last 8 days. **Stop:** pause it in Scheduled.
+
 ## Claude playtest
 
 **Paused on 2026-12-11** after its eighth run; the scheduled task is kept (not deleted) and its checkpoint stays in place, so it can resume where it stopped. Re-enable only by updating this row first.
 
-When enabled: fresh cloud session hourly at :35, thirty minutes after the heartbeat, running the [shared playtest prompt](playtest.md) as `claude`. Plays the real game in the cloud container's headless browser: at least every other session rushes a neighbour on Hard and files where the AI failed to respond; the others follow a concrete objective across factions, builds and screen sizes. Files at most three issues per session, each for review by another model family, and learns from the verdicts. At least one session in three plays on a phone size against the prompt's phone UX rubric (control placement, primary action, clipping, native feel, portrait media, timings), and small UI defects it finds it fixes itself in up to two PRs per session, which another model family reviews and merges. It runs only on spare capacity (more than half the weekly budget left, the same rule as the heartbeat's idle backlog) and keeps each session’s outputs in a private run directory. Checkpoint, saves, backlog and verdict record: `/mnt/project-files/playtest/` (private). **Healthy:** the checkpoint moved in the last day while the budget allowed, and most filed issues get an independent verdict. **Stop:** pause it in Scheduled; write "paused" at the top of the checkpoint to pause from inside.
+When enabled: fresh cloud session hourly at :35, thirty minutes after the heartbeat, running the [shared playtest prompt](playtest.md) as `claude`. Plays the real game in the cloud container's headless browser: at least every other session rushes a neighbour on Hard and files where the AI failed to respond; the others follow a concrete objective across factions, builds and screen sizes. Files at most three issues per session, each for review by another model family, and learns from the verdicts. At least one session in three plays on a phone size against the prompt's phone UX rubric (control placement, primary action, clipping, native feel, portrait media, timings), and small UI defects it finds it fixes itself in up to two PRs per session, which another model family reviews and merges. It runs only on spare capacity (more than half the weekly budget left, the same rule as the heartbeat's idle backlog) and keeps each session’s outputs in a private run directory. Checkpoints, saves, backlog and verdicts live under `/mnt/project-files/playtest/runs/` (private). **Healthy:** the checkpoint moved in the last day while the budget allowed, and most filed issues get an independent verdict. **Stop:** pause it in Scheduled; write "paused" at the top of the checkpoint to pause from inside.
 
 ## Growth daily
 
@@ -83,11 +90,11 @@ Mac launchd job `com.legatum.moderation`, minute 27 of every hour. Fetch (read-o
 
 ## Codex supervisor
 
-Mac launchd job `com.legatum.supervisor`, hourly. One Codex pass over a fixed task list, then `status.md`. As of 2026-12-11 every task on its list is `done` and passes finish in about a minute, so it is a candidate to retire or to give a new list. **Healthy:** `status.md` updated within the hour and at least one task not `done`. **Stop:** `launchctl unload ~/Library/LaunchAgents/com.legatum.supervisor.plist` (this also stops housekeeping, which it calls).
+Retired on 2026-12-12: every task on its list was `done` and each hourly pass only re-checked merged PRs. Its launchd job `com.legatum.supervisor` is unloaded and its plist moved to `~/Library/LaunchAgents/disabled/`; `run.sh`, the prompt, `status.md` and logs are kept. **Restart:** give it a new task list, move the plist back and `launchctl bootstrap` it (then unload `com.legatum.housekeeping`, since `run.sh` calls housekeeping itself).
 
 ## Mac housekeeping
 
-Called by every supervisor pass; runs once a night. Report: `~/LegatumData/ops/housekeeping/latest.md`. On 2026-12-11 it flagged three problems, including an AWS session-manager process that had been running for 303 hours. **Healthy:** `latest.md` is from the last 26 hours and its first line is `PROBLEMS: none`.
+Own launchd job `com.legatum.housekeeping`, daily at 03:15 local (nice 10, background priority); before 2026-12-12 the supervisor called it. Report: `~/LegatumData/ops/housekeeping/latest.md`. **Healthy:** `latest.md` is from the last 26 hours and its first line is `PROBLEMS: none`. **Stop:** `launchctl bootout gui/$(id -u)/com.legatum.housekeeping`.
 
 ## Codex repo heartbeat
 
@@ -105,9 +112,18 @@ Long-lived interactive loop (currently run by Gemini in Antigravity, written so 
 
 Single-owner loop (currently run by Gemini in Antigravity on the maintainer's Mac, self-scheduling a `+8m` one-off timer while active; paused on 2026-12-11 after Pass 158). Acquires the exclusive ledger lock (`~/LegatumData/game-analysis-ledger/.lock`, matching `tools/games/analyse_games.py`), polls Cloudflare R2 (`https://games.playlegatum.com/v1/read/games`), replays up to 2 due human games per pass on trusted `origin/master` commits (`game_dump` stdout for hash mismatches + `events.jsonl` for `OrderFailed`, skipping tape replay when `initial_state` is present, and `legatum-analyze` for archive/incident analysis), and files issues or Draft PRs under two-key peer review. Persistent ledger: `~/LegatumData/game-analysis-ledger/ledger.json` (`469` analysed games); cached engine binaries: `~/LegatumData/game-analysis/engine/bin/` and `~/LegatumData/game-analysis-ledger/engine/bin/`. Designed so any agent family (`gemini`, `claude`, or `chatgpt`) with `$LEGATUM_GAMES_READ_TOKEN` and the ledger can take it over. **Healthy:** `ledger.json` advances on new due uploads (or logs quiet ticks) when active. **Stop:** tell the running session to pause/stop, cancel its scheduled timer, and mark it paused here.
 
-## Astra playtest
+## Mobile Gameplay Loop
 
-Runs in the Astra (Codex) environment with its own checkout and private per-run checkpoints and saves, while spare Codex capacity lasts. It moves to the [shared playtest prompt](playtest.md) (as `chatgpt`) once its scheduler holds that file's stub. That prompt also brings the phone sessions and the small UI-fix step (4b), so after the switch this loop fixes small phone defects too, in PRs another model family reviews. Files candidates for review by another model family (its issues end "Filed by Astra (OpenAI)"). **Healthy:** new candidates or verdicts in the tracker most days. **Stop:** in the Codex environment that runs it.
+Touch, phone layouts and gestures. Use the [mobile stub](astra-playtest.md#mobile-gameplay-loop). Gaps between sessions are normal. At each hourly check, [resume or recover](astra-playtest.md#continuous-play-and-recovery) from the latest verified save under `/workspace/astra-runs/mobile/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+
+## Desktop Gameplay Loop
+
+Mouse, keyboard and window layouts. Use the [desktop stub](astra-playtest.md#desktop-gameplay-loop). Gaps between sessions are normal. At each hourly check, [resume or recover](astra-playtest.md#continuous-play-and-recovery) from the latest verified save under `/workspace/astra-runs/desktop/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.
+
+## Gameplay Loop daily report
+
+Check for one digest covering both platforms, including any missing data. [Report instructions](astra-playtest.md#daily-report). Pause the report separately by name in Codex. This leaves both playtests unchanged.
+
 
 ## GitHub workflows
 

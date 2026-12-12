@@ -1,6 +1,9 @@
 // The race panel's chips and hold strips: the public facts a rivals-table row carries beside its name
 // (a closed country, Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
+import { useGame } from '../store';
+import type { PlayerView } from '../types';
+import { holdBreakdown, lossToReset } from '../holdSources';
 import { Star } from '../brand/ornaments';
 import { DECADENCE_FOOD_RULE, POWER_RULE, decadenceCurveText, decadenceRules, type DecadenceRules } from '../data';
 import { Icon } from './bits';
@@ -105,7 +108,7 @@ export function holdWords(row: VpRow, { short = false }: { short?: boolean } = {
 }
 
 /** The countdown with the fact first, for a narrow strip that must never cut it: "Wins in 7 turns", "You win in 1 turn". */
-function holdHeadline(row: VpRow): string {
+export function holdHeadline(row: VpRow): string {
   const left = row.hold!.left;
   const when = left === 0 ? 'this turn' : `in ${left} turn${left === 1 ? '' : 's'}`;
   return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : 'Wins'} ${when}`;
@@ -119,13 +122,19 @@ function HoldMeter({ row }: { row: VpRow }) {
   </span>;
 }
 
+function holdSummary(view: PlayerView, row: VpRow) {
+  const { sources, known, permanent } = holdBreakdown(view, row);
+  if (!known || !sources) return `Below ${row.target} VP to reset`;
+  return permanent ? `${sources.secured} VP kept for good` : `${lossToReset(row)} VP loss to reset`;
+}
+
 /**
  * Teams holding their VP target are counting down to the win: the race says so above its rows,
  * in the empire's own colour, a red-ringed alarm when it is a rival's and gilt when it is yours.
  * Two strips at most in the race; the sheet shows them all.
  */
 /** `named`: the headline carries the empire's name (a wide strip), instead of leaving it to the line under it. */
-export function HoldStrips({ model, limit = 2, named = false }: { model: VpModel; limit?: number; named?: boolean }) {
+export function HoldStrips({ view, model, limit = 2, named = false }: { view: PlayerView; model: VpModel; limit?: number; named?: boolean }) {
   if (!model.holds.length) return null;
   const shown = model.holds.slice(0, limit);
   return <div className="vhc-holds-list" role="group" aria-label="Teams holding their victory target">
@@ -137,6 +146,9 @@ export function HoldStrips({ model, limit = 2, named = false }: { model: VpModel
           <small>{row.isMine || named ? `Holding ${row.vp} of ${row.target} VP` : `${row.label} · holding ${row.vp} of ${row.target} VP`}</small>
         </span>
         <HoldMeter row={row} />
+        <button type="button" className="link vhc-reset" onClick={() => useGame.getState().set({ vpExpanded: true })}>
+          {holdSummary(view, row)} · See points
+        </button>
       </div>
     ))}
     {model.holds.length > shown.length && <div className="vhc-hold-more">+{model.holds.length - shown.length} more holding</div>}

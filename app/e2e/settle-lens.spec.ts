@@ -8,6 +8,8 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
 import { settleLensFixture } from '../src/test/settleLensFixture';
+import { moveCost } from '../src/data';
+import { distance, tileIndex, within } from '../src/hex';
 import { showMapOptions } from './overlayHelpers';
 
 type Tile = { index: number; band?: string; rank?: number };
@@ -30,11 +32,24 @@ const test = base.extend<{}, { devURL: string }>({
 
 const { rich, indiaThreeHexSite, ...setup } = settleLensFixture();
 
-async function open(page: Page) {
-  await page.addInitScript(({ game }) => {
+/** The same scene with the Settler two tiles off the rich site, so Best spot is not its own tile
+ * and the site inspector offers "Preview move to this site". */
+function settlerAwayFixture() {
+  const away = settleLensFixture(), f = away.fixture, centre = away.rich;
+  const at = within(centre, 2).find((h) => {
+    const i = tileIndex(h, f.width, f.height);
+    return distance(h, centre) === 2 && i >= 0 && moveCost(f.terrain[i]) !== null && !f.wonder?.[i]
+      && f.owner[i] < 0 && !f.units.some((u) => distance(u.pos, h) === 0);
+  })!;
+  f.units.find((u) => u.id === away.settler)!.pos = at;
+  return { ...away, settlerAt: at };
+}
+
+async function open(page: Page, advisor = false, fixture = setup.fixture) {
+  await page.addInitScript(({ game, advisor }) => {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(setup.fixture) });
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: [] }));
+  }, { game: coreFixture(fixture), advisor });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');
@@ -43,7 +58,7 @@ async function open(page: Page) {
 }
 
 /** Select the Settler (the lens turns on by itself), centre it and set the zoom. */
-async function frameSettler(page: Page, zoom: number) {
+async function frameSettler(page: Page, zoom: number, unit: { id: number; at: { q: number; r: number } } = { id: setup.settler!, at: setup.settlerAt! }) {
   await page.evaluate(({ id, at, zoom }) => {
     const w = window as unknown as MapWindow;
     const s = w.legatum.getState();
@@ -52,7 +67,7 @@ async function frameSettler(page: Page, zoom: number) {
     s.jumpTo(at);
     w.legatumMap.camera.zoom = zoom;
     w.legatumMap.redraw();
-  }, { id: setup.settler!, at: setup.settlerAt!, zoom });
+  }, { id: unit.id, at: unit.at, zoom });
   await page.waitForTimeout(600);
 }
 
@@ -169,6 +184,9 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         const legend = document.querySelector('.minimap .lens-legend')!.getBoundingClientRect();
         return card.right <= legend.left || card.left >= legend.right || card.bottom <= legend.top || card.top >= legend.bottom;
       }), { message: 'the ranked site inspector clears the Settle legend' }).toBe(true);
+      // A short laptop window (#1541): the card keeps room for its explanation and its button.
+      const inspectorCard = await inspector.evaluate((el) => el.closest('.map-touch-card')!.getBoundingClientRect().toJSON());
+      expect(inspectorCard.height, 'the site inspector is tall enough to read').toBeGreaterThanOrEqual(160);
       const details = inspector.locator('.settlement-breakdown');
       await expect(details.locator('summary')).toHaveText('Details');
       expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
@@ -209,6 +227,121 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     });
   });
 }
+
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) for (const advisor of [true, false]) test.describe(`site inspector at ${width}x${height} (#1541), advisor ${advisor ? 'on' : 'off'}`, () => {
+  test.use({ viewport: { width, height } });
+  test('Best spot away from the Settler keeps a readable card with its Preview button in view', async ({ page }) => {
+    const away = settlerAwayFixture();
+    await open(page, advisor, away.fixture);
+    await frameSettler(page, 1, { id: away.settler!, at: away.settlerAt });
+    await expect(page.locator('.advisor-card')).toHaveCount(advisor ? 1 : 0);
+    await showMapOptions(page);
+    await page.getByRole('button', { name: 'Inspect best spot', exact: true }).click();
+    const inspector = page.getByLabel('Settlement suitability').last();
+    await expect(inspector.locator('[data-settle-band]')).toBeVisible();
+    const best = await page.evaluate(() => {
+      const w = window as unknown as MapWindow;
+      const tile = w.legatumMap.lensTiles.find((t) => t.rank === 1)!;
+      const width = w.legatum.getState().views![0].width;
+      const col = tile.index % width, row = Math.floor(tile.index / width);
+      return { q: col - (row - (row & 1)) / 2, r: row };
+    });
+    expect(distance(best, away.settlerAt), 'Best spot is not the Settler\'s own tile').toBeGreaterThan(0);
+    await expect.poll(() => inspector.evaluate((el) => Math.round(el.closest('.map-touch-card')!.getBoundingClientRect().height)),
+      { message: 'the site inspector is tall enough to read' }).toBeGreaterThanOrEqual(160);
+    // The action shows without scrolling the page or the card: it is in the window, inside the card's
+    // unscrolled box, and it is what the pointer hits at both its top and bottom edge.
+    const preview = page.getByRole('button', { name: 'Preview move to this site' });
+    await expect(preview).toBeVisible();
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    const shown = await preview.evaluate((b) => {
+      const card = b.closest('.map-touch-card')!, c = card.getBoundingClientRect(), r = b.getBoundingClientRect();
+      const hit = (y: number) => b.contains(document.elementFromPoint(r.left + r.width / 2, y));
+      return { scrolled: card.scrollTop, inside: r.top >= c.top && r.bottom <= c.bottom, hits: hit(r.top + 2) && hit(r.bottom - 2) };
+    });
+    expect(shown, 'Preview move is visible without scrolling').toEqual({ scrolled: 0, inside: true, hits: true });
+    const clear = await inspector.evaluate((el) => {
+      const card = el.closest('.map-touch-card')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.topbar, .advisor-card, .unit-panel, .minimap .lens-legend, .seatbar > *')].every((o) => {
+        const b = o.getBoundingClientRect();
+        return b.height === 0 || card.right <= b.left || card.left >= b.right || card.bottom <= b.top || card.top >= b.bottom;
+      });
+    });
+    expect(clear, 'the site inspector covers none of the top bar, advisor, unit panel, legend or seat bar').toBe(true);
+    const overHex = await page.evaluate((hex) => {
+      const w = window as unknown as MapWindow;
+      const map = document.querySelector('[data-game-map]')!.getBoundingClientRect(), p = w.legatumMap.toScreen(hex);
+      const card = document.querySelector('.map-touch-card')!.getBoundingClientRect();
+      const x = map.left + p.x, y = map.top + p.y;
+      return x > card.left && x < card.right && y > card.top && y < card.bottom;
+    }, best);
+    expect(overHex, 'the site inspector leaves the Best spot tile in view').toBe(false);
+    await shot(page, `${width}x${height}`, `06-inspect-preview-advisor-${advisor ? 'on' : 'off'}`);
+    // Opening Details scrolls the explanation inside the card; the action stays put and in view.
+    await inspector.locator('.settlement-breakdown summary').click();
+    await expect(inspector).toContainText('Site quality:');
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    const pinned = await preview.evaluate((b) => {
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, foot = b.parentElement!;
+      const card = b.closest('.map-touch-card')!.getBoundingClientRect();
+      // Nothing scrolled shows in the strip between the button and the card's bottom edge.
+      return { hit: b.contains(document.elementFromPoint(x, r.top + r.height / 2)), below: document.elementFromPoint(x, (r.bottom + card.bottom) / 2) === foot };
+    });
+    expect(pinned, 'Preview move stays in view, with no text showing under it, with Details open').toEqual({ hit: true, below: true });
+    await shot(page, `${width}x${height}`, `06b-inspect-details-advisor-${advisor ? 'on' : 'off'}`);
+  });
+});
+
+// Phone: the Settle legend sits above the lens chip at the foot of the map, where the site card opens too.
+test.describe('site inspector on a 390x844 phone (#1541)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('Best spot opens a card that the Lens chip and Settle legend do not cover', async ({ page }) => {
+    const away = settlerAwayFixture();
+    await open(page, false, away.fixture);
+    await frameSettler(page, 1, { id: away.settler!, at: away.settlerAt });
+    await expect(page.locator('.settle-persistent-legend')).toBeVisible();
+    await showMapOptions(page);
+    await page.getByRole('button', { name: 'Inspect best spot', exact: true }).click();
+    const inspector = page.getByLabel('Settlement suitability').last();
+    await expect(inspector.locator('[data-settle-band]')).toBeVisible();
+    const preview = page.getByRole('button', { name: 'Preview move to this site' });
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    // The closed Lens chip and the Settle legend share the card's place at the foot of the map: none of the
+    // card is under them, so what a finger hits anywhere on it is the card itself.
+    await expect.poll(() => inspector.evaluate((el) => {
+      const card = el.closest('.map-touch-card')!, c = card.getBoundingClientRect();
+      const covered: string[] = [];
+      for (let y = c.top + 4; y < c.bottom - 4; y += 12) for (let x = c.left + 8; x < c.right - 8; x += 24) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && !card.contains(hit)) covered.push(hit.className.toString());
+      }
+      return [...new Set(covered)];
+    }), { message: 'nothing covers the site card' }).toEqual([]);
+    await shot(page, '390x844', '06-inspect-preview-phone');
+    // Closing the card brings the chip and legend back.
+    await page.locator('.map-touch-card').getByRole('button', { name: /^Close/ }).click();
+    await expect(page.locator('.map-touch-card')).toHaveCount(0);
+    await expect(page.locator('.settle-persistent-legend')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Lens: / })).toBeVisible();
+  });
+});
+
+// Phone: the always-shown Settle key is its own slip, readable over dark forest and grassland (#1629).
+for (const [width, height] of [[390, 844], [375, 667]] as const) test.describe(`Settle key on a ${width}x${height} phone (#1629)`, () => {
+  test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  test('the Settle key sits on a slip with the selected Settler', async ({ page }) => {
+    await open(page);
+    await frameSettler(page, 1);
+    const legend = page.locator('.settle-persistent-legend');
+    if (height >= 700) {
+      await expect(legend).toBeVisible();
+      const look = await legend.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, border: s.borderTopStyle }; });
+      expect(look.bg, 'the key has a background of its own').not.toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/);
+      expect(look.border).not.toBe('none');
+    }
+    await shot(page, `${width}x${height}`, '07-phone-settle-key');
+  });
+});
 
 test.describe('hidden-city founding gap', () => {
   test.use({ viewport: { width: 1000, height: 600 } });

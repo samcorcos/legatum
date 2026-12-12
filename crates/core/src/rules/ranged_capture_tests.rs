@@ -230,3 +230,41 @@ fn a_melee_unit_moving_in_after_the_shots_does_take_it() {
     assert_eq!(owner(&next, city), PlayerId(0), "{events:#?}");
     assert_eq!(next.units[&spear].pos, city_at);
 }
+
+/// Shots that bring an empty city to 0 HP and a Spearman that walks in, all in one turn: the
+/// captor's own hits are not an attack on its new city (issue #1645).
+#[test]
+fn a_city_taken_this_turn_does_not_say_it_was_attacked() {
+    let Siege {
+        mut s,
+        city,
+        city_at,
+        archers,
+        last_defender,
+    } = siege();
+    s.units.remove(&last_defender);
+    s.cities.get_mut(&city).unwrap().hp = 10;
+    let spear = unit(&mut s, 0, UnitKind::Spearman, city_at.neighbor(0));
+    let os = two(
+        vec![
+            shoot(archers[0], city_at),
+            shoot(archers[1], city_at),
+            move_to(spear, city_at),
+        ],
+        vec![],
+    );
+    let (next, events) = resolve_turn(&s, &os);
+    assert_eq!(owner(&next, city), PlayerId(0), "{events:#?}");
+    assert_eq!(
+        next.cities[&city].last_attacked_turn,
+        Some(s.turn),
+        "the shots hit the city"
+    );
+    let taken = crate::view::player_view(&next, PlayerId(0))
+        .cities
+        .into_iter()
+        .find(|c| c.id == city)
+        .and_then(|c| c.detail)
+        .unwrap();
+    assert!(!taken.attacked_last_turn);
+}

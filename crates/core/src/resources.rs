@@ -1236,6 +1236,22 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     )
 }
 
+/// While a Levy holds supply of `resource` (own deposits or a lease's imports), why there is none and
+/// until when ("the Levy takes all your Coal until turn 170."), in place of advice to find or improve
+/// a deposit. The same condition as the supply table's "Given up for the Levy" row.
+pub fn levy_text(state: &GameState, p: PlayerId, resource: Resource) -> Option<String> {
+    let levy = state.player(p).levy.as_ref()?;
+    let before_levy =
+        supplied_ignoring_levy(state, p, resource) + net_resource_transfer(state, p, resource);
+    (levied(state, p, resource) && before_levy > 0).then(|| {
+        format!(
+            "the Levy takes all your {} until turn {}.",
+            name(resource),
+            levy.until + 1
+        )
+    })
+}
+
 fn shortage_text(
     state: &GameState,
     p: PlayerId,
@@ -1248,6 +1264,9 @@ fn shortage_text(
     let supply =
         view_supply.map_or_else(|| supplied(state, p, resource), |s| s.supplied(p, resource));
     if supply == 0 {
+        if let Some(text) = levy_text(state, p, resource) {
+            return format!("Needs 1 {r}: {text}");
+        }
         return format!(
             "Needs 1 {r}: you have none yet. {}",
             fix_clause(

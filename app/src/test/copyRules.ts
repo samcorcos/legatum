@@ -199,4 +199,5 @@ export const EXCEPTIONS: { text: string; rule: string; why: string }[] = [
   { text: 'standing regiments', rule: 'regiments', why: 'lore: the tagmata were regiments' },
   { text: 'trip-hammer', rule: 'hammer', why: 'lore: a real machine' },
   { text: 'Spartan citizens', rule: 'citizens', why: 'lore: the Spartiates were citizens; this is history, not a city\'s population' },
+  { text: ') vs ', rule: 'long', why: 'a battle\'s "Strength A (parts) vs B (parts)" breakdown is a number readout, not a sentence; a veteran with two perks runs past 30 tokens' },
 ];

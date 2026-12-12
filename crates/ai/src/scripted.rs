@@ -265,6 +265,90 @@ mod swiss_playbook_difficulty_tests {
     }
 }
 
+/// Below this health a player campaign member may move away from its target (Hard pulls it back
+/// to heal); at or above it the leash keeps it on the target.
+const CAMPAIGN_HEAL_HP: i32 = 50;
+
+/// The same leash as `campaign_plan`, on the look-ahead's orders: a healthy member the search
+/// would move farther from the target than it stands, or keep idle where the planner has it
+/// act, plays its planner orders (`base`) instead. A member below `CAMPAIGN_HEAL_HP` may still
+/// be pulled back to heal or held.
+pub(crate) fn leash_search_orders(
+    view: &PlayerView,
+    target: legatum_core::CityId,
+    found: Vec<Order>,
+    base: Vec<Order>,
+) -> Vec<Order> {
+    let unit = legatum_core::rules::units::order_unit;
+    let Some(pos) = view.cities.iter().find(|c| c.id == target).map(|c| c.pos) else {
+        return base;
+    };
+    let healthy = |id: UnitId| {
+        view.units
+            .iter()
+            .find(|u| u.id == id)
+            .filter(|u| u.hp >= CAMPAIGN_HEAL_HP)
+    };
+    let acts = |o: &Order| {
+        matches!(
+            o,
+            Order::MoveUnit { .. }
+                | Order::MoveUnitPath { .. }
+                | Order::RangedAttack { .. }
+                | Order::Pillage { .. }
+        )
+    };
+    let acting =
+        |orders: &[Order], id: UnitId| orders.iter().any(|o| unit(o) == Some(id) && acts(o));
+    let mut strays: BTreeSet<UnitId> = found
+        .iter()
+        .filter_map(|o| match o {
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => healthy(*unit)
+                .filter(|u| to.distance(pos) > u.pos.distance(pos))
+                .map(|u| u.id),
+            _ => None,
+        })
+        .collect();
+    // Nor does a healthy member sit out a turn the planner would have it act: the rollouts
+    // can't see the defender's Gold or purchases, so sparing its wounds looks free when it
+    // delays the capture.
+    strays.extend(
+        base.iter()
+            .filter_map(unit)
+            .filter(|id| healthy(*id).is_some() && acting(&base, *id) && !acting(&found, *id)),
+    );
+    found
+        .into_iter()
+        .filter(|o| unit(o).is_none_or(|u| !strays.contains(&u)))
+        .chain(
+            base.into_iter()
+                .filter(|o| unit(o).is_some_and(|u| strays.contains(&u))),
+        )
+        .collect()
+}
+
+/// The player campaign look-ahead's budget: up to 512 rollouts of 8 turns for the battle at the
+/// target, 8 per candidate (2 to screen), a soft cap of `cap_ms` on the caller's clock (read
+/// between batches of 8 rollouts), and a turn sooner worth `CAMPAIGN_TURN_WEIGHT` Production.
+pub fn campaign_search_config() -> crate::training::TrainingConfig {
+    crate::training::TrainingConfig {
+        rollouts: 8,
+        screen: 2,
+        max_rollouts_per_battle: 512,
+        horizon: 8,
+        cap_ms: 2_000,
+        max_battles: 1,
+        turn_weight: CAMPAIGN_TURN_WEIGHT,
+        source: "campaign".into(),
+        ..Default::default()
+    }
+}
+
+/// What a turn sooner is worth to a campaign's look-ahead, in Production (Hard's battle search
+/// uses 15). Its rollouts can't see the defender's Gold, so they expect the city to fall sooner
+/// than it does; at 15, holding a turn to spare wounds looked free and the lab took fewer cities.
+const CAMPAIGN_TURN_WEIGHT: i64 = 600;
+
 impl ScriptedBrain {
     /// Run Hard's existing tactical planner on a small arena view, without asking its
     /// strategic layer to fund a campaign or choose production. Offline studies only.
@@ -294,8 +378,10 @@ impl ScriptedBrain {
     /// Player campaigns (#1431): Hard's tactical planner pinned on `target`, for `members`
     /// only. Only members get orders; nothing is bought, upgraded or spent; no difficulty lapse.
     /// A leash keeps the force on the objective: a member never moves farther from the target
-    /// than both 4 tiles and where it stands now (it holds instead of falling back across the
-    /// map). Members are not held back to wait for stragglers (that cost captures and units in
+    /// than where it stands now. Hard's planner may still want a member elsewhere (a strike on
+    /// another target, a staging tile out of the city's fire); the leash drops that move and the
+    /// member marches on, or attacks, the target instead. Below half health a member may still
+    /// pull back to heal. Members are not held back to wait for stragglers (that cost captures and units in
     /// the combat lab); an army that happens to gather earns the Prepared assault bonus in core.
     /// (A first version ran Hard's committed strike operation, `operation.rs`; it took fewer
     /// cities with twice the losses in the combat lab, so it was dropped.)
@@ -331,6 +417,11 @@ impl ScriptedBrain {
         p.dedupe_first_steps();
         p.supported_defence_orders();
         let here = |id: UnitId| view.units.iter().find(|u| u.id == id).map(|u| u.pos);
+        // A healthy member never moves away from the target: Hard may want it elsewhere (a strike
+        // on another target, a staging tile out of the city's fire), and the leash drops that move
+        // and sends it at the target instead. A member below `CAMPAIGN_HEAL_HP` keeps Hard's move,
+        // which may pull it back to heal.
+        let mut leashed: Vec<UnitId> = Vec::new();
         let orders = std::mem::take(&mut p.orders)
             .into_iter()
             .filter(|o| {
@@ -338,7 +429,16 @@ impl ScriptedBrain {
             })
             .filter(|o| match o {
                 Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
-                    here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos).max(4))
+                    let hurt = view
+                        .units
+                        .iter()
+                        .any(|u| u.id == *unit && u.hp < CAMPAIGN_HEAL_HP);
+                    let kept =
+                        hurt || here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos));
+                    if !kept {
+                        leashed.push(*unit);
+                    }
+                    kept
                 }
                 Order::UpgradeUnit { .. }
                 | Order::UpgradeSiege { .. }
@@ -348,7 +448,8 @@ impl ScriptedBrain {
             .collect::<Vec<_>>();
         // Hard's planner may keep a member back as a city's garrison or a reserve. A campaign
         // member is the player's to send: one still outside the gathering ring with nothing to do
-        // marches on the city instead (a member in its own city included).
+        // marches on the city instead (a member in its own city included), and so does one the
+        // leash stopped, wherever it stands (beside the city, that is an attack).
         let acts = |o: &Order| {
             matches!(
                 o,
@@ -368,7 +469,8 @@ impl ScriptedBrain {
                         // The view's `moves_left` is what last turn left; the coming turn refreshes it.
                         && u.max_moves > 0
                         && u.occupation_lock.is_none()
-                        && u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS
+                        && (leashed.contains(id)
+                            || u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS)
                 })
             })
             .filter(|id| {
@@ -388,6 +490,77 @@ impl ScriptedBrain {
                 .map(|unit| Order::MoveUnit { unit, to: pos }),
         );
         CampaignPlan { orders, ..status }
+    }
+
+    /// `campaign_orders` with a look-ahead: once members are in reach of the city, the battle
+    /// search (`training.rs`) tries other orders for each member and plays every candidate a few
+    /// turns ahead, keeping the one that takes the city soonest at the least cost. It searches a
+    /// state built from the seat's own view (`search::determinize`), so it sees nothing the player
+    /// cannot. `cfg` sets its budget. Only members get orders.
+    pub fn campaign_search_orders(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+        cfg: &crate::training::TrainingConfig,
+        clock: &dyn Fn() -> u64,
+    ) -> Vec<Order> {
+        let base = self.campaign_orders(view, target, members);
+        let seed = self.seed ^ u64::from(view.turn);
+        let prior = crate::search::prior_map(view, seed);
+        let state = crate::search::determinize(view, &prior, seed);
+        let only: BTreeSet<UnitId> = members.iter().copied().collect();
+        let cfg = crate::training::TrainingConfig {
+            campaign: members.to_vec(),
+            ..cfg.clone()
+        };
+        let mut run = crate::training::TrainingRun::with_units(
+            &state,
+            BTreeMap::from([(view.me, base.clone())]),
+            &cfg,
+            &[],
+            |b| b.city == Some(target),
+            Some(&only),
+        );
+        if run.is_done() {
+            return base;
+        }
+        let start = clock();
+        while !run.step(8, clock().saturating_sub(start)) {}
+        let unit = legatum_core::rules::units::order_unit;
+        let mut result = run.finish(clock().saturating_sub(start));
+        let found: Vec<Order> = result
+            .orders
+            .remove(&view.me)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|o| unit(o).is_some_and(|u| only.contains(&u)))
+            .collect();
+        leash_search_orders(view, target, found, base)
+    }
+
+    /// `campaign_plan` with the look-ahead's orders (`campaign_search_orders` on
+    /// `campaign_search_config`): what the game plays for a player campaign. `clock` (ms) softly
+    /// enforces the config's time cap, read between batches of 8 rollouts; the best orders found
+    /// by then are played.
+    pub fn campaign_search_plan(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+        clock: &dyn Fn() -> u64,
+    ) -> CampaignPlan {
+        let status = campaign_status(view, target, members);
+        CampaignPlan {
+            orders: self.campaign_search_orders(
+                view,
+                target,
+                members,
+                &campaign_search_config(),
+                clock,
+            ),
+            ..status
+        }
     }
 
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
@@ -2119,5 +2292,82 @@ pub fn campaign_status(
         phase,
         in_place,
         total: alive.len() as u32,
+    }
+}
+
+#[cfg(test)]
+mod campaign_search_leash_tests {
+    use super::*;
+    use legatum_core::{CityId, GameState, PlayerId, player_view};
+
+    const ME: PlayerId = PlayerId(0);
+    const TARGET: CityId = CityId(31);
+    const MEMBER: UnitId = UnitId(198);
+
+    /// The recorded campaign of `tests/fixtures/campaign-leash-t131.md`, with member 198 at `hp`.
+    fn view(hp: i32) -> (PlayerView, Hex, Hex) {
+        let mut state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
+            &include_bytes!("../tests/fixtures/campaign-leash-t131.json.gz")[..],
+        ))
+        .unwrap();
+        state.units.get_mut(&MEMBER).unwrap().hp = hp;
+        let view = player_view(&state, ME);
+        let city = view.cities.iter().find(|c| c.id == TARGET).unwrap().pos;
+        let at = state.units[&MEMBER].pos;
+        let away = at
+            .neighbors()
+            .into_iter()
+            .max_by_key(|h| h.distance(city))
+            .unwrap();
+        assert!(away.distance(city) > at.distance(city));
+        (view, city, away)
+    }
+
+    #[test]
+    fn a_healthy_member_the_search_sends_away_plays_the_planner_order() {
+        let (view, city, away) = view(100);
+        let found = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: away,
+        }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found, base.clone()),
+            base
+        );
+    }
+
+    #[test]
+    fn a_healthy_member_the_search_holds_back_plays_the_planner_order() {
+        let (view, city, _) = view(100);
+        let found = vec![Order::SkipUnit { unit: MEMBER }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found, base.clone()),
+            base
+        );
+    }
+
+    #[test]
+    fn a_hurt_member_may_pull_back_to_heal() {
+        let (view, city, away) = view(CAMPAIGN_HEAL_HP - 1);
+        let found = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: away,
+        }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found.clone(), base),
+            found
+        );
     }
 }

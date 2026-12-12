@@ -1,4 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
+// a switch stands in for it so the advisor's Heal guard can be checked on the fixture engine.
+const fire = vi.hoisted(() => ({ lethal: false }));
+vi.mock('../cityFire', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../cityFire')>();
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a) };
+});
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
@@ -141,6 +149,11 @@ describe('feature discovery', () => {
     const { ctx, city, scout } = await fixture();
     ctx.selection = { kind: 'unit', id: scout.id };
     scout.hp = 60; scout.resting_heal = { total: 10, parts: [['Rest', 10]] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
+    // City fire that destroys the unit before anyone moves: resting saves nothing.
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
+    fire.lethal = false;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
     scout.resting_heal.total = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
@@ -378,6 +391,11 @@ describe('feature discovery', () => {
     // advisorWhy explains Mine pillage Gold payout.
     scout.pillage = { improvement: 'Mine', heal: 0, gold: 50 };
     expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain('50 Gold');
+
+    // A faction without Gold (the Inca) is promised neither Gold nor 0 health.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 0 };
+    const noGold = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(noGold!.why).toBe('Pillaging an enemy Mine stops its tile bonus until repaired.');
 
     // Repair recommendations say Repair rather than Build.
     const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };
@@ -1125,6 +1143,6 @@ describe('feature discovery', () => {
     expect(milLesson?.id).toBe('rivers');
     expect(milLesson?.steps[0].instruction).toBe('Hover over the river tile to inspect its yields and crossing rules.');
     expect(milLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
-    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Tap the river tile to inspect its yields and crossing rules.');
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Press and hold the river tile to see its yields and crossing rules.');
   });
 });

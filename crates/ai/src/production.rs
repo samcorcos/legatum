@@ -5492,8 +5492,8 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // Preserve an adequate defender already under construction, and a city
-            // investment finishing now unless the city is forecast to fall this turn.
+            // Preserve an adequate defender under construction, a troop due next turn (#1262), and
+            // a city investment finishing now unless the city is forecast to fall this turn.
             let falls = self.defense_risk(c, None).falls;
             // A Settler well under way is finished, not swapped: it cost a citizen and most of
             // its Production, and a swapped one waits for the next quiet turn (gene
@@ -5523,8 +5523,9 @@ impl Planner<'_> {
                     && (!needs_ranged
                         || matches!(item, ProductionItem::Unit { unit }
                     if self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged > 0))
-            }) || (!falls
-                && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, None)))
+            }) || (d.turns_to_complete == Some(1) && d.producing.is_some_and(is_military_unit))
+                || (!falls
+                    && (d.turns_to_complete == Some(1) || self.keeps_committed_unit(c, None)))
             {
                 continue;
             }
@@ -5592,6 +5593,18 @@ impl Planner<'_> {
                         std::cmp::Reverse(o.item),
                     )
                 });
+            // A troop under way that finishes no later than the replacement is kept: banked
+            // Production stays with its item, so a swap for a slower shooter delays both (#1262,
+            // recorded Lahore: Spearman at 38 of 80 swapped for an Archer, swapped back, neither
+            // finished before the capture). A fresh troop with nothing banked still yields.
+            let keep_current = best.is_some_and(|opt| {
+                d.producing.is_some_and(is_military_unit)
+                    && d.production_stored > 0
+                    && d.turns_to_complete.is_some_and(|t| t <= opt.turns)
+            });
+            if keep_current {
+                continue;
+            }
             if let Some(opt) = best {
                 self.orders.push(Order::SetProduction {
                     city: c.id,
@@ -6896,6 +6909,95 @@ mod bombardment_purchase_tests {
             matches!(o, Order::SetProduction { city, item }
             if city.0 == 1 && is_military_unit(*item))
         }));
+    }
+
+    #[test]
+    fn falling_city_finishes_a_troop_due_next_turn_but_not_a_civilian() {
+        // #1262 (recorded Celtic capital, T24): a city forecast to fall swapped a Spearman one
+        // turn from done for an Archer, the threat pass swapped back, and nothing finished.
+        let home = Hex::new(8, 8);
+        let run = |item: ProductionItem| {
+            let mut view = ViewBuilder::new(24, 16)
+                .city(1, ME, home, 4)
+                .city(2, ME, Hex::new(20, 3), 2)
+                .gold(0)
+                .unit(50, ENEMY, UnitKind::Archer, Hex::new(10, 8))
+                .unit(51, ENEMY, UnitKind::Archer, Hex::new(8, 10))
+                .unit(52, ENEMY, UnitKind::Spearman, Hex::new(9, 8))
+                .unit(53, ENEMY, UnitKind::Spearman, Hex::new(8, 9))
+                .build();
+            view.cities[0].hp = 40;
+            let d = view.cities[0].detail.as_mut().unwrap();
+            d.producing = Some(item);
+            d.turns_to_complete = Some(1);
+            let mut p = Planner::new(&view, Knobs::for_faction(Faction::Celts), Faction::Celts, 7);
+            p.difficulty = AiDifficulty::Hard;
+            assert!(
+                p.defense_risk(&view.cities[0], None).falls,
+                "forecast to fall"
+            );
+            p.plan_emergency_production();
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { city, .. } if city.0 == 1))
+        };
+        let spear = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        assert!(
+            !run(spear),
+            "the Spearman due next turn is finished, not swapped for an Archer"
+        );
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        assert!(
+            run(settler),
+            "a civilian due next turn still yields to a defender"
+        );
+    }
+
+    #[test]
+    fn falling_city_keeps_a_part_built_troop_that_beats_the_swap() {
+        // #1262 (recorded Indian capital Lahore, T21): a Spearman at 38 of 80 was swapped for a
+        // slower Archer, then swapped back; banked Production stays with its item, so neither
+        // finished before the capture. A fresh Spearman with nothing banked still yields.
+        let home = Hex::new(8, 8);
+        let spear = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let run = |stored: i32| {
+            let mut view = ViewBuilder::new(24, 16)
+                .city(1, ME, home, 4)
+                .city(2, ME, Hex::new(20, 3), 2)
+                .gold(0)
+                .unit(50, ENEMY, UnitKind::Archer, Hex::new(10, 8))
+                .unit(51, ENEMY, UnitKind::Archer, Hex::new(8, 10))
+                .unit(52, ENEMY, UnitKind::Spearman, Hex::new(9, 8))
+                .unit(53, ENEMY, UnitKind::Spearman, Hex::new(8, 9))
+                .build();
+            view.cities[0].hp = 40;
+            let d = view.cities[0].detail.as_mut().unwrap();
+            let archer_turns = d
+                .options
+                .iter()
+                .filter(|o| is_military_unit(o.item) && o.turns > 0)
+                .map(|o| o.turns)
+                .min()
+                .unwrap();
+            assert!(archer_turns >= 2, "every replacement takes 2 turns or more");
+            d.producing = Some(spear);
+            d.production_stored = stored;
+            d.turns_to_complete = Some(2);
+            let mut p = Planner::new(&view, Knobs::for_faction(Faction::Celts), Faction::Celts, 7);
+            p.difficulty = AiDifficulty::Hard;
+            p.plan_emergency_production();
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::SetProduction { city, .. } if city.0 == 1))
+        };
+        assert!(!run(38), "the part-built Spearman is finished");
+        assert!(run(0), "a fresh Spearman still yields to a shooter");
     }
 
     #[test]

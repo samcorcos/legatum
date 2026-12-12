@@ -134,7 +134,7 @@ describe('Combined combat forecast UI (#953)', () => {
     expect(s.totalCount).toBe(3);
     expect(s.rows.map((r) => r.key)).toEqual(['ranged', 'city-fire', 'melee']);
     expect(s.rows[1].label).toContain('Roma city fire');
-    expect(s.rows[1].note).toContain('auto');
+    expect(s.rows[1].note).toBe('(least health in range)');
     expect(s.rows[2].detail).toBe('0 damage');
     expect(s.rows[2].note).toContain('ranged wave already destroys target');
   });

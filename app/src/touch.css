@@ -21,6 +21,11 @@
 .map-touch-card .confirm-order { width: 100%; }
 /* Confirm stays in view while the forecast scrolls under it (UI review, PR 157: at 1000x600 it fell below the card's fold). */
 .map-touch-card .confirm-order { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 6px 0 var(--tip-bg), 0 -6px 12px var(--tip-bg); }
+/* The Settle site card's "Preview move" stays in view while the site's explanation scrolls (#1541). A sticky footer, not a
+   shadow (.btn's clip-path clips shadows), covers the card's 12px bottom padding so no scrolled text shows under the button. */
+.map-touch-card .settle-preview { position: sticky; bottom: -12px; z-index: 1; padding: 8px 0 12px; background: var(--tip-bg); }
+.map-touch-card .settle-preview:last-child { margin-bottom: -12px; }
+.map-touch-card .settle-preview .btn { width: 100%; }
 /* The summary above Confirm already gives the head: the full card below starts at the sides. */
 .map-touch-card .forecast .forecast-head { display: none; }
 .map-touch-card .forecast, .map-touch-card .tilecard {
@@ -33,6 +38,13 @@
   animation: none;
 }
 .map-touch-card .forecast { max-height: none; overflow: visible; }
+/* In an order preview the tile's details fold under one row: open, the nested tile card sits flush below it. */
+.map-touch-card .touch-tile-details { margin-top: 8px; border-top: 1px solid var(--rule); }
+.map-touch-card .touch-tile-details > .tilecard { margin-top: 4px; }
+/* Right after the forecast card's own rule, a second rule would double it. */
+.map-touch-card .forecast + .touch-tile-details { border-top: 0; }
+/* The good-style reinforcement promise, as the tile card shows it on hover. */
+.map-touch-card .reinforce-good { color: var(--good); font-weight: 600; }
 .map-touch-card .bd { min-width: 0; }
 .map-context-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
@@ -165,6 +177,12 @@
   /* Under 360 px (iPhone SE) the count would squeeze Research: the icon and its progress underline stay, the
      count is in the tap tip. */
   @media (max-width: 359px) { .topbar .tomb-stat .tomb-readout.is-short .tomb-short { display: none; } }
+  /* The phone Gold figure: grouped ("1,234", "12k"); under 360 px with the tomb cell on, the short "1.2k" (#1585). */
+  .topbar .gold-stat .gold-tiny { display: none; }
+  @media (max-width: 359px) {
+    .topbar:has(.tomb-stat) .gold-stat .gold-full { display: none; }
+    .topbar:has(.tomb-stat) .gold-stat .gold-tiny { display: inline; }
+  }
   /* Every resource keeps its own 44 px tap target in a second top-bar row. */
   .topbar .supplies { position: absolute; top: 52px; left: 0; right: 0; height: 44px; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rule); background: var(--topbar-bg); }
   .topbar .supplies .supply-stat { height: 44px; min-width: 44px; padding: 0 7px; border-left: 1px solid var(--rule); flex: none; flex-wrap: nowrap; }

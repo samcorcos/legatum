@@ -861,6 +861,11 @@ struct Fight {
 /// genes), so a forecast or assault change is measured against the same forced policies.
 static ATTACKER_PARAMS: std::sync::OnceLock<legatum_ai::AiParams> = std::sync::OnceLock::new();
 /// `--training-compare`: the training search's settings, and its log.
+/// `--campaign-search BUDGET[,HORIZON[,CAPTURE%[,TURN_WEIGHT[,PER_CANDIDATE]]]]`: player campaigns plan
+/// with the look-ahead (`ScriptedBrain::campaign_search_orders`); unset values are the game's
+/// (`campaign_search_config`: 512,8,100,600,8), with no clock cap.
+static CAMPAIGN_SEARCH: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
+    std::sync::OnceLock::new();
 static TRAINING_CFG: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
     std::sync::OnceLock::new();
 static TRAINING_LOG: std::sync::OnceLock<std::sync::Mutex<std::io::BufWriter<fs::File>>> =
@@ -1141,7 +1146,11 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
         let massed = alive.iter().filter(|h| h.distance(city_pos) <= 3).count();
         let attacker_orders = if policy == Policy::Campaign {
             let members: Vec<UnitId> = initial_att.iter().map(|(id, _)| *id).collect();
-            brains[0].campaign_orders(&legatum_core::player_view(&s, PlayerId(0)), city, &members)
+            let view = legatum_core::player_view(&s, PlayerId(0));
+            match CAMPAIGN_SEARCH.get() {
+                Some(cfg) => brains[0].campaign_search_orders(&view, city, &members, cfg, &|| 0),
+                None => brains[0].campaign_orders(&view, city, &members),
+            }
         } else {
             policy_orders(
                 &s,
@@ -1212,7 +1221,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             first_attack = Some(turns);
         }
         if keep_trace {
-            let mut line = format!("turn {turns}: city hp {}", s.cities[&city].hp);
+            let mut line = format!(
+                "turn {turns}: city hp {}",
+                s.cities.get(&city).map_or(0, |c| c.hp)
+            );
             for u in s.units.values() {
                 let _ = write!(
                     line,
@@ -1259,7 +1271,11 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             }
         }
         if breach_turn.is_none()
-            && (next.cities[&city].hp <= 0 || next.cities[&city].owner == PlayerId(0))
+            // A city emptied by fire can be destroyed outright (rules 138): that ends the fight too.
+            && next
+                .cities
+                .get(&city)
+                .is_none_or(|c| c.hp <= 0 || c.owner == PlayerId(0))
         {
             breach_turn = Some(turns);
         }
@@ -1273,7 +1289,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             legatum_core::rules::cities::process_cities(&mut s, &mut economy_events);
             s.turn += 1;
         }
-        let captured = s.cities[&city].owner == PlayerId(0);
+        let Some(c) = s.cities.get(&city) else {
+            break;
+        };
+        let captured = c.owner == PlayerId(0);
         let attackers_left = initial_att
             .iter()
             .any(|(id, _)| s.units.get(id).is_some_and(|u| is_military(u.kind)));
@@ -1281,7 +1300,7 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             break;
         }
     }
-    let captured = s.cities[&city].owner == PlayerId(0);
+    let captured = s.cities.get(&city).is_some_and(|c| c.owner == PlayerId(0));
     let mut loss_cost = 0.0;
     let mut attacker_lost = 0;
     for (id, cost) in &initial_att {
@@ -1944,6 +1963,31 @@ fn counts(args: &[String], key: &str, default: &[&str]) -> Vec<usize> {
 /// Hard's pinned tactical planner (`ai`), the forced `storm`, and the scoped campaign
 /// (`campaign`), same dice per repeat. Writes `OUT/campaign-compare.json` and `OUT/cells.csv`.
 fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
+    if let Some(v) = arg(args, "--campaign-search") {
+        let mut parts = v
+            .split(',')
+            .map(|n| n.parse::<u64>().expect("--campaign-search"));
+        // Starts from the game's own config (`campaign_search_config`) with no clock cap; each
+        // value given replaces its counterpart.
+        let game = legatum_ai::campaign_search_config();
+        let budget = parts.next().expect("rollouts");
+        let horizon = parts.next().unwrap_or(u64::from(game.horizon));
+        let capture = parts.next().unwrap_or(game.capture_percent as u64);
+        let turn_weight = parts.next().unwrap_or(game.turn_weight as u64);
+        let samples = parts.next().unwrap_or(u64::from(game.rollouts));
+        let cfg = legatum_ai::training::TrainingConfig {
+            turn_weight: turn_weight as i64,
+            capture_percent: capture as i64,
+            rollouts: samples as u32,
+            screen: (samples as u32 / 4).max(1),
+            max_rollouts_per_battle: budget,
+            horizon: horizon as u32,
+            cap_ms: 0,
+            source: "lab".into(),
+            ..game
+        };
+        CAMPAIGN_SEARCH.set(cfg).expect("cfg once");
+    }
     let repeats: u32 = arg(args, "--repeats").map_or(4, |v| v.parse().expect("repeats"));
     let stride: usize = arg(args, "--stride").map_or(1, |v| v.parse().expect("stride"));
     let seed0: u64 = arg(args, "--seed0").map_or(1000, |v| v.parse().expect("seed0"));

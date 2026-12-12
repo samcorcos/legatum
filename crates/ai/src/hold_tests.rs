@@ -246,3 +246,50 @@ fn army_value_matches_core_for_ranged_promoted_and_unsupplied_units() {
     unit.military = false;
     assert_eq!(crate::hold::army_value(&unit), 0);
 }
+
+#[test]
+fn a_held_rival_capital_breaks_a_thin_hold_even_when_we_retake_our_own() {
+    let mut v = rival_next_door(RelationState::War);
+    v.standings[1] = standing(2, 10, 10, Some(5));
+    let city = &mut v.cities[1];
+    city.original_capital = true;
+    city.original_capital_of = Some(ME);
+    let capital = city.id;
+    let holder = &mut v.players[2];
+    holder.vp_sources = vec![(VpSource::CapitalTaken { capital }, 1)];
+    let check = |view: &PlayerView, denied, gained| {
+        let mut p = Planner::new(
+            view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        let city = &view.cities[1];
+        assert_eq!(p.hold_city_points(city), denied);
+        assert_eq!(p.capital_capture_vp(city), gained);
+        assert_eq!(
+            p.hold_denial_city(city),
+            super::denial_priority(view, ENEMY, || denied)
+        );
+    };
+    check(&v, 1, 0);
+    v.cities[1].original_capital_of = Some(MATE);
+    check(&v, 1, 0);
+    v.cities[1].original_capital_of = Some(PlayerId(3));
+    check(&v, 1, 1);
+    let thin = super::denial_priority(&v, ENEMY, || 1);
+    v.standings[1].vp = 11;
+    check(&v, 1, 1);
+    assert!(super::denial_priority(&v, ENEMY, || 1) < thin);
+    v.players[2].vp_sources = vec![
+        (VpSource::CapitalSacked { capital }, 1),
+        (
+            VpSource::CapitalTaken {
+                capital: CityId(99),
+            },
+            1,
+        ),
+    ];
+    check(&v, 0, 1);
+}
