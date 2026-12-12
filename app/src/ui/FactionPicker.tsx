@@ -194,7 +194,7 @@ export function FactionPicker({
               >
                 <PortraitRoundel faction={f} size={phone ? 52 : 32} className="fs-thumb" eager={phone} />
                 <span className="fs-tile-text">
-                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</span>
+                  <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</span>
                   <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : isLocked(f) ? paidLine : FACTION_SHEETS[f].identity}</span>
                 </span>
                 {current === i && <Icon name="ui-check" size={14} className="ui-mark fs-tile-check" />}
@@ -289,7 +289,7 @@ export function FactionSheetView({
       <div className="fs-hero">
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">
-          <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta: selectable manually for any player or AI seat, excluded from Random until out of beta.">Beta</span>}</div>
+          <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</div>
           {paid && <p className="fs-paid fs-paid-note" data-testid="fs-paid-note"><Icon name="mark-lock" size={12} className="ui-mark" /> A paid faction. AI empires can play it.</p>}
           <p className="fs-lore">{sheet.lore}</p>
           <div className="fs-ratings">

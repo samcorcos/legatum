@@ -318,7 +318,8 @@ export function slotColorFactions(l: Lobby, own: Owned = owned()): (Faction | nu
 
 /**
  * Each seat's faction, with Random drawn from the map seed. A human seat's Random draws only from the
- * factions the host owns (`purchases.ts`); AI seats draw from every faction. When everything is owned
+ * factions the host owns (`purchases.ts`); AI seats may be given any faction by hand. Random excludes Beta
+ * factions for every seat. When everything is owned
  * (the default) the draw is exactly the old one.
  */
 function resolveFactions(l: Lobby, own: Owned = OWN_EVERYTHING): Faction[] {
