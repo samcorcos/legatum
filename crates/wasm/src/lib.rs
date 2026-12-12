@@ -3195,13 +3195,28 @@ pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
 }
 
 /// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
-/// pinned on `city`, for exactly the `members` (a JSON array of unit ids), planned only from the
-/// seat's own fogged view. Stateless: a fresh Hard brain each call.
+/// pinned on `city`, for exactly the `members` (a JSON array of unit ids), with the battle at the
+/// city searched a few turns ahead (`ScriptedBrain::campaign_search_plan`), planned only from
+/// the seat's own fogged view. Stateless: a fresh Hard brain each call.
 #[wasm_bindgen]
 pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, JsError> {
     js(guard(|| {
         campaign_orders_json(view_json, city, members_json)
     }))
+}
+
+/// Wall-clock milliseconds, for a campaign look-ahead's time cap (`Date.now()` in the browser).
+fn now_ms() -> u64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        js_sys::Date::now() as u64
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64)
+    }
 }
 
 pub fn campaign_orders_json(
@@ -3226,7 +3241,7 @@ pub fn campaign_orders_json(
         view.me,
         legatum_core::AiDifficulty::Hard,
     );
-    to_json(&brain.campaign_plan(&view, city, &members))
+    to_json(&brain.campaign_search_plan(&view, city, &members, &now_ms))
 }
 
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the

@@ -85,6 +85,27 @@ pub struct TrainingConfig {
     pub persist: bool,
     /// Round 2 (b): leave battles with aircraft near them to Hard (the arena has no aircraft).
     pub skip_air: bool,
+    /// A player campaign's members: in rollouts they keep playing the campaign
+    /// (`ScriptedBrain::campaign_orders`) rather than Hard's free tactics. Empty: not a campaign.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaign: Vec<UnitId>,
+    /// The attacked city's worth in the score, percent of `city_value` (a campaign's one goal).
+    #[serde(default = "hundred")]
+    pub capture_percent: i64,
+    /// Production a turn sooner is worth in the score (`TURN_WEIGHT` by default). A campaign
+    /// sets it high: its rollouts can't see the defender's Gold or what it will buy, so they
+    /// expect the city to fall sooner than it does, and a low price on a turn makes waiting
+    /// to spare wounds look free.
+    #[serde(default = "turn_weight")]
+    pub turn_weight: i64,
+}
+
+fn turn_weight() -> i64 {
+    TURN_WEIGHT
+}
+
+fn hundred() -> i64 {
+    100
 }
 
 impl Default for TrainingConfig {
@@ -103,6 +124,9 @@ impl Default for TrainingConfig {
             top_k: 3,
             persist: false,
             skip_air: false,
+            campaign: Vec::new(),
+            capture_percent: 100,
+            turn_weight: TURN_WEIGHT,
         }
     }
 }
@@ -955,6 +979,19 @@ fn score(
     decided: Option<u32>,
     horizon: u32,
 ) -> Parts {
+    score_with(start, end, b, decided, horizon, 100, TURN_WEIGHT)
+}
+
+/// `score` with the attacked city worth `capture_percent` of its usual value.
+fn score_with(
+    start: &GameState,
+    end: &GameState,
+    b: &Battle,
+    decided: Option<u32>,
+    horizon: u32,
+    capture_percent: i64,
+    turn_weight: i64,
+) -> Parts {
     let mut parts = Parts {
         turns: i64::from(decided.unwrap_or(horizon)),
         ..Parts::default()
@@ -989,11 +1026,11 @@ fn score(
         let value = city_value(city.population);
         let after = end.cities.get(&city.id);
         let owner = after.map(|c| c.owner);
-        let early = i64::from(horizon - decided.unwrap_or(horizon).min(horizon)) * TURN_WEIGHT;
+        let early = i64::from(horizon - decided.unwrap_or(horizon).min(horizon)) * turn_weight;
         let hp_lost = i64::from(city.hp - after.map_or(0, |c| c.hp)) * CITY_HP_WEIGHT;
         match b.kind {
             BattleKind::Attack if owner == Some(b.seat) || owner.is_none() => {
-                parts.city += value + early
+                parts.city += value * capture_percent / 100 + early
             }
             BattleKind::Attack => parts.city_hp = hp_lost,
             BattleKind::Defend if owner != Some(b.seat) => parts.city -= value + early,
@@ -1020,6 +1057,7 @@ fn rollout(
     horizon: u32,
     stance: Stance,
     centre: Hex,
+    cfg: &TrainingConfig,
 ) -> Parts {
     let mut s = arena.clone();
     s.dice_seed = Some(Rng::derive(seed, &[1]).next_u64());
@@ -1046,7 +1084,27 @@ fn rollout(
         } else {
             let view = legatum_core::player_view(&s, b.seat);
             let hard = seat_brain.tactical_orders(&view, seat_target);
-            stance_orders(&view, stance, hard, centre, REACH + 1, b.city)
+            let hard = stance_orders(&view, stance, hard, centre, REACH + 1, b.city);
+            match (cfg.campaign.is_empty(), b.city) {
+                (false, Some(city)) => {
+                    // A campaign's members keep playing the campaign; the seat's other units
+                    // play Hard.
+                    let members: Vec<UnitId> = cfg
+                        .campaign
+                        .iter()
+                        .copied()
+                        .filter(|id| s.units.get(id).is_some_and(|u| u.owner == b.seat))
+                        .collect();
+                    let unit = legatum_core::rules::units::order_unit;
+                    let mut out: Vec<Order> = hard
+                        .into_iter()
+                        .filter(|o| unit(o).is_none_or(|u| !members.contains(&u)))
+                        .collect();
+                    out.extend(seat_brain.campaign_orders(&view, city, &members));
+                    out
+                }
+                _ => hard,
+            }
         };
         orders.insert(b.seat, seat_orders);
         let foe_view = legatum_core::player_view(&s, b.enemy);
@@ -1074,7 +1132,15 @@ fn rollout(
             break;
         }
     }
-    score(arena, &s, b, decided, horizon)
+    score_with(
+        arena,
+        &s,
+        b,
+        decided,
+        horizon,
+        cfg.capture_percent,
+        cfg.turn_weight,
+    )
 }
 
 /// Round 2 (a): play the whole game from `real` for `turns` turns, aircraft, production and
@@ -1561,6 +1627,7 @@ impl BattleSearch {
                     self.cfg.horizon.max(1),
                     self.trial_stance[trial],
                     self.centre,
+                    &self.cfg,
                 )]
             }
             Job::Full(k) => {
@@ -2309,11 +2376,30 @@ impl TrainingRun {
         plans: &[StoredPlan],
         keep: impl Fn(&Battle) -> bool,
     ) -> Self {
+        Self::with_units(state, hard, cfg, plans, keep, None)
+    }
+
+    /// As `with_plans`, searching only the seat units in `only` (a player campaign's members);
+    /// the others in the arena still fight, played by Hard.
+    pub fn with_units(
+        state: &GameState,
+        hard: BTreeMap<PlayerId, Vec<Order>>,
+        cfg: &TrainingConfig,
+        plans: &[StoredPlan],
+        keep: impl Fn(&Battle) -> bool,
+        only: Option<&BTreeSet<UnitId>>,
+    ) -> Self {
         let mut searches = Vec::new();
         let mut since = Vec::new();
         let shared = (cfg.confirm > 0).then(|| std::sync::Arc::new(state.clone()));
         for (seat, orders) in &hard {
-            let battles = find_battles_where(state, *seat, cfg.max_battles, &keep);
+            let mut battles = find_battles_where(state, *seat, cfg.max_battles, &keep);
+            if let Some(only) = only {
+                for b in &mut battles {
+                    b.units.retain(|u| only.contains(u));
+                }
+                battles.retain(|b| !b.units.is_empty());
+            }
             if battles.is_empty() {
                 continue;
             }
