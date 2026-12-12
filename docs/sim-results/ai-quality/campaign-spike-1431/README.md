@@ -153,12 +153,12 @@ The flat 576-cell default is identical (campaign 93.4% / 0.41 at 2x). Storm stil
 
 ## Strict leash (2026-12-12)
 
-A recorded game showed two of three members beside a walled city sent 4 tiles back onto another target's strike (the old leash allowed any move ending within 4 tiles). The leash is now strict: no member move ends farther from the city than the member stands, and a member whose move it drops goes at the city from 50 health up (holds below). Same command, default cells, 4 repeats (2,304 fights a policy; master's own numbers have moved since the rows above, so compare the two columns only; summary in [`strict-leash.json`](strict-leash.json)):
+A recorded game showed two of three members beside a walled city sent 4 tiles back onto another target's strike (the old leash allowed any move ending within 4 tiles). Now a member at 50 health or more never moves farther from the city than it stands, and one whose move that drops goes at the city instead; a member below 50 keeps the planner's move, so it can pull back to heal. Same command, default cells, 4 repeats (2,304 fights a policy; master's own numbers have moved since the rows above, so compare the two columns only; summary in [`strict-leash.json`](strict-leash.json)):
 
 | Campaign | master | strict leash |
 | --- | --- | --- |
-| All cells: capture / units lost | 69.8% / 1.31 | 73.1% / 1.56 |
+| All cells: capture / units lost | 69.8% / 1.31 | 72.7% / 1.55 |
 | Ratio 2 or more | 87.2% / 0.42 | 87.5% / 0.43 |
-| Ratio below 2 | 52.4% / 2.20 | 58.7% / 2.69 |
+| Ratio below 2 | 52.4% / 2.20 | 58.0% / 2.66 |
 
-Sending every stopped member whatever its health gave 85.4% / 0.46 at ratio 2 or more; never sending them gave 87.2% / 0.47 and only 56.2% below 2.
+Leashing hurt members too and sending them at the city gave 85.4% / 0.46 at ratio 2 or more; leashing everyone and never sending them gave 87.2% / 0.47 and only 56.2% below 2.

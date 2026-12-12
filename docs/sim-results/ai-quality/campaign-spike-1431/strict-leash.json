@@ -114,22 +114,22 @@
  "strict_leash": {
   "all": {
    "campaign": {
-    "capture_rate": 0.7309027777777778,
-    "units_lost": 1.5625,
-    "mean_capture_turns": 5.375296912114014,
+    "capture_rate": 0.7274305555555556,
+    "units_lost": 1.546875,
+    "mean_capture_turns": 5.39618138424821,
     "fights": 2304,
     "half_lost_no_capture": 324,
-    "wander_orders": 0
+    "wander_orders": 460
    }
   },
   "ratio<2": {
    "campaign": {
-    "capture_rate": 0.5868055555555556,
-    "units_lost": 2.6909722222222223,
-    "mean_capture_turns": 6.260355029585799,
+    "capture_rate": 0.5798611111111112,
+    "units_lost": 2.6597222222222223,
+    "mean_capture_turns": 6.323353293413174,
     "fights": 1152,
     "half_lost_no_capture": 316,
-    "wander_orders": 0
+    "wander_orders": 444
    }
   },
   "ratio>=2": {
@@ -139,7 +139,7 @@
     "mean_capture_turns": 4.781746031746032,
     "fights": 1152,
     "half_lost_no_capture": 8,
-    "wander_orders": 0
+    "wander_orders": 16
    }
   },
   "ratio>=2,bystander": {
@@ -149,7 +149,7 @@
     "mean_capture_turns": 4.792,
     "fights": 576,
     "half_lost_no_capture": 8,
-    "wander_orders": 0
+    "wander_orders": 4
    }
   },
   "ratio>=2,hills": {
@@ -169,7 +169,7 @@
     "mean_capture_turns": 4.771653543307087,
     "fights": 576,
     "half_lost_no_capture": 0,
-    "wander_orders": 0
+    "wander_orders": 12
    }
   },
   "ratio>=2,river": {
@@ -209,7 +209,7 @@
     "mean_capture_turns": 5.265625,
     "fights": 576,
     "half_lost_no_capture": 4,
-    "wander_orders": 0
+    "wander_orders": 8
    }
   },
   "screen4": {
