@@ -41,6 +41,8 @@ import { UNIT_ACTIONS, orderUnit } from '../orders';
 import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
+import { Icon } from '../ui/bits';
+import { Amounts } from '../ui/Amounts';
 import { PeaceHint } from '../ui/PeaceHint';
 import { empireTitle, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
@@ -611,6 +613,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
   const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, mode, orders, forecastTick);
+  // The open touch preview's note: its path line already says "N turn path." for this tile.
+  const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && mode !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
+    ? reinforcementAt(touchInfo.hex, true) : undefined;
 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
@@ -1784,17 +1789,24 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
             {/* A unit the city fire destroys before anyone moves gets no path promise (the warning above says why). */}
             {(blockedShot || !previewDoomed) && <p>{blockedShot ?? (mode === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>}
+            {/* The reinforcement note decides the move, so it sits above Confirm, not in the folded tile details below (#1651). */}
+            {previewReinforcement && (previewReinforcement.late
+              ? <p className="route-warning" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={previewReinforcement.text} /></p>
+              : <p className="reinforce-good" role="status" data-testid="reinforcement-note"><Amounts text={previewReinforcement.text} /></p>)}
             {/* No order saves a unit the city fire destroys first, so confirming is never the card's primary action. */}
             <button className={`btn${previewDoomed ? '' : ' primary'} confirm-order`} disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
             {!blockedShot && !previewDoomed && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
           </>}
           {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
           {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
-          {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex,
-            // The path line above already says "N turn path." for this tile.
-            !!activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && mode !== 'ranged' && !pathInfo?.unreachable && !!pathInfo?.steps)}
-            note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
-              ? settleTileNote(view, touchInfo.hex) : undefined} />}
+          {!inspectedSite && (() => {
+            const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
+              note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
+                ? settleTileNote(view, touchInfo.hex) : undefined} />;
+            // In an order preview the tile's details are reference, not the decision: folded, the card fits at 1000x600
+            // instead of cutting the nested tile card off mid-row (#1651 item 3, #1632 item 5).
+            return activePreview ? <details className="touch-tile-details" data-testid="touch-tile-details"><summary>Tile details</summary>{tile}</details> : tile;
+          })()}
           {canPing && <button className="btn" data-testid="touch-ping" onClick={() => { useGame.getState().sendPing(touchInfo.hex); clearTouch(); }}>Ping this tile</button>}
           {(touchInfo.context || view.units.some((u) => hexEq(u.pos, touchInfo.hex)) || view.cities.some((c) => hexEq(c.pos, touchInfo.hex))) && <div className="map-context-actions">
             <button className="btn" onClick={() => { useGame.getState().setMode('normal'); clickHex(touchInfo.hex); clearTouch(); }}>Select here</button>

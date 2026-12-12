@@ -38,6 +38,11 @@
   animation: none;
 }
 .map-touch-card .forecast { max-height: none; overflow: visible; }
+/* In an order preview the tile's details fold under one row: open, the nested tile card sits flush below it. */
+.map-touch-card .touch-tile-details { margin-top: 8px; border-top: 1px solid var(--rule); }
+.map-touch-card .touch-tile-details > .tilecard { margin-top: 4px; }
+/* The good-style reinforcement promise, as the tile card shows it on hover. */
+.map-touch-card .reinforce-good { color: var(--good); font-weight: 600; }
 .map-touch-card .bd { min-width: 0; }
 .map-context-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
