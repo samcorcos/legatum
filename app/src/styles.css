@@ -282,17 +282,6 @@ p {
   text-align: center;
   border-bottom: 1px solid var(--rule);
 }
-.ph-kicker {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font: 600 10px/1 var(--sans);
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--kicker-color);
-}
 .ph-title {
   display: flex;
   align-items: center;
@@ -310,11 +299,6 @@ p {
   margin-top: 4px;
   font: italic 400 14px/1.2 var(--display);
   color: var(--muted);
-}
-.ph-right {
-  position: absolute;
-  right: 12px;
-  top: 12px;
 }
 .hint {
   padding: 0 16px 12px;
