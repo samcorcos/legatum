@@ -345,6 +345,12 @@ it('Sparta row shows progress and a direct route to a veteran', () => {
   // The veteran already ordered no longer counts as in place, and the button now leads to the next one.
   expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 2 in place`);
   expect(row.querySelector('button.goal-action-btn')!.textContent).toContain('Retire another veteran');
+  // The This Turn primary names the next retirement the same way.
+  const v = useGame.getState().views![0];
+  expect(readyGoalAction(v, [], {})!.again).toBe(false);
+  expect(readyGoalAction(v, useGame.getState().orders[0], {})).toMatchObject({ kind: 'Retire', again: true });
+  expect(goalDecisionText('Retire', 2).title).toBe('Retire a veteran');
+  expect(goalDecisionText('Retire', 2, null, true).title).toBe('Retire another veteran');
   act(() => root.render(<div />));
   seat(retireState(3));
   render(<GoalActionRow />);
