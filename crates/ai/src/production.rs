@@ -1530,24 +1530,30 @@ impl Planner<'_> {
     }
 
     /// Air Oil first (`air_oil`): `supply::within_budget` gives spare supply to city orders in list
-    /// order, so this turn's aircraft production orders move ahead of the other city production
-    /// orders (stable otherwise; buys and upgrades keep their places).
+    /// order, so within each run of consecutive production orders the aircraft move ahead of the
+    /// others (stable otherwise). Any other order (a purchase, an upgrade) is a boundary that
+    /// nothing crosses, so a purchase keeps its claim on supply ahead of later production.
     fn air_orders_claim_oil_first(&mut self) {
         let is_air = |o: &Order| {
             matches!(o, Order::SetProduction { item: ProductionItem::Unit { unit }, .. }
                 if data::is_aircraft(*unit))
         };
-        let Some(first) = self
-            .orders
-            .iter()
-            .position(|o| matches!(o, Order::SetProduction { .. }))
-        else {
-            return;
-        };
-        let (air, rest): (Vec<Order>, Vec<Order>) =
-            self.orders.drain(first..).partition(|o| is_air(o));
-        self.orders.extend(air);
-        self.orders.extend(rest);
+        let mut start = 0;
+        while start < self.orders.len() {
+            if !matches!(self.orders[start], Order::SetProduction { .. }) {
+                start += 1;
+                continue;
+            }
+            let end = self.orders[start..]
+                .iter()
+                .position(|o| !matches!(o, Order::SetProduction { .. }))
+                .map_or(self.orders.len(), |n| start + n);
+            let (air, rest): (Vec<Order>, Vec<Order>) =
+                self.orders.drain(start..end).partition(|o| is_air(o));
+            self.orders
+                .splice(start..start, air.into_iter().chain(rest));
+            start = end;
+        }
     }
 
     /// A bought Settler is built at once and takes a population: setting the same city to build
@@ -9745,7 +9751,46 @@ mod obsolete_and_thrashing_tests {
         };
         p.orders = vec![buy.clone(), tank.clone(), plane.clone()];
         p.air_orders_claim_oil_first();
-        assert_eq!(p.orders, vec![buy, plane, tank]);
+        assert_eq!(p.orders, vec![buy.clone(), plane.clone(), tank.clone()]);
+
+        // Through the supply budget, with three cities and Oil to spare: the aircraft outranks
+        // a competing ground build, but never a purchase listed before it.
+        let mut sv = ViewBuilder::new(28, 18)
+            .city(1, ME, off(4, 4), 3)
+            .city(2, ME, off(10, 4), 3)
+            .city(3, ME, off(16, 4), 3)
+            .build();
+        sv.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::resources::Resource::Oil,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: vec![],
+            used: Default::default(),
+            idle: vec![],
+            held: vec![],
+            spare: 2,
+        });
+        assert_eq!(
+            crate::supply::within_budget(&sv, p.orders.clone()),
+            vec![buy.clone(), plane.clone()]
+        );
+        // A purchase that door defence appended after other production stays ahead of the
+        // aircraft: with one spare Oil the purchase keeps it.
+        let granary = Order::SetProduction {
+            city: city(1),
+            item: ProductionItem::Building {
+                building: legatum_core::BuildingKind::Granary,
+            },
+        };
+        p.orders = vec![granary.clone(), buy.clone(), plane.clone()];
+        p.air_orders_claim_oil_first();
+        assert_eq!(p.orders, vec![granary.clone(), buy.clone(), plane.clone()]);
+        sv.supply[0].spare = 1;
+        assert_eq!(
+            crate::supply::within_budget(&sv, p.orders.clone()),
+            vec![granary, buy]
+        );
     }
 
     #[test]
