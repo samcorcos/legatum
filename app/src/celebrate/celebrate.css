@@ -151,7 +151,8 @@
 .unlock-tiles[data-count='1'] .unlock-frame { justify-self: center; }
 .unlock-tiles[data-count='1'] .unlock-text { align-items: center; text-align: center; }
 .unlock-tiles[data-count='1'] .unlock-name { font-size: 26px; }
-.unlock-next { margin: 0; font: 400 12px/1.35 var(--sans); color: var(--muted); }
+.unlock-next { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font: 400 12px/1.35 var(--sans); color: var(--muted); text-align: left; }
+.unlock-tiles[data-count='1'] + .unlock-next { text-align: center; }
 .unlock-next b { color: var(--ink-2); font-weight: 600; }
 /* The body is the scroller; the footer's primary button is pinned and always in view (legatum-ui, 8.9.14 review). */
 .unlock-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
@@ -159,16 +160,18 @@
 .unlock-foot .btn { min-height: 40px; }
 @media (max-height: 700px), (max-width: 1200px) {
   .moment-card.unlock { padding: 10px 26px 10px; }
-  .unlock-crest, .unlock-seal { width: 52px; height: 52px; }
-  .unlock-seal .mask-icon { width: 26px !important; height: 26px !important; }
-  .unlock-kicker { margin-top: 8px; }
-  .unlock-title { font-size: 38px; }
-  .unlock-quote { font-size: 18px; }
-  .unlock-rule { margin: 8px 0; }
+  .unlock-crest, .unlock-seal { width: 44px; height: 44px; }
+  .unlock-seal .mask-icon { width: 22px !important; height: 22px !important; }
+  .unlock-kicker { margin-top: 6px; }
+  .unlock-title { font-size: 34px; }
+  .unlock-quote { font-size: 16px; }
+  .unlock-rule { margin: 6px 0; }
+  .unlock-label { margin-bottom: 4px; }
   .unlock-frame { width: 56px; height: 56px; }
   .unlock-tiles[data-count='1'] .unlock-frame .mask-icon { width: 34px !important; height: 34px !important; }
-  .unlock-name { font-size: 23px; }
-  .unlock-foot { margin-top: 10px; }
+  .unlock-name { font-size: 22px; }
+  .unlock-next { margin-top: 8px; padding-top: 6px; }
+  .unlock-foot { margin-top: 8px; }
   .unlock-foot .btn { min-height: 36px; }
 }
 /* One item plus resource reveals (Combustion: Tank and Oil) keeps the large painting on a tall window. On a short one
@@ -201,6 +204,7 @@
   .moment-card.unlock[data-dense] .unlock-tile.effect .unlock-name { font-size: 14px; }
   /* A rule row has a small vignette and one line of text, so it needs less height than a unit or a wonder (Machinery: five rows). */
   .moment-card.unlock[data-dense] .unlock-tile.effect > :is(.unlock-art, .unlock-art-pair, .unlock-frame) { width: 38px; height: 38px; justify-self: center; }
+  .moment-card.unlock[data-dense] .unlock-next { margin-top: 6px; padding-top: 6px; }
 }
 @media (max-width: 960px) {
   .moment-card.unlock { max-height: calc(100dvh - 54px - 16px); border-image: var(--frame-image); }
