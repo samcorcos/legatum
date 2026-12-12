@@ -150,3 +150,15 @@ Cause of the hill stall: the march sends one unit two tiles from the city to see
 | 4-unit screen | 27.8% / 0.56 | 37.5% / 0.57 | 55.6% / 0.53 | 72.2% / 0.53 |
 
 The flat 576-cell default is identical (campaign 93.4% / 0.41 at 2x). Storm still takes 88% on Hills. Unexplored tiles count as open ground for the line check (treating them as walls sent units beside cities on flat ground in full games); the lab rows above are the same either way (rechecked on master `5ca1621`).
+
+## Strict leash (2026-12-12)
+
+A recorded game showed two of three members beside a walled city sent 4 tiles back onto another target's strike (the old leash allowed any move ending within 4 tiles). Now a member at 50 health or more never moves farther from the city than it stands, and one whose move that drops goes at the city instead; a member below 50 keeps the planner's move, so it can pull back to heal. Same command, default cells, 4 repeats (2,304 fights a policy; master's own numbers have moved since the rows above, so compare the two columns only; summary in [`strict-leash.json`](strict-leash.json)):
+
+| Campaign | master | strict leash |
+| --- | --- | --- |
+| All cells: capture / units lost | 69.8% / 1.31 | 72.7% / 1.55 |
+| Ratio 2 or more | 87.2% / 0.42 | 87.5% / 0.43 |
+| Ratio below 2 | 52.4% / 2.20 | 58.0% / 2.66 |
+
+Leashing hurt members too and sending them at the city gave 85.4% / 0.46 at ratio 2 or more; leashing everyone and never sending them gave 87.2% / 0.47 and only 56.2% below 2.
