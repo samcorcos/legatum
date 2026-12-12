@@ -141,7 +141,8 @@ pub mod rules;
 /// 142: Battle records and earned names (`rules::battle_record`). Every land and sea unit keeps a record of its battles, the enemy units it destroyed, the cities it took and where (`Unit::record`, read from the turn's events at the end of resolution; own units see it as `UnitView::record`). The name a ground unit earns with its third veteran promotion now comes from that record instead of a numbered stock title: its people's epithet for its best-known deed (took a city, destroyed 3 or more enemy units, or held its ground) and the city nearest where it did it, e.g. "Ironsides of Amyclae" (`battle_record::earned_name`); `Event::UnitNamed` announces it. Save shape gains `Unit::record`.
 /// 143: A barbarian camp clears `scout_report` when it has no living scout (`rules::barbarians::prune`), so killing a scout on its way home stops the raid instead of handing it to the next scout (#1667). Save shape is unchanged.
 /// 144: An empire that uses no Gold (the Inca) takes a one-off Gold reward for clearing a barbarian camp or pillaging a Gold improvement as the same amount of Food (one Food per Gold) in its city nearest the camp or tile (`rules::gold_as_food_target`; `Event::BarbarianCampCleared::food`, `Event::TilePillaged::food`, `PillagePreview::food`). Its Hard AI pillages a Food-paying improvement as others pillage a Gold one. Save shape: the new `food` fields default to none.
-pub const RULES_VERSION: u32 = 144;
+/// 145: An auto-explore route blocked during movement keeps the unit on auto-explore (no `Event::AutomationStopped`); its next turn is planned from where it stopped. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 145;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
