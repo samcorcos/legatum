@@ -432,7 +432,7 @@ describe('event formatting', () => {
     expect(mine.category).toBe('combat');
     expect(mine.text).toBe("Tithe Station fired on Hollow Crown's Scout: −14 health (66 left)");
     expect(mine.details[0]).toBe('Strength 16 (City 10, Population +6) vs 8 (Scout 5, Hills terrain +5, Wounded −2)');
-    expect(mine.details.join(' ')).toContain('weakest (least health) visible enemy military unit within 2 tiles');
+    expect(mine.details.join(' ')).toContain('hits the weakest enemy military unit within 2 tiles');
     expect(mine.tone).toBe('good');
     const theirs = formatEvent({ ...shot, attacker_owner: 2, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Spearman' } } as Event, ctx);
     expect(theirs.text).toBe("Hollow Crown's city Tithe Station fired on your Spearman: −14 health (66 left)");
