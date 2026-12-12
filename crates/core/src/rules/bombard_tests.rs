@@ -115,6 +115,11 @@ fn a_city_emptied_by_an_earlier_shot_of_the_same_volley_loses_population() {
     let (next, events) = resolve_units(&s, &two(orders, vec![]));
     assert_eq!(next.cities[&c].hp, 0);
     assert_eq!(next.cities[&c].population, 2, "{events:#?}");
+    // The shot that emptied the city earns the defeat award; the one that killed population
+    // earns nothing.
+    let gained = |u| next.units[&u].xp - s.units[&u].xp;
+    assert_eq!(gained(archers[0]), crate::data::XP_CITY_DEFEATED as u32);
+    assert_eq!(gained(archers[1]), 0);
 }
 
 #[test]

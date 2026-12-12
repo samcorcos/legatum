@@ -817,7 +817,6 @@ fn apply_stage(
     }
     let fights = fights.as_slice();
     let extra: Vec<_> = shots.iter().map(|s| (s.unit, s.damage)).collect();
-    let xp = promotion::combat_xp(state, fights, &extra);
     let mut unit_damage: BTreeMap<UnitId, i32> = BTreeMap::new();
     // Per city: (Walls bar, HP) as the stage's hits land in order (`combat::city_hit`), the
     // same order `carried_damage` planned them in.
@@ -826,6 +825,9 @@ fn apply_stage(
     // Rules 141: a shot or strike that finds the city already at 0 HP with nobody in it kills
     // population instead (`bombard`).
     let mut bombarded = super::bombard::Hits::new();
+    // Fights that bombard earn no XP, even when an earlier shot of the same volley emptied the
+    // city (the XP plan reads the stage-start HP).
+    let mut bombarding: BTreeSet<usize> = BTreeSet::new();
     for s in shots {
         *unit_damage.entry(s.unit).or_default() += s.damage;
     }
@@ -842,6 +844,7 @@ fn apply_stage(
                     let by = state.units[&f.attacker].owner;
                     if !super::bombard::garrisoned(state, c, by) {
                         bombarded.entry(c).or_insert((0, by)).0 += 1;
+                        bombarding.insert(index);
                     }
                 }
                 let hit = combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
@@ -854,6 +857,17 @@ fn apply_stage(
     for (unit, damage) in &carry.damage {
         *unit_damage.entry(*unit).or_default() += damage;
     }
+    let xp = if bombarding.is_empty() {
+        promotion::combat_xp(state, fights, &extra)
+    } else {
+        let earning: Vec<Fight> = fights
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !bombarding.contains(i))
+            .map(|(_, f)| f.clone())
+            .collect();
+        promotion::combat_xp(state, &earning, &extra)
+    };
     record_attack_reveals(state, fights);
     for (id, dmg) in &unit_damage {
         if let Some(u) = state.units.get_mut(id) {

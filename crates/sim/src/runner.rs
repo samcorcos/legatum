@@ -353,9 +353,11 @@ fn observe_events(
             {
                 *athenian_city_captures += 1
             }
+            // A city bombarded to ruins (rules 141) is destroyed, not taken: no Athenian capture.
             Event::CityRazed {
                 from,
                 ordered: false,
+                bombed: false,
                 ..
             } if !from.is_barbarian()
                 && state.player(*from).faction == legatum_core::Faction::Athens =>
@@ -1239,6 +1241,49 @@ pub fn check_tape(json: &str) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_bombed_city_is_neither_an_athenian_capture_nor_a_sack() {
+        use super::*;
+        use legatum_core::{CityId, Faction, Hex, PlayerId};
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        let mut state = legatum_core::new_game(&setup);
+        state.players[0].faction = Faction::Athens;
+        let razed = |bombed| Event::CityRazed {
+            city: CityId(90),
+            from: PlayerId(0),
+            by: PlayerId(1),
+            at: Hex::new(0, 0),
+            original_capital: false,
+            sack_gold: None,
+            camp: None,
+            ordered: false,
+            bombed,
+            prize: false,
+            walled: false,
+        };
+        let count = |events: &[Event]| {
+            let mut telemetry = crate::telemetry::Collector::default();
+            let (mut captures, mut athenian, mut techs, mut early) = (0, 0, 0, 0);
+            let mut eliminations = Vec::new();
+            observe_events(
+                &state,
+                10,
+                events,
+                &mut telemetry,
+                &mut captures,
+                &mut athenian,
+                &mut techs,
+                &mut early,
+                &mut eliminations,
+            );
+            let sacks = telemetry.finish(&state, 0).celts_razes.get(&1).copied();
+            (athenian, sacks.unwrap_or(0))
+        };
+        assert_eq!(count(&[razed(false)]), (1, 1));
+        assert_eq!(count(&[razed(true)]), (0, 0));
+    }
+
     #[test]
     fn decision_trace_preserves_hard_order_tape() {
         use super::*;
