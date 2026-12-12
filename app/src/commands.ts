@@ -8,7 +8,7 @@ import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromot
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt } from './rangedTargets';
-import { cityFireIsLethal } from './cityFire';
+import { cityFireIsLethal, lethalCityName } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, suresToClear } from './path';
@@ -158,7 +158,7 @@ function lockedRefusal(u: UnitView): boolean {
 function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
   if (!view || !cityFireIsLethal(view, u)) return false;
-  refuse('No order can save this unit: city fire destroys it before anyone moves');
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. No order can save it.`);
   return true;
 }
 
@@ -418,7 +418,7 @@ function refuse(why: string): void {
 export function upgradeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  if (!u || !v) return;
+  if (!u || !v || doomedRefusal(u)) return;
   // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
   const s = st();
   const orders = s.orders[s.seat] ?? [];
@@ -435,7 +435,7 @@ export function upgradeSelected() {
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (!u?.siege_offer) return;
+  if (!u?.siege_offer || doomedRefusal(u)) return;
   if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
   issue({ type: 'UpgradeSiege', unit: u.id }, false);
 }

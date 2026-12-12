@@ -13,13 +13,14 @@ vi.mock('../cityFire', async (importOriginal) => {
     ...m,
     cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => a[1].id === fire.unit || m.cityFireIsLethal(...a),
     unitCityFireText: (...a: Parameters<typeof m.unitCityFireText>) => a[1].id === fire.unit ? LINE : m.unitCityFireText(...a),
+    lethalCityName: (...a: Parameters<typeof m.lethalCityName>) => a[1].id === fire.unit ? 'Agra' : m.lethalCityName(...a),
   };
 });
 import { UnitPanel } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from '../orders';
-import { healSelected, skipSelected, sleepSelected } from '../commands';
+import { healSelected, skipSelected, sleepSelected, upgradeSelected } from '../commands';
 import { hasRangedShot } from '../rangedTargets';
 import { tileIndex } from '../hex';
 import type { PlayerView, UnitView } from '../types';
@@ -65,10 +66,10 @@ it('a doomed unit card leads with the city-fire line and offers no orders', asyn
   fire.unit = unit.id;
   act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} />));
   const line = container.querySelector('[data-testid="unit-city-fire"]')!;
-  expect(line.textContent).toContain(LINE);
+  expect(line.textContent).toContain(`${LINE} No order can save it.`);
   expect(line.getAttribute('role')).toBe('alert');
   expect(container.textContent).not.toContain('Needs orders');
-  for (const label of ['Move', 'Heal', 'Fortify', 'Sleep', 'Skip this turn']) {
+  for (const label of ['Move', 'Heal', 'Fortify', 'Sleep', 'Skip this turn', 'Upgrade', 'Siege']) {
     expect([...container.querySelectorAll('button')].some((b) => b.textContent?.trim().startsWith(label))).toBe(false);
   }
   expect(container.querySelector('.primary')).toBeNull();
@@ -78,7 +79,7 @@ it('the phone row shows the city-fire line instead of orders', async () => {
   const { view, unit } = await game();
   fire.unit = unit.id;
   act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(LINE);
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} No order can save it.`);
   expect(container.querySelectorAll('button').length).toBe(0);
 });
 
@@ -141,14 +142,15 @@ it('with no legal shot a doomed Archer is skipped like any other unit', async ()
   }
 });
 
-it('the F, H and Space keys queue no order for a doomed unit; F says why', async () => {
+it('the F, H, Space and U keys queue no order for a doomed unit; F names the city', async () => {
   const { unit } = await game();
   fire.unit = unit.id;
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   sleepSelected();
-  expect(useGame.getState().error).toBe('No order can save this unit: city fire destroys it before anyone moves.');
+  expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. No order can save it.');
   healSelected();
   skipSelected();
+  upgradeSelected();
   expect(useGame.getState().orders[0]).toEqual([]);
   fire.unit = -1;
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });

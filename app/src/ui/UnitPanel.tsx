@@ -167,7 +167,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
   const lastShot = doomed && hasRangedShot(view, unit);
-  const fireLine = lastShot ? `${cityFire} This unit's shot still lands.` : cityFire;
+  // Its order buttons are gone, so the line says why (#1632 item 14).
+  const fireLine = lastShot ? `${cityFire} This unit's shot still lands.` : doomed ? `${cityFire} No order can save it.` : cityFire;
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
@@ -415,7 +416,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           </>}
           {/* ...except its last shot, which lands together with the city's fire: the one order left, so it leads. */}
           {lastShot && rangedAction(true)}
-          {!primaryImprovement && improvements}
+          {/* Upgrade and Siege can't save a doomed unit either (#1632 item 20). */}
+          {!primaryImprovement && !doomed && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
             {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={disbandTip(unit.disband_saves)} quiet />}

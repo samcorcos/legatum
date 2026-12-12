@@ -50,6 +50,16 @@ export function cityFireIsLethal(view: PlayerView, unit: UnitView): boolean {
   return shots.length > 0 && shots.reduce((sum, shot) => sum + shot.damage, 0) >= unit.hp;
 }
 
+/** The city whose shot this turn destroys `unit` before anyone moves (earlier shots counted), or null when none does. */
+export function lethalCityName(view: PlayerView, unit: UnitView): string | null {
+  let hp = unit.hp;
+  for (const { city, damage } of cityFireOnUnit(view, unit)) {
+    if (damage >= hp) return city.name;
+    hp -= damage;
+  }
+  return null;
+}
+
 /**
  * The city-fire lines for this unit's shots before anyone moves, in the order they land. `skip` is a city
  * whose shot another card already counts (the attacked city on an attack card): its damage still
