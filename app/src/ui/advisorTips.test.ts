@@ -1,4 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// Lethal walled-city fire comes from the WASM core (cityFireRoute.wasm.test.ts); a switch stands in for it here.
+const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
+vi.mock('../cityFire', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../cityFire')>();
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+    // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
+});
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, SupplyView } from '../types';
@@ -507,6 +515,14 @@ describe('siege tip', () => {
       why: 'Walledton has Walls II. Siege lets a unit do more damage to them, and full damage to Walls up to level I.' });
     expect(equip.steps.map((s) => s.target)).toEqual([{ kind: 'tile', hex: unit.pos }, { kind: 'control', name: 'siege' }]);
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
+    // A unit city fire destroys before anyone moves is offered no Siege (#1632).
+    fire.lethal = true;
+    expect(strategyTip(v, {})?.title).not.toBe('Equip Siege to break Walls');
+    // Siege never saves it, even where an upgrade would.
+    fire.saves = true;
+    expect(strategyTip(v, {})?.title).not.toBe('Equip Siege to break Walls');
+    fire.saves = false;
+    fire.lethal = false;
     // Siege that reaches the city's level does full damage to it.
     v.research.known = [...v.research.known, 'Machinery'];
     expect(strategyTip(v, {})!.why).toBe('Walledton has Walls II. Siege lets a unit do full damage to them.');
@@ -551,6 +567,14 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:upgrade', title: `Upgrade your ${name}`,
       why: `Your ${name} can upgrade to ${next} for 60 Gold.`,
       steps: [{ target: { kind: 'tile', hex: unit.pos } }, { instruction: `Click Upgrade to ${next}.`, key: 'U', target: { kind: 'control', name: 'upgrade' } }] });
+    // Not for a unit city fire destroys before anyone moves (#1632).
+    fire.lethal = true;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+    // ...unless the upgrade itself saves it: it lands before the shot.
+    fire.saves = true;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).toBe('tip:upgrade');
+    fire.saves = false;
+    fire.lethal = false;
     // Not without the plan, not when already ordered, not when short of Gold.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:upgrade');

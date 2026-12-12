@@ -14,7 +14,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
-import { cityFireIsLethal } from '../cityFire';
+import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
 export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -357,7 +357,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     { instruction: `${click} your ${itemName({ kind: 'Unit', unit: unit.kind }, faction)}.`, target: { kind: 'tile', hex: unit.pos } },
     { instruction: `${click} ${instruction}.`, key: ctx.touch ? undefined : key, target: control(name) },
   ];
-  if (selected && available('modernize')) {
+  // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632),
+  // unless the upgrade itself saves it (it lands before the shot).
+  if (selected && available('modernize') && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit))) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
     if (upgrade && !upgrade.blocker && upgrade.cost != null) {
@@ -367,7 +369,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
     }
   }
-  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker) {
+  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
     if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip Siege',
