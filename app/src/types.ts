@@ -550,7 +550,7 @@ export interface CityDetail {
   turns_to_heal?: number | null;
   /** An at-war military unit is adjacent, so the city regains no HP at the end of this turn; absent otherwise. */
   heal_blocked?: boolean;
-  /** The city took battle damage on the turn that just resolved (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
+  /** The city took battle damage on the turn that just resolved and was already held by its owner then (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
   attacked_last_turn?: boolean;
   /** Walls, Upgrade Walls and Repair Walls cannot finish or be bought now: the city is under attack (core `rules::cities::walls_work_blocked`). */
   walls_blocked?: boolean;

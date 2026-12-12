@@ -38,6 +38,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - Every new screen or decision card joins the screen tour (`app/e2e/tour/`) with a fixture in the same change. Fixtures use shipping names and states the rules can produce; park the mouse before shots.
 - A tour spec added in a pull request is run, and its shots looked at, before review (UI review, Byzantium's Buy a city: the spec on the branch failed 2 of 6 tests and had never been run).
 - Test layouts with two humans as well as one; test controls with their longest label.
+- A rule that shows or hides something only in the short-window block (`min-width: 961px` and `max-height: 700px`) must win the cascade: put the base rule for that selector above the block, or give the block's rule more specificity. A visibility or screen-reader change made only for that size gets an e2e assertion at 1000x600, since jsdom unit tests ignore media queries (UI review of #1660, 2026-12-12).
 - A wording change that makes a word longer is checked in the narrowest place it shows: the 1000x600 right sidebar while a unit is selected (about 170px wide), not only the default tour shots (UI review, PR 170: "health" made the siege card's loss text overlap its number there). A row with a big number and a status wraps instead of squeezing: flex-wrap with `white-space: nowrap` on each part, never a `minmax(0, 1fr)` / `auto` grid.
 - A rewrite that drops an established interaction (click targets, shortcuts) is a regression: list a screen's interactions before rewriting it (user, 2026-10-11).
 - Review a moving checkout from a clean worktree of the commit under review: a shared working tree with uncommitted edits shows screens that no commit has (UI review, PR 212).
@@ -250,6 +251,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 - **Compare a replacement with what it replaces in the same breath:** "Ruhr Foundry: +6 Production (a Forge gives +3)", never a bare "+3" that leaves the player asking whether it is on top.
 - **No standing explainer notes** that restate what each line already says (a "A live goal gives VP only while..." note under goals that each say how they are lost). Say it once, where it applies.
 - **Every form of a template reads well:** check the one-item and many-item forms ("moved 1 tile, now 1 tile E of Kyoto" as well as "moved 3 tiles, now ..."), the at-Peace and at-War forms, and your own and a rival's.
+- **A line in the good (green) style carries no caveat (UI review of #1648, 2026-12-12):** it never promises and then takes the promise back. Fold the risk into one sentence ("Your Spearman reaches Agra this turn and becomes its garrison, unless an enemy takes the city first.") or use the neutral or warning style.
 - **A note under a breakdown uses the breakdown's own split** (a growth note saying "30 + 16 per population" over a table of "Population growth + Game pace" is two stories).
 
 **Glossary (canonical terms):**

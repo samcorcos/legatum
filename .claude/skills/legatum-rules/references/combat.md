@@ -306,7 +306,9 @@ function decides what an attack on a hostile city's tile damages:
   campaign.rs::needs_rotation`) project a struck city with no heal and an unstruck one with +20.
 - **City-under-attack alerts** (2026-10-08, UI only; no rule changed): `CityDetail.attacked_last_turn`
   (owner-only, absent when false; core `view.rs`) is true when `City.last_attacked_turn
-  + 1 == state.turn`, i.e. the city took battle damage in the turn that just resolved, and survives a
+  + 1 == state.turn` and the chronicle does not show the current owner capturing it that turn
+  (`view.rs::taken_on`; the captor's own hits are not an attack, #1645), i.e. the city took battle
+  damage in the turn that just resolved while its owner already held it, and survives a
   save, unlike the turn report. The app's alerts (`app/src/siege.ts`) also read visible at-war military
   units (scouts excluded): beside the city, or ranged within their range, they can strike it next turn.
   The capture forecast uses the same damage table and strengths as combat with no roll (exact since rules 103); it

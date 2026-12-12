@@ -282,7 +282,11 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
         await expect(card).toContainText('destroys this unit before anyone moves');
         await expect(card.getByTestId('reinforcement-note')).toHaveCount(0);
       } else {
-        await expect(card.getByTestId('reinforcement-note')).toContainText(/reaches \S+ in \d+ turns\. Until then the city has no garrison\./);
+        // The card's path line gives the turn count once; the note doesn't repeat it (#1651).
+        expect((await card.innerText()).match(/\d+ turn path/g)?.length).toBe(1);
+        const tapNote = card.getByTestId('reinforcement-note');
+        await expect(tapNote).toContainText(/doesn't reach \S+ this turn\. Until it does, the city has no garrison\./);
+        await expect(tapNote).not.toContainText(/\d+ turns?/);
       }
       await page.screenshot({ path: path.join(shots, `reinforce-${label}-preview.png`) });
     });

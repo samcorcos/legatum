@@ -362,6 +362,41 @@ fn a_city_hit_on_the_turn_that_just_resolved_says_so() {
 }
 
 #[test]
+fn a_city_taken_on_the_turn_that_just_resolved_is_not_under_attack() {
+    // The hits that won the city were the new owner's own (issue #1645).
+    let mut s = test_state(16, 12);
+    let id = add_city(&mut s, P0, at(5, 5), 2);
+    s.turn = 7;
+    s.cities.get_mut(&id).unwrap().last_attacked_turn = Some(6);
+    let name = s.cities[&id].name.clone();
+    s.history
+        .chronicle
+        .push(crate::history::Chronicle::Captured {
+            turn: 6,
+            by: P0,
+            from: P1,
+            city: name.clone(),
+        });
+    assert!(
+        !detail(&s, id).attacked_last_turn,
+        "captured on turn 6: its own hits"
+    );
+    s.history.chronicle.pop();
+    s.history
+        .chronicle
+        .push(crate::history::Chronicle::Captured {
+            turn: 4,
+            by: P0,
+            from: P1,
+            city: name,
+        });
+    assert!(
+        detail(&s, id).attacked_last_turn,
+        "held since turn 4, hit on turn 6"
+    );
+}
+
+#[test]
 fn population_unlocks_name_the_settler_and_gated_upgrades() {
     let mut s = test_state(16, 12);
     let id = add_city(&mut s, P0, at(5, 5), 1);

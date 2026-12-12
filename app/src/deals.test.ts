@@ -22,8 +22,9 @@ import {
   withDealTerms,
 } from './deals';
 import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
+import { diplomacySpends } from './ui/CostChip';
 import { formatEvents, type ReportContext } from './format';
-import type { Event, PeaceProposal, PlayerView } from './types';
+import type { DiplomaticAction, Event, PeaceProposal, PlayerView } from './types';
 
 const view = (gold: number, open: [number, number][] = [], gpt = 15) => ({
   team: 0, me: 0, economy: { gold, gold_per_turn: { total: gpt, parts: [] } }, players: [{ id: 0, team: 0 }, { id: 1, team: 1 }, { id: 2, team: 2 }],
@@ -72,6 +73,18 @@ describe('deal Gold', () => {
     expect(sameDiplomaticAction({ type: 'ProposeTreaty', to: 1, kind: 'Peace' }, { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' })).toBe(false);
     expect(endsOffers({ type: 'BreakTreaty', with: 1, agreement: 'OpenBorders' })).toBe(false);
     expect(endsOffers({ type: 'BreakTreaty', with: 1, agreement: 'Security' })).toBe(true);
+  });
+});
+
+describe('Accept chip after-state', () => {
+  it('counts down from the Gold the turn\'s other orders leave free, not the raw treasury', () => {
+    const accept = { order: { type: 'RespondToProposal', proposal: 7, accept: true }, cost: 50 } as unknown as DiplomaticAction;
+    const v = { ...view(370), diplomacy: { ...view(370).diplomacy, proposals: [{ id: 7, from: 1, kind: 'Trade', gold: -50 }] } } as unknown as PlayerView;
+    expect(diplomacySpends(accept, v)).toEqual([{ unit: 'Gold', amount: 50, from: 370, to: 320 }]);
+    // 140 Gold already promised elsewhere this turn comes off first, as in the top bar.
+    expect(diplomacySpends(accept, v, [{ type: 'GiveGold', to: 2, amount: 140 }])).toEqual([{ unit: 'Gold', amount: 50, from: 230, to: 180 }]);
+    // Short of the price: the chip runs into debt instead of showing a positive balance.
+    expect(diplomacySpends(accept, v, [{ type: 'GiveGold', to: 2, amount: 340 }])[0]).toMatchObject({ from: 30, to: -20 });
   });
 });
 
