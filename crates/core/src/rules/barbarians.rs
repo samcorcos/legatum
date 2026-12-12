@@ -354,6 +354,10 @@ fn prune(state: &GameState, barb: &mut BarbarianState) {
     for camp in &mut barb.camps {
         camp.guard = camp.guard.filter(|id| alive_barbarian(state, *id));
         camp.scout = camp.scout.filter(|id| alive_barbarian(state, *id));
+        // A scout's report dies with it: killing it on the way home stops the raid.
+        if camp.scout.is_none() {
+            camp.scout_report = None;
+        }
         camp.raiders.retain(|id| alive_barbarian(state, *id));
     }
 }

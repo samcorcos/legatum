@@ -1982,7 +1982,8 @@ dialog.settings-modal {
 /* Disclosures inside panels (city world wonders, research city forecasts)
    share one treatment: a tracked label with a turning marker, not the browser default. */
 .cp-great-works > summary,
-.research-detail details > summary {
+.research-detail details > summary,
+.touch-tile-details > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1995,11 +1996,13 @@ dialog.settings-modal {
   color: var(--label-color);
 }
 .cp-great-works > summary::-webkit-details-marker,
-.research-detail details > summary::-webkit-details-marker {
+.research-detail details > summary::-webkit-details-marker,
+.touch-tile-details > summary::-webkit-details-marker {
   display: none;
 }
 .cp-great-works > summary::before,
-.research-detail details > summary::before {
+.research-detail details > summary::before,
+.touch-tile-details > summary::before {
   content: '';
   flex: none;
   border-left: 5px solid currentColor;
@@ -2007,12 +2010,14 @@ dialog.settings-modal {
   transition: transform 0.15s;
 }
 .cp-great-works[open] > summary::before,
-.research-detail details[open] > summary::before {
+.research-detail details[open] > summary::before,
+.touch-tile-details[open] > summary::before {
   transform: rotate(90deg);
 }
 @media (hover: hover) {
   .cp-great-works > summary:hover,
-.research-detail details > summary:hover {
+.research-detail details > summary:hover,
+.touch-tile-details > summary:hover {
     color: var(--accent);
   }
 }
