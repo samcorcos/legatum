@@ -533,6 +533,7 @@ export function ForecastCard({
   combined,
   partners,
   reachTurns,
+  doomed,
 }: {
   forecast: BattleForecast;
   anchor?: CardAnchor;
@@ -556,6 +557,8 @@ export function ForecastCard({
   partners?: readonly PartnerForecast[] | null;
   /** Turn the melee route reaches the target (1 = this turn). Later: the card says there is no attack this turn and shows no numbers. */
   reachTurns?: number;
+  /** Walled-city fire destroys the unit before anyone moves (cityFire.ts): a later attack is never promised. */
+  doomed?: boolean;
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const placed = usePlacedCard<HTMLDivElement>(anchor);
@@ -585,7 +588,7 @@ export function ForecastCard({
         <div className="forecast-head even">
           <span className="forecast-kind">Attack</span>
           <div className="forecast-verdict" data-testid="forecast-headline">{laterAttackTitle(!!shotAlt)}</div>
-          <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>
+          {!doomed && <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>}
         </div>
         {shotAlt}
         {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'forecast-shield route-note' : 'forecast-risk bad'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
@@ -697,7 +700,7 @@ export function ForecastCard({
  * Phone and tablet: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
-export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null; reachTurns?: number; canShoot?: boolean }) {
+export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot, doomed }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null; reachTurns?: number; canShoot?: boolean; doomed?: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const bombard = bombardText(f, view.cities.find((c) => hexEq(c.pos, target))?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air');
   if (bombard) {
@@ -713,7 +716,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="later">
         <div className="forecast-summary-line"><b className="forecast-summary-verdict even">{laterAttackTitle(!!canShoot)}</b></div>
-        <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>
+        {!doomed && <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>}
       </div>
     );
   }

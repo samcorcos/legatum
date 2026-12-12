@@ -29,8 +29,8 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Growth daily](#growth-daily) | Claude (Growth project) | daily, US Eastern morning | Listens and replies on Legatum's channels, does one piece of the week's plan, records numbers | [growth-daily.md](growth-daily.md) | spend cap in the Growth project | not scheduled yet: created in the Growth project after this row merges |
 | [Growth weekly](#growth-weekly) | Claude (Growth project) | Monday, US Eastern morning | Scores the week, judges experiments, plans the next week, reports to the maintainer | [growth-weekly.md](growth-weekly.md) | spend cap in the Growth project | not scheduled yet |
 | [Codex moderation](#codex-moderation) | Codex (Mac) | hourly :27 | Closes off-topic issues and PRs, hides off-topic comments | [codex-moderation.md](codex-moderation.md) | no | running, last log 14:27 "nothing new" |
-| [Codex supervisor](#codex-supervisor) | Codex (Mac) | hourly | Works a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | running, but every task on its list is done (see below) |
-| [Mac housekeeping](#mac-housekeeping) | Codex (Mac) | nightly 02:00-06:59 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | ran today, reports 3 problems (see below) |
+| [Codex supervisor](#codex-supervisor) | Codex (Mac) | retired 2026-12-12 | Worked a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | retired: every task on its list was done; launchd job unloaded, files kept |
+| [Mac housekeeping](#mac-housekeeping) | Mac (launchd) | daily 03:15 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | own launchd job since 2026-12-12; the 303-hour AWS session flagged on 12-11 ended with a reboot |
 | [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
 | [Hard AI ratchet](#hard-ai-ratchet) | Gemini (handoff-ready) | continuous on demand (paused) | Two-track Hard AI faction win-rate ratchet (#1160) on 6-player FFA | [hard-ai-ratchet.md](hard-ai-ratchet.md) | own | paused 2026-12-11 after merging Rome (#1496) and Switzerland (#1518) |
@@ -88,11 +88,11 @@ Mac launchd job `com.legatum.moderation`, minute 27 of every hour. Fetch (read-o
 
 ## Codex supervisor
 
-Mac launchd job `com.legatum.supervisor`, hourly. One Codex pass over a fixed task list, then `status.md`. As of 2026-12-11 every task on its list is `done` and passes finish in about a minute, so it is a candidate to retire or to give a new list. **Healthy:** `status.md` updated within the hour and at least one task not `done`. **Stop:** `launchctl unload ~/Library/LaunchAgents/com.legatum.supervisor.plist` (this also stops housekeeping, which it calls).
+Retired on 2026-12-12: every task on its list was `done` and each hourly pass only re-checked merged PRs. Its launchd job `com.legatum.supervisor` is unloaded and its plist moved to `~/Library/LaunchAgents/disabled/`; `run.sh`, the prompt, `status.md` and logs are kept. **Restart:** give it a new task list, move the plist back and `launchctl bootstrap` it (then unload `com.legatum.housekeeping`, since `run.sh` calls housekeeping itself).
 
 ## Mac housekeeping
 
-Called by every supervisor pass; runs once a night. Report: `~/LegatumData/ops/housekeeping/latest.md`. On 2026-12-11 it flagged three problems, including an AWS session-manager process that had been running for 303 hours. **Healthy:** `latest.md` is from the last 26 hours and its first line is `PROBLEMS: none`.
+Own launchd job `com.legatum.housekeeping`, daily at 03:15 local (nice 10, background priority); before 2026-12-12 the supervisor called it. Report: `~/LegatumData/ops/housekeeping/latest.md`. **Healthy:** `latest.md` is from the last 26 hours and its first line is `PROBLEMS: none`. **Stop:** `launchctl bootout gui/$(id -u)/com.legatum.housekeeping`.
 
 ## Codex repo heartbeat
 

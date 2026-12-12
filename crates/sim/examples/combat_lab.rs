@@ -1212,7 +1212,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             first_attack = Some(turns);
         }
         if keep_trace {
-            let mut line = format!("turn {turns}: city hp {}", s.cities[&city].hp);
+            let mut line = format!(
+                "turn {turns}: city hp {}",
+                s.cities.get(&city).map_or(0, |c| c.hp)
+            );
             for u in s.units.values() {
                 let _ = write!(
                     line,
@@ -1259,7 +1262,11 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             }
         }
         if breach_turn.is_none()
-            && (next.cities[&city].hp <= 0 || next.cities[&city].owner == PlayerId(0))
+            // A city emptied by fire can be destroyed outright (rules 138): that ends the fight too.
+            && next
+                .cities
+                .get(&city)
+                .is_none_or(|c| c.hp <= 0 || c.owner == PlayerId(0))
         {
             breach_turn = Some(turns);
         }
@@ -1273,7 +1280,10 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             legatum_core::rules::cities::process_cities(&mut s, &mut economy_events);
             s.turn += 1;
         }
-        let captured = s.cities[&city].owner == PlayerId(0);
+        let Some(c) = s.cities.get(&city) else {
+            break;
+        };
+        let captured = c.owner == PlayerId(0);
         let attackers_left = initial_att
             .iter()
             .any(|(id, _)| s.units.get(id).is_some_and(|u| is_military(u.kind)));
@@ -1281,7 +1291,7 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
             break;
         }
     }
-    let captured = s.cities[&city].owner == PlayerId(0);
+    let captured = s.cities.get(&city).is_some_and(|c| c.owner == PlayerId(0));
     let mut loss_cost = 0.0;
     let mut attacker_lost = 0;
     for (id, cost) in &initial_att {

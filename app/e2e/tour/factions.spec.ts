@@ -189,7 +189,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await loadFixture(page, retireCoreSave(1), 130);
     await revealSidebar(page, 'goal');
     const row = page.locator('[data-goal-action="Retire"]');
-    await expect(row).toContainText('1 of 3 veterans retired');
+    await expect(row.locator('[data-testid="retire-pips"] ol')).toHaveAttribute('aria-label', '1 of 3 veterans retired');
     // A veteran waiting in a city without an Agoge: the panel says why, and the map marks where he can retire.
     const all = await units();
     const away = all.find((u) => u.level === 5)!, ready = all.find((u) => u.level === 4 && u.hp === 100)!;
@@ -217,12 +217,15 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await dialog.getByRole('button', { name: 'Retire this veteran' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('.unit-panel .up-status')).toContainText('Retiring with honour');
+    // The ordered retirement shows in the race row as an outlined pip; the count stays the real one.
+    await expect(row.locator('[data-testid="retire-pips"] ol')).toHaveAttribute('aria-label', '1 of 3 veterans retired, 1 more ordered this turn');
+    await expect(row.locator('[data-testid="retire-pips"] .pbar-amount')).toHaveText('1/3');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93d-retire-ordered');
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('131');
     await dismissCelebrations(page);
-    await expect(page.locator('[data-goal-action="Retire"]')).toContainText('2 of 3 veterans retired');
+    await expect(page.locator('[data-goal-action="Retire"] [data-testid="retire-pips"] ol')).toHaveAttribute('aria-label', '2 of 3 veterans retired');
     await expect(page.locator('.unit-panel')).toHaveCount(0);
 
     // The third retirement completes the goal and awards two permanent victory points.

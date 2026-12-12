@@ -12,7 +12,7 @@ import { coreFixture } from './coreFixture';
 import { idxOf, refreshVision, spawnUnit } from './fixtureEngine';
 import type { MState } from './fixtureState';
 import { swissWarFixture } from './swissWarFixture';
-import { routeCityFireText } from '../cityFire';
+import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText } from '../cityFire';
 import type { PathStep } from '../path';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -45,7 +45,7 @@ describe.skipIf(!available)('move preview city fire', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('names the shot the unit takes before it moves, with the damage the turn resolves', () => {
+  it('names the shot the unit takes before anyone moves, with the damage the turn resolves', () => {
     const s = swissWarFixture(); addCity(s, 0, middle);
     const u = spawnUnit(s, 1, 'Spearman', away(middle, 0, 1), false); u.hp = 70;
     const core = load(s);
@@ -54,7 +54,7 @@ describe.skipIf(!available)('move preview city fire', () => {
     const text = routeCityFireText(view, me, [step(away(middle, 0, 2), 1, true)]);
     const shot = core.endTurn({}).events.find((e): e is Extract<Event, { type: 'Battle' }> => e.type === 'Battle' && typeof e.attacker !== 'number');
     expect(shot).toBeDefined();
-    expect(text).toBe(`Agra shoots this unit before it moves: −${shot!.damage_to_defender} health.`);
+    expect(text).toBe(`Agra fires at this unit before anyone moves (−${shot!.damage_to_defender}\u00a0health).`);
     expect(routeCityFireText(view, me, [step(middle, 1, true)], middle)).toBeNull();
   });
 
@@ -62,7 +62,7 @@ describe.skipIf(!available)('move preview city fire', () => {
     const s = swissWarFixture(); addCity(s, 0, middle);
     const u = spawnUnit(s, 1, 'Spearman', away(middle, 0, 1), false); u.hp = 5;
     const view = load(s).view(1);
-    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, null)).toBe('Agra destroys this unit before it moves (−5 health).');
+    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, null)).toBe('Agra destroys this unit before anyone moves (−5\u00a0health).');
   });
 
   it('keeps a lethal shot on a move that captures a civilian: no attack card shows it', () => {
@@ -72,7 +72,7 @@ describe.skipIf(!available)('move preview city fire', () => {
     spawnUnit(s, 0, 'Settler', prey, false);
     const view = load(s).view(1);
     expect(view.units.some((x) => x.kind === 'Settler' && x.owner === 0 && x.pos.q === prey.q && x.pos.r === prey.r)).toBe(true);
-    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, [step(prey, 1, true)], prey)).toBe('Agra destroys this unit before it moves (−5 health).');
+    expect(routeCityFireText(view, view.units.find((x) => x.id === u.id)!, [step(prey, 1, true)], prey)).toBe('Agra destroys this unit before anyone moves (−5\u00a0health).');
   });
 
   it('on an attack on one walled city, still names the shot from a second one', () => {
@@ -84,9 +84,9 @@ describe.skipIf(!available)('move preview city fire', () => {
     const view = load(s).view(1);
     const me = view.units.find((x) => x.id === u.id)!;
     const both = routeCityFireText(view, me, null);
-    expect(both).toMatch(/^Agra shoots this unit before it moves: −\d+ health\. Delhi shoots this unit before it moves: −\d+ health\.$/);
+    expect(both).toMatch(/^Agra fires at this unit before anyone moves \(−\d+ health\)\. Delhi fires at this unit before anyone moves \(−\d+ health\)\.$/);
     const onAgra = routeCityFireText(view, me, [step(middle, 1, true)], middle);
-    expect(onAgra).toMatch(/^Delhi shoots this unit before it moves: −\d+ health\.$/);
+    expect(onAgra).toMatch(/^Delhi fires at this unit before anyone moves \(−\d+ health\)\.$/);
     expect(both!.endsWith(onAgra!)).toBe(true);
   });
 
@@ -111,8 +111,44 @@ describe.skipIf(!available)('move preview city fire', () => {
     const night = away(middle, 0, 2), beyond = away(middle, 3, 3);
     expect(view.cities.some((c) => c.name === 'Agra')).toBe(true);
     expect(routeCityFireText(view, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Walls.");
-    expect(routeCityFireText(view, me, [step(night, 1, true), step(away(middle, 2, 2), 2, true), step(beyond, 3, true)])).toBe("Ends turns 1 and 2 within range of Agra's Walls.");
+    expect(routeCityFireText(view, me, [step(night, 1, true), step(away(middle, 2, 2), 2, true), step(beyond, 3, true)])).toBe("Ends turns I and II within range of Agra's Walls.");
     expect(routeCityFireText(view, me, [step(night, 1, true)])).toBeNull();
     expect(routeCityFireText(view, me, [step(away(middle, 0, 4), 1, true), step(night, 2, true)])).toBeNull();
+  });
+
+  it('counts both shots toward a lethal total on an attack on one of two walled cities', () => {
+    const s = swissWarFixture(); addCity(s, 0, middle);
+    const other = away(middle, 0, 3); addCity(s, 0, other, true, 'Delhi');
+    const at = away(middle, 0, 1);
+    const u = spawnUnit(s, 1, 'Spearman', at, false);
+    // A health where the unit survives either shot alone but not both (a wounded unit takes more damage).
+    const shotsAt = (hp: number) => { u.hp = hp; const v = load(s).view(1); return cityFireOnUnit(v, v.units.find((x) => x.id === u.id)!); };
+    const hp = [...Array(99).keys()].map((k) => 99 - k).find((h) => {
+      const shots = shotsAt(h);
+      return shots.length === 2 && shots.every((x) => x.damage < h) && shots[0].damage + shots[1].damage >= h;
+    });
+    expect(hp).toBeDefined();
+    const shots = shotsAt(hp!);
+    expect(shots.map((x) => x.city.name)).toEqual(['Agra', 'Delhi']);
+    const view = load(s).view(1);
+    const me = view.units.find((x) => x.id === u.id)!;
+    expect(cityFireIsLethal(view, me)).toBe(true);
+    const onAgra = routeCityFireText(view, me, [step(middle, 1, true)], middle)!;
+    // Agra's damage stays on the attack card only; Delhi's is named once, and the total is lethal.
+    expect(onAgra).toMatch(/^After Agra's shot, Delhi destroys this unit before anyone moves \(−\d+ health\)\.$/);
+    expect(onAgra).not.toMatch(/Agra[^']*−/);
+    expect(onAgra).not.toMatch(/turn path/);
+    expect(unitCityFireText(view, me)).toMatch(/^Agra fires at this unit before anyone moves \(−\d+ health\)\. Delhi destroys this unit before anyone moves \(−\d+ health\)\.$/);
+  });
+
+  it('names the shot on the unit card, and only for a unit in range', () => {
+    const s = swissWarFixture(); addCity(s, 0, middle);
+    const u = spawnUnit(s, 1, 'Spearman', away(middle, 0, 1), false); u.hp = 70;
+    const far = spawnUnit(s, 1, 'Spearman', away(middle, 3, 4), false);
+    const view = load(s).view(1);
+    const me = view.units.find((x) => x.id === u.id)!;
+    expect(unitCityFireText(view, me)).toMatch(/^Agra fires at this unit before anyone moves \(−\d+ health\)\.$/);
+    expect(cityFireIsLethal(view, me)).toBe(false);
+    expect(unitCityFireText(view, view.units.find((x) => x.id === far.id)!)).toBeNull();
   });
 });

@@ -67,6 +67,8 @@
 .settle-swatch.band-great { background: color-mix(in srgb, var(--settle-great) var(--settle-great-a), var(--panel)); }
 .settle-swatch.band-exceptional { background: color-mix(in srgb, var(--settle-exceptional) var(--settle-exceptional-a), var(--panel)); }
 .settle-legend { font-size: 12px; line-height: 1.35; }
+/* Phones: the always-shown Settle key is a slip of its own, like the Lens chip, so it reads over dark forest and grassland. */
+.settle-persistent-legend { margin-top: 6px; padding: 2px 10px 6px; color: var(--ink); background: var(--tip-bg); border: var(--slip-border); box-shadow: 0 2px 10px #0002; }
 .settle-legend p { margin: 6px 0 2px; }
 .settle-colonia-key { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .settle-colonia-key.none { font-weight: 400; }

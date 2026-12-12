@@ -111,11 +111,15 @@ function TombStandingRow({ view, tomb }: { view: PlayerView; tomb: import('../ty
   </section>;
 }
 
-/** A count of turns toward a goal as the shared bar: the count and the turns still needed beside it (the exact sentence is its accessible name). */
+/**
+ * A count of turns toward a goal as the shared bar: the count, and the turns still needed while the count runs
+ * (the exact sentence is its accessible name). Before any progress "0/15 · 15 turns" says one number twice, and
+ * beside a paused bar a turns figure reads as a time estimate, so both show the count alone.
+ */
 function GoalTurnsBar({ label, name, value, target, paused = false }: { label: string; name: string; value: number; target: number; paused?: boolean }) {
   const left = Math.max(0, target - value);
   return <ProgressBar className="goal-action-bar" label={label} name={name} value={value} max={target} color="var(--gilt)"
-    amount={`${Math.min(value, target)}/${target}`} turns={`${left} ${left === 1 ? 'turn' : 'turns'}`} tone={paused ? 'paused' : 'neutral'} />;
+    amount={`${Math.min(value, target)}/${target}`} turns={value > 0 && !paused ? `${left} ${left === 1 ? 'turn' : 'turns'}` : undefined} tone={paused ? 'paused' : 'neutral'} />;
 }
 
 /** Sakoku's countdown in the race panel's row: turns closed against the turns needed; once held, the one line says so. */
@@ -155,7 +159,11 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
   const goal = FACTION_GOAL[me.faction];
   const readyVeteran = r.veterans.find((v) => !v.blocker && !pendingRetire(orders, v.unit));
   const ready = r.veterans.filter((v) => !v.blocker).length;
-  const progressText = `${r.retired} of ${r.target} veterans retired · ${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
+  // Retirements already ordered this turn show as outlined pips after the retired ones, so the order reads in place.
+  const ordered = Math.min(r.veterans.filter((v) => pendingRetire(orders, v.unit)).length, Math.max(0, r.target - r.retired));
+  const retiredText = `${r.retired} of ${r.target} veterans retired`;
+  const statusText = `${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
+  const progressText = `${retiredText} · ${statusText}`;
   const whyText = r.veterans.some((v) => !v.blocker) ? 'Ready veterans already have retirement orders; they retire when the turn ends.' : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
   return <section className="goal-action" aria-label={`${goal.name}: your faction goal`} data-goal-action="Retire">
     <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule(me.faction)}.</p><p className="muted">{factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
@@ -166,7 +174,14 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
     <Tip as="div" className="goal-action-btn-wrap" content={<><p>{factionGoalRule(me.faction)}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
       <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true }, goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>Retire this veteran {!touch && <Kbd>G</Kbd>}</button>
     </Tip>
-    <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{progressText}</p>
+    {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below. */}
+    <div className="goal-pips-row" data-testid="retire-pips">
+      <span className="pbar-label">Veterans retired</span><span className="pbar-amount">{Math.min(r.retired, r.target)}/{r.target}</span>
+      <ol className="goal-pips is-mini" role="img" aria-label={ordered ? `${retiredText}, ${ordered} more ordered this turn` : retiredText}>
+        {Array.from({ length: r.target }, (_, i) => <li key={i} className={i < r.retired ? 'done' : i < r.retired + ordered ? 'next' : ''} />)}
+      </ol>
+    </div>
+    <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{statusText}</p>
     {!readyVeteran && <p className="goal-action-why">{whyText}</p>}
   </section>;
 }

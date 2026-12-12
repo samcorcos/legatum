@@ -154,7 +154,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
-  expect(benefits).toEqual(['+2 Production with a Mine', 'Supplies 2 Iron inside your borders, 3 with a Mine']);
+  expect(benefits).toEqual(['+2 Production with a Mine', 'Supplies 2 Iron inside your borders, 3 with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');
   // Order: lead, benefits, status, then the terrain name.
   const order = [...card.children].map((c) => c.className.split(' ')[0]);

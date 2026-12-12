@@ -265,6 +265,10 @@ mod swiss_playbook_difficulty_tests {
     }
 }
 
+/// Below this health a player campaign member may move away from its target (Hard pulls it back
+/// to heal); at or above it the leash keeps it on the target.
+const CAMPAIGN_HEAL_HP: i32 = 50;
+
 impl ScriptedBrain {
     /// Run Hard's existing tactical planner on a small arena view, without asking its
     /// strategic layer to fund a campaign or choose production. Offline studies only.
@@ -294,8 +298,10 @@ impl ScriptedBrain {
     /// Player campaigns (#1431): Hard's tactical planner pinned on `target`, for `members`
     /// only. Only members get orders; nothing is bought, upgraded or spent; no difficulty lapse.
     /// A leash keeps the force on the objective: a member never moves farther from the target
-    /// than both 4 tiles and where it stands now (it holds instead of falling back across the
-    /// map). Members are not held back to wait for stragglers (that cost captures and units in
+    /// than where it stands now. Hard's planner may still want a member elsewhere (a strike on
+    /// another target, a staging tile out of the city's fire); the leash drops that move and the
+    /// member marches on, or attacks, the target instead. Below half health a member may still
+    /// pull back to heal. Members are not held back to wait for stragglers (that cost captures and units in
     /// the combat lab); an army that happens to gather earns the Prepared assault bonus in core.
     /// (A first version ran Hard's committed strike operation, `operation.rs`; it took fewer
     /// cities with twice the losses in the combat lab, so it was dropped.)
@@ -331,6 +337,11 @@ impl ScriptedBrain {
         p.dedupe_first_steps();
         p.supported_defence_orders();
         let here = |id: UnitId| view.units.iter().find(|u| u.id == id).map(|u| u.pos);
+        // A healthy member never moves away from the target: Hard may want it elsewhere (a strike
+        // on another target, a staging tile out of the city's fire), and the leash drops that move
+        // and sends it at the target instead. A member below `CAMPAIGN_HEAL_HP` keeps Hard's move,
+        // which may pull it back to heal.
+        let mut leashed: Vec<UnitId> = Vec::new();
         let orders = std::mem::take(&mut p.orders)
             .into_iter()
             .filter(|o| {
@@ -338,7 +349,16 @@ impl ScriptedBrain {
             })
             .filter(|o| match o {
                 Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
-                    here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos).max(4))
+                    let hurt = view
+                        .units
+                        .iter()
+                        .any(|u| u.id == *unit && u.hp < CAMPAIGN_HEAL_HP);
+                    let kept =
+                        hurt || here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos));
+                    if !kept {
+                        leashed.push(*unit);
+                    }
+                    kept
                 }
                 Order::UpgradeUnit { .. }
                 | Order::UpgradeSiege { .. }
@@ -348,7 +368,8 @@ impl ScriptedBrain {
             .collect::<Vec<_>>();
         // Hard's planner may keep a member back as a city's garrison or a reserve. A campaign
         // member is the player's to send: one still outside the gathering ring with nothing to do
-        // marches on the city instead (a member in its own city included).
+        // marches on the city instead (a member in its own city included), and so does one the
+        // leash stopped, wherever it stands (beside the city, that is an attack).
         let acts = |o: &Order| {
             matches!(
                 o,
@@ -368,7 +389,8 @@ impl ScriptedBrain {
                         // The view's `moves_left` is what last turn left; the coming turn refreshes it.
                         && u.max_moves > 0
                         && u.occupation_lock.is_none()
-                        && u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS
+                        && (leashed.contains(id)
+                            || u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS)
                 })
             })
             .filter(|id| {
