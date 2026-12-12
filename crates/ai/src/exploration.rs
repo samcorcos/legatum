@@ -57,11 +57,14 @@ pub(crate) fn frontier_score(ctx: &Ctx<'_>, h: Hex, distance: i32, bonus: i32) -
         }
 }
 
-/// One turn's route, or an explicit stop order (with an optional final retreat).
+/// One turn's route. The unit stays on auto-explore and sorts out trouble itself: it steps
+/// back from armies and camps, rests to heal, routes around blocks, and when only land near
+/// camps is left it explores that too. It is handed back (stop reason `Complete`) only when
+/// no unexplored land is reachable at all.
 /// None means this is not an owned unit that can auto-explore (a Scout or a land military
 /// unit) or the game has finished.
 /// Routes use known land and avoid known armies. Retreats can cross out of a threat
-/// radius, but only while reducing danger and reaching safe ground this turn.
+/// radius, but only while reducing danger.
 pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
     let scout = view.units.iter().find(|u| {
         u.id == unit && u.owner == view.me && legatum_core::data::can_auto_explore(u.kind)
@@ -103,9 +106,10 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
     let live_danger_at = danger_at;
     let danger_at = |h: Hex| live_danger_at(h).max(lurking_at(h));
     let unsafe_at = |h: Hex| danger_at(h) > 0;
+    let walled = |h: Hex| ctx.enemy_cities.iter().any(|c| c.pos == h);
     let blocked = |h: Hex| {
-        view.index(h).is_some_and(|i| ctx.neutral_at[i])
-            || ctx.enemy_cities.iter().any(|c| c.pos == h)
+        walled(h)
+            || view.index(h).is_some_and(|i| ctx.neutral_at[i])
             || view.units.iter().any(|u| {
                 u.id != unit
                     && u.pos == h
@@ -121,32 +125,47 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         }
         view.unit_step_cost_from(scout, from, to)
     };
-    // One stable Dijkstra field supplies both reachability and the exact safe route.
-    let mut dist = vec![UNREACHABLE; view.tiles.len()];
-    let mut prev = vec![None; view.tiles.len()];
-    let start = view.index(scout.pos)?;
-    dist[start] = 0;
-    let mut queue = BinaryHeap::from([Reverse((0, scout.pos))]);
-    while let Some(Reverse((cost, from))) = queue.pop() {
-        if dist[view.index(from)?] != cost {
-            continue;
-        }
-        for to in from.neighbors() {
-            let Some(i) = view.index(to) else { continue };
-            let Some(step) = step_cost(from, to) else {
-                continue;
-            };
-            if (unsafe_at(to) && danger_at(to) >= danger_at(from)) || blocked(to) {
+    let live_unsafe = |h: Hex| live_danger_at(h) > 0;
+    // Dijkstra over known land. Inside an unsafe area a step must lower the danger. With
+    // `through_units` set, units are ignored: they move away; terrain, borders and cities do
+    // not.
+    let field = |unsafe_at: &dyn Fn(Hex) -> bool,
+                 danger_at: &dyn Fn(Hex) -> i32,
+                 through_units: bool|
+     -> Option<(Vec<i32>, Vec<Option<Hex>>)> {
+        let mut dist = vec![UNREACHABLE; view.tiles.len()];
+        let mut prev = vec![None; view.tiles.len()];
+        dist[view.index(scout.pos)?] = 0;
+        let mut queue = BinaryHeap::from([Reverse((0, scout.pos))]);
+        while let Some(Reverse((cost, from))) = queue.pop() {
+            if dist[view.index(from)?] != cost {
                 continue;
             }
-            if cost + step < dist[i] {
-                dist[i] = cost + step;
-                prev[i] = Some(from);
-                queue.push(Reverse((cost + step, to)));
+            for to in from.neighbors() {
+                let Some(i) = view.index(to) else { continue };
+                let Some(step) = step_cost(from, to) else {
+                    continue;
+                };
+                if (unsafe_at(to) && danger_at(to) >= danger_at(from))
+                    || if through_units {
+                        walled(to)
+                    } else {
+                        blocked(to)
+                    }
+                {
+                    continue;
+                }
+                if cost + step < dist[i] {
+                    dist[i] = cost + step;
+                    prev[i] = Some(from);
+                    queue.push(Reverse((cost + step, to)));
+                }
             }
         }
-    }
-    let route = |goal: Hex| -> Vec<Hex> {
+        Some((dist, prev))
+    };
+    // This turn's part of the route to `goal`.
+    let route = |prev: &[Option<Hex>], goal: Hex| -> Vec<Hex> {
         let mut at = goal;
         let mut path = Vec::new();
         while at != scout.pos {
@@ -169,17 +188,40 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             })
             .collect()
     };
-    let threatened = live_danger_at(scout.pos) > 0;
-    let stop = if scout.hp < EXPLORE_MIN_HP {
-        Some(ExploreStopReason::Damaged)
-    } else if threatened {
-        Some(ExploreStopReason::Threatened)
-    } else {
-        None
+    let (dist, prev) = field(&unsafe_at, &danger_at, false)?;
+    let faction = view.players.iter().find(|p| p.id == view.me)?.faction;
+    let ruin_bonus = crate::DecisionParams::builtin_for(faction).ruin_bonus;
+    // Reachable frontier tiles that are not unsafe, best first.
+    let targets = |dist: &[i32], unsafe_at: &dyn Fn(Hex) -> bool| -> Vec<Hex> {
+        let mut t: Vec<_> = ctx
+            .frontier
+            .iter()
+            .copied()
+            .filter(|h| *h != scout.pos && !unsafe_at(*h))
+            .filter_map(|h| {
+                let d = dist[view.index(h)?];
+                (d != UNREACHABLE).then(|| (frontier_score(&ctx, h, d, ruin_bonus), h))
+            })
+            .collect();
+        t.sort();
+        t.into_iter().map(|(_, h)| h).collect()
     };
+    let explore = |path: Vec<Hex>| automation_order(scout, path, None);
+    let threatened = live_unsafe(scout.pos);
     if scout.hp < 100 || threatened {
-        // Rest in safe friendly territory, otherwise move toward the nearest safe home.
-        // Without a city, prefer safer ground; when already safe, resting heals in place.
+        let hurt = scout.hp < 100;
+        // A healthy unit that sees an army keeps exploring if this turn ends out of reach.
+        if !hurt
+            && let Some(path) = targets(&dist, &unsafe_at)
+                .into_iter()
+                .map(|h| route(&prev, h))
+                .find(|p| p.last().is_some_and(|e| !unsafe_at(*e)))
+        {
+            return Some(explore(path));
+        }
+        // Otherwise end this turn on the safest tile it can reach (or stay): out of reach of
+        // armies first, then clear of camps. A hurt unit then heals in friendly territory,
+        // nearest a city; a healthy one takes the shortest step and explores again next turn.
         let home = |h: Hex| {
             ctx.own_cities
                 .iter()
@@ -187,41 +229,44 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
                 .min()
                 .unwrap_or(0)
         };
-        let mut choices: Vec<_> = dist
+        let own = |h: Hex| view.tile(h).is_some_and(|t| t.owner == Some(view.me));
+        let path = dist
             .iter()
             .enumerate()
             .filter(|(_, d)| **d != UNREACHABLE)
             .map(|(i, d)| (ctx.hex_at(i), *d))
-            .filter(|(h, _)| !unsafe_at(*h))
-            .filter(|(h, _)| !unsafe_at(route(*h).last().copied().unwrap_or(scout.pos)))
-            .collect();
-        choices.sort_by_key(|(h, d)| {
-            (
-                !view.tile(*h).is_some_and(|t| t.owner == Some(view.me)),
-                home(*h),
-                *d,
-                *h,
-            )
-        });
-        let path = choices.first().map(|(h, _)| route(*h)).unwrap_or_default();
-        return Some(automation_order(scout, path, stop));
+            .filter(|(h, _)| *h == scout.pos || route(&prev, *h).last() == Some(h))
+            .min_by_key(|(h, d)| {
+                let rest = if hurt {
+                    (!own(*h), home(*h))
+                } else {
+                    (false, 0)
+                };
+                (live_danger_at(*h), lurking_at(*h), rest, *d, *h)
+            })
+            .map(|(h, _)| route(&prev, h))
+            .unwrap_or_default();
+        return Some(explore(path));
     }
-    let faction = view.players.iter().find(|p| p.id == view.me)?.faction;
-    let ruin_bonus = crate::DecisionParams::builtin_for(faction).ruin_bonus;
-    let target = ctx
-        .frontier
-        .iter()
-        .copied()
-        .filter(|h| *h != scout.pos && !unsafe_at(*h))
-        .filter_map(|h| {
-            let d = dist[view.index(h)?];
-            (d != UNREACHABLE).then(|| (frontier_score(&ctx, h, d, ruin_bonus), h))
-        })
-        .min();
-    Some(match target {
-        Some((_, h)) => automation_order(scout, route(h), None),
-        None => automation_order(scout, Vec::new(), Some(ExploreStopReason::Complete)),
-    })
+    if let Some(&h) = targets(&dist, &unsafe_at).first() {
+        return Some(explore(route(&prev, h)));
+    }
+    // Only land near known camps or remembered armies is left: explore it, still keeping out
+    // of reach of every army in sight.
+    let (near_dist, near_prev) = field(&live_unsafe, &live_danger_at, false)?;
+    if let Some(&h) = targets(&near_dist, &live_unsafe).first() {
+        return Some(explore(route(&near_prev, h)));
+    }
+    // Land is left but an army or a unit is in the way this turn: wait for it to move.
+    let (open, _) = field(&|_| false, &|_| 0, true)?;
+    if !targets(&open, &|_| false).is_empty() {
+        return Some(explore(Vec::new()));
+    }
+    Some(automation_order(
+        scout,
+        Vec::new(),
+        Some(ExploreStopReason::Complete),
+    ))
 }
 
 fn automation_order(
@@ -288,12 +333,13 @@ mod tests {
             None,
             "Settler"
         );
-        // A damaged soldier still rests instead of walking, as a Scout does.
+        // A badly damaged soldier rests instead of walking, as a Scout does, and stays on
+        // auto-explore.
         let hurt = ViewBuilder::new(16, 10)
             .unexplored_from_col(13)
             .unit_hp(1, ME, UnitKind::Spearman, off(6, 5), 59)
             .build();
-        assert_eq!(plan(&hurt).1, Some(ExploreStopReason::Damaged));
+        assert_eq!(plan(&hurt), (vec![], None));
     }
 
     #[test]
@@ -324,7 +370,7 @@ mod tests {
     }
 
     #[test]
-    fn threatened_or_badly_damaged_scouts_stop_with_a_safe_retreat() {
+    fn threatened_or_badly_damaged_scouts_retreat_and_keep_exploring() {
         for hp in [100, 59] {
             let v = ViewBuilder::new(16, 10)
                 .unexplored_from_col(13)
@@ -332,14 +378,7 @@ mod tests {
                 .unit(2, ENEMY, UnitKind::Spearman, off(8, 5))
                 .build();
             let (path, reason) = plan(&v);
-            assert_eq!(
-                reason,
-                Some(if hp < 60 {
-                    ExploreStopReason::Damaged
-                } else {
-                    ExploreStopReason::Threatened
-                })
-            );
+            assert_eq!(reason, None, "still on auto-explore");
             assert!(!path.is_empty());
             assert!(
                 path.iter()
@@ -446,10 +485,10 @@ mod tests {
     }
 
     /// Barbarians never attack the Celts: a Celtic scout is not "threatened" by one and walks
-    /// past it; every other empire's scout still retreats.
+    /// straight past it; every other empire's scout keeps out of its reach.
     #[test]
     fn a_celtic_scout_is_not_threatened_by_barbarians() {
-        for (faction, stops) in [
+        for (faction, retreats) in [
             (legatum_core::Faction::Celts, false),
             (legatum_core::Faction::Switzerland, true),
         ] {
@@ -464,12 +503,11 @@ mod tests {
                     off(8, 5),
                 )
                 .build();
-            let (_, reason) = plan(&v);
-            assert_eq!(
-                reason == Some(ExploreStopReason::Threatened),
-                stops,
-                "{faction:?}"
-            );
+            let (path, reason) = plan(&v);
+            assert_eq!(reason, None, "{faction:?}");
+            // A Spearman reaches 2 tiles: only the threatened scout ends the turn beyond that.
+            let end = path.last().expect("moves").distance(off(8, 5));
+            assert_eq!(end > 2, retreats, "{faction:?}");
         }
     }
 
@@ -484,21 +522,14 @@ mod tests {
     }
 
     #[test]
-    fn retreat_can_leave_adjacent_threats_but_must_reach_safety_this_turn() {
+    fn retreat_can_leave_adjacent_threats_and_gets_as_far_away_as_it_can() {
         for hp in [100, 59] {
             let mut v = ViewBuilder::new(16, 10)
                 .unit_hp(1, ME, UnitKind::Scout, off(6, 5), hp)
                 .unit(2, ENEMY, UnitKind::Spearman, off(7, 5))
                 .build();
             let (path, reason) = plan(&v);
-            assert_eq!(
-                reason,
-                Some(if hp < 60 {
-                    ExploreStopReason::Damaged
-                } else {
-                    ExploreStopReason::Threatened
-                })
-            );
+            assert_eq!(reason, None);
             assert!(path.len() >= 2);
             assert!(path.last().unwrap().distance(off(7, 5)) > v.units[1].max_moves);
             let mut distance = v.units[0].pos.distance(off(7, 5));
@@ -506,8 +537,9 @@ mod tests {
                 assert!(h.distance(off(7, 5)) > distance);
                 distance = h.distance(off(7, 5));
             }
+            // One move cannot reach safety: it still steps as far away as it can.
             v.units[0].max_moves = 1;
-            assert!(plan(&v).0.is_empty(), "cannot escape within one move");
+            assert_eq!(plan(&v), (vec![off(5, 5)], None));
         }
     }
 
@@ -530,6 +562,41 @@ mod tests {
             plan(&b.build()),
             (vec![], Some(ExploreStopReason::Complete))
         );
+    }
+
+    /// A unit standing in the only gap stops nobody: the explorer waits on auto-explore for the
+    /// gap to clear instead of asking for orders.
+    #[test]
+    fn explore_waits_when_a_unit_blocks_the_only_way_on() {
+        let mut b = ViewBuilder::new(16, 10)
+            .unexplored_from_col(13)
+            .unit(1, ME, UnitKind::Scout, off(5, 5))
+            .unit(2, ME, UnitKind::Spearman, off(8, 5));
+        for row in (0..10).filter(|r| *r != 5) {
+            b = b.terrain(off(8, row), Terrain::Mountains);
+        }
+        let (path, reason) = plan(&b.build());
+        assert_eq!(reason, None);
+        assert!(path.iter().all(|h| *h != off(8, 5)));
+    }
+
+    /// When the only unexplored land lies near a known barbarian camp, the explorer goes there
+    /// rather than calling the map explored.
+    #[test]
+    fn explore_heads_into_camp_land_when_nothing_else_is_left() {
+        let camp = off(12, 5);
+        let mut v = ViewBuilder::new(16, 10)
+            .unexplored_from_col(13)
+            .unit(1, ME, UnitKind::Scout, off(4, 5))
+            .build();
+        v.barbarian_camps
+            .push(legatum_core::view::BarbarianCampView {
+                pos: camp,
+                visible: false,
+            });
+        let (path, reason) = plan(&v);
+        assert_eq!(reason, None);
+        assert!(path.last().unwrap().to_offset().0 > 4);
     }
 
     #[test]

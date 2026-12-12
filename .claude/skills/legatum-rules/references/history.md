@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 144 (2026-12-12).** Auto-explore keeps going on its own (`turn-and-orders.md`): a route blocked during movement keeps the unit on auto-explore instead of stopping it with `AutomationStopped { Blocked }`. The client planner (`legatum_ai::explore_step`) no longer hands a unit back for a sighted army or low health: it steps back, rests or waits, and explores land near camps when nothing else is left; it stops only with `Complete`. Save shape unchanged; version-143 saves are refused as usual.
+
 **Rules 143 (2026-12-12).** A dead barbarian scout's report dies with it (#1667; `barbarians.md`): its camp forgets the city it spotted, so the replacement scout no longer launches that raid. The turn report drops "Kill it before it reaches its camp" when the spotting scout was destroyed the same turn (#1653). Save shape unchanged; version-142 saves are refused as usual.
 
 **Rules 142 (2026-12-12).** Battle records and earned names (#1543; `combat.md`): every land and sea unit keeps a battle record (battles, enemy units destroyed, cities taken, where), and the name earned with the third veteran promotion now comes from it (its people's epithet for its best-known deed plus the nearest city, e.g. "Ironsides of Amyclae") instead of a numbered stock title; `Event::UnitNamed`, `UnitView::record`; the app plays a naming ceremony the next turn. Save shape gains `Unit::record`.
