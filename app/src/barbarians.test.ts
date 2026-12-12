@@ -56,7 +56,7 @@ it('drops the chase from a scout sighting when that scout died the same turn', (
   const spotted: Event = { type: 'BarbarianScoutSpotted', unit: 9, city: 1, owner: 0, at: { q: 4, r: 2 } };
   const killed = (unit: number): Event => ({ type: 'UnitDestroyed', unit, owner: BARBARIAN, unit_kind: 'Scout', at: { q: 4, r: 3 } });
   const dead = formatEvent(spotted, { ...ctx, events: [spotted, killed(9)] });
-  expect(dead.text).toBe('A barbarian scout spotted Tithe Station but was destroyed before it got home');
+  expect(dead.text).toBe('A barbarian scout spotted Tithe Station but was destroyed before it got home.');
   expect(dead.weight).toBe(1);
   expect(dead.tone).not.toBe('bad');
   // Another scout died; this one is still on its way home.

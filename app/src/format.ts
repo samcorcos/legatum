@@ -1805,7 +1805,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'BarbarianScoutSpotted':
       // A scout destroyed the same turn takes its report with it: keep the history, drop the chase.
       if ((ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.unit === e.unit)) {
-        return line('combat', `A barbarian scout spotted ${ctx.cityName(e.city)} but was destroyed before it got home`, {
+        return line('combat', `A barbarian scout spotted ${ctx.cityName(e.city)} but was destroyed before it got home.`, {
           at: e.at,
           players: [e.owner],
           weight: 1,
