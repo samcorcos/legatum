@@ -11,7 +11,7 @@ import { capitalMark } from '../capitalMark';
 import { playerColor } from '../theme';
 import { useGame } from '../store';
 import { cityFireStatus } from '../format';
-import { CITY_HEAL, cityTileDefender, siegeTier, exactOdds, damage, outriderBlocks } from '../combat';
+import { CITY_HEAL, defenderAt, siegeTier, exactOdds, damage, outriderBlocks } from '../combat';
 import { attackAftermath } from '../aftermath';
 import { WALLS_STONE } from '../map/siegeMark';
 import { assaultSummary, attackerRisk, bombardText, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
@@ -21,22 +21,6 @@ import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { captureUpkeepForecast } from './cityUpkeepForecast';
 import { Amounts } from './Amounts';
-
-/**
- * Who defends a target hex, as the viewer knows it. On a city's tile the city defends while it has
- * HP and its garrison only at 0 HP (core `combat::city_tile_defender`); elsewhere a military unit
- * first, then any unit.
- */
-function defenderAt(view: PlayerView, target: Hex) {
-  const city = view.cities.find((c) => hexEq(c.pos, target));
-  const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military);
-  const unit = city
-    ? (cityTileDefender(city.hp, !!garrison) === 'Garrison' ? garrison : undefined)
-    : garrison ?? view.units.find((u) => hexEq(u.pos, target));
-  const owner = unit?.owner ?? city?.owner ?? 0;
-  const name = unit && (!city || unit.military) ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction) : city?.name ?? 'Target';
-  return { city, unit, owner, name };
-}
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {

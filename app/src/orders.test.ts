@@ -169,6 +169,55 @@ describe('next unit needing orders', () => {
   });
 });
 
+describe('pending orders name an attack (#1597)', () => {
+  // Rome (player 0, team 0) at War with Sparta (player 1, team 1), at Peace with India (player 2, team 2).
+  const war = (units: UnitView[], cities: { id: number; owner: number; name: string; pos: { q: number; r: number }; hp?: number }[] = []) =>
+    ({
+      me: 0,
+      team: 0,
+      players: [{ id: 0, team: 0, faction: 'Rome' }, { id: 1, team: 1, faction: 'Sparta' }, { id: 2, team: 2, faction: 'India' }],
+      empires: [{ team: 1, name: 'Sparta' }, { team: 2, name: 'India' }],
+      diplomacy: { relations: [{ a: 0, b: 1, state: 'War' }, { a: 0, b: 2, state: 'Peace' }], proposals: [], actions: [] },
+      units,
+      cities: cities.map((c) => ({ hp: 200, ...c })),
+      tiles: [],
+      width: 20,
+      height: 20,
+    }) as unknown as PlayerView;
+  const spear = (id: number) => unit(id, { pos: { q: 4, r: 4 } });
+  const hoplite = unit(9, { owner: 1, kind: 'Spearman', pos: { q: 5, r: 4 } });
+
+  it('names the enemy unit for a direct attack and a path, and keeps the place', () => {
+    const v = war([spear(1), spear(2), hoplite]);
+    const direct = describeOrder({ type: 'MoveUnit', unit: 1, to: hoplite.pos }, v);
+    const path = describeOrder({ type: 'MoveUnitPath', unit: 2, to: hoplite.pos, path: [hoplite.pos] } as Order, v);
+    expect(direct).toMatch(/^Spearman: attack Spartan Hoplite \(.+\)$/);
+    expect(path).toBe(direct);
+    expect(direct).not.toContain('move to');
+  });
+
+  it('names a city with HP, and its garrison once the city is at 0 HP', () => {
+    const at = { q: 5, r: 4 };
+    const garrison = { ...hoplite, pos: at };
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, war([spear(1), garrison], [{ id: 3, owner: 1, name: 'Sparta', pos: at }])))
+      .toBe('Spearman: attack Sparta');
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, war([spear(1), garrison], [{ id: 3, owner: 1, name: 'Sparta', pos: at, hp: 0 }])))
+      .toBe('Spearman: attack Spartan Hoplite (Sparta)');
+  });
+
+  it('keeps movement wording for friendly, peaceful, empty and unseen destinations, and for civilians', () => {
+    const friend = unit(5, { pos: { q: 5, r: 4 } });
+    const indian = unit(6, { owner: 2, pos: { q: 6, r: 4 } });
+    const v = war([spear(1), friend, indian, hoplite, unit(7, { kind: 'Settler', military: false, pos: { q: 4, r: 5 } })]);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: friend.pos }, v)).toMatch(/: move to /);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: indian.pos }, v)).toMatch(/: move to /);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 9, r: 9 } }, v)).toMatch(/: move to /);
+    expect(describeOrder({ type: 'MoveUnit', unit: 7, to: hoplite.pos }, v)).toMatch(/: move to /);
+    // An enemy the viewer no longer sees is not in the view: the line stays a move.
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: hoplite.pos }, war([spear(1)]))).toMatch(/: move to /);
+  });
+});
+
 describe('errors, pruning, descriptions', () => {
   it('maps validation errors to the orders they belong to', () => {
     const o: Order[] = [
