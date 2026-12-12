@@ -1390,7 +1390,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'TilePillaged': {
       const imp = improvementName(e.improvement, undefined);
-      const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)` : '';
+      const gain = e.healed > 0 ? ` (+${e.healed} health)` : e.gold > 0 ? ` (+${e.gold} Gold)`
+        : e.food ? ` (+${e.food.food} Food in ${ctx.cityName(e.food.city)})` : '';
       const place = e.city !== null ? ` near ${ctx.cityName(e.city)}` : ` ${at(ctx, e.at)}`;
       const whoOwner = mine(e.owner) ? 'your' : `${possessive(ctx, e.owner)}`;
       return line('combat', `${unitLabel(ctx, e.unit, e.raider, e.unit_kind)} pillaged ${whoOwner} ${imp}${place}${gain}`, {
@@ -1847,7 +1848,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           at: e.at, players: [e.by], weight: 2, tone: toneFor(e.by),
         });
       }
-      const gains = `+${e.gold} Gold` + (e.gold === 0 ? ' (no Gold for a camp your own rite raised)' : '');
+      const gains = e.food ? `+${e.food.food} Food in ${ctx.cityName(e.food.city)}`
+        : `+${e.gold} Gold` + (e.gold === 0 ? ' (no Gold for a camp your own rite raised)' : '');
       return line('combat', `${unitLabel(ctx, e.unit, e.by)} cleared a barbarian camp ${at(ctx, e.at)}: ${gains}`, {
         at: e.at,
         players: [e.by],

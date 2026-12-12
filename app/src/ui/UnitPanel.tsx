@@ -378,9 +378,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);
             const healGain = p.heal ? Math.min(p.heal, Math.max(0, 100 - unit.hp)) : 0;
-            const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
+            const food = p.food;
+            const foodCity = food ? view.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city' : '';
+            const label = p.gold ? `Pillage ${imp} · +${p.gold} Gold` : food ? `Pillage ${imp} · +${food.food} Food` : healGain > 0 ? `Pillage ${imp} · +${healGain} health` : `Pillage ${imp}`;
             const tip = p.gold
               ? `Spend this turn pillaging the ${imp}: gain ${p.gold} Gold and stop its tile bonus.`
+              : food
+                ? `Spend this turn pillaging the ${imp}: gain ${food.food} Food in ${foodCity} and stop its tile bonus.`
               : healGain > 0
                 ? `Spend this turn pillaging the ${imp}: restore ${healGain} health and stop its tile bonus.`
                 : `Spend this turn pillaging the ${imp}: stop its tile bonus until repaired.`;

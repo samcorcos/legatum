@@ -425,6 +425,7 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
         unit: Some(spearman),
         gold: reward,
         bombed: false,
+        food: None,
     }));
     let paid: i32 = events
         .iter()
@@ -445,6 +446,52 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
 
 /// Rules 94: a Musketman sent at a camp's guard that an Arquebusier's shot killed first. The
 /// attack becomes a move onto the empty tile, which clears the camp.
+/// Rules 144: the Inca use no Gold, so a camp's reward comes as the same amount of Food in their
+/// city nearest the camp, not "+0 Gold".
+#[test]
+fn the_inca_clear_a_camp_for_food_in_their_nearest_city() {
+    let mut s = peaceful();
+    s.players[1].faction = Faction::Inca;
+    let camp_id = add_camp(&mut s, hex(6, 5));
+    let guard = camp(&s, camp_id).unwrap().guard.unwrap();
+    let scout = camp(&s, camp_id).unwrap().scout.unwrap();
+    s.units.remove(&guard);
+    s.units.remove(&scout);
+    let near = city(&mut s, 1, hex(9, 5), 4);
+    let spearman = unit(&mut s, 1, UnitKind::Spearman, hex(4, 5));
+    let gold = s.players[1].gold;
+    let stored = s.cities[&near].food_stored;
+    let (next, events) = run(
+        &s,
+        &orders(
+            1,
+            vec![Order::MoveUnit {
+                unit: spearman,
+                to: hex(6, 5),
+            }],
+        ),
+    );
+    assert!(camp(&next, camp_id).is_none());
+    assert!(events.contains(&Event::BarbarianCampCleared {
+        camp: camp_id,
+        at: hex(6, 5),
+        by: PlayerId(1),
+        unit: Some(spearman),
+        gold: 0,
+        bombed: false,
+        food: Some(crate::events::FoodReward {
+            city: near,
+            food: CAMP_CLEAR_GOLD,
+        }),
+    }));
+    assert_eq!(next.players[1].gold, gold, "no Gold for the Inca");
+    let c = &next.cities[&near];
+    assert!(
+        c.population > 4 || c.food_stored >= stored + CAMP_CLEAR_GOLD,
+        "the Food is in the nearest city's store: {c:?}"
+    );
+}
+
 #[test]
 fn an_attack_whose_guard_a_shot_killed_still_clears_the_camp() {
     let mut s = peaceful();
@@ -1346,6 +1393,7 @@ fn the_celts_still_fight_camps_and_collect_the_gold() {
         unit: Some(spearman),
         gold: CAMP_CLEAR_GOLD,
         bombed: false,
+        food: None,
     }));
 }
 

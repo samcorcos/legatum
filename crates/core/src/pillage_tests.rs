@@ -558,14 +558,15 @@ fn yield_cache_invalidates_when_same_hex_blocker_changes_from_barbarian_to_rival
     );
 }
 
-/// The pillage preview promises exactly the Gold the resolved pillage pays: none for a faction
-/// that never uses Gold (the Inca), unless its faction rule is switched off.
+/// The pillage preview promises exactly what the resolved pillage pays: a faction that never
+/// uses Gold (the Inca) gets the same amount as Food in its nearest city (rules 144), unless its
+/// faction rule is switched off.
 #[test]
 fn pillage_preview_gold_matches_the_resolved_payout() {
-    for (raider_faction, rule_off, expected) in [
-        (Faction::Inca, false, 0),
-        (Faction::Rome, false, 25),
-        (Faction::Inca, true, 25),
+    for (raider_faction, rule_off, expected, expected_food) in [
+        (Faction::Inca, false, 0, 25),
+        (Faction::Rome, false, 25, 0),
+        (Faction::Inca, true, 25, 0),
     ] {
         let mut s = war_game(&[Faction::Germany, raider_faction]);
         if rule_off {
@@ -591,18 +592,35 @@ fn pillage_preview_gold_matches_the_resolved_payout() {
             "{raider_faction:?} rule_off={rule_off}"
         );
         assert_eq!(preview.heal, 0);
-        let (_, events) = resolve_turn(
+        assert_eq!(
+            preview.food.map_or(0, |f| f.food),
+            expected_food,
+            "{raider_faction:?} rule_off={rule_off}"
+        );
+        if let Some(f) = preview.food {
+            assert_eq!(f.city, CityId(2), "the raider's own (only) city");
+        }
+        let (next, events) = resolve_turn(
             &s,
             &orders_map(&[(PlayerId(1), vec![Order::Pillage { unit: raider }])]),
         );
         let paid = events.iter().find_map(|e| match e {
-            Event::TilePillaged { gold, .. } => Some(*gold),
+            Event::TilePillaged { gold, food, .. } => Some((*gold, *food)),
             _ => None,
         });
         assert_eq!(
             paid,
-            Some(preview.gold),
+            Some((preview.gold, preview.food)),
             "{raider_faction:?} rule_off={rule_off}"
         );
+        if expected_food > 0 {
+            // The Food lands in the city's store before growth: it grows from 1 (65 Food) or
+            // keeps the 25 plus this turn's surplus.
+            let c = &next.cities[&CityId(2)];
+            assert!(
+                c.population > 1 || c.food_stored >= expected_food,
+                "Food paid into the city: {c:?}"
+            );
+        }
     }
 }
