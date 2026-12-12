@@ -861,8 +861,8 @@ struct Fight {
 /// genes), so a forecast or assault change is measured against the same forced policies.
 static ATTACKER_PARAMS: std::sync::OnceLock<legatum_ai::AiParams> = std::sync::OnceLock::new();
 /// `--training-compare`: the training search's settings, and its log.
-/// `--campaign-search ROLLOUTS[,HORIZON]`: player campaigns plan with the look-ahead
-/// (`ScriptedBrain::campaign_search_orders`) on this budget per battle.
+/// `--campaign-search BUDGET[,HORIZON[,CAPTURE%[,TURN_WEIGHT[,PER_CANDIDATE]]]]`: player campaigns plan
+/// with the look-ahead (`ScriptedBrain::campaign_search_orders`); the game plays 512,8,100,600,8.
 static CAMPAIGN_SEARCH: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
     std::sync::OnceLock::new();
 static TRAINING_CFG: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
@@ -1970,9 +1970,12 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
         let horizon = parts.next().unwrap_or(8);
         let capture = parts.next().unwrap_or(100);
         let turn_weight = parts.next().unwrap_or(15);
+        let samples = parts.next().unwrap_or(64);
         let cfg = legatum_ai::training::TrainingConfig {
             turn_weight: turn_weight as i64,
             capture_percent: capture as i64,
+            rollouts: samples as u32,
+            screen: (samples as u32 / 4).max(1),
             max_rollouts_per_battle: budget,
             horizon: horizon as u32,
             cap_ms: 0,

@@ -165,12 +165,23 @@ Leashing hurt members too and sending them at the city gave 85.4% / 0.46 at rati
 
 ## Look-ahead (2026-12-12)
 
-Campaigns now search their battle (`ScriptedBrain::campaign_search_plan`): once members are within 2 tiles of the city, the training battle search tries other orders for each member and plays each candidate up to 8 turns ahead on a state built from the player's view, with members continuing as the campaign in the rollouts. Command: `combat_lab --campaign-compare OUT --repeats 2 --campaign-search 64,8,100,W` (rollouts, horizon, capture percent, turn weight); the default cells, 1,152 fights a policy (summary in [`lookahead.json`](lookahead.json)):
+Campaigns now search their battle (`ScriptedBrain::campaign_search_plan`): once members are within 2 tiles of the city, the training battle search tries other orders for each member and plays each candidate up to 8 turns ahead on a state built from the player's view, with members continuing as the campaign in the rollouts. Its orders carry the campaign leash: a member at 50 HP or more never moves farther from the city than it stands and never sits out a turn the planner has it act (`leash_search_orders`). Command: `combat_lab --campaign-compare OUT --repeats 2 --campaign-search 512,8,100,600,8` (rollout budget, horizon, capture percent, turn weight, rollouts per candidate); the default cells, 1,152 fights a policy (summary in [`lookahead.json`](lookahead.json)):
 
-| Campaign | stopgap (master) | look-ahead, turn = 300 | look-ahead, turn = 600 (shipped) |
+| Campaign | stopgap (master) | look-ahead (shipped) |
+| --- | --- | --- |
+| All cells: capture / units lost / turns to capture | 72.7% / 1.55 / 5.40 | 77.4% / 1.25 / 5.32 |
+| Ratio 2 or more | 87.5% / 0.43 / 4.78 | 88.9% / 0.34 / 4.65 |
+| Ratio below 2 | 58.0% / 2.66 / 6.32 | 66.0% / 2.17 / 6.21 |
+
+Quick checks on a quarter of the cells (144 fights a policy, stride 4):
+
+| Variant | All: capture / lost | Ratio 2 or more | Below 2 |
 | --- | --- | --- | --- |
-| All cells: capture / units lost | 72.7% / 1.55 | 72.7% / 1.29 | 73.5% / 1.29 |
-| Ratio 2 or more | 87.5% / 0.43 | 85.1% / 0.43 | 85.4% / 0.44 |
-| Ratio below 2 | 58.0% / 2.66 | 60.2% / 2.15 | 61.6% / 2.15 |
+| Stopgap | 69.4% / 1.55 | 86.1% / 0.42 | 52.8% / 2.68 |
+| Turn = 15 (Hard's) | 70.8% / 1.19 | 83.3% / 0.29 | 58.3% / 2.08 |
+| Turn = 600, idle healthy members allowed | 78.5% / 1.19 | 90.3% / 0.33 | 66.7% / 2.06 |
+| Turn = 600, idle healthy members leashed (shipped) | 77.1% / 1.19 | 88.9% / 0.32 | 65.3% / 2.07 |
 
-At Hard's own turn weight (15) the search took fewer cities (a 288-fight sample at ratio 2 or more: 86.1% to 77.1%). Its rollouts expected the city to fall within 1 to 4 turns where the lab's defender, which buys units with Gold the view doesn't show, held longer, so holding a turn to spare wounds looked nearly free. Weighting the city by 300% instead changed nothing; weighting each turn sooner at 300 or 600 fixed it.
+At Hard's own turn weight the search held units back to spare wounds and took fewer cities at ratio 2 or more: its rollouts can't see the defender's Gold, so they expect the city to fall sooner than it does. Allowing a healthy member to sit out took slightly more cities in the lab, but on the recorded Allahabad campaign (`crates/ai/tests/fixtures/campaign-leash-t131.md`) it held a full-health Rifleman back on two turns and took the city a turn later; with idle healthy members leashed, all three attack each turn and the city falls on the second assault turn, no member lost (`campaign_look_ahead_takes_the_city_in_two_assaults`).
+
+An earlier version of this section reported a 64-rollout budget. That budget ran out during the search's baseline stage (8 starting plans scored on 64 rollouts each), so it never tried an alternative and played the planner's orders; its numbers came from an uncommitted build and are withdrawn.

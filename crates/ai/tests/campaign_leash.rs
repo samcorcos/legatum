@@ -1,7 +1,8 @@
 //! A recorded player campaign whose members were led away from their target; see
 //! fixtures/campaign-leash-t131.md.
-use legatum_ai::ScriptedBrain;
+use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::*;
+use std::collections::BTreeMap;
 
 const ME: PlayerId = PlayerId(0);
 const TARGET: CityId = CityId(31);
@@ -65,4 +66,53 @@ fn campaign_look_ahead_attacks_with_every_member() {
             plan.orders
         );
     }
+}
+
+/// Played forward against Hard's empires, the look-ahead takes the city on the second assault
+/// turn, as the planner alone does, with every member attacking each turn.
+#[test]
+fn campaign_look_ahead_takes_the_city_in_two_assaults() {
+    let mut state = state();
+    let me = ScriptedBrain::with_difficulty(state.players[0].faction, 0, ME, AiDifficulty::Hard);
+    let mut rivals: BTreeMap<PlayerId, ScriptedBrain> = state
+        .players
+        .iter()
+        .filter(|p| p.id != ME)
+        .map(|p| {
+            let brain = ScriptedBrain::with_difficulty(p.faction, 7, p.id, AiDifficulty::Hard);
+            (p.id, brain)
+        })
+        .collect();
+    while state.turn < 134 {
+        let view = player_view(&state, ME);
+        let plan = me.campaign_search_plan(&view, TARGET, &MEMBERS, &|| 0);
+        for m in MEMBERS {
+            assert!(
+                plan.orders.contains(&Order::MoveUnit {
+                    unit: m,
+                    to: view.cities.iter().find(|c| c.id == TARGET).unwrap().pos
+                }),
+                "turn {}: {m:?} does not attack: {:?}",
+                state.turn,
+                plan.orders
+            );
+        }
+        let mut orders = BTreeMap::from([(ME, plan.orders)]);
+        for (p, brain) in &mut rivals {
+            orders.insert(
+                *p,
+                brain.orders_with_decision_trace(&player_view(&state, *p)).0,
+            );
+        }
+        state = resolve_turn(&state, &orders).0;
+        if state.cities[&TARGET].owner == ME {
+            break;
+        }
+    }
+    assert_eq!(state.cities[&TARGET].owner, ME);
+    assert_eq!(state.turn, 134, "taken at the end of turn 133");
+    assert!(
+        MEMBERS.iter().all(|m| state.units.contains_key(m)),
+        "no member lost"
+    );
 }
