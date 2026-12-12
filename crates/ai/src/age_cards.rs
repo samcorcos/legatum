@@ -26,6 +26,9 @@ const MASSING_UNITS: usize = 2;
 const VETERAN_GOLD: i32 = 400;
 const UNSUPPLIED_UNIT_GOLD: i32 = 150;
 const PERSON_GOLD: i32 = 120;
+/// Enemy armies near our cities at most this percent of our military power: a war that cannot
+/// use a paid card's weakness this turn (`war_pay_ok`).
+const WAR_PAY_THREAT_PERCENT: i64 = 25;
 
 /// The card the AI pays this turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,6 +196,41 @@ impl Planner<'_> {
     /// city under siege threat.
     fn age_card_safe(&self) -> bool {
         self.age_card_peace() || (!self.city_threatened() && self.army_dominates())
+    }
+
+    /// Hard at war with a neighbour, no neighbour at peace massing at our border, while the enemy
+    /// armies near our cities are small beside our own
+    /// (`WAR_PAY_THREAT_PERCENT` of our military power at most): a card whose price leaves the
+    /// army fighting may still be paid (`age_card_war_share`, `levy_war_share`). An empire that is
+    /// always at war would otherwise never pay a Levy, an Emigration or a Triumph.
+    fn war_pay_ok(&self, share: i32) -> bool {
+        // Only for a war already running with a neighbour: at peace (or at war only far away)
+        // the peacetime checks (massing, a planned war, the Triumph's army test) still apply.
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || share <= 0
+            || !self.war_with_neighbour()
+            || self.neighbour_massing()
+        {
+            return false;
+        }
+        let threat: i64 = self
+            .ctx
+            .threat
+            .iter()
+            .zip(&self.ctx.barbarian_threat)
+            .map(|(all, barbarian)| i64::from((all - barbarian).max(0)))
+            .sum();
+        threat * 100 <= self.military_power() * WAR_PAY_THREAT_PERCENT
+    }
+
+    /// Our military power (the planner's own unit power, not the public army number).
+    fn military_power(&self) -> i64 {
+        self.ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military)
+            .map(|u| i64::from(crate::supply::power(u)))
+            .sum()
     }
 
     /// Every technology in the final era is already known, so pausing research for a Treatise has
@@ -508,12 +546,26 @@ impl Planner<'_> {
                 let ok_peace = peace && !self.war_planned();
                 let ok_dominant =
                     !self.war_with_neighbour() && !self.city_threatened() && self.army_dominates();
-                (urgent || ((ok_peace || ok_dominant) && self.army_spares(&pay.units)))
+                let share = self.decisions.age_card_war_share;
+                let retired: i64 = self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|u| pay.units.contains(&u.id))
+                    .map(|u| i64::from(crate::supply::power(u)))
+                    .sum();
+                let ok_war = self.war_pay_ok(share)
+                    && retired * 100 <= self.military_power() * i64::from(share);
+                (urgent || ok_war || ((ok_peace || ok_dominant) && self.army_spares(&pay.units)))
                     .then_some(pay)
             }
             (Objective::Levy, Price::Supply { .. }) => {
                 pay.cost = p.units_hit as i32 * UNSUPPLIED_UNIT_GOLD;
-                (ready && (urgent || (peace && !self.war_planned()))).then_some(pay)
+                let share = self.decisions.levy_war_share;
+                let soldiers = self.ctx.own_units.iter().filter(|u| u.military).count() as i64;
+                let ok_war = self.war_pay_ok(share)
+                    && i64::from(p.units_hit) * 100 <= soldiers * i64::from(share);
+                (ready && (urgent || ok_war || (peace && !self.war_planned()))).then_some(pay)
             }
             (Objective::Emigration, Price::People { .. }) => {
                 pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
@@ -529,8 +581,11 @@ impl Planner<'_> {
                     && self.difficulty == legatum_core::AiDifficulty::Hard
                     && !self.city_threatened()
                     && (safe || near_win);
+                let war_ok = self.war_pay_ok(self.decisions.age_card_war_share);
                 (ready
-                    && (urgent || inca_emigration || (self.next_age_near() && (safe || near_win))))
+                    && (urgent
+                        || inca_emigration
+                        || (self.next_age_near() && (safe || near_win || war_ok))))
                     .then_some(pay)
             }
             _ => None,
@@ -791,6 +846,24 @@ mod tests {
         levy(&mut massing);
         let p = planner(&massing, 7);
         assert!(p.neighbour_massing() && !p.city_threatened());
+        assert_eq!(p.age_payment(), None);
+
+        // Hard with the war shares on: a massing army at peace is no war, so a Levy that idles
+        // one of four soldiers still waits.
+        let mut massing_hard = at_peace(
+            neighbours()
+                .unit(10, ME, UnitKind::Spearman, off(4, 8))
+                .unit(11, ME, UnitKind::Spearman, off(5, 8))
+                .unit(12, ME, UnitKind::Archer, off(4, 9))
+                .unit(13, ME, UnitKind::Archer, off(3, 8))
+                .unit(50, ENEMY, UnitKind::Spearman, off(7, 8))
+                .unit(51, ENEMY, UnitKind::Spearman, off(8, 8))
+                .build(),
+        );
+        levy(&mut massing_hard);
+        massing_hard.objective_progress[0].units_hit = 1;
+        let p = hard_planner(&massing_hard, 7);
+        assert!(p.neighbour_massing() && p.decisions.levy_war_share > 0);
         assert_eq!(p.age_payment(), None);
 
         let mut siege = neighbours()
@@ -1178,6 +1251,8 @@ mod tests {
         let mut p = hard_planner(&v_tight, 7);
         p.decisions.age_card_close_turns = 1;
         p.decisions.age_card_war_margin = 0;
+        p.decisions.age_card_war_share = 0;
+        p.decisions.levy_war_share = 0;
         assert_eq!(p.age_payment(), None);
     }
 
@@ -1718,9 +1793,95 @@ mod tests {
             .expect("dominant army pays Emigration despite distant/weak war");
         assert_eq!(pay.era, 5);
 
-        // Even army does not dominate: refused at war.
+        // Even army does not dominate: refused at war unless the war rule pays it.
         set_armies(&mut v, &[(ME, 300), (ENEMY, 250)]);
-        assert_eq!(hard_planner(&v, 7).age_payment(), None);
+        let mut strict = hard_planner(&v, 7);
+        strict.decisions.age_card_war_share = 0;
+        assert_eq!(strict.age_payment(), None);
+    }
+
+    #[test]
+    fn war_triumph_retires_veterans_only_within_the_war_share() {
+        // At war with a neighbour, no enemy near: a Triumph retiring one of N equal Spearmen is
+        // paid only when that veteran is at most `age_card_war_share` (10) percent of our power.
+        let army = |n: u32| {
+            let mut b = neighbours();
+            for i in 0..n {
+                b = b.unit(
+                    10 + i,
+                    ME,
+                    UnitKind::Spearman,
+                    off(3 + (i % 3) as i32, 8 + (i / 3) as i32),
+                );
+            }
+            let mut v = b.build();
+            assert!(v.at_war(ME, ENEMY));
+            set_armies(&mut v, &[(ME, 300), (ENEMY, 300)]);
+            age_card(&mut v, 3, Objective::Triumph, 1, 1);
+            v.objective_progress[0].veterans = vec![UnitId(10)];
+            v
+        };
+        // One of four is 25%: refused (and the peacetime army test fails too).
+        let four = army(4);
+        assert_eq!(hard_planner(&four, 7).age_payment(), None);
+        // One of eleven is about 9%: paid.
+        let eleven = army(11);
+        let pay = hard_planner(&eleven, 7)
+            .age_payment()
+            .expect("a small Triumph is paid at war");
+        assert_eq!((pay.era, pay.units), (3, vec![UnitId(10)]));
+        let mut strict = hard_planner(&eleven, 7);
+        strict.decisions.age_card_war_share = 0;
+        assert_eq!(strict.age_payment(), None);
+    }
+
+    #[test]
+    fn war_pays_emigration_and_levy_only_while_no_enemy_army_is_near() {
+        // Always at war with a neighbour, no enemy army near our cities: Hard pays a ready
+        // Emigration (its price leaves the army whole) and a Levy that idles few soldiers.
+        let quiet = || {
+            neighbours()
+                .unit(10, ME, UnitKind::Spearman, off(4, 8))
+                .unit(11, ME, UnitKind::Spearman, off(5, 8))
+                .unit(12, ME, UnitKind::Archer, off(4, 9))
+                .unit(13, ME, UnitKind::Archer, off(3, 8))
+        };
+        let mut v = quiet().build();
+        assert!(v.at_war(ME, ENEMY));
+        set_armies(&mut v, &[(ME, 300), (ENEMY, 300)]);
+        age_card(&mut v, 5, Objective::Emigration, 2, 2);
+        v.objective_progress[0].entered_turn = Some(1);
+        v.turn = 30;
+        assert_eq!(hard_planner(&v, 7).age_payment().map(|p| p.era), Some(5));
+        assert_eq!(
+            planner(&v, 7).age_payment(),
+            None,
+            "Normal keeps strict peace"
+        );
+
+        let mut levy_view = quiet().build();
+        set_armies(&mut levy_view, &[(ME, 300), (ENEMY, 300)]);
+        levy(&mut levy_view);
+        levy_view.objective_progress[0].units_hit = 1;
+        assert_eq!(
+            hard_planner(&levy_view, 7).age_payment().map(|p| p.era),
+            Some(2)
+        );
+        // A Levy that idles most of the army waits for peace.
+        levy_view.objective_progress[0].units_hit = 3;
+        assert_eq!(hard_planner(&levy_view, 7).age_payment(), None);
+
+        // An enemy army beside our city: nothing is paid at war.
+        let mut threatened = quiet()
+            .unit(20, ENEMY, UnitKind::Horseman, off(5, 7))
+            .unit(21, ENEMY, UnitKind::Horseman, off(5, 9))
+            .unit(22, ENEMY, UnitKind::Horseman, off(3, 7))
+            .build();
+        set_armies(&mut threatened, &[(ME, 300), (ENEMY, 300)]);
+        age_card(&mut threatened, 5, Objective::Emigration, 2, 2);
+        threatened.objective_progress[0].entered_turn = Some(1);
+        threatened.turn = 30;
+        assert_eq!(hard_planner(&threatened, 7).age_payment(), None);
     }
 
     #[test]
