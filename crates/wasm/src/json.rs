@@ -585,6 +585,8 @@ mod tests {
         // omitted when empty.
         // Rules 143: a barbarian scout's report dies with it, so a replacement scout never
         // launches the dead scout's raid (#1667); save shape unchanged.
+        // Rules 144: the Inca take a camp's or pillage's Gold reward as Food in their nearest city;
+        // the new `food` event fields default to none.
         // Rules 145: air promotions and nose-art names: `Aircraft::promotions`, `name` and
         // `record` default empty and are omitted when empty.
         assert_eq!(legatum_core::RULES_VERSION, 145);

@@ -668,10 +668,12 @@ pub fn pillage_preview(
     let improvement = crate::improvements::tile_kind(state, tile)?;
     let era = crate::eras::current_era(&state.player(player).techs);
     let (heal, gold) = raider_pillage_payout(state, player, improvement, era);
+    let food = pillage_food(state, player, u.pos, improvement, era);
     Some(crate::view::PillagePreview {
         improvement,
         heal,
         gold,
+        food,
     })
 }
 
@@ -689,6 +691,19 @@ fn raider_pillage_payout(
         state.player(player).faction,
     );
     (heal, if no_gold { 0 } else { gold })
+}
+
+/// A Gold improvement's pillage payout as Food for an empire with no Gold (the Inca, rules 144),
+/// into its city nearest the tile. Shared by the preview and resolution.
+fn pillage_food(
+    state: &GameState,
+    player: PlayerId,
+    at: Hex,
+    improvement: crate::types::ImprovementKind,
+    era: u8,
+) -> Option<crate::events::FoodReward> {
+    let gold = crate::improvements::pillage_payout(improvement, era).1;
+    super::gold_as_food_target(state, player, at, gold)
 }
 
 /// Phase 4.5 (after ranged fire and movement combat): surviving raiders pillage their tile.
@@ -737,6 +752,14 @@ pub fn resolve_pillage(
         } else {
             0
         };
+        let food = if barbarian {
+            None
+        } else {
+            pillage_food(state, player, pos, improvement, era)
+        };
+        if let Some(f) = food {
+            super::credit_food_reward(state, f);
+        }
         if barbarian {
             super::barbarians::add_plunder(state, unit_id, pos, gold_amount);
         } else if gold_amount > 0 {
@@ -754,6 +777,7 @@ pub fn resolve_pillage(
             improvement,
             gold: gold_amount,
             healed,
+            food,
         });
     }
 }

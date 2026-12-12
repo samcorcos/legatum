@@ -56,6 +56,39 @@ pub fn is_military(kind: UnitKind) -> bool {
     data::unit_stats(kind).military && !data::is_aircraft(kind)
 }
 
+/// Where a one-off Gold reward goes for an empire that uses no Gold (the Inca, rules 144): the
+/// same amount as Food, one Food per Gold (the Inca Tribute's rate), into its city nearest
+/// `at` (ties to the lowest city id). `None` for any other empire, a zero reward, or no city.
+pub fn gold_as_food_target(
+    state: &GameState,
+    player: PlayerId,
+    at: Hex,
+    gold: i32,
+) -> Option<crate::events::FoodReward> {
+    if gold <= 0
+        || !data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(player).faction,
+        )
+    {
+        return None;
+    }
+    let city = state
+        .cities_of(player)
+        .min_by_key(|c| (c.pos.distance(at), c.id))?;
+    Some(crate::events::FoodReward {
+        city: Some(city.id),
+        food: gold,
+    })
+}
+
+/// Pay a `gold_as_food_target` reward into its city's Food store.
+pub fn credit_food_reward(state: &mut GameState, reward: crate::events::FoodReward) {
+    if let Some(c) = reward.city.and_then(|id| state.cities.get_mut(&id)) {
+        c.food_stored = crate::validation::add_stored(c.food_stored, reward.food);
+    }
+}
+
 pub(crate) struct PreCityUnitProjection {
     pub(crate) errors: Vec<OrderError>,
     pub(crate) diplomacy_errors: Vec<OrderError>,
