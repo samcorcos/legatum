@@ -320,6 +320,14 @@ pub enum Event {
         unit_kind: UnitKind,
         at: Hex,
     },
+    /// A unit on a heal order can no longer heal where it stands (e.g. closed foreign territory);
+    /// the order ended and it needs orders.
+    HealStopped {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        at: Hex,
+    },
     /// A campaign ended (`campaigns`): its members are back under the player's orders.
     CampaignEnded {
         owner: PlayerId,

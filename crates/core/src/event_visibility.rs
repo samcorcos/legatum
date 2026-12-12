@@ -264,6 +264,7 @@ pub fn visible_events(
                 Event::RuinExplored { owner, .. }
                 | Event::UnitAwakened { owner, .. }
                 | Event::UnitHealed { owner, .. }
+                | Event::HealStopped { owner, .. }
                 | Event::AutomationStopped { owner, .. }
                 | Event::CampaignEnded { owner, .. }
                 | Event::CampaignStalled { owner, .. }
@@ -513,17 +514,25 @@ mod tests {
         let healer = spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, pos);
         spawn_unit(&mut state, PlayerId(2), UnitKind::Scout, Hex::new(6, 5));
         update_explored(&mut state);
-        let events = vec![Event::UnitHealed {
-            unit: healer,
-            owner: PlayerId(0),
-            unit_kind: UnitKind::Spearman,
-            at: pos,
-        }];
+        let events = vec![
+            Event::UnitHealed {
+                unit: healer,
+                owner: PlayerId(0),
+                unit_kind: UnitKind::Spearman,
+                at: pos,
+            },
+            Event::HealStopped {
+                unit: healer,
+                owner: PlayerId(0),
+                unit_kind: UnitKind::Spearman,
+                at: pos,
+            },
+        ];
         for player in [PlayerId(0), PlayerId(1), PlayerId(2)] {
             let view = player_view(&state, player);
             assert_eq!(
                 visible_events(&events, &view, &view).len(),
-                usize::from(player != PlayerId(2)),
+                if player == PlayerId(2) { 0 } else { 2 },
                 "{player:?}"
             );
         }
