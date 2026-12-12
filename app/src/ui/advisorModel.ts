@@ -17,6 +17,7 @@ import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorT
 import type { LockLog } from './advisorTips';
 import { occupiedCityName } from './forecastWarnings';
 import { perkName } from '../promotion';
+import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TechId, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
@@ -203,6 +204,12 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot can't take it.
       if (enemyCity && enemyCity.hp <= 0 && !enemy) return order.type === 'RangedAttack' ? `${enemyCity.name} has no health left to shoot at.` : `Walking in captures ${enemyCity.name}.`;
+      // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
+      // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.
+      const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
+      if (order.type !== 'RangedAttack' && !reachesThisTurn(view, unit.id, at, plan)) {
+        return `Your ${unitName(view, unit)} moves toward ${enemyCity?.name ?? `the enemy ${unitName(view, enemy!)}`} this turn and attacks when it arrives.`;
+      }
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
@@ -210,7 +217,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // forecast), so the line says only that.
       const hasOtherQueuedAttack = !enemyCity && !!enemy && (queuedOrders ?? []).some((o) =>
         (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
-        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at))
+        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
         || (o.type === 'AirStrike' && hexEq(o.target, at)));
       if (odds !== undefined && odds !== null) {
         if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
