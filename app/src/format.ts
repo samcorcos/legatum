@@ -374,14 +374,19 @@ function combinedAssaults(events: Event[]): Map<string, Battle[]> {
   for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
   return groups;
 }
-/** Ranged battles grouped by defender, kept only where several ranged attackers hit it this turn. */
+/** Ranged battles grouped by defender, kept only for simultaneous multi-attacker volleys (distinct attackers sharing final defender HP). */
 function rangedVolleys(events: Event[]): Map<string, Battle[]> {
   const groups = new Map<string, Battle[]>();
   for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number') {
     const key = assaultKey(e.defender);
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
-  for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
+  for (const [key, group] of groups) {
+    const distinctAttackers = new Set(group.map((b) => b.attacker)).size;
+    if (distinctAttackers < 2 || group.some((b) => b.defender_hp_after !== group[0].defender_hp_after)) {
+      groups.delete(key);
+    }
+  }
   return groups;
 }
 const assaultKey = (d: Battle['defender']) => (d.kind === 'City' ? `City:${d.city}` : `Unit:${d.unit}`);
