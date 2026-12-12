@@ -10,12 +10,14 @@ import './siege.css';
 /** The most cards shown in full; any others are one line each, still one click from their city. */
 const FULL_CARDS = 3;
 
-/** What the attackers are doing, in plain sentences: "A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles." */
+/** What the attackers are doing, in plain sentences: "A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles."
+ * Before any hit has landed, it says what they can do: "...can hit the Walls for about 75 a turn." (#1665). */
 export function whoLine(a: CityAlarm): string {
   if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles`;
   if (a.attackers.length) {
-    const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${a.attackers.length === 1 ? 'is' : 'are'}`;
-    const loss = a.walls > 0 ? `hitting the Walls for about ${a.wallsPerTurn} a turn` : `hitting the city for about ${a.perTurn} health a turn`;
+    const verb = !a.attackedLastTurn ? 'can hit' : a.attackers.length === 1 ? 'is hitting' : 'are hitting';
+    const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${verb}`;
+    const loss = a.walls > 0 ? `the Walls for about ${a.wallsPerTurn} a turn` : `the city for about ${a.perTurn} health a turn`;
     const k = a.approaching.length;
     const more = k ? ` ${k === 1 ? 'One more is' : `${k} more are`} within 3 tiles.` : '';
     return `${who} ${loss}.${more}`;
@@ -45,10 +47,12 @@ function SiegeCard({ a }: { a: CityAlarm }) {
   const approachingWhen = a.kind === 'approach'
     ? (a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away')
     : null;
+  // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
+  const falls = a.attackedLastTurn ? 'Falls' : 'Could fall';
   const compactForecast = a.hp <= 0 ? a.forecast.text
-    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? `Falls in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
-    : a.forecast.turns === 1 ? 'Falls next turn'
-    : a.forecast.turns !== null ? `Falls in ${a.forecast.turns} turns`
+    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? `${falls} in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
+    : a.forecast.turns === 1 ? `${falls} next turn`
+    : a.forecast.turns !== null ? `${falls} in ${a.forecast.turns} turns`
       : a.forecast.text;
   return (
     <section className={`siege-card ${a.kind} ${a.forecast.level}`} aria-label={title} data-city={a.cityId} data-level={a.forecast.level} data-kind={a.kind}>

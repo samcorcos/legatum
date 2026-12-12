@@ -271,9 +271,44 @@ describe('the turn report line', () => {
   });
 });
 
+describe('a threat before any hit lands (#1665)', () => {
+  it('keeps the alarm on a full-health city an enemy can strike, and says what could happen, not what is happening', () => {
+    const { view, own } = setup();
+    const full = view.cities.find((c) => c.id === own)!.max_hp;
+    const threatened = variant(view, { hp: full, wallsHp: 0, attackedLastTurn: false });
+    const alarm = citiesUnderAttack(threatened, null)[0];
+    expect(alarm).toMatchObject({ kind: 'attack', cityId: own, hp: full, attackedLastTurn: false });
+    expect(alarm.attackers.length).toBeGreaterThan(0);
+    expect(alarm.forecast.text).toMatch(/^Could (fall|drop to 0 health) .* if attacked|^Holds for now: it could lose/);
+    expect(alarm.forecast.short).not.toMatch(/^falls/);
+    expect(alarm.forecast.detail).toContain('could lose');
+    expect(alarm.forecast.detail).toContain('if they attack');
+    expect(whoLine(alarm)).toMatch(/ can hit the city for about \d+ health a turn\./);
+    expect(whoLine(alarm)).not.toMatch(/hitting/);
+  });
+
+  it('says a ranged unit in reach could drop the city to 0 health, never that it drops it', () => {
+    const { view } = setup();
+    const ranger = variant(view, { keep: 0, hp: 30, wallsHp: 0, attackedLastTurn: false, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] });
+    const alarm = citiesUnderAttack(ranger, null)[0];
+    expect(alarm.forecast.text).toBe('Could drop to 0 health next turn if attacked; no melee unit to take it yet');
+    expect(alarm.forecast.short).toBe('could reach 0 health next turn');
+    expect(whoLine(alarm)).toMatch(/^2 Archers from \S+ can hit the city for about \d+ health a turn\.$/);
+  });
+
+  it('keeps the observed wording once a hit has landed', () => {
+    const { view, own } = setup();
+    const hitCity = variant(view, { attackedLastTurn: true });
+    const alarm = citiesUnderAttack(hitCity, null).find((a) => a.cityId === own)!;
+    expect(alarm.attackedLastTurn).toBe(true);
+    expect(alarm.forecast.text).not.toMatch(/Could|could/);
+    expect(whoLine(alarm)).toMatch(/ (is|are) hitting /);
+  });
+});
+
 describe('the siege card line', () => {
   it('says who is hitting what in plain sentences', () => {
-    const alarm = { kind: 'attack', attackers: [{}], approaching: [{}], walls: 100, wallsPerTurn: 75, perTurn: 30, force: 'a Field Cannon', from: 'Sparta' } as unknown as Parameters<typeof whoLine>[0];
+    const alarm = { kind: 'attack', attackedLastTurn: true, attackers: [{}], approaching: [{}], walls: 100, wallsPerTurn: 75, perTurn: 30, force: 'a Field Cannon', from: 'Sparta' } as unknown as Parameters<typeof whoLine>[0];
     expect(whoLine(alarm)).toBe('A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles.');
     expect(whoLine({ ...alarm, attackers: [{}, {}, {}], approaching: [], walls: 0, perTurn: 84, force: '3 Spearmen' } as unknown as typeof alarm))
       .toBe('3 Spearmen from Sparta are hitting the city for about 84 health a turn.');
