@@ -220,25 +220,33 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   ];
   for (let t = 1; t <= HORIZON && fell === null; t++) {
     for (const m of order(at(t))) {
-      let d = hitOf(m, hp);
+      const base = hitOf(m, hp);
+      let rem = base;
+      let hitCityLayer = false;
       if (walls > 0) {
+        hitCityLayer = true;
         const pct = pctOf(m.u);
-        const toWalls = Math.floor((d * pct) / 100);
+        const toWalls = Math.floor((rem * pct) / 100);
         if (toWalls < walls) { walls -= toWalls; continue; }
-        const used = pct > 0 ? Math.ceil((walls * 100) / pct) : d;
+        const used = pct > 0 ? Math.ceil((walls * 100) / pct) : rem;
         walls = 0;
-        d = Math.max(0, d - used);
+        rem = Math.max(0, rem - used);
       }
       if (hp > 0) {
-        if (d < hp) { hp -= d; continue; }
-        const leftover = d - hp;
+        hitCityLayer = true;
+        if (rem < hp) { hp -= rem; continue; }
+        rem -= hp;
         hp = 0;
         if (zeroTurn === null) zeroTurn = t;
-        if (grHp > 0 && leftover > 0 && d > 0) {
-          grHp = Math.max(0, grHp - Math.floor((hitGarrison(m) * Math.min(leftover, d)) / d));
+      }
+      if (grHp > 0) {
+        if (hitCityLayer) {
+          if (rem > 0 && base > 0) {
+            grHp = Math.max(0, grHp - Math.floor((hitGarrison(m) * Math.min(rem, base)) / base));
+          }
+        } else {
+          grHp = Math.max(0, grHp - hitGarrison(m));
         }
-      } else if (grHp > 0) {
-        grHp = Math.max(0, grHp - hitGarrison(m));
       }
       if (hp <= 0 && grHp <= 0 && m.mode === 'melee') { fell = t; break; }
     }
