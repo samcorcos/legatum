@@ -57,15 +57,22 @@ const firstSentence = (text: string) => (text.split(/\.\s/)[0] ?? '').replace(/\
 /** A faction replacement's prose restates its name, price and tech; the sentence keeps only what it does. */
 const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\s*/, '').replace(/^\d+ Production,\s*/, '').replace(/;\s*requires [^;.]+\.?$/, '').replace(/\b1 moves\b/, '1 move');
 
+/** Whether `line` already states `rule`: it holds the rule's opening words ("Upgrading a melee unit ..."), ignoring case. */
+const statesRule = (line: string, rule: string) => line.toLowerCase().includes(rule.toLowerCase().split(/\s+/).slice(0, 4).join(' '));
+
 /** What a building or unit does, in one plain sentence, in the faction's own words and numbers. */
 export function unlockSentence(item: ProductionItem, faction: Faction): string {
   const sentence = plainSentence(item, faction);
   // A faction piece also says how it differs from the standard item it replaces.
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
-  // A unique piece's own line already states its rules, so a piece that only adds rules says once that its numbers match.
+  // A unique piece's own line already states its rules. When every rule the comparison adds is one of those (Rome's Castrum),
+  // the card says once that its numbers match instead of repeating the rule. A comparison rule the line lacks (India's
+  // Revenue Office pays no upkeep) keeps the full comparison, so the card never drops a benefit.
   const unique = FACTION_PIECES[faction];
-  if (onlyAddsRules(c) && unique && sameItem(item, unique.item)) return plainSentence(item, faction, `same as ${theName(c.against)}`);
+  if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
+    return plainSentence(item, faction, `same as ${theName(c.against)}`);
+  }
   return c.mode === 'adds' ? `${sentence}. ${addsText(c).replace(/\.$/, '')}` : `${sentence}. ${standardText(c)}`;
 }
 
