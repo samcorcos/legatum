@@ -11914,6 +11914,7 @@
   "promotion": {
     "cityAttackXp": 3,
     "cityDefeatedXp": 10,
+    "groundCrewHeal": 10,
     "healHp": 20,
     "initiatorXp": 1,
     "ironGuardXp": 318,

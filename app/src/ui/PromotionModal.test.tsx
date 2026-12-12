@@ -303,3 +303,32 @@ it('promises no name before the third perk', async () => {
   act(() => root.render(<PromotionModal />));
   expect(container.querySelector('[data-testid="promo-modal-name"]')).toBeNull();
 });
+
+it('with a land veteran and an aircraft both ready, shows the one This Turn named and queues that id', async () => {
+  const { client, view, unit } = await makeFixture();
+  unit.id = 40;
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  view.aircraft = [{ id: 20, owner: view.me, kind: 'Bomber', city: city.id, hp: 100, level: 1, xp: 10, promotions: [], promotion_choices: ['DiveBomber', 'PrecisionBombing'] }];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, introSeats: [] });
+  act(() => root.render(<PromotionModal />));
+  // Land veterans come first, in the popup as on This Turn.
+  const decisions = pendingDecisions(view, [], []).filter((d) => d.kind === 'promotion');
+  expect(decisions.map((d) => d.kind === 'promotion' && d.id)).toEqual([40, 20]);
+  expect(container.querySelector('[data-testid="promo-modal-choice-Bulwark"]')).not.toBeNull();
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(container.querySelector('[data-testid="promotion-modal"]')).toBeNull();
+
+  // Following the aircraft's prompt opens the aircraft's choices, not the land unit's.
+  act(() => useGame.getState().openDecision(decisions[1]!));
+  expect(container.querySelector('[data-testid="promo-modal-choice-DiveBomber"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="promo-modal-choice-Bulwark"]')).toBeNull();
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })); });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: 20, perk: 'DiveBomber' });
+  expect(useGame.getState().orders[0]!.some((o) => o.type === 'PromoteUnit' && o.unit === 40)).toBe(false);
+
+  // Then the land unit's prompt shows its own choices.
+  act(() => useGame.getState().openDecision(decisions[0]!));
+  expect(container.querySelector('[data-testid="promo-modal-choice-Bulwark"]')).not.toBeNull();
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true })); });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: 40, perk: 'Shock' });
+});

@@ -12,6 +12,7 @@ import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
+import type { Order } from '../types';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
 let client: WasmClient;
@@ -204,6 +205,31 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Wait for targetF', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     // A card with nothing to strike still shows the next action: Wait is the one primary (8.9.6 UI review).
     expect(button(/^Wait for target/, bomber).classList.contains('primary')).toBe(true);
+  });
+
+  it('a queued Ground Crew promotion counts in the heal rate, hint, breakdown and time to full health', () => {
+    const { view, city } = render((v) => {
+      quiet(v);
+      Object.assign(v.aircraft![0], { hp: 25, level: 2, promotions: ['DiveBomber'], promotion_choices: ['PrecisionBombing', 'GroundCrew'] });
+    });
+    const hint = () => card(900).querySelector('[data-testid="air-heal-hint"]')?.textContent?.trim();
+    const show = (orders: Order[]) => {
+      act(() => useGame.setState({ orders: [orders] }));
+      act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    };
+    expect(hint()).toBe('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    // The engine applies the promotion before healing, so the card shows the new rate at once.
+    show([{ type: 'PromoteUnit', unit: 900, perk: 'GroundCrew' }]);
+    expect(hint()).toBe('Heals 30 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    // Switching to the other perk takes the bonus back off.
+    show([{ type: 'PromoteUnit', unit: 900, perk: 'PrecisionBombing' }]);
+    expect(hint()).toBe('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
+    // Healing this turn with Ground Crew queued: 75 health at 30 a turn is 3 turns, not 4.
+    show([{ type: 'PromoteUnit', unit: 900, perk: 'GroundCrew' }]);
+    act(() => button(/^Heal/, card(900)).click());
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    expect(card(900).querySelector('.up-status')?.textContent).toBe('Healing: full in 3 turns');
+    expect(card(900).textContent).toContain('Heals 30 health a turn. Asks for orders again at full health.');
   });
 
   it('a damaged Bomber offers Heal (H): it rests in its hangar until full, then asks for orders again', () => {

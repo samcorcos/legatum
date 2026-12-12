@@ -6,7 +6,7 @@ import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
 import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
-import { airState, airTurnsToHeal, reconBlocker } from '../airWing';
+import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
@@ -326,8 +326,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (ctx.selection?.kind === 'air' && available('airHeal')) {
     const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);
     const base = plane && cities.find((c) => c.id === plane.city);
-    const heal = plane?.resting_heal?.total ?? 0;
-    const turns = plane ? airTurnsToHeal(plane) : null;
+    const heal = plane ? airRestingHeal(plane, ctx.orders)?.total ?? 0 : 0;
+    const turns = plane ? airTurnsToHeal(plane, ctx.orders) : null;
     const state = plane && base ? airState(v, base, plane, ctx.orders, ctx.local?.airHeld?.[v.me]) : null;
     if (plane && turns && heal > 0 && state && (state.kind === 'guard' || state.kind === 'idle') && !state.healing && state.targets === 0
       && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id)) {

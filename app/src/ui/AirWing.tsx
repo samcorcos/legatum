@@ -7,7 +7,7 @@ import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { healthColor, playerInk } from '../theme';
-import { airHeadline, airState, healedToFull, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
+import { airHeadline, airRestingHeal, airState, healedToFull, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, BattleForecast, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
 
@@ -135,7 +135,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   // Held for this turn only (an aircraft put to sleep is waiting, not answered).
   const answered = heldNow && !asleep && !healing;
   // Heal (H): offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
-  const heal = plane.resting_heal?.total ?? 0;
+  const restingHeal = airRestingHeal(plane, orders);
+  const heal = restingHeal?.total ?? 0;
   const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
   const healRate = `Heals ${heal} health a turn.`;
   const healPrimary = healOffered && !healing && unanswered && inReach === 0 && plane.id === firstAsking && !shown;
@@ -166,7 +167,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
-  const headline = airHeadline(plane, city, state, view);
+  const headline = airHeadline(plane, city, state, view, orders);
   const status = observerActive
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
     : why.length ? `${refusedText} · won’t resolve`
@@ -232,7 +233,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b><Amounts text={needText(supply)} /></b>
         </Tip>}
       </div>
-      {!observerActive && !healing && plane.hp < 100 && heal > 0 && plane.resting_heal && <div data-testid="air-heal-hint"><Tip as="div" className="hint" content={<BreakdownTable b={plane.resting_heal} title="Resting healing" unit="health" />}>
+      {!observerActive && !healing && plane.hp < 100 && heal > 0 && restingHeal && <div data-testid="air-heal-hint"><Tip as="div" className="hint" content={<BreakdownTable b={restingHeal} title="Resting healing" unit="health" />}>
         Heals {Math.min(heal, 100 - plane.hp)} health a turn while it rests in its hangar (no strike, scout or rebase).
       </Tip></div>}
       {!observerActive && <div className="actions">

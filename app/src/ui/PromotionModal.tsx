@@ -89,15 +89,17 @@ export function PromotionModal() {
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(false);
 
-  // Land units and based aircraft (their own air ladder) wait their turn in id order.
+  // Land units, then based aircraft (their own air ladder), each in id order: the same order as This Turn
+  // (`turnFlow.ts`), so the prompt it names first is the one shown here.
   const unpicked = useMemo((): Promotable[] => {
     if (!view) return [];
     const ready = (u: { owner: number; id: number; promotion_choices?: [VeteranPerk, VeteranPerk] | null }) =>
       u.owner === view.me && u.promotion_choices != null && !pendingPromoteOrder(orders, u.id);
+    const byId = (a: { id: number }, b: { id: number }) => a.id - b.id;
     return [
-      ...view.units.filter(ready).map((u): Promotable => ({ ...u, air: false })),
-      ...(view.aircraft ?? []).filter(ready).map((a): Promotable => ({ ...a, military: true, air: true })),
-    ].sort((a, b) => a.id - b.id);
+      ...view.units.filter(ready).sort(byId).map((u): Promotable => ({ ...u, air: false })),
+      ...(view.aircraft ?? []).filter(ready).sort(byId).map((a): Promotable => ({ ...a, military: true, air: true })),
+    ];
   }, [view, orders]);
 
   const freeTechsPending = !!view?.actions?.free_techs
@@ -114,7 +116,12 @@ export function PromotionModal() {
     && unpicked.length > 0
     && (forcedOpen || dismissed !== view.turn);
 
-  const unit = unpicked[0] ?? null;
+  // Opened from a This Turn prompt (which selects that unit or aircraft): show the one it named.
+  const selection = useGame((s) => s.selection);
+  const asked = forcedOpen && selection
+    ? unpicked.find((p) => p.id === selection.id && selection.kind === (p.air ? 'air' : 'unit'))
+    : undefined;
+  const unit = asked ?? unpicked[0] ?? null;
   const unitFaction = unit && view ? view.players.find((p) => p.id === unit.owner)?.faction : undefined;
   // The last veteran perk also earns an unnamed unit its name, drawn from its battle record when the turn ends
   // (core `battle_record::earned_name`); the naming ceremony announces it next turn.
