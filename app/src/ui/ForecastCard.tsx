@@ -427,7 +427,7 @@ export function combinedSummary(c: CombinedUnitForecast) {
       key: 'city-fire',
       label: `${names} city fire`,
       detail: `−${c.city_fire_damage} health`,
-      note: '(auto, least health in range)',
+      note: '(least health in range)',
     });
   }
   if (meleeCount > 0) {
