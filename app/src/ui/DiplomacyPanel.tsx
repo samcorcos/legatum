@@ -199,7 +199,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
   const spends = queued || action.blocked_reason || short ? []
-    : [...(allianceOffer ? [] : diplomacySpends(action, view)), ...(deal > 0 ? [{ unit: 'Gold' as const, amount: deal }] : [])];
+    : [...(allianceOffer ? [] : diplomacySpends(action, view, rest)), ...(deal > 0 ? [{ unit: 'Gold' as const, amount: deal }] : [])];
   const queuedTerms = queuedOrder?.type === 'ProposeTreaty' ? sentOfferGold(queuedOrder) : null;
   // "You ask": the Gold we would get shows as a green chip, as "You pay" shows its red one.
   const asks = !queued && !action.blocked_reason && deal < 0 ? -deal : 0;
@@ -475,11 +475,13 @@ function CallResponse({ call, action, view, demoted = false, hotkey }: { call: W
 }
 
 /** Accept or Decline on an offer card; `demoted` is the unchosen choice on an answered card. */
-function OfferResponse({ p, action, view, demoted = false, hotkey }: { p: PeaceProposal; action: DiplomaticAction; view: PlayerView; demoted?: boolean; hotkey?: string }) {
+function OfferResponse({ p, action, view, orders, demoted = false, hotkey }: { p: PeaceProposal; action: DiplomaticAction; view: PlayerView; orders: Order[]; demoted?: boolean; hotkey?: string }) {
   const accepting = action.order.type === 'RespondToProposal' && action.order.accept;
   const chipId = useId();
   const touch = useCoarsePointer();
-  const spends = action.blocked_reason || p.kind === 'Alliance' ? [] : diplomacySpends(action, view);
+  const spends = action.blocked_reason || p.kind === 'Alliance' ? []
+    // The other queued orders' Gold comes off first; a reply already queued to this offer is the one this button replaces.
+    : diplomacySpends(action, view, orders.filter((o) => !(o.type === 'RespondToProposal' && o.proposal === p.id)));
   const fullLabel = `${actionLabel(action, view)}${demoted ? ' instead' : ''}`;
   const label = p.kind !== 'Alliance' ? `${accepting ? `Accept ${treatyName(p)}` : 'Decline'}${demoted ? ' instead' : ''}` : fullLabel;
   return <button className={`btn${accepting && !demoted ? ' primary' : ''}${demoted ? ' quiet' : ''}${spends.length ? ' spends' : ''}`}
@@ -591,12 +593,12 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
             ? queuedAccept ? ` When both teams agree, it ${scope.ending}.` : ' Your wars continue.'
             : queuedAccept ? ` It starts turn ${accept!.effective_turn}.` : ''}
         </QueuedDiplomacyLine>
-        {queuedAccept ? decline && <OfferResponse p={p} action={decline} view={forecastView} demoted />
-          : accept && !blocked && <OfferResponse p={p} action={accept} view={forecastView} demoted />}
+        {queuedAccept ? decline && <OfferResponse p={p} action={decline} view={forecastView} orders={orders} demoted />
+          : accept && !blocked && <OfferResponse p={p} action={accept} view={forecastView} orders={orders} demoted />}
       </div>
     </> : <div className="offer-actions">
-      {accept && <OfferResponse p={p} action={accept} view={forecastView} hotkey={current && !accept.blocked_reason ? 'A' : undefined} />}
-      {decline && <OfferResponse p={p} action={decline} view={forecastView} hotkey={current ? 'D' : undefined} />}
+      {accept && <OfferResponse p={p} action={accept} view={forecastView} orders={orders} hotkey={current && !accept.blocked_reason ? 'A' : undefined} />}
+      {decline && <OfferResponse p={p} action={decline} view={forecastView} orders={orders} hotkey={current ? 'D' : undefined} />}
       <span className="offer-deadline">Respond by turn {p.respond_by}</span>
     </div>}
     {scope && accept && !ending && !queuedDecline && <p className="offer-agree" data-testid="offer-agree">Both teams must agree.</p>}
