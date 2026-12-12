@@ -194,6 +194,13 @@ it('a doomed unit an upgrade saves asks for orders, and its card leads with Upgr
   act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
   expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} Only an upgrade saves it.`);
   expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Upgrade to Phalangite']);
+  // Queued, the sheet keeps the line and the (pressed) Upgrade button, and no other order.
+  useGame.setState({ orders: [[{ type: 'UpgradeUnit', unit: unit.id }]] });
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} The upgrade saves it.`);
+  const queued = [...container.querySelectorAll('button')];
+  expect(queued.map((b) => b.textContent)).toEqual(['Upgrade to Phalangite']);
+  expect(queued[0]!.getAttribute('aria-pressed')).toBe('true');
 });
 
 it('U upgrades a doomed unit the upgrade saves; other keys say only an upgrade can save it', async () => {
@@ -203,7 +210,7 @@ it('U upgrades a doomed unit the upgrade saves; other keys say only an upgrade c
   fire.saves = true;
   useGame.setState({ selection: { kind: 'unit', id: unit.id } });
   sleepSelected();
-  expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. Only an upgrade can save it.');
+  expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. Only an upgrade saves it.');
   upgradeSelected();
   expect(useGame.getState().orders[0]).toEqual([{ type: 'UpgradeUnit', unit: unit.id }]);
 });

@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
 // a switch stands in for it so the advisor's Heal guard can be checked on the fixture engine.
-const fire = vi.hoisted(() => ({ lethal: false }));
+const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
 vi.mock('../cityFire', async (importOriginal) => {
   const m = await importOriginal<typeof import('../cityFire')>();
-  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a) };
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+    // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
 });
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
@@ -174,6 +176,10 @@ describe('feature discovery', () => {
     // A unit city fire destroys before anyone moves is offered no Upgrade (#1632).
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+    // ...unless the upgrade itself saves it: it lands before the shot.
+    fire.saves = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('modernize');
+    fire.saves = false;
     fire.lethal = false;
     view.economy.gold = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
@@ -238,6 +244,10 @@ describe('feature discovery', () => {
     expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
     fire.lethal = true;
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Siege never saves it, even where an upgrade would.
+    fire.saves = true;
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    fire.saves = false;
     fire.lethal = false;
     // Suppressed when no spare Iron remains.
     view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];

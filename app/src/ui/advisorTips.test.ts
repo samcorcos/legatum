@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 // Lethal walled-city fire comes from the WASM core (cityFireRoute.wasm.test.ts); a switch stands in for it here.
-const fire = vi.hoisted(() => ({ lethal: false }));
+const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
 vi.mock('../cityFire', async (importOriginal) => {
   const m = await importOriginal<typeof import('../cityFire')>();
-  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a) };
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+    // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
 });
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
@@ -516,6 +518,10 @@ describe('siege tip', () => {
     // A unit city fire destroys before anyone moves is offered no Siege (#1632).
     fire.lethal = true;
     expect(strategyTip(v, {})?.title).not.toBe('Equip Siege to break Walls');
+    // Siege never saves it, even where an upgrade would.
+    fire.saves = true;
+    expect(strategyTip(v, {})?.title).not.toBe('Equip Siege to break Walls');
+    fire.saves = false;
     fire.lethal = false;
     // Siege that reaches the city's level does full damage to it.
     v.research.known = [...v.research.known, 'Machinery'];
@@ -564,6 +570,10 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     // Not for a unit city fire destroys before anyone moves (#1632).
     fire.lethal = true;
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+    // ...unless the upgrade itself saves it: it lands before the shot.
+    fire.saves = true;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).toBe('tip:upgrade');
+    fire.saves = false;
     fire.lethal = false;
     // Not without the plan, not when already ordered, not when short of Gold.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');

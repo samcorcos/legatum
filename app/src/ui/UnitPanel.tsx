@@ -244,10 +244,11 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   </div>;
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
-    if (doomed && !pending) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
+    // A doomed unit keeps this short sheet with its upgrade queued too: no other order can save it.
+    if (doomed && (!pending || (upgradeSavesIt && pending.type === 'UpgradeUnit'))) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
       <p className="hint warn" role="alert" data-testid="phone-city-fire">{fireLine}</p>
       {lastShot && <button className="btn primary" data-primary-action disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
-      {upgradeSavesIt && upgrade && <button className="btn primary" data-primary-action disabled={view.finished || !!upgrade.blocker} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
+      {upgradeSavesIt && upgrade && <button className="btn primary" data-primary-action disabled={view.finished || (!!upgrade.blocker && pending?.type !== 'UpgradeUnit')} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
     </div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';

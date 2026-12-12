@@ -159,7 +159,7 @@ function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
   if (!view || !cityFireIsLethal(view, u)) return false;
   // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
-  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade can save it.' : 'No order can save it.'}`);
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
   return true;
 }
 
