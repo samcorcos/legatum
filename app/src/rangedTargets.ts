@@ -5,6 +5,7 @@ import type { Hex, PlayerView, UnitView } from './types';
 import { atWar, canEnter } from './diplomacy';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
+import { attacksInMelee } from './data';
 
 /** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians), or an empty barbarian camp in sight (rules 141: a shot destroys it). */
 export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
@@ -39,4 +40,15 @@ export function hasRangedShot(view: PlayerView, unit: UnitView): boolean {
     ...(view.barbarian_camps ?? []).filter((c) => emptyCampAt(view, c.pos)).map((c) => c.pos),
   ];
   return targets.some((h) => inSight(h) && !shotBlockReason(view, unit.pos, h, unit.kind));
+}
+
+/**
+ * A tap or right-click on this tile shoots instead of charging (Civ 6): the unit is one of yours that fights only at range
+ * (an Archer, not a Keshig, which can do both), and a target at War there is in range with a clear line. Out of range, or
+ * with nothing to shoot, the order stays a move.
+ */
+export function shootsOnTap(view: PlayerView, unit: UnitView, h: Hex): boolean {
+  if (unit.owner !== view.me || unit.ranged <= 0 || attacksInMelee(unit.kind)) return false;
+  const d = distance(unit.pos, h);
+  return d >= 1 && d <= unit.range && rangedEnemyAt(view, h) && !shotBlockReason(view, unit.pos, h, unit.kind);
 }

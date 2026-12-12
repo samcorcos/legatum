@@ -302,7 +302,7 @@ it('speaks to a touch screen in touch words: no keys, no clicks, no hover', asyn
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener() {}, removeEventListener() {} }));
   try {
     const combat = renderToStaticMarkup(<GuideContent section="combat" />).replace(/<[^>]*>/g, '');
-    expect(combat).toContain('Tap Ranged attack, then tap the target.');
+    expect(combat).toContain('Tap an enemy in range to shoot it, or tap Ranged attack, then the target.');
     expect(combat).toContain('Tap an enemy to charge it');
     expect(combat).toContain('To shoot, tap Ranged attack, then a target');
     for (const section of GUIDE_SECTIONS.filter((s) => s.id !== 'credits')) {

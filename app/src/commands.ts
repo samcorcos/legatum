@@ -7,7 +7,7 @@ import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './ty
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
-import { hasRangedShot, rangedEnemyAt } from './rangedTargets';
+import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
@@ -186,12 +186,13 @@ export function moveSelected(to: Hex, waypoint = false) {
     st().editOrders((o) => clearUnitOrder(o, u.id));
     return;
   }
-  if (st().mode === 'ranged') {
+  const view = seatView()!;
+  // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
+  if (st().mode === 'ranged' || (st().mode === 'normal' && shootsOnTap(view, u, to))) {
     rangedSelected(to);
     return;
   }
   if (lockedRefusal(u)) return;
-  const view = seatView()!;
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
