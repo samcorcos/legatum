@@ -220,16 +220,15 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             return Some(explore(path));
         }
         // Otherwise end this turn on the safest tile it can reach (or stay): out of reach of
-        // armies first, then clear of camps. A hurt unit then heals in friendly territory,
-        // nearest a city; a healthy one takes the shortest step and explores again next turn.
-        let home = |h: Hex| {
-            ctx.own_cities
-                .iter()
-                .map(|c| c.pos.distance(h))
-                .min()
-                .unwrap_or(0)
+        // armies first, then clear of camps. A hurt unit then heals there: its own territory
+        // if it can reach it this turn (it heals faster), never foreign land (it may not heal
+        // at all), otherwise where it stands. A healthy one takes the shortest step and
+        // explores again next turn.
+        let heal_rank = |h: Hex| match view.tile(h).and_then(|t| t.owner) {
+            Some(o) if o == view.me => 0,
+            None => 1,
+            Some(_) => 2,
         };
-        let own = |h: Hex| view.tile(h).is_some_and(|t| t.owner == Some(view.me));
         let path = dist
             .iter()
             .enumerate()
@@ -237,11 +236,7 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             .map(|(i, d)| (ctx.hex_at(i), *d))
             .filter(|(h, _)| *h == scout.pos || route(&prev, *h).last() == Some(h))
             .min_by_key(|(h, d)| {
-                let rest = if hurt {
-                    (!own(*h), home(*h))
-                } else {
-                    (false, 0)
-                };
+                let rest = if hurt { heal_rank(*h) } else { 0 };
                 (live_danger_at(*h), lurking_at(*h), rest, *d, *h)
             })
             .map(|(h, _)| route(&prev, h))
@@ -519,6 +514,22 @@ mod tests {
             .ruin(off(7, 5))
             .build();
         assert_eq!(plan(&v), (vec![], None));
+    }
+
+    /// A hurt unit far from home heals where it stands instead of walking home: resting in the
+    /// field heals every turn, walking heals nothing. Own land it can reach this turn is better.
+    #[test]
+    fn hurt_scout_heals_in_the_field_unless_home_is_one_turn_away() {
+        let far = ViewBuilder::new(24, 10)
+            .unexplored_from_col(20)
+            .city(1, ME, off(1, 5), 1)
+            .unit_hp(1, ME, UnitKind::Scout, off(12, 5), 70)
+            .build();
+        assert_eq!(plan(&far), (vec![], None));
+        let mut near = far.clone();
+        let i = near.index(off(10, 5)).unwrap();
+        near.tiles[i].owner = Some(ME);
+        assert_eq!(plan(&near).0.last(), Some(&off(10, 5)));
     }
 
     #[test]
