@@ -378,8 +378,10 @@ const REINFORCE_THREAT_RANGE = 3;
  * your own ungarrisoned city that a visible enemy could attack this turn: your unit arrives before
  * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
  * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
+ * `reachTurns`: the turn the drawn route arrives (1 = this turn). A later arrival promises nothing this turn:
+ * the note gives the arrival instead, and support (which needs the unit beside the city now) shows no note.
  */
-export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex): string | null {
+export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number): string | null {
   if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
   if (!city || hexEq(unit.pos, target)) return null;
@@ -391,13 +393,13 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
   if (held.length) {
     // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
     // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
-    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1) return null;
+    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1 || (reachTurns ?? 1) > 1) return null;
     return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
   }
-  const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison, so the attack meets it instead of an empty city.`;
-  return distance(unit.pos, target) > 1
-    ? `${first} It takes more than one step, so a capture on an earlier step still beats it.`
-    : `${first} The city's health absorbs the first hits.`;
+  // The garrison promise holds only for an arrival this turn (#1647).
+  if ((reachTurns ?? 1) > 1) return `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city has no garrison.`;
+  const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
+  return distance(unit.pos, target) > 1 ? `${first} An enemy can still take the city before your ${name}'s last step.` : first;
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */

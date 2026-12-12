@@ -243,7 +243,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
   // gets there, so neither hover nor tap promises it becomes the garrison (#1632 item 9). A unit that
   // survives the shot still gets the note.
   for (const [label, hp, doomed] of [['doomed', 20, true], ['surviving', 100, false]] as const) {
-    test(`a ${label} unit's move into your threatened empty city ${doomed ? 'promises no garrison' : 'keeps the garrison note'}`, async ({ page }) => {
+    test(`a ${label} unit's move into your threatened empty city ${doomed ? 'promises no garrison' : 'gives its arrival turn (a multi-turn route promises no garrison)'}`, async ({ page }) => {
       const board = structuredClone(setup.fixture);
       board.units.find((u) => u.id === setup.nearWalled)!.hp = hp;
       // A rival Spearman beside your city, which stands empty.
@@ -270,7 +270,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
       await page.waitForTimeout(300);
       if (doomed) await expect(note).toHaveCount(0);
-      else await expect(note).toContainText('gets there first and becomes its garrison');
+      else await expect(note).toContainText(/reaches \S+ in \d+ turns\. Until then the city has no garrison\./);
       await page.screenshot({ path: path.join(shots, `reinforce-${label}-hover.png`) });
       // Tap: the move preview card.
       await page.mouse.move(5, 5);
@@ -282,7 +282,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
         await expect(card).toContainText('destroys this unit before anyone moves');
         await expect(card.getByTestId('reinforcement-note')).toHaveCount(0);
       } else {
-        await expect(card.getByTestId('reinforcement-note')).toContainText('gets there first and becomes its garrison');
+        await expect(card.getByTestId('reinforcement-note')).toContainText(/reaches \S+ in \d+ turns\. Until then the city has no garrison\./);
       }
       await page.screenshot({ path: path.join(shots, `reinforce-${label}-preview.png`) });
     });

@@ -164,7 +164,12 @@ function decides what an attack on a hostile city's tile damages:
   move). Order-independent: intents are keyed by unit id. UI: the report line "Your Legionary
   reached Keystone Wreck first and held it" (or "...fought as its garrison, but the city fell"),
   `app/src/format.ts`; a tile-card note on your own threatened, ungarrisoned city when a unit is
-  selected (`app/src/ui/forecastWarnings.ts::reinforcementNote`). Tests:
+  selected (`app/src/ui/forecastWarnings.ts::reinforcementNote`); the garrison promise shows only
+  when the planned route arrives this turn (hovering your own city draws no route, so
+  `MapCanvas.tsx::routeTurnsTo` plans one for the note), otherwise the note gives the arrival in
+  the warning style, tilecard-warn with an alert icon ("Your <Unit> reaches <City> in N turns. Until
+  then the city has no garrison."), and the advisor's Support tip skips a unit
+  the city fire destroys before it moves (#1647). Tests:
   `rules/reinforcement_tests.rs`, parity in `app/src/test/cityStrike.wasm.test.ts`.
 - **Supported defence: the garrison and its supporters share the damage and all fight back; a
   city falls only when all of them are dead** (designer, 2026-11-15, replacing "relief chains in"
@@ -244,7 +249,7 @@ function decides what an attack on a hostile city's tile damages:
     beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
     second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
     (`format.ts`). The advisor's support tip fires when the Hard plan for the seat moves a melee unit
-    into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed; its
+    into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed (skipping a unit the walled-city fire destroys before it moves, #1647); its
     defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
     Hard plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The
     Guide's combat section has "Supporting a city".
