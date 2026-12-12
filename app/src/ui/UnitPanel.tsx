@@ -215,7 +215,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
   // Heal is offered to a damaged unit (or one already healing, to stop it); where nothing heals it says why, right under the row.
   const healBlocked = mine ? healBlocker(unit) : null;
-  const healOffered = mine && (unit.hp < 100 || standing === 'Heal');
+  const healOffered = mine && !exploring && (unit.hp < 100 || standing === 'Heal');
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do; a lethal total replaces the heal forecasts.
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;

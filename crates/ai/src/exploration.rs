@@ -126,10 +126,18 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         view.unit_step_cost_from(scout, from, to)
     };
     let live_unsafe = |h: Hex| live_danger_at(h) > 0;
+    // A military unit that has stood still long enough to fully fortify (two turns) is not
+    // about to move: waiting for it is capped there, and it then counts like terrain.
+    let settled = |h: Hex| {
+        view.units.iter().any(|u| {
+            u.id != unit && u.pos == h && u.military && u.fortify >= legatum_core::data::FORTIFY_MAX
+        })
+    };
     // Dijkstra over known land. Inside an unsafe area a step must lower the danger, judged
     // live armies first and camps second, so a unit may step nearer a camp to get out of an
     // army's reach (never the reverse). With
-    // `through_units` set, units are ignored: they move away; terrain, borders and cities do
+    // `through_units` set, units are ignored (they move away) except a fully fortified military
+    // unit, which has stood still for two turns; terrain, borders and cities do
     // not.
     let field = |danger_at: &dyn Fn(Hex) -> (i32, i32),
                  through_units: bool|
@@ -149,7 +157,7 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
                 };
                 if (danger_at(to) != (0, 0) && danger_at(to) >= danger_at(from))
                     || if through_units {
-                        walled(to)
+                        walled(to) || settled(to)
                     } else {
                         blocked(to)
                     }
@@ -268,7 +276,8 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
     if let Some(&h) = targets(&near_dist, &live_unsafe).first() {
         return Some(explore(route(&near_prev, h)));
     }
-    // Land is left but an army or a unit is in the way this turn: wait for it to move.
+    // Land is left but an army or a unit is in the way this turn: wait for it to move, unless
+    // it has stood still for two turns (fully fortified).
     let (open, _) = field(&|_| (0, 0), true)?;
     if !targets(&open, &|_| false).is_empty() {
         return Some(explore(Vec::new()));
@@ -679,9 +688,13 @@ mod tests {
         for row in (0..10).filter(|r| *r != 5) {
             b = b.terrain(off(8, row), Terrain::Mountains);
         }
-        let (path, reason) = plan(&b.build());
+        let mut v = b.build();
+        let (path, reason) = plan(&v);
         assert_eq!(reason, None);
         assert!(path.iter().all(|h| *h != off(8, 5)));
+        // A unit that has stood there two turns (fully fortified) is not moving: stop waiting.
+        v.units[1].fortify = legatum_core::data::FORTIFY_MAX;
+        assert_eq!(plan(&v), (vec![], Some(ExploreStopReason::Complete)));
     }
 
     /// When the only unexplored land lies near a known barbarian camp, the explorer goes there

@@ -437,14 +437,19 @@ it('a military unit has Auto-explore (E) as a secondary action, a Settler has no
 });
 
 // A hurt unit on auto-explore rests before it explores again: the card says so instead of a bare Auto-exploring.
-it('an auto-exploring unit says when it is healing first', async () => {
+it('an auto-exploring unit says when it is healing first and offers no Heal', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, selection: { kind: 'unit', id: unit.id } });
   for (const [hp, text] of [[100, 'Auto-exploring'], [60, 'Auto-exploring: healing first']] as const) {
     act(() => root.render(<UnitPanel unit={{ ...unit, hp, automation: 'Explore' }} view={view} />));
     expect(container.textContent).toContain(text);
     if (hp === 100) expect(container.textContent).not.toContain('healing first');
+    // Auto-explore heals by itself: no Heal button or its hint while it does.
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Heal'))).toBe(false);
+    expect(container.querySelector('[data-testid="heal-blocked"]')).toBeNull();
   }
+  act(() => root.render(<UnitPanel unit={{ ...unit, hp: 60, automation: null }} view={view} />));
+  expect([...container.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Heal'))).toBe(true);
 });
 
 it('shows Sparta Fortify enabled at the ordinary rest-heal rate', async () => {
