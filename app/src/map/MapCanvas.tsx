@@ -31,7 +31,7 @@ import { cancelBattleSounds, playBattleSounds } from '../feel/sound';
 import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
-import { clearBand } from './clearBand';
+import { clearBand, MIN_CARD_BAND } from './clearBand';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
@@ -296,7 +296,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           else if (o.top >= hy) bottom = Math.min(bottom, o.top - 12);
           else return null;
         }
-        return bottom - top >= 160 ? { left, top, bottom } : null;
+        return bottom - top >= MIN_CARD_BAND ? { left, top, bottom } : null;
       };
       const spot = hy > area.top && hy < area.bottom ? fit(hx + r + 10) ?? fit(hx - r - 10 - width) : null;
       if (spot) {
@@ -312,12 +312,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const inColumn = (el: Element) => { const b = el.getBoundingClientRect(); return shown(el) && b.left < right && b.right > left; };
       const top = Math.max(area.top + 8, ...above.filter(inColumn).map((el) => el.getBoundingClientRect().bottom + 12));
       const bottom = Math.min(area.bottom - 16, ...below.filter(inColumn).map((el) => el.getBoundingClientRect().top - 12));
-      if (bottom - top < 160) {
+      if (bottom - top < MIN_CARD_BAND) {
         // The centre column is blocked too (a short laptop window: the advisor card and the Settle
         // legend fill it). Use the tallest clear band anywhere on the map, off the hex if one fits;
         // otherwise over the hex (its tint stays), which beats a card too short to show its button.
         const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
-        const band = clearBand(area, width, [...obstacles, hexBox], hx) ?? clearBand(area, width, obstacles, hx);
+        // The seat bar's box is a tall invisible column on the right: only its drawn children block.
+        const drawn = [...above, ...below, ...sides].flatMap((el) => el.classList.contains('seatbar') ? [...el.children] : [el]);
+        const blocks = [...new Set(drawn)].filter(shown).map((el) => el.getBoundingClientRect());
+        const band = clearBand(area, width, [...blocks, hexBox], hx) ?? clearBand(area, width, blocks, hx);
         if (band) {
           const height = Math.min(inspector.scrollHeight, band.bottom - band.top);
           const y = Math.max(band.top, Math.min(band.bottom - height, hy - height / 2));

@@ -229,12 +229,25 @@ test.describe('site inspector on a short laptop window (#1541)', () => {
       { message: 'the site inspector is tall enough to read' }).toBeGreaterThanOrEqual(150);
     const clear = await inspector.evaluate((el) => {
       const card = el.closest('.map-touch-card')!.getBoundingClientRect();
-      return [...document.querySelectorAll('.topbar, .advisor-card, .unit-panel, .minimap .lens-legend, .seatbar')].every((o) => {
+      return [...document.querySelectorAll('.topbar, .advisor-card, .unit-panel, .minimap .lens-legend, .seatbar > *')].every((o) => {
         const b = o.getBoundingClientRect();
         return b.height === 0 || card.right <= b.left || card.left >= b.right || card.bottom <= b.top || card.top >= b.bottom;
       });
     });
     expect(clear, 'the site inspector covers none of the top bar, advisor, unit panel, legend or seat bar').toBe(true);
+    const overHex = await page.evaluate(() => {
+      const w = window as unknown as MapWindow;
+      const tile = w.legatumMap.lensTiles.find((t) => t.rank === 1)!;
+      const view = w.legatum.getState().views![0];
+      const width = view.width;
+      const col = tile.index % width, row = Math.floor(tile.index / width);
+      const hex = { q: col - (row - (row & 1)) / 2, r: row };
+      const map = document.querySelector('[data-game-map]')!.getBoundingClientRect(), p = w.legatumMap.toScreen(hex);
+      const card = document.querySelector('.map-touch-card')!.getBoundingClientRect();
+      const x = map.left + p.x, y = map.top + p.y;
+      return x > card.left && x < card.right && y > card.top && y < card.bottom;
+    });
+    expect(overHex, 'the site inspector leaves the Best spot tile in view').toBe(false);
     await shot(page, '1000x600', '06-inspect-with-advisor');
   });
 });
