@@ -336,3 +336,27 @@ it('once the Levy ends the ordinary shortage advice returns', () => {
   expect(levyUntil(view!, s)).toBeNull();
   expect(spareText({ ...s, supplied: { total: 6, parts: s.supplied.parts.slice(0, 2) }, spare: 0 }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
 });
+
+it('under a Levy an import-only supply keeps its signed rows and the advice names the Levy', () => {
+  const { s: base, view } = levied('Coal', 169);
+  const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [['Imported from Rome (20 turns)', 2], ['Given up for the Levy until turn 170', -2]] } };
+  expect(levyUntil(view!, s)).toBe(170);
+  const b = depositRows(s, view);
+  expect(b.parts.map(([, v]) => v)).toEqual([2, -2]);
+  const tip = document.createElement('div');
+  tip.innerHTML = renderToStaticMarkup(<SupplyTip s={s} view={view} />);
+  expect(tip.textContent).toContain('Imported from Rome (20 turns)+2');
+  expect(tip.textContent).toContain('Given up for the Levy until turn 170−2');
+  expect(tip.textContent).not.toMatch(/Bring (a|an|another) .* deposit/);
+  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('The Levy takes all your Coal until turn 170.');
+  // Once the Levy ends the import supplies again and the ordinary advice returns.
+  const { view: after } = levied('Coal', null);
+  expect(levyUntil(after!, { ...s, supplied: { total: 2, parts: s.supplied.parts.slice(0, 1) } })).toBeNull();
+});
+
+it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
+  const { s: base, view } = levied('Coal', 169);
+  const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };
+  expect(levyUntil(view!, s)).toBeNull();
+  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
+});

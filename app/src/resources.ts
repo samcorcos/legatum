@@ -105,11 +105,12 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
 
 /**
  * The turn a Levy in force stops taking this resource from the viewer, or null (core `levy_text`; the Levy
- * row in the supply table says the same turn). Only while the empire has a deposit the Levy is taking.
+ * row in the supply table says the same turn). Only while the Levy takes some supply: a deposit's or an import's
+ * row before the Levy's own negative row.
  */
-export function levyUntil(view: Pick<PlayerView, 'players' | 'me'>, s: Pick<SupplyView, 'resource' | 'deposits'>): number | null {
+export function levyUntil(view: Pick<PlayerView, 'players' | 'me'>, s: Pick<SupplyView, 'resource' | 'supplied'>): number | null {
   const levy = view.players.find((p) => p.id === view.me)?.levy;
-  return levy && levy.resources.includes(s.resource) && (s.deposits ?? []).some((d) => d.supply > 0) ? levy.until + 1 : null;
+  return levy && levy.resources.includes(s.resource) && s.supplied.parts.some(([, v]) => v > 0) ? levy.until + 1 : null;
 }
 
 /** In place of the shortage fix while a Levy holds the supply: "The Levy takes all your Coal until turn 170." */
