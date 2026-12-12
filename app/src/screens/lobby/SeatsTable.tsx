@@ -7,7 +7,7 @@ import { RemoveSeatButton } from '../../ui/RemoveSeatButton';
 import { Icon } from '../../ui/bits';
 import { Tip } from '../../ui/Tip';
 import { MAX_PLAYERS } from '../../gameSetup';
-import { activeCount, addSlot, slotColorFactions, removeSlot, setSlot, slotKinds, type FactionChoice, type Lobby, type LobbyMode, type Slot, type SlotKind } from '../../lobby';
+import { activeCount, addSlot, lockedFor, slotColorFactions, removeSlot, setSlot, slotKinds, type FactionChoice, type Lobby, type LobbyMode, type Slot, type SlotKind } from '../../lobby';
 import type { StagingState } from '../../staging';
 
 const KIND_LABEL: Record<SlotKind, string> = { you: 'You', human: 'Human', ai: 'AI', closed: 'Closed' };
@@ -196,13 +196,14 @@ function SeatRow({
       <span>
         {/* Every player picks their faction in their own seat's row; everyone else sees it there. */}
         {!closed && (mine && room?.onMyFaction ? (
-          <FactionPicker value={slot.faction} label="Your faction" onChange={room.onMyFaction} />
+          <FactionPicker value={slot.faction} label="Your faction" onChange={room.onMyFaction} locked={lockedFor(slot)} />
         ) : (
           // Online players pick their own faction; the greyed-out picker says so on hover or tap.
           <Tip content={!readOnly && networkSeat && slot.kind === 'human' ? 'Each online player picks their own faction.' : null}>
             <FactionPicker
               value={slot.faction}
               label={`Seat ${index + 1} faction`}
+              locked={lockedFor(slot)}
               disabled={readOnly || (networkSeat && slot.kind === 'human')}
               onChange={(faction) => onChange?.({ faction })}
             />

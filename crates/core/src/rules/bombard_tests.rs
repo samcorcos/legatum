@@ -217,3 +217,16 @@ fn an_archer_destroys_an_empty_camp_for_no_gold_and_a_guarded_one_shields_it() {
     assert_eq!(next.barbarians.as_ref().unwrap().camps.len(), 1);
     assert!(next.units.get(&guard).is_none_or(|g| g.hp < 100));
 }
+
+#[test]
+fn bombarding_a_city_to_nothing_is_no_kill_and_no_city_taken_on_the_battle_record() {
+    let (s, c, at, archers) = fallen(2);
+    let orders = archers.iter().map(|a| shoot(*a, at)).collect();
+    let (mut next, events) = resolve_units(&s, &two(orders, vec![]));
+    assert!(!next.cities.contains_key(&c), "{events:#?}");
+    crate::rules::battle_record::record(&mut next, &events);
+    for a in &archers {
+        let r = &next.units[a].record;
+        assert_eq!((r.kills, r.cities), (0, 0), "{r:?}");
+    }
+}
