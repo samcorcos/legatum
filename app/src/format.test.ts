@@ -813,6 +813,9 @@ it('reads the supply events: found, short and restored', () => {
   // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2 }, { ...ctx, levyUntil: () => 170 }).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored: every building and unit works again', tone: 'good' });
+  // The last user was lost: nothing came back, so no restoration claim (with or without a Levy).
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 0, used: 0 }, { ...ctx, levyUntil: () => 162 }).text).toBe('No building or unit uses Coal any more');
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 2, used: 0 }, ctx).text).not.toContain('restored');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 1, supplied: 1, used: 2 }, { ...ctx, idleSupplyNames: () => ['Bomber'] }).text).toContain('Short of Oil: 1 building or unit is idle. Idle: Bomber.');
 });
 
