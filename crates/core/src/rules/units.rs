@@ -995,6 +995,44 @@ pub fn apply_unit_orders(
                 continue;
             }
             match super::promotion::check_promote(state, player, *id, *perk) {
+                Ok(()) if !state.units.contains_key(id) => {
+                    // A based aircraft (`rules::air`): its perks, name and record live in the hangar.
+                    let plane = state
+                        .aircraft
+                        .iter_mut()
+                        .find(|a| a.id == *id)
+                        .expect("validated aircraft");
+                    plane.promotions.push(*perk);
+                    let took_third = plane.promotions.len()
+                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                        && plane.name.is_none();
+                    let (kind, city) = (plane.kind, plane.city);
+                    let pos = state.cities[&city].pos;
+                    events.push(Event::UnitSpecialized {
+                        unit: *id,
+                        owner: player,
+                        unit_kind: kind,
+                        perk: *perk,
+                        at: pos,
+                    });
+                    if took_third
+                        && let Some((name, deed, place)) =
+                            super::battle_record::earned_air_name(state, *id)
+                    {
+                        if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                            a.name = Some(name.clone());
+                        }
+                        events.push(Event::UnitNamed {
+                            unit: *id,
+                            owner: player,
+                            unit_kind: kind,
+                            name,
+                            deed,
+                            place,
+                            at: pos,
+                        });
+                    }
+                }
                 Ok(()) => {
                     let u = state.units.get_mut(id).expect("unit");
                     let kind = u.kind;
@@ -1049,7 +1087,11 @@ pub fn apply_unit_orders(
                     )));
                 }
                 Ok(clean) => {
-                    state.units.get_mut(id).expect("unit").name = Some(clean);
+                    if let Some(u) = state.units.get_mut(id) {
+                        u.name = Some(clean);
+                    } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                        a.name = Some(clean);
+                    }
                 }
             }
         }

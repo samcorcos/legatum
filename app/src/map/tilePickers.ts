@@ -111,8 +111,11 @@ export function useAirPicker(client: Pick<GameClient, 'forecast'> | null | undef
   }, [view, airOverlay, hover, air.plane]);
   const airForecast: BattleForecast | null = useMemo(() => {
     if (!client || !view || !airShot || !hover || pingMode) return null;
-    try { return client.forecast(view.me, airShot.plane.id, hover, 'Ranged'); } catch { return null; }
-  }, [client, view, airShot, hover, forecastTick, pingMode]); // eslint-disable-line react-hooks/exhaustive-deps
+    // A queued air promotion fights in this turn's strike, so the forecast includes it.
+    const promote = orders?.find((o) => o.type === 'PromoteUnit' && o.unit === airShot.plane.id);
+    const pending = promote?.type === 'PromoteUnit' ? [{ unit: promote.unit, perk: promote.perk }] : undefined;
+    try { return client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending); } catch { return null; }
+  }, [client, view, airShot, hover, forecastTick, pingMode, orders]); // eslint-disable-line react-hooks/exhaustive-deps
   return { airOverlay, airShot, airForecast };
 }
 

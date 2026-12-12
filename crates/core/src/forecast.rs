@@ -32,12 +32,24 @@ pub struct PendingPromotion {
     pub perk: VeteranPerk,
 }
 
-/// Apply valid queued `Order::PromoteUnit` choices onto `view.me`'s own units in `view`
+/// Apply valid queued `Order::PromoteUnit` choices onto `view.me`'s own units and aircraft in `view`
 /// (adding the perk and any movement bonus; promotion healing already applies on level-up).
 pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromotion]) {
     let mut seen = std::collections::BTreeSet::new();
     for p in pending {
         if !seen.insert(p.unit) {
+            continue;
+        }
+        let me = view.me;
+        if let Some(a) = view
+            .aircraft
+            .iter_mut()
+            .find(|a| a.id == p.unit && a.owner == me)
+        {
+            if a.promotion_choices.is_some_and(|c| c.contains(&p.perk)) {
+                a.promotions.push(p.perk);
+                a.promotion_choices = None;
+            }
             continue;
         }
         let Some(u) = view
@@ -484,7 +496,7 @@ pub fn forecast_air_strike(
         level: a.level,
         xp: None,
         xp_next: None,
-        promotions: Vec::new(),
+        promotions: a.promotions.clone(),
         name: None,
         record: Default::default(),
         promotion_choices: None,
@@ -544,6 +556,17 @@ fn air_defence_forecast(
         false,
         false,
         plane.unsupplied,
+        false,
+    );
+    combat::add_attack_perk_bonuses(
+        &mut striker,
+        off,
+        view.faction_of(plane.owner),
+        view.made_by(plane),
+        plane.kind,
+        &plane.promotions,
+        false,
+        false,
         false,
     );
     combat::add_fight_class_bonus_rules(

@@ -5,7 +5,8 @@
 //! bonus only applies to ground units. Promotion is automatic and instant when
 //! its cumulative XP reaches a threshold, and each level adds
 //! [`data::PROMOTION_STRENGTH_PERCENT`]% of the unit's base strength (melee and ranged) as its
-//! own breakdown line. There are no skills to choose.
+//! own breakdown line. At each of the first [`MAX_VETERAN_TIERS`] levels the owner also picks one
+//! of two specializations for its class (`tier_choices`); aircraft have their own air ladder.
 //!
 //! XP per fight (Civ 6, scored per fight, so a unit attacked twice in one stage earns twice):
 //! - **Unit vs unit:** enemy base strength / own base strength, doubled if the enemy died, plus
@@ -36,13 +37,13 @@ pub const MAX_LEVEL: u8 = data::PROMOTION_XP.len() as u8;
 pub const SPARTA_MAX_LEVEL: u8 = MAX_LEVEL + 1;
 const IRON_GUARD_XP: i32 = 318;
 
-/// Ground combat units unlock one binary A/B specialization at each of the first 3 levels.
+/// Combat units and aircraft unlock one binary A/B specialization at each of the first 3 levels.
 pub const MAX_VETERAN_TIERS: u8 = 3;
 /// Instant health restored automatically per level gained in `grant_xp` (capped at `UNIT_HP`).
 pub const PROMOTION_HEAL_HP: i32 = 20;
 
-/// All 18 veteran specializations, in class/tier order (exported to the UI via `rules.generated.json`).
-pub const ALL_PERKS: [VeteranPerk; 18] = [
+/// All 24 veteran specializations, in class/tier order (exported to the UI via `rules.generated.json`).
+pub const ALL_PERKS: [VeteranPerk; 24] = [
     VeteranPerk::Bulwark,
     VeteranPerk::Shock,
     VeteranPerk::HoldTheLine,
@@ -61,9 +62,21 @@ pub const ALL_PERKS: [VeteranPerk; 18] = [
     VeteranPerk::Breakthrough,
     VeteranPerk::Pursuit,
     VeteranPerk::Outflank,
+    VeteranPerk::Dogfighter,
+    VeteranPerk::DiveBomber,
+    VeteranPerk::PrecisionBombing,
+    VeteranPerk::GroundCrew,
+    VeteranPerk::Ace,
+    VeteranPerk::Pathfinder,
 ];
 
-/// Binary A/B specialization choices for a ground combat class at tier 1..=3.
+/// Healing per turn in the hangar that Ground Crew adds to a resting aircraft.
+pub const GROUND_CREW_HEAL: i32 = 10;
+
+/// Binary A/B specialization choices for a combat class at tier 1..=3. Every aircraft shares one
+/// ladder, so a Biplane's perks still serve the Fighter or Bomber it becomes: tier 1 sets its
+/// role (air duels or strikes on units), tier 2 adds strikes on cities or faster repairs, tier 3
+/// doubles down on duels or on every strike.
 pub fn tier_choices(class: UnitClass, tier: u8) -> Option<[VeteranPerk; 2]> {
     use UnitClass::*;
     use VeteranPerk::*;
@@ -77,6 +90,9 @@ pub fn tier_choices(class: UnitClass, tier: u8) -> Option<[VeteranPerk; 2]> {
         (Mounted, 1) => Some([Charge, Raider]),
         (Mounted, 2) => Some([HeavyArmour, Breakthrough]),
         (Mounted, 3) => Some([Pursuit, Outflank]),
+        (Air, 1) => Some([Dogfighter, DiveBomber]),
+        (Air, 2) => Some([PrecisionBombing, GroundCrew]),
+        (Air, 3) => Some([Ace, Pathfinder]),
         _ => None,
     }
 }
@@ -103,6 +119,12 @@ pub fn perk_name(perk: VeteranPerk) -> &'static str {
         Breakthrough => "Breakthrough",
         Pursuit => "Pursuit",
         Outflank => "Outflank",
+        Dogfighter => "Dogfighter",
+        DiveBomber => "Dive Bomber",
+        PrecisionBombing => "Precision Bombing",
+        GroundCrew => "Ground Crew",
+        Ace => "Ace",
+        Pathfinder => "Pathfinder",
     }
 }
 
@@ -128,6 +150,12 @@ pub fn perk_summary(perk: VeteranPerk) -> &'static str {
         Breakthrough => "+20% attack vs cities",
         Pursuit => "+15% attack vs wounded units",
         Outflank => "+15% attack",
+        Dogfighter => "+15% in interceptions",
+        DiveBomber => "+15% strike vs units",
+        PrecisionBombing => "+20% strike vs cities",
+        GroundCrew => "+10 health healed per turn in its hangar",
+        Ace => "+15% in interceptions",
+        Pathfinder => "+15% strike",
     }
 }
 
@@ -140,9 +168,6 @@ pub fn next_choices_for_rules(
     chosen: &[VeteranPerk],
 ) -> Option<[VeteranPerk; 2]> {
     let class = data::unit_class(kind)?;
-    if class == UnitClass::Air {
-        return None;
-    }
     let eligible_tiers = level_for_rules(off, faction, xp).min(MAX_VETERAN_TIERS);
     let next_tier = (chosen.len() as u8) + 1;
     if next_tier > eligible_tiers {
@@ -158,25 +183,19 @@ pub fn check_promote(
     id: UnitId,
     perk: VeteranPerk,
 ) -> Result<(), String> {
-    let u = state
-        .units
-        .get(&id)
-        .ok_or_else(|| format!("Unknown unit {}", id.0))?;
+    let u = veteran(state, id).ok_or_else(|| format!("Unknown unit {}", id.0))?;
     if u.owner != player {
         return Err("Not your unit".into());
     }
-    let Some(class) = data::unit_class(u.kind) else {
+    if data::unit_class(u.kind).is_none() {
         return Err(format!(
             "{} cannot take veteran promotions",
             data::unit_name(u.kind)
         ));
-    };
-    if class == UnitClass::Air {
-        return Err("Aircraft do not take ground veteran promotions".into());
     }
     let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(player).faction;
-    let Some(choices) = next_choices_for_rules(off, faction, u.kind, u.xp, &u.promotions) else {
+    let Some(choices) = next_choices_for_rules(off, faction, u.kind, u.xp, u.promotions) else {
         return Err("No veteran promotion ready".into());
     };
     if !choices.contains(&perk) {
@@ -188,6 +207,33 @@ pub fn check_promote(
         ));
     }
     Ok(())
+}
+
+/// What promotion and naming read of a unit on the map or an aircraft in a hangar.
+pub struct Veteran<'a> {
+    pub owner: PlayerId,
+    pub kind: UnitKind,
+    pub xp: u32,
+    pub promotions: &'a [VeteranPerk],
+}
+
+/// The unit or based aircraft with this id.
+pub fn veteran(state: &GameState, id: UnitId) -> Option<Veteran<'_>> {
+    if let Some(u) = state.units.get(&id) {
+        return Some(Veteran {
+            owner: u.owner,
+            kind: u.kind,
+            xp: u.xp,
+            promotions: &u.promotions,
+        });
+    }
+    let a = super::air::find(state, id)?;
+    Some(Veteran {
+        owner: super::air::owner_of(state, a)?,
+        kind: a.kind,
+        xp: a.xp,
+        promotions: &a.promotions,
+    })
 }
 
 /// Maximum number of Unicode scalar values allowed in a veteran unit's name.
@@ -235,21 +281,15 @@ pub fn check_rename(
     id: UnitId,
     raw_name: &str,
 ) -> Result<String, String> {
-    let u = state
-        .units
-        .get(&id)
-        .ok_or_else(|| format!("Unknown unit {}", id.0))?;
+    let u = veteran(state, id).ok_or_else(|| format!("Unknown unit {}", id.0))?;
     if u.owner != player {
         return Err("Not your unit".into());
     }
-    let Some(class) = data::unit_class(u.kind) else {
+    if data::unit_class(u.kind).is_none() {
         return Err(format!(
             "{} cannot receive a veteran name",
             data::unit_name(u.kind)
         ));
-    };
-    if class == UnitClass::Air {
-        return Err("Aircraft do not take ground veteran names".into());
     }
     let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(player).faction;
@@ -309,6 +349,11 @@ pub fn attack_perk_bonuses(
             Breakthrough if !ranged && vs_city => 20,
             Pursuit if !ranged && !vs_city && target_wounded => 15,
             Outflank if !ranged => 15,
+            // Air perks: an aircraft's only melee fight is an air duel; its shots are strikes.
+            Dogfighter | Ace if !ranged => 15,
+            DiveBomber if ranged && !vs_city => 15,
+            PrecisionBombing if ranged && vs_city => 20,
+            Pathfinder if ranged => 15,
             _ => 0,
         };
         if pct != 0 {
@@ -334,6 +379,8 @@ pub fn defense_perk_bonuses(
     for &perk in perks {
         let pct = match perk {
             Bulwark | Overwatch | HeavyArmour => 15,
+            // An aircraft defends only in an air duel (it is never a target on a tile).
+            Dogfighter | Ace => 15,
             HoldTheLine if rough_or_city => 15,
             _ => 0,
         };

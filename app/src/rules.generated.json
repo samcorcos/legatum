@@ -11914,6 +11914,7 @@
   "promotion": {
     "cityAttackXp": 3,
     "cityDefeatedXp": 10,
+    "groundCrewHeal": 10,
     "healHp": 20,
     "initiatorXp": 1,
     "ironGuardXp": 318,
@@ -11922,6 +11923,10 @@
     "maxVeteranTiers": 3,
     "meleeXp": 2,
     "perks": {
+      "Ace": {
+        "name": "Ace",
+        "summary": "+15% in interceptions"
+      },
       "Bombardment": {
         "name": "Bombardment",
         "summary": "+15% ranged attack"
@@ -11946,9 +11951,21 @@
         "name": "Deadeye",
         "summary": "+15% ranged attack vs wounded units"
       },
+      "DiveBomber": {
+        "name": "Dive Bomber",
+        "summary": "+15% strike vs units"
+      },
+      "Dogfighter": {
+        "name": "Dogfighter",
+        "summary": "+15% in interceptions"
+      },
       "FieldBattery": {
         "name": "Field Battery",
         "summary": "+1 movement"
+      },
+      "GroundCrew": {
+        "name": "Ground Crew",
+        "summary": "+10 health healed per turn in its hangar"
       },
       "HeavyArmour": {
         "name": "Heavy Armour",
@@ -11965,6 +11982,14 @@
       "Overwatch": {
         "name": "Overwatch",
         "summary": "+15% defence"
+      },
+      "Pathfinder": {
+        "name": "Pathfinder",
+        "summary": "+15% strike"
+      },
+      "PrecisionBombing": {
+        "name": "Precision Bombing",
+        "summary": "+20% strike vs cities"
       },
       "Pursuit": {
         "name": "Pursuit",
@@ -12170,7 +12195,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 145,
+  "saveVersion": 146,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

@@ -465,6 +465,10 @@ impl ViewBuilder {
             level: 0,
             xp: 0,
             xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
@@ -952,6 +956,17 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "Siege not available"
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
+            Order::PromoteUnit { unit, perk } if view.aircraft.iter().any(|a| a.id == *unit) => {
+                let a = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == *unit && a.owner == view.me)
+                    .expect("own aircraft");
+                assert!(
+                    a.promotion_choices.is_some_and(|c| c.contains(perk)),
+                    "promotion {perk:?} not available for aircraft {unit:?}"
+                );
             }
             Order::PromoteUnit { unit, perk } => {
                 let u = own_unit(*unit);

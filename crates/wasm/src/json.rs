@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-144 saved state as a current (rules-145) one, for analysis that starts from
+/// Read a rules-49 to rules-145 saved state as a current (rules-146) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 144) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 145) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -204,7 +204,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
         | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
-        | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) => {
+        | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -589,7 +589,9 @@ mod tests {
         // the new `food` event fields default to none.
         // Rules 145: a blocked auto-explore route keeps the unit on auto-explore; save shape
         // unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 145);
+        // Rules 146: air promotions and nose-art names: `Aircraft::promotions`, `name` and
+        // `record` default empty and are omitted when empty.
+        assert_eq!(legatum_core::RULES_VERSION, 146);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -612,7 +614,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":145"));
+        assert!(save.contains("\"save_version\":146"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

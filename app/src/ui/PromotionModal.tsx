@@ -1,4 +1,4 @@
-// Turn-flow veteran promotion popup: opens automatically when an own ground combat unit has an
+// Turn-flow veteran promotion popup: opens automatically when an own combat unit or aircraft has an
 // unpicked binary A/B specialization ready (free action — does not consume the unit's turn).
 // Pressing 1 or 2 (or clicking a perk) queues PromoteUnit and advances to the next qualifying unit
 // or focuses the promoted unit so the player can act with it immediately. Esc defers for this turn
@@ -9,13 +9,19 @@ import { promoteUnit } from '../commands';
 import { pendingPromoteOrder } from '../orders';
 import { MAX_VETERAN_TIERS, perkName, perkSummary } from '../promotion';
 import { pendingAlarms, useGame } from '../store';
-import type { VeteranPerk } from '../types';
+import type { UnitKind, VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
 import { Kbd } from './bits';
 import { closeTips } from './Tip';
 import { UnitBadge } from './UnitAction';
 import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
+
+/** What the popup reads of a unit or a based aircraft with a promotion ready. */
+interface Promotable {
+  id: number; owner: number; kind: UnitKind; military: boolean; air: boolean;
+  promotions?: VeteranPerk[]; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null;
+}
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const DEFAULT_MODAL_Z = 68;
@@ -83,11 +89,17 @@ export function PromotionModal() {
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(false);
 
-  const unpicked = useMemo(() => {
+  // Land units, then based aircraft (their own air ladder), each in id order: the same order as This Turn
+  // (`turnFlow.ts`), so the prompt it names first is the one shown here.
+  const unpicked = useMemo((): Promotable[] => {
     if (!view) return [];
-    return view.units
-      .filter((u) => u.owner === view.me && u.promotion_choices != null && !pendingPromoteOrder(orders, u.id))
-      .sort((a, b) => a.id - b.id);
+    const ready = (u: { owner: number; id: number; promotion_choices?: [VeteranPerk, VeteranPerk] | null }) =>
+      u.owner === view.me && u.promotion_choices != null && !pendingPromoteOrder(orders, u.id);
+    const byId = (a: { id: number }, b: { id: number }) => a.id - b.id;
+    return [
+      ...view.units.filter(ready).sort(byId).map((u): Promotable => ({ ...u, air: false })),
+      ...(view.aircraft ?? []).filter(ready).sort(byId).map((a): Promotable => ({ ...a, military: true, air: true })),
+    ];
   }, [view, orders]);
 
   const freeTechsPending = !!view?.actions?.free_techs
@@ -104,7 +116,12 @@ export function PromotionModal() {
     && unpicked.length > 0
     && (forcedOpen || dismissed !== view.turn);
 
-  const unit = unpicked[0] ?? null;
+  // Opened from a This Turn prompt (which selects that unit or aircraft): show the one it named.
+  const selection = useGame((s) => s.selection);
+  const asked = forcedOpen && selection
+    ? unpicked.find((p) => p.id === selection.id && selection.kind === (p.air ? 'air' : 'unit'))
+    : undefined;
+  const unit = asked ?? unpicked[0] ?? null;
   const unitFaction = unit && view ? view.players.find((p) => p.id === unit.owner)?.faction : undefined;
   // The last veteran perk also earns an unnamed unit its name, drawn from its battle record when the turn ends
   // (core `battle_record::earned_name`); the naming ceremony announces it next turn.
@@ -143,7 +160,7 @@ export function PromotionModal() {
     if (!promoteUnit(unit.id, perk)) return;
     if (last) {
       set({ promotionModalOpen: false });
-      useGame.getState().select({ kind: 'unit', id: unit.id }, true);
+      useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
     }
   };
 
@@ -235,7 +252,7 @@ export function PromotionModal() {
       <div ref={sheetRef} className="promo-sheet">
         <div className="promo-head">
           <div className="promo-eyebrow">
-            <span><Star size={11} /> Veteran Promotion · Tier {tier}</span>
+            <span><Star size={11} /> {unit.air ? 'Air' : 'Veteran'} Promotion · Tier {tier}</span>
             {unpicked.length > 1 && <span className="promo-queue">1 of {unpicked.length} ready</span>}
           </div>
           <div className="promo-title-row">
@@ -243,7 +260,7 @@ export function PromotionModal() {
             <div className="promo-title-copy">
               <h2 id={titleId}>{unitName}</h2>
               <div className="promo-meta">
-                <span className="promo-free-note">Free action: this unit still acts this turn.</span>
+                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</span>
               </div>
             </div>
           </div>
@@ -251,7 +268,7 @@ export function PromotionModal() {
 
         {naming && (
           <p className="promo-name-teaser" data-testid="promo-modal-name">
-            <Star size={11} /> This promotion names the unit after its battles.
+            <Star size={11} /> {unit.air ? 'This promotion gives the aircraft its name.' : 'This promotion names the unit after its battles.'}
           </p>
         )}
 
@@ -275,7 +292,7 @@ export function PromotionModal() {
         </div>
 
         <div className="promo-foot">
-          <span className="promo-persist">Persists through unit upgrades.</span>
+          <span className="promo-persist">Kept when it upgrades.</span>
           <button
             type="button"
             className="btn quiet"

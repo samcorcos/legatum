@@ -276,7 +276,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   } else if (next?.kind === 'freeTechs') {
     cta = { label: next.label, sub: 'A rival shared its learning', onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'promotion') {
-    const unit = view.units.find((u) => u.id === next.id);
+    const unit = view.units.find((u) => u.id === next.id) ?? view.aircraft?.find((a) => a.id === next.id);
     const faction = view.players.find((p) => p.id === view.me)?.faction;
     const name = unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Veteran';
     cta = { label: 'Promote veteran', sub: `${name} · free action`, onClick: goToPending, kind: 'todo' };
@@ -372,7 +372,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const selectionOwned = !!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
     .some((x) => x.id === selection.id && x.owner === view.me);
   const selectionPending = !!selection && decisions.some((d) => 'id' in d && d.id === selection.id
-    && (d.kind === selection.kind || (d.kind === 'siege' && selection.kind === 'city') || (d.kind === 'promotion' && selection.kind === 'unit')));
+    && (d.kind === selection.kind || (d.kind === 'siege' && selection.kind === 'city') || (d.kind === 'promotion' && (selection.kind === 'unit' || selection.kind === 'air'))));
   const stepBack = returnOwned || diplomacyOpen || (selectionOwned && (!phone || selectionPending));
   if (phone && eliminated) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="Room progress">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}</span> : 'Standings'}</button>

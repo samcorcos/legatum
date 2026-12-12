@@ -1250,6 +1250,16 @@ pub struct Aircraft {
     /// Cumulative combat experience (`rules::promotion`), kept through upgrades and rebasing.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub xp: u32,
+    /// Chosen air veteran specializations (`rules::promotion`). Kept through upgrades.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promotions: Vec<VeteranPerk>,
+    /// Its name, earned with its third air promotion (`rules::battle_record::earned_air_name`)
+    /// or chosen by its owner. Kept through upgrades and rebasing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its battle record (strikes, duels, enemies destroyed), as for land units.
+    #[serde(default, skip_serializing_if = "BattleRecord::is_empty")]
+    pub record: BattleRecord,
 }
 
 /// One air reconnaissance (`Order::AirRecon`): the tiles within `data::RECON_RADIUS` of `target`
