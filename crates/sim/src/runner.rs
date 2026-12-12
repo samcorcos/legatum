@@ -1075,7 +1075,7 @@ pub fn run_game_archived(
 }
 
 // ---- INCA GENE PROBE (throwaway measurement commit; never merged) ----
-const PROBE_RANDOMIZE: bool = false;
+const PROBE_RANDOMIZE: bool = true;
 const PROBE_GENES: &[(&str, i32, i32)] = &[
     ("army_banker", 0, 1),
     ("army_hard_extra", 0, 2),
