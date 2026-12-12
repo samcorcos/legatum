@@ -67,8 +67,10 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
-      expect.stringMatching(/^Build an Imperial Diwan/),
+      'Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores 2 VP',
     ]);
+    // A goal building says where it is built, never "in any city", and never chains two colons.
+    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toMatch(/^Build the Walls of Constantinople in your first capital: bigger Walls that grow each era and mend after \d+ turns unattacked, worth \d+ VP while they stand$/);
     // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
     expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
       '+1 Food in every city',
