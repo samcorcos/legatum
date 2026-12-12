@@ -1660,7 +1660,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const at = toScreen(hover.hex);
     const r = HEX_SIZE * cam.current.zoom;
-    const avoid = [...panels.current, ...banners.current].map((p) => ({ left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h }));
+    const rect = (p: Rect) => ({ left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h });
+    const avoid = panels.current.map(rect);
     const u = ownSel ? toScreen(ownSel.pos) : null;
     const unit = u ? { left: u.x - r, top: u.y - r, right: u.x + r, bottom: u.y + r } : undefined;
     // The previewed route line from the unit to this tile stays visible under the card.
@@ -1669,7 +1670,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       from: toScreen(ownSel.pos),
       tiles: steps.slice(0, -1).map((s) => { const p = toScreen(s.hex); return { left: p.x - r, top: p.y - r, right: p.x + r, bottom: p.y + r }; }),
     } : undefined;
-    return { x: at.x, y: at.y, r, avoid, unit, route };
+    return { x: at.x, y: at.y, r, avoid, banners: banners.current.map(rect), unit, route };
   })() : null;
 
   return (

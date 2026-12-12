@@ -92,7 +92,7 @@ export function unitCityFireText(view: PlayerView, unit: UnitView): string | nul
 export function routeCityFireText(view: PlayerView, unit: UnitView, steps: readonly PathStep[] | null, target: Hex | null = null): string | null {
   if (!unit.military || unit.owner !== view.me) return null;
   const { lines, lethal } = shotLines(view, unit, target);
-  if (lethal) return lines.join(' ');
+  if (lethal) return lines.length ? lines.join(' ') : null;
   const last = steps?.at(-1);
   const stops = new Map<number, { city: CityView; turns: number[] }>();
   for (const s of steps ?? []) {

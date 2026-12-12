@@ -108,7 +108,7 @@ it('goes to the far edge over the sidebar rather than cover the unit panel', () 
   expect(over(unit)).toBe(false);
 });
 
-it('at 1000x600 takes the free strip above the unit rather than cover the unit panel', () => {
+it('at 1000x600 covers a city banner in the strip above the unit rather than the unit panel', () => {
   // Move preview to the tile just below the unit, with a two-line city-fire warning: every side of the
   // target covers the unit, the unit panel or the minimap, while the map above the unit is empty.
   const small = { left: 0, top: 56, right: 1000, bottom: 600 };
@@ -119,8 +119,10 @@ it('at 1000x600 takes the free strip above the unit rather than cover the unit p
   const minimap = { left: 348, top: 440, right: 592, bottom: 582 };
   const diwan = { left: 762, top: 132, right: 982, bottom: 160 };
   const soft = [{ left: 742, top: 60, right: 989, bottom: 164 }, { left: 730, top: 496, right: 989, bottom: 594 }];
+  // City name banners just above the unit and to the right.
+  const banners = [{ left: 455, top: 204, right: 610, bottom: 228 }, { left: 905, top: 204, right: 1000, bottom: 228 }, { left: 697, top: 350, right: 862, bottom: 373 }, { left: 640, top: 240, right: 1000, bottom: 330 }];
   const p = placeCard({ x: 500, y: 395, r }, card, small, [unitPanel, minimap, diwan],
-    { unit: box(500, 310), route: { from: { x: 500, y: 310 }, tiles: [box(500, 310)] }, soft });
+    { unit: box(500, 310), route: { from: { x: 500, y: 310 }, tiles: [box(500, 310)] }, soft, banners });
   const b = { left: p.left, top: p.top, right: p.left + card.width, bottom: p.top + card.height };
   const overlaps = (o: { left: number; top: number; right: number; bottom: number }) => b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top;
   expect(overlaps(unitPanel)).toBe(false);

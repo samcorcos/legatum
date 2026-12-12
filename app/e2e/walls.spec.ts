@@ -159,7 +159,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return warning.isVisible();
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
-    await expect(warning).toContainText(/^Berea shoots this unit before it moves: −\d+ health\./);
+    await expect(warning).toContainText(/^Berea fires at this unit before it moves: −\d+ health\./);
     await page.waitForTimeout(400); // the tile card fades in
     await page.screenshot({ path: path.join(shots, `move-preview-city-fire-${name}.png`) });
     // Capturing the Settler: no attack card, so the route line keeps Berea's shot.
@@ -171,7 +171,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       }, prey);
       await page.mouse.move(at.x + 3, at.y + 3);
       await page.mouse.move(at.x, at.y, { steps: 3 });
-      return (await warning.isVisible()) && /Berea shoots this unit before it moves/.test(await warning.innerText());
+      return (await warning.isVisible()) && /Berea fires at this unit before it moves/.test(await warning.innerText());
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
     await expect(page.locator('.forecast')).toHaveCount(0);
     await page.waitForTimeout(400);
@@ -181,3 +181,58 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     await expect(page.locator('.forecast')).not.toContainText('before it moves');
   });
 }
+
+// A shot that destroys the unit (#1620): the unit card says so in place of the heal forecasts, and the
+// move preview drops its path line. The hover card never covers the unit panel at 1000x600.
+test.describe('lethal city shot', () => {
+  test.use({ hasTouch: true });
+for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] as const) {
+  test(`a lethal city shot shows on the unit card and drops the path line at ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // The same board with the Spearman at 20 health: Berea's shot destroys it.
+    const weak = structuredClone(setup.fixture);
+    weak.units.find((u) => u.id === setup.nearWalled)!.hp = 20;
+    await page.addInitScript((game) => {
+      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
+    }, coreFixture(weak));
+    await page.reload();
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    await selectUnit(page, setup.nearWalled);
+    await cityPoint(page, setup.walled);
+    const card = page.getByTestId('unit-city-fire');
+    await expect(card).toContainText(/Berea destroys this unit before it moves/);
+    await expect(page.getByText(/Rest here: heal/)).toHaveCount(0);
+    const toTile = async (hex: Hex) => page.evaluate((hex) => {
+      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+      const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top) };
+    }, hex);
+    const warning = page.getByTestId('route-warning');
+    await expect.poll(async () => {
+      const at = await toTile(setup.retreat);
+      await page.mouse.move(at.x + 3, at.y + 3);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      return warning.isVisible();
+    }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+    await page.waitForTimeout(400);
+    const panel = await page.locator('.unit-panel').first().boundingBox();
+    const hover = await warning.locator('xpath=ancestor::*[contains(@class,"tilecard") or contains(@class,"forecast")][1]').boundingBox();
+    if (panel && hover) {
+      const overlap = hover.x < panel.x + panel.width && hover.x + hover.width > panel.x && hover.y < panel.y + panel.height && hover.y + hover.height > panel.y;
+      expect(overlap).toBe(false);
+    }
+    await page.screenshot({ path: path.join(shots, `lethal-hover-${name}.png`) });
+    // The tap preview card (touch): the first tap previews, a second would confirm.
+    const dest = await toTile(setup.retreat);
+    await page.touchscreen.tap(dest.x, dest.y);
+    await page.waitForTimeout(400);
+    await expect(page.locator('.map-touch-card')).toContainText('destroys this unit before it moves');
+    await expect(page.locator('.map-touch-card')).not.toContainText('turn path');
+    await page.screenshot({ path: path.join(shots, `lethal-preview-${name}.png`) });
+    await page.mouse.move(5, height - 5);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(shots, `lethal-unit-card-${name}.png`) });
+  });
+}
+});
