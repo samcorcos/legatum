@@ -197,7 +197,6 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action — this unit still acts this turn.`;
   }
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
-  if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
@@ -305,6 +304,8 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
+  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
+    steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
@@ -324,7 +325,6 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
     SleepUnit: { title: canFortify ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}.`, key: 'F', target: control('fortify') },
-    SkipUnit: { title: `Skip your ${name}`, instruction: ctx.touch ? 'Tap Skip this turn.' : 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },
     PromoteUnit: order.type === 'PromoteUnit' ? { title: `Promote your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${perkName(order.perk)} in the promotion picker.`, target: control('promote') } : undefined,
@@ -531,7 +531,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const unit = ownUnits(v).find((u) => u.id === d.id);
       if (!unit) continue;
       const planned = plan?.find((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === unit.id);
-      const choice = planned && opensWar(v, plan!, planned) ? undefined : planned;
+      // The planner skips for reasons the card cannot show (an escort, a held-back unit), so "skip" would teach waiting.
+      const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return suggestion;
