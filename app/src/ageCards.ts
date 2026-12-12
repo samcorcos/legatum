@@ -269,7 +269,7 @@ export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise' | 'food_tri
   const whose = own ? 'Your' : `${name}’s`;
   if (p.levy) {
     const what = p.levy.resources.length === 1 ? p.levy.resources[0] : 'strategic resources';
-    out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
+    out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until + 1}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
   }
   if (p.treatise) {
     out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${p.treatise.paid} of ${p.treatise.price} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });
@@ -280,5 +280,5 @@ export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise' | 'food_tri
   return out;
 }
 
-/** How many turns an effect that lasts until `until` still has, counting this one. */
-export const turnsLeft = (until: number, turn: number): number => Math.max(1, until - turn);
+/** How many turns an effect that lasts through turn `until` still has, counting this one (core lifts a Levy as `until` ends). */
+export const turnsLeft = (until: number, turn: number): number => Math.max(1, until - turn + 1);

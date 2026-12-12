@@ -89,7 +89,7 @@ describe('the Pay plate', () => {
     const levy = cardOf(3, 0, { units_hit: 3 });
     expect(payRows(levy.view, levy.card)).toEqual([
       { label: 'Resource given up', value: 'Iron' }, { label: 'Your units that use it', value: '3' },
-      { label: 'Their strength', value: '−25%', tone: 'neg' }, { label: 'Supply returns', value: 'turn 130' }]);
+      { label: 'Their strength', value: '−25%', tone: 'neg' }, { label: 'Supply returns', value: 'turn 131' }]);
     const people = cardOf(2, 1, { cities: [[city.id, 3]] });
     expect(payRows(people.view, people.card)).toEqual([{ label: city.name, value: `${city.population} → ${city.population - 3} people`, tone: 'neg' }]);
     const treatise = cardOf(3, 1, {});

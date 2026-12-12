@@ -146,7 +146,7 @@ describe('the Age cards in the sidebar', () => {
     expect(text('.agc-fact')).toMatch(/^Your research waits until it is paid/);
     expect(host.querySelector('[data-testid=age-card-pay]')).toBeNull();
     expect(host.querySelector('[data-testid=age-card-blocker]')).toBeNull();
-    expect([...host.querySelectorAll('.agc-effect')].map((e) => e.textContent)).toEqual(['Levy23 turns left']);
+    expect([...host.querySelectorAll('.agc-effect')].map((e) => e.textContent)).toEqual(['Levy24 turns left']);
   });
 
   it('scored Ages fold to one quiet line, and the next open Age takes the lead', () => {

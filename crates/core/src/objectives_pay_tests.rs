@@ -771,6 +771,8 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     }
     assert_eq!(turns, LEVY_TURNS, "the units fight unsupplied for 30 turns");
     assert_eq!(ended, Some(paid_on + LEVY_TURNS));
+    // The first turn with supply again is the one the Pay plate names (app `payRows`: turn paid + turns + 1).
+    assert_eq!(s.turn, paid_on + LEVY_TURNS + 1);
     assert_eq!(s.player(P0).levy, None);
     assert!(units.iter().all(|u| !unsupplied(&s, *u)));
     assert!(crate::resources::supplied(&s, P0, Resource::Iron) >= 2);

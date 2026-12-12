@@ -176,14 +176,15 @@ describe('the Pay order', () => {
 describe('what a paid card costs in public', () => {
   it('labels a Levy with the resource and the last turn', () => {
     expect(ageEffects({ levy: { until: 143, resources: ['Iron'] } }, 'Rome')).toEqual([
-      { kind: 'levy', label: 'Levy', title: 'Levy: no Iron until turn 143. Rome’s units that use it fight 25% weaker.' }]);
-    expect(ageEffects({ levy: { until: 90, resources: ['Iron', 'Oil'] } }, '', true)[0].title).toBe('Levy: no strategic resources until turn 90. Your units that use them fight 25% weaker.');
+      { kind: 'levy', label: 'Levy', title: 'Levy: no Iron until turn 144. Rome’s units that use it fight 25% weaker.' }]);
+    expect(ageEffects({ levy: { until: 90, resources: ['Iron', 'Oil'] } }, '', true)[0].title).toBe('Levy: no strategic resources until turn 91. Your units that use them fight 25% weaker.');
     expect(ageEffects({ treatise: { era: 3, price: 360, paid: 120 } }, 'Rome')[0].title).toBe('Treatise: 120 of 360 Science paid. Its research waits until it is paid.');
     expect(ageEffects({}, 'Rome')).toEqual([]);
   });
 
   it('counts the turns left, this one included', () => {
-    expect(turnsLeft(143, 131)).toBe(12);
+    expect(turnsLeft(143, 131)).toBe(13);
+    expect(turnsLeft(143, 142)).toBe(2);
     expect(turnsLeft(143, 143)).toBe(1);
   });
 });
