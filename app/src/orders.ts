@@ -284,6 +284,8 @@ export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): stri
   if (!u?.military) return null;
   const d = defenderAt(view, to);
   if (!d.unit && !d.city) return null;
+  // A remembered city seen through fog is not a known target: the order may only move there.
+  if (!d.unit && d.city?.visible === false) return null;
   if (d.owner === u.owner || !atWar(view, d.owner)) return null;
   return d.name;
 }

@@ -171,7 +171,7 @@ describe('next unit needing orders', () => {
 
 describe('pending orders name an attack (#1597)', () => {
   // Rome (player 0, team 0) at War with Sparta (player 1, team 1), at Peace with India (player 2, team 2).
-  const war = (units: UnitView[], cities: { id: number; owner: number; name: string; pos: { q: number; r: number }; hp?: number }[] = []) =>
+  const war = (units: UnitView[], cities: { id: number; owner: number; name: string; pos: { q: number; r: number }; hp?: number; visible?: boolean }[] = []) =>
     ({
       me: 0,
       team: 0,
@@ -215,6 +215,13 @@ describe('pending orders name an attack (#1597)', () => {
     expect(describeOrder({ type: 'MoveUnit', unit: 7, to: hoplite.pos }, v)).toMatch(/: move to /);
     // An enemy the viewer no longer sees is not in the view: the line stays a move.
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: hoplite.pos }, war([spear(1)]))).toMatch(/: move to /);
+    // A hostile city remembered through fog is still in the view, but it is not a seen target.
+    const at = { q: 5, r: 4 };
+    const fogged = war([spear(1), spear(2)], [{ id: 3, owner: 1, name: 'Sparta', pos: at, visible: false }]);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, fogged)).toBe('Spearman: move to Sparta');
+    expect(describeOrder({ type: 'MoveUnitPath', unit: 2, to: at, path: [at] } as Order, fogged)).toBe('Spearman: move to Sparta');
+    const seen = war([spear(1)], [{ id: 3, owner: 1, name: 'Sparta', pos: at, visible: true }]);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, seen)).toBe('Spearman: attack Sparta');
   });
 });
 
