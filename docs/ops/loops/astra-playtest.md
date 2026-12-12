@@ -25,7 +25,7 @@ Scheduler stub
 
 > Fetch origin/master in samcorcos/legatum and follow only the Daily report section of docs/ops/loops/astra-playtest.md at that commit.
 
-At 09:00 America/New_York send one digest since the last report, initially covering 24 hours. Read both platform trees for `activity.jsonl`, `progress.json` and `checkpoint.md`. Check recent runs of both named automations and verify GitHub links where available. Deduplicate overlapping continuations and prior alerts. For each platform report turns, milestones, UI and gameplay observations, confirmed findings, reviews, linked issues and fixes, latest verified save path, health, gaps and next objective. Explicitly flag missing evidence. Never launch games or modify schedules from this report.
+At 09:00 America/New_York send one digest since the last report, initially covering 24 hours. Read both platform trees for `activity.jsonl`, `progress.json` and `checkpoint.md`. Mark paused platforms as paused and omit inactivity warnings for them. Check recent runs of both named automations and verify GitHub links where available. Deduplicate overlapping continuations and prior alerts. For each platform report turns, milestones, UI and gameplay observations, confirmed findings, reviews, linked issues and fixes, latest verified save path, health, gaps and next objective. Explicitly flag missing evidence. Never launch games or modify schedules from this report.
 
 ## Mobile Gameplay Loop
 
