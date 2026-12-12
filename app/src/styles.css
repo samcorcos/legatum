@@ -4440,6 +4440,10 @@ dialog.gameover::backdrop {
 .air-target:hover:not(:disabled) { border-color: var(--accent); }
 .air-target:disabled { cursor: not-allowed; background: var(--field); }
 .air-forecast { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); }
+.air-forecast > .empire-relation { margin-right: 6px; }
+/* War or Peace at a glance down the list: a side stripe (solid and wide for War, thin for Peace) with the badge's word and emblem. */
+.air-target.at-war { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--bad) 80%, var(--panel)); padding-left: 12px; }
+.air-target.at-peace { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ink-2) 45%, var(--panel)); padding-left: 10px; }
 .air-target.lit { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 /* This Turn: Fighters on guard are active without orders, so the dock names them. */
 .air-watch { padding: 4px 8px; border-bottom: 1px solid var(--rule); font-size: 12px; }

@@ -5,6 +5,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
 import { empireOfPlayer, placeName } from '../empires';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
+import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
 import { RESOURCE_INFO, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
 import { playerColor, playerInk } from '../theme';
@@ -16,7 +17,7 @@ import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { useGame } from '../store';
 import { GREAT_WORK_VP, buildingIconName, factionGoalVp, isGrow, sameItem, wallLevelLabel, wonderTileText } from '../data';
-import { atWar } from '../diplomacy';
+import { atWar, relationKindOf } from '../diplomacy';
 import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
 import { RankMark } from './RankMark';
@@ -102,6 +103,8 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
     : null;
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'another empire';
+  // War, Peace or Alliance with the tile's owner, as the diplomacy rows show it (your own team shows none).
+  const ownerRelation = owner && owner.id !== view.me ? relationKindOf(view, owner.id) : null;
   const resourceStatus = !resource || !kind ? null
     : hasResourceWorks && t.improvement?.pillaged
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
@@ -188,6 +191,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         <div className="tilecard-row">
           <span className="swatch" style={{ background: playerColor(owner.id) }} />
           <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === view.me ? 'Your territory' : empireOfPlayer(view, owner.id)}
+          {ownerRelation && <> <RelationBadge kind={ownerRelation} quiet /></>}
         </div>
       )}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
@@ -251,9 +255,11 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
             const player = view.players.find((p) => p.id === u.owner);
             const unit = itemName({ kind: 'Unit', unit: u.kind }, player?.faction);
             const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === view.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);
+            // The unit's own badge only when its empire differs from the tile owner's (that row has it already).
+            const relation = !isBarbarian(u.owner) && u.owner !== view.me ? relationKindOf(view, u.owner) : null;
             return <><span className="swatch" style={{ background: playerColor(u.owner) }} />
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
-              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}</>;
+              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength}{relation && player?.team !== owner?.team && <> <RelationBadge kind={relation} quiet /></>}</>;
           })()}
           {u.owner === view.me && occupationTileLine(view, u) && <div data-testid="tile-lock"><Icon name="mark-lock" size={12} className="ui-mark" /> {occupationTileLine(view, u)}</div>}
           {u.fortify > 0 && ` · resting defence +${u.fortify}`}
