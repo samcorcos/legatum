@@ -1,0 +1,3 @@
+# Levy `until` is the last unsupplied turn, not the first supplied one
+
+`Player::levy.until` is `paid turn + LEVY_TURNS`, and `objectives::lift_levies` lifts it while that turn resolves, so supply is back on `until + 1`. Core's own texts (`levy_text`, the "Given up for the Levy until turn N" row) and `EraNotice.tsx` already printed `until + 1`, but the Pay plate printed `turn + 30`, the public Levy chip printed `until`, and the sidebar countdown (`until - turn`, floored at 1) showed "1 turn left" on two turns. A player who planned a build for the advertised turn lost a turn (#1672). Any new Levy text should print `until + 1` and count remaining turns as `until - turn + 1`.

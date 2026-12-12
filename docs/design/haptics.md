@@ -1,6 +1,6 @@
 # Game event → haptic map
 
-This is the single source of truth for Legatum haptics. Add a row before adding a haptic anywhere. The semantic names are the `feel.*` functions in `app/src/feel/haptics.ts`. "Viewer" means the local player whose screen is shown.
+This is the single source of truth for Legatum haptics. The iPhone app plays them through the native Haptics plugin; Android browsers through the Vibration API. Add a row before adding a haptic anywhere. On iOS a `selectionFeedback()` row plays a light impact instead: the selection tick was too faint to feel on a tap. The semantic names are the `feel.*` functions in `app/src/feel/haptics.ts`. "Viewer" means the local player whose screen is shown.
 
 ## Direct interactions (fire at the moment of user intent)
 
@@ -18,6 +18,10 @@ This is the single source of truth for Legatum haptics. Add a row before adding 
 | `ready` | Ready / End turn pressed | `impactFeedback('heavy')` | Unready: `impactFeedback('light')` |
 | `longPress` | Long-press opens context actions | `impactFeedback('medium')` | At the moment the menu appears |
 | `sheet` | A bottom sheet reaches a detent | `selectionFeedback()` | |
+| `select` (haptic only) | Tap a title-screen menu row, Back or the Settings gear | `selectionFeedback()` | `touchHaptic`: no sound on menu taps |
+| `select` (haptic only) | Phone setup: the opponents stepper, a team chip or team, the Teams switch, a faction row, a faction in the picker | `selectionFeedback()` | `touchHaptic` |
+| `commit` (haptic only) | Phone picker: Play as … | `impactFeedback('medium')` | `touchHaptic` |
+| `commit` (haptic only) | Tap the title screen's primary action (Single Player, Continue, Resume) | `impactFeedback('medium')` | `touchHaptic`: no sound on menu taps |
 
 ## Turn resolution (fire when the turn result is applied, in narrative order, spaced about 120 ms apart, at most 4 per turn — the most important win)
 

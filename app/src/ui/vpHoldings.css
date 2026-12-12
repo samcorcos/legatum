@@ -57,3 +57,4 @@
 /* The capitals victory: a star and "Capital" while an original capital of the team's own stands, a struck one and "Capital fallen" once none does. */
 .vhc-capital { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 5px 0 4px; border-radius: 10px; cursor: help; font: 700 10.5px/1 var(--num-font, var(--sans)); color: var(--ink-2); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule-2); white-space: nowrap; }
 .vhc-capital.fallen { color: var(--bad); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 55%, transparent); }
+.vhc-hold .vhc-reset { grid-column: 2 / -1; justify-self: start; margin-top: -5px; font: 600 11.5px/1.4 var(--sans); }

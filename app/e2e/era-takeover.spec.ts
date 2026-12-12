@@ -222,6 +222,9 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect(page.locator('dialog.tech-modal[open]')).toBeVisible();
     // The tree marks the era you are in: the new one.
     await expect(page.locator('dialog.tech-modal .tree-era.current .tree-era-head')).toContainText('Classical');
+    // Its progress pips name the exact count on hover.
+    await page.locator('dialog.tech-modal .tree-era.current .tree-era-pips').hover();
+    await expect(page.getByRole('tooltip')).toContainText(/\d+ of \d+ Classical technologies known/);
   });
 
   test('the Classical era opens with its film: it fills the screen, Skip is plain to see, any key ends it and leaves the card', async ({ page }) => {

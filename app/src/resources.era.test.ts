@@ -35,6 +35,8 @@ it('turn-1 units and civilians are free, a Classical unit uses Iron, and an upgr
 it('German deposit, tile, and improvement copy uses doubled supply', () => {
   expect(supplyRuleText('Iron', 'Germany')).toContain('supplies 4 Iron, 6 with a Mine');
   expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('Supplies 4 Iron inside your borders, 6 with a Mine');
+  expect(resourceBenefitLines('Niter', ['Gunpowder'], 'Germany')).toContain('Used by your gunpowder units and Banks');
+  for (const r of STRATEGIC_RESOURCES) expect(resourceBenefitLines(r, [], 'Rome').some((l) => l.startsWith('Used by your ')), r).toBe(true);
   expect(supplyPerMine('Germany')).toBe(2);
   expect(fixClause('Iron', true, 'Germany')).toContain('+2 Iron');
   expect(supplyRuleText('Iron', 'India')).toContain('supplies 2 Iron, 3 with a Mine');

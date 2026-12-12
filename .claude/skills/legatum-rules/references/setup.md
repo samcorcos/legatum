@@ -8,7 +8,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 In the app lobby, explicit faction choices are kept and every Random seat is resolved in player
 seat order from factions no seat has chosen or already received. The seeded draw is deterministic;
 once all factions are in use, a repeated draw is limited to the least-used factions
-(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Core
+(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Paid-faction lock (#1589, off unless the build sets `VITE_LEGATUM_PAYWALL=1`, `app/src/purchases.ts::paywallOn`): a human seat's Random draws only factions the host owns, `problems` blocks a start with a paid faction chosen for a human seat or more than 6 empires without a purchase, and AI seats may be given any faction by hand (Random excludes Beta factions for every seat); the lock is lobby-only and never checked in a turn or a loaded game. Online rooms resolve in Rust (`crates/wasm/src/host/staging.rs`) without the lock yet. Core
 `GameSetup::all_ai` seats eight distinct factions from the original nine-faction pool, rotating the omitted faction with the seed; Egypt is selected explicitly in the app or test setups so established seeded tapes do not change
 (`crates/core/src/state.rs::GameSetup::all_ai`).
 

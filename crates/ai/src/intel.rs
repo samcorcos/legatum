@@ -121,6 +121,10 @@ mod athens_8947_tests {
         let mut new =
             ScriptedBrain::with_difficulty(Faction::Celts, 7, view.me, AiDifficulty::Hard);
         new.decisions.supported_defence = 0;
+        // Rules 140: Metallurgy now needs Gunpowder, so the best technology Eleusis's captive
+        // offer can teach is worth less and Trebizond outranks it on the default weight. Raise
+        // the weight so Eleusis stays the nominee and the stale re-scout is what is tested.
+        new.decisions.greece_captive_attack *= 2;
         new.restore_opponent_memory(memory);
         let orders = new.orders(&view);
         assert!(orders.iter().any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == UnitId(14) || *unit == UnitId(77))), "orders: {orders:?}");

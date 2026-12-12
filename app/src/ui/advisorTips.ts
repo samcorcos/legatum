@@ -7,6 +7,7 @@
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
+import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
@@ -174,7 +175,9 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const unit = v.units.filter((u) => u.owner === v.me && u.military && u.hp < 40 && u.occupation_lock == null
     // A unit already told to heal needs no reminder (it stays near the enemy while it rests).
     && u.standing_order !== 'Heal' && !orders.some((o) => o.type === 'SleepUnit' && o.unit === u.id)
-    && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
+    && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)
+    // City fire destroys it this turn whatever it does: no Heal to point at (the card offers none).
+    && !cityFireIsLethal(v, u)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
   if (!unit) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
   const city = nearest(ownCities(v), unit.pos);
@@ -227,7 +230,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         : [{ instruction: `${click(touch)} Research and plan a path to ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'research' } }] };
   }
   const byDistance = [...mine].sort((a, b) => distance(a.pos, target.pos) - distance(b.pos, target.pos) || a.id - b.id);
-  const ready = byDistance.find((u) => u.siege_offer && !u.siege_offer.blocker);
+  const ready = byDistance.find((u) => u.siege_offer && !u.siege_offer.blocker && !cityFireIsLethal(v, u));
   if (ready) {
     const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
     // Siege below the city's level still helps, but only up to its own level is it full damage (rules, combat "Breakable Walls").
@@ -313,6 +316,8 @@ export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders
     const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && attacksInMelee(u.kind) && u.occupation_lock == null);
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
     if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
+    // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
+    if (cityFireIsLethal(v, unit)) continue;
     const enemies = strikers(v, city);
     if (!enemies.length) continue;
     // Already ordered: nothing to teach this turn.
@@ -472,6 +477,8 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit || orders.some((o) => 'unit' in o && o.unit === id)) continue;
+    // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
+    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit)) continue;
     const check = upgradeCheck(unit, v, v.economy.gold);
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);

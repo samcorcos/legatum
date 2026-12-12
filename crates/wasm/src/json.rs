@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-136 saved state as a current (rules-137) one, for analysis that starts from
+/// Read a rules-49 to rules-142 saved state as a current (rules-143) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 136) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 142) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -203,7 +203,8 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(111) | Some(112) | Some(113) | Some(114) | Some(115) | Some(116) | Some(117)
         | Some(118) | Some(119) | Some(120) | Some(121) | Some(122) | Some(123) | Some(124)
         | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
-        | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) => upgrade_value_from_50(v),
+        | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
+        | Some(139) | Some(140) | Some(141) | Some(142) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -571,7 +572,18 @@ mod tests {
         // is omitted when none.
         // Rules 137: a campaign that hurts the garrison of a broken city is not stalled (#1476);
         // save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 137);
+        // Rules 138: a building the Inca can build gives its Gold as Food; save shape unchanged.
+        // Rules 139: a no-Gold empire takes a Gold natural wonder's reward as Science (#1540);
+        // save shape unchanged.
+        // Rules 140: a technology whose unit or building uses a strategic resource requires the
+        // technology that reveals it; save shape unchanged.
+        // Rules 141: bombarding an empty fallen city kills population, and an empty camp can be
+        // shot; save shape unchanged.
+        // Rules 142: battle records and earned names (#1543): `Unit::record` defaults empty and is
+        // omitted when empty.
+        // Rules 143: a barbarian scout's report dies with it, so a replacement scout never
+        // launches the dead scout's raid (#1667); save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 143);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -594,7 +606,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":137"));
+        assert!(save.contains("\"save_version\":143"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -605,12 +617,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(136);
+        old["save_version"] = Value::from(140);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(136), current {}",
+                    "incompatible rules version: saved Some(140), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

@@ -86,8 +86,9 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card).toBeVisible();
     await expect(card).toContainText('Waypost Seven is under attack');
     await expect(card.locator('.siege-num')).toHaveText('200/200 health');
-    await expect(card.locator('.siege-who')).toContainText(/3 Spearmen from .+ are hitting the city for about \d+ health a turn\./);
-    await expect(card.locator('.siege-forecast')).toHaveText(/^(Falls next turn|Holds about \d+ turns?) unless reinforced$/);
+    // Nothing has hit it yet: the card says what they can do, not that hits are landing (#1665).
+    await expect(card.locator('.siege-who')).toContainText(/3 Spearmen from .+ can hit the city for about \d+ health a turn\./);
+    await expect(card.locator('.siege-forecast')).toHaveText(/^Could fall (next turn|in about \d+ turns?) if attacked$/);
     await expect(card.getByRole('button', { name: 'Go to Waypost Seven' })).toBeVisible();
     const top = await dock.locator('.turn-body').evaluate((body) => [...body.children].find((c) => c.matches('.siege-alerts, .sidebar-turn-more, .seats, .city-list, .orders-box'))?.className);
     expect(top, 'the alert is the first thing in the dock body').toBe('siege-alerts');

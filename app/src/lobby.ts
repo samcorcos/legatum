@@ -1,9 +1,10 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
-import { FACTIONS } from './data';
+import { FACTIONS, FACTION_INFO } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
+import { OWN_EVERYTHING, canPlay, empireCap, owned, type Owned } from './purchases';
 import { colorFactions } from './theme';
 import type { AiDifficulty, Faction, GameSetup, PlayerSetup } from './types';
 
@@ -306,8 +307,8 @@ const seedKnown = (seed: string) => { try { BigInt(seed); return true; } catch {
  * a faction. Null for closed seats, and for Random seats when the seed is hidden (a guest's view of
  * a network room), since their faction is not known yet.
  */
-export function slotColorFactions(l: Lobby): (Faction | null)[] {
-  const resolved = seedKnown(l.seed) ? resolveFactions(l) : l.slots.map((s) => (s.faction === 'Random' ? undefined : s.faction));
+export function slotColorFactions(l: Lobby, own: Owned = owned()): (Faction | null)[] {
+  const resolved = seedKnown(l.seed) ? resolveFactions(l, own) : l.slots.map((s) => (s.faction === 'Random' ? undefined : s.faction));
   const order = playerOrder(l).filter((slot) => resolved[slot] !== undefined);
   const colored = colorFactions(order.map((slot) => resolved[slot]!));
   const out: (Faction | null)[] = l.slots.map(() => null);
@@ -315,7 +316,13 @@ export function slotColorFactions(l: Lobby): (Faction | null)[] {
   return out;
 }
 
-function resolveFactions(l: Lobby): Faction[] {
+/**
+ * Each seat's faction, with Random drawn from the map seed. A human seat's Random draws only from the
+ * factions the host owns (`purchases.ts`); AI seats may be given any faction by hand. Random excludes Beta
+ * factions for every seat. When everything is owned
+ * (the default) the draw is exactly the old one.
+ */
+function resolveFactions(l: Lobby, own: Owned = OWN_EVERYTHING): Faction[] {
   const active = new Set(playerOrder(l));
   const resolved: (Faction | undefined)[] = l.slots.map((s, i) => !active.has(i) || s.faction === 'Random' ? undefined : s.faction);
   const used = new Set(resolved.filter((f): f is Faction => f !== undefined));
@@ -323,12 +330,16 @@ function resolveFactions(l: Lobby): Faction[] {
   const pool = randomPool.filter((f) => !used.has(f));
   for (const slot of playerOrder(l)) {
     if (resolved[slot] !== undefined) continue;
-    const counts = randomPool.map((f) => resolved.filter((x) => x === f).length);
+    const eligible = (f: Faction) => !humanKind(l.slots[slot].kind) || canPlay(own, f);
+    const seatPool = randomPool.filter(eligible);
+    const counts = seatPool.map((f) => resolved.filter((x) => x === f).length);
     const least = Math.min(...counts);
-    const available = pool.length ? pool : randomPool.filter((_, i) => counts[i] === least);
+    const unused = pool.filter(eligible);
+    const available = unused.length ? unused : seatPool.filter((_, i) => counts[i] === least);
     const f = available[factionChoiceIndex(l.seed, slot, available.length)];
     resolved[slot] = f;
-    if (pool.length) pool.splice(pool.indexOf(f), 1);
+    const at = pool.indexOf(f);
+    if (at >= 0) pool.splice(at, 1);
   }
   return resolved as Faction[];
 }
@@ -359,10 +370,17 @@ export function teams(l: Lobby): TeamSummary[] {
 }
 
 /** Problems that block starting the game, locally or on the online host. */
-export function problems(l: Lobby): string[] {
+export function problems(l: Lobby, own: Owned = owned()): string[] {
   const p: string[] = [];
   const active = l.slots.filter(isActive);
   if (active.length < MIN_SEATS) p.push('A game needs at least two empires.');
+  const cap = empireCap(own);
+  if (active.length > cap) p.push(`Choose up to ${cap} empires to start this game.`);
+  for (const s of active) {
+    if (humanKind(s.kind) && s.faction !== 'Random' && !canPlay(own, s.faction)) {
+      p.push(`${FACTION_INFO[s.faction].name} is a paid faction. Choose a starter faction or Random.`);
+    }
+  }
   if (teams(l).length < 2) p.push('Everyone is on one team: put at least one empire on another team.');
   if (active.some((s) => humanKind(s.kind) && !s.name.trim())) p.push('Every human seat needs a name.');
   if (!/^\d{1,20}$/.test(l.seed) || BigInt(l.seed) >= 2n ** 64n) p.push('The map seed must be a whole number.');
@@ -379,9 +397,9 @@ export function notes(l: Lobby): string[] {
   return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
-export function buildSetup(l: Lobby): GameSetup {
+export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
   const ts = teams(l);
-  const factions = resolveFactions(l);
+  const factions = resolveFactions(l, own);
   const teamOf = (slot: number) => ts.find((t) => t.slots.includes(slot))!.team;
   const players: PlayerSetup[] = playerOrder(l).map((slot) => {
     const s = l.slots[slot];
@@ -400,4 +418,13 @@ export function buildSetup(l: Lobby): GameSetup {
     // Teams chosen in the lobby are the only starting alliances: new setups never set `ai_alliances`.
     // Deals (rules 61): Gold in offers, gifts to met empires, Open Borders. On in every new game; a loaded save keeps its own setup.
     deals: true };
+}
+
+/**
+ * For the faction picker: which factions a seat may not start with. Undefined (nothing locked) for AI seats,
+ * which may use every faction, and whenever everything is owned.
+ */
+export function lockedFor(s: Pick<Slot, 'kind'>, own: Owned = owned()): ((f: Faction) => boolean) | undefined {
+  if (!humanKind(s.kind) || own.factions.size === FACTIONS.length) return undefined;
+  return (f) => !canPlay(own, f);
 }

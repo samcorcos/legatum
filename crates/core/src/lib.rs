@@ -134,7 +134,13 @@ pub mod rules;
 /// 134: An empire is eliminated as soon as it has no city, even with Settlers left (`rules::units::check_elimination`). Its military units (Scouts excepted) become barbarian rebels where they stand, keeping HP, experience, promotions and name, and raid the nearest city taken from it (`rules::barbarians::raise_rebels`, through `BarbarianState::uprisings`); its Settlers, Scouts and other civilians are removed. `Event::PlayerEliminated` gains `rebels` (omitted at 0). Save shape is unchanged.
 /// 135: Based aircraft heal: an aircraft with no order that turn that fought no interception regains `data::HEAL_TERRITORY` health in its hangar (+`data::MASS_MOBILISATION_HOME_HEAL` with Mass Mobilisation) at the end of the ranged phase (`rules::air::resting_heal`); before, aircraft regained health only on a level-up. `AircraftView::resting_heal` shows the rate. Save shape is unchanged.
 /// 136: The Inca pay the Tribute Age card in Food (`objectives::Price::Food`, `objectives::price_in_kind`): the Gold price, one Food for one Gold. Paying starts it (`Event::TributeBegun`); each turn every Inca city's surplus Food above what its people eat goes to it instead of growth (`rules::cities::process_cities`) until it is paid, then the card scores (`objectives::finish_food_tribute`). Tile claims and releases ignore Gold for the Inca (`economy::owner_tile_potential`). Save shape gains `Player::food_tribute`; `PlayerPublic` gains `food_tribute`.
-pub const RULES_VERSION: u32 = 137;
+/// 138: Mit'a: a building the Inca can build gives its Gold as Food (`data::building_stats_for_rules`); the Grand Canal gives them +2 Food instead of +2 Gold. Save shape is unchanged.
+/// 139: A no-Gold empire (the Inca) that first sights a Gold-reward natural wonder gains its Science reward (`wonders::DISCOVERY_SCIENCE`, 50 stored Science) instead of nothing, as a ruin's Gold becomes Science (#1540). Save shape is unchanged.
+/// 140: A technology whose unit, supply building tier or Siege tier uses a strategic resource requires the technology that reveals that resource (`eras::TECHS`; `eras_tests::no_unlock_needs_a_resource_before_its_reveal_tech`). Save shape is unchanged.
+/// 141: Bombarding what has no defence left (`rules::bombard`): a ranged shot or air strike on a hostile city at 0 HP with no garrison kills one population (`Event::CityBombarded`), and the hit that kills its last population destroys the city (`Event::CityRazed { bombed: true }`; no Gold, not a capture). Held ground shots that find nobody land this way after movement. A shot or strike on a barbarian camp with no unit on it destroys the camp for no Gold (`Event::BarbarianCampCleared { bombed: true }`). Such hits still earn no XP. `BattleForecast::bombard` says what the hit will do. Save shape is unchanged.
+/// 142: Battle records and earned names (`rules::battle_record`). Every land and sea unit keeps a record of its battles, the enemy units it destroyed, the cities it took and where (`Unit::record`, read from the turn's events at the end of resolution; own units see it as `UnitView::record`). The name a ground unit earns with its third veteran promotion now comes from that record instead of a numbered stock title: its people's epithet for its best-known deed (took a city, destroyed 3 or more enemy units, or held its ground) and the city nearest where it did it, e.g. "Ironsides of Amyclae" (`battle_record::earned_name`); `Event::UnitNamed` announces it. Save shape gains `Unit::record`.
+/// 143: A barbarian camp clears `scout_report` when it has no living scout (`rules::barbarians::prune`), so killing a scout on its way home stops the raid instead of handing it to the next scout (#1667). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 143;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -148,10 +154,10 @@ pub mod yields_cache;
 
 pub use events::Event;
 pub use forecast::{
-    AlongsideAttack, AssaultGarrison, AttackMode, BattleForecast, CityAssaultForecast,
-    CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
-    CombinedUnitForecast, GarrisonForecast, PendingPromotion, city_attack_target, city_fires,
-    city_strike_target, forecast_attack, forecast_attack_mode, forecast_city_assault,
+    AlongsideAttack, AssaultGarrison, AttackMode, BattleForecast, BombardForecast,
+    CityAssaultForecast, CombinedAttackInput, CombinedAttackKind, CombinedAttacker,
+    CombinedCityFire, CombinedUnitForecast, GarrisonForecast, PendingPromotion, city_attack_target,
+    city_fires, city_strike_target, forecast_attack, forecast_attack_mode, forecast_city_assault,
     forecast_city_strike, forecast_combined_attack, forecast_combined_attack_with_departing,
     project_promotions_on_view,
 };

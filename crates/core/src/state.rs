@@ -426,6 +426,36 @@ impl Map {
     }
 }
 
+/// A unit's battle record (`rules::battle_record::record`), updated at the end of every turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BattleRecord {
+    /// Battles fought, attacking or defending (each attack or shot is one battle).
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub battles: u16,
+    /// Enemy units destroyed in its own battles.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub kills: u16,
+    /// Cities it marched into as they were taken.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub cities: u16,
+    /// Where its latest battle happened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<Hex>,
+    /// The latest city it took.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city_site: Option<Hex>,
+}
+
+impl BattleRecord {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unit {
     pub id: UnitId,
@@ -482,6 +512,10 @@ pub struct Unit {
     /// (`rules::promotion`). Kept through upgrades. Omitted when None.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// What the unit has done in battle (`rules::battle_record`): its earned name is drawn from
+    /// it. Kept through upgrades. Omitted while empty.
+    #[serde(default, skip_serializing_if = "BattleRecord::is_empty")]
+    pub record: BattleRecord,
     /// Fortification defense bonus (0..=FORTIFY_MAX), +3 per full idle turn.
     pub fortify: i32,
     /// Moved or fought this turn (no healing).

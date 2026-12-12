@@ -388,6 +388,9 @@ pub struct UnitView {
     /// Deterministic or player-chosen veteran name (visible only where the unit itself is visible).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Own units only: the unit's battle record (battles, enemies destroyed, cities taken).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<crate::state::BattleRecord>,
     /// Own ground combat units only: when an unpicked veteran promotion tier is ready, the two
     /// binary A/B choices available via `Order::PromoteUnit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -537,6 +540,14 @@ pub struct IdleBuilding {
     pub resource: crate::resources::Resource,
 }
 
+/// The current owner captured this city on `turn` (the chronicle records every capture).
+fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
+    state.history.chronicle.iter().rev().any(|e| {
+        matches!(e, crate::history::Chronicle::Captured { turn: t, by, city, .. }
+            if *t == turn && *by == c.owner && *city == c.name)
+    })
+}
+
 /// Full detail, only for this player's own cities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityDetail {
@@ -653,9 +664,10 @@ pub struct CityDetail {
     /// passive Walls repair until it leaves.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_repair_blocked: bool,
-    /// The city took battle damage on the turn that just resolved (`City.last_attacked_turn`).
-    /// Owner-only like the rest of the detail; the app's siege alerts read it on a loaded game,
-    /// where no turn report exists.
+    /// The city took battle damage on the turn that just resolved (`City.last_attacked_turn`),
+    /// and the current owner already held it then: the hits that won a city are its new owner's own,
+    /// so a city taken that turn says no. Owner-only like the rest of the detail; the app's siege
+    /// alerts read it on a loaded game, where no turn report exists.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked_last_turn: bool,
     /// What this city can make only from a population (the Settler at 2, upgrade buildings), in
@@ -2486,7 +2498,23 @@ pub fn player_view_cached(
             let observation = if vis {
                 current
             } else {
-                CityMemory::with_public_identity(&current, memory)
+                // Walls are public through the fog, like the owner and name: a remembered
+                // city shows the Walls it has now (their damage stays as last seen).
+                let mut seen = CityMemory::with_public_identity(&current, memory);
+                seen.walls = current.walls;
+                seen.walls_level = current.walls_level;
+                seen.walls_upgrades = current.walls_upgrades;
+                seen.citadel = current.citadel;
+                seen.star_fort = current.star_fort;
+                seen.constantinople_walls = current.constantinople_walls;
+                if !seen.walls {
+                    seen.walls_damage = 0;
+                }
+                // Rebuilt Walls are public too: a remembered breach ends with them.
+                if current.walls_breached_by.is_none() {
+                    seen.walls_breached_by = None;
+                }
+                seen
             };
             let mut observed = CityView::observed(
                 &observation,
@@ -3108,6 +3136,7 @@ fn unit_view(
         },
         promotions: u.promotions.clone(),
         name: u.name.clone(),
+        record: (own && !u.record.is_empty()).then(|| u.record.clone()),
         promotion_choices: if own {
             crate::rules::promotion::next_choices_for_rules(
                 state.setup.rule_experiments.faction_rules_off,
@@ -3588,7 +3617,9 @@ fn city_detail(
             .then(|| (data::CITY_HP - c.hp + data::CITY_HEAL - 1) / data::CITY_HEAL),
         heal_blocked: c.hp < data::CITY_HP
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
-        attacked_last_turn: c.last_attacked_turn.is_some_and(|t| t + 1 == state.turn),
+        attacked_last_turn: c
+            .last_attacked_turn
+            .is_some_and(|t| t + 1 == state.turn && !taken_on(state, c, t)),
         walls_blocked: crate::rules::cities::walls_work_blocked(state, c),
         walls_repair_in: if c.has_constantinople_walls() {
             (c.wall_tier() == 0 || c.walls_damage > 0).then(|| {
@@ -3966,7 +3997,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn fog_shows_current_city_owner_and_name_but_remembers_private_facts() {
+    fn fog_shows_current_city_owner_name_and_walls_but_remembers_private_facts() {
         let mut s = test_state(24, 16);
         // Test a captor that keeps cities, independently of the rotating AI roster.
         s.player_mut(P3).faction = Faction::Byzantium;
@@ -4001,10 +4032,12 @@ pub(crate) mod tests {
                 (P3, "Changed unseen")
             );
             assert!(!captured.visible);
+            // Population and HP stay as last seen; Walls are public through the fog.
             assert_eq!(
-                (captured.population, captured.hp, captured.walls),
-                (remembered.population, remembered.hp, remembered.walls)
+                (captured.population, captured.hp),
+                (remembered.population, remembered.hp)
             );
+            assert!(captured.walls && !remembered.walls);
             assert_eq!(v.tile(site).unwrap().owner, Some(P3));
             assert!(v.tile(site).unwrap().ruin);
             assert!(unit(&v, hidden_guard).is_none());

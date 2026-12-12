@@ -6,19 +6,22 @@
 // recommends a route (user, 2026-10-06).
 import { GREAT_WORK_VP, ageName } from '../data';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useGame } from '../store';
+import { holdBreakdown, lossToReset } from '../holdSources';
+import { coalitionTarget, pactAgainstYouLine } from '../rivalWin';
+import { CoalitionStrip } from './RivalWin';
+import { isReadOnlyObserver, useGame } from '../store';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { Amount } from './Amounts';
 import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
-import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpSeal, empireVars } from './vpParts';
+import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars } from './vpParts';
 import { holdWords } from './VpHoldings';
 import { TWO_VP_AGE } from '../ageCards';
 import { usePhoneLayout } from './usePhoneLayout';
 import { unmetFolds, type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
-import type { ObjectiveFamily } from '../types';
+import type { ObjectiveFamily, PlayerView } from '../types';
 import './scoreLedger.css';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -198,7 +201,7 @@ function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; 
     {hide ? <small className="sl-ai-level sl-not-met">Not met yet</small> : e.aiLevel && <small className="sl-ai-level">AI · {e.aiLevel}</small>}
     <span className="sl-col-vp"><b>{row.vp}</b><small>/{row.target} VP</small></span>
     {!hide && <span className="sl-gold" title={`${e.isMe ? 'Your' : 'Its'} treasury: every empire's Gold is public`}><Amount n={e.gold} unit="Gold" /></span>}
-    {first && <span className="sl-pips" role="img" aria-label={`${row.vp} of ${row.target} VP`}>{Array.from({ length: row.target }, (_, i) => <i key={i} className={i < row.vp ? 'on' : ''} />)}</span>}
+    {first && <VpPips className="sl-pips" vp={row.vp} target={row.target} mine={e.isMe} />}
     {first && row.hold && <span className={`sl-hold${row.isMine ? ' mine' : ''}`} title={holdWords(row)}>{row.isMine ? (span > 1 ? 'Your team wins in' : 'You win in') : 'Wins in'} {row.hold.left}</span>}
     {showDecadence && !hide && e.decadence > 0 && <span className="sl-decadence" title={`Power ${e.power}; ${e.lead}% above the average empire. Decadence slows city growth ${e.decadence}% and cuts Production, Gold and Science ${e.decadence}%.`}>decadence −{e.decadence}%</span>}
   </th>;
@@ -249,7 +252,7 @@ function PhoneEmpireCard({ model, row, e, showDecadence, ranked }: { model: VpMo
       </span>
       <span className="slp-vp"><b>{row.vp}</b><small>/ {row.target} VP</small></span>
     </div>
-    <span className="slp-bar" role="img" aria-hidden="true"><i style={{ width: `${Math.min(100, (row.vp / Math.max(1, row.target)) * 100)}%` }} /></span>
+    <VpPips className="slp-pips" vp={row.vp} target={row.target} perRow={10} mine={row.isMine} />
     {first && row.hold && <p className={`slp-hold${row.isMine ? ' mine' : ''}`}>{row.isMine ? (team ? 'Your team wins in' : 'You win in') : 'Wins in'} {row.hold.left}</p>}
     {showDecadence && !e.unmet && e.decadence > 0 && <p className="slp-note">Decadence −{e.decadence}%: slower growth and less Production, Gold and Science.</p>}
     {!e.unmet && <ul className="slp-lines">{lines}</ul>}
@@ -268,6 +271,26 @@ function PhoneUnmetFold({ count, target }: { count: number; target: number }) {
   </li>;
 }
 
+function HoldDetails({ view, row, close }: { view: PlayerView; row: VpRow; close: () => void }) {
+  const { sources, exposed, known, permanent } = holdBreakdown(view, row);
+  const needed = lossToReset(row);
+  return <section className={`sl-countdown${row.isMine ? ' mine' : ''}`} aria-label={holdWords(row)}>
+    <h3>{holdWords(row)} <small>{row.vp}/{row.target} VP</small></h3>
+    <p>{permanent
+      ? 'Enough VP are permanent to keep the count going.'
+      : `The count resets with a net loss of ${needed} VP by turn’s end.`}
+      {known && sources && <> <b>{sources.secured} permanent · {exposed} at risk</b></>}
+    </p>
+    {sources && sources.stakes.length > 0 && <div className="sl-stakes">
+      {sources.stakes.map(({ name, vp, at }, i) => at
+        ? <button type="button" key={i} onClick={() => { close(); useGame.getState().jumpTo(at, true); }}>
+          {name} · {vp} VP <span>Show on map</span>
+        </button>
+        : <span key={i}>{name} · {vp} VP</span>)}
+    </div>}
+  </section>;
+}
+
 export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; turn: number; close: () => void; closeRef: React.RefObject<HTMLButtonElement | null> }) {
   // The Age in focus is the newest one you have not scored: every empire can score it from the turn it begins. It opens
   // with the ledger, so its card is in view.
@@ -276,9 +299,16 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
   const phone = usePhoneLayout();
   const body = useRef<HTMLDivElement>(null);
+  const view = useGame((s) => s.views?.[s.seat]);
+  const readOnly = useGame(isReadOnlyObserver);
+  const live = view && !view.finished && !view.continued_after_victory;
+  const countdowns = live && model.holds.map((row) => <HoldDetails key={row.team} view={view} row={row} close={close} />);
+  const diplomacy = phone && live && !readOnly;
+  const rival = diplomacy && coalitionTarget(view);
+  const pact = diplomacy && view.diplomacy?.pact && pactAgainstYouLine(view, view.diplomacy.pact);
   // The ledger opens on the open Age, so its cards and claims are in view, not below the held rows.
   useEffect(() => {
-    if (!current) return;
+    if (!current || (live && model.holds.length)) return;
     // The sheet's dialog opens in its own effect, which runs after this one: until then the body has no layout, so wait a frame.
     const frame = requestAnimationFrame(() => {
       const box = body.current;
@@ -370,6 +400,9 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     return <>
       {head}
       <div className="sl-body slp-body" ref={body}>
+        {countdowns}
+        {rival && <CoalitionStrip view={view} rival={rival} />}
+        {pact && <div className="rv-coalition" role="status">{pact.head} {pact.detail}</div>}
         <ol className="slp-cards" aria-label="The race">
           {cards.map(({ row, e }) => {
             const folded = foldOf(row);
@@ -393,6 +426,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   return <>
     {head}
     <div className="sl-body" ref={body}>
+      {countdowns}
       <table className="sl-table">
         <thead>
           <tr className="sl-cols">

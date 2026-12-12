@@ -320,6 +320,9 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([{ type: 'SetResearch', tech }]), ['welcome'], [])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), techOpen: true }, ['welcome'], ['closeResearch'])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([]), techOpen: true }, ['welcome'], [])?.id).not.toBe('closeResearch');
+    // A phone closes Research with its Done button, not Esc or Close.
+    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), touch: true, phone: true, techOpen: true }, ['welcome', 'researchQueue'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('accepts a different build and research choice as that decision made', async () => {
@@ -393,6 +396,8 @@ describe('one decision at a time', () => {
     // Inside Research the turn's button is under the takeover: the step names its Close instead.
     expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
       .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {
@@ -551,7 +556,19 @@ describe('one decision at a time', () => {
     // An empty city at 0 health: walking in captures it, it is never "destroyed".
     view.cities[view.cities.length - 1].hp = 0;
     expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} has no health left to shoot at.`);
+    view.cities[view.cities.length - 1].population = 3;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
+    view.cities[view.cities.length - 1].population = 1;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+  });
+
+  it('says why to move into your own undefended city at 0 health', async () => {
+    const { view } = await opening();
+    const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+    const to = neighbors(unit.pos)[0];
+    view.cities.push({ ...view.cities[0], id: 9997, owner: view.me, pos: to, hp: 0, visible: true, name: 'Ostia' });
+    const order: Order = { type: 'MoveUnit', unit: unit.id, to };
+    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population. A unit inside takes the hits instead.');
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {
@@ -807,4 +824,32 @@ it('a Settler with no planned order still gets a card when moving is learned', a
   view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
   const s = advisorSuggestion({ ...ctx([plan[0], plan[2]]), plan: [] }, ['welcome'], [], { move: PRACTICE_TURNS });
   expect(s?.id).toBe(`unit:${settler.id}`);
+});
+
+it('never tells the player to skip: a planned skip falls back to an order card, and a Settler card holds without a Best spot', async () => {
+  const { view, plan, unit, ctx } = await opening();
+  const skipPlan: Order[] = [plan[0], { type: 'SkipUnit', unit: unit.id }, plan[2]];
+  const garrison = advisorSuggestion(ctx([plan[0], plan[2]], null, skipPlan), ['welcome'], []);
+  expect(garrison).toMatchObject({ id: `unit:${unit.id}`, why: 'Each unit needs an order this turn.' });
+  expect(garrison?.title).toMatch(/^Give your .+ an order$/);
+  expect(garrison?.steps[1]).toMatchObject({ target: { kind: 'control', name: 'fortify' } });
+  // Skip practice is not what hides a planned skip's card.
+  expect(advisorSuggestion(ctx([plan[0], plan[2]], null, skipPlan), ['welcome'], [], { skip: PRACTICE_TURNS })?.id).toBe(`unit:${unit.id}`);
+
+  const settler = { ...unit, id: 9102, kind: 'Settler' as const, military: false };
+  view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
+  const card = advisorSuggestion(ctx([plan[0], plan[2]], null, [plan[0], { type: 'SkipUnit', unit: settler.id }, plan[2]]), ['welcome'], []);
+  expect(card).toMatchObject({ id: `unit:${settler.id}`, title: 'Move your Settler to a city site', why: 'A Settler founds a new city, and more cities grow your empire.',
+    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] });
+});
+
+it('the Settler card never promises a Best spot marker, since the map shows none when no safe site is reachable', async () => {
+  const { view, plan, unit, ctx } = await opening();
+  const settler = { ...unit, id: 9103, kind: 'Settler' as const, military: false };
+  view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
+  for (const p of [[plan[0], { type: 'SkipUnit', unit: settler.id } as Order, plan[2]], []]) {
+    const step = advisorSuggestion(ctx([plan[0], plan[2]], null, p), ['welcome'], [])?.steps[1];
+    expect(step?.target).toBeNull();
+    expect(step?.instruction).toMatch(/^Move it to a safe city site and found a city there\. If the map marks a Best spot/);
+  }
 });

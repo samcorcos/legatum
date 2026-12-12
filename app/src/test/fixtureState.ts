@@ -42,8 +42,10 @@ export interface MUnit {
   xp?: number;
   /** Chosen A/B veteran specializations (core `promotions`). */
   promotions?: import('../types').VeteranPerk[];
-  /** A level 3+ veteran's regimental name (core `name`). */
+  /** A level 3+ veteran's earned name (core `name`). */
   name?: string;
+  /** Battle record (core `record`): battles, enemies destroyed, cities taken and where. */
+  record?: import('../types').BattleRecord;
   fortify: number;
   /** Moved or fought this turn (no healing, no fortify gain). */
   acted: boolean;

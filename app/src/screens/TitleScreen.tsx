@@ -23,6 +23,8 @@ import { OpenGamesList } from '../ui/OpenGamesList';
 import { MIN_SEATS } from '../lobby';
 import { MAX_PLAYERS } from '../gameSetup';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
+import { touchHaptic } from '../feel/haptics';
+import { slowEngineNotice, useEngineRunsSlow } from '../platform/slowEngine';
 
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
@@ -32,6 +34,8 @@ const OTHER_PLAYERS_OFFLINE = 'This game has other players. Online play is unava
 
 /** The launch another build opened this page with (platform/versions.ts) is acted on once. */
 let launchHandled = false;
+/** The title's arrival plays once per launch; coming back to it from another screen is a plain fade. */
+let titleArrived = false;
 
 /** Main menu: Single Player, online Multiplayer, Continue, Load Game. */
 export function TitleScreen() {
@@ -43,15 +47,23 @@ export function TitleScreen() {
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
   const note = browserNote();
-  // On a phone, Multiplayer is taller than the screen: its version line follows Back in the scroll, never over a button.
+  // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
+  // gear in the corner, as in a native game.
   const phone = usePhoneLayout();
-  const footInFlow = phone && menu === 'multi';
-  const foot = <div className={`title-foot${footInFlow ? ' in-flow' : ''}`}>
-    <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>
+  const [first] = useState(() => !titleArrived);
+  useEffect(() => { titleArrived = true; }, []);
+  // On a phone the menu reaches the foot, so a browser note follows it in the scroll, never over a row.
+  const footInFlow = phone;
+  const foot = phone && !note ? null : <div className={`title-foot${footInFlow ? ' in-flow' : ''}`}>
+    {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
     {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
   </div>;
   return (
-    <div className="title-screen">
+    // One haptic per menu press, haptic only (menu taps make no sound): the primary action lands firmer than a row.
+    <div className={`title-screen${menu === 'main' ? ' title-main' : ''}${first ? ' title-first' : ''}`} onClickCapture={(e) => {
+      const button = (e.target as Element).closest?.('button');
+      if (button && !button.disabled && !button.closest('dialog')) touchHaptic(button.classList.contains('primary') ? 'commit' : 'select');
+    }}>
       <TitleArt />
       <div className="title-frame" aria-hidden>
         <i />
@@ -72,15 +84,17 @@ export function TitleScreen() {
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
+      {phone && menu === 'main' && <Settings gear />}
     </div>
   );
 }
 
 /** A message about the last action (an older save that won't open, a failed load), in the menu's
  * flow above the buttons so nothing overlaps it, in plain body text. */
-function TitleNotice({ error }: { error: string | null }) {
-  if (!error) return null;
-  return <p className="title-notice" role="alert">{error}</p>;
+function TitleNotice({ error, info }: { error: string | null; info?: string | null }) {
+  if (error) return <p className="title-notice" role="alert">{error}</p>;
+  if (info) return <p className="title-notice info" role="status">{info}</p>;
+  return null;
 }
 
 /** The human players' peoples, e.g. "Rome & Egypt": what a game is called on the menu. Names are a fallback for
@@ -89,6 +103,9 @@ function peoplesLabel(faction: string | undefined, names: string[]): string {
   const peoples = (faction ?? '').split(' & ').filter((f): f is Faction => f in FACTION_INFO);
   return shortList(peoples.length ? peoples.map(factionName) : names);
 }
+
+/** A year such as "4000 BC" never breaks across lines. */
+const noBreak = (text: string) => text.replace(/ /g, '\u00a0');
 
 /** At most two names, then "+N", so an eight-seat game still fits the menu on one line. */
 function shortList(names: string[]): string {
@@ -104,17 +121,19 @@ function ResumeButton() {
   return (
     <button className="btn big primary title-resume" onClick={() => goto('game')}>
       Resume
-      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {firstView.turn} · {calendarLabel(firstView.turn)}</span>
+      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {firstView.turn} · {noBreak(calendarLabel(firstView.turn))}</span>
     </button>
   );
 }
 
 function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
+  const phone = usePhoneLayout();
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
   const set = useGame((s) => s.set);
   const error = useGame((s) => s.error);
+  const slow = useEngineRunsSlow();
   const busy = useGame((s) => s.busy);
   const views = useGame((s) => s.views);
   const continueAutosave = useGame((s) => s.continueAutosave);
@@ -187,7 +206,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
       openSetup('solo');
     }
   });
-  // A file chosen with Load Game replaces the saved game in progress, so it asks first, like a new game does.
+  // A file chosen with Load Game replaces the saved game, so it asks first, like a new game does.
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number } } | null>(null);
   const askThenLoad = async (save: SaveFile) => {
     if (needsOnlineHost(save)) {
@@ -203,8 +222,10 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const newGamePrimary = !views && records !== null && (!auto || !!error || olderAuto || unreadableAuto || autoBlocked);
   const continuePrimary = !views && !!auto && !error && !olderAuto && !unreadableAuto && !autoBlocked;
   // Carrying on a game has one place: the top of the menu, as Resume or as the primary Continue.
+  // With no saved game at all, Continue is a dead row: a phone leaves it out.
+  const noSave = records !== null && slots.length === 0;
   const continueButton = autoIsOpen ? null : (
-    <button className={`btn big ${continuePrimary ? 'primary' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
+    <button className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
       {olderAuto ? 'Saved game (older version)' : unreadableAuto ? 'Saved game (unreadable)' : 'Continue'}
       <span className="btn-sub">
         {olderAuto ? 'Cannot continue with these rules' : unreadableAuto ? "This save file is damaged"
@@ -212,7 +233,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
           : autoBlocked ? 'This game has other players'
           : auto && firstUsable && autoNeedsHost ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · host this save online, then others join it`
           : auto && firstUsable && elsewhere ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · opens in the version it started on`
-          : auto && firstUsable ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · ${calendarLabel(auto.turn)} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
+          : auto && firstUsable ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · ${noBreak(calendarLabel(auto.turn))} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
       </span>
     </button>
   );
@@ -220,7 +241,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
     <>
       {chosen && <ReplaceGameDialog file saved={chosen.saved} onCancel={() => setChosen(null)}
         onStart={() => { const { save } = chosen; setChosen(null); void loadSave(save, true); }} />}
-      <TitleNotice error={error ?? (olderAuto ? olderAutosaveMessage(auto?.playtest) : skipped !== null ? `Your latest save (turn ${skipped}) could not be opened. Continue opens turn ${auto?.turn} instead.` : null)} />
+      <TitleNotice error={error ?? (olderAuto ? olderAutosaveMessage(auto?.playtest) : skipped !== null ? `Your latest save (turn ${skipped}) could not be opened. Continue opens turn ${auto?.turn} instead.` : null)} info={slow ? slowEngineNotice() : null} />
       <div className="title-actions">
         <ResumeButton />
         {continuePrimary && continueButton}
@@ -238,7 +259,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
           Load Game…
         </button>
         <button className="btn big quiet" onClick={openGuide}>How to Play</button>
-        <Settings />
+        {!phone && <Settings />}
       </div>
       {uploadsGames() && !isAstraPlaytestPage() && (
         <p className="title-hosted-note title-upload-note">
@@ -450,14 +471,25 @@ function DoorHead({ id, kind, title, lede }: { id: string; kind: 'host' | 'join'
   );
 }
 
-/** Settings open in a modal over the title, so the menu never changes size. */
-function Settings() {
+/** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
+ * top corner, clear of the menu. */
+function Settings({ gear = false }: { gear?: boolean }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   };
+  if (gear) {
+    return (
+      <>
+        <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
+          <GearIcon />
+        </button>
+        {open && <SettingsDialog onClose={close} />}
+      </>
+    );
+  }
   return (
     <div className="title-settings">
       <button ref={trigger} className="btn big quiet title-divided" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
@@ -465,5 +497,15 @@ function Settings() {
       </button>
       {open && <SettingsDialog onClose={close} />}
     </div>
+  );
+}
+
+/** A fine-lined gear in the house ink: eight square teeth round a ring. */
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden focusable="false">
+      <path d="M10.3 2.5h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.6.5v3.4l-2.6.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.5 2.6h-3.4l-.5-2.6-1.6-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.6-2.6-.5v-3.4l2.6-.5.7-1.6-1.5-2.2 2.4-2.4 2.2 1.5 1.6-.7z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
   );
 }

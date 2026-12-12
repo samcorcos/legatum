@@ -111,8 +111,9 @@ it('shows public identity but no remembered city health or population under fog'
   expect(container.textContent).toContain('Waypost Seven');
   expect(container.querySelector('.cp-meta')).toBeNull();
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-fog-walls"]')?.textContent).toBe('Walls I. ');
   act(() => root.render(<TileCard view={view} hex={city.pos} />));
-  expect(container.textContent).toContain('Waypost Seven · out of sight');
+  expect(container.textContent).toContain('Waypost Seven · Walls I · out of sight');
   expect(container.textContent).not.toContain('pop 7');
   expect(container.textContent).not.toContain('strength 99');
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
@@ -178,6 +179,65 @@ it('queues Walls and then every Walls upgrade from the Walls card', async () => 
   for (let i = 0; i < 6; i++) act(() => button().click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [walls, upgrade, upgrade, upgrade, upgrade, upgrade] }]);
   expect(button().disabled).toBe(true);
+});
+
+it('Queue all adds every Walls stack left in one click, on desktop too', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const city = await renderWalledCity(1);
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const all = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
+  expect(all.textContent).toBe('Queue 4 upgrades');
+  act(() => all.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [upgrade, upgrade, upgrade, upgrade] }]);
+  // Nothing left to add: the link stays only to confirm, greyed out, then goes.
+  const spent = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
+  expect(spent.textContent).toContain('Queued 4');
+  expect(spent.disabled).toBe(true);
+});
+
+it('Queue all on unbuilt Walls adds the Walls and every upgrade', async () => {
+  const city = await renderWalledCity(null);
+  const walls = { kind: 'Building', building: 'Walls' } as const;
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const all = container.querySelector<HTMLButtonElement>('[data-item="b:Walls"] [data-testid="queue-all"]')!;
+  expect(all.textContent).toBe('Queue Walls + 5 upgrades');
+  expect(all.getAttribute('aria-label')).toBe('Queue all: Walls and 5 upgrades');
+  act(() => all.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [walls, upgrade, upgrade, upgrade, upgrade, upgrade] }]);
+});
+
+it('Queue all on a terrain improvement adds every free tile, nearest first, and stops at a full queue', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  state.players[0].techs = [...new Set([...state.players[0].techs, 'Irrigation' as const])];
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  const farms = c.detail!.options.filter((o) => o.item.kind === 'Improvement' && o.item.improvement === 'Farm' && !o.improvement?.resource && !o.improvement?.repair);
+  expect(farms.length).toBeGreaterThan(1);
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  const all = container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] [data-testid="queue-all"]')!;
+  expect(all.textContent).toBe(`Queue all ${farms.length}`);
+  act(() => all.click());
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued).toHaveLength(farms.length);
+  expect(new Set(queued.map((i) => JSON.stringify(i))).size).toBe(farms.length);
+  expect(queued.every((i) => i.kind === 'Improvement' && i.improvement === 'Farm')).toBe(true);
+  const dist = (i: (typeof queued)[number]) => i.kind === 'Improvement' ? Math.max(Math.abs(i.tile.q - c.pos.q), Math.abs(i.tile.r - c.pos.r), Math.abs(i.tile.q + i.tile.r - c.pos.q - c.pos.r)) : 0;
+  expect(queued.map(dist)).toEqual([...queued.map(dist)].sort((a, b) => a - b));
+  // Every Farm tile is claimed: the card stays only to confirm, with Build disabled, then goes.
+  const spentCard = container.querySelector<HTMLElement>('[data-terrain-place="Farm"]')!;
+  expect(spentCard.querySelector('[data-testid="queue-all"]')!.textContent).toContain(`Queued ${farms.length}`);
+  expect(spentCard.querySelector<HTMLButtonElement>('button.prod')!.disabled).toBe(true);
+
+  // With room for only two, it adds two.
+  const full = Array.from({ length: 48 }, () => ({ kind: 'Unit' as const, unit: 'Scout' as const }));
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: full }]] }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] [data-testid="queue-all"]')!.click());
+  const after = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  expect(after && after.type === 'SetProductionQueue' ? after.queue.length : 0).toBe(50);
 });
 
 /** The claim phrase's tooltip text ("Ring N. ... Claims the nearest ring first ..."): pinned open by a click. */
@@ -929,7 +989,7 @@ it('keeps the city selected after placing a world wonder so Great Works stays vi
   expect(container.querySelector('.cp-great-works')).not.toBeNull();
 });
 
-async function greatWorkCity(faction: 'Switzerland' | 'India') {
+async function greatWorkCity(faction: 'Switzerland' | 'India' | 'Egypt') {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', faction, 'Byzantium', 'Ada', 'Bo'));
   client.endTurn({});
@@ -946,7 +1006,11 @@ async function greatWorkCity(faction: 'Switzerland' | 'India') {
   return { client, city: c };
 }
 
-it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production only', async (faction) => {
+it.each([
+  ['Switzerland', 'Production'],
+  ['India', 'Production'],
+  ['Egypt', 'Food'],
+] as const)('%s sees world wonders as %s only', async (faction, buildYield) => {
   await greatWorkCity(faction);
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelector(':scope > summary')).toBeNull();
@@ -961,7 +1025,9 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(section.textContent).toContain('Wonders are built with Production only');
+  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
+  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
@@ -970,6 +1036,11 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9 - buildableCount);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
+});
+
+it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
+  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
+  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {

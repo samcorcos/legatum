@@ -38,8 +38,8 @@ phone landscape, and a full game on a real iPhone.
 1. **Skateboard: touch-playable on iPhone.** Touch map controls, tap-for-breakdowns and on-screen turn controls; a
    solo game playable end to end in iPhone Safari.
 2. **Scooter: a real iPhone layout.** Portrait bottom sheets (city, unit, report), a compact top bar, the VP drawer,
-   safe areas, autosave when hidden, and the premium feel layer (motion and sound; haptics only where the browser
-   offers vibration, which iOS Safari does not; see the `premium-mobile-feel` skill). iPad landscape is checked here too.
+   safe areas, autosave when hidden, and the premium feel layer (motion and sound; haptics in the iPhone app through its native
+   Haptics plugin and in Android browsers through vibration, never in iOS Safari; see the `premium-mobile-feel` skill). iPad landscape is checked here too.
 3. **Bicycle: on your phones.** An online game between two phones, reconnect on return, the touch icon and a web app
    manifest so the game can be added to the home screen.
 

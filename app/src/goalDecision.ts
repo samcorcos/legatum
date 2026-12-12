@@ -10,12 +10,13 @@ export function coloniaFounder(view: PlayerView, orders: readonly Order[]): Unit
 
 export type GoalDecisionKind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia' | 'ScorchedEarth';
 
-/** The action's own name (the primary's title) and what it scores (its line): the VP is kept for good for a one-time act, and counts toward a goal that takes several. */
-export function goalDecisionText(kind: GoalDecisionKind, vp: number, siteKnown: boolean | null = null): { title: string; line: string; act?: string } {
+/** The action's own name (the primary's title) and what it scores (its line): the VP is kept for good for a one-time act, and counts toward a goal that takes several.
+ *  `again`: a retirement is already ordered this turn, so the title names the next one as the sidebar's button does. */
+export function goalDecisionText(kind: GoalDecisionKind, vp: number, siteKnown: boolean | null = null, again = false): { title: string; line: string; act?: string } {
   // Rome's veteran reached the founding level: the offer selects him (his card holds Found Colonia Victrix, the Settle lens its rings).
   if (kind === 'Colonia') return { title: 'Veteran ready: Colonia Victrix', act: 'Select the veteran',
     line: siteKnown === false ? `No site known yet: explore within ${COLONIA_REACH} tiles of a rival's land` : `Level ${COLONIA_LEVEL} melee veteran · +${vp} VP while you hold it` };
-  const title = kind === 'Swarm' ? 'Kindle the New Fire' : kind === 'ScorchedEarth' ? 'Enact Scorched Earth' : kind === 'Retire' ? 'Retire a veteran' : kind === 'Sakoku' ? 'Close the country' : kind === 'CallTheWild' ? 'Raise the Warbands' : 'Share the Learning';
+  const title = kind === 'Swarm' ? 'Kindle the New Fire' : kind === 'ScorchedEarth' ? 'Enact Scorched Earth' : kind === 'Retire' ? (again ? 'Retire another veteran' : 'Retire a veteran') : kind === 'Sakoku' ? 'Close the country' : kind === 'CallTheWild' ? 'Raise the Warbands' : 'Share the Learning';
   return { title, line: kind === 'Swarm' || kind === 'Broadcast' || kind === 'ScorchedEarth' ? `+${vp} VP, kept for good` : `Counts toward +${vp} VP` };
 }
 
@@ -28,7 +29,7 @@ function closeToVictory(view: PlayerView, vp: number, slack: number): boolean {
 }
 
 /** The first available goal action is offered once; the sidebar remains its permanent home. */
-export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen: Record<number, boolean>, selectedUnit: UnitId | null = null): { kind: GoalDecisionKind; name: string; vp: number } | null {
+export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen: Record<number, boolean>, selectedUnit: UnitId | null = null): { kind: GoalDecisionKind; name: string; vp: number; again: boolean } | null {
   if (view.finished || seen[view.me]) return null;
   const me = view.players.find((p) => p.id === view.me);
   if (!me?.alive || view.faction_goal?.done) return null;
@@ -42,7 +43,8 @@ export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen
             // Once the veteran is selected his card's Found Colonia Victrix is the one primary: the offer steps aside.
             : coloniaFounder(view, orders) !== null && !view.actions?.colonia?.founders.includes(selectedUnit ?? -1) ? 'Colonia' : null;
   if (!kind || (kind !== 'Retire' && kind !== 'Colonia' && pendingAction(orders, kind))) return null;
-  return { kind, name: kind === 'Sakoku' ? 'Sakoku' : FACTION_GOAL[me.faction].name, vp: factionGoalVp(me.faction) };
+  const again = kind === 'Retire' && !!a?.retire?.veterans.some((v) => pendingRetire(orders, v.unit));
+  return { kind, name: kind === 'Sakoku' ? 'Sakoku' : FACTION_GOAL[me.faction].name, vp: factionGoalVp(me.faction), again };
 }
 
 /** Leaving the first ready turn also dismisses the offer; the sidebar action stays available. */

@@ -3795,8 +3795,8 @@
         "requires": "Guilds",
         "warBuilding": false,
         "yields": {
-          "food": 0,
-          "gold": 2,
+          "food": 2,
+          "gold": 0,
           "production": 0,
           "science": 0
         }
@@ -11996,233 +11996,11 @@
       }
     },
     "rangedXp": 1,
+    "slayerKills": 3,
     "spartaMaxLevel": 6,
     "spartaXpPercent": 150,
     "strengthPercent": 10,
     "unitFightCap": 8,
-    "veteranTitles": {
-      "Athens": {
-        "Melee": [
-          "Hoplite Taxis",
-          "Athenian Phalanx",
-          "Piraeus Guard"
-        ],
-        "Mounted": [
-          "Hippeis",
-          "Attic Cavalry",
-          "Prodromoi"
-        ],
-        "Ranged": [
-          "Toxotai",
-          "Acropolis Archers",
-          "Siege Battery"
-        ]
-      },
-      "Aztecs": {
-        "Melee": [
-          "Jaguar Warriors",
-          "Eagle Warriors",
-          "Cuachicqueh"
-        ],
-        "Mounted": [
-          "Tlacochcalcatl",
-          "Coyote Runners",
-          "Sun Riders"
-        ],
-        "Ranged": [
-          "Atlatl Corps",
-          "Obsidian Slingers",
-          "Teocalli Battery"
-        ]
-      },
-      "Byzantium": {
-        "Melee": [
-          "Varangian Guard",
-          "Tagma",
-          "Thematic Guard"
-        ],
-        "Mounted": [
-          "Kataphraktoi",
-          "Scholae",
-          "Excubitors"
-        ],
-        "Ranged": [
-          "Toxotai",
-          "Greek Fire Corps",
-          "Siphon Battery"
-        ]
-      },
-      "Celts": {
-        "Melee": [
-          "Fianna",
-          "Gallowglass",
-          "Highland Clan"
-        ],
-        "Mounted": [
-          "Essedarii",
-          "Border Reivers",
-          "Celtic Horse"
-        ],
-        "Ranged": [
-          "Slingers",
-          "Forest Bowmen",
-          "Crag Battery"
-        ]
-      },
-      "Egypt": {
-        "Melee": [
-          "Medjay",
-          "Pharaoh's Guard",
-          "Khopesh Division"
-        ],
-        "Mounted": [
-          "Chariot Corps",
-          "Desert Lancers",
-          "Horus Riders"
-        ],
-        "Ranged": [
-          "Nubian Archers",
-          "Nile Bowmen",
-          "Sun Battery"
-        ]
-      },
-      "Germany": {
-        "Melee": [
-          "Landsknechts",
-          "Grenadiers",
-          "Iron Division"
-        ],
-        "Mounted": [
-          "Panzer Division",
-          "Uhlan Lancers",
-          "Cuirassiers"
-        ],
-        "Ranged": [
-          "Jaegers",
-          "Krupp Battery",
-          "Fusiliers"
-        ]
-      },
-      "Inca": {
-        "Melee": [
-          "Veteran Corps",
-          "Guard Regiment",
-          "Vanguard"
-        ],
-        "Mounted": [
-          "Veteran Corps",
-          "Guard Regiment",
-          "Vanguard"
-        ],
-        "Ranged": [
-          "Veteran Corps",
-          "Guard Regiment",
-          "Vanguard"
-        ]
-      },
-      "India": {
-        "Melee": [
-          "Rajput Guard",
-          "Kshatriya Corps",
-          "Deccan Foot"
-        ],
-        "Mounted": [
-          "Mahout Corps",
-          "Maratha Horse",
-          "Sawar Lancers"
-        ],
-        "Ranged": [
-          "Dhanurdhara",
-          "Bamboo Bowmen",
-          "Mysore Battery"
-        ]
-      },
-      "Mongols": {
-        "Melee": [
-          "Kheshig",
-          "Tumen Guard",
-          "Noyan Foot"
-        ],
-        "Mounted": [
-          "Horde",
-          "Keshig Riders",
-          "Golden Tumen"
-        ],
-        "Ranged": [
-          "Steppe Bowmen",
-          "Mangonel Corps",
-          "Ordu Archers"
-        ]
-      },
-      "Rome": {
-        "Melee": [
-          "Legio",
-          "Praetorian Guard",
-          "Cohort"
-        ],
-        "Mounted": [
-          "Equites",
-          "Ala Cavalry",
-          "Cataphractarii"
-        ],
-        "Ranged": [
-          "Sagittarii",
-          "Ballista Battery",
-          "Velites"
-        ]
-      },
-      "Russia": {
-        "Melee": [
-          "Streltsy",
-          "Preobrazhensky",
-          "Guards Division"
-        ],
-        "Mounted": [
-          "Don Cossacks",
-          "Hussar Regiment",
-          "Guard Lancers"
-        ],
-        "Ranged": [
-          "Siberian Rifles",
-          "Katyusha Battery",
-          "Jaeger Corps"
-        ]
-      },
-      "Sparta": {
-        "Melee": [
-          "Mora",
-          "Hippeis Guard",
-          "Iron Phalanx"
-        ],
-        "Mounted": [
-          "Laconian Horse",
-          "Hipparchy",
-          "Outriders"
-        ],
-        "Ranged": [
-          "Skiritai",
-          "Helot Skirmishers",
-          "Peltast Band"
-        ]
-      },
-      "Switzerland": {
-        "Melee": [
-          "Swiss Guard",
-          "Alpine Pike",
-          "Halberdiers"
-        ],
-        "Mounted": [
-          "Dragoon Corps",
-          "Alpine Lancers",
-          "Swiss Horse"
-        ],
-        "Ranged": [
-          "Crossbow Guild",
-          "Marksmen",
-          "Redoubt Battery"
-        ]
-      }
-    },
     "xp": [
       16,
       46,
@@ -12392,7 +12170,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 137,
+  "saveVersion": 143,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -24859,7 +24637,7 @@
       "name": "Autonomous Systems",
       "prerequisites": [
         "MechanisedWarfare",
-        "Robotics"
+        "GuidedMissiles"
       ]
     },
     "Banking": {
@@ -24868,7 +24646,8 @@
       "name": "Banking",
       "prerequisites": [
         "Currency",
-        "CodeOfLaws"
+        "CodeOfLaws",
+        "Gunpowder"
       ]
     },
     "BronzeWorking": {
@@ -24884,7 +24663,8 @@
       "prerequisites": [
         "Gunpowder",
         "Mathematics",
-        "MilitaryEngineering"
+        "MilitaryEngineering",
+        "Industrialization"
       ]
     },
     "Chivalry": {
@@ -24910,7 +24690,6 @@
       "era": 5,
       "name": "Combustion",
       "prerequisites": [
-        "Steel",
         "Industrialization"
       ]
     },
@@ -24953,7 +24732,8 @@
       "name": "Electricity",
       "prerequisites": [
         "Industrialization",
-        "Education"
+        "Education",
+        "Combustion"
       ]
     },
     "Electronics": {
@@ -25042,7 +24822,8 @@
       "era": 1,
       "name": "Horsemanship",
       "prerequisites": [
-        "BronzeWorking"
+        "BronzeWorking",
+        "IronWorking"
       ]
     },
     "Industrialization": {
@@ -25108,7 +24889,8 @@
       "name": "Mathematics",
       "prerequisites": [
         "Writing",
-        "Irrigation"
+        "Irrigation",
+        "IronWorking"
       ]
     },
     "MechanisedWarfare": {
@@ -25126,7 +24908,8 @@
       "name": "Metallurgy",
       "prerequisites": [
         "IronWorking",
-        "Machinery"
+        "Machinery",
+        "Gunpowder"
       ]
     },
     "MilitaryEngineering": {
@@ -25144,7 +24927,8 @@
       "name": "Military Science",
       "prerequisites": [
         "Gunpowder",
-        "Chivalry"
+        "Chivalry",
+        "Industrialization"
       ]
     },
     "Philosophy": {
@@ -25189,7 +24973,8 @@
       "name": "Replaceable Parts",
       "prerequisites": [
         "Industrialization",
-        "Rifling"
+        "Rifling",
+        "Combustion"
       ]
     },
     "Rifling": {
@@ -25198,7 +24983,8 @@
       "name": "Rifling",
       "prerequisites": [
         "Gunpowder",
-        "Metallurgy"
+        "Metallurgy",
+        "Industrialization"
       ]
     },
     "Robotics": {
@@ -25207,7 +24993,7 @@
       "name": "Robotics",
       "prerequisites": [
         "Electronics",
-        "GuidedMissiles"
+        "AutonomousSystems"
       ]
     },
     "Rocketry": {
@@ -25232,7 +25018,7 @@
       "prerequisites": [
         "JetEngines",
         "CompositeArmour",
-        "Electronics"
+        "AutonomousSystems"
       ]
     },
     "SteamPower": {
@@ -25249,7 +25035,8 @@
       "name": "Steel",
       "prerequisites": [
         "Metallurgy",
-        "Industrialization"
+        "Industrialization",
+        "Combustion"
       ]
     },
     "Writing": {

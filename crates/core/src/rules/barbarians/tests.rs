@@ -367,6 +367,17 @@ fn killing_the_scout_before_it_gets_home_prevents_the_raid() {
         ),
     );
     assert!(!s.units.contains_key(&scout), "the scout died");
+    // The camp sends a replacement scout at once: it must not inherit the dead scout's report.
+    let turn = s.turn;
+    let c = s
+        .barbarians
+        .as_mut()
+        .unwrap()
+        .camps
+        .iter_mut()
+        .find(|c| c.id == camp_id)
+        .unwrap();
+    c.next_spawn_turn = turn;
     for _ in 0..6 {
         let (next, events) = run(&s, &no_orders());
         assert!(
@@ -376,7 +387,12 @@ fn killing_the_scout_before_it_gets_home_prevents_the_raid() {
         );
         s = next;
     }
-    assert!(camp(&s, camp_id).unwrap().raid.is_none());
+    let c = camp(&s, camp_id).unwrap();
+    assert!(c.raid.is_none());
+    assert!(
+        c.scout.is_some_and(|id| id != scout),
+        "a replacement scout spawned"
+    );
 }
 
 #[test]
@@ -408,6 +424,7 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
         by: PlayerId(1),
         unit: Some(spearman),
         gold: reward,
+        bombed: false,
     }));
     let paid: i32 = events
         .iter()
@@ -1328,6 +1345,7 @@ fn the_celts_still_fight_camps_and_collect_the_gold() {
         by: PlayerId(0),
         unit: Some(spearman),
         gold: CAMP_CLEAR_GOLD,
+        bombed: false,
     }));
 }
 

@@ -4,7 +4,7 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How do barbari
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
 **Barbarians** (always on in new games since 2026-11-26; `GameSetup::barbarians` off survives only in old saves, tests and Proxy benchmarks): camps from turn `FIRST_CAMP_TURN` = 10 (a third of the target at once, then one more every 12 turns; one camp per 120 land tiles), at least 6 hexes from cities and other camps;
-each has a guard, a scout, up to `MAX_RAIDERS` = 4 raiders from its own timers. A scout that sees a city and gets home alive triggers a 3-unit raid (melee, ranged, melee, one mustered per 2 turns) on that city for 12 turns, then a 30-turn cooldown.
+each has a guard, a scout, up to `MAX_RAIDERS` = 4 raiders from its own timers. A scout that sees a city and gets home alive triggers a 3-unit raid (melee, ranged, melee, one mustered per 2 turns) on that city for 12 turns, then a 30-turn cooldown. Killing the scout on the way home stops the raid: `barbarians.rs::prune` clears `scout_report` whenever the camp has no living scout, so the replacement scout starts fresh (rules 143).
 **Barbarian goals (rules 99, 2026-12-05; `barbarians.rs::raider_plan`, `raid_plan`).** Barbarians want Gold, and they want to live. Each raider, every turn, in order:
 1. Ranged: shoot the weakest visible empire military unit in the open. Melee: capture a lone civilian in reach, else attack a unit in the open for a kill or a `RAID_EDGE` (10) damage edge that still leaves it above half `RETREAT_HP`.
 2. Below `RETREAT_HP` (40): pillage the Farm or Pasture underfoot if legal (it heals 50). Otherwise return beside its camp or hold there. A raider with no camp roams or holds. A barbarian heals `HEAL_FIELD` (10) a turn only when it does not act and stands within 1 of its own camp (`barbarians::resting_heal`); nowhere else.
@@ -24,6 +24,7 @@ same indirect-fire check in planning and resolution (`crates/core/src/rules/barb
 roam plus a Howitzer's range (or a seen gun's moves plus range) after the threshold, counted from the public
 diffusion number `TechOption::known_by` (`app/src/barbarians.ts::campsKnow`, `campGunsInReach`; `barbarianGuns` card). Clearing
 a camp pays `CAMP_CLEAR_GOLD` = 50 Gold.
+**Bombarding an empty camp (rules 141, `rules/bombard.rs::empty_camp_at`, `destroy_camps`).** A camp with no unit on its tile can be the target of a ground ranged shot (`battle.rs::ranged_camp`, `units.rs` RangedAttack validation) or an air strike (`air.rs::validate_strike`); the hit destroys it for 0 Gold (`Event::BarbarianCampCleared { gold: 0, bombed: true }`). Walking in still pays 50. A camp with any unit on it shields: the shot hits the unit. The AI's aircraft never pick camp strikes.
 **Units by era** (`barbarians.rs::unit_kinds`, `data.rs::design_stats`): a required technology counts
 once at least half the living empires know it. Melee advances Spearman, Pikeman (Feudalism),
 Musketman (Gunpowder), Rifleman (Rifling), Trench Infantry (Replaceable Parts), Infantry

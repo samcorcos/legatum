@@ -209,7 +209,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'Razed': {
       const lost = yoursP(c.from) && !yoursP(c.by);
-      return { ...base, icon: 'ui-alert', text: c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
+      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} bombarded ${c.city} to ruins${lost ? ' (one of your cities)' : ` (a city of ${nameOf(c.from)})`}` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
     }
     case 'War': {
       const declarer = c.by ?? null;
@@ -291,7 +291,8 @@ function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[]): StatR
   let founded = 0, captured = 0, lost = 0, wars = 0;
   for (const c of chronicle) {
     if (c.kind === 'Founded' && c.player === e.id) founded++;
-    if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered)) && c.by === e.id) captured++;
+    // A city blown up by bombardment (rules 141) was lost, never taken.
+    if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered && !c.bombed)) && c.by === e.id) captured++;
     if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered)) && c.from === e.id) lost++;
     if (c.kind === 'Razed' && c.ordered && c.by === e.id) lost++;
     if (c.kind === 'War' && (c.a === team || c.b === team)) wars++;

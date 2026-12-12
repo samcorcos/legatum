@@ -7,6 +7,8 @@ import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './ty
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
+import { hasRangedShot, rangedEnemyAt } from './rangedTargets';
+import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, suresToClear } from './path';
@@ -53,11 +55,7 @@ export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: 
 
 export { peacefulAt, peacefulRangedAt, warDeclaration, warQueuedNow };
 
-/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians). */
-export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
-  return v.cities.some((c) => hexEq(c.pos, h) && atWar(v, c.owner))
-    || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner));
-}
+export { emptyCampAt, rangedEnemyAt } from './rangedTargets';
 
 /** Ask before attacking a team at Peace (Civ-style). `unit` null: declaring from a city card. */
 export function promptWar(team: TeamId, unit: number | null = null, target: Hex | null = null, ranged = false, air = false) {
@@ -150,6 +148,18 @@ function lockedRefusal(u: UnitView): boolean {
   if (!why) return false;
   st().set({ error: `${why}.` });
   feel.invalid();
+  return true;
+}
+
+/**
+ * Walled-city fire destroys this unit before anyone moves: no order can save it, so its card offers none (#1632)
+ * and the keys queue none either. Says why, like a refused button.
+ */
+function doomedRefusal(u: UnitView): boolean {
+  const view = seatView();
+  if (!view || !cityFireIsLethal(view, u)) return false;
+  // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
   return true;
 }
 
@@ -296,7 +306,7 @@ export function rangedSelected(target: Hex) {
     return;
   }
   const order: Order = { type: 'RangedAttack', unit: u.id, target };
-  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit or city in range.' : orderProblem(order);
+  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit, city or camp in range.' : orderProblem(order);
   if (problem) {
     // Nothing is queued, and targeting stays on so another tile can be picked.
     st().set({ error: `${problem.charAt(0).toUpperCase()}${problem.slice(1)}${/[.!?]$/.test(problem) ? '' : '.'}` });
@@ -309,7 +319,7 @@ export function rangedSelected(target: Hex) {
 
 export function sleepSelected() {
   const u = selectedOwnUnit();
-  if (u) issue({ type: 'SleepUnit', unit: u.id });
+  if (u && !doomedRefusal(u)) issue({ type: 'SleepUnit', unit: u.id });
 }
 
 /**
@@ -342,7 +352,7 @@ export function healForecast(u: UnitView): string | null {
 /** Rest like Fortify or Sleep, but wake and ask for orders the turn HP is full (H). */
 export function healSelected() {
   const u = selectedOwnUnit();
-  if (!u) return;
+  if (!u || doomedRefusal(u)) return;
   const blocked = healBlocker(u);
   if (blocked) {
     st().set({ error: blocked });
@@ -368,6 +378,7 @@ export function foundCitySelected() {
   const u = selectedOwnUnit();
   const v = seatView();
   // The button shows why it is disabled; the B key and map menu follow the same rule and say the same reason.
+  if (u && doomedRefusal(u)) return;
   const blocked = u && v ? foundCityUnitBlocker(v, u) : null;
   if (blocked) { refuse(blocked); return; }
   if (u && v) {
@@ -408,7 +419,7 @@ function refuse(why: string): void {
 export function upgradeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  if (!u || !v) return;
+  if (!u || !v || (!upgradeSaves(v, u) && doomedRefusal(u))) return;
   // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
   const s = st();
   const orders = s.orders[s.seat] ?? [];
@@ -425,7 +436,7 @@ export function upgradeSelected() {
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (!u?.siege_offer) return;
+  if (!u?.siege_offer || doomedRefusal(u)) return;
   if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
   issue({ type: 'UpgradeSiege', unit: u.id }, false);
 }
@@ -465,7 +476,7 @@ export function renameUnit(unitId: number, rawName: string): boolean {
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */
 export function pillageSelected() {
   const u = selectedOwnUnit();
-  if (u && u.pillage) issue({ type: 'Pillage', unit: u.id }, false);
+  if (u && u.pillage && !doomedRefusal(u)) issue({ type: 'Pillage', unit: u.id }, false);
 }
 
 export function cancelSelected() {
@@ -481,7 +492,9 @@ export function cancelSelected() {
 export function skipSelected() {
   const u = selectedOwnUnit();
   if (!u) return;
-  issue({ type: 'SkipUnit', unit: u.id }, false);
+  // A doomed unit has nothing to skip (it never asks for orders), so Space just moves on; a last shot can still be declined.
+  const v = seatView();
+  if (!v || !cityFireIsLethal(v, u) || hasRangedShot(v, u)) issue({ type: 'SkipUnit', unit: u.id }, false);
   st().nextUnit();
 }
 
@@ -514,7 +527,7 @@ export function toggleAutoExploreSelected() {
   const u = selectedOwnUnit();
   if (!u || !canAutoExplore(u.kind) || st().busy) return;
   const exploring = isExploring(u, st().orders[st().seat]);
-  if (!exploring && lockedRefusal(u)) return;
+  if (!exploring && (lockedRefusal(u) || doomedRefusal(u))) return;
   const automation = exploring ? null : 'Explore';
   st().editOrders((orders) => setUnitOrder(orders, { type: 'SetAutomation', unit: u.id, automation }));
   feel.select();

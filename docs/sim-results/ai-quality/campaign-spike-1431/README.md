@@ -138,3 +138,50 @@ What it shows:
 - Forecast columns in the JSON are the spike's `campaign_forecast`, which no player feature uses.
 
 Next step (an AI decision change, so it goes through the hill-climb gate): find why the planner holds a full-health army adjacent to a weakly held hill city, then re-run these rows and the paired human gate.
+
+## Hill cities: the sighting step (#1521)
+
+Cause of the hill stall: the march sends one unit two tiles from the city to see it, but Hills round the city block the view from two tiles out, so the city never became visible and the assault planner never ran. The sighting step now picks a tile with a clear line to the city (ring 2 when one exists, else beside it). Same command as above, ratio 2 or more, capture / units lost per battle (summary in [`hills-river-screen4-sighting.json`](hills-river-screen4-sighting.json)):
+
+| Cells | Hard planner before | after | Campaign before | after |
+| --- | --- | --- | --- | --- |
+| Hills (walled and not) | 14.9% / 0.72 | 40.5% / 0.78 | 33.0% / 1.29 | 63.6% / 1.11 |
+| River | 47.5% / 1.26 | 47.5% / 1.26 | 57.7% / 2.04 | 57.7% / 2.04 |
+| 4-unit screen | 27.8% / 0.56 | 37.5% / 0.57 | 55.6% / 0.53 | 72.2% / 0.53 |
+
+The flat 576-cell default is identical (campaign 93.4% / 0.41 at 2x). Storm still takes 88% on Hills. Unexplored tiles count as open ground for the line check (treating them as walls sent units beside cities on flat ground in full games); the lab rows above are the same either way (rechecked on master `5ca1621`).
+
+## Strict leash (2026-12-12)
+
+A recorded game showed two of three members beside a walled city sent 4 tiles back onto another target's strike (the old leash allowed any move ending within 4 tiles). Now a member at 50 health or more never moves farther from the city than it stands, and one whose move that drops goes at the city instead; a member below 50 keeps the planner's move, so it can pull back to heal. Same command, default cells, 4 repeats (2,304 fights a policy; master's own numbers have moved since the rows above, so compare the two columns only; summary in [`strict-leash.json`](strict-leash.json)):
+
+| Campaign | master | strict leash |
+| --- | --- | --- |
+| All cells: capture / units lost | 69.8% / 1.31 | 72.7% / 1.55 |
+| Ratio 2 or more | 87.2% / 0.42 | 87.5% / 0.43 |
+| Ratio below 2 | 52.4% / 2.20 | 58.0% / 2.66 |
+
+Leashing hurt members too and sending them at the city gave 85.4% / 0.46 at ratio 2 or more; leashing everyone and never sending them gave 87.2% / 0.47 and only 56.2% below 2.
+
+## Look-ahead (2026-12-12)
+
+Campaigns now search their battle (`ScriptedBrain::campaign_search_plan`): once one of the player's fighting units is within 2 tiles of the city and a member is within 3, the training battle search tries other orders for each member within 3 tiles and plays each candidate up to 8 turns ahead on a state built from the player's view, with members continuing as the campaign in the rollouts. Its orders carry the campaign leash: a member at 50 HP or more never moves farther from the city than it stands and never sits out a turn the planner has it act (`leash_search_orders`). Command: `combat_lab --campaign-compare OUT --repeats 2 --campaign-search 512` (the game's own `campaign_search_config` with no clock cap; further values override horizon, capture percent, turn weight and rollouts per candidate); the default cells, 1,152 fights a policy (summary in [`lookahead.json`](lookahead.json)):
+
+| Campaign | stopgap (master) | look-ahead (shipped) |
+| --- | --- | --- |
+| All cells: capture / units lost / turns to capture | 72.7% / 1.55 / 5.40 | 77.4% / 1.25 / 5.32 |
+| Ratio 2 or more | 87.5% / 0.43 / 4.78 | 88.9% / 0.34 / 4.65 |
+| Ratio below 2 | 58.0% / 2.66 / 6.32 | 66.0% / 2.17 / 6.21 |
+
+Quick checks on a quarter of the cells (144 fights a policy, stride 4):
+
+| Variant | All: capture / lost | Ratio 2 or more | Below 2 |
+| --- | --- | --- | --- |
+| Stopgap | 69.4% / 1.55 | 86.1% / 0.42 | 52.8% / 2.68 |
+| Turn = 15 (Hard's) | 70.8% / 1.19 | 83.3% / 0.29 | 58.3% / 2.08 |
+| Turn = 600, idle healthy members allowed | 78.5% / 1.19 | 90.3% / 0.33 | 66.7% / 2.06 |
+| Turn = 600, idle healthy members leashed (shipped) | 77.1% / 1.19 | 88.9% / 0.32 | 65.3% / 2.07 |
+
+At Hard's own turn weight the search held units back to spare wounds and took fewer cities at ratio 2 or more: its rollouts can't see the defender's Gold, so they expect the city to fall sooner than it does. Allowing a healthy member to sit out took slightly more cities in the lab, but on the recorded Allahabad campaign (`crates/ai/tests/fixtures/campaign-leash-t131.md`) it held a full-health Rifleman back on two turns and took the city a turn later; with idle healthy members leashed, all three attack each turn and the city falls on the second assault turn, no member lost (`campaign_look_ahead_takes_the_city_in_two_assaults`).
+
+An earlier version of this section reported a 64-rollout budget. That budget ran out during the search's baseline stage (each starting plan, up to four, is scored on 64 rollouts first), so it never tried an alternative and played the planner's orders; its numbers came from an uncommitted build and are withdrawn.

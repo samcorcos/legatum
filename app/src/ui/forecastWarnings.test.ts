@@ -200,7 +200,7 @@ describe('city strike forecast', () => {
     attacker_defense: { total: 16, parts: [['Spearman', 20], ['Wounded', -4]] } } } as unknown as BattleForecast;
   it('says the city fires back, how hard, and at whom, with both breakdowns', () => {
     const w = cityStrikeWarning(f, 'Redoubt', 'Spearman')!;
-    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the weakest unit in range.');
+    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the unit with the least health in range.');
     expect(w.details).toContain('City 16 (City 10, Population +6) vs your defence 16 (Spearman 20, Wounded −4)');
     expect(w.deadly).toBe(false);
   });
@@ -476,9 +476,20 @@ describe('reinforcement note', () => {
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
     const note = reinforcementNote(view, { ...unit, pos: neighbors(city.pos)[3] }, city.pos);
     expect(note).toContain(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison`);
-    expect(note).toContain("health absorbs the first hits");
+    expect(note).toBe(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison.`);
     const far = neighbors(neighbors(city.pos)[3])[3];
-    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain('more than one step');
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toBe(`Your Spearman reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`);
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos, 1)).toContain('becomes its garrison');
+  });
+
+  it('promises no garrison when the route arrives on a later turn (#1647)', () => {
+    const unit = { ...own(), pos: neighbors(neighbors(city.pos)[3])[3] };
+    view.units = [unit, enemyNear(neighbors(city.pos)[0])];
+    const note = reinforcementNote(view, unit, city.pos, 3);
+    expect(note).toBe(`Your Spearman reaches ${city.name} in 3 turns. Until then the city has no garrison.`);
+    expect(note).not.toContain('becomes its garrison');
+    // The touch card's path line already gives the count (#1651).
+    expect(reinforcementNote(view, unit, city.pos, 3, true)).toBe(`Your Spearman doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`);
   });
 
   it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {

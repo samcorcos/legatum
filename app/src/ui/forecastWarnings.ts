@@ -118,7 +118,7 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
   if (!cs) return null;
   const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
-    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the weakest unit in range.`,
+    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the unit with the least health in range.`,
     details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
     deadly,
   };
@@ -378,8 +378,11 @@ const REINFORCE_THREAT_RANGE = 3;
  * your own ungarrisoned city that a visible enemy could attack this turn: your unit arrives before
  * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
  * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
+ * `reachTurns`: the turn the drawn route arrives (1 = this turn). A later arrival promises nothing this turn:
+ * the note gives the arrival instead, and support (which needs the unit beside the city now) shows no note.
+ * `turnsShown`: the card already says the route's turn count, so a later arrival doesn't repeat it (#1651).
  */
-export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex): string | null {
+export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number, turnsShown = false): string | null {
   if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
   if (!city || hexEq(unit.pos, target)) return null;
@@ -391,13 +394,18 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
   if (held.length) {
     // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
     // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
-    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1) return null;
+    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1 || (reachTurns ?? 1) > 1) return null;
     return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
   }
-  const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison, so the attack meets it instead of an empty city.`;
+  // The garrison promise holds only for an arrival this turn (#1647).
+  if ((reachTurns ?? 1) > 1) {
+    return turnsShown ? `Your ${name} doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`
+      : `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city has no garrison.`;
+  }
+  // A line in the good style carries no caveat: a longer move folds the risk into one "unless" (#1651).
   return distance(unit.pos, target) > 1
-    ? `${first} It takes more than one step, so a capture on an earlier step still beats it.`
-    : `${first} The city's health absorbs the first hits.`;
+    ? `Your ${name} reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`
+    : `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
@@ -405,4 +413,25 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
     : 'To capture the city, your unit must survive and clear every enemy unit in it.';
+}
+
+/**
+ * The card for a bombarding hit (rules 141, core `forecast::BombardForecast`): what has no defence left is
+ * blown up, one population a hit, then the city; an empty camp at once. Board-game short: the Guide holds the rest.
+ * `air`: an air strike lands at once; a ground shot still hits a unit that moves in first (core `HeldShot`).
+ */
+export function bombardText(f: BattleForecast, cityName: string | null, air: boolean): { title: string; detail: string; note: string | null } | null {
+  const b = f.bombard;
+  if (!b) return null;
+  if (b.camp) return { title: 'Destroys the camp', detail: 'Nobody guards it. No Gold: walk in instead to take the reward.', note: null };
+  const name = cityName ?? 'the city';
+  // A ground shot waits for movement, so a defender stepping in takes it; a strike lands before anyone moves,
+  // so it also beats your own walk-in to a capture.
+  const note = air
+    ? (b.destroys ? `Strikes land before units move: walking in can't capture ${name} after this.` : null)
+    : 'A unit that moves in first takes the shot.';
+  if (b.destroys) return { title: `Destroys ${name}`, detail: 'Kills its last population. Nothing is captured.', note };
+  const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
+  const left = b.population - b.population_lost;
+  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}.`, note };
 }

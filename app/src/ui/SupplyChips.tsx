@@ -5,7 +5,7 @@
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Hex, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
@@ -60,18 +60,21 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
 export const supplyFraction = (s: SupplyView): string => `${Math.max(0, s.spare)}/${s.supplied.total}`;
 
 /** The one-line hover text: the sum, and what is idle when short. */
-export function supplySummary(s: SupplyView): string {
+export function supplySummary(s: SupplyView, levy: number | null = null): string {
   const name = RESOURCE_INFO[s.resource].name;
   if (!s.revealed) return revealHint(s.resource);
   const idle = s.idle?.length ?? 0;
   if (idle > 0) return `${name}: needs ${s.used.total}, supplies ${s.supplied.total}, so ${idleCountText(idle)}`;
-  if (s.supplied.total === 0) return `${name}: no deposit inside your borders yet`;
+  if (s.supplied.total === 0) return levy !== null ? `${name}: the Levy takes all your ${name} until turn ${levy}` : `${name}: no deposit inside your borders yet`;
   const spare = Math.max(0, s.spare);
   return `${name}: ${supplyAtWork(s)} of ${s.supplied.total} at work, ${spare} to spare`;
 }
 
-/** Each deposit by its tile, so two near one city read apart: "Coal with a Mine, 3 tiles N of Aarau" ("Oil with an Oil Well"). Germany's deposits supply double: the usual number, then the doubling as its own signed row. */
-function depositRows(s: SupplyView, view?: Pick<PlayerView, 'cities'>, faction?: string): Breakdown {
+/**
+ * Each deposit by its tile, so two near one city read apart: "Coal with a Mine, 3 tiles N of Aarau" ("Oil with an Oil Well"). Germany's deposits supply double: the usual number, then the doubling as its own signed row.
+ * The core's rows after the deposits (imports, exports, "Given up for the Levy until turn N") stay, so the rows add up to the total.
+ */
+export function depositRows(s: SupplyView, view?: Pick<PlayerView, 'cities'>, faction?: string): Breakdown {
   const name = RESOURCE_INFO[s.resource].name;
   if (!view || !s.deposits?.length) return s.supplied;
   const parts: [string, number][] = [];
@@ -80,8 +83,11 @@ function depositRows(s: SupplyView, view?: Pick<PlayerView, 'cities'>, faction?:
     if (faction === 'Germany' && d.supply % 2 === 0) parts.push([label, d.supply / 2], [GERMANY_DOUBLE_ROW, d.supply / 2]);
     else parts.push([label, d.supply]);
   }
-  return { total: s.supplied.total, parts };
+  return { total: s.supplied.total, parts: [...parts, ...s.supplied.parts.slice(s.deposits.length)] };
 }
+
+/** Rows that change the deposits' sum read signed: "+2" for an import, like Germany's doubling. */
+const signedRows = (s: SupplyView): string[] => [GERMANY_DOUBLE_ROW, ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)];
 const GERMANY_DOUBLE_ROW = 'Germany: deposits supply double';
 
 /** The missing-resource alert: what needs it, who holds the deposits you have seen, and the nearest one to look at. */
@@ -91,11 +97,11 @@ export interface MissingNote { users: string; holders: string; target: Hex | nul
 const asChoice = (list: string): string => list.replace(/ and (?=[^,]*$)/, ' or ');
 
 /** What the spare supply can still pay for, under the Spare row: "Enough for 3 more of these, in any mix: Musketmen, Arquebusiers or Banks." */
-export function spareText(s: SupplyView, era: number | undefined, faction?: string): string {
+export function spareText(s: SupplyView, era: number | undefined, faction?: string, levy: number | null = null): string {
   const users = era === undefined ? resourceUsers(s.resource, faction) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction);
   const list = asChoice(users.replace(/^your /, ''));
   if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
-  return fixClause(s.resource, s.supplied.total > 0, faction);
+  return levy !== null ? levyClause(s.resource, levy) : fixClause(s.resource, s.supplied.total > 0, faction);
 }
 
 /** One user line with a Show button that steps through its units (or goes to its city) on the map. */
@@ -118,6 +124,7 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
 
 export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me'>; missing?: MissingNote; era?: number }) {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
+  const levy = view ? levyUntil(view, s) : null;
   const name = RESOURCE_INFO[s.resource].name;
   if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction)}.</div></div>;
   const idle = s.idle ?? [];
@@ -151,9 +158,9 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
     </div>}
     {idle.length > 0 && <div className="bd-row neg supply-totals"><span>Needs {s.used.total}, supplies {s.supplied.total}</span><b>Short by {idle.length}</b></div>}
     <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>
-    {!missing && idle.length === 0 && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction)} /></div>}
+    {!missing && idle.length === 0 && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy)} /></div>}
     {s.supplied.parts.length > 0
-      ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={[GERMANY_DOUBLE_ROW]} />
+      ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={signedRows(s)} />
       : <div className="bd-note">No {name} deposit inside your borders yet. <Amounts text={fixClause(s.resource, false, faction)} /></div>}
     <div className="bd-note"><Amounts text={`${supplyRuleText(s.resource, faction)} Each building or unit that needs ${name} uses 1 while it exists.`} /> Supply is counted at the end of every turn.</div>
   </div>;
@@ -173,12 +180,17 @@ export function SupplyIcon({ resource, size }: { resource: string; size: number 
 const viewerFaction = (view: Pick<PlayerView, 'players' | 'me'>): string | undefined => view.players.find((p) => p.id === view.me)?.faction;
 
 /** The missing-resource alert for one resource, as the tooltip and the hover line say it. */
-function missingNote(view: PlayerView, r: Resource): MissingNote {
-  return { users: `${(resourceUsers(r, viewerFaction(view)) ?? 'your buildings and units').replace(/^./, (c) => c.toUpperCase())} need it.`, holders: holdersText(view, r), target: depositHolders(view, r).nearest };
+function missingNote(view: PlayerView, s: SupplyView): MissingNote {
+  const r = s.resource;
+  const levy = levyUntil(view, s);
+  return { users: `${(resourceUsers(r, viewerFaction(view)) ?? 'your buildings and units').replace(/^./, (c) => c.toUpperCase())} need it.`, holders: levy !== null ? levyClause(r, levy) : holdersText(view, r), target: levy !== null ? null : depositHolders(view, r).nearest };
 }
 
 /** The same in one line: "Missing Niter: your gunpowder units and Banks need it. Switzerland holds 1 Niter deposit you have seen." */
-const missingLine = (view: PlayerView, r: Resource): string => `${missingText(r, viewerFaction(view))} ${holdersText(view, r)}`;
+const missingLine = (view: PlayerView, s: SupplyView): string => {
+  const levy = levyUntil(view, s);
+  return `${missingText(s.resource, viewerFaction(view))} ${levy !== null ? levyClause(s.resource, levy) : holdersText(view, s.resource)}`;
+};
 
 /** The viewer's era resource: from the research view's 0-based era, the same era the era chip shows. */
 const eraResourceOf = (view: Pick<PlayerView, 'research'>): Resource | null => eraResource(view.research.era);
@@ -204,8 +216,8 @@ export function SupplyChips({ view }: { view: PlayerView }) {
       const upgradeShort = blockedUpgrade(view, s.resource);
       const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
       const missing = isMissing(view, s);
-      return <Tip key={s.resource} rich content={<SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s.resource) : undefined} />}
-        summary={`${missing ? missingLine(view, s.resource) : `${supplySummary(s)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`}
+      return <Tip key={s.resource} rich content={<SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s) : undefined} />}
+        summary={`${missing ? missingLine(view, s) : `${supplySummary(s, levyUntil(view, s))}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>

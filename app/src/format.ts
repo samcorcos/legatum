@@ -1,5 +1,5 @@
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, withThe } from './resources';
+import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, levyClause, levyUntil, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
@@ -171,6 +171,8 @@ export interface ReportContext {
   unitKindBefore?(id: number): UnitKind | null;
   /** Names of the idle users, including aircraft in hangars, for the shortage report. */
   idleSupplyNames?(resource: Resource): string[];
+  /** While your Levy takes this resource, the turn it stops (the shortage report blames the Levy, not a missing deposit). */
+  levyUntil?(resource: Resource): number | null;
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
   growthUnlocks?(city: number, population: number): string | null;
   /** A claimed border tile's terrain and yields as its owner works it, when the viewer knows it. */
@@ -247,6 +249,10 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     idleSupplyNames: (resource) => {
       const supply = after.supply?.find((x) => x.resource === resource);
       return supply ? idleEntries(after, supply).map((x) => x.label) : [];
+    },
+    levyUntil: (resource) => {
+      const supply = after.supply?.find((x) => x.resource === resource);
+      return supply ? levyUntil(after, supply) : null;
     },
     growthUnlocks: (city, population) => growthUnlocks(after, city, population),
     claimedTile: (tile, owner) => claimedTile(after, tile, players.get(owner)?.faction),
@@ -399,7 +405,7 @@ function battleTone(e: Battle, mine: Mine): Tone {
 }
 
 /** How a city's automatic shot works, for its report line and the forecast. */
-export const CITY_STRIKE_RULE = 'Walled cities fire back: each city with Walls and health left shoots once per turn, before movement, at the weakest (least health) visible enemy military unit within 2 tiles. It deals damage but takes none. Cities without Walls cannot fire.';
+export const CITY_STRIKE_RULE = 'Once a turn, before anyone moves, each walled city fires at the enemy military unit with the least health within 2 tiles.';
 
 /** How a city's HP comes back, for its health tooltip, the Guide and the attack forecast. */
 /** The rule behind a city's strength number, with the walls it has (one wording for the city panel and the Cities overview). */
@@ -819,7 +825,20 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const terms = allianceTerms();
   const sideName = (t: number) => (t === ctx.teamId ? 'you' : empire(t));
   switch (e.type) {
+    case 'CityBombarded': {
+      const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
+      const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
+      return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} bombardment: ${e.population_left} left`, {
+        at: e.at, players: [e.by, e.owner], weight: mine(e.owner) ? 2 : 1,
+        tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
+        details: [mine(e.owner) ? 'A unit inside takes the hits instead.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
+      });
+    }
     case 'CityRazed': {
+      if (e.bombed) return line('combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city)}: its last population was killed`, {
+        at: e.at, players: [e.by, e.from], weight: 2,
+        tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
+      });
       if (e.ordered) return line('combat', `${who(ctx, e.by)} razed ${at(ctx, e.at)}${e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
@@ -1498,7 +1517,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 1, tone: toneFor(e.player),
       });
     case 'GreatWorkCompleted':
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : 'holds'} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : 'holds'} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     case 'GreatWorkLost':
@@ -1658,6 +1677,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         promotion: { level: e.level, faction: ctx.playerFaction?.(e.owner) },
       });
     }
+    case 'UnitNamed': {
+      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} earned its name: ${e.name}`, {
+        at: e.at,
+        players: [e.owner],
+        weight: 2,
+        tone: toneFor(e.owner),
+      });
+    }
     case 'UnitSpecialized': {
       return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
@@ -1684,11 +1711,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'SupplyShortage': {
       const name = RESOURCE_INFO[e.resource].name;
       const idleNames = mine(e.player) ? ctx.idleSupplyNames?.(e.resource) ?? [] : [];
+      const levy = e.player === ctx.me ? ctx.levyUntil?.(e.resource) ?? null : null;
       const users = idleNames.length > 0
         ? ` Idle: ${idleNames.slice(0, 3).join(', ')}${idleNames.length > 3 ? `, and ${idleNames.length - 3} more` : ''}.`
         : '';
       return e.idle === 0
         ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
+        : levy !== null
+        ? line('economy', `Short of ${name}: ${idleCountText(e.idle)}, because ${levyClause(e.resource, levy).replace(/^T/, 't')}${users}`, {
+          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: 2, tone: toneFor(e.player, false),
+        })
         : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
         });
@@ -1782,6 +1814,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} Gold. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
       });
     case 'BarbarianScoutSpotted':
+      // A scout destroyed the same turn takes its report with it: keep the history, drop the chase.
+      if ((ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.unit === e.unit)) {
+        return line('combat', `A barbarian scout spotted ${ctx.cityName(e.city)} but was destroyed before it got home.`, {
+          at: e.at,
+          players: [e.owner],
+          weight: 1,
+        });
+      }
       return line('combat', `A barbarian scout spotted ${ctx.cityName(e.city)} and is heading home. Kill it before it reaches its camp, or raiders will follow.`, {
         at: e.at,
         players: [e.owner],
@@ -1800,6 +1840,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.unit === null) {
         return line('combat', `${possessive(ctx, e.by)} borders dispersed a barbarian camp ${at(ctx, e.at)}`, {
           at: e.at, players: [e.by], weight: 1, tone: toneFor(e.by),
+        });
+      }
+      if (e.bombed) {
+        return line('combat', `${unitLabel(ctx, e.unit, e.by)} destroyed an empty barbarian camp ${at(ctx, e.at)} (no Gold)`, {
+          at: e.at, players: [e.by], weight: 2, tone: toneFor(e.by),
         });
       }
       const gains = `+${e.gold} Gold` + (e.gold === 0 ? ' (no Gold for a camp your own rite raised)' : '');

@@ -166,6 +166,17 @@ it('a hoverable bubble near the viewport edge flips sides instead of covering (a
   const note = { left: 1120, right: 1400, top: 300, bottom: 340 };
   const clear = placeBubble(note, bubbleSize, 'bottom', viewport, [endTurn]);
   expect(clear.top + bubbleSize.height <= endTurn.top || clear.left + bubbleSize.width <= endTurn.left).toBe(true);
+
+  // A hover in the full-height sidebar at 1000x600 can only leave it to the left; when an Undo notice sits there,
+  // the bubble slides down past the notice instead of covering it (measured boxes from the Sparta race row).
+  const sidebar = { left: 688, right: 984, top: 62, bottom: 590 };
+  const notice = { left: 360, right: 640, top: 76, bottom: 164 };
+  const count = { left: 956, right: 973, top: 146, bottom: 161 };
+  const small = { width: 300, height: 56 };
+  const slid = placeBubble(count, small, 'bottom', { width: 1000, height: 600, top: 52 }, [sidebar, notice]);
+  const box = { left: slid.left, right: slid.left + small.width, top: slid.top, bottom: slid.top + small.height };
+  for (const a of [sidebar, notice, count]) expect(box.left < a.right && box.right > a.left && box.top < a.bottom && box.bottom > a.top).toBe(false);
+  expect(box.top - count.bottom).toBeLessThanOrEqual(small.height);
 });
 
 it('research is a named full-screen dialog, focuses Close and traps both Tab directions', async () => {

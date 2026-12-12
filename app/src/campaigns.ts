@@ -3,8 +3,8 @@
 // planned only from this seat's own view. A manual order to a member takes it out of the campaign.
 import { create } from 'zustand';
 import type { CampaignView, CityId, CityView, Hex, Order, PlayerView, UnitId, UnitView } from './types';
-import { RULES, landMilitary } from './data';
-import { UNIT_ACTIONS, orderUnit, pendingUnitOrder } from './orders';
+import { RULES, attacksInMelee, landMilitary } from './data';
+import { UNIT_ACTIONS, orderUnit, pendingUnitOrder, unitsNeedingOrders } from './orders';
 import { atWar, warQueuedNow } from './diplomacy';
 import { distance, hexEq } from './hex';
 
@@ -83,7 +83,17 @@ export function campaignPhase(c: Campaign): { phase: CampaignPhase; inPlace: num
   return { phase: c.record?.gathered || engaged ? 'Assault' : inPlace > 0 ? 'Gather' : 'March', inPlace };
 }
 
+export const canTakeCity = (members: readonly UnitView[]) => members.some((u) => attacksInMelee(u.kind));
+
+/** Straight-line proximity only. Selecting a unit leaves all orders to the player. */
+export function nearestReinforcement(view: PlayerView, orders: Order[], target: Hex) {
+  return unitsNeedingOrders(view, orders)
+    .filter((u) => canJoinCampaign(u) && attacksInMelee(u.kind))
+    .sort((a, b) => distance(a.pos, target) - distance(b.pos, target) || a.id - b.id)[0];
+}
+
 export const phaseLabel = (c: Campaign): string => {
+  if (!canTakeCity(c.members)) return 'Needs a melee unit';
   const { phase, inPlace } = campaignPhase(c);
   return phase === 'March' ? 'Marching' : phase === 'Gather' ? `Gathering · ${inPlace} of ${c.members.length} in place` : 'Assault';
 };
@@ -198,12 +208,12 @@ export function campaignOffer(view: PlayerView, orders: readonly Order[], declin
   return null;
 }
 
-/** The enemy city a unit could start or join a campaign against: the one it is ordered at, or the nearest open campaign. */
+/**
+ * The enemy city a unit could start or join a campaign against: only the one it is ordered at. A unit
+ * elsewhere on the map is never offered a campaign it was not sent toward, so one stray click cannot hand it over.
+ */
 export function campaignChoiceFor(view: PlayerView, orders: readonly Order[], unit: UnitView): CityView | null {
   if (!canJoinCampaign(unit) || unit.owner !== view.me) return null;
   const to = headedFor(unit, orders);
-  const aimed = to ? view.cities.find((c) => hexEq(c.pos, to) && hostileCity(view, orders, c)) : undefined;
-  if (aimed) return aimed;
-  const open = campaignsOf(view, orders).flatMap((c) => c.target && hostileCity(view, orders, c.target) ? [c.target] : []);
-  return open.sort((a, b) => distance(a.pos, unit.pos) - distance(b.pos, unit.pos))[0] ?? null;
+  return (to && view.cities.find((c) => hexEq(c.pos, to) && hostileCity(view, orders, c))) ?? null;
 }

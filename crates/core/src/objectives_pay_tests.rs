@@ -747,6 +747,14 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     assert!(mine.units.iter().filter(|u| u.unsupplied.is_some()).count() >= 2);
     // The deposit is still there; it supplies nothing.
     assert!(crate::resources::supplied_ignoring_levy(&s, P0, Resource::Iron) >= 2);
+    // A shortage blames the Levy, not a missing deposit or Mine.
+    assert_eq!(
+        crate::resources::levy_text(&s, P0, Resource::Iron),
+        Some(format!(
+            "the Levy takes all your Iron until turn {}.",
+            paid_on + LEVY_TURNS + 1
+        ))
+    );
     let mut turns = 0;
     let mut ended = None;
     while units.iter().all(|u| unsupplied(&s, *u)) {
@@ -763,9 +771,84 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     }
     assert_eq!(turns, LEVY_TURNS, "the units fight unsupplied for 30 turns");
     assert_eq!(ended, Some(paid_on + LEVY_TURNS));
+    // The first turn with supply again is the one the Pay plate names (app `payRows`: turn paid + turns + 1).
+    assert_eq!(s.turn, paid_on + LEVY_TURNS + 1);
     assert_eq!(s.player(P0).levy, None);
     assert!(units.iter().all(|u| !unsupplied(&s, *u)));
     assert!(crate::resources::supplied(&s, P0, Resource::Iron) >= 2);
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
+}
+
+/// Import only: with no working deposit of its own, the Levy takes a lease's supply. The panel
+/// shows the import, then the Levy taking it, and the advice blames the Levy until it ends.
+#[test]
+fn a_levy_on_imported_supply_blames_the_levy_and_ends_cleanly() {
+    let (mut s, _) = levy_game(2, 2);
+    s.map.get_mut(at(4, 3)).unwrap().resource = None;
+    let theirs = s.cities[&capital(&s, P1)].pos;
+    s.map.get_mut(theirs).unwrap().resource = Some(Resource::Iron);
+    s.player_mut(P1)
+        .techs
+        .extend([TechId::BronzeWorking, TechId::IronWorking]);
+    let d = s.diplomacy.as_mut().expect("diplomacy is on");
+    for r in &mut d.relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+        from: P1,
+        to: P0,
+        resource: Resource::Iron,
+        amount: 1,
+        turns_left: 20,
+    });
+    assert_eq!(
+        crate::resources::supplied_ignoring_levy(&s, P0, Resource::Iron),
+        0
+    );
+    assert_eq!(crate::resources::supplied(&s, P0, Resource::Iron), 1);
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
+    s.player_mut(P0).levy = Some(Levy {
+        until: s.turn + 10,
+        resources: vec![Resource::Iron],
+    });
+    assert_eq!(crate::resources::supplied(&s, P0, Resource::Iron), 0);
+    assert_eq!(
+        crate::resources::levy_text(&s, P0, Resource::Iron),
+        Some(format!(
+            "the Levy takes all your Iron until turn {}.",
+            s.turn + 11
+        ))
+    );
+    let iron = crate::player_view(&s, P0)
+        .supply
+        .into_iter()
+        .find(|x| x.resource == Resource::Iron)
+        .unwrap();
+    let rows: Vec<i32> = iron.supplied.parts.iter().map(|(_, v)| *v).collect();
+    assert_eq!(rows, [1, -1]);
+    assert!(iron.supplied.parts[0].0.starts_with("Imported from "));
+    assert!(
+        iron.supplied.parts[1]
+            .0
+            .starts_with("Given up for the Levy until turn ")
+    );
+    assert_eq!(iron.supplied.total, 0);
+    // Once the Levy ends the import supplies again and the ordinary advice returns.
+    s.player_mut(P0).levy = None;
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
+    assert_eq!(crate::resources::supplied(&s, P0, Resource::Iron), 1);
+}
+
+/// No source at all: a Levy on a resource the empire has none of keeps the ordinary advice.
+#[test]
+fn a_levy_with_nothing_to_take_keeps_the_ordinary_advice() {
+    let (mut s, _) = levy_game(2, 0);
+    s.map.get_mut(at(4, 3)).unwrap().resource = None;
+    s.player_mut(P0).levy = Some(Levy {
+        until: s.turn + 10,
+        resources: vec![Resource::Iron],
+    });
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
 }
 
 #[test]

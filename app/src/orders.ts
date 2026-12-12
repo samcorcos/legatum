@@ -17,11 +17,14 @@ import type {
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
-import { diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
+import { cityFireIsLethal, upgradeSaves } from './cityFire';
+import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
@@ -197,7 +200,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
   return orders.filter((_, i) => i !== index);
 }
 
-/** Resting defence never suspends the cycle; only explicit standing orders do. */
+/** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
   return view.units
     .filter((u) => {
@@ -207,6 +210,10 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       // A campaign's members take their orders from it (campaigns.ts).
       const joined = orders.findLast((o) => o.type === 'SetCampaign' && o.unit === u.id);
       if (joined?.type === 'SetCampaign' ? joined.city !== null : (u.campaign ?? null) !== null) return false;
+      // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
+      // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
+      // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
+      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u) && !upgradeSaves(view, u)) return false;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -273,6 +280,22 @@ export function sleepOrderText(unit: { military?: boolean; kind: string } | unde
   return unit?.military && unit.kind !== 'Scout' ? 'Fortified until woken' : 'Sleeping until woken';
 }
 
+/**
+ * What a move order attacks, named as the forecast card names it: the defender of a visible hostile unit or city on the
+ * destination (the forecast card's choice: a city with HP defends before its garrison). Null for a
+ * civilian mover, or a destination that is empty, friendly, at Peace or unseen.
+ */
+export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): string | null {
+  const u = view.units.find((x) => x.id === mover);
+  if (!u?.military) return null;
+  const d = defenderAt(view, to);
+  if (!d.unit && !d.city) return null;
+  // A remembered city seen through fog is not a known target: the order may only move there.
+  if (!d.unit && d.city?.visible === false) return null;
+  if (d.owner === u.owner || !atWar(view, d.owner)) return null;
+  return d.name;
+}
+
 /** A short human description of an order, for the pending orders list. */
 export function describeOrder(o: Order, view: PlayerView): string {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
@@ -308,7 +331,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `Leave the Alliance with ${teamName(view, o.with)}${cost} · ends turn ${view.turn + 1}`;
     case 'DeclareWar': {
       const allied = view.diplomacy?.relations.some((r) => r.state === 'Alliance' && [r.a, r.b].includes(view.team) && [r.a, r.b].includes(o.against));
-      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal` : ''} · begins turn ${view.turn + 1}`;
+      // A surprise war on a team at plain Peace starts the same turn; only breaking an Alliance waits a turn (core `diplomacy`).
+      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
     }
     case 'ProposeTreaty': {
       const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === o.to && a.order.kind === o.kind);
@@ -333,8 +357,12 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'auto-explore (automated)' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
-    case 'MoveUnitPath': case 'MoveUnit':
-      return `${unit(o.unit)}: move to ${view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to)}`;
+    case 'MoveUnitPath': case 'MoveUnit': {
+      const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
+      const foe = attackTargetName(view, o.unit, o.to);
+      // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
+      return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;
+    }
     case 'SleepUnit': {
       const subject = view.units.find((u) => u.id === o.unit);
       const text = sleepOrderText(subject, !!o.until_healed);

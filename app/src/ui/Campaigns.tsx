@@ -6,7 +6,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, Event, Order, PlayerView, UnitId, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
-  campaignsOf, hostileOwner, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
+  campaignsOf, canTakeCity, hostileOwner, nearestReinforcement, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
 } from '../campaigns';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
@@ -62,6 +62,16 @@ function stageLine(c: Campaign): string {
   return prepared > 0 ? `Prepared assault: +${PREPARED_PERCENT}% on attacks for ${prepared} more turn${prepared === 1 ? '' : 's'} of fighting.` : `Attacking ${name}.`;
 }
 
+function NeedsMelee({ view, city, reinforcement, close }: { view: PlayerView; city: string; reinforcement?: UnitView; close?: () => void }) {
+  return <div className="campaign-line campaign-warning" role="status">
+    <b>This army can’t take {city}.</b> Send a melee or mounted unit to enter the city, even at zero city health.
+    {reinforcement && <button className="btn" onClick={() => {
+      close?.();
+      st().select({ kind: 'unit', id: reinforcement.id }, true);
+    }}>Select idle {unitName(view, reinforcement)}</button>}
+  </div>;
+}
+
 /** The army card, on the unit card of any member. */
 export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -73,8 +83,9 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
   return <section className="campaign-card" data-testid="campaign-card" aria-label={`Campaign of ${c.target.name}`}>
     <div className="campaign-kicker">Campaign{c.record ? ` · turn ${view.turn - c.record.started + 1}` : ' · starts this turn'}</div>
     <h4 className="campaign-title">Campaign of {c.target.name}</h4>
-    <Track c={c} />
-    <p className="campaign-line">{stageLine(c)}</p>
+    {canTakeCity(c.members)
+      ? <><Track c={c} /><p className="campaign-line">{stageLine(c)}</p></>
+      : <NeedsMelee view={view} city={c.target.name} reinforcement={nearestReinforcement(view, orders, c.target.pos)} />}
     <div className="campaign-group">
       <div className="campaign-lbl">Army · {c.members.length}{c.record?.lost ? ` · ${c.record.lost} lost` : ''}</div>
       {c.members.map((u) => <button key={u.id} className={`campaign-row${u.id === unit.id ? ' me' : ''}`} onClick={() => st().select({ kind: 'unit', id: u.id }, true)}>
@@ -90,7 +101,7 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
       <button className="btn" onClick={() => edit([unit.id], null)}>Leave campaign</button>
       <button className="btn danger" onClick={() => edit(c.members.map((u) => u.id), null)}>Call off</button>
     </div>
-    <p className="campaign-note">To add a unit, select it and choose Join campaign.</p>
+    <p className="campaign-note">To add a unit, send it at {c.target.name}.</p>
   </section>;
 }
 
@@ -120,16 +131,47 @@ export function CampaignRows({ view }: { view: PlayerView }) {
   </div>;
 }
 
-/** One line per kind of unit, with its icon: "2 Horsemen", and how many are hurt. */
-function ArmyRows({ view, units }: { view: PlayerView; units: UnitView[] }) {
-  const kinds = new Map<string, UnitView[]>();
-  for (const u of units) kinds.set(unitName(view, u), [...(kinds.get(unitName(view, u)) ?? []), u]);
+/** The nearest known city within `range` tiles, if any. */
+function nearestCity(view: PlayerView, at: { q: number; r: number }, range: number): CityView | null {
+  return view.cities.filter((c) => distance(c.pos, at) <= range).sort((a, b) => distance(a.pos, at) - distance(b.pos, at) || a.id - b.id)[0] ?? null;
+}
+
+/** Rows the offer lists at most; a larger army shows the rest as a count. */
+const UNIT_ROWS = 3;
+
+/** "In Agra", "Near Agra" (within 3 tiles) or "4 tiles away" (from the target). */
+function whereIs(view: PlayerView, at: { q: number; r: number }, city: CityView): string {
+  const home = view.cities.find((c) => distance(c.pos, at) === 0);
+  if (home) return `In ${home.name}`;
+  const near = nearestCity(view, at, 3);
+  if (near) return `Near ${near.name}`;
+  const n = distance(at, city.pos);
+  return `${n} ${n === 1 ? 'tile' : 'tiles'} away`;
+}
+
+/**
+ * The offer names the units it would send by kind and where they stand ("3 Horsemen · Near Agra", "Rifleman · In
+ * Therapne"), so a unit sent there by mistake shows as itself, not hidden in a count.
+ */
+function ArmyRows({ view, units, city }: { view: PlayerView; units: UnitView[]; city: CityView }) {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  return <>{[...kinds.entries()].sort((a, b) => b[1].length - a[1].length).map(([name, us]) => {
-    const hurt = us.filter((u) => u.hp < 100).length;
-    return <div key={name} className="campaign-pair"><span className="campaign-kind"><Icon name={unitIconName(us[0]!.kind, faction)} size={16} />{us.length} {us.length > 1 ? pluralUnit(name) : name}</span>
-      <span className={hurt ? 'bad' : undefined}>{hurt ? `${hurt} hurt` : 'Full health'}</span></div>;
-  })}</>;
+  const groups = new Map<string, { name: string; where: string; us: UnitView[] }>();
+  for (const u of units) {
+    const name = unitName(view, u), where = whereIs(view, u.pos, city), key = `${name}|${where}`;
+    groups.set(key, { name, where, us: [...(groups.get(key)?.us ?? []), u] });
+  }
+  const all = [...groups.values()];
+  const shown = all.length > UNIT_ROWS ? all.slice(0, UNIT_ROWS - 1) : all;
+  const rest = all.slice(shown.length).flatMap((g) => g.us);
+  const hurt = (us: UnitView[]) => us.filter((u) => u.hp < 100);
+  return <>{shown.map(({ name, where, us }) => {
+    const h = hurt(us);
+    const health = h.length === 0 ? '' : us.length === 1 ? ` · ${us[0]!.hp} health` : ` · ${h.length} hurt`;
+    return <div key={`${name}|${where}`} className="campaign-pair" data-testid="campaign-offer-unit"><span className="campaign-kind"><Icon name={unitIconName(us[0]!.kind, faction)} size={16} />{us.length > 1 ? `${us.length} ${pluralUnit(name)}` : name}</span>
+      <span className={h.length ? 'bad' : undefined}>{where}{health}</span></div>;
+  })}
+  {rest.length > 0 && <div className="campaign-pair"><span>And {armyWords(view, rest)}</span>{hurt(rest).length > 0 && <span className="bad">{hurt(rest).length} hurt</span>}</div>}
+  </>;
 }
 
 /**
@@ -184,7 +226,7 @@ export function CampaignLaunch() {
   const d = defence(city);
   const decline = () => st().set({ campaignDeclined: [...declined, { city: city.id, units: units.map((u) => u.id) }] });
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
-  const walls = city.walls && !city.walls_breached ? `Level ${city.walls_level ?? 1}` : 'None';
+  const walls = city.walls && !city.walls_breached ? `Walls level ${city.walls_level ?? 1}` : 'No Walls';
   return <div ref={card} className="campaign-launch" role="dialog" aria-labelledby="campaign-launch-title" data-testid="campaign-launch">
     <div className="campaign-body">
       <div className="campaign-head">
@@ -194,16 +236,17 @@ export function CampaignLaunch() {
           <h3 id="campaign-launch-title" className="campaign-launch-title">{joining ? 'Join the campaign?' : `Take ${city.name}?`}</h3>
         </div>
       </div>
-      <p className="campaign-line">{joining
+      {!canTakeCity(units) && !canTakeCity(joining?.members ?? [])
+        ? <NeedsMelee view={view} city={city.name} />
+        : <p className="campaign-line">{joining
         ? `They join the army and attack ${city.name} with it.`
-        : `As a campaign, these units march on ${city.name} and attack together until it falls.`}</p>
+        : `As a campaign, these units march on ${city.name} and attack together until it falls.`}</p>}
       <section className="campaign-group" aria-label="Your units">
-        <ArmyRows view={view} units={units} />
+        <ArmyRows view={view} units={units} city={city} />
       </section>
       <section className="campaign-group" aria-label={`Seen at ${city.name}`}>
         <div className="campaign-sub">Seen at {city.name}</div>
-        <div className="campaign-pair"><span>City health</span><span>{d.now} of {d.max}</span></div>
-        <div className="campaign-pair"><span>Walls</span><span>{walls}</span></div>
+        <div className="campaign-pair"><span>City health</span><span>{d.now} of {d.max} · {walls}</span></div>
         <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
       </section>
       {!joining && <p className="campaign-note">Gathered within {CAMPAIGN_GATHER_RADIUS} tiles first: +{PREPARED_PERCENT}% attack strength for {PREPARED_TURNS} turns.</p>}
@@ -255,7 +298,9 @@ export function CampaignDispatch() {
       <Icon name="mark-campaign" size={30} className="campaign-seal" />
       <div className="campaign-kicker">Campaign stalled</div>
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
-      <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>
+      {c?.target && !canTakeCity(c.members)
+        ? <NeedsMelee view={view} city={e.city_name} reinforcement={nearestReinforcement(view, st().orders[st().seat] ?? [], c.target.pos)} close={close} />
+        : <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>}
       <div className="campaign-actions">
         <button className="campaign-go" autoFocus onClick={close}>Keep attacking</button>
         <button className="campaign-not-now" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>

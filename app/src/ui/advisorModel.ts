@@ -6,6 +6,7 @@ import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, impr
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
+import { cityExposed } from '../bombard';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
@@ -17,6 +18,7 @@ import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorT
 import type { LockLog } from './advisorTips';
 import { occupiedCityName } from './forecastWarnings';
 import { perkName } from '../promotion';
+import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TechId, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
@@ -195,14 +197,22 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action — this unit still acts this turn.`;
   }
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
-  if (order.type === 'SkipUnit') return 'This unit can wait until the next turn.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
-      // An empty city at 0 health is taken by walking in; a shot can't take it.
-      if (enemyCity && enemyCity.hp <= 0 && !enemy) return order.type === 'RangedAttack' ? `${enemyCity.name} has no health left to shoot at.` : `Walking in captures ${enemyCity.name}.`;
+      // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
+      if (enemyCity && enemyCity.hp <= 0 && !enemy) {
+        if (order.type !== 'RangedAttack') return `Walking in captures ${enemyCity.name}.`;
+        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in captures it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in captures it instead.`;
+      }
+      // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
+      // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.
+      const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
+      if (order.type !== 'RangedAttack' && !reachesThisTurn(view, unit.id, at, plan)) {
+        return `Your ${unitName(view, unit)} moves toward ${enemyCity?.name ?? `the enemy ${unitName(view, enemy!)}`} this turn and attacks when it arrives.`;
+      }
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
@@ -210,7 +220,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // forecast), so the line says only that.
       const hasOtherQueuedAttack = !enemyCity && !!enemy && (queuedOrders ?? []).some((o) =>
         (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
-        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at))
+        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
         || (o.type === 'AirStrike' && hexEq(o.target, at)));
       if (odds !== undefined && odds !== null) {
         if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
@@ -228,6 +238,9 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (supported) return `Support ${supported.name}: your ${itemName({ kind: 'Unit', unit: unit.kind }, factionOf(view))} stays beside it, shares its damage and fights back.`;
     if (unit.kind === 'Settler') return 'This is a good place for a city.';
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
+    // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
+    const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
+    if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits instead.`;
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
     if (home) return `Move closer to ${home.name}.`;
@@ -291,6 +304,8 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
+  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
+    steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
@@ -310,7 +325,6 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
     SleepUnit: { title: canFortify ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}.`, key: 'F', target: control('fortify') },
-    SkipUnit: { title: `Skip your ${name}`, instruction: ctx.touch ? 'Tap Skip this turn.' : 'Press Space to skip this turn.', key: 'Space', target: control('skip') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },
     PromoteUnit: order.type === 'PromoteUnit' ? { title: `Promote your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${perkName(order.perk)} in the promotion picker.`, target: control('promote') } : undefined,
@@ -430,7 +444,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (ctx.techOpen && firstChosen && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
     const tech = TECH_NAME[firstChosen];
     return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
+      steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
   if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
@@ -451,7 +465,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen
-        ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
+        ? { instruction: ctx.phone ? 'Tap Done to leave Research.' : `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
         : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
@@ -517,7 +531,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const unit = ownUnits(v).find((u) => u.id === d.id);
       if (!unit) continue;
       const planned = plan?.find((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === unit.id);
-      const choice = planned && opensWar(v, plan!, planned) ? undefined : planned;
+      // The planner skips for reasons the card cannot show (an escort, a held-back unit), so "skip" would teach waiting.
+      const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return suggestion;

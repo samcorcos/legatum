@@ -4,12 +4,12 @@ import { useSound } from '../feel/soundPreferences';
 import './eraTakeover.css';
 
 /** Shared film playback: effects volume, music ducking, and immediate skip/error fallback. */
-type FilmProps = { src: string; title: string; done(): void; started?(): void; testId?: string };
+type FilmProps = { src: string; title: string; kicker?: string; done(): void; started?(): void; testId?: string };
 export function Cinematic(props: FilmProps) {
   return <Film key={props.src} {...props} />;
 }
 
-function Film({ src, title, done, started, testId = 'cinematic' }: FilmProps) {
+function Film({ src, title, kicker, done, started, testId = 'cinematic' }: FilmProps) {
   const video = useRef<HTMLVideoElement>(null);
   const skip = useRef<HTMLButtonElement>(null);
   const callbacks = useRef({ done, started });
@@ -60,6 +60,12 @@ function Film({ src, title, done, started, testId = 'cinematic' }: FilmProps) {
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };
   }, [src, finish]);
   return <div className={`et-cine${live ? ' live' : ''}`} data-game-overlay data-testid={testId} onClick={finish}>
+    {/* Portrait screens (a phone) show the whole landscape film letterboxed, captioned above; landscape hides this. */}
+    <div className="et-cine-cap" aria-hidden="true">
+      {kicker && <div className="et-cine-kicker">{kicker}</div>}
+      <div className="et-cine-title">{title}</div>
+      <span className="et-cine-rule" />
+    </div>
     <video ref={video} src={src} playsInline preload="auto" onPlaying={() => setLive(true)} onEnded={finish} onError={finish} aria-label={title} />
     <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); finish(); }}>Skip <span className="kbd">Esc</span></button>
   </div>;

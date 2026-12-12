@@ -83,6 +83,7 @@ export function coreFixture(s: MState): string {
       standing_order: u.standing_order ?? null, xp: u.xp ?? 0,
       ...(u.promotions?.length ? { promotions: u.promotions } : {}),
       ...(u.name ? { name: u.name } : {}),
+      ...(u.record ? { record: u.record } : {}),
       ...(u.siege ? { siege: true } : {}),
       ...(u.attack_target !== undefined ? { attack_target: u.attack_target } : {}),
     }])),

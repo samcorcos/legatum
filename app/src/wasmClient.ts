@@ -9,7 +9,7 @@
 // forecast() returns BattleForecast JSON or the string "null". A Rust panic throws
 // RuntimeError "unreachable" (real message on console.error); recreate from the last save.
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
-import { perfNow, recordWasmLoadMs } from './perfTelemetry';
+import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
 import { registerLiveView, type LiveViewEngine } from './settlement';
 import type { WhyCategory, WhyQuestion } from './why';
@@ -54,6 +54,7 @@ interface WasmGame {
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
   player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
+  player_city_fire_on_unit?(player: number, unit: number): string;
   end_turn(humanOrdersJson: string): string;
   continue_after_victory?(): void;
   plan_ahead?(): number;
@@ -62,7 +63,7 @@ interface WasmGame {
   turn(): number;
   archive(): string;
   public_archive?(): string;
-  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string): void;
+  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   record_frame_time?(timeJson: string): void;
   fork_archive(): void;
   training_begin?(capMs: number): string;
@@ -117,6 +118,8 @@ export function loadWasmModule(): Promise<WasmModule> {
     if (typeof mod.default === 'function') await mod.default();
     const t1 = perfNow();
     if (t0 !== null && t1 !== null) recordWasmLoadMs(t1 - t0);
+    recordWasmResource();
+    try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
     loadedModule = mod;
     return mod;
   })().catch((error) => { modulePromise = null; throw error; });
@@ -226,6 +229,9 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (typeof proto?.player_raze_lost_aircraft === 'function') {
       engine.player_raze_lost_aircraft = (player, city, orders) =>
         this.g.player_raze_lost_aircraft!(player, city, orders);
+    }
+    if (typeof proto?.player_city_fire_on_unit === 'function') {
+      engine.player_city_fire_on_unit = (player, unit) => this.g.player_city_fire_on_unit!(player, unit);
     }
     return engine;
   }
@@ -511,7 +517,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (options.turnTime) {
       try {
         const t = options.turnTime;
-        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId);
+        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId, t.workloadJson);
       } catch { /* non-fatal */ }
     }
     if (options.frameTime) {
@@ -565,8 +571,8 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (this.lastPublicArchive !== null) return this.lastPublicArchive;
     return this.g.public_archive ? this.g.public_archive() : this.g.archive();
   }
-  recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string) {
-    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId);
+  recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string) {
+    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId, workloadJson);
     this.invalidateCaches();
   }
   recordFrameTime(time: TurnFrameTime) {

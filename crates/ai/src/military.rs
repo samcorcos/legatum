@@ -103,6 +103,9 @@ impl Planner<'_> {
         // Gene `storm_fallen`: a fallen enemy city is entered before withdrawals and strikes.
         self.pass("storm_fallen");
         self.storm_fallen(&army);
+        // Rules 141: an empty fallen city of ours loses population to every shot; cover it.
+        self.pass("cover_fallen_cities");
+        self.cover_fallen_cities(&army);
         self.pass("withdraw_failed_campaign");
         if !self.rome_opening_active() {
             self.withdraw_failed_campaign(&army);
@@ -2538,14 +2541,32 @@ impl Planner<'_> {
             }
             let d = u.pos.distance(c.pos);
             let remaining = c.hp - committed.get(&c.pos).copied().unwrap_or(0);
-            // At zero HP a city needs occupation (or its garrison shot, above).
-            if !c.visible
-                || d < 1
-                || d > u.range
-                || c.hp <= 0
-                || remaining <= 0
-                || !self.ranged_unit_clear(u, u.pos, c.pos)
-            {
+            if !c.visible || d < 1 || d > u.range || !self.ranged_unit_clear(u, u.pos, c.pos) {
+                continue;
+            }
+            // At zero HP a city needs occupation (or its garrison shot, above). With nobody in
+            // it, a shot kills population (rules 141, `bombard_shot_value`); the shot waits for
+            // a defender who slips in and never spoils our own capture that turn.
+            if c.hp <= 0 {
+                // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
+                if !automatic
+                    && let Some(f) =
+                        forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                    && let Some(b) = &f.bombard
+                {
+                    let denial = i64::from(self.hold_denial_city(c));
+                    consider(
+                        (
+                            crate::tactics::bombard_shot_value(b) * (100 + denial) / 100,
+                            0,
+                            0,
+                        ),
+                        c.pos,
+                    );
+                }
+                continue;
+            }
+            if remaining <= 0 {
                 continue;
             }
             let Some(f) =
@@ -4092,6 +4113,21 @@ impl Planner<'_> {
         self.exposure_at(pos) == 0 && self.outside_remembered_reach(pos)
     }
 
+    /// Whether a unit at `from` would see the city tile at `target` (terrain line of sight on
+    /// the known map). Unexplored tiles count as open ground: walking there reveals them, and
+    /// treating them as walls would send the sighting unit under the city's guns for nothing.
+    /// Sight radius is the caller's check.
+    pub(crate) fn sees_city_from(&self, from: Hex, target: Hex) -> bool {
+        legatum_core::los::visible(from, target, |h| {
+            Some(
+                self.view()
+                    .tile(h)
+                    .and_then(|t| t.terrain)
+                    .unwrap_or(legatum_core::Terrain::Plains),
+            )
+        })
+    }
+
     pub(crate) fn outside_remembered_reach(&self, pos: Hex) -> bool {
         self.ctx.remembered_threats.iter().all(|o| {
             let stats = self
@@ -4668,6 +4704,9 @@ impl Planner<'_> {
         // Infantry sees two tiles, one fewer than the safe muster ring. Once the
         // army is assembled, buy one sighting with a survivable city shot so the
         // next turn can use an actual capture forecast rather than wait forever.
+        // Hills or Forest round the city block the view from two tiles out, so the
+        // sighting tile must have a clear line to the city: two tiles out when any
+        // charger can reach one, otherwise beside the city (adjacent tiles always see it).
         if muster.is_none()
             && !self.view().tile(target).is_some_and(|t| t.visible)
             && force
@@ -4675,24 +4714,27 @@ impl Planner<'_> {
                 .filter(|u| u.pos.distance(target) <= STRIKE_RADIUS)
                 .count()
                 >= 2
-            && let Some((u, to)) = free
-                .iter()
-                .filter(|u| crate::composition::charges(u.kind))
-                .find_map(|&u| {
-                    target
-                        .ring(2)
-                        .into_iter()
-                        .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
-                        .filter(|h| {
-                            self.enemy_exposure_key(*h).0 == 0 && self.outside_remembered_reach(*h)
-                        })
-                        .filter(|h| {
-                            u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
-                                >= self.march_min_hp()
-                        })
-                        .min_by_key(|h| (self.city_damage_at(u, *h), h.distance(u.pos), *h))
-                        .map(|to| (u, to))
-                })
+            && let Some((u, to)) = [2, 1].into_iter().find_map(|r| {
+                free.iter()
+                    .filter(|u| crate::composition::charges(u.kind))
+                    .find_map(|&u| {
+                        target
+                            .ring(r)
+                            .into_iter()
+                            .filter(|h| self.sees_city_from(*h, target))
+                            .filter(|h| self.free_tile_for(u, *h) && self.reaches_this_turn(u, *h))
+                            .filter(|h| {
+                                self.enemy_exposure_key(*h).0 == 0
+                                    && self.outside_remembered_reach(*h)
+                            })
+                            .filter(|h| {
+                                u.hp - self.city_damage_now(u) - self.max_city_damage_at(u, *h)
+                                    >= self.march_min_hp()
+                            })
+                            .min_by_key(|h| (self.city_damage_at(u, *h), h.distance(u.pos), *h))
+                            .map(|to| (u, to))
+                    })
+            })
         {
             self.go_to(u, to);
         }

@@ -85,6 +85,28 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(useGame.getState().unitIntros).toEqual(['0:scout', '0:horseman']);
   });
 
+  it.skipIf(!available)('keeps this turn’s pending orders across Save to file and Load from file', async () => {
+    await useGame.getState().startGame(coopVsAiSetup('505', [{ name: 'Ann', faction: 'India' }]));
+    const capital = useGame.getState().views![0].cities.find((c) => c.owner === 0)!;
+    const order = { type: 'SetProduction' as const, city: capital.id, item: { kind: 'Unit' as const, unit: 'Scout' as const } };
+    useGame.getState().editOrders(() => [order]);
+    expect(useGame.getState().orders[0]).toContainEqual(order);
+    const current = useGame.getState();
+    const saved = JSON.parse(JSON.stringify(saveFile(current.client!, current.views!)));
+    expect(saved.pendingOrders).toEqual(current.orders);
+    // Loading the saved file restores the entered orders after validation.
+    useGame.getState().editOrders(() => []);
+    expect(useGame.getState().orders[0]).toEqual([]);
+    await useGame.getState().loadSave(saved);
+    expect(useGame.getState().error).toBeNull();
+    expect(useGame.getState().orders[0]).toContainEqual(order);
+    // Older save files without pendingOrders still load cleanly with empty orders.
+    const { pendingOrders: _omitted, ...olderSave } = saved;
+    await useGame.getState().loadSave(olderSave);
+    expect(useGame.getState().error).toBeNull();
+    expect(useGame.getState().orders[0]).toEqual([]);
+  });
+
   it.skipIf(!available)('starts introductions only for new games and clears them on load or exit', async () => {
     await useGame.getState().startGame(coopVsAiSetup('502', [{ name: 'Ann', faction: 'India' }]));
     expect(useGame.getState().introSeats).toEqual([0]);

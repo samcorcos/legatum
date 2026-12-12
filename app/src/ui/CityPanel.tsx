@@ -9,19 +9,21 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
 import { YieldsAfter } from './bits';
 import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
+import { CityMeter } from './CityMeter';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
+import { BOMBARD_RULE, cityExposedLine } from '../bombard';
 import { WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
@@ -147,8 +149,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const setClaimHover = (claimHover: boolean) => setTerritory({ claimHover });
   useEffect(() => () => { const s = useGame.getState(); if (s.territory.open || s.territory.claimHover) s.set({ territory: { open: false, claimHover: false } }); }, []);
   const owner = view.players.find((p) => p.id === city.owner);
+  const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
+  const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
+  // Rules 141: at 0 health with nobody inside, every hit kills population.
+  const exposed = cityExposedLine(view, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
   const bounty = noGold || !city.visible || city.capture_bounty === undefined || city.capture_bounty === null
@@ -281,17 +287,17 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             <b>{city.strength}</b>
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
-          {showWallsMeta && <Tip content={wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
+          {showWallsMeta && <Tip content={(hasWallsBar ? `Walls ${city.walls_hp ?? 0} of ${city.walls_max_hp}. ` : '') + wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
             <span className="lbl">Walls</span>
             {hasWallsBar ? <>
+              <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
               <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
-              <span className="muted">/{city.walls_max_hp}</span>
             </> : <b data-testid="city-walls-bar">Breached</b>}
           </Tip>}
-          <Tip content={`City health. ${CITY_HEAL_RULE}`}>
+          <Tip content={`City health ${city.hp} of ${city.max_hp}. ${CITY_HEAL_RULE}`}>
             <span className="lbl">Health</span>
+            <CityMeter kind="health" value={city.hp} max={city.max_hp} />
             <b>{city.hp}</b>
-            <span className="muted"> / {city.max_hp}</span>
           </Tip>
         </div>;
       })()}
@@ -316,10 +322,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
       {city.owner === view.me && <CityBuy view={view} city={city} />}
+      {exposed && <Tip as="div" className="cp-status cp-exposed" content={BOMBARD_RULE}><span data-testid="city-exposed">{exposed}</span></Tip>}
       {((fire && !tuckedFire) || heal || (bounty !== null && tuckedBounty === null) || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
           <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
-            label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color="var(--good)" tone={heal.blocked ? 'paused' : 'good'}
+            label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color={healthColor(city.max_hp > 0 ? city.hp / city.max_hp : 1)} tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
         {fire && !tuckedFire && <Tip content={CITY_STRIKE_RULE}>
@@ -350,7 +357,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
               Managed by {owner?.name}.{' '}
             </>
           ) : (
-            'City and owner are current; other details are out of sight.'
+            <>{city.walls && <span data-testid="city-fog-walls">Walls {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}. </span>}Out of sight: other details may be old.</>
           )}
         </div>}
         {!teammate && !observerActive && <ForeignCityActions city={city} view={view} />}
@@ -525,6 +532,19 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     if (duplicate) refuseQueue(item, 'In the queue');
     else if (queue.length >= 50) refuseQueue(item, 'Queue full');
     else append(item, from);
+  };
+  /** "Queue all N": adds every item at once (up to the 50-item queue), with one flash on the card. */
+  const appendAll = (items: ProductionItem[], key: string, from?: Element | null) => {
+    const room = Math.max(0, 50 - queue.length);
+    const added = items.slice(0, room);
+    if (added.length === 0) { setFlash({ city: city.id, key, label: 'Queue full' }); clearTimeout(flashTimer.current); flashTimer.current = setTimeout(() => setFlash(null), 1500); return; }
+    keepInPlace(from);
+    setImproveHover(null);
+    changeQueue([...queue, ...added]);
+    setNotice(null);
+    setFlash({ city: city.id, key, label: `Queued ${added.length}` });
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 1500);
   };
   /** True when it replaced the current build: that shows the G17 notice, which must not be hidden by the next decision. */
   const buildNow = (item: ProductionItem, from?: Element | null): boolean => {
@@ -713,6 +733,30 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const placingHere = !!site && placing(site.building);
     // A full queue refuses before the map opens, so a tile is never picked for an order the core would reject.
     const openPlace = (intent: 'build' | 'queue' | 'buy') => { if (intent === 'queue' && queue.length >= 50) refuseQueue(o.item, 'Queue full'); else startPlace(site!.building, intent); };
+    // "Queue all N": every free tile of a terrain improvement (nearest first), every Walls stack left,
+    // or unbuilt Walls with all their stacks. Shown only when it saves a click.
+    const wallsLeft = isUpgradeWalls(o.item) ? Math.max(0, wallsUpgradesLeft - positions.length) : 0;
+    const wallsUpgradeNext = o.item.kind === 'Building' && o.item.building === 'Walls' && positions.length === 0 && !repairing
+      && unavailable.some((u) => isUpgradeWalls(u.item) && u.prerequisite_building === 'Walls');
+    const allItems: ProductionItem[] = view.finished || observerActive || city.owner !== view.me || unplaced || resourceBlocked || !!o.improvement?.repair ? []
+      : terrainAuto ? terrainRemaining.get(imp!.improvement) ?? []
+        : wallsLeft > 0 ? Array.from({ length: wallsLeft }, () => o.item)
+          : wallsUpgradeNext ? [o.item, ...Array.from({ length: wallsUpgradesLeft - queue.filter(isUpgradeWalls).length }, (): ProductionItem => ({ kind: 'Building', building: 'UpgradeWalls' }))]
+            : [];
+    // Keyed by kind for terrain cards (their item changes tile once the first is claimed), by item otherwise.
+    const allKey = terrainAuto ? `all:terrain:${imp!.improvement}` : `all:${key}`;
+    const allFlash = flash?.key === allKey && flash.city === city.id ? flash.label : null;
+    // A card whose every copy was just queued stays for the confirmation, with nothing left to click.
+    const spent = !!allFlash && allItems.length === 0;
+    const allWhat = terrainAuto ? `${allItems.length} ${improvementName(imp!.improvement, null)}${imp!.improvement === 'Aquaculture' ? '' : 's'}, nearest first,`
+      : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} Walls upgrades`;
+    // The label says what it counts where the card's name doesn't (a Walls card queues Walls and its upgrades).
+    const allLabel = terrainAuto ? `Queue all ${allItems.length}` : wallsUpgradeNext ? `Queue Walls + ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `Queue ${allItems.length} upgrades`;
+    const queueAll = allItems.length > 1 || allFlash ? <button className={`queue-all${allFlash?.startsWith('Queued') ? ' queued' : ''}`} data-testid="queue-all"
+      aria-label={`Queue all: ${allWhat}`} title={queue.length >= 50 ? QUEUE_FULL : `Add ${allWhat} to the end of the queue`}
+      disabled={queue.length >= 50 || allItems.length < 2} onClick={(event) => appendAll(allItems, allKey, event.currentTarget)}>
+      {allFlash ? <>{allFlash.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{allFlash}</> : queue.length >= 50 ? 'Queue full' : allLabel}
+    </button> : null;
     const tile = imp?.tile ?? (unplaced ? undefined : site?.tile);
     const picked = !!tile && !!improve.pick && hexEq(improve.pick, tile);
     // Map-first: an improvement card lights its target tile on the map while hovered or focused.
@@ -753,7 +797,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         aria-disabled={resourceBlocked || undefined}
         aria-description={resourceBlocked ? `${o.resource_blocker}${o.supply_need ? ` Open ${o.supply_need} supply.` : ''}` : undefined}
         title={imp || site ? detail : undefined}
-        disabled={view.finished} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
+        disabled={view.finished || spent} onClick={(event) => { if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (o.supply_need) openResourceChip(o.supply_need); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={20} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
         <span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={`gives up ${yieldsText(o.wonder.lost)}`} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
@@ -769,7 +813,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       </button>
     </>;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
-    const hasSecondary = touch || hasBuy;
+    const hasSecondary = touch || hasBuy || !!queueAll;
     return <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') && <p>Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.</p>}{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
@@ -778,6 +822,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
           {flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : duplicate ? 'In the queue' : queue.length >= 50 ? 'Queue full' : '+ Queue'}
         </button>}
+        {queueAll}
         {hasBuy ? <>
         <Tip content={`${reason ? `${reason}${reason.endsWith('.') ? ' ' : '. '}` : price !== null && !selectedBuy ? `Costs ${price} of your ${purchase.gold} Gold, leaving ${purchase.gold - price}. ` : ''}${o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Consumes 1 population (Mass Conscription). ' : ''}${purchase.breakdown}`}>
           <button className={`btn-buy ${selectedBuy ? 'active' : ''}`} aria-pressed={selectedBuy}
@@ -785,7 +830,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             aria-describedby={`purchase-status-${city.id}`}
             disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? openPlace('buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
             {/* G16: the price is a spend chip; a chosen buy keeps it, with ✓ (clicking again cancels). */}
-            {selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}
+            {/* A phone reads it as a plain price ("Buy 120 Gold"); the spend chip with its minus is the desktop's. */}
+            {phone && !selectedBuy ? <>Buy{price !== null && !(resourceBlocked && !selectedBuy) && <span className="buy-price"><Amount n={price} unit="Gold" /></span>}</>
+              : <>{selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}</>}
           </button>
         </Tip>
         </> : null}
@@ -798,6 +845,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         <div className="production-refusal"><Amounts text={reason} /></div>}
       {o.item.kind === 'Building' && <WhereToBuild item={o.item} here={city.id} onEdit={keepInPlace} />}
       {flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{flash.label.startsWith('Queued') ? `${name}: ${flash.label} in the queue` : `${name}: ${flash.label}`}</span>}
+      {allFlash && <span className="sr-only" role="status">{allFlash.startsWith('Queued') ? `${allFlash} in the queue` : allFlash}</span>}
     </div>;
   };
   /** The newer unit of a line that its strategic resource holds back: one line under the unit the city can build now. */
@@ -825,7 +873,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     const buyReason = wallsOnly ? "Walls must be built with Production; they can't be bought." : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
-    const hasSecondary = touch || hasBuy;
+    // A phone shows a card it can't build yet as one quiet row: tapping it says why, so no greyed + Queue or Buy.
+    const hasSecondary = !phone && (touch || hasBuy);
     return <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
       <Tip as="div" placement="right" summary={why.full} content={<><p><Amounts text={`${why.full} ${descriptionOf(u.item, faction)}`} /></p>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
@@ -916,13 +965,20 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   }
   const terrainOrder: ImprovementKind[] = ['Farm', 'Mine', 'LumberMill', 'Aquaculture'];
   const terrainCounts = new Map<ImprovementKind, number>();
+  const terrainRemaining = new Map<ImprovementKind, ProductionItem[]>();
   const terrainPlaceCards = terrainOrder.flatMap((kind) => {
     const remaining = terrainImprovementOptions
       .filter((o) => o.item.kind === 'Improvement' && o.item.improvement === kind && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`))
       .sort((a, b) => distance(city.pos, (a.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile) - distance(city.pos, (b.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile));
     const firstRemaining = remaining[0];
-    if (!firstRemaining) return [];
+    if (!firstRemaining) {
+      // Just queued every tile with Queue all: the card stays while it confirms ("Queued N"), then goes.
+      const last = flash?.city === city.id && flash.key === `all:terrain:${kind}` && flash.label.startsWith('Queued')
+        ? terrainImprovementOptions.find((o) => o.item.kind === 'Improvement' && o.item.improvement === kind) : undefined;
+      return last ? [last] : [];
+    }
     terrainCounts.set(kind, remaining.length);
+    terrainRemaining.set(kind, remaining.map((o) => o.item));
     return [firstRemaining];
   });
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
@@ -1036,10 +1092,12 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   </div>;
   // On a phone a building city says what it builds right under its yields, so the short sheet shows it.
   const phoneNowFirst = phone && !idleChoice && !observerActive && city.owner === view.me;
+  // An idle phone city with nothing stored goes straight to its choice: an empty meter and "Queue: Empty" only repeat it.
+  const phoneIdleQuiet = phone && idleChoice && storedProduction === 0;
   const nowBlock = <>
-      <div className="cp-block">
+      <div className={`cp-block${phoneIdleQuiet ? ' cp-idle-quiet' : ''}`}>
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production}
+        {!phoneIdleQuiet && <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped ? 'Waiting for the tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
@@ -1091,7 +1149,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
-          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
+          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
@@ -1127,9 +1185,20 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {phoneNowFirst && nowBlock}
       {status}
       {!idleChoice && automationRow}
-      {city.owner === view.me && (view.aircraft ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="City hangar">
-        <b>Hangar {(view.aircraft ?? []).filter((a) => a.city === city.id).length} / {RULES.airBaseCap}</b>
-        {(view.aircraft ?? []).filter((a) => a.city === city.id).map((a) => <button key={a.id} className="btn quiet" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>{baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction)} · {a.hp} health</button>)}
+      {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
+        {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
+        <Tip content={`Aircraft based in ${city.name}: ${based.length} of ${hangarCap} hangar slots used.`}><b>Hangar</b></Tip>
+        {Array.from({ length: Math.max(hangarCap, based.length) }, (_, i) => {
+          const a = based[i];
+          if (!a) return <span key={`empty-${i}`} className="hangar-slot empty" role="img" aria-label="Empty hangar slot" data-testid="hangar-slot-empty" />;
+          const name = baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction);
+          return <Tip key={a.id} content={`${name} · ${a.hp} health. Select it.`}>
+            <button className="hangar-slot filled" aria-label={`${name}, ${a.hp} health`} data-testid="hangar-slot" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>
+              <Icon name={unitIconName(a.kind, owner?.faction)} size={18} />
+              <span className="hangar-hp" aria-hidden="true"><span style={{ width: `${a.hp}%`, background: healthColor(a.hp / 100) }} /></span>
+            </button>
+          </Tip>;
+        })}
       </div>}
       {city.owner !== view.me && city.visible && (view.air_sightings ?? []).some((a) => a.city === city.id) && <div className="city-hangar" aria-label="Visible rival hangar">
         <b>Hangar in sight</b>
@@ -1187,9 +1256,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           ? <div data-testid="wonder-lost-queue"><p className="queue-empty"><span className="lbl">Queue</span> {queue.map((item) => itemName(item, owner?.faction)).join(' → ')} · waits for your choice</p>
             <div className="cp-resume"><button className="btn" disabled={view.finished} onClick={() => changeQueue(queue)}>Resume {itemName(queue[0], owner?.faction)}</button></div></div>
           : queue.length === 0
-          ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
+          ? phoneIdleQuiet ? null : <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
           : queue.length === 1
-            ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
+            ? phone ? null : <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
           : <>
             <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · builds in this order</span></div>
             <ol aria-label="Production queue" start={2}>
@@ -1266,7 +1335,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Each empire builds only one.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
             ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capturing a rival's wonder city denies its builder the VP.</p>
-            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with Production only. One built per empire, each once in the world: choose Build, then pick a highlighted tile on the map.</Tip>}
+            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with {owner ? costYield(owner.faction) : 'Production'} only. One built per empire, each once in the world: choose Build, then pick a highlighted tile on the map.</Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>
           <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}

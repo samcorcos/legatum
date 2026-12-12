@@ -131,7 +131,7 @@
 }
 .campaign-sub { font: italic 500 15px/1.1 var(--display); color: var(--ink-2); }
 .campaign-kind { display: inline-flex; align-items: center; gap: 8px; }
-.campaign-launch .campaign-group { gap: 7px; padding-top: 10px; }
+.campaign-launch .campaign-group { gap: 4px; padding-top: 8px; }
 .campaign-launch .campaign-row { grid-template-columns: minmax(0, 96px) 1fr 32px; }
 .campaign-launch-actions { display: flex; flex-direction: column; gap: 8px; }
 .campaign-go,
@@ -165,3 +165,6 @@
 .campaign-dispatch[data-testid='campaign-fallen'] .campaign-title { text-align: center; }
 .campaign-dispatch[data-testid='campaign-fallen'] .campaign-kicker { text-align: center; }
 .campaign-pair > span.bad { color: var(--bad); }
+.campaign-warning { border-left: 3px solid var(--bad); padding-left: 9px; }
+.campaign-warning b { display: block; color: var(--bad); }
+.campaign-warning .btn { display: block; margin-top: 6px; white-space: normal; }

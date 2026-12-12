@@ -1,0 +1,42 @@
+// What a ranged unit could shoot at this turn, from the player's own knowledge (core
+// `battle::ranged_target` / `ranged_camp`). Kept free of the store so orders.ts and the unit card can
+// ask it without an import cycle; commands.ts re-exports the target tests.
+import type { Hex, PlayerView, UnitView } from './types';
+import { atWar, canEnter } from './diplomacy';
+import { distance, hexEq, tileIndex } from './hex';
+import { shotBlockReason } from './los';
+
+/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians), or an empty barbarian camp in sight (rules 141: a shot destroys it). */
+export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
+  return v.cities.some((c) => hexEq(c.pos, h) && atWar(v, c.owner))
+    || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner))
+    || emptyCampAt(v, h);
+}
+
+/** A barbarian camp in sight with no unit on it: a shot or air strike destroys it (core `rules::bombard`, no Gold). */
+export function emptyCampAt(v: PlayerView, h: Hex): boolean {
+  return (v.barbarian_camps ?? []).some((c) => c.visible && hexEq(c.pos, h))
+    && !v.units.some((u) => hexEq(u.pos, h));
+}
+
+/**
+ * True when this unit of yours can make a ranged attack this turn at something in sight: it has moves,
+ * is free to shoot (not holding a city down, not embarked, not in closed foreign territory), and a target
+ * at War is within range with a clear line. Ranged attacks land together with walled-city fire (core
+ * `battle::resolve_ranged`), so a unit that city fire destroys this turn still gets this shot off.
+ */
+export function hasRangedShot(view: PlayerView, unit: UnitView): boolean {
+  if (unit.owner !== view.me || unit.ranged <= 0 || unit.moves_left <= 0 || unit.occupation_lock != null) return false;
+  const tile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
+  if (!tile || tile.terrain === 'Coast' || !canEnter(view, unit.kind, tile.owner ?? null)) return false;
+  const inSight = (h: Hex) => {
+    const d = distance(unit.pos, h);
+    return d >= 1 && d <= unit.range && !!view.tiles[tileIndex(h, view.width, view.height)]?.visible;
+  };
+  const targets = [
+    ...view.units.filter((u) => u.military && atWar(view, u.owner)).map((u) => u.pos),
+    ...view.cities.filter((c) => atWar(view, c.owner)).map((c) => c.pos),
+    ...(view.barbarian_camps ?? []).filter((c) => emptyCampAt(view, c.pos)).map((c) => c.pos),
+  ];
+  return targets.some((h) => inSight(h) && !shotBlockReason(view, unit.pos, h, unit.kind));
+}

@@ -1,4 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
+// a switch stands in for it so the advisor's Heal guard can be checked on the fixture engine.
+const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
+vi.mock('../cityFire', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../cityFire')>();
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+    // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
+});
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
@@ -127,11 +137,25 @@ describe('feature discovery', () => {
     d.producing = { kind: 'Project', project: 'Gold' };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('productionQueue');
   });
+  it('never rings Queue all: it is a labelled link on a card the advisor already rings (deliberate skip)', async () => {
+    const { ctx, city } = await fixture();
+    ctx.selection = { kind: 'city', id: city.id };
+    const d = city.detail!;
+    d.producing = { kind: 'Improvement', tile: city.pos, improvement: 'Farm' };
+    d.production_queue = [];
+    const s = discoverySuggestion(ctx, seen, [], {});
+    expect(JSON.stringify(s ?? {})).not.toMatch(/queueAll|queue-all/i);
+  });
 
   it('teaches healing and city auto-fire only when those controls apply', async () => {
     const { ctx, city, scout } = await fixture();
     ctx.selection = { kind: 'unit', id: scout.id };
     scout.hp = 60; scout.resting_heal = { total: 10, parts: [['Rest', 10]] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
+    // City fire that destroys the unit before anyone moves: resting saves nothing.
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
+    fire.lethal = false;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
     scout.resting_heal.total = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
@@ -149,6 +173,14 @@ describe('feature discovery', () => {
     const tile = view.tiles.find((t) => t.owner === view.me);
     expect(tile).toBeTruthy();
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('80 Gold'), steps: [{ target: { name: 'upgrade' } }] });
+    // A unit city fire destroys before anyone moves is offered no Upgrade (#1632).
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+    // ...unless the upgrade itself saves it: it lands before the shot.
+    fire.saves = true;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('modernize');
+    fire.saves = false;
+    fire.lethal = false;
     view.economy.gold = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
@@ -210,6 +242,13 @@ describe('feature discovery', () => {
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
     expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
+    fire.lethal = true;
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    // Siege never saves it, even where an upgrade would.
+    fire.saves = true;
+    expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
+    fire.saves = false;
+    fire.lethal = false;
     // Suppressed when no spare Iron remains.
     view.supply = [{ resource: 'Iron', spare: 0 } as NonNullable<typeof view.supply>[number]];
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
@@ -369,6 +408,11 @@ describe('feature discovery', () => {
     // advisorWhy explains Mine pillage Gold payout.
     scout.pillage = { improvement: 'Mine', heal: 0, gold: 50 };
     expect(advisorWhy({ type: 'Pillage', unit: scout.id }, view, undefined, scout)).toContain('50 Gold');
+
+    // A faction without Gold (the Inca) is promised neither Gold nor 0 health.
+    scout.pillage = { improvement: 'Mine', heal: 0, gold: 0 };
+    const noGold = discoverySuggestion({ ...ctx, selection: null }, seen, [], {});
+    expect(noGold!.why).toBe('Pillaging an enemy Mine stops its tile bonus until repaired.');
 
     // Repair recommendations say Repair rather than Build.
     const repairItem = { kind: 'Improvement' as const, tile: city.pos, improvement: 'Mine' as const };
@@ -906,6 +950,17 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
     view.diplomacy.relations = [makeRelation('War')];
 
+    // Melee-line targets (anti-mounted bonus) and unfavourable forecasts never trigger Harrying (#1542).
+    (foe as { kind: string }).kind = 'Spearman';
+    foe.fortify = 2;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    (foe as { kind: string }).kind = 'Archer';
+    foe.fortify = 0;
+    const losing = () => ({ expected_damage_to_attacker: 41, expected_damage_to_defender: 22 }) as unknown as import('../types').BattleForecast;
+    expect(discoverySuggestion({ ...ctx, forecast: losing }, seen, [], {})?.id).not.toBe('harrying');
+    const winning = () => ({ expected_damage_to_attacker: 18, expected_damage_to_defender: 45 }) as unknown as import('../types').BattleForecast;
+    expect(discoverySuggestion({ ...ctx, forecast: winning }, seen, [], {})?.id).toBe('harrying');
+
     // Occupation-locked, already ordered, seen, or skipped suppresses Harrying.
     horse.occupation_lock = rival.id;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
@@ -1105,6 +1160,6 @@ describe('feature discovery', () => {
     expect(milLesson?.id).toBe('rivers');
     expect(milLesson?.steps[0].instruction).toBe('Hover over the river tile to inspect its yields and crossing rules.');
     expect(milLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
-    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Tap the river tile to inspect its yields and crossing rules.');
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Press and hold the river tile to see its yields and crossing rules.');
   });
 });

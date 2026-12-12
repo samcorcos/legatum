@@ -36,6 +36,10 @@ export type UnitKind =
   | 'MechanisedInfantry' | 'MainBattleTank' | 'RocketArtillery' | 'JetFighter' | 'JetBomber';
 /** A military unit's class (core `UnitClass`): melee beats mounted, ranged beats melee, mounted beats ranged. */
 export type UnitClass = 'Melee' | 'Ranged' | 'Mounted' | 'Air';
+/** A unit's battle record (core `state::BattleRecord`); zero counts are omitted. */
+export interface BattleRecord { battles?: number; kills?: number; cities?: number; site?: Hex | null; city_site?: Hex | null }
+/** The deed an earned name honours (core `battle_record::NameDeed`). */
+export type NameDeed = 'TookCity' | 'Destroyed' | 'HeldGround';
 export type VeteranPerk =
   | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
   | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
@@ -392,6 +396,8 @@ export interface UnitView {
   promotions?: VeteranPerk[];
   /** Deterministic or player-chosen veteran name (visible only where the unit is visible). */
   name?: string | null;
+  /** Own units only: battles fought, enemy units destroyed, cities taken (core `Unit::record`). */
+  record?: BattleRecord | null;
   /** Own ground combat units only: binary A/B specializations ready to pick via `PromoteUnit`. */
   promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Own units only, occupation lock: the civ this unit is locked in its city against. */
@@ -544,7 +550,7 @@ export interface CityDetail {
   turns_to_heal?: number | null;
   /** An at-war military unit is adjacent, so the city regains no HP at the end of this turn; absent otherwise. */
   heal_blocked?: boolean;
-  /** The city took battle damage on the turn that just resolved (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
+  /** The city took battle damage on the turn that just resolved and was already held by its owner then (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
   attacked_last_turn?: boolean;
   /** Walls, Upgrade Walls and Repair Walls cannot finish or be bought now: the city is under attack (core `rules::cities::walls_work_blocked`). */
   walls_blocked?: boolean;
@@ -1353,7 +1359,7 @@ export interface EmpireHistory {
 export type Chronicle =
   | { kind: 'Founded'; turn: number; player: PlayerId; city: string }
   | { kind: 'Captured'; turn: number; by: PlayerId; from: PlayerId; city: string }
-  | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean }
+  | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean; bombed?: boolean }
   | { kind: 'War'; turn: number; a: TeamId; b: TeamId; by?: TeamId | null }
   | { kind: 'Peace'; turn: number; a: TeamId; b: TeamId }
   | { kind: 'Era'; turn: number; player: PlayerId; era: number; first: boolean }
@@ -1556,7 +1562,9 @@ export type Event =
   /** Team only: Gold one empire gave a teammate, after this turn's purchases. */
   | { type: 'GoldGiven'; from: PlayerId; to: PlayerId; amount: number }
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
-  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean }
+  /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
+  | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number }
+  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
@@ -1617,13 +1625,15 @@ export type Event =
   | { type: 'BarbarianCampDiscovered'; camp: number; team: TeamId; at: Hex }
   | { type: 'BarbarianScoutSpotted'; unit: UnitId; city: CityId; owner: PlayerId; at: Hex }
   | { type: 'BarbarianRaidLaunched'; camp: number; city: CityId; owner: PlayerId; direction: string }
-  | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number }
+  /** `bombed` (rules 141): blown up by a shot or air strike on the empty camp, for no Gold. */
+  | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean }
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
+  | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
@@ -1666,6 +1676,16 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
+  /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
+  bombard?: BombardForecast;
+}
+
+/** Core `forecast::BombardForecast`: one population per hit, the city destroyed by the hit on its last; an empty camp destroyed outright. No XP, no Gold. */
+export interface BombardForecast {
+  population: number;
+  population_lost: number;
+  destroys: boolean;
+  camp?: boolean;
 }
 
 /** Core `forecast::AirDefenceForecast`: the duel an Air Defence fights in a Fighter's place. The Air Defence takes no damage. */

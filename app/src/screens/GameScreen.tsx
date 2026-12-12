@@ -5,6 +5,9 @@ import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentT
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { itemName } from '../data';
+import { comingTurnMoves, moveBonusSource } from '../path';
+import { Bar } from '../ui/bits';
+import { MovePips } from '../ui/MovePips';
 import { useAdvisor } from '../ui/advisorModel';
 import { MapCanvas } from '../map/MapCanvas';
 
@@ -88,7 +91,7 @@ import { EraNotice } from '../ui/EraNotice';
 import { plainOrderError } from '../format';
 import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../gameplayKeys';
-import { playerColor } from '../theme';
+import { healthColor, playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
 import { PhoneNextBuildRing } from '../ui/PhoneNextBuild';
 import { ObserverBar } from '../ui/ObserverBar';
@@ -98,6 +101,7 @@ import '../ui/phoneLayout.css';
 import '../ui/phoneViews.css';
 import '../ui/phonePolishViews.css';
 import '../ui/phonePolishHud.css';
+import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 
 export function GameErrorToast() {
@@ -195,7 +199,7 @@ const SelectionDock = memo(function SelectionDock() {
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
           collapse={(!!unit && mode !== 'normal') || yieldsLesson}
           peek={unit && <>
-            <div className="phone-peek-title"><b>{unitName}</b><span>Health {unit.hp} · Moves {unit.moves_left}/{unit.max_moves}</span></div>
+            <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} bonus={moveBonusSource(view, unit)} /></span></div>
             <UnitPanel unit={unit} view={view} peek />
           </>}>{panel}</PhoneSheet>}
       </div>

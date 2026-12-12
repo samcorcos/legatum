@@ -93,7 +93,7 @@
 /* Three distinct states: a light hover tint, the chosen tile (full fill, accent bar, ring, bold
    name and a check) and the focus ring. A hover that matched the choice would read as two choices. */
 @media (hover: hover) {
-  .fs-tile:hover {
+  .fs-tile:not(.locked):hover {
     background: color-mix(in srgb, var(--panel-2) 50%, transparent);
   }
 }
@@ -644,4 +644,25 @@
 .fs-tile:has(.fs-early-tag) .fs-tile-check {
   top: auto;
   bottom: 3px;
+}
+
+/* A paid faction a human seat does not own (purchases.ts): dimmed, not choosable, and its tagline says so
+   on every layout. AI seats never see this. */
+.fs-tile.previewing {
+  outline: 1px dashed var(--frame);
+  outline-offset: -1px;
+}
+.fs-paid-note {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.fs-tile.locked .fs-thumb,
+.fs-tile.locked .fs-tile-name {
+  opacity: 0.55;
+}
+.fs-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
 }

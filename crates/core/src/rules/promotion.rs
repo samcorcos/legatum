@@ -228,73 +228,6 @@ pub fn sanitize_unit_name(raw: &str) -> Result<String, String> {
     Ok(cleaned)
 }
 
-fn ordinal(n: u32) -> String {
-    let suffix = match (n % 100, n % 10) {
-        (11..=13, _) => "th",
-        (_, 1) => "st",
-        (_, 2) => "nd",
-        (_, 3) => "rd",
-        _ => "th",
-    };
-    format!("{n}{suffix}")
-}
-
-/// Deterministic, faction-flavored military title assigned when a ground combat unit chooses its
-/// 3rd veteran specialization. Consumes zero RNG and uses the unit's id so every veteran in a
-/// game gets a distinct ordinal.
-pub fn default_veteran_name(faction: Faction, kind: UnitKind, id: UnitId) -> String {
-    let titles = veteran_titles(faction, data::unit_class(kind));
-    let ord = ordinal(id.0.saturating_add(1));
-    let title = titles[(id.0 as usize) % titles.len()];
-    format!("{ord} {title}")
-}
-
-/// The three regimental titles a faction's veterans of one class draw from (exported to the UI via
-/// `rules.generated.json` `promotion.veteranTitles`, so the promotion picker can show the default name).
-pub fn veteran_titles(faction: Faction, class: Option<UnitClass>) -> [&'static str; 3] {
-    use Faction::*;
-    use UnitClass::*;
-    match (faction, class) {
-        (Rome, Some(Melee)) => ["Legio", "Praetorian Guard", "Cohort"],
-        (Rome, Some(Ranged)) => ["Sagittarii", "Ballista Battery", "Velites"],
-        (Rome, Some(Mounted)) => ["Equites", "Ala Cavalry", "Cataphractarii"],
-        (Sparta, Some(Melee)) => ["Mora", "Hippeis Guard", "Iron Phalanx"],
-        (Sparta, Some(Ranged)) => ["Skiritai", "Helot Skirmishers", "Peltast Band"],
-        (Sparta, Some(Mounted)) => ["Laconian Horse", "Hipparchy", "Outriders"],
-        (Athens, Some(Melee)) => ["Hoplite Taxis", "Athenian Phalanx", "Piraeus Guard"],
-        (Athens, Some(Ranged)) => ["Toxotai", "Acropolis Archers", "Siege Battery"],
-        (Athens, Some(Mounted)) => ["Hippeis", "Attic Cavalry", "Prodromoi"],
-        (Byzantium, Some(Melee)) => ["Varangian Guard", "Tagma", "Thematic Guard"],
-        (Byzantium, Some(Ranged)) => ["Toxotai", "Greek Fire Corps", "Siphon Battery"],
-        (Byzantium, Some(Mounted)) => ["Kataphraktoi", "Scholae", "Excubitors"],
-        (Egypt, Some(Melee)) => ["Medjay", "Pharaoh's Guard", "Khopesh Division"],
-        (Egypt, Some(Ranged)) => ["Nubian Archers", "Nile Bowmen", "Sun Battery"],
-        (Egypt, Some(Mounted)) => ["Chariot Corps", "Desert Lancers", "Horus Riders"],
-        (Aztecs, Some(Melee)) => ["Jaguar Warriors", "Eagle Warriors", "Cuachicqueh"],
-        (Aztecs, Some(Ranged)) => ["Atlatl Corps", "Obsidian Slingers", "Teocalli Battery"],
-        (Aztecs, Some(Mounted)) => ["Tlacochcalcatl", "Coyote Runners", "Sun Riders"],
-        (Celts, Some(Melee)) => ["Fianna", "Gallowglass", "Highland Clan"],
-        (Celts, Some(Ranged)) => ["Slingers", "Forest Bowmen", "Crag Battery"],
-        (Celts, Some(Mounted)) => ["Essedarii", "Border Reivers", "Celtic Horse"],
-        (Germany, Some(Melee)) => ["Landsknechts", "Grenadiers", "Iron Division"],
-        (Germany, Some(Ranged)) => ["Jaegers", "Krupp Battery", "Fusiliers"],
-        (Germany, Some(Mounted)) => ["Panzer Division", "Uhlan Lancers", "Cuirassiers"],
-        (Mongols, Some(Melee)) => ["Kheshig", "Tumen Guard", "Noyan Foot"],
-        (Mongols, Some(Ranged)) => ["Steppe Bowmen", "Mangonel Corps", "Ordu Archers"],
-        (Mongols, Some(Mounted)) => ["Horde", "Keshig Riders", "Golden Tumen"],
-        (India, Some(Melee)) => ["Rajput Guard", "Kshatriya Corps", "Deccan Foot"],
-        (India, Some(Ranged)) => ["Dhanurdhara", "Bamboo Bowmen", "Mysore Battery"],
-        (India, Some(Mounted)) => ["Mahout Corps", "Maratha Horse", "Sawar Lancers"],
-        (Switzerland, Some(Melee)) => ["Swiss Guard", "Alpine Pike", "Halberdiers"],
-        (Switzerland, Some(Ranged)) => ["Crossbow Guild", "Marksmen", "Redoubt Battery"],
-        (Switzerland, Some(Mounted)) => ["Dragoon Corps", "Alpine Lancers", "Swiss Horse"],
-        (Russia, Some(Melee)) => ["Streltsy", "Preobrazhensky", "Guards Division"],
-        (Russia, Some(Ranged)) => ["Siberian Rifles", "Katyusha Battery", "Jaeger Corps"],
-        (Russia, Some(Mounted)) => ["Don Cossacks", "Hussar Regiment", "Guard Lancers"],
-        (_, _) => ["Veteran Corps", "Guard Regiment", "Vanguard"],
-    }
-}
-
 /// Validate `Order::RenameUnit { unit, name }` and return the sanitized name.
 pub fn check_rename(
     state: &GameState,
@@ -1410,46 +1343,6 @@ mod tests {
     }
 
     #[test]
-    fn default_veteran_names_are_deterministic_and_valid_for_all_factions() {
-        let kinds = [UnitKind::Spearman, UnitKind::Archer, UnitKind::Horseman];
-        for faction in Faction::ALL {
-            for kind in kinds {
-                let first = default_veteran_name(faction, kind, UnitId(0));
-                let second = default_veteran_name(faction, kind, UnitId(1));
-                let repeat = default_veteran_name(faction, kind, UnitId(0));
-                assert_eq!(first, repeat, "default name must be deterministic");
-                assert_ne!(
-                    first, second,
-                    "distinct unit ids must produce distinct names"
-                );
-                assert_eq!(
-                    sanitize_unit_name(&first).unwrap(),
-                    first,
-                    "generated name {first:?} must pass sanitization"
-                );
-                assert!(first.starts_with("1st "));
-                assert!(second.starts_with("2nd "));
-            }
-        }
-        assert!(
-            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(10))
-                .starts_with("11th ")
-        );
-        assert!(
-            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(11))
-                .starts_with("12th ")
-        );
-        assert!(
-            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(12))
-                .starts_with("13th ")
-        );
-        assert!(
-            default_veteran_name(Faction::Rome, UnitKind::Spearman, UnitId(20))
-                .starts_with("21st ")
-        );
-    }
-
-    #[test]
     fn tier_3_promotion_assigns_default_name_and_survives_upgrade_and_serde() {
         let mut s = game(&[0, 1]);
         s.players[0].faction = Faction::Rome;
@@ -1505,7 +1398,7 @@ mod tests {
                 }],
             ),
         );
-        let expected = default_veteran_name(Faction::Rome, UnitKind::Spearman, a);
+        let (expected, _, _) = super::super::battle_record::earned_name(&s2, a).unwrap();
         assert_eq!(s3.units[&a].name.as_deref(), Some(expected.as_str()));
 
         // Custom rename persists across UpgradeUnit and JSON round-trip.

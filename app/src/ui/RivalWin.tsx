@@ -23,7 +23,7 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
 /** Opens the Declare War dialog for `team` (the same confirmation as an attack on its city), with no attack attached. */
 export function openDeclareWar(view: PlayerView, team: number) {
   const s = useGame.getState();
-  s.set({ warPrompt: { seat: s.seat, view, unit: null, target: null, team } });
+  s.set({ vpExpanded: false, warPrompt: { seat: s.seat, view, unit: null, target: null, team } });
 }
 
 /** The plain facts and the actions against a team close to winning: who it is, who fights it, and what you may do about it. */
@@ -70,7 +70,7 @@ export function useCoalitionAllies(view: PlayerView | null, rival: { offers: { t
 /** Opens the Declare War dialog for `team` with Alliance offers to `allies` queued alongside: joining the coalition against it. */
 export function openJoinCoalition(view: PlayerView, team: number, allies: number[]) {
   const s = useGame.getState();
-  s.set({ warPrompt: { seat: s.seat, view, unit: null, target: null, team, allies } });
+  s.set({ vpExpanded: false, warPrompt: { seat: s.seat, view, unit: null, target: null, team, allies } });
 }
 
 /**

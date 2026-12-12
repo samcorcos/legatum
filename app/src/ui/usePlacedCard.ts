@@ -7,6 +7,8 @@ export interface CardAnchor {
   y: number;
   r: number;
   avoid: Box[];
+  /** City name banners: covered before a panel. */
+  banners?: Box[];
   /** The selected unit's tile: never covered while any other place fits. */
   unit?: Box;
   /** The route being previewed: the card prefers the side away from the unit and covers as little of it as it can. */
@@ -37,7 +39,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
         };
       });
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft });
+    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners });
     setPos((p) => (p && p.left === next.left && p.top === next.top ? p : next));
   });
   // No anchor: the card is laid out inline (inside the touch action card).

@@ -282,17 +282,6 @@ p {
   text-align: center;
   border-bottom: 1px solid var(--rule);
 }
-.ph-kicker {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font: 600 10px/1 var(--sans);
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--kicker-color);
-}
 .ph-title {
   display: flex;
   align-items: center;
@@ -310,11 +299,6 @@ p {
   margin-top: 4px;
   font: italic 400 14px/1.2 var(--display);
   color: var(--muted);
-}
-.ph-right {
-  position: absolute;
-  right: 12px;
-  top: 12px;
 }
 .hint {
   padding: 0 16px 12px;
@@ -442,7 +426,48 @@ p {
     linear-gradient(to bottom, rgba(242, 234, 216, 0.36), transparent 46%),
     radial-gradient(ellipse 80% 75% at 50% 46%, transparent 58%, rgba(74, 55, 30, 0.42));
 }
+/* The sun's warm bloom, placed on the painted sun (it moves with the painting) and breathing slowly. */
+.title-art-sun {
+  position: absolute;
+  left: var(--sun-x, 82%);
+  top: var(--sun-y, 35%);
+  width: 70vmax;
+  height: 70vmax;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side, rgba(255, 214, 150, 0.5), rgba(255, 206, 140, 0.16) 45%, transparent);
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+  pointer-events: none;
+  animation: title-sun 12s 1.2s ease-in-out infinite alternate;
+}
+@keyframes title-sun {
+  to { opacity: 1; }
+}
+/* A soft band of haze on the horizon, drifting at its own pace, so the plain reads as deep. */
+.title-art-haze {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: calc(var(--horizon, 40%) - 9vh);
+  height: 18vh;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(250, 240, 222, 0.55), transparent);
+  opacity: 0.32;
+  pointer-events: none;
+  animation: title-haze 40s ease-in-out infinite alternate;
+}
+@keyframes title-haze {
+  from { transform: translate3d(-30px, 0, 0); }
+  to { transform: translate3d(30px, 0, 0); }
+}
+.title-art.paused *,
+.title-art.paused {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
+  .title-art-sun,
+  .title-art-haze {
+    animation: none;
+  }
   .title-art-drift {
     transform: none;
   }
@@ -550,6 +575,11 @@ p {
   color: var(--ink);
   background: color-mix(in srgb, var(--bad) 7%, var(--panel));
   border-left: 3px solid var(--bad);
+}
+/* A condition the player may keep on purpose (Lockdown Mode): ink, not the error red. */
+.title-notice.info {
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border-left-color: var(--ink);
 }
 .title-actions {
   display: flex;
@@ -1009,7 +1039,13 @@ dialog.settings-modal {
 /* Egypt's tomb work while it is on: every city is stopped, so the count stays in the top bar. */
 .tomb-readout { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font: 600 12px/1.1 var(--sans); white-space: nowrap; }
 .tomb-readout svg { color: var(--gilt, #8f6f1c); }
-.tomb-readout .tomb-short { display: none; }
+/* Egypt's tomb readout: icon, "Royal Tomb 6/15" (as the race row counts it) and a thin progress underline.
+   Desktop drops the name early in the top bar's compaction, so the brand and Gold income stay; phones never
+   show it (the name ran over the Gold figure). */
+.tomb-readout .tomb-short { display: inline; font: 600 16px/1 var(--num-font); }
+:is(.topbar[data-compact~='tomb'] .tomb-readout, .tomb-readout.is-short) .tomb-long { display: none; }
+.tomb-readout { position: relative; padding-bottom: 4px; }
+.tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
 .faction-goal-progress { display: grid; gap: 3px; padding: 4px 8px; border-left: 3px solid var(--gilt); background: color-mix(in srgb, var(--gilt) 10%, var(--panel)); font: 600 11px/1.25 var(--sans); color: var(--ink); cursor: help; }
 .faction-goal-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--gilt) 20%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule); }
 .faction-goal-meter i { display: block; height: 100%; background: var(--gilt); }
@@ -1045,11 +1081,6 @@ dialog.settings-modal {
   .topbar[data-compact~='brand'] .brand { display: none; }
   /* The Switzerland' hoard readout is also in the race row and the Gold tooltip. */
   .topbar[data-compact~='hoard'] .gold-hoard-readout { display: none; }
-  /* Egypt's tomb readout: icon and "6/15" with a thin progress underline, early, so the brand and Gold income stay. */
-  .topbar[data-compact~='tomb'] .tomb-readout .tomb-long { display: none; }
-  .topbar[data-compact~='tomb'] .tomb-readout .tomb-short { display: inline; font: 600 16px/1 var(--num-font); }
-  .topbar[data-compact~='tomb'] .tomb-readout { position: relative; padding-bottom: 4px; }
-  .topbar[data-compact~='tomb'] .tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
   /* Keep painted art legible; narrow chips shed figures before art. */
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
   .topbar[data-compact~='erachip'] .supply-stat b { font-size: 0; }
@@ -1484,6 +1515,8 @@ dialog.settings-modal {
 .up-status-why.up-lock svg, .up-status-why.up-lock img {
   vertical-align: -2px;
 }
+/* City fire the unit takes before anyone moves: red, as on the move preview; "destroys" marks a lethal shot. */
+.up-status-why.up-city-fire svg, .up-status-why.up-city-fire img { vertical-align: -2px; }
 .up-status-why.road {
   color: var(--ink-2);
   font-size: 11px;
@@ -1769,6 +1802,19 @@ dialog.settings-modal {
 .cp-fire.fires {
   color: var(--ink);
 }
+/* Rules 141: a city at 0 health with nobody inside loses population to every hit. The ochre is the banner's notch colour. */
+.cp-exposed [data-testid="city-exposed"] {
+  color: #8a5420;
+}
+.cp-exposed [data-testid="city-exposed"]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 4px;
+  margin-right: 6px;
+  vertical-align: 2px;
+  background: repeating-linear-gradient(90deg, #b9772f 0 2.5px, transparent 2.5px 4px);
+}
 /* A foreign city's card: where you stand with its empire, then what you can do about it. */
 .foreign-city {
   padding: 4px 16px 16px;
@@ -1941,7 +1987,8 @@ dialog.settings-modal {
 /* Disclosures inside panels (city world wonders, research city forecasts)
    share one treatment: a tracked label with a turning marker, not the browser default. */
 .cp-great-works > summary,
-.research-detail details > summary {
+.research-detail details > summary,
+.touch-tile-details > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1954,11 +2001,13 @@ dialog.settings-modal {
   color: var(--label-color);
 }
 .cp-great-works > summary::-webkit-details-marker,
-.research-detail details > summary::-webkit-details-marker {
+.research-detail details > summary::-webkit-details-marker,
+.touch-tile-details > summary::-webkit-details-marker {
   display: none;
 }
 .cp-great-works > summary::before,
-.research-detail details > summary::before {
+.research-detail details > summary::before,
+.touch-tile-details > summary::before {
   content: '';
   flex: none;
   border-left: 5px solid currentColor;
@@ -1966,12 +2015,14 @@ dialog.settings-modal {
   transition: transform 0.15s;
 }
 .cp-great-works[open] > summary::before,
-.research-detail details[open] > summary::before {
+.research-detail details[open] > summary::before,
+.touch-tile-details[open] > summary::before {
   transform: rotate(90deg);
 }
 @media (hover: hover) {
   .cp-great-works > summary:hover,
-.research-detail details > summary:hover {
+.research-detail details > summary:hover,
+.touch-tile-details > summary:hover {
     color: var(--accent);
   }
 }
@@ -3155,6 +3206,18 @@ dialog.settings-modal {
   max-height: calc(100% - 72px);
   overflow: hidden;
 }
+/* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
+.forecast:has([data-testid="forecast-hold"]) { width: 368px; }
+@media (max-height: 760px) {
+  .forecast:has([data-testid="forecast-hold"]) {
+    .forecast-risk { font-size: 12px; line-height: 1.2; }
+    /* The two strength totals already appear above the bars. Keep every modifier. */
+    .forecast-head .forecast-kind:not(:has(.forecast-key)), .forecast-bd .bd-total { display: none; }
+    .forecast-bd .bd-row { gap: 4px; font-size: 12px; }
+    .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+    .fside-name { font-size: 15px; }
+  }
+}
 /* The compact default card fits; an opened explanation remains reachable at every height. */
 .forecast.forecast:has(.forecast-strike details[open], details.forecast-strike[open]) { overflow-y: auto; scrollbar-width: thin; }
 /* The touch card's forecast headline, above Confirm (playtest-6 H2). */
@@ -4189,8 +4252,12 @@ dialog.gameover::backdrop {
 .production-secondary button:disabled { cursor: default; color: var(--muted); text-decoration: none; }
 /* The Queue button confirms in place, same size as before and after: nothing under the pointer moves. */
 .production-secondary .queue-add { white-space: nowrap; }
-.production-secondary .queue-add.queued { color: var(--good); font-weight: 600; text-decoration: none; }
-.production-secondary .queue-add.queued .icon { vertical-align: -1px; }
+/* Queue all may name what it counts ("Queue Walls + 5 upgrades"), so it wraps inside the column. */
+.production-secondary .queue-all { white-space: normal; line-height: 1.25; }
+/* Text-link buttons in the secondary column read as links before hover, like Buy. */
+.production-secondary :is(.queue-add, .queue-all):not(.queued):not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.production-secondary :is(.queue-add, .queue-all).queued { color: var(--good); font-weight: 600; text-decoration: none; }
+.production-secondary :is(.queue-add, .queue-all).queued .icon { vertical-align: -1px; }
 .production-secondary .tip-trigger { display: block; }
 .production-refusal { grid-column: 1 / -1; padding: 3px 6px 5px; border-top: 1px solid var(--rule-2); color: var(--ink-2); font: 500 11px/1.25 var(--sans); }
 @media (min-width: 701px) and (max-height: 800px) {
@@ -4260,6 +4327,9 @@ dialog.gameover::backdrop {
 .research-chip-plan > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .research-chip-plan small { color: var(--muted); }
 .research-chip-plan .research-queue-number { min-width: 16px; height: 16px; font-size: 10px; }
+/* A Treatise taking all Science: the pause reads first, in bold chip ink (a chosen pause, not an alarm), in place of the progress bar. */
+.research-chip-pause { font-weight: 600; }
+.research-chip-pause small { font-weight: 400; }
 
 /* Disabled controls stay readable: a disabled label still says what is unavailable (and often
    why), so instead of fading the whole control, it loses its fill and emphasis and keeps muted
@@ -4353,7 +4423,12 @@ dialog.gameover::backdrop {
 
 /* Aircraft use the same left dock as ground units; the city holds only a hangar selector. */
 .city-hangar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 6px 18px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
-.city-hangar .btn { font-size: 11px; padding: 4px 6px; }
+.city-hangar .hangar-slot { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0 0 4px; border-radius: 4px; box-sizing: border-box; }
+.city-hangar .hangar-slot.filled { border: 1px solid color-mix(in srgb, var(--gilt) 60%, var(--rule)); background: color-mix(in srgb, var(--gilt) 8%, var(--panel)); color: var(--ink); cursor: pointer; }
+.city-hangar .hangar-slot.filled:hover, .city-hangar .hangar-slot.filled:focus-visible { border-color: var(--ink); }
+.city-hangar .hangar-slot.empty { border: 1px dashed var(--rule); opacity: 0.8; }
+.city-hangar .hangar-hp { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 2px; background: var(--rule); border-radius: 1px; overflow: hidden; }
+.city-hangar .hangar-hp > span { display: block; height: 100%; }
 .air-targets { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 @media (max-height: 700px) {
   /* Leave room below the last row when the browser rounds scrollIntoView's offset. */

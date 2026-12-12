@@ -151,7 +151,10 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-era.current { background: rgba(190, 160, 90, .07); }
 .tree-era-head { position: sticky; top: 0; z-index: 2; padding: 6px 24px; background: var(--panel); height: 44px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
 .tree-era-head b { font: 600 20px/1 var(--display); }
-.tree-era-head span { font: 11px/1.3 var(--sans); color: var(--ink-2); }
+.tree-era-head > span { font: 11px/1.3 var(--sans); color: var(--ink-2); }
+.tree-era-head .tree-era-pips { display: inline-flex; margin-left: 10px; vertical-align: middle; pointer-events: auto; } /* the era band ignores the pointer; its count tip must not */
+.tree-era-head .tree-era-pips .vh-pips { --pip: 7px; --pip-gap: 3px; }
+.tree-era.current .tree-era-pips .vh-pips i.on, .tree-list-era.current .tree-era-pips .vh-pips i.on { background: var(--gilt); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
 .tree-era.current .tree-era-head { border-bottom: 2px solid var(--gold, #a98b43); }
 .tree-links { position: absolute; inset: 0; pointer-events: none; }
 .tree-links path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; opacity: .28; }
@@ -222,7 +225,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   .tree-action { padding: 8px 12px; flex-direction: row; align-items: center; }
   .tree-action > b { flex: 1; }
   .tree-action .btn { flex: 1; width: auto; font-size: 10px; }
-  .tree-era-head b, .tree-era-head span { position: sticky; left: 12px; align-self: flex-start; max-width: calc(100vw - 36px); }
+  .tree-era-head > b, .tree-era-head > span { position: sticky; left: 12px; align-self: flex-start; max-width: calc(100vw - 36px); }
   .tree-note { padding: 4px 12px; font-size: 9px; }
 }
 

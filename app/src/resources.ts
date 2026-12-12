@@ -103,6 +103,19 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
   return `Bring ${any ? `another ${name} deposit` : `${withArticle(name)} deposit`} inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
 }
 
+/**
+ * The turn a Levy in force stops taking this resource from the viewer, or null (core `levy_text`; the Levy
+ * row in the supply table says the same turn). Only while the Levy takes some supply: a deposit's or an import's
+ * row before the Levy's own negative row.
+ */
+export function levyUntil(view: Pick<PlayerView, 'players' | 'me'>, s: Pick<SupplyView, 'resource' | 'supplied'>): number | null {
+  const levy = view.players.find((p) => p.id === view.me)?.levy;
+  return levy && levy.resources.includes(s.resource) && s.supplied.parts.some(([, v]) => v > 0) ? levy.until + 1 : null;
+}
+
+/** In place of the shortage fix while a Levy holds the supply: "The Levy takes all your Coal until turn 170." */
+export const levyClause = (r: Resource, until: number): string => `The Levy takes all your ${RESOURCE_INFO[r].name} until turn ${until}.`;
+
 /** How much of a supply is at work: everything that wants it, less what is idle. */
 export const supplyAtWork = (s: SupplyView): number => s.used.total - (s.idle?.length ?? 0);
 
@@ -199,14 +212,19 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
- * and, for strategic ones, the supply a deposit inside your borders gives.
+ * and, for strategic ones, the supply a deposit inside your borders gives and what uses it.
  */
 export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction)];
-  if (info.class === 'Strategic') lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+  if (info.class === 'Strategic') {
+    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
+    const users = resourceUsers(r, faction);
+    if (users) lines.push(`Used by ${users}`);
+  }
   return lines;
 }
 
