@@ -1,5 +1,6 @@
 import { ERA_NAMES, RULES } from '../data';
-import type { ResearchView, TechId, TechOption } from '../types';
+import { pendingAgePayment } from '../ageCards';
+import type { AgePrice, Order, OrderError, ResearchView, TechId, TechOption } from '../types';
 
 // Prerequisite branches and rolling two-era foundation, as the research screens see them (core `eras`):
 // researching an era-E technology requires its direct prerequisites plus every technology of era E - 2 and earlier.
@@ -68,6 +69,29 @@ export function unpaidTreatise(view: { me: number | string; players: readonly { 
 }
 
 type ForecastView = Parameters<typeof unpaidTreatise>[0] & { research: ResearchView; turn: number; economy: { science_per_turn: { total: number } } };
+
+type OrderedView = ForecastView & {
+  players: readonly { id: number | string; treatise?: { era?: number; price: number; paid: number } | null }[];
+  eras?: readonly { era: number; objectives: readonly { price?: AgePrice | null }[] }[];
+};
+
+/**
+ * The view every research forecast reads, with this turn's Treatise order applied. A valid Pay order for a
+ * Science Age card resolves before research (core `objectives::pay`, then `process_research`): the stored
+ * Science pays it first. If the bank covers the price the card scores at once and research goes on with
+ * what is left; otherwise the Treatise starts with the whole bank and takes this turn's Science too.
+ * A refused order, or none, leaves the view unchanged, so cancelling the order restores the old dates.
+ */
+export function withOrderedTreatise<V extends OrderedView>(view: V, orders: readonly Order[] = [], errors: readonly OrderError[] = []): V {
+  const queued = pendingAgePayment(orders, errors);
+  if (!queued || unpaidTreatise(view) !== null) return view;
+  const price = view.eras?.find((e) => e.era === queued.action.era)?.objectives[0]?.price;
+  if (price?.price !== 'Science') return view;
+  const bank = Math.max(0, view.research.progress);
+  if (bank >= price.amount) return { ...view, research: { ...view.research, progress: bank - price.amount } };
+  const treatise = { era: queued.action.era, price: price.amount, paid: bank };
+  return { ...view, research: { ...view.research, progress: 0 }, players: view.players.map((p) => (p.id === view.me ? { ...p, treatise } : p)) };
+}
 
 /** Turns until one tech is known if researched next: the same forecast as a one-tech queue, so every screen agrees. */
 export function techTurns(view: ForecastView, tech: TechId): number | null {
