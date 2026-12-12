@@ -112,6 +112,9 @@ Long-lived interactive loop (currently run by Gemini in Antigravity, written so 
 
 Single-owner loop (currently run by Gemini in Antigravity on the maintainer's Mac, self-scheduling a `+8m` one-off timer while active; paused on 2026-12-11 after Pass 158). Acquires the exclusive ledger lock (`~/LegatumData/game-analysis-ledger/.lock`, matching `tools/games/analyse_games.py`), polls Cloudflare R2 (`https://games.playlegatum.com/v1/read/games`), replays up to 2 due human games per pass on trusted `origin/master` commits (`game_dump` stdout for hash mismatches + `events.jsonl` for `OrderFailed`, skipping tape replay when `initial_state` is present, and `legatum-analyze` for archive/incident analysis), and files issues or Draft PRs under two-key peer review. Persistent ledger: `~/LegatumData/game-analysis-ledger/ledger.json` (`469` analysed games); cached engine binaries: `~/LegatumData/game-analysis/engine/bin/` and `~/LegatumData/game-analysis-ledger/engine/bin/`. Designed so any agent family (`gemini`, `claude`, or `chatgpt`) with `$LEGATUM_GAMES_READ_TOKEN` and the ledger can take it over. **Healthy:** `ledger.json` advances on new due uploads (or logs quiet ticks) when active. **Stop:** tell the running session to pause/stop, cancel its scheduled timer, and mark it paused here.
 
+<a id="astra-playtest"></a>
+<a id="gameplay-loop"></a>
+
 ## Mobile Gameplay Loop
 
 Touch, phone layouts and gestures. Use the [mobile stub](astra-playtest.md#mobile-gameplay-loop). Gaps between sessions are normal. At each hourly check, [resume or recover](astra-playtest.md#continuous-play-and-recovery) from the latest verified save under `/workspace/astra-runs/mobile/`. Pause this task by name in Codex. Both loops share issue search and independent review. Each keeps private campaign files and runs without locks.

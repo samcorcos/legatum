@@ -1,4 +1,4 @@
-# Playtest loop (shared by every agent family)
+# Gameplay Loop (shared by every agent family)
 
 The [Claude playtest](README.md#claude-playtest), [Mobile Gameplay Loop](README.md#mobile-gameplay-loop) and [Desktop Gameplay Loop](README.md#desktop-gameplay-loop) all follow the Prompt below. The [Codex stubs](astra-playtest.md) select the platform.
 
