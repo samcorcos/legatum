@@ -75,14 +75,14 @@ pub fn gold_as_food_target(
         .cities_of(player)
         .min_by_key(|c| (c.pos.distance(at), c.id))?;
     Some(crate::events::FoodReward {
-        city: city.id,
+        city: Some(city.id),
         food: gold,
     })
 }
 
 /// Pay a `gold_as_food_target` reward into its city's Food store.
 pub fn credit_food_reward(state: &mut GameState, reward: crate::events::FoodReward) {
-    if let Some(c) = state.cities.get_mut(&reward.city) {
+    if let Some(c) = reward.city.and_then(|id| state.cities.get_mut(&id)) {
         c.food_stored = crate::validation::add_stored(c.food_stored, reward.food);
     }
 }

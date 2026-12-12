@@ -480,7 +480,7 @@ fn the_inca_clear_a_camp_for_food_in_their_nearest_city() {
         gold: 0,
         bombed: false,
         food: Some(crate::events::FoodReward {
-            city: near,
+            city: Some(near),
             food: CAMP_CLEAR_GOLD,
         }),
     }));

@@ -69,6 +69,11 @@ it('reports camps, scouts, raids and clearing in the turn report', () => {
   expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: { q: 6, r: 0 } }, ctx)).toMatchObject({
     category: 'discoveries', text: expect.stringContaining('Barbarian camp sighted'), details: [expect.stringContaining('50 Gold')],
   });
+  expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: { q: 6, r: 0 } }, { ...ctx, noGold: true }).details?.[0])
+    .toContain('for 50 Food in your nearest city');
+  // A rival's reward whose city is out of sight: the amount, no city.
+  expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 1, unit: 7, gold: 0, food: { food: 50 } }, ctx).text)
+    .toMatch(/cleared a barbarian camp at this tile: \+50 Food$/);
   expect(formatEvent({ type: 'BarbarianScoutSpotted', unit: 9, city: 1, owner: 0, at: { q: 4, r: 2 } }, ctx)).toMatchObject({
     tone: 'bad', weight: 2, text: expect.stringContaining('Kill it before it reaches its camp'),
   });

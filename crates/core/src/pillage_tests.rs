@@ -598,7 +598,7 @@ fn pillage_preview_gold_matches_the_resolved_payout() {
             "{raider_faction:?} rule_off={rule_off}"
         );
         if let Some(f) = preview.food {
-            assert_eq!(f.city, CityId(2), "the raider's own (only) city");
+            assert_eq!(f.city, Some(CityId(2)), "the raider's own (only) city");
         }
         let (next, events) = resolve_turn(
             &s,

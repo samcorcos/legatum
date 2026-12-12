@@ -406,7 +406,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (e.unit === null) break;
         const place = placeName(after, e.at, Infinity);
         const food = e.food;
-        const reward = food ? `+${food.food} Food in ${cityName(food.city)}` : `+${e.gold} Gold`;
+        const reward = food ? `+${food.food} Food${food.city != null ? ` in ${cityName(food.city)}` : ''}` : `+${e.gold} Gold`;
         const deltas: Moment['deltas'] = food ? [] : [{ counter: 'gold', amount: e.gold }];
         push(i, e.by, { tier: 'notable', at: e.at, title: 'The raiders’ camp falls',
           effect: reward,

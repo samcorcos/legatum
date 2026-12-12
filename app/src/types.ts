@@ -300,7 +300,8 @@ export interface PillagePreview {
 
 /** A one-off Gold reward paid as Food to an empire that uses no Gold (the Inca). */
 export interface FoodReward {
-  city: CityId;
+  /** Absent for a rival's reward when the city is out of sight. */
+  city?: CityId | null;
   food: number;
 }
 

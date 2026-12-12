@@ -174,10 +174,13 @@ pub enum TileContestRule {
 }
 
 /// A one-off Gold reward paid as Food to an empire that uses no Gold (the Inca, rules 144):
-/// `food` added to `city`'s Food store.
+/// `food` added to `city`'s Food store. `city` is always set in the engine's own events; an
+/// observer outside the recipient's team who cannot see that city gets it as `None`
+/// (`event_visibility::visible_events`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoodReward {
-    pub city: CityId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<CityId>,
     pub food: i32,
 }
 
