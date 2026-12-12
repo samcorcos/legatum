@@ -17,7 +17,7 @@ export interface CityShot { city: CityView; damage: number }
 
 const shotCache = new WeakMap<PlayerView, Map<number, CityShot[]>>();
 
-/** The walled enemy cities that shoot `unit` this turn before it moves, with the damage (capped at its health). */
+/** The walled enemy cities that fire at `unit` this turn before anyone moves, with the damage (capped at its health). */
 export function cityFireOnUnit(view: PlayerView, unit: UnitView): CityShot[] {
   if (!unit.military || unit.owner !== view.me || !(view.cities ?? []).some((c) => firesAt(view, c, unit.pos))) return [];
   let cache = shotCache.get(view);
@@ -51,11 +51,11 @@ export function cityFireIsLethal(view: PlayerView, unit: UnitView): boolean {
 }
 
 /**
- * The city-fire lines for this unit's shots before it moves, in the order they land. `skip` is a city
+ * The city-fire lines for this unit's shots before anyone moves, in the order they land. `skip` is a city
  * whose shot another card already counts (the attacked city on an attack card): its damage still
  * counts toward a lethal total but is not named again. Lethality always counts every shot.
  */
-function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null, who = 'it'): { lines: string[]; lethal: boolean } {
+function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null): { lines: string[]; lethal: boolean } {
   const lines: string[] = [];
   let hp = unit.hp;
   let skipped: string | null = null;
@@ -63,11 +63,11 @@ function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null, who = 'it
     const named = !skip || !hexEq(city.pos, skip);
     if (damage >= hp) {
       // The attack card names a lethal shot from the attacked city itself; said here only when earlier shots made it lethal.
-      if (named) lines.push(`${skipped ? `After ${skipped}'s shot, ` : ''}${city.name} destroys this unit before ${who} moves (−${damage}\u00a0health).`);
-      else if (lines.length) lines.push(`${city.name}'s shot then destroys it before ${who} moves.`);
+      if (named) lines.push(`${skipped ? `After ${skipped}'s shot, ` : ''}${city.name} destroys this unit before anyone moves (−${damage}\u00a0health).`);
+      else if (lines.length) lines.push(`${city.name}'s shot then destroys it before anyone moves.`);
       return { lines, lethal: true };
     }
-    if (named) lines.push(`${city.name} fires at this unit before ${who} moves: −${damage}\u00a0health.`);
+    if (named) lines.push(`${city.name} fires at this unit before anyone moves (−${damage}\u00a0health).`);
     else skipped = city.name;
     hp -= damage;
   }
@@ -80,12 +80,12 @@ function shotLines(view: PlayerView, unit: UnitView, skip: Hex | null, who = 'it
  */
 export function unitCityFireText(view: PlayerView, unit: UnitView): string | null {
   if (!unit.military || unit.owner !== view.me) return null;
-  const { lines } = shotLines(view, unit, null, 'anyone');
+  const { lines } = shotLines(view, unit, null);
   return lines.length ? lines.join(' ') : null;
 }
 
 /**
- * The move preview's city-fire lines: the shot this unit takes before it moves, and the walled
+ * The move preview's city-fire lines: the shot this unit takes before anyone moves, and the walled
  * enemy cities the route ends a turn in range of on its way (the destination is the player's own
  * pick and is left out). `target` is the tile the route ends on: when it is a walled city that shoots
  * this unit, that city's attack card already counts its shot, so that one shot is not named twice

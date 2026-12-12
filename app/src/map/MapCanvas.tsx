@@ -415,6 +415,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);
+  // Walled enemy cities destroy the selected unit before it moves: the move preview drops its path line
+  // and every line about what the unit would do afterwards (arrival, detours, captures).
+  const previewDoomed = !!view && !!ownSel && mode !== 'ranged' && cityFireIsLethal(view, ownSel);
   const pathInfo = useMemo(() => {
     if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
     if (waypointBase?.length) {
@@ -428,7 +431,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const to = p[p.length - 1];
           const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
           const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
         }
       }
     }
@@ -436,13 +439,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
     const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
-    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
-  }, [view, ownSel, previewTarget, orders, waypointBase]);
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
+  }, [view, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
   /** A route warning belongs to the tile it previews (hover or the open preview card). */
   /** The reinforcement note for a move into your own threatened, ungarrisoned city. */
   const reinforcementAt = (h: Hex | null | undefined) => (h && view && ownSel ? reinforcementNote(view, ownSel, h) ?? undefined : undefined);
-  // Walled enemy cities destroy the selected unit before it moves: the move preview drops its path line.
-  const previewDoomed = !!view && !!ownSel && mode !== 'ranged' && cityFireIsLethal(view, ownSel);
   const routeWarningAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.warning ?? undefined : undefined);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
@@ -1761,8 +1762,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
             {/* A unit the city fire destroys before it moves gets no path promise (the warning above says why). */}
             {(blockedShot || !previewDoomed) && <p>{blockedShot ?? (mode === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>}
-            <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
-            {!blockedShot && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
+            {/* No order saves a unit the city fire destroys first, so confirming is never the card's primary action. */}
+            <button className={`btn${previewDoomed ? '' : ' primary'} confirm-order`} disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
+            {!blockedShot && !previewDoomed && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
           </>}
           {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
           {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
