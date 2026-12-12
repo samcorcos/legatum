@@ -6,6 +6,8 @@ import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, res
 import { techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
 import { Icon } from './bits';
+import { Pips } from './vpParts';
+import { Tip } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
 import { usePhoneLayout } from './usePhoneLayout';
 import { BenefitLedger, benefitLine } from './BenefitLedger';
@@ -252,6 +254,15 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
       )}
     </div>;
   };
+  /** An era's header: its name, a pip per technology (filled when known; the count is the accessible name and tooltip), and its rule. */
+  const eraHead = (era: number, col: TechId[], rule: string) => {
+    const known = col.filter(t => r.known.includes(t)).length;
+    const count = `${known} of ${col.length} ${eraName(era)} technologies known`;
+    return <div className="tree-era-head">
+      <b>{eraNumeral(era)} · {eraName(era)}<Tip hoverOnly className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip></b>
+      {rule && <span>{rule}</span>}
+    </div>;
+  };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
       {/* A phone's peek at the foot already says what is being researched: no second strip at the top. */}
@@ -262,7 +273,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
       {phone ? <div className="tree-scroll tree-list" ref={scroller} aria-label="Technologies by era">
         <div ref={canvas}>
           {bands.map(({ techs: col, era }) => <section key={era} className={`tree-list-era ${era === r.era ? 'current' : 'future'}`} data-era={era}>
-            <div className="tree-era-head"><b>{eraNumeral(era)} · {eraName(era)}</b><span>{col.filter(t => r.known.includes(t)).length}/{col.length} known{branching && era >= 2 ? ` · Needs all ${eraName(era - 2)}` : era > r.era && !branching ? ` · After all ${eraName(era - 1)}` : ''}</span></div>
+            {eraHead(era, col, branching && era >= 2 ? `Needs all ${eraName(era - 2)}` : era > r.era && !branching ? `After all ${eraName(era - 1)}` : '')}
             {col.map(renderCard)}
           </section>)}
         </div>
@@ -270,7 +281,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
       <div className="tree-scroll" ref={scroller} tabIndex={0} aria-label="Technology tree, scroll horizontally to browse eras">
         <div className="tree-canvas" ref={canvas} data-size={H >= 110 ? 'roomy' : undefined} style={{ width, height: total }}>
           {bands.map(({ techs: col, era, x, width: eraWidth }) => <section key={era} className={`tree-era ${era === r.era ? 'current' : 'future'}`} data-era={era} style={{ left: x, width: eraWidth, height: total }}>
-            <div className="tree-era-head"><b>{eraNumeral(era)} · {eraName(era)}</b><span>{col.filter(t => r.known.includes(t)).length}/{col.length} known{branching && era >= 2 ? ` · Needs all ${eraName(era - 2)} technologies` : branching ? ' · Follow the prerequisite lines' : era > r.era ? ` · After all ${eraName(era - 1)} technologies` : ''}</span></div>
+            {eraHead(era, col, branching && era >= 2 ? `Needs all ${eraName(era - 2)} technologies` : branching ? 'Follow the prerequisite lines' : era > r.era ? `After all ${eraName(era - 1)} technologies` : '')}
           </section>)}
           <svg className={`tree-links${choice ? ' tracing' : ''}`} width={width} height={total} aria-hidden="true">{links.map(k => <path key={`${k.from}-${k.to}`} className={highlighted.has(k.from) && highlighted.has(k.to) ? 'selected-path' : ''} d={k.path} />)}</svg>
           {columns.flat().map(renderCard)}
