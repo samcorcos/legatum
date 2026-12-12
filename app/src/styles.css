@@ -4117,6 +4117,8 @@ dialog.gameover::backdrop {
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
 /* Egypt's Royal Tomb: "12/50 stored · waits for the tomb" may wrap rather than clip. */
 .cp-now-turns.wrap { flex-shrink: 1; white-space: normal; min-width: 0; }
+.cp-now-blocked { margin-top: 4px; color: var(--bad); font: 600 12px/1.35 var(--sans); }
+.cp-now-blocked .ui-mark { margin-right: 4px; vertical-align: -1px; }
 .city-panel .cp-now-line .cp-now-name { font-size: 16px; }
 /* The sticky head is a name and three numbers on one line at every window height (1440x900 used to wrap Health onto a second
    line and spend 110 px; astra full review 2026-10-31, section 3). */

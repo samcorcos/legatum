@@ -10,6 +10,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
 import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
+import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
 import type { BattleForecast, CityView, Faction, PlayerView } from '../types';
@@ -1248,4 +1249,75 @@ it('while the Inca Food Tribute runs, a city at zero surplus names the Tribute a
   expect(tip).not.toContain('Grows at');
   // No surplus this turn: nothing is shown going to the Tribute.
   expect(tip).not.toContain('Goes to the Tribute');
+});
+
+it('replaces the Now producing turn count with a blocked state when Walls, Walls upgrades or Alpine Redoubt are under attack, and restores it once clear', async () => {
+  const cases: { faction: Faction; building: 'Walls' | 'UpgradeWalls'; stored: number; cost: number; label: string }[] = [
+    { faction: 'India', building: 'Walls', stored: 108, cost: 100, label: 'Walls' },
+    { faction: 'India', building: 'UpgradeWalls', stored: 250, cost: 240, label: 'Upgrade Walls (+10%)' },
+    { faction: 'Switzerland', building: 'Walls', stored: 128, cost: 120, label: 'Alpine Redoubt' },
+  ];
+  for (const c of cases) {
+    const { client, city } = await renderCity(c.faction);
+    const state = client.debugState();
+    if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+    if (c.building === 'UpgradeWalls') state.cities.find((x) => x.id === city.id)!.buildings.push('Walls');
+    const view = client.view(0);
+    const active = view.cities.find((x) => x.id === city.id)!;
+    const item = { kind: 'Building' as const, building: c.building };
+    Object.assign(active.detail!, {
+      producing: item,
+      production_stored: c.stored,
+      production_cost: c.cost,
+      turns_to_complete: 1,
+      walls_blocked: true,
+    });
+    act(() => root.render(<CityPanel city={active} view={view} />));
+    expect(container.querySelector('.cp-now-name')!.textContent).toBe(c.label);
+    const turns = container.querySelector('.cp-now-turns')!.textContent!;
+    expect(turns).toContain(`${c.stored}/${c.cost} stored`);
+    expect(turns).toContain('Blocked');
+    expect(turns).not.toContain('1 turn');
+    expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(true);
+    expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
+
+    // Once clear of attack, the forecast returns to normal.
+    active.detail!.walls_blocked = false;
+    act(() => root.render(<CityPanel city={active} view={view} />));
+    const cleared = container.querySelector('.cp-now-turns')!.textContent!;
+    expect(cleared).toContain(`${c.stored}/${c.cost} stored`);
+    expect(cleared).toContain('1 turn');
+    expect(cleared).not.toContain('Blocked');
+    expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(false);
+    expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
+  }
+});
+
+it('also blocks pending Walls picks while under attack, without blocking non-Walls builds', async () => {
+  const { client, city } = await renderCity('Switzerland');
+  const state = client.debugState();
+  if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+  const view = client.view(0);
+  const besieged = view.cities.find((x) => x.id === city.id)!;
+  besieged.detail!.walls_blocked = true;
+  const walls = { kind: 'Building' as const, building: 'Walls' as const };
+  const spear = { kind: 'Unit' as const, unit: 'Spearman' as const };
+
+  // Pending switch to Alpine Redoubt while besieged.
+  useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [walls] }]] });
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  const pendingTurns = container.querySelector('.cp-now-turns')!.textContent!;
+  expect(pendingTurns).toContain('Blocked');
+  expect(pendingTurns).not.toMatch(/\d+ turns?/);
+  expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
+
+  // Active non-Walls build while besieged still shows its turn forecast.
+  useGame.setState({ orders: [[]] });
+  Object.assign(besieged.detail!, { producing: spear, production_stored: 10, production_cost: 40, turns_to_complete: 3 });
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  const unitTurns = container.querySelector('.cp-now-turns')!.textContent!;
+  expect(unitTurns).toContain('10/40 stored');
+  expect(unitTurns).toContain('3 turns');
+  expect(unitTurns).not.toContain('Blocked');
+  expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 });
