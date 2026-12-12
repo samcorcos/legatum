@@ -250,6 +250,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 - **Compare a replacement with what it replaces in the same breath:** "Ruhr Foundry: +6 Production (a Forge gives +3)", never a bare "+3" that leaves the player asking whether it is on top.
 - **No standing explainer notes** that restate what each line already says (a "A live goal gives VP only while..." note under goals that each say how they are lost). Say it once, where it applies.
 - **Every form of a template reads well:** check the one-item and many-item forms ("moved 1 tile, now 1 tile E of Kyoto" as well as "moved 3 tiles, now ..."), the at-Peace and at-War forms, and your own and a rival's.
+- **A line in the good (green) style carries no caveat (UI review of #1648, 2026-12-12):** it never promises and then takes the promise back. Fold the risk into one sentence ("Your Spearman reaches Agra this turn and becomes its garrison, unless an enemy takes the city first.") or use the neutral or warning style.
 - **A note under a breakdown uses the breakdown's own split** (a growth note saying "30 + 16 per population" over a table of "Population growth + Game pace" is two stories).
 
 **Glossary (canonical terms):**
