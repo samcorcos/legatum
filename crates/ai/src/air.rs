@@ -68,18 +68,18 @@ const BOMBARD_VALUE: i32 = 40;
 const BOMBARD_DESTROY_VALUE: i32 = 90;
 
 /// The population of the fallen enemy city at `pos` when this strike carries past its garrison
-/// (rules 147): the forecast says the strike alone outlasts it, or `dead` (the strikes already
-/// planned kill it first).
+/// (rules 147): the forecast says the strike alone outlasts it, or `outlasts` (the strikes already
+/// planned kill it first, or leave damage to spare together with this strike).
 fn spill_population(
     view: &PlayerView,
     f: &legatum_core::forecast::BattleForecast,
     pos: legatum_core::Hex,
-    dead: bool,
+    outlasts: bool,
 ) -> Option<i32> {
     if let Some(s) = &f.spill {
         return Some(s.population);
     }
-    if !dead || f.garrison.as_ref().is_none_or(|g| g.shielded) {
+    if !outlasts || f.garrison.as_ref().is_none_or(|g| g.shielded) {
         return None;
     }
     view.cities
@@ -285,22 +285,31 @@ pub(crate) fn air_orders_with_prizes(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                // Rules 147: a strike that outlasts a fallen city's garrison (alone, or after the
-                // strikes already planned have killed it) kills one population too.
-                let dead = marginal_strikes
+                // Rules 147: a strike that outlasts a fallen city's garrison (alone, after the
+                // strikes already planned have killed it, or together with them, with damage to
+                // spare) kills one population too. An exact kill does not.
+                let outlasts = marginal_strikes
                     && f.garrison.as_ref().is_some_and(|g| {
-                        !g.shielded && committed.get(&pos).copied().unwrap_or_default() >= g.hp
+                        let planned = committed.get(&pos).copied().unwrap_or_default();
+                        let full = legatum_core::combat::damage(
+                            f.attacker_strength.total,
+                            f.defender_strength.total,
+                            legatum_core::combat::ROLL_MIN,
+                        );
+                        !g.shielded && (planned >= g.hp || planned + full > g.hp)
                     });
-                let spill = spill_population(view, &f, pos, dead);
+                let spill = spill_population(view, &f, pos, outlasts);
                 let mut spills = false;
                 if let Some(population) = spill {
                     let planned = spilled.get(&pos).copied().unwrap_or_default();
                     let left = population - planned;
                     if left > 0 && captor_near(view, pos) {
-                        // Our melee can walk in: never blow up the city it would take.
+                        // Our melee can walk in: never blow up the city it would take. A strike
+                        // that only shrinks it still kills one population, so it is counted.
                         if left <= 1 {
                             return;
                         }
+                        spills = true;
                     } else if left > 0 {
                         spills = true;
                         value += if left <= 1 {
@@ -776,6 +785,53 @@ mod tests {
         assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
         // A one-population city our Infantry can walk into: no strike would leave it standing.
         assert!(air_orders(&build(1, true), true).is_empty());
+    }
+
+    #[test]
+    fn a_second_strike_that_outlasts_the_garrison_with_the_first_is_withheld_from_a_city_we_can_take()
+     {
+        // Neither strike alone kills the garrison, but together they leave damage to spare, so
+        // the second would kill the one-population city our Infantry is about to walk into.
+        let build = |garrison_hp: i32| {
+            let mut v = ViewBuilder::new(24, 16)
+                .faction(Faction::India)
+                .city(1, ME, off(5, 8), 3)
+                .city(2, RIVAL, off(10, 8), 1)
+                .unit(2, RIVAL, UnitKind::Tank, off(10, 8))
+                .unit(1, ME, UnitKind::Infantry, off(9, 8))
+                .aircraft(30, UnitKind::Bomber, 1)
+                .aircraft(31, UnitKind::Bomber, 1)
+                .build();
+            v.cities.iter_mut().find(|c| c.owner == RIVAL).unwrap().hp = 0;
+            v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = garrison_hp;
+            v
+        };
+        let probe = build(100);
+        let f = forecast_attack_mode(&probe, UnitId(30), off(10, 8), AttackMode::Ranged).unwrap();
+        let hit = legatum_core::combat::damage(
+            f.attacker_strength.total,
+            f.defender_strength.total,
+            legatum_core::combat::ROLL_MIN,
+        );
+        assert!(hit < 100, "one strike must not kill a full Tank: {hit}");
+        let strike = |plane| Order::AirStrike {
+            plane: UnitId(plane),
+            target: off(10, 8),
+        };
+        // Two strikes leave damage to spare: only the first flies.
+        let v = build(hit + hit / 2);
+        assert!(
+            forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged)
+                .unwrap()
+                .spill
+                .is_none()
+        );
+        assert_eq!(air_orders(&v, true), vec![strike(30)]);
+        // Two strikes that kill it exactly carry nothing over: both fly.
+        assert_eq!(
+            air_orders(&build(2 * hit), true),
+            vec![strike(30), strike(31)]
+        );
     }
 
     #[test]

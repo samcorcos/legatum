@@ -98,7 +98,8 @@ function decides what an attack on a hostile city's tile damages:
   An air strike (aircraft only, never a ground shot) on a hostile city at 0 health that kills
   the last defender on the tile with damage to spare, or lands after every defender there is
   already dead this stage, kills 1 population as if the city stood empty; the last population
-  destroys the city as above. `carried_damage` marks the spilling strikes in fight order (cities
+  destroys the city as above. The city must be at 0 health before the stage: the strike that
+  empties its health bar never reaches its people, even with damage left over. `carried_damage` marks the spilling strikes in fight order (cities
   whose garrison is struck directly are walked in a spill-only mode that changes no damage);
   `bombard::apply` counts them only if no military unit hostile to the striker is left on the
   tile once the stage's dead are removed. Cap: 1 population per strike, as for an empty city;
@@ -106,10 +107,10 @@ function decides what an attack on a hostile city's tile damages:
   part of `population_lost` that came this way. Forecast: `BattleForecast::spill`
   (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
   list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
-  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "The strike has damage left over…" line
+  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
   (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes after its
   garrison fell". AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
-  population), also for strikes after planned ones kill the garrison (`spill_population`), never
+  population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population`; an exact kill is not a spill), never
   when its own melee nearby would see the city destroyed; Fighters guard a fallen own city at
   double population weight (`air/coverage.rs::guard_value`) and Air Defence scores
   `FALLEN_AIR_DEFENCE_BONUS` + 20/pop there (`production.rs`). Why: a volley of six Jet Bombers

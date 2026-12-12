@@ -596,8 +596,11 @@ pub fn carried_damage(
             let living: Vec<usize> = (0..pool.len()).filter(|&k| pool[k].hp > 0).collect();
             let n = living.len() as i32;
             // Rules 147: an air strike on a city at 0 HP spills onto its population when it finds
-            // every defender already dead, or kills the last of them with damage to spare.
+            // every defender already dead, or kills the last of them with damage to spare. The
+            // city must have fallen before the stage: the hit that empties its health bar never
+            // reaches its people.
             let spills = f.kind == FightKind::Ranged
+                && city.hp <= 0
                 && front_hp <= 0
                 && front_walls <= 0
                 && is_air_strike(state, f);

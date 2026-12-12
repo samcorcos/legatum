@@ -344,3 +344,30 @@ fn the_strike_forecast_names_the_overkill() {
     let f = crate::forecast::forecast_air_strike(&view, planes[0], at).unwrap();
     assert!(f.spill.is_none());
 }
+
+#[test]
+fn the_strike_that_empties_a_citys_health_does_not_reach_its_people() {
+    // An empty city with 1 health left: the strike takes it to 0 with damage to spare, but the
+    // city had not fallen before the strike, so its people are untouched.
+    let (mut s, c, at, _, planes) = guarded(1, 1, 1);
+    let g = s
+        .units
+        .iter()
+        .find(|(_, u)| u.pos == at)
+        .map(|(id, _)| *id)
+        .unwrap();
+    s.units.remove(&g);
+    s.cities.get_mut(&c).unwrap().hp = 1;
+    let view = crate::view::player_view(&s, PlayerId(0));
+    let f = crate::forecast::forecast_air_strike(&view, planes[0], at).expect("a forecast");
+    assert!(f.bombard.is_none() && f.spill.is_none(), "{f:?}");
+    let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
+    assert_eq!(next.cities[&c].hp, 0, "{events:#?}");
+    assert_eq!(next.cities[&c].population, 1, "{events:#?}");
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityBombarded { .. } | Event::CityRazed { .. })),
+        "{events:#?}"
+    );
+}
