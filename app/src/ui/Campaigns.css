@@ -164,7 +164,7 @@
 .campaign-seal { align-self: center; color: var(--accent); }
 /* Stamp the campaign standard once on victory. Keep the dispatch and its controls still. */
 @media (prefers-reduced-motion: no-preference) {
-  .campaign-dispatch[data-testid='campaign-fallen'] .campaign-seal {
+  .campaign-stamp {
     transform-origin: center;
     animation: campaign-stamp 320ms ease-out;
   }
