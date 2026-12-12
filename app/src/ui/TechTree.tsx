@@ -259,7 +259,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     const known = col.filter(t => r.known.includes(t)).length;
     const count = `${known} of ${col.length} ${eraName(era)} technologies known`;
     return <div className="tree-era-head">
-      <b>{eraNumeral(era)} · {eraName(era)}<Tip hoverOnly className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip></b>
+      <b>{eraNumeral(era)} · {eraName(era)}<Tip hoverOnly placement="right" className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip></b>
       {rule && <span>{rule}</span>}
     </div>;
   };
