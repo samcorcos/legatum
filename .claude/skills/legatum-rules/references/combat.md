@@ -94,6 +94,26 @@ function decides what an attack on a hostile city's tile damages:
   after movement, so an own melee walk-in the same turn captures first; an air strike lands in
   the ranged phase, before movement, so a strike that kills the last population destroys the
   city even if a melee unit was ordered in (the forecast says so).
+- **Overkill carries over (rules 144, 2026-12-12; `rules/bombard.rs`, `battle.rs::Carry::spill`).**
+  An air strike (aircraft only, never a ground shot) on a hostile city at 0 health that kills
+  the last defender on the tile with damage to spare, or lands after every defender there is
+  already dead this stage, kills 1 population as if the city stood empty; the last population
+  destroys the city as above. `carried_damage` marks the spilling strikes in fight order (cities
+  whose garrison is struck directly are walked in a spill-only mode that changes no damage);
+  `bombard::apply` counts them only if no military unit hostile to the striker is left on the
+  tile once the stage's dead are removed. Cap: 1 population per strike, as for an empty city;
+  capitals not spared. The killing strike keeps its XP. `Event::CityBombarded::overkill` is the
+  part of `population_lost` that came this way. Forecast: `BattleForecast::spill`
+  (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
+  list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
+  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "Damage to spare…" line
+  (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes after its
+  garrison fell". AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
+  population), also for strikes after planned ones kill the garrison (`spill_population`), never
+  when its own melee nearby would see the city destroyed; Fighters guard a fallen own city at
+  double population weight (`air/coverage.rs::guard_value`) and Air Defence scores
+  `FALLEN_AIR_DEFENCE_BONUS` + 20/pop there (`production.rs`). Why: a volley of six Jet Bombers
+  on a fallen one-population city spent 1,084 damage on a 32-HP Tank and nothing reached it.
 - **Held shots at a fallen city** (Sam, 2026-11-21, RULES_VERSION 47, from his turn-67 Geneva
   siege: five Keshig volleys hit the empty 0-HP city and did nothing, then a Swiss Spearman
   slipped in as garrison and only met the charge; his rule: "1) slip into garrison (with

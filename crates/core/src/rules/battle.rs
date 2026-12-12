@@ -462,6 +462,11 @@ pub struct Carry {
     /// when it has one), with the city's terrain they defend on: each adds its own
     /// counterattack to the side's reply (`split_counterattacks`).
     pub support: BTreeMap<Target, (Terrain, Vec<UnitId>)>,
+    /// Air strikes on a city at 0 HP whose damage outlasts the city's last defender (rules 144,
+    /// `bombard`): the strike that kills the last of them with damage to spare, and every later
+    /// strike that finds them all dead, by index into the stage's fights. Each kills one
+    /// population once the stage is over, if no defender is left standing on the tile.
+    pub spill: BTreeSet<usize>,
 }
 
 /// One defender sharing what gets past a city's HP: the garrison or a supporter.
@@ -497,7 +502,22 @@ pub fn carried_damage(
         Target::City(c) => Some(c),
         Target::Unit(_) => None,
     }));
+    // Cities whose garrison is struck from the air while the city is at 0 HP are walked too, but
+    // only to find the strikes that spill over (rules 144): nothing else they plan is kept, so
+    // the damage those hits deal is exactly what it was before.
+    let spill_only: BTreeSet<CityId> = fights
+        .iter()
+        .filter(|f| f.kind == FightKind::Ranged && is_air_strike(state, f))
+        .filter_map(|f| match f.target {
+            Target::Unit(u) => state.units.get(&u).and_then(|u| state.city_at(u.pos)),
+            Target::City(_) => None,
+        })
+        .filter(|c| !cities.contains(&c.id) && c.hp <= 0)
+        .map(|c| c.id)
+        .collect();
+    cities.extend(spill_only.iter().copied());
     for id in cities {
+        let keep = !spill_only.contains(&id);
         let city = &state.cities[&id];
         let terrain = state
             .map
@@ -540,7 +560,7 @@ pub fn carried_damage(
                 relief: true,
             });
         }
-        if !supporters.is_empty() {
+        if keep && !supporters.is_empty() {
             out.support
                 .insert(Target::City(id), (terrain, supporters.clone()));
             if let Some(g) = garrison {
@@ -575,6 +595,13 @@ pub fn carried_damage(
             }
             let living: Vec<usize> = (0..pool.len()).filter(|&k| pool[k].hp > 0).collect();
             let n = living.len() as i32;
+            // Rules 144: an air strike on a city at 0 HP spills onto its population when it finds
+            // every defender already dead, or kills the last of them with damage to spare.
+            let spills = f.kind == FightKind::Ranged
+                && front_hp <= 0
+                && front_walls <= 0
+                && is_air_strike(state, f);
+            let mut overkill = living.is_empty();
             for (k, &m) in living.iter().enumerate() {
                 let part = past / n + if k == 0 { past % n } else { 0 };
                 let aimed = f.target == Target::Unit(pool[m].unit);
@@ -584,7 +611,11 @@ pub fn carried_damage(
                     direct_damage(state, f, pool[m].unit, pool[m].relief, leaving, terrain)
                 };
                 let share = combat::carried_share(direct, part, base);
+                overkill |= share > pool[m].hp;
                 pool[m].hp -= share;
+                if !keep {
+                    continue;
+                }
                 if aimed {
                     out.hit.insert(index, share);
                 } else {
@@ -594,9 +625,20 @@ pub fn carried_damage(
                     }
                 }
             }
+            if spills && overkill && pool.iter().all(|m| m.hp <= 0) {
+                out.spill.insert(index);
+            }
         }
     }
     out
+}
+
+/// `f` is an aircraft's strike.
+fn is_air_strike(state: &GameState, f: &Fight) -> bool {
+    state
+        .units
+        .get(&f.attacker)
+        .is_some_and(|u| data::is_aircraft(u.kind))
 }
 
 /// What `f`'s attacker (same roll) deals to `unit` directly: its defence on the city's terrain
@@ -857,6 +899,20 @@ fn apply_stage(
     for (unit, damage) in &carry.damage {
         *unit_damage.entry(*unit).or_default() += damage;
     }
+    // Rules 144: air strikes whose damage outlasted a fallen city's defenders. Judged once the
+    // stage's dead are gone (`bombard::apply`), so a defender still standing shields it.
+    let mut spilled = super::bombard::Hits::new();
+    for &index in carry.spill.iter().filter(|i| !bombarding.contains(i)) {
+        let f = &fights[index];
+        let city = match f.target {
+            Target::City(c) => Some(c),
+            Target::Unit(u) => state.units.get(&u).and_then(|u| state.city_at(u.pos)).map(|c| c.id),
+        };
+        if let Some(c) = city {
+            let by = state.units[&f.attacker].owner;
+            spilled.entry(c).or_insert((0, by)).0 += 1;
+        }
+    }
     let xp = if bombarding.is_empty() {
         promotion::combat_xp(state, fights, &extra)
     } else {
@@ -1007,7 +1063,7 @@ fn apply_stage(
         flower_wars(state, events, id, owner, kind, pos, stage_start, chained);
     }
     promotion::grant_xp(state, &xp, events);
-    super::bombard::apply(state, &bombarded, events);
+    super::bombard::apply(state, &bombarded, &spilled, events);
     dead
 }
 

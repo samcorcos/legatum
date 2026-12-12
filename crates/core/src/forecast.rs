@@ -106,6 +106,13 @@ pub struct BattleForecast {
     /// is destroyed. Omitted for every other attack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bombard: Option<BombardForecast>,
+    /// Overkill carried over (rules 144, `rules::bombard`): this air strike kills the visible
+    /// garrison of a city at 0 HP with damage to spare, so it also kills population as if the
+    /// city stood empty (the city is destroyed by the strike that kills its last). Counted alone:
+    /// another strike that kills the garrison first leaves this one the same result. Omitted for
+    /// every other attack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spill: Option<BombardForecast>,
 }
 
 /// A bombarding hit (rules 141): one population killed per hit, the city destroyed by the hit
@@ -513,7 +520,25 @@ pub fn forecast_air_strike(
     with_plane.units = units.into();
     let mut forecast = forecast_attack_mode(&with_plane, plane, target, AttackMode::Ranged)?;
     forecast.air_defence = air_defence_forecast(view, &temporary, target);
+    forecast.spill = spill_forecast(view, &forecast, target);
     Some(forecast)
+}
+
+/// Rules 144: an air strike whose damage outlasts the visible garrison of a fallen city kills
+/// population too (`rules::battle::Carry::spill`). Combat has no roll, so this is exact for the
+/// strike alone.
+fn spill_forecast(view: &PlayerView, f: &BattleForecast, target: Hex) -> Option<BombardForecast> {
+    let g = f.garrison.as_ref().filter(|g| !g.shielded)?;
+    let city = view
+        .cities
+        .iter()
+        .find(|c| c.pos == target && c.hp <= 0 && is_enemy(view, c.owner))?;
+    let damage = combat::damage(
+        f.attacker_strength.total,
+        f.defender_strength.total,
+        combat::ROLL_MIN,
+    );
+    (damage > g.hp).then(|| BombardForecast::city(city.population))
 }
 
 /// The Air Defence duel an aircraft's strike on `target` would meet, if a visible enemy city
@@ -734,6 +759,7 @@ pub fn forecast_attack_mode(
                 walls: None,
                 city_hp_percent: None,
                 air_defence: None,
+                spill: None,
                 bombard: Some(BombardForecast {
                     population: 0,
                     population_lost: 0,
@@ -1004,6 +1030,7 @@ pub fn forecast_attack_mode(
         walls,
         city_hp_percent,
         air_defence: None,
+        spill: None,
         bombard: match defender {
             Defender::City { hp, population, .. } if ranged && hp <= 0 => {
                 Some(BombardForecast::city(population))

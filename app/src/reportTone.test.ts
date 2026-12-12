@@ -218,6 +218,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityBombarded: [
     ['your city bombarded', ev({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at, population_lost: 1, population_left: 2 }), 'bad'],
     ['you bombarded theirs', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 1, population_left: 1 }), 'good'],
+    ['your strikes outlasted their garrison', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 2, population_left: 1, overkill: 2 }), 'good'],
   ],
   CityLooted: [
     ['your capital looted', ev({ type: 'CityLooted', city: 1, owner: 0, at, gold: 60, population_lost: 1 }), 'bad'],

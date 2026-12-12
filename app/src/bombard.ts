@@ -7,6 +7,9 @@ import type { CityView, PlayerView } from './types';
 /** The rule, board-game short, for tooltips and the Guide's summary line. */
 export const BOMBARD_RULE = 'A city at 0 health with nobody inside loses 1 population to each shot or air strike.';
 
+/** Rules 144, board-game short: an air strike's overkill on a fallen city's garrison reaches its people. */
+export const OVERKILL_RULE = 'An air strike that kills the last defender of a city at 0 health, with damage to spare, also kills 1 population.';
+
 /** A city the viewer sees at 0 health with no military unit of its side inside: the next hit kills population. */
 export function cityExposed(view: Pick<PlayerView, 'units' | 'players'>, city: Pick<CityView, 'pos' | 'hp' | 'owner' | 'visible'>): boolean {
   if (!city.visible || city.hp > 0) return false;

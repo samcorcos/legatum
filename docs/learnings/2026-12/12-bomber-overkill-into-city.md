@@ -1,0 +1,6 @@
+# Bomber overkill on a fallen garrison was wasted (rules 144)
+
+- **What happened.** In a recorded turn-213 position, six Jet Bombers struck a fallen (0 HP) one-population city held by a 32-HP Tank: 1,084 damage, the Tank died on the first strike, and the city was untouched. The same pattern (strikes spent on an already dead garrison) shows up in the recorded game from turn 184 onwards.
+- **Why.** Every hit of a stage plans from the stage-start snapshot, so all six strikes aimed at the Tank; damage past a dead defender was discarded (`battle::carried_damage` shares only among living defenders) and rules 141's bombardment only counted hits on a city that was empty at the start of the stage (`bombard::garrisoned`).
+- **Fix.** `carried_damage` now marks air strikes that kill the last defender with damage to spare or find them all dead (`Carry::spill`); cities hit only through their garrison are walked in a spill-only mode so their damage is unchanged. `bombard::apply` counts them after the stage's dead are removed.
+- **Gotcha.** Under the new rule, the recorded game's tape stops replaying hash-for-hash from turn 184 (its strikes now take population), so any tool that replays that save must expect divergence there.

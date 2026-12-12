@@ -1,4 +1,4 @@
-import type { BattleForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
+import type { BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -413,6 +413,15 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
     : 'To capture the city, your unit must survive and clear every enemy unit in it.';
+}
+
+/**
+ * Rules 144 (core `forecast::BattleForecast::spill`): the strike kills the fallen city's garrison with damage
+ * to spare, and the rest reaches the people. Board-game short.
+ */
+export function spillLine(b: BombardForecast, cityName: string): string {
+  if (b.destroys) return `Damage to spare destroys ${cityName}: it kills its last population. Nothing is captured.`;
+  return `Damage to spare kills ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
 }
 
 /**

@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 144 (2026-12-12).** Overkill carries over (`combat.md`, `air.md`): an air strike on a hostile city at 0 health that kills its last defender with damage to spare, or lands after every defender there is dead, kills 1 population, and the last destroys the city. `Event::CityBombarded` gains `overkill` (omitted at 0); `BattleForecast::spill`. Save shape is unchanged.
+
 **Rules 143 (2026-12-12).** A dead barbarian scout's report dies with it (#1667; `barbarians.md`): its camp forgets the city it spotted, so the replacement scout no longer launches that raid. The turn report drops "Kill it before it reaches its camp" when the spotting scout was destroyed the same turn (#1653). Save shape unchanged; version-142 saves are refused as usual.
 
 **Rules 142 (2026-12-12).** Battle records and earned names (#1543; `combat.md`): every land and sea unit keeps a battle record (battles, enemy units destroyed, cities taken, where), and the name earned with the third veteran promotion now comes from it (its people's epithet for its best-known deed plus the nearest city, e.g. "Ironsides of Amyclae") instead of a numbered stock title; `Event::UnitNamed`, `UnitView::record`; the app plays a naming ceremony the next turn. Save shape gains `Unit::record`.

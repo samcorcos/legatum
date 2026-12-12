@@ -10,6 +10,16 @@
 //! it, every hit lands on that unit (`battle::target_at`). Ground shots at a fallen, empty city
 //! are still held for whoever slips in (`battle::HeldShot`), so a melee unit that walks in that
 //! turn captures the city whole; only the held shots that find nobody land on the population.
+//!
+//! Overkill carries over (rules 144): an air strike on a city at 0 HP that kills its last
+//! defender with damage to spare, or lands after they are all dead, kills one population too, as
+//! if the city had been empty (`battle::Carry::spill`). Before this a volley of bombers on a
+//! fallen city spent itself on one wounded garrison and the rest of the damage vanished. Only
+//! aircraft: a ground shot aims at a unit, and a city a melee unit can walk into must not shrink
+//! under its own side's guns. The cap is the same as for an empty city: one population per
+//! strike, so a city falls no faster than if it had stood empty. Capitals are not spared, as for
+//! an empty city: its walls, its health and its garrison all fell first. A strike that kills the
+//! garrison still earns its XP; the population lost is reported apart (`overkill`).
 
 use super::{hostile, is_military};
 use crate::events::Event;
@@ -36,13 +46,26 @@ pub(crate) fn garrisoned(state: &GameState, city: CityId, attacker: PlayerId) ->
 pub(crate) type Hits = BTreeMap<CityId, (i32, PlayerId)>;
 
 /// Kill the population the stage's bombarding hits took; a city that loses its last population
-/// is destroyed. Runs after the stage's Battle events, so they still name the city.
-pub(crate) fn apply(state: &mut GameState, hits: &Hits, events: &mut Vec<Event>) {
+/// is destroyed. `spilled` holds the air strikes that outlasted a fallen city's defenders this
+/// stage (rules 144): they count only where no defender is left standing on the tile. Runs after
+/// the stage's Battle events and deaths, so the events still name the city.
+pub(crate) fn apply(state: &mut GameState, hits: &Hits, spilled: &Hits, events: &mut Vec<Event>) {
+    let mut all: BTreeMap<CityId, (i32, i32, PlayerId)> = BTreeMap::new();
     for (&city, &(count, by)) in hits {
+        all.insert(city, (count, 0, by));
+    }
+    for (&city, &(count, by)) in spilled {
+        if garrisoned(state, city, by) {
+            continue;
+        }
+        let entry = all.entry(city).or_insert((0, 0, by));
+        entry.1 += count;
+    }
+    for (city, (count, over, by)) in all {
         let Some(c) = state.cities.get_mut(&city) else {
             continue;
         };
-        let lost = (count * POPULATION_PER_HIT).min(c.population.max(0));
+        let lost = ((count + over) * POPULATION_PER_HIT).min(c.population.max(0));
         c.last_attacked_turn = Some(state.turn);
         if lost <= 0 {
             continue;
@@ -56,6 +79,7 @@ pub(crate) fn apply(state: &mut GameState, hits: &Hits, events: &mut Vec<Event>)
             at,
             population_lost: lost,
             population_left: left.max(0),
+            overkill: (over * POPULATION_PER_HIT).min(lost),
         });
         if left <= 0 {
             destroy_city(state, city, by, events);
