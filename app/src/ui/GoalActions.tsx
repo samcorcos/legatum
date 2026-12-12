@@ -158,10 +158,12 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
   if (!me || !r) return null;
   const goal = FACTION_GOAL[me.faction];
   const readyVeteran = r.veterans.find((v) => !v.blocker && !pendingRetire(orders, v.unit));
-  const ready = r.veterans.filter((v) => !v.blocker).length;
+  // "In place" counts only veterans still free to order: one already ordered to retire is shown as a pip instead.
+  const ready = r.veterans.filter((v) => !v.blocker && !pendingRetire(orders, v.unit)).length;
   // Retirements already ordered this turn show as outlined pips after the retired ones, so the order reads in place.
   const ordered = Math.min(r.veterans.filter((v) => pendingRetire(orders, v.unit)).length, Math.max(0, r.target - r.retired));
   const retiredText = `${r.retired} of ${r.target} veterans retired`;
+  const pipsText = ordered ? `${retiredText}, ${ordered} more ordered this turn` : retiredText;
   const statusText = `${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
   const progressText = `${retiredText} · ${statusText}`;
   const whyText = r.veterans.some((v) => !v.blocker) ? 'Ready veterans already have retirement orders; they retire when the turn ends.' : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
@@ -172,14 +174,20 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
       <VpSeal vp={factionGoalVp(me.faction)} />
     </Tip>
     <Tip as="div" className="goal-action-btn-wrap" content={<><p>{factionGoalRule(me.faction)}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
-      <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true }, goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>Retire this veteran {!touch && <Kbd>G</Kbd>}</button>
+      <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true }, goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>{ordered ? 'Retire another veteran' : 'Retire this veteran'} {!touch && <Kbd>G</Kbd>}</button>
     </Tip>
-    {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below. */}
+    {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below.
+        Hovering the count or the pips says it in words. The short window hides the label and the pips, so the
+        sentence also sits in a screen-reader line that only that layout shows. */}
     <div className="goal-pips-row" data-testid="retire-pips">
-      <span className="pbar-label">Veterans retired</span><span className="pbar-amount">{Math.min(r.retired, r.target)}/{r.target}</span>
-      <ol className="goal-pips is-mini" role="img" aria-label={ordered ? `${retiredText}, ${ordered} more ordered this turn` : retiredText}>
-        {Array.from({ length: r.target }, (_, i) => <li key={i} className={i < r.retired ? 'done' : i < r.retired + ordered ? 'next' : ''} />)}
-      </ol>
+      <span className="pbar-label">Veterans retired</span>
+      <Tip className="goal-pips-tip" content={<p>{pipsText}.</p>}>
+        <span className="pbar-amount" aria-hidden="true">{Math.min(r.retired, r.target)}/{r.target}</span>
+        <ol className="goal-pips is-mini" role="img" aria-label={pipsText}>
+          {Array.from({ length: r.target }, (_, i) => <li key={i} className={i < r.retired ? 'done' : i < r.retired + ordered ? 'next' : ''} />)}
+        </ol>
+        <span className="sr-only goal-pips-compact-name">{pipsText}</span>
+      </Tip>
     </div>
     <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{statusText}</p>
     {!readyVeteran && <p className="goal-action-why">{whyText}</p>}

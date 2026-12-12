@@ -222,6 +222,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(row.locator('[data-testid="retire-pips"] .pbar-amount')).toHaveText('1/3');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93d-retire-ordered');
+    // Hovering the count says it in words (the short window hides the pips but keeps the count).
+    await row.locator('.goal-pips-tip').hover();
+    await expect(page.getByRole('tooltip')).toContainText('1 of 3 veterans retired, 1 more ordered this turn');
+    await shot(page, size, '93d-retire-ordered-count-hover');
+    await page.mouse.move(5, size.height / 2);
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('131');
     await dismissCelebrations(page);

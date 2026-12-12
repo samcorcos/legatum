@@ -29,6 +29,8 @@
   .goal-action-head h3, .goal-action .vh-seal, .goal-action-progress, .goal-action-sakoku, .goal-action .goal-pips-row :is(.pbar-label, .goal-pips) { display: none; }
   /* The one-line row keeps Sparta's retired count, "1/3", beside the button. */
   .goal-action .goal-pips-row { flex: none; margin: 0; }
+  /* With the label and pips hidden, the count's screen-reader name moves to this line. */
+  .goal-action .goal-pips-compact-name { display: inline; }
   .goal-action-btn-wrap { flex: 1 1 0; min-width: 0; }
   .sidebar-goal-action .goal-action .goal-action-btn { min-height: 28px; padding-inline: 6px; font-size: 12px; line-height: 1.15; letter-spacing: .02em; text-transform: none; white-space: normal; text-wrap: balance; text-align: center; }
   .goal-action-btn .kbd { display: none; }
@@ -121,6 +123,8 @@ dialog.free-tech-picker::backdrop { background: var(--scrim); }
 /* Sparta's race row: the same track as a slim pip per veteran owed, with its label and count beside it. */
 .goal-pips-row { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 12px; line-height: 1.25; }
 .goal-pips-row .pbar-label { flex: 0 1 auto; color: var(--ink); font-weight: 600; }
+.goal-pips-row .goal-pips-tip { display: inline-flex; align-items: center; gap: 6px; }
+.goal-action .goal-pips-compact-name { display: none; }
 .goal-pips-row .pbar-amount { font-family: var(--num-font); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .goal-pips.is-mini { flex: none; gap: 4px; margin: 0; }
 .goal-pips.is-mini li { flex: 0 0 18px; height: 8px; padding: 0; border-width: 1px; }
