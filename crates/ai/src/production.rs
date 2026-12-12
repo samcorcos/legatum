@@ -2927,9 +2927,11 @@ impl Planner<'_> {
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
+            // A moneyless empire (the Inca) cannot buy that shooter when the attack comes, and
+            // Walls stop progressing once the city is attacked: it trains the shooter first.
             let first = if shooter_here
                 || (!walls_blocked && self.walls_beat_arrival(c))
-                || self.redoubt_garrison()
+                || (self.redoubt_garrison() && !self.no_gold())
             {
                 None
             } else {
