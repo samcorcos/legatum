@@ -43,7 +43,7 @@ export const rockTexture = () => rock;
 /** The painted terrain library: tree sprites at two sizes and the rock surface. */
 export async function loadTerrainLibrary(): Promise<void> {
   const jobs: Promise<void>[] = [];
-  jobs.push(load(`${base()}../rock/rock-512.png`).then((img) => { rock = img; }));
+  jobs.push(load(`${base()}../rock/rock-512.webp`).then((img) => { rock = img; }));
   GROUPS.forEach((g, gi) => {
     small[gi] = [];
     large[gi] = [];

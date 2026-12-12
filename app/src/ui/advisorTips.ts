@@ -11,6 +11,7 @@ import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction } from '../orders';
+import { isExploring } from '../automation';
 import { clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { isBarbarian, ownerName } from '../barbarians';
@@ -175,6 +176,8 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const unit = v.units.filter((u) => u.owner === v.me && u.military && u.hp < 40 && u.occupation_lock == null
     // A unit already told to heal needs no reminder (it stays near the enemy while it rests).
     && u.standing_order !== 'Heal' && !orders.some((o) => o.type === 'SleepUnit' && o.unit === u.id)
+    // Auto-explore pulls a hurt unit back and rests it by itself (its card offers no Heal).
+    && !isExploring(u, [...orders])
     && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)
     // City fire destroys it this turn whatever it does: no Heal to point at (the card offers none).
     && !cityFireIsLethal(v, u)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];

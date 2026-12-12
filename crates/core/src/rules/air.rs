@@ -86,6 +86,9 @@ pub fn base_new(state: &mut GameState, city: CityId, kind: UnitKind) {
         city,
         hp: data::UNIT_HP,
         xp,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
     });
 }
 
@@ -108,7 +111,7 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
             owner,
             unit_kind: a.kind,
             at,
-            unit_name: None,
+            unit_name: a.name,
         });
     }
 }
@@ -560,6 +563,9 @@ pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakd
     {
         result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
     }
+    if plane.promotions.contains(&VeteranPerk::GroundCrew) {
+        result.add("Ground Crew", super::promotion::GROUND_CREW_HEAL);
+    }
     result
 }
 
@@ -822,6 +828,10 @@ fn ghost(state: &mut GameState, plane: UnitId, ghosts: &mut BTreeSet<UnitId>) {
     let mut u = unit_with_id(state, a.id, owner, a.kind, pos);
     u.hp = a.hp;
     u.xp = a.xp;
+    // Its veteran perks fight with it, and a plane shot down is reported by its name. Its record
+    // stays in the hangar (`battle_record::record` updates it there after the turn).
+    u.promotions = a.promotions;
+    u.name = a.name;
     state.units.insert(a.id, u);
 }
 

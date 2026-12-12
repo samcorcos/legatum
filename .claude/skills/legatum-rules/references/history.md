@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 146 (2026-12-12).** Overkill carries over (`combat.md`, `air.md`): an air strike on a hostile city at 0 health that kills its last defender with damage to spare, or lands after every defender there is dead, kills 1 population, and the last destroys the city. `Event::CityBombarded` gains `overkill` (omitted at 0); `BattleForecast::spill`. Save shape is unchanged.
+**Rules 147 (2026-12-12).** Overkill carries over (`combat.md`, `air.md`): an air strike on a hostile city at 0 health that kills its last defender with damage to spare, or lands after every defender there is dead, kills 1 population, and the last destroys the city. `Event::CityBombarded` gains `overkill` (omitted at 0); `BattleForecast::spill`. Save shape is unchanged.
+
+**Rules 146 (2026-12-12).** Air promotions and nose-art names (`air.md`, `combat.md`): aircraft take A/B veteran specializations on their own ladder (Dogfighter or Dive Bomber, Precision Bombing or Ground Crew, Ace or Pathfinder) as a free `Order::PromoteUnit`, keep a battle record, and earn a nose-art name of their people for their era of flight with the third (`battle_record::earned_air_name`), renamable with `Order::RenameUnit`. Save shape gains `Aircraft::promotions`, `name` and `record` (all omitted when empty).
 
 **Rules 145 (2026-12-12).** Auto-explore keeps going on its own (`turn-and-orders.md`): a route blocked during movement keeps the unit on auto-explore instead of stopping it with `AutomationStopped { Blocked }`. The client planner (`legatum_ai::explore_step`) no longer hands a unit back for a sighted army or low health: it steps back, rests or waits, and explores land near camps when nothing else is left; it stops only with `Complete`. Save shape unchanged; version-144 saves are refused as usual.
 

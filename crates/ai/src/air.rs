@@ -12,7 +12,9 @@
 
 use legatum_core::objectives::Price;
 use legatum_core::orders::Action;
-use legatum_core::{AttackMode, Order, PlayerView, TechId, UnitKind, data, forecast_attack_mode};
+use legatum_core::{
+    AttackMode, Order, PlayerView, TechId, UnitKind, VeteranPerk, data, forecast_attack_mode,
+};
 use std::collections::BTreeMap;
 
 mod coverage;
@@ -66,7 +68,7 @@ const BOMBARD_VALUE: i32 = 40;
 const BOMBARD_DESTROY_VALUE: i32 = 90;
 
 /// The population of the fallen enemy city at `pos` when this strike carries past its garrison
-/// (rules 146): the forecast says the strike alone outlasts it, or `dead` (the strikes already
+/// (rules 147): the forecast says the strike alone outlasts it, or `dead` (the strikes already
 /// planned kill it first).
 fn spill_population(
     view: &PlayerView,
@@ -96,6 +98,54 @@ fn captor_near(view: &PlayerView, pos: legatum_core::Hex) -> bool {
             && crate::composition::charges(m.kind)
             && m.pos.distance(pos) <= m.max_moves.max(1)
     })
+}
+
+/// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
+/// The air promotion an aircraft takes from `choices`: a Fighter climbs the duel line (Dogfighter,
+/// Ground Crew so it is back on guard sooner, Ace); a Bomber climbs the strike line (Dive Bomber,
+/// Precision Bombing, Pathfinder).
+pub fn choose_air_perk(kind: UnitKind, choices: [VeteranPerk; 2]) -> VeteranPerk {
+    use VeteranPerk::*;
+    let fighter = data::is_fighter(kind);
+    match choices {
+        [Dogfighter, DiveBomber] => {
+            if fighter {
+                Dogfighter
+            } else {
+                DiveBomber
+            }
+        }
+        [PrecisionBombing, GroundCrew] => {
+            if fighter {
+                GroundCrew
+            } else {
+                PrecisionBombing
+            }
+        }
+        [Ace, Pathfinder] => {
+            if fighter {
+                Ace
+            } else {
+                Pathfinder
+            }
+        }
+        [a, _] => a,
+    }
+}
+
+/// A `PromoteUnit` for every own aircraft with an air promotion ready (`choose_air_perk`).
+pub fn promotion_orders(view: &PlayerView) -> Vec<Order> {
+    view.aircraft
+        .iter()
+        .filter(|a| a.owner == view.me)
+        .filter_map(|a| {
+            let choices = a.promotion_choices?;
+            Some(Order::PromoteUnit {
+                unit: a.id,
+                perk: choose_air_perk(a.kind, choices),
+            })
+        })
+        .collect()
 }
 
 /// Bomber and Fighter orders for this turn: one strike per Bomber at its best target in range,
@@ -152,7 +202,9 @@ pub(crate) fn air_orders_with_prizes(
     rebase: bool,
     prize_guard: bool,
 ) -> Vec<Order> {
-    let mut orders = Vec::new();
+    // Air promotions are free actions (they never use the aircraft's one order): take each one
+    // as soon as it is ready, so this turn's strike or interception already has it.
+    let mut orders = promotion_orders(view);
     let mut committed: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
     if marginal_strikes {
         for order in ground_orders {
@@ -163,7 +215,7 @@ pub(crate) fn air_orders_with_prizes(
             }
         }
     }
-    // Rules 146: strikes planned to carry past a fallen city's garrison, one population each.
+    // Rules 147: strikes planned to carry past a fallen city's garrison, one population each.
     let mut spilled: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
@@ -233,7 +285,7 @@ pub(crate) fn air_orders_with_prizes(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                // Rules 146: a strike that outlasts a fallen city's garrison (alone, or after the
+                // Rules 147: a strike that outlasts a fallen city's garrison (alone, or after the
                 // strikes already planned have killed it) kills one population too.
                 let dead = marginal_strikes
                     && f.garrison.as_ref().is_some_and(|g| {
@@ -690,7 +742,7 @@ mod tests {
         assert!(air_orders(&near, true).is_empty());
     }
 
-    /// Rules 146: a strike that outlasts a fallen city's garrison kills population too, so the
+    /// Rules 147: a strike that outlasts a fallen city's garrison kills population too, so the
     /// Bombers keep striking once the garrison is dead, but never blow up a city our melee can
     /// walk into this turn.
     #[test]
@@ -1015,6 +1067,10 @@ mod tests {
             level: 0,
             xp: 0,
             xp_next: Some(15),
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,

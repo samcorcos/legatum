@@ -47,11 +47,12 @@ export async function loadGroundArt(): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const kind of GROUND_KINDS) {
     const dir = kind.toLowerCase();
-    const file = kind === 'Plains' ? 'texture-1024.png' : 'texture-variety-1024.png';
+    // WebP copies of the painted PNGs: a twelfth of the bytes, the same picture at map scale.
+    const file = kind === 'Plains' ? 'texture-1024.webp' : 'texture-variety-1024.webp';
     jobs.push(load(`${root()}${dir}/${file}`).then((img) => { images.set(`${kind}:texture`, img); }));
   }
   for (const kind of IMPROVEMENT_GROUND_KINDS) {
-    jobs.push(load(`${root()}improvements/${kind}-512.png`).then((img) => { images.set(`imp:${kind}`, img); }));
+    jobs.push(load(`${root()}improvements/${kind}-512.webp`).then((img) => { images.set(`imp:${kind}`, img); }));
   }
   for (const [name, url] of [
     ['tree', 'plains/256/tree-no-patch.png'],

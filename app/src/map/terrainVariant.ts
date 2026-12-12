@@ -78,6 +78,12 @@ function firmer(img: HTMLImageElement): AnyCanvas {
 }
 const HILL_FIRM = '#c4ab80';
 
+let spritesReady: Promise<void> | null = null;
+/** The terrain sprites, loaded once: the title screen shows without them, every screen that paints terrain waits for them. */
+export function terrainSpritesReady(): Promise<void> {
+  return (spritesReady ??= loadTerrainSprites().catch(() => undefined));
+}
+
 /** Load the sprites the active variant needs. A no-op for `current`; await it before the first map draw. */
 export async function loadTerrainSprites(): Promise<void> {
   await Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces(), loadOilPieces(), loadQuartzPieces()]);

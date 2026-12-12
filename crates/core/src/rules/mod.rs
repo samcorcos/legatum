@@ -17,6 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod actions;
 pub mod air;
+#[cfg(test)]
+mod air_promotion_tests;
 pub mod barbarians;
 pub mod battle;
 pub mod battle_record;
@@ -123,6 +125,8 @@ pub(crate) fn project_unit_orders_before_cities(
             let proj = promoted_state.get_or_insert_with(|| state.clone());
             if let Some(u) = proj.units.get_mut(unit) {
                 u.promotions.push(*perk);
+            } else if let Some(a) = proj.aircraft.iter_mut().find(|a| a.id == *unit) {
+                a.promotions.push(*perk);
             }
         }
     }

@@ -157,6 +157,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
     fire.lethal = false;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
+    // Auto-explore heals by itself and its card shows no Heal button.
+    scout.automation = 'Explore';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
+    scout.automation = null;
     scout.resting_heal.total = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
     scout.hp = 100; scout.kind = 'Archer'; scout.ranged = 5; scout.pos = city.pos;

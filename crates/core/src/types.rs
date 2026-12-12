@@ -319,7 +319,7 @@ pub enum UnitClass {
 }
 
 /// Binary A/B veteran specialization chosen at tiers 1, 2 and 3 (`rules::promotion`).
-/// Persists across unit upgrades within the same combat class.
+/// Persists across unit upgrades within the same combat class (aircraft have their own ladder).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum VeteranPerk {
     // Melee (Tier 1: Bulwark vs Shock, Tier 2: HoldTheLine vs Breacher, Tier 3: Stalwart vs Vanguard)
@@ -343,6 +343,13 @@ pub enum VeteranPerk {
     Breakthrough,
     Pursuit,
     Outflank,
+    // Air (Tier 1: Dogfighter vs DiveBomber, Tier 2: PrecisionBombing vs GroundCrew, Tier 3: Ace vs Pathfinder)
+    Dogfighter,
+    DiveBomber,
+    PrecisionBombing,
+    GroundCrew,
+    Ace,
+    Pathfinder,
 }
 
 /// Where an empire directs Science after its last technology.
