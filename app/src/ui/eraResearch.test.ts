@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, Order, OrderError, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, researchProgress, techTurns, treatiseNotice, treatiseTurns, unpaidTreatise, queueThrough, researchFirst, withOrderedTreatise } from './eraResearch';
+import { queueSchedule, researchProgress, techTurns, treatiseNotice, treatisePause, treatiseTurns, unpaidTreatise, queueThrough, researchFirst, withOrderedTreatise } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -120,6 +120,13 @@ describe('queue forecast during a Treatise', () => {
     expect(treatiseNotice({ ...view, research: research({ progress: 500 }) })).toBe('Your Treatise takes all Science this turn; research resumes on turn 101.');
     expect(treatiseNotice({ ...view, economy: { science_per_turn: { total: 0 } } })).toBe('Your Treatise takes all Science; research waits until it is paid.');
     expect(treatiseNotice({ ...view, players: [{ id: 1 }] })).toBeNull();
+  });
+  it('gives the research chip the same pause the notice names', () => {
+    const players = [{ id: 1, treatise: { price: 748, paid: 300 } }];
+    const view = { me: 1, players, turn: 100, research: research({ progress: 30 }), economy: { science_per_turn: { total: 41 } } };
+    expect(treatisePause(view)).toEqual({ turns: 11, resumes: 111 });
+    expect(treatisePause({ ...view, economy: { science_per_turn: { total: 0 } } })).toEqual({ turns: null, resumes: null });
+    expect(treatisePause({ ...view, players: [{ id: 1 }] })).toBeNull();
   });
 });
 
