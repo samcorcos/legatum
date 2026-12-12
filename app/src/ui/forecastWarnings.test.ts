@@ -478,7 +478,7 @@ describe('reinforcement note', () => {
     expect(note).toContain(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison`);
     expect(note).toBe(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison.`);
     const far = neighbors(neighbors(city.pos)[3])[3];
-    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain("An enemy can still take the city before your Spearman's last step.");
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toBe(`Your Spearman reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`);
     expect(reinforcementNote(view, { ...unit, pos: far }, city.pos, 1)).toContain('becomes its garrison');
   });
 
@@ -488,6 +488,8 @@ describe('reinforcement note', () => {
     const note = reinforcementNote(view, unit, city.pos, 3);
     expect(note).toBe(`Your Spearman reaches ${city.name} in 3 turns. Until then the city has no garrison.`);
     expect(note).not.toContain('becomes its garrison');
+    // The touch card's path line already gives the count (#1651).
+    expect(reinforcementNote(view, unit, city.pos, 3, true)).toBe(`Your Spearman doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`);
   });
 
   it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {

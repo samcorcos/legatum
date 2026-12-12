@@ -459,11 +459,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
   /** The reinforcement note for a move into your own threatened, ungarrisoned city. A unit the city fire
    * destroys before it moves never arrives, so it promises no garrison or support; with no route, no note.
-   * `late`: it arrives on a later turn, so the note is a caution, not a promise. */
-  const reinforcementAt = (h: Hex | null | undefined) => {
+   * `late`: it arrives on a later turn, so the note is a caution, not a promise.
+   * `turnsShown`: the card's path line already gives the turn count, so the note doesn't repeat it. */
+  const reinforcementAt = (h: Hex | null | undefined, turnsShown = false) => {
     if (!h || !view || !ownSel || previewDoomed || !reinforcementNote(view, ownSel, h)) return undefined;
     const turns = routeTurnsTo(h);
-    const text = turns == null ? null : reinforcementNote(view, ownSel, h, turns);
+    const text = turns == null ? null : reinforcementNote(view, ownSel, h, turns, turnsShown);
     return text ? { text, late: turns! > 1 } : undefined;
   };
   /** A route warning belongs to the tile it previews (hover or the open preview card). */
@@ -1789,7 +1790,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           </>}
           {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
           {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
-          {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex)}
+          {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex,
+            // The path line above already says "N turn path." for this tile.
+            !!activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && mode !== 'ranged' && !pathInfo?.unreachable && !!pathInfo?.steps)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
               ? settleTileNote(view, touchInfo.hex) : undefined} />}
           {canPing && <button className="btn" data-testid="touch-ping" onClick={() => { useGame.getState().sendPing(touchInfo.hex); clearTouch(); }}>Ping this tile</button>}

@@ -380,8 +380,9 @@ const REINFORCE_THREAT_RANGE = 3;
  * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
  * `reachTurns`: the turn the drawn route arrives (1 = this turn). A later arrival promises nothing this turn:
  * the note gives the arrival instead, and support (which needs the unit beside the city now) shows no note.
+ * `turnsShown`: the card already says the route's turn count, so a later arrival doesn't repeat it (#1651).
  */
-export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number): string | null {
+export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number, turnsShown = false): string | null {
   if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
   if (!city || hexEq(unit.pos, target)) return null;
@@ -397,9 +398,14 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
     return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
   }
   // The garrison promise holds only for an arrival this turn (#1647).
-  if ((reachTurns ?? 1) > 1) return `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city has no garrison.`;
-  const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
-  return distance(unit.pos, target) > 1 ? `${first} An enemy can still take the city before your ${name}'s last step.` : first;
+  if ((reachTurns ?? 1) > 1) {
+    return turnsShown ? `Your ${name} doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`
+      : `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city has no garrison.`;
+  }
+  // A line in the good style carries no caveat: a longer move folds the risk into one "unless" (#1651).
+  return distance(unit.pos, target) > 1
+    ? `Your ${name} reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`
+    : `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
