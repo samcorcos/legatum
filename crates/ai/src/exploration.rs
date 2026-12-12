@@ -126,7 +126,7 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         view.unit_step_cost_from(scout, from, to)
     };
     let live_unsafe = |h: Hex| live_danger_at(h) > 0;
-    // A military unit that has stood still long enough to fully fortify (two turns) is not
+    // A fully fortified military unit (normally two turns standing still) is not
     // about to move: waiting for it is capped there, and it then counts like terrain.
     let settled = |h: Hex| {
         view.units.iter().any(|u| {
