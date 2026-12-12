@@ -399,7 +399,7 @@ function battleTone(e: Battle, mine: Mine): Tone {
 }
 
 /** How a city's automatic shot works, for its report line and the forecast. */
-export const CITY_STRIKE_RULE = 'Walled cities fire back. Once a turn, before anyone moves, each one hits the weakest enemy military unit within 2 tiles.';
+export const CITY_STRIKE_RULE = 'Once a turn, before anyone moves, each walled city fires at the enemy military unit with the least health within 2 tiles.';
 
 /** How a city's HP comes back, for its health tooltip, the Guide and the attack forecast. */
 /** The rule behind a city's strength number, with the walls it has (one wording for the city panel and the Cities overview). */
