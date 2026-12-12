@@ -10,10 +10,10 @@ On the faction picker, compare Random and Switzerland. Look for repeated roster 
 
 ### Continuous play and recovery
 
-During [#1602](https://github.com/samcorcos/legatum/pull/1602), the live schedules carry these recovery instructions and the report prompt directly. When master lacks the platform split, the players use [the pinned instructions](https://github.com/samcorcos/legatum/blob/1a5ab536b01b0ef85a3fc18f19f21427f7742be2/docs/ops/loops/astra-playtest.md). Once merged, use the short stubs below.
+Each scheduled agent plays directly in the browser for as long as its session permits. Gaps between sessions are expected. The hourly check runs in the same automation and can resume play itself. No persistent worker, nested agent CLI, supervisor or additional model endpoint is required.
 
-- Honor pause and stop first. Each hourly wake checks only earlier runs of this same automation and their private platform files. Exclude the current invocation. If another run made meaningful progress within 15 minutes, including a build or investigation, finish quietly. A process, lock or stale checkpoint alone proves nothing.
-- If the worker finished, is absent or has stalled for 15 minutes, resume the latest verified save in a fresh private directory. If uncertain, identify an independent continuation and record its parent. Never lock a campaign, kill another worker or block another platform, machine or family.
+- Honor pause and stop first. Each hourly wake checks only earlier runs of this same automation and their private platform files. Exclude the current invocation. If another run is still active and has made meaningful progress within 15 minutes, including a build or investigation, finish quietly. A completed session can be resumed immediately. A process, lock or stale checkpoint alone proves nothing.
+- If the session finished, is absent or has stalled for 15 minutes, check the last action and recover during this wake. Reopen a stuck browser in a fresh context or restart a failed local preview on a free port. Resume the latest verified platform save in a fresh private directory. Preserve incompatible saves and retry with the recorded build. Verify recovery with a rendered game action and record the result. If uncertain, identify an independent continuation and record its parent. Never lock a campaign, kill another worker or block another platform, machine or family.
 - Play through the normal UI for the available runtime. Keep the visual checks and upload safeguards. Set a new objective after each milestone. Archive victories and defeats and start another campaign in a fresh context. Avoid turn quotas, unattended turn scripts and waiting for the next wake. Runtime limits can leave gaps.
 - Under `/workspace/astra-runs/<platform>/<unique-run>/`, atomically replace `progress.json` at startup, after meaningful steps and at handoff. Include UTC timestamp, automation and run IDs, campaign, status, turn and last action. Append dated events to `activity.jsonl`.
 - Every five turns, after significant events and before yielding, export a versioned save and update `checkpoint.md` with step 8 details, milestones, coverage, review links and any actual stopping reason. Verify reload in an isolated context and preserve the last verified save. Continue after checkpointing until paused, stopped, blocked or approaching an execution limit.
@@ -21,7 +21,7 @@ During [#1602](https://github.com/samcorcos/legatum/pull/1602), the live schedul
 
 ## Daily report
 
-Post-merge scheduler stub
+Scheduler stub
 
 > Fetch origin/master in samcorcos/legatum and follow only the Daily report section of docs/ops/loops/astra-playtest.md at that commit.
 
@@ -29,7 +29,7 @@ At 09:00 America/New_York send one digest since the last report, initially cover
 
 ## Mobile Gameplay Loop
 
-Post-merge scheduler stub
+Scheduler stub
 
 > Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions, including the Prompt in docs/ops/loops/playtest.md, and the mobile section only as ChatGPT.
 
@@ -48,7 +48,7 @@ Verify reload before continuing.
 
 ## Desktop Gameplay Loop
 
-Post-merge scheduler stub
+Scheduler stub
 
 > Fetch origin/master in samcorcos/legatum. Read docs/ops/loops/astra-playtest.md from that commit and follow Shared instructions, including the Prompt in docs/ops/loops/playtest.md, and the desktop section only as ChatGPT.
 
