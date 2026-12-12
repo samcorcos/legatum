@@ -81,7 +81,7 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
         1,
       ],
       [
-        "Treaty upkeep: Alliance with Bo",
+        "Treaty upkeep: Alliance with India",
         -1,
       ],
     ],
@@ -116,7 +116,7 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
         1,
       ],
       [
-        "Treaty upkeep: Alliance with Ada & AI 2",
+        "Treaty upkeep: Alliance with Germany",
         -1,
       ],
     ],
@@ -177,7 +177,7 @@ exports[`WASM diplomacy behavior > charges each empire 1 Gold upkeep per owned c
         1,
       ],
       [
-        "Treaty upkeep: Alliance with Bo",
+        "Treaty upkeep: Alliance with India",
         -1,
       ],
     ],

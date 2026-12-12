@@ -317,6 +317,18 @@ fn open_borders_let_units_in_at_peace_and_end_when_closed_at_war_or_in_an_allian
         e,
         Event::BordersClosed { reason, .. } if reason.contains("closed the borders")
     )));
+    // Named by faction, as in the rival list (every empire here is Swiss, so the player name
+    // follows to tell them apart).
+    let closer = legatum_core::data::faction_name(s.player(PlayerId(1)).faction);
+    let named = events.iter().find_map(|e| match e {
+        Event::BordersClosed { reason, .. } => Some(reason.clone()),
+        _ => None,
+    });
+    let named = named.unwrap();
+    assert!(
+        named.starts_with(&format!("{closer} · {}", s.player(PlayerId(1)).name)),
+        "{named}"
+    );
     assert!(!borders_open(&closed, 0, 1) && !into(&closed));
     assert_eq!(closed.units[&unit].pos, pos);
     assert!(closed.diplomacy.as_ref().unwrap().betrayals.is_empty());

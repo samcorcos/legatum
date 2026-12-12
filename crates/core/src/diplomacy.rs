@@ -624,8 +624,8 @@ impl DiplomacyState {
             sb.iter().find(|&&y| self.at_war(x, y)).map(|&y| {
                 format!(
                     "{} is at War with {}, and this Alliance would make them allies: end that War first",
-                    crate::scoring::team_label(state, x),
-                    crate::scoring::team_label(state, y)
+                    empire_label(state, x),
+                    empire_label(state, y)
                 )
             })
         })
@@ -891,7 +891,7 @@ fn closed_refusal(
         .map(|t| {
             format!(
                 "{} has closed the country (Sakoku): a closed country can't {what}",
-                crate::scoring::team_label(state, t)
+                empire_label(state, t)
             )
         })
 }
@@ -925,7 +925,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 if !breach {
                     return Err(format!(
                         "You are allied with {}: leave the Alliance first, or declare war on your ally as a betrayal",
-                        crate::scoring::team_label(state, other)
+                        empire_label(state, other)
                     ));
                 }
                 afford(
@@ -1108,7 +1108,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
 /// Why the call can no longer be answered, as of planning turn `turn` (a call is void when a
 /// team died, the Alliance or the war changed, or the team is already at war with the target).
 fn call_void_reason(state: &GameState, d: &DiplomacyState, call: &WarCall) -> Option<String> {
-    let label = |t| crate::scoring::team_label(state, t);
+    let label = |t| empire_label(state, t);
     if ![call.team, call.ally, call.target]
         .into_iter()
         .all(|t| state.team_alive(t))
@@ -2292,10 +2292,7 @@ pub fn resolve_boundary(
                         a,
                         b,
                         effective_turn,
-                        reason: format!(
-                            "{} closed the borders",
-                            crate::scoring::team_label(after, team)
-                        ),
+                        reason: format!("{} closed the borders", empire_label(after, team)),
                     });
                 }
             }
@@ -3322,12 +3319,12 @@ pub fn betrays_in(
     }
     matches!(o, Order::DeclareWar { against, .. } if owes_gpt_to(state, d, team, *against))
 }
-/// "Celts won't ally with Epoch until turn 72: betrayed on turn 52".
+/// "Celts won't ally with Rome until turn 72: betrayed on turn 52".
 pub fn refusal_reason(state: &GameState, b: &Betrayal) -> String {
     format!(
         "{} won't ally with {} until turn {}: betrayed on turn {}",
-        crate::scoring::team_label(state, b.against),
-        crate::scoring::team_label(state, b.by),
+        empire_label(state, b.against),
+        empire_label(state, b.by),
         b.until,
         b.turn
     )
@@ -3366,7 +3363,7 @@ fn check_guarantee(
     }
 }
 /// The faction-first empire name used by the UI; personal names distinguish duplicate factions.
-fn empire_label(state: &GameState, team: TeamId) -> String {
+pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
     state
         .team_members(team)
         .into_iter()
@@ -3383,7 +3380,13 @@ fn empire_label(state: &GameState, team: TeamId) -> String {
                 faction.to_string()
             }
         })
-        .collect::<Vec<_>>()
+        .fold(Vec::<String>::new(), |mut names, name| {
+            // A permanent team of one faction reads "Germany", not "Germany & Germany".
+            if !names.contains(&name) {
+                names.push(name);
+            }
+            names
+        })
         .join(" & ")
 }
 fn check_kind(r: &Relation, kind: TreatyKind) -> Result<(), String> {

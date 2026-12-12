@@ -2154,3 +2154,33 @@ fn peace_offer_cooldown_is_ten_turns_while_other_treaties_stay_five_turns() {
         );
     }
 }
+
+#[test]
+fn diplomacy_reasons_name_empires_by_faction_not_player_name() {
+    let mut s = rich(game(&[0, 1, 2]));
+    s.players[0].faction = Faction::Rome;
+    s.players[1].faction = Faction::Mongols;
+    s.players[2].faction = Faction::Athens;
+    let (s, _) = step(&s, &[(0, vec![war(1)])]);
+    assert!(at_war(&s, 0, 1));
+    let d = s.diplomacy.as_ref().unwrap();
+    let reason = d
+        .alliance_conflict(&s, TeamId(0), TeamId(1))
+        .expect("an Alliance between two teams at War is refused");
+    assert!(
+        reason.starts_with("Rome is at War with Mongols"),
+        "{reason}"
+    );
+    assert!(!reason.contains("AI "), "{reason}");
+
+    // Two empires of the same faction keep the player name that tells them apart.
+    let mut twin = s.clone();
+    twin.players[1].faction = Faction::Rome;
+    let d = twin.diplomacy.as_ref().unwrap();
+    let reason = d.alliance_conflict(&twin, TeamId(0), TeamId(1)).unwrap();
+    let (n0, n1) = (&twin.players[0].name, &twin.players[1].name);
+    assert!(
+        reason.starts_with(&format!("Rome · {n0} is at War with Rome · {n1}")),
+        "{reason}"
+    );
+}
