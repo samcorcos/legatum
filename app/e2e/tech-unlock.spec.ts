@@ -117,8 +117,46 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(card(page)).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: settler });
     await expect(legend).toBeVisible();
+    // The new turn's report is open too, so the legend sits under it; closed, the legend is back on top.
+    await page.getByRole('button', { name: 'Close report' }).click();
     expect(Number(await page.locator('.minimap:has(.lens-legend), .map-lenses:has(.lens-legend)').first().evaluate((el) => getComputedStyle(el).zIndex))).toBe(67);
     await page.screenshot({ path: `test-results/settle-legend-after-unlock-${size.width}x${size.height}.png`, animations: 'disabled' });
+  });
+
+  test('an open Turn report stays readable over a selected Settler\'s legend', async ({ page }) => {
+    await startOnTheLastResearchTurn(page, true);
+    await endPlanning(page);
+    await expect(card(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const id = s.views![0]!.units.find((u) => u.kind === 'Settler' && u.owner === 0)!.id;
+      s.select({ kind: 'unit', id });
+    });
+    const legend = page.locator('.lens-legend');
+    await expect(legend).toBeVisible();
+    // The new turn's report opens by itself after the card.
+    const report = page.getByRole('complementary', { name: 'Turn report' });
+    await expect(report).toBeVisible();
+    await expect(legend).toBeVisible();
+    await page.mouse.move(size.width - 2, size.height - 2);
+    // Where the report and the legend overlap, the report's rows take the pointer.
+    const covered = await report.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const l = document.querySelector('.lens-legend')!.getBoundingClientRect();
+      const left = Math.max(r.left, l.left) + 2, right = Math.min(r.right, l.right) - 2;
+      const top = Math.max(r.top, l.top) + 2, bottom = Math.min(r.bottom, l.bottom) - 2;
+      if (left >= right || top >= bottom) return [];
+      const points = [[left, top], [right, bottom], [(left + right) / 2, (top + bottom) / 2]];
+      return points.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); return !!hit && !el.contains(hit); });
+    });
+    expect(covered).toEqual([]);
+    await page.screenshot({ path: `test-results/report-over-settle-legend-${size.width}x${size.height}.png`, animations: 'disabled' });
+    await page.getByRole('button', { name: 'Close report' }).click();
+    await expect(report).toHaveCount(0);
+    await expect(legend).toBeVisible();
+    expect(Number(await page.locator('.minimap:has(.lens-legend), .map-lenses:has(.lens-legend)').first().evaluate((el) => getComputedStyle(el).zIndex))).toBe(67);
   });
 
   test('Later (Esc) puts it off and the research card stays readable', async ({ page }) => {
