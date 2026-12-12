@@ -214,3 +214,51 @@ it('U upgrades a doomed unit the upgrade saves; other keys say only an upgrade c
   upgradeSelected();
   expect(useGame.getState().orders[0]).toEqual([{ type: 'UpgradeUnit', unit: unit.id }]);
 });
+
+// A ranged unit can have both a last shot and an upgrade that saves it: one order a turn, so it chooses.
+// Upgrade leads (it keeps the unit); the shot stays offered; a queued choice sets the line.
+it('a doomed ranged unit with a shot and a saving upgrade is offered both, Upgrade leading', async () => {
+  const { view, unit } = await archerGame();
+  view.research.known = [...view.research.known, 'Engineering'];
+  view.tiles[tileIndex(unit.pos, view.width, view.height)]!.owner = view.me;
+  view.economy.gold = 1000;
+  Object.assign(unit, { upgrade_cost: 30, upgrade_to: 'CompositeArcher', upgrade_breakdown: { total: 30, parts: [['Base upgrade Gold', 30]] } });
+  expect(hasRangedShot(view, unit)).toBe(true);
+  fire.unit = unit.id;
+  fire.saves = true;
+  useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+  const label = (b: Element) => b.textContent?.trim() ?? '';
+  // Full card.
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(`${LINE} Upgrade to save it, or take a last shot.`);
+  expect(container.textContent).toContain('Needs orders');
+  const primary = [...container.querySelectorAll('button.primary')];
+  expect(primary.length).toBe(1);
+  expect(label(primary[0]!)).toContain('Upgrade');
+  expect([...container.querySelectorAll('button')].some((b) => label(b).startsWith('Ranged Attack'))).toBe(true);
+  // Phone short sheet.
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} Upgrade to save it, or take a last shot.`);
+  let buttons = [...container.querySelectorAll('button')];
+  expect(buttons.map(label)).toEqual(['Upgrade to Composite Archer', 'Ranged Attack']);
+  expect(buttons.map((b) => b.classList.contains('primary'))).toEqual([true, false]);
+  // Upgrade queued: its line, the pressed button, and no primary left on the sheet (the turn bar's Next leads).
+  useGame.setState({ orders: [[{ type: 'UpgradeUnit', unit: unit.id }]] });
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
+  expect(container.querySelector('[data-testid="phone-city-fire"]')?.textContent).toBe(`${LINE} The upgrade saves it.`);
+  buttons = [...container.querySelectorAll('button')];
+  expect(buttons[0]!.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('button.primary')).toBeNull();
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} />));
+  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(`${LINE} The upgrade saves it.`);
+  // Shot queued instead: the line says the shot lands.
+  useGame.setState({ orders: [[{ type: 'RangedAttack', unit: unit.id, target: { q: unit.pos.q + 1, r: unit.pos.r } }]] });
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} />));
+  expect(container.querySelector('[data-testid="unit-city-fire"]')?.textContent).toContain(`${LINE} This unit's shot still lands.`);
+  // No Gold: the upgrade can't be paid, so the shot leads again.
+  useGame.setState({ orders: [[]] });
+  view.economy.gold = 0;
+  act(() => root.render(<UnitPanel unit={{ ...unit }} view={{ ...view }} peek />));
+  buttons = [...container.querySelectorAll('button')];
+  expect(buttons.filter((b) => b.classList.contains('primary')).map(label)).toEqual(['Ranged Attack']);
+});

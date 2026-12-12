@@ -168,11 +168,15 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
   const lastShot = doomed && hasRangedShot(view, unit);
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
-  const upgradeSavesIt = doomed && !lastShot && upgradeSaves(view, unit);
-  // Its other order buttons are gone, so the line says why (#1632 item 14).
-  const fireLine = lastShot ? `${cityFire} This unit's shot still lands.`
-    : upgradeSavesIt ? `${cityFire} ${pending?.type === 'UpgradeUnit' ? 'The upgrade saves it.' : 'Only an upgrade saves it.'}`
-    : doomed ? `${cityFire} No order can save it.` : cityFire;
+  // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
+  const upgradeSavesIt = doomed && upgradeSaves(view, unit);
+  // Its other order buttons are gone, so the line says why (#1632 item 14). A queued choice sets the line.
+  const fireLine = !doomed ? cityFire
+    : upgradeSavesIt && pending?.type === 'UpgradeUnit' ? `${cityFire} The upgrade saves it.`
+    : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack') ? `${cityFire} This unit's shot still lands.`
+    : upgradeSavesIt && lastShot ? `${cityFire} Upgrade to save it, or take a last shot.`
+    : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
+    : `${cityFire} No order can save it.`;
   const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
@@ -245,10 +249,13 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   if (peek) {
     if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
     // A doomed unit keeps this short sheet with its upgrade queued too: no other order can save it.
+    // One primary: an upgrade that saves it over a last shot; once queued, neither (the turn bar's Next leads).
+    const upgradeLeads = upgradeSavesIt && !!upgrade && !upgrade.blocker && pending?.type !== 'UpgradeUnit';
+    const shotLeads = lastShot && !upgradeLeads && pending?.type !== 'UpgradeUnit';
     if (doomed && (!pending || (upgradeSavesIt && pending.type === 'UpgradeUnit'))) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
       <p className="hint warn" role="alert" data-testid="phone-city-fire">{fireLine}</p>
-      {lastShot && <button className="btn primary" data-primary-action disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
-      {upgradeSavesIt && upgrade && <button className="btn primary" data-primary-action disabled={view.finished || (!!upgrade.blocker && pending?.type !== 'UpgradeUnit')} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
+      {upgradeSavesIt && upgrade && <button className={`btn${upgradeLeads ? ' primary' : ''}`} data-primary-action={upgradeLeads || undefined} disabled={view.finished || (!!upgrade.blocker && pending?.type !== 'UpgradeUnit')} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
+      {lastShot && <button className={`btn${shotLeads ? ' primary' : ''}`} data-primary-action={shotLeads || undefined} disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button>}
     </div>;
     // The same orders the full card offers first, its one primary (unitLead) leading the row.
     const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';
@@ -420,8 +427,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
             {healOffered && healBlocked && standing !== 'Heal' && <p className="act-reason" id={healReasonId} data-testid="heal-blocked">{healBlocked}</p>}
           </div>
           </>}
-          {/* ...except its last shot, which lands together with the city's fire: the one order left, so it leads. */}
-          {lastShot && rangedAction(true)}
+          {/* ...except its last shot, which lands together with the city's fire: it leads unless an upgrade saves the unit. */}
+          {lastShot && rangedAction(!primaryImprovement)}
           {/* Siege can't save a doomed unit, and Upgrade only when the upgraded unit survives the shot (#1632 item 20). */}
           {!primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}

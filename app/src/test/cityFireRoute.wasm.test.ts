@@ -13,6 +13,7 @@ import { idxOf, refreshVision, spawnUnit } from './fixtureEngine';
 import type { MState } from './fixtureState';
 import { swissWarFixture } from './swissWarFixture';
 import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText, upgradeSaves } from '../cityFire';
+import { hasRangedShot } from '../rangedTargets';
 import type { PathStep } from '../path';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -182,6 +183,25 @@ describe.skipIf(!available)('move preview city fire', () => {
     // Control: the same unit with no upgrade order is destroyed by the shot.
     const plain = at_(hp!).core.endTurn({}).events;
     expect(plain.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(true);
+  });
+
+  // A ranged unit beside the city can both shoot it and be saved by an upgrade: the panel offers both (one order a turn).
+  it('a ranged unit can have a last shot and an upgrade that saves it, and the upgrade does', () => {
+    const { s, at } = upgradeFixture();
+    s.players[1]!.techs.push('Engineering');
+    const u = spawnUnit(s, 1, 'Archer', at, false);
+    const at_ = (hp: number) => { u.hp = hp; const core = load(s); const view = core.view(1); return { core, view, me: view.units.find((x) => x.id === u.id)! }; };
+    const hp = [...Array(99).keys()].map((k) => k + 1).find((h) => { const { view, me } = at_(h); return cityFireIsLethal(view, me) && upgradeSaves(view, me); });
+    expect(hp).toBeDefined();
+    const { core, view, me } = at_(hp!);
+    expect(hasRangedShot(view, me)).toBe(true);
+    const events = core.endTurn({ 1: [{ type: 'UpgradeUnit', unit: u.id }] }).events;
+    expect(events.some((e) => e.type === 'UnitUpgraded' && e.unit === u.id)).toBe(true);
+    expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(false);
+    expect(core.view(1).units.find((x) => x.id === u.id)?.kind).toBe('CompositeArcher');
+    // Control: shooting instead, the Archer is destroyed by the city's fire.
+    const shot = at_(hp!).core.endTurn({ 1: [{ type: 'RangedAttack', unit: u.id, target: middle }] }).events;
+    expect(shot.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(true);
   });
 
   it('no upgrade saves a unit the engine would not upgrade, or one the upgraded kind still dies as', () => {
