@@ -915,7 +915,6 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
-    (Faction::Aztecs, "army_hard_extra", 2),
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
     (Faction::Aztecs, "settler_open_cities", 6),
@@ -940,7 +939,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "research_economy_percent", 110),
     (Faction::Rome, "storm_forecast", 2),
     (Faction::Rome, "conquest_min_cities", 2),
-    (Faction::Rome, "peace_lean", 60),
     (Faction::Rome, "army_hard_extra", 1),
     (Faction::Rome, "campaign_commit", 600),
     (Faction::Rome, "peace_credibility", 480),
