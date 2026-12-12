@@ -4,7 +4,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
-import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, unpaidTreatise, withOrderedTreatise } from './eraResearch';
+import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
 import { GameMenu } from './GameMenu';
@@ -103,6 +103,8 @@ export function TopBar() {
   // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
   const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
   const notice = treatiseNotice(forecastView);
+  // While a Treatise takes all Science, the chip shows the pause in place of the progress bar.
+  const pause = treatisePause(forecastView);
   const forecasts = queueSchedule(forecastView.research, queue, e.science_per_turn.total, view.turn, unpaidTreatise(forecastView));
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
@@ -197,11 +199,12 @@ export function TopBar() {
             {/* Phones hide the plan; the cell still names what is being researched. */}
             {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
             {researching ? <span className="research-chip-plan">
-              {forecasts.slice(0, 2).map((f, i) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === 1 && queue.length > 2 && ` +${queue.length - 2}`}</span>)}
+              {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
+              {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
             </span> : <b>{readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
-            {researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
+            {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
               <span style={{ width: `${Math.min(100, Math.max(0, researchProgress(forecastView) / r.cost * 100))}%` }} />
             </span> : null}
           </button>

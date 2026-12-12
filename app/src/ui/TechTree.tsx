@@ -201,7 +201,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : 'locked';
     const benefits = techCardUnlocks(r, t, faction);
     const progress = Math.min(banked, opt.cost.total);
-    const meta = done ? 'Researched' : n === 0 ? duration(schedule[0] ? schedule[0].turns : solo(t)) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${opt.cost.total} Science`;
+    // Every queued card, the first included, says when it arrives, as the top bar and research order do.
+    const meta = done ? 'Researched' : n === 0 ? (schedule[0]?.arrivalTurn ? `Turn ${schedule[0].arrivalTurn}` : duration(schedule[0] ? schedule[0].turns : solo(t))) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${opt.cost.total} Science`;
     const would = preview.get(t);
     const showAdd = !locked && !done && n < 0 && queue.length > 0;
     const showPreview = would !== undefined && would !== n + 1;

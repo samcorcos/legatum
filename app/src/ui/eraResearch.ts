@@ -103,13 +103,21 @@ export function researchProgress(view: ForecastView): number {
   return Math.max(0, view.research.progress - (unpaidTreatise(view) ?? 0));
 }
 
-/** The one-line Treatise notice for research screens, null with no Treatise being paid. */
-export function treatiseNotice(view: ForecastView): string | null {
+/** The running Treatise's pause: how many more turns it takes all Science (null if it never fills), or null with none. */
+export function treatisePause(view: ForecastView): { turns: number | null; resumes: number | null } | null {
   const owed = unpaidTreatise(view);
   if (owed === null) return null;
-  const n = treatiseTurns(view.research.progress, owed, view.economy.science_per_turn.total);
+  const turns = treatiseTurns(view.research.progress, owed, view.economy.science_per_turn.total);
+  return { turns, resumes: turns === null ? null : view.turn + turns };
+}
+
+/** The one-line Treatise notice for research screens, null with no Treatise being paid. */
+export function treatiseNotice(view: ForecastView): string | null {
+  const pause = treatisePause(view);
+  if (!pause) return null;
+  const n = pause.turns;
   if (n === null) return 'Your Treatise takes all Science; research waits until it is paid.';
-  return `Your Treatise takes all Science ${n === 1 ? 'this turn' : `for ${n} more turns`}; research resumes on turn ${view.turn + n}.`;
+  return `Your Treatise takes all Science ${n === 1 ? 'this turn' : `for ${n} more turns`}; research resumes on turn ${pause.resumes}.`;
 }
 
 export const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
