@@ -16,8 +16,9 @@ A per-seat probe of `objective_progress` (`ready`, `blocker`) every 10 turns sho
 
 ## Fix and measurements
 
-Hard pays a ready Emigration, a Triumph whose veterans are at most 10% of its military power, and a Levy that idles at most 35% of its soldiers, at war, while summed enemy threat near its cities is at most 25% of its military power (`age_card_war_share`, `levy_war_share`, `WAR_PAY_THREAT_PERCENT`).
+Hard pays a ready Emigration, a Triumph whose veterans are at most 10% of its military power, and a Levy that idles at most 35% of its soldiers, at war, during a war with a neighbour (no neighbour at peace massing at its border; at peace the old checks apply), while summed enemy threat near its cities is at most 25% of its military power (`age_card_war_share`, `levy_war_share`, `WAR_PAY_THREAT_PERCENT`).
 
 - The human's own orders, replayed (`hill_suite --mode hybrid`) from turns 130, 150 and 170 against the fix, 64 runs each: AI VP up at every branch (Aztecs +1.5, Egypt +1.0 to +2.0, Mongols +1.6 from turn 130), AI wins 8 to 16 of 192. The stand-in for the human never reproduces the burst, so the human seat wins none in either arm.
 - First version (`!city_threatened()` as the war test) raised the smaller AIs but not the Mongols: their cities were always "threatened".
 - Held out (not traced): the recorded human Inca win (turn 182) replayed from turns 120, 140 and 160: neutral to slightly up for the AIs (India +0.7 VP from turn 120), human wins unchanged (35 of 64 from turn 160).
+- Peer review: the first cut's war test never checked that a war existed, so at peace a massing neighbour (not counted by `city_threatened`) no longer blocked a Levy. Now the exception needs a war with a neighbour and no massing. Re-measured: AI wins against the human's replayed orders stay 16 of 192 (the turn-130 Mongols gain shrinks); see the PR for the gate and census.
