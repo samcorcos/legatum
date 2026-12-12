@@ -862,7 +862,8 @@ struct Fight {
 static ATTACKER_PARAMS: std::sync::OnceLock<legatum_ai::AiParams> = std::sync::OnceLock::new();
 /// `--training-compare`: the training search's settings, and its log.
 /// `--campaign-search BUDGET[,HORIZON[,CAPTURE%[,TURN_WEIGHT[,PER_CANDIDATE]]]]`: player campaigns plan
-/// with the look-ahead (`ScriptedBrain::campaign_search_orders`); the game plays 512,8,100,600,8.
+/// with the look-ahead (`ScriptedBrain::campaign_search_orders`); unset values are the game's
+/// (`campaign_search_config`: 512,8,100,600,8), with no clock cap.
 static CAMPAIGN_SEARCH: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
     std::sync::OnceLock::new();
 static TRAINING_CFG: std::sync::OnceLock<legatum_ai::training::TrainingConfig> =
@@ -1966,11 +1967,14 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
         let mut parts = v
             .split(',')
             .map(|n| n.parse::<u64>().expect("--campaign-search"));
+        // Starts from the game's own config (`campaign_search_config`) with no clock cap; each
+        // value given replaces its counterpart.
+        let game = legatum_ai::campaign_search_config();
         let budget = parts.next().expect("rollouts");
-        let horizon = parts.next().unwrap_or(8);
-        let capture = parts.next().unwrap_or(100);
-        let turn_weight = parts.next().unwrap_or(15);
-        let samples = parts.next().unwrap_or(64);
+        let horizon = parts.next().unwrap_or(u64::from(game.horizon));
+        let capture = parts.next().unwrap_or(game.capture_percent as u64);
+        let turn_weight = parts.next().unwrap_or(game.turn_weight as u64);
+        let samples = parts.next().unwrap_or(u64::from(game.rollouts));
         let cfg = legatum_ai::training::TrainingConfig {
             turn_weight: turn_weight as i64,
             capture_percent: capture as i64,
@@ -1980,7 +1984,7 @@ fn campaign_compare(args: &[String], out: &str, static_defender: bool) {
             horizon: horizon as u32,
             cap_ms: 0,
             source: "lab".into(),
-            ..Default::default()
+            ..game
         };
         CAMPAIGN_SEARCH.set(cfg).expect("cfg once");
     }

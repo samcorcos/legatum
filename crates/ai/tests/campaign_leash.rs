@@ -116,3 +116,25 @@ fn campaign_look_ahead_takes_the_city_in_two_assaults() {
         "no member lost"
     );
 }
+
+/// The look-ahead changes the planner's orders where the battle says so: with one Rifleman at
+/// 30 health, the planner pulls it back to heal, while the search, on the game's own config and
+/// a fixed clock, finds the city falls sooner when all three attack.
+#[test]
+fn campaign_look_ahead_overrides_the_planner_when_storming_pays() {
+    let mut state = state();
+    state.units.get_mut(&UnitId(198)).unwrap().hp = 30;
+    let view = player_view(&state, ME);
+    let city = view.cities.iter().find(|c| c.id == TARGET).unwrap().pos;
+    let brain = ScriptedBrain::with_difficulty(view.faction_of(ME), 0, ME, AiDifficulty::Hard);
+    let planner = brain.campaign_orders(&view, TARGET, &MEMBERS);
+    let attack = Order::MoveUnit {
+        unit: UnitId(198),
+        to: city,
+    };
+    assert!(!planner.contains(&attack), "planner: {planner:?}");
+    let searched = brain
+        .campaign_search_plan(&view, TARGET, &MEMBERS, &|| 0)
+        .orders;
+    assert!(searched.contains(&attack), "look-ahead: {searched:?}");
+}

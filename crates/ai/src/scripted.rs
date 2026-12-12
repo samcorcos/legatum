@@ -328,9 +328,8 @@ pub(crate) fn leash_search_orders(
 }
 
 /// The player campaign look-ahead's budget: up to 512 rollouts of 8 turns for the battle at the
-/// target, 8 per candidate (2 to screen),
-/// at most `cap_ms` of the caller's clock, and a turn sooner worth `CAMPAIGN_TURN_WEIGHT`
-/// Production.
+/// target, 8 per candidate (2 to screen), a soft cap of `cap_ms` on the caller's clock (read
+/// between batches of 8 rollouts), and a turn sooner worth `CAMPAIGN_TURN_WEIGHT` Production.
 pub fn campaign_search_config() -> crate::training::TrainingConfig {
     crate::training::TrainingConfig {
         rollouts: 8,
@@ -541,8 +540,9 @@ impl ScriptedBrain {
     }
 
     /// `campaign_plan` with the look-ahead's orders (`campaign_search_orders` on
-    /// `campaign_search_config`): what the game plays for a player campaign. `clock` (ms) enforces
-    /// the config's time cap; the best orders found by then are played.
+    /// `campaign_search_config`): what the game plays for a player campaign. `clock` (ms) softly
+    /// enforces the config's time cap, read between batches of 8 rollouts; the best orders found
+    /// by then are played.
     pub fn campaign_search_plan(
         &self,
         view: &PlayerView,

@@ -135,5 +135,5 @@
       "fights": 0
     }
   },
-  "command": "combat_lab --campaign-compare OUT --repeats 2 --campaign-search 512,8,100,600,8"
+  "command": "combat_lab --campaign-compare OUT --repeats 2 --campaign-search 512"
 }

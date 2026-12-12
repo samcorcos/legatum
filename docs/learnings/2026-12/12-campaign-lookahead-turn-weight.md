@@ -18,4 +18,4 @@ state has none of it. Pricing a turn at 600 Production fixed it.
   captures; better at every force ratio.
 - Rollouts also had to keep members playing the campaign (`TrainingConfig::campaign`).
 - Cost: about 1 s single-threaded native on a real 48x32 map; End turn about 1.9 s in a no-opt
-  browser build on the planning turn (cap 2 s, the best orders found by then are played).
+  browser build on the planning turn (a soft 2 s cap: the clock is read between batches of 8 rollouts, and the best orders found by then are played).
