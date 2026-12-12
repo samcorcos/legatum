@@ -47,6 +47,16 @@ export function RingMedallion({ icon, tone, size = 26, sign, iconColor, badge, c
 
 export type TreatyKind = 'Peace' | 'Alliance' | 'War' | 'OpenBorders' | 'Trade';
 
+/** Where a player stands with another empire: the same mark on every surface that names a rival (diplomacy rows,
+ * hover cards, strike targets). Shape and word carry it, not colour alone: War wears a red ring with a cross, Peace a
+ * plain ink ring, Alliance two linked rings. */
+export type RelationKind = 'War' | 'Peace' | 'Alliance';
+export function RelationBadge({ kind, text, title, quiet, size = 16, children }: { kind: RelationKind; text?: string; title?: string; quiet?: boolean; size?: number; children?: ReactNode }) {
+  return <span className={`empire-relation ${kind.toLowerCase()}${quiet ? ' quiet' : ''}`} title={title} data-relation={kind}>
+    <TreatyEmblem kind={kind} size={size} />{text ?? kind}{children}
+  </span>;
+}
+
 /**
  * A treaty's emblem, built from the house star: a ring around the star, two interlocked rings for
  * an Alliance, a red ring with a cross for War. Open Borders and Trade (deals) wear Peace's ring
