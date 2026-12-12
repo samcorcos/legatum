@@ -202,33 +202,46 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const turnDamage = (hp: number) => modes.reduce((sum, m) => sum + hitOf(m, hp), 0);
   const first = turnDamage(city.hp);
   const garrison = view.units.find((u) => u.military && teamIds(view).has(u.owner) && hexEq(u.pos, city.pos)) ?? null;
-  const garrisonDefense = garrison ? unitDefenseStrength(garrison.kind, garrison.hp, view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains', garrison.fortify, factionOf(view, garrison.owner), garrison.level ?? 0).total : 0;
-  // Turn by turn: wear the city to 0 HP, then (if garrisoned) the garrison, then it is taken.
+  const garrisonTerrain = garrison ? (view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains') : 'Plains';
+  const garrisonFaction = garrison ? factionOf(view, garrison.owner) : undefined;
+  // Turn by turn, attacker by attacker (ranged before melee, matching core resolution):
+  // wear Walls, then city HP, then garrison; overflow from breaking Walls or dropping city HP
+  // to 0 carries into the next layer in the same strike (matching core `combat::carried_share`).
   let hp = city.hp, grHp = garrison?.hp ?? 0, zeroTurn: number | null = hp <= 0 ? 0 : null, fell: number | null = null;
-  // The Walls bar stands in front and never heals; the share of a hit that breaks it carries on into health at full rate.
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
+  const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }) => {
+    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, grHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total : 1;
+    return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
+  };
+  const order = (list: readonly { u: UnitView; mode: 'ranged' | 'melee' }[]) => [
+    ...list.filter((m) => m.mode === 'ranged'),
+    ...list.filter((m) => m.mode === 'melee'),
+  ];
   for (let t = 1; t <= HORIZON && fell === null; t++) {
-    if (walls > 0) {
-      for (const m of at(t)) {
-        const d = hitOf(m, hp), pct = pctOf(m.u);
-        if (walls <= 0) { hp = Math.max(0, hp - d); continue; }
+    for (const m of order(at(t))) {
+      let d = hitOf(m, hp);
+      if (walls > 0) {
+        const pct = pctOf(m.u);
         const toWalls = Math.floor((d * pct) / 100);
         if (toWalls < walls) { walls -= toWalls; continue; }
         const used = pct > 0 ? Math.ceil((walls * 100) / pct) : d;
         walls = 0;
-        hp = Math.max(0, hp - Math.max(0, d - used));
+        d = Math.max(0, d - used);
       }
-      if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && at(t).some((m) => m.mode === 'melee')) fell = t;
-    } else if (hp > 0) {
-      hp = Math.max(0, hp - at(t).reduce((sum, m) => sum + hitOf(m, hp), 0));
-      if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && at(t).some((m) => m.mode === 'melee')) fell = t;
-    } else if (garrison) {
-      grHp -= at(t).reduce((sum, m) => sum + damage(strikeStrength(view, m.u, m.mode, false), garrisonDefense, 100), 0);
-      if (grHp <= 0 && at(t).some((m) => m.mode === 'melee')) fell = t;
-    } else if (at(t).some((m) => m.mode === 'melee')) fell = t;
+      if (hp > 0) {
+        if (d < hp) { hp -= d; continue; }
+        const leftover = d - hp;
+        hp = 0;
+        if (zeroTurn === null) zeroTurn = t;
+        if (grHp > 0 && leftover > 0 && d > 0) {
+          grHp = Math.max(0, grHp - Math.floor((hitGarrison(m) * Math.min(leftover, d)) / d));
+        }
+      } else if (grHp > 0) {
+        grHp = Math.max(0, grHp - hitGarrison(m));
+      }
+      if (hp <= 0 && grHp <= 0 && m.mode === 'melee') { fell = t; break; }
+    }
   }
   const standing = (city.walls_hp ?? 0) > 0;
   const wallLoss = firstWallLoss;

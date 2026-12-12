@@ -116,6 +116,36 @@ describe('cities under attack', () => {
     expect(guard.forecast.detail).toContain('must fall before it is taken');
   });
 
+  it('carries overflow and follow-up strikes into the garrison on the same turn (#1726)', () => {
+    const { view: walled, own, attackers } = setup();
+    const ownCity = walled.cities.find((c) => c.id === own)!;
+    const howitzerStats = unitStatsFor('India', 'Howitzer');
+    const make = (hp: number, withGarrison: boolean, attackerKind: UnitKind) => {
+      const stats = unitStatsFor('Byzantium', attackerKind);
+      const two = new Set(attackers.slice(0, 2));
+      const base: PlayerView = {
+        ...walled,
+        cities: walled.cities.map((c) => c.id !== own ? c : { ...c, hp, walls_hp: 0 }),
+        units: walled.units
+          .filter((u) => u.owner === walled.me || !u.military || two.has(u.id))
+          .map((u) => two.has(u.id) ? { ...u, kind: attackerKind, strength: stats.strength, ranged: stats.ranged, range: stats.range } : u),
+      };
+      if (!withGarrison) return base;
+      const tmpl = base.units.find((u) => u.owner === base.me)!;
+      return { ...base, units: [...base.units, { ...tmpl, id: 801, kind: 'Howitzer' as const, military: true, strength: howitzerStats.strength, ranged: howitzerStats.ranged, range: howitzerStats.range, hp: 100, fortify: 0, pos: ownCity.pos }] };
+    };
+    // Two Early Tanks beside an unwalled city at 4 HP with a Howitzer garrison can drop it and take it on turn 1.
+    const at4 = make(4, true, 'EarlyTank');
+    const at0 = make(0, true, 'EarlyTank');
+    const open4 = make(4, false, 'EarlyTank');
+    expect(captureForecast(at4, own, citiesUnderAttack(at4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now', text: 'Falls next turn unless reinforced' });
+    expect(captureForecast(at0, own, citiesUnderAttack(at0, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
+    expect(captureForecast(open4, own, citiesUnderAttack(open4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
+    // Ranged-only attackers still cannot capture a city even when they empty both city HP and garrison.
+    const ranged4 = make(4, true, 'Artillery');
+    expect(captureForecast(ranged4, own, citiesUnderAttack(ranged4, null)[0].attackers).forecast.turns).toBeNull();
+  });
+
   it('folds the units still on their way into the forecast when they would take the city sooner', () => {
     const { view, own } = setup();
     const alone = variant(view, { keep: 1, hp: 200, wallsHp: 0 });
