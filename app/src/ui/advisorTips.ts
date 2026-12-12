@@ -175,7 +175,9 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const unit = v.units.filter((u) => u.owner === v.me && u.military && u.hp < 40 && u.occupation_lock == null
     // A unit already told to heal needs no reminder (it stays near the enemy while it rests).
     && u.standing_order !== 'Heal' && !orders.some((o) => o.type === 'SleepUnit' && o.unit === u.id)
-    && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
+    && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)
+    // City fire destroys it this turn whatever it does: no Heal to point at (the card offers none).
+    && !cityFireIsLethal(v, u)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
   if (!unit) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
   const city = nearest(ownCities(v), unit.pos);
