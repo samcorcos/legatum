@@ -825,3 +825,20 @@ it('a Settler with no planned order still gets a card when moving is learned', a
   const s = advisorSuggestion({ ...ctx([plan[0], plan[2]]), plan: [] }, ['welcome'], [], { move: PRACTICE_TURNS });
   expect(s?.id).toBe(`unit:${settler.id}`);
 });
+
+it('never tells the player to skip: a planned skip falls back to an order card, and a Settler is sent to the Best spot', async () => {
+  const { view, plan, unit, ctx } = await opening();
+  const skipPlan: Order[] = [plan[0], { type: 'SkipUnit', unit: unit.id }, plan[2]];
+  const garrison = advisorSuggestion(ctx([plan[0], plan[2]], null, skipPlan), ['welcome'], []);
+  expect(garrison).toMatchObject({ id: `unit:${unit.id}`, why: 'Each unit needs an order this turn.' });
+  expect(garrison?.title).toMatch(/^Give your .+ an order$/);
+  expect(garrison?.steps[1]).toMatchObject({ target: { kind: 'control', name: 'fortify' } });
+  // Skip practice is not what hides a planned skip's card.
+  expect(advisorSuggestion(ctx([plan[0], plan[2]], null, skipPlan), ['welcome'], [], { skip: PRACTICE_TURNS })?.id).toBe(`unit:${unit.id}`);
+
+  const settler = { ...unit, id: 9102, kind: 'Settler' as const, military: false };
+  view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
+  const card = advisorSuggestion(ctx([plan[0], plan[2]], null, [plan[0], { type: 'SkipUnit', unit: settler.id }, plan[2]]), ['welcome'], []);
+  expect(card).toMatchObject({ id: `unit:${settler.id}`, title: 'Move your Settler to a city site', why: 'A Settler founds a new city, and more cities grow your empire.',
+    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move it to the Best spot marked on the map, then found a city there.', target: null }] });
+});
