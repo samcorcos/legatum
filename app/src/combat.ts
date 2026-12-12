@@ -1,6 +1,7 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, Faction, TechId, Terrain, UnitKind } from './types';
-import { RULES } from './data';
+import type { Breakdown, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
+import { RULES, itemName } from './data';
+import { hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
 import { Game } from './wasm-pkg/legatum.js';
 
@@ -121,6 +122,22 @@ export function cityCanFire(walls: boolean, hp: number): boolean {
  */
 export function cityTileDefender(cityHp: number, garrisoned: boolean): 'City' | 'Garrison' {
   return projection({ op: 'cityTileDefender', hp: cityHp, garrisoned });
+}
+
+/**
+ * Who defends a target hex, as the viewer knows it. On a city's tile the city defends while it has
+ * HP and its garrison only at 0 HP (core `combat::city_tile_defender`); elsewhere a military unit
+ * first, then any unit.
+ */
+export function defenderAt(view: PlayerView, target: Hex) {
+  const city = view.cities.find((c) => hexEq(c.pos, target));
+  const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military);
+  const unit = city
+    ? (cityTileDefender(city.hp, !!garrison) === 'Garrison' ? garrison : undefined)
+    : garrison ?? view.units.find((u) => hexEq(u.pos, target));
+  const owner = unit?.owner ?? city?.owner ?? 0;
+  const name = unit && (!city || unit.military) ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction) : city?.name ?? 'Target';
+  return { city, unit, owner, name };
 }
 
 /** Core `data::wall_tier`: 0 no Walls, 1 through 9 completed Walls levels. `fort` counts levels above I. */
