@@ -38,7 +38,12 @@ export function App() {
     if (!booted || screen !== 'title') return;
     markTitleReady();
     // Behind the title: the map art first (every next screen waits for it), then the setup screen's code and portraits.
-    void terrainSpritesReady().then(() => { void import('./screens/LobbyScreen'); void import('./artWarm').then((m) => m.warmSetupArt()); });
+    // Both are optional: a failed download here must never reach the crash screen; the route's own import retries when it is needed.
+    const ignore = () => undefined;
+    void terrainSpritesReady().then(() => {
+      import('./screens/LobbyScreen').catch(ignore);
+      import('./artWarm').then((m) => m.warmSetupArt()).catch(ignore);
+    });
   }, [booted, screen]);
   const loading = !!busy && LOADING_TASKS.has(busy);
   const plate = useLoadingPlate(loading, busy);
