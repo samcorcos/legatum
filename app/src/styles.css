@@ -1812,6 +1812,19 @@ dialog.settings-modal {
 .cp-fire.fires {
   color: var(--ink);
 }
+/* Rules 141: a city at 0 health with nobody inside loses population to every hit. The ochre is the banner's notch colour. */
+.cp-exposed [data-testid="city-exposed"] {
+  color: #8a5420;
+}
+.cp-exposed [data-testid="city-exposed"]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 4px;
+  margin-right: 6px;
+  vertical-align: 2px;
+  background: repeating-linear-gradient(90deg, #b9772f 0 2.5px, transparent 2.5px 4px);
+}
 /* A foreign city's card: where you stand with its empire, then what you can do about it. */
 .foreign-city {
   padding: 4px 16px 16px;

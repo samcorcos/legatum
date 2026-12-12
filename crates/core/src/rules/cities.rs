@@ -368,6 +368,7 @@ fn apply_order(
                 sack_gold: (gold > 0).then_some(gold),
                 camp: None,
                 ordered: true,
+                bombed: false,
                 prize: false,
                 walled: false,
             });

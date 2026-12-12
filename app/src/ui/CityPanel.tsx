@@ -23,6 +23,7 @@ import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './Decad
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CityMeter } from './CityMeter';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
+import { BOMBARD_RULE, cityExposedLine } from '../bombard';
 import { WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
@@ -150,6 +151,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const owner = view.players.find((p) => p.id === city.owner);
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
+  // Rules 141: at 0 health with nobody inside, every hit kills population.
+  const exposed = cityExposedLine(view, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
   const bounty = noGold || !city.visible || city.capture_bounty === undefined || city.capture_bounty === null
@@ -317,6 +320,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
       {city.owner === view.me && <CityBuy view={view} city={city} />}
+      {exposed && <Tip as="div" className="cp-status cp-exposed" content={BOMBARD_RULE}><span data-testid="city-exposed">{exposed}</span></Tip>}
       {((fire && !tuckedFire) || heal || (bounty !== null && tuckedBounty === null) || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
           <ProgressBar className="cp-healing" testId="city-heal" name="City healing"

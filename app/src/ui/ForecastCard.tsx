@@ -15,7 +15,7 @@ import { cityFireStatus } from '../format';
 import { CITY_HEAL, cityTileDefender, siegeTier, exactOdds, damage, outriderBlocks } from '../combat';
 import { attackAftermath } from '../aftermath';
 import { WALLS_STONE } from '../map/siegeMark';
-import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
+import { assaultSummary, attackerRisk, bombardText, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { forecastEraHeadline, outclasses, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -563,11 +563,12 @@ export function ForecastCard({
   partners?: readonly PartnerForecast[] | null;
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const placed = usePlacedCard<HTMLDivElement>(anchor);
+  if (f.bombard) return <BombardCard f={f} view={view} unit={unit} target={target} placed={placed} />;
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
   const spartaKill = killHeals(view, unit, m);
-  const placed = usePlacedCard<HTMLDivElement>(anchor);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
@@ -689,6 +690,15 @@ export function ForecastCard({
  */
 export function ForecastSummary({ forecast: f, ranged, view, unit, target, assault, combined, partners }: { forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const bombard = bombardText(f, view.cities.find((c) => hexEq(c.pos, target))?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air');
+  if (bombard) {
+    return (
+      <div className="forecast-summary" data-testid="forecast-summary" data-verdict="bombard">
+        <div className="forecast-summary-line"><b className="forecast-summary-verdict">{bombard.title}</b><span>{bombard.detail}</span></div>
+        {bombard.note && <div className="forecast-summary-shield" data-testid="forecast-bombard-note">{bombard.note}</div>}
+      </div>
+    );
+  }
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const spartaKill = killHeals(view, unit, m);
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
@@ -716,6 +726,25 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
       {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
       {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
+    </div>
+  );
+}
+
+/**
+ * Rules 141: a hit on what has no defence left (a city at 0 health with nobody inside, or an empty barbarian camp).
+ * No strengths to compare, so the card is the outcome alone: what is destroyed, and the one thing that can change it.
+ */
+function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; view: PlayerView; unit: UnitView; target: Hex; placed: ReturnType<typeof usePlacedCard<HTMLDivElement>> }) {
+  const city = view.cities.find((c) => hexEq(c.pos, target));
+  const t = bombardText(f, city?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air')!;
+  return (
+    <div className="forecast forecast-bombard" ref={placed.ref} style={placed.style} data-verdict="bombard" data-testid="forecast-bombard">
+      <div className="forecast-head good">
+        <span className="forecast-kind">Ranged strike</span>
+        <div className="forecast-verdict" data-testid="forecast-headline">{t.title}</div>
+        <div className="forecast-outcome" data-testid="forecast-outcome">{t.detail}</div>
+      </div>
+      {t.note && <div className="forecast-shield" data-testid="forecast-bombard-note">{t.note}</div>}
     </div>
   );
 }
