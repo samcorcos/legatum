@@ -69,7 +69,7 @@ export function FactionPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
-  const isLocked = (f: FactionChoice) => f !== 'Random' && locked?.(f) === true;
+  const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
   /** A locked tile's tagline: it says the faction is paid, on every layout, in place of its identity. */
   const paidLine = <span className="fs-paid" data-testid="fs-paid"><Icon name="mark-lock" size={10} className="ui-mark" /> Paid</span>;
 
