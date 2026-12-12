@@ -54,6 +54,7 @@ interface WasmGame {
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
   player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
+  player_city_fire_on_unit?(player: number, unit: number): string;
   end_turn(humanOrdersJson: string): string;
   continue_after_victory?(): void;
   plan_ahead?(): number;
@@ -228,6 +229,9 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (typeof proto?.player_raze_lost_aircraft === 'function') {
       engine.player_raze_lost_aircraft = (player, city, orders) =>
         this.g.player_raze_lost_aircraft!(player, city, orders);
+    }
+    if (typeof proto?.player_city_fire_on_unit === 'function') {
+      engine.player_city_fire_on_unit = (player, unit) => this.g.player_city_fire_on_unit!(player, unit);
     }
     return engine;
   }

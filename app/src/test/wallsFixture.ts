@@ -34,5 +34,5 @@ export function wallsFixture() {
   const nearOpen = spawnUnit(f, 0, 'Spearman', fromOffset(12, 7), false);
   spawnUnit(f, 0, 'Scout', fromOffset(16, 5), false);
   refreshVision(f);
-  return { fixture: f, own: own.id, walled: walled.id, open: open.id, bastion: bastion.id, nearWalled: nearWalled.id, nearOpen: nearOpen.id };
+  return { fixture: f, retreat: fromOffset(8, 7), own: own.id, walled: walled.id, open: open.id, bastion: bastion.id, nearWalled: nearWalled.id, nearOpen: nearOpen.id };
 }

@@ -8,12 +8,22 @@ import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
+import { spawnUnit } from '../src/test/fixtureEngine';
+import { distance, hexEq, neighbors, toOffset } from '../src/hex';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const setup = wallsFixture();
 // One human seat: a save with more than one opens hosting on Continue, not the game.
 for (const player of setup.fixture.players.slice(1)) { player.isHuman = false; setup.fixture.setup.players[player.id].is_human = false; }
 const shots = path.resolve('../.progress/art/walls');
+// An unescorted Byzantine Settler beside your Spearman near Berea: capturing it has no attack card,
+// so the move preview must still name Berea's shot.
+const spear = setup.fixture.units.find((u) => u.id === setup.nearWalled)!;
+const berea = setup.fixture.cities.find((c) => c.id === setup.walled)!;
+const prey = neighbors(spear.pos).find((h) => !hexEq(h, berea.pos) && distance(h, berea.pos) === 2
+  && setup.fixture.terrain[toOffset(h)[1] * setup.fixture.width + toOffset(h)[0]] === 'Plains'
+  && !setup.fixture.units.some((u) => hexEq(u.pos, h)) && !setup.fixture.cities.some((c) => hexEq(c.pos, h)))!;
+spawnUnit(setup.fixture, berea.owner, 'Settler', prey, false);
 
 async function selectCity(page: Page, id: number) {
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), id);
@@ -128,5 +138,46 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     await selectCity(page, setup.bastion);
     await cityPoint(page, setup.bastion);
     await page.screenshot({ path: path.join(shots, `bastion-${name}.png`) });
+  });
+}
+
+// A walled city shoots before anyone moves (#1577): a move away still takes the shot where the
+// unit stands, so the move preview names it like the attack card does.
+for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] as const) {
+  test(`the move preview names the walled city's shot before the move at ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await selectUnit(page, setup.nearWalled);
+    await cityPoint(page, setup.walled);
+    const warning = page.getByTestId('route-warning');
+    await expect.poll(async () => {
+      const at = await page.evaluate((hex) => {
+        const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+        const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top) };
+      }, setup.retreat);
+      await page.mouse.move(at.x + 3, at.y + 3);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      return warning.isVisible();
+    }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+    await expect(warning).toContainText(/^Berea shoots this unit before it moves: −\d+ health\./);
+    await page.waitForTimeout(400); // the tile card fades in
+    await page.screenshot({ path: path.join(shots, `move-preview-city-fire-${name}.png`) });
+    // Capturing the Settler: no attack card, so the route line keeps Berea's shot.
+    await expect.poll(async () => {
+      const at = await page.evaluate((hex) => {
+        const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);
+        const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top) };
+      }, prey);
+      await page.mouse.move(at.x + 3, at.y + 3);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      return (await warning.isVisible()) && /Berea shoots this unit before it moves/.test(await warning.innerText());
+    }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+    await expect(page.locator('.forecast')).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(shots, `move-preview-city-fire-capture-${name}.png`) });
+    // Attacking the city: its card already counts the shot, so the route line does not repeat it.
+    await hoverForecast(page, setup.walled, page.getByTestId('forecast-city-fire'));
+    await expect(page.locator('.forecast')).not.toContainText('before it moves');
   });
 }
