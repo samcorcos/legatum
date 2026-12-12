@@ -611,7 +611,8 @@ impl DiplomacyState {
         side_without(&self.relations, a, cut).contains(&t).then(|| {
             format!(
                 "You can't declare war on {} while you're both in the same Alliance. Leave that Alliance first.",
-                empire_label(state, t)
+                // `t` can be an ally's ally the declarer hasn't met.
+                empire_label_seen(state, self, &[a], t)
             )
         })
     }
