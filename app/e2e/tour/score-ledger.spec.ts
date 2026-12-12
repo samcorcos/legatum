@@ -54,6 +54,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     if (await row.getAttribute('aria-expanded') === 'false') await row.click();
     const meter = detail.getByText(aboutToScore ? '1 of 1 capture' : '300 of 450 Gold', { exact: true });
     if (aboutToScore) await expect(detail.locator('.vh-obj[data-status="met"]')).toContainText('Met: scores when the turn ends');
+    if (aboutToScore) await expect(detail.locator('.vh-obj-text')).toContainText('Capture a city from a rival ahead of you on VP. If you tie for first, only other leaders count. If you lead outright, anyone in second place counts. Use VP at the start of the turn.');
     await meter.scrollIntoViewIfNeeded();
     await expect(meter).toBeInViewport();
     await page.mouse.move(5, size.height / 2);

@@ -28,11 +28,14 @@ export function cardHint(kind: string | undefined): string {
 /** A card's short name for compact places: "Tribute", "Humble the mighty". */
 export const cardName = (text: string): string => text.split(':')[0];
 
+export const HUMBLE_LEAD_RULE = 'If you tie for first, only other leaders count. If you lead outright, anyone in second place counts. Use VP at the start of the turn.';
+
 /** The card's rule as a sentence: "Pay 320 Gold." */
-export function cardAsk(text: string): string {
+export function cardAsk(text: string, kind?: string): string {
   const ask = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : text;
   const sentence = ask.charAt(0).toUpperCase() + ask.slice(1);
-  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+  const rule = /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+  return kind === 'HumbleTheMighty' ? `${rule} ${HUMBLE_LEAD_RULE}` : rule;
 }
 
 const resourceWords = (resources: readonly Resource[]): string => (resources.length === 1 ? resources[0] : 'strategic resource');
@@ -214,7 +217,7 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     });
     const base: Omit<AgeCard, 'facts'> = {
       era: ev.era, slot: o.slot, age: ageName(ev.name), name: o.name || cardName(o.text), kind: o.objective.kind, vp: o.vp ?? cardVp(ev.era), paid, status,
-      rule: cardAsk(o.text), price, nextPrice: o.next_price ?? null,
+      rule: cardAsk(o.text, o.objective.kind), price, nextPrice: o.next_price ?? null,
       current: paid_so_far ? paid_so_far.paid : p?.current ?? 0, target: paid_so_far ? paid_so_far.price : p?.target ?? o.target,
       blocker: status === 'open' && paid && price?.price !== 'Gold' && !(price?.price === 'Veterans' && veterans.length < price.units) ? p?.blocker ?? null : null,
       veterans, need: price?.price === 'Veterans' ? price.units : 0, cities, unitsHit: p?.units_hit ?? 0,
