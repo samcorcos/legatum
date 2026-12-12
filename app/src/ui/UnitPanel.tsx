@@ -221,7 +221,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const exploreAction = canAutoExplore(unit.kind) && !locked && (
     <Action label={exploring ? 'Stop auto-explore' : 'Auto-explore'} hotkey="E" primary={lead === 'explore'} active={exploring}
       onClick={toggleAutoExploreSelected}
-      tip="Explore reachable land and ruins using known terrain. Avoid known armies, retreat when hurt, and stop below 60 health or when threatened or blocked. Any manual order takes control; the map marks exploring units with A." />
+      tip="Explore reachable land and ruins using known terrain. Step back from known armies and rest when hurt; ask for orders only when nothing is left to explore. Any manual order takes control; the map marks exploring units with A." />
   );
   const moveAction = movePrimary && !locked && (
     <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
