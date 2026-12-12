@@ -77,6 +77,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await expect(p.locator(`dialog.tech-modal .tree-inspector[data-tech="${tech}"] .benefit-ledger`)).toContainText(name);
         await expect(p.locator('dialog.tech-modal .tree-inspector .benefit-ledger')).not.toContainText('No benefit');
         await shot(p, size, file);
+        if (faction === 'Athens') {
+          // The era's progress pips name the exact count on hover.
+          await p.locator('dialog.tech-modal .tree-era.current .tree-era-pips').hover();
+          await expect(p.getByRole('tooltip')).toContainText(/\d+ of \d+ Ancient technologies known/);
+          await shot(p, size, '63b-research-era-pips-tip');
+        }
       } finally { await context.close(); }
     }
   });
