@@ -18,7 +18,7 @@ Claude stores these files in its private run directory under `/mnt/project-files
 
 ## Concurrent runs
 
-Each invocation creates its own directory with an exclusive create, for example `mktemp -d "$runs_dir/run-XXXXXXXXXX"` after creating the runner’s base directory. Keep browser state, exported saves, evidence and checkpoints inside it. Concurrent builds use separate worktrees and available loopback ports. A browser left open by a stopped agent cannot block a new run.
+Each invocation creates its own directory with an exclusive create, for example `mktemp -d "$runs_dir/run-XXXXXXXXXX"` after creating the runner’s base directory. Keep exported saves, evidence and checkpoints inside it. Use a fresh temporary browser profile for each run and remove it after the browser closes. Concurrent builds use separate worktrees and available loopback ports. A browser left open by a stopped agent cannot block a new run.
 
 Resume from the most recent verified save for the intended runner and campaign. Read earlier checkpoints, verdicts and backlog as inputs. Record the parent save and campaign in the new checkpoint. If two sessions resume the same position, choose another campaign or keep the two continuations separately identified. Publish an updated checkpoint in the current run directory only after verifying its save. An incomplete run leaves previous verified saves usable. To hand off across machines, transfer the verified save and checkpoint together. Honour runner-wide pause requests across all its run directories. Search the shared GitHub tracker before filing.
 
