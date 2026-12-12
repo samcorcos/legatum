@@ -196,6 +196,10 @@ describe('situational tips', () => {
         { instruction: `Use Heal, or move toward ${mine(v).name}.`, target: { kind: 'control', name: 'heal' } }],
       current: 0, acknowledge: true, tip: true });
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })?.current).toBe(1);
+    // An auto-exploring unit retreats and rests by itself: no Heal tip.
+    unit.automation = 'Explore';
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:heal:${unit.id}`);
+    unit.automation = null;
     expect(strategyTip(v, { [`heal:${unit.id}`]: v.turn - 1, '#heal': 1 })?.id).not.toBe(`tip:heal:${unit.id}`);
     v.turn += TIP_COOLDOWN.heal;
     expect(strategyTip(v, { [`heal:${unit.id}`]: 20, '#heal': 1 })?.id).toBe(`tip:heal:${unit.id}`);
