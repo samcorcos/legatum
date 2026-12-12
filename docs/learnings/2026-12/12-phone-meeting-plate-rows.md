@@ -1,0 +1,5 @@
+# Phone first-contact plate: a `minmax(0, 1fr)` header row hides content behind the cards
+
+The first-contact plate (`MeetingTakeover.tsx`) shares the era takeover's grid: `grid-template-rows: minmax(0, 1fr) auto` on both `.era-takeover.meeting` and `.mt-letter`. On a desktop the header row has room. On a phone the three cards stack to more than the screen, the header row shrinks to what is left (often zero), and the header overflows under the cards: a long name runs off the right edge beside the portrait, the portrait is cut and the greeting shows through the cards. Phone rules that only add `overflow-y: auto` do not help, because nothing overflows the plate itself.
+
+Fix pattern (#1605): on a phone give the plate `auto` rows so it grows and scrolls, and lay the header out like the people intro (small portrait beside kicker, name and motto; greeting full width under them; cards in one column). Any takeover that reuses these rows needs the same check at 375x667. `e2e/phone-first-contact.spec.ts` asserts the name, portrait and greeting stay on screen and clear of the cards.
