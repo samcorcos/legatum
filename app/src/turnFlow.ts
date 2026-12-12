@@ -134,7 +134,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),
     ...[readyGoalAction(view, valid, local?.goalDecisionSeen ?? {}, local?.selection?.kind === 'unit' ? local.selection.id ?? null : null)].filter((g): g is NonNullable<typeof g> => !!g)
-      .map((g): PendingDecision => { const t = goalDecisionText(g.kind, g.vp, g.kind === 'Colonia' ? coloniaSiteKnown(view) : null); return { kind: 'goal', action: g.kind, title: t.title, line: t.line, act: t.act, label: `${t.title}: ${t.line}` }; }),
+      .map((g): PendingDecision => { const t = goalDecisionText(g.kind, g.vp, g.kind === 'Colonia' ? coloniaSiteKnown(view) : null, g.again); return { kind: 'goal', action: g.kind, title: t.title, line: t.line, act: t.act, label: `${t.title}: ${t.line}` }; }),
     ...(view.actions?.free_techs && !valid.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs')
       ? [{ kind: 'freeTechs' as const, label: `Choose ${freeTechTarget(view)} free ${freeTechTarget(view) === 1 ? 'technology' : 'technologies'}` }] : []),
     ...view.units
