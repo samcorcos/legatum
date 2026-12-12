@@ -38,6 +38,14 @@ class TurnWorkload(unittest.TestCase):
         self.assertNotIn("ignore me", json.dumps(numbers))
         self.assertNotIn("workload", ag.telemetry_numbers({"turn_times": record["turn_times"][:1]}))
 
+    def test_reload_excludes_partial_turns_but_keeps_complete_zeroes(self):
+        complete = {"turn_times": [self.row(10, cities=11), self.row(11, cities=11, clicks=6)]}
+        resumed = {"turn_times": [self.row(10, cities=11, partial=True, clicks=3),
+                                  self.row(11, era=3, partial=True)]}
+        self.assertEqual(ag.workload_report([complete, resumed]), ag.workload_report([complete]))
+        self.assertNotIn("workload", ag.telemetry_numbers(resumed))
+        self.assertEqual(ag.workload_report([complete])["cities_10_plus"]["turns"], 2)
+
     def test_save_raw_game_and_compressed_archive_are_equivalent(self):
         archive = {"turn_times": [self.row(1, cities=3, city_inputs=2, clicks=3)]}
         game = json.dumps({"archive": archive})

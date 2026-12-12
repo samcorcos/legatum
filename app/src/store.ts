@@ -1024,6 +1024,8 @@ export const useGame = create<State>((set, get) => {
       campaign = resume ?? newCampaignId();
       const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
       measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
+      // A loaded turn may already have taken work before this session.
+      workloadFor(get())?.markPartial();
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
       if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
       const views = get().views;

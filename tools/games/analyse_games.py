@@ -323,7 +323,7 @@ WORKLOAD_FIELDS = (
 
 
 def workload_rows(record):
-    """Yield only measured solo turns. Missing data in an older save never means zero."""
+    """Yield only fully measured solo turns. Missing data in an older save never means zero."""
     if not isinstance(record, dict):
         return
     times = record.get("turn_times")
@@ -337,6 +337,8 @@ def workload_rows(record):
         era = whole(time.get("era"), 9)
         seconds = whole(time.get("active_seconds"), 86_400)
         w = time["workload"]
+        if w.get("partial", False) is not False:
+            continue  # Continue or load missed the beginning of this turn.
         if not turn or turn in seen or not era or seconds is None or any(whole(w.get(k), 10**6) is None for k in WORKLOAD_FIELDS):
             continue
         seen.add(turn)

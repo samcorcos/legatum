@@ -40,18 +40,19 @@ python3 tools/games/analyse_games.py workload game.legatum.json record.json.gz
 In a JSON save, parse the `game` string and inspect `archive.turn_times[].workload`. In a game record start at `turn_times`.
 Each row belongs to the turn the player just finished. It shares the existing turn number, era and active seconds.
 Only solo human planning turns on the local engine qualify. Online games, observers, multiple human seats and
-continued play after victory are excluded. Counts start fresh on load, so a mid-turn reload loses any activity before
-the reload. A game stopped before End Turn has no row for that unfinished turn. The report skips missing measurements,
-including turns played on older builds, and retains measured zeroes. Older builds with strict archive readers may
+continued play after victory are excluded. Continue and loading a save restart the counters for the current turn.
+That row carries `workload.partial: true` because inputs before the load are unknown. The report omits partial and
+missing measurements from all totals, turn counts and percentiles. Fully measured turns with zero inputs still count.
+A game stopped before End Turn has no row for the unfinished turn. Older builds with strict archive readers may
 reject a save containing the new field.
 
 | Measure | What it counts |
 | --- | --- |
-| `inputs` | Clicks (including right-click), taps and key presses. Excludes drags over 8 CSS pixels, canceled gestures, key repeats, modifier keys and typing in text fields. Wheel scrolling and pointer movement add nothing. |
+| `inputs` | Physical input activity. Clicks (including right-click), taps and key presses count even when the game takes no action. Excludes drags over 8 CSS pixels, canceled gestures, key repeats, Shift alone, Ctrl/Alt/Meta keys and combinations, and typing in text fields. Wheel scrolling and pointer movement add nothing. |
 | `city_inputs`, `unit_inputs`, `map_inputs`, `report_inputs` | Subsets by input target, including keyboard focus. Other controls count only in the total. A city selected on the map is a map input. |
 | `city_opens`, `end_turn_prompts` | Transitions to a different owned city selection or into End Turn confirmation. The game can select a city automatically. |
 | `order_edits` | Changes to the pending list through the order editor, including changes later undone. One edit can affect multiple orders. |
-| `production_edits`, `purchase_edits`, `unit_edits`, `skips`, `invalid_edits`, `cancellations` | Overlapping edit counts. A skip is also a unit edit. Invalid means a new order failed validation. A cancellation removes orders without adding replacements. |
+| `production_edits`, `purchase_edits`, `unit_edits`, `skips`, `invalid_edits`, `cancellations` | Overlapping edit counts. Purchases include items, tiles and cities. A skip is also a unit edit. Invalid means a new order failed validation. A cancellation removes orders without adding replacements. |
 | `automated_orders` | Submitted orders added by the unit, campaign or city planners at Ready. The tape holds all submitted orders. |
 
 The report groups measured turns by empire size and repeats the split within each era. It gives the median and

@@ -213,6 +213,9 @@ const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnWorkload {
+    /// A load or Continue can miss earlier inputs on the same turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
     pub cities: u32,
     pub units: u32,
     pub clicks: u32,
@@ -917,6 +920,7 @@ mod tests {
                 era: 1,
                 session_id: "playtest-a".into(),
                 workload: Some(TurnWorkload {
+                    partial: true,
                     clicks: 4,
                     production_edits: 2,
                     ..Default::default()
@@ -934,6 +938,7 @@ mod tests {
                 era: 1,
                 session_id: "playtest-a".into(),
                 workload: Some(TurnWorkload {
+                    partial: true,
                     clicks: 4,
                     production_edits: 2,
                     ..Default::default()

@@ -5,6 +5,9 @@ import type { Order, PlayerView } from './types';
 type Input = 'clicks' | 'taps' | 'key_presses';
 
 export class TurnWorkload {
+  private partial = false;
+  markPartial() { this.partial = true; }
+
   private readonly counts = {
     clicks: 0, taps: 0, key_presses: 0,
     city_inputs: 0, unit_inputs: 0, map_inputs: 0, report_inputs: 0,
@@ -34,7 +37,7 @@ export class TurnWorkload {
     if (invalid) c.invalid_edits++;
     if (removed && !changed.length) c.cancellations++;
     if (changed.some((o) => o.type === 'SetProductionQueue' || o.type === 'SetProduction')) c.production_edits++;
-    if (changed.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) c.purchase_edits++;
+    if (changed.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'BuyCity')) c.purchase_edits++;
     if (changed.some((o) => 'unit' in o || 'plane' in o)) c.unit_edits++;
     if (changed.some((o) => o.type === 'SkipUnit')) c.skips++;
   }
@@ -49,6 +52,7 @@ export class TurnWorkload {
   summary(view: PlayerView, submitted: Order[]) {
     return {
       ...this.counts,
+      ...(this.partial && { partial: true }),
       cities: view.cities.filter((c) => c.owner === view.me).length,
       units: view.units.filter((u) => u.owner === view.me).length,
       automated_orders: submitted.filter((o) => this.generated.has(o)).length,
@@ -91,7 +95,7 @@ export function listenForWorkload(getState: () => State) {
     cancel();
   };
   const key = (e: KeyboardEvent) => {
-    if (!e.isTrusted || e.repeat || e.isComposing || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    if (!e.isTrusted || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea'))) return;
     current()?.input('key_presses', e.target);
   };
