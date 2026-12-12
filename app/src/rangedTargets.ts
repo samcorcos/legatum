@@ -50,5 +50,7 @@ export function hasRangedShot(view: PlayerView, unit: UnitView): boolean {
 export function shootsOnTap(view: PlayerView, unit: UnitView, h: Hex): boolean {
   if (unit.owner !== view.me || unit.ranged <= 0 || attacksInMelee(unit.kind)) return false;
   const d = distance(unit.pos, h);
-  return d >= 1 && d <= unit.range && rangedEnemyAt(view, h) && !shotBlockReason(view, unit.pos, h, unit.kind);
+  // Core shoots only at a target in sight (`battle::check_visible`); a remembered city out of sight stays a move.
+  if (d < 1 || d > unit.range || !view.tiles[tileIndex(h, view.width, view.height)]?.visible) return false;
+  return rangedEnemyAt(view, h) && !shotBlockReason(view, unit.pos, h, unit.kind);
 }
