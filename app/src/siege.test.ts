@@ -135,9 +135,9 @@ describe('cities under attack', () => {
     expect(alarm.forecast.text).toBe(`${solo.forecast.text}; about ${n} turns if the 2 nearby units join`);
     expect(alarm.forecast.short).toBe(`falls in ${n}–${alarm.forecast.turns} turns`);
     expect(alarm.forecast.detail).toContain(`If the 2 nearby units join from the turn after next, it falls in about ${n} turns.`);
-    // Joiners strike from the turn after next, so the count is never shorter than having them beside it now.
-    const allNow = captureForecast(pressed, own, pressed.units.filter((u) => u.owner !== pressed.me && u.military).map((u) => u));
-    expect(n).toBeGreaterThanOrEqual(allNow.forecast.turns ?? 0);
+    // Joiners strike from the turn after next: never sooner than having all three beside it now.
+    const allNow = captureForecast(pressed, own, alarm.approaching.map((u) => ({ ...u, pos: alarm.attackers[0].pos })).concat(alarm.attackers));
+    expect(n).toBeGreaterThanOrEqual(allNow.forecast.turns!);
   });
 
   it('says ranged units cannot take a city, and when it drops to 0 HP', () => {
