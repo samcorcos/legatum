@@ -159,6 +159,8 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
   const goal = FACTION_GOAL[me.faction];
   const readyVeteran = r.veterans.find((v) => !v.blocker && !pendingRetire(orders, v.unit));
   const ready = r.veterans.filter((v) => !v.blocker).length;
+  // Retirements already ordered this turn show as outlined pips after the retired ones, so the order reads in place.
+  const ordered = Math.min(r.veterans.filter((v) => pendingRetire(orders, v.unit)).length, Math.max(0, r.target - r.retired));
   const retiredText = `${r.retired} of ${r.target} veterans retired`;
   const statusText = `${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
   const progressText = `${retiredText} · ${statusText}`;
@@ -175,8 +177,8 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
     {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below. */}
     <div className="goal-pips-row" data-testid="retire-pips">
       <span className="pbar-label">Veterans retired</span><span className="pbar-amount">{Math.min(r.retired, r.target)}/{r.target}</span>
-      <ol className="goal-pips is-mini" role="img" aria-label={retiredText}>
-        {Array.from({ length: r.target }, (_, i) => <li key={i} className={i < r.retired ? 'done' : ''} />)}
+      <ol className="goal-pips is-mini" role="img" aria-label={ordered ? `${retiredText}, ${ordered} more ordered this turn` : retiredText}>
+        {Array.from({ length: r.target }, (_, i) => <li key={i} className={i < r.retired ? 'done' : i < r.retired + ordered ? 'next' : ''} />)}
       </ol>
     </div>
     <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{statusText}</p>
