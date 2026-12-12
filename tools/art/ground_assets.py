@@ -7,6 +7,7 @@ This script only prepares game-size repeating assets; it does not paint them.
 import argparse
 from pathlib import Path
 
+import web_copies
 from PIL import Image, ImageStat
 
 GROUND = Path(__file__).resolve().parents[2] / 'app/public/terrain/ground'
@@ -61,6 +62,7 @@ def main() -> None:
         image = prepare(args.source_dir / f'{kind}.png', target, args.contrast)
         image.save(path, optimize=True)
         print(path)
+    web_copies.main()
 
 
 if __name__ == '__main__':
