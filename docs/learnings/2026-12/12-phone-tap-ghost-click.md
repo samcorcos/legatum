@@ -1,0 +1,3 @@
+# Phone: a tap's click lands on the panel it just opened
+
+The map selects on `pointerup`. On touch, the browser fires that tap's `click` after `pointerup`, hit-tested at the moment it fires, so when the selection opens the phone unit sheet under the finger the click lands on the sheet (its handle, opening it to full height, or one of the peek's order buttons). Pointer capture on the canvas does not redirect the touch click. Fix: `MapCanvas` records the last touch `pointerup` and a capture-phase document listener swallows the one click that follows within 600 ms and 24 px when its target is not the map (#1623). Any future panel that opens on a map tap is covered without its own guard.
