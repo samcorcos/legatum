@@ -408,7 +408,7 @@ it('quotes the Revenue Office’s local savings from the same corruption bill as
   act(() => root.render(<CityPanel city={city} view={view} />));
   const card = container.querySelector('.production-choice[data-item="b:Bank"]')!;
   expect(card.querySelector('[data-testid="office-corruption-saving"]')?.textContent)
-    .toBe('Halving corruption saves 2 Gold a turn here');
+    .toBe('Saves 2 Gold a turn on population corruption');
   expect(card.querySelector('.prod-supply-need')?.getAttribute('title')).toContain('Uses 1 Iron');
   expect(card.querySelector('.production-more')?.textContent).not.toContain('saves');
   city.revenue_office_upkeep_savings = 0;

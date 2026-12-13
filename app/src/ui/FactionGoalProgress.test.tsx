@@ -73,7 +73,7 @@ it('shows India’s Diwan when held even if a legacy Sakoku action is present', 
 });
 
 it('separates reaching population 16 from holding the Diwan', () => {
-  const ready = withGoal('India', 16, 16, 'Population target met. Build the Imperial Diwan.');
+  const ready = withGoal('India', 16, 16, 'Population requirement met for the Imperial Diwan.');
   act(() => root.render(<SidebarFactionGoal view={ready} />));
   expect(host.querySelector('.goal-chip-meta')?.textContent).toContain('16/16');
   expect(host.querySelector('.goal-chip.is-done')).toBeNull();

@@ -107,7 +107,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const card = page.locator('.city-panel .production-choice[data-item="b:Bank"]');
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
-    await expect(card.getByTestId('office-corruption-saving')).toHaveText('Halving corruption saves 2 Gold a turn here');
+    await expect(card.getByTestId('office-corruption-saving')).toHaveText('Saves 2 Gold a turn on population corruption');
     await parkMouse(page);
     await shot(page, size, '09-office-build-card');
     await card.locator('.tip-trigger, .prod-name, button').first().hover();

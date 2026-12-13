@@ -865,7 +865,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                     .min(data::IMPERIAL_DIWAN_MIN_POP);
                 let label = if best_pop >= data::IMPERIAL_DIWAN_MIN_POP {
                     // Currency and an available production slot are separate requirements.
-                    "Population target met. Build the Imperial Diwan.".to_string()
+                    "Population requirement met for the Imperial Diwan.".to_string()
                 } else {
                     format!(
                         "Largest city: {best_pop} of {} population",

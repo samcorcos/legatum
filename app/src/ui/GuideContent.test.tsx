@@ -253,7 +253,7 @@ it('explains India’s closer city spacing and nearby-city yield bonus in the fa
   expect(plainGuide).toContain('Corruption cuts all four yields by 10% per tile beyond 4 from the capital.');
   expect(cityGuide).toContain('Revenue Office uses 1 Iron instead of the Bank’s 1 Niter');
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(victory).toContain('requires Currency and an Indian city with at least 16 people');
+  expect(victory).toContain('requires Currency and an Indian city of population 16 or more');
   expect(victory).toContain('At population 16, the bill drops from 5 Gold to 2.');
   expect(cityGuide).toContain('New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart.');
 });

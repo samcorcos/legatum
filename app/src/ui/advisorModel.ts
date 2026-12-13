@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, FACTION_GOAL, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -166,7 +166,12 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `Walls can't be finished while ${city.name} is under attack. Production waits.`;
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged. This build restores them right away.` : `Upgrade Walls adds +10% to ${city.name}'s Walls.`;
     if (item.kind === 'Building') {
-      const yields = buildingStatsFor(factionOf(view), item.building).yields;
+      const faction = factionOf(view);
+      if (faction === 'India' && item.building === 'ImperialDiwan') return `${FACTION_GOAL.India.rule()}.`;
+      if (faction === 'India' && item.building === 'Bank' && city.revenue_office_upkeep_savings) {
+        return `With 1 Iron, the Revenue Office saves ${city.revenue_office_upkeep_savings} Gold a turn on population corruption in ${city.name}.`;
+      }
+      const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
       if (gain) return `${itemName(item, factionOf(view))} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return `${itemName(item, factionOf(view))} helps ${city.name}.`;

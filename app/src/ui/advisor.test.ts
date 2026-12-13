@@ -289,6 +289,30 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(unitDone), ['welcome'], [])?.title).toBeTruthy();
   });
 
+  it('explains India’s Diwan and Revenue Office on their available build controls', async () => {
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('4545', 'India', 'Athens', 'Ada', 'Bo'));
+    const state = client.debugState();
+    const own = state.cities.find((c) => c.owner === 0)!;
+    own.population = 16;
+    own.buildings.push('Market');
+    state.players[0].techs.push('Currency', 'IronWorking', 'Banking');
+    (state.resource ??= state.terrain.map(() => null))[tileIndex(own.pos, state.width, state.height)] = 'Iron';
+    const view = client.view(0);
+    const city = view.cities.find((c) => c.id === own.id)!;
+    for (const [building, name, why] of [
+      ['ImperialDiwan', 'Imperial Diwan', 'Build the Imperial Diwan in a city of population 16+. Whoever holds its city scores 2 VP.'],
+      ['Bank', 'Revenue Office', `With 1 Iron, the Revenue Office saves 3 Gold a turn on population corruption in ${city.name}.`],
+    ] as const) {
+      const item = { kind: 'Building', building } as const;
+      expect(city.detail!.options).toContainEqual(expect.objectContaining({ item }));
+      const plan: Order[] = [{ type: 'SetProduction', city: city.id, item }];
+      const card = advisorSuggestion({ view, orders: [], selection: { kind: 'city', id: city.id }, plan, humans: 1, touch: false }, ['welcome', 'tileImprovements'], []);
+      expect(card).toMatchObject({ current: 1, why });
+      expect(card?.steps[1]).toEqual({ instruction: `Click Build on ${name}.`, target: { kind: 'control', name: 'build', value: `b:${building}` } });
+    }
+  });
+
   it('names Egypt’s Grow button and rings it on touch and desktop', async () => {
     const { city, ctx } = await opening('Egypt');
     const grow: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } };
