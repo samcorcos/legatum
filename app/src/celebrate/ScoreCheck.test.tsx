@@ -9,6 +9,7 @@ import { useGame } from '../store';
 import { withScoreCheck, withWorldAges } from '../test/vpV2Fixture';
 import { momentsForTurn, planMoments } from './moments';
 import { scoreCheckFor } from './scoreCheckCards';
+import { ageEra } from './ageCardFixture';
 import { cardRule } from './ageCardText';
 import { ScoreCheck } from './ScoreCheck';
 import { EraUpTakeover } from './EraUpTakeover';
@@ -154,6 +155,28 @@ describe('shown again from the report', () => {
     expect(host.querySelector('.sc-kicker')?.textContent).toBe('The score now · Turn 92');
     expect(host.querySelector('.sc-title')?.textContent).toBe('The Classical Age');
     expect(host.querySelector('[data-testid=age-new-card] .sc-nc-eyebrow')?.textContent).toContain('Newest card · Medieval Age');
+  });
+
+  it.each(['Science', 'Food'] as const)('keeps an active %s price on replay and after the next Age', (price) => {
+    const view = withWorldAges(base);
+    const kind = price === 'Science' ? 'Treatise' : 'Tribute';
+    const payment = { era: 2, price: 320, paid: 150 };
+    const me = view.players.find((p) => p.id === view.me)!;
+    if (price === 'Science') me.treatise = payment;
+    else me.food_tribute = payment;
+    const medieval = view.eras.find((e) => e.era === 3)!;
+    view.eras = [ageEra(2, 'Classical', kind, kind, `${kind}: pay 320 ${price}`, { price, amount: 320 }, { price, amount: 450 })];
+    const [m] = momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, null, view, 'replay');
+    act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
+    expect(host.querySelector('.sc-nc-price')?.textContent).toBe(`150 of 320 ${price} paid`);
+    expect(host.querySelector('.sc-rise')).toBeNull();
+
+    const before = structuredClone(view);
+    view.eras[0].objectives[0].price = { price, amount: 450 };
+    view.eras.push(medieval);
+    expect(scoreCheckFor(view, 3, view.me, before).board.unpaid[0]).toMatchObject({
+      price: `320 ${price}`, status: `150 of 320 ${price} paid`, later: null, was: null,
+    });
   });
 
   it('never says an older card is open when none is', () => {
