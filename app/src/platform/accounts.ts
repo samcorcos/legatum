@@ -74,6 +74,7 @@ interface UncertainWrite {
   rewind: boolean;
   baseRevision: number | null;
   accountId: string;
+  predecessorHash?: string | null;
 }
 
 function readStoredSession(): AccountSession | null {
@@ -552,7 +553,7 @@ async function recordUncertainWrite(
 ): Promise<void> {
   // Retain the earliest unresolved uncertain write for this campaign until reconciled.
   if (!uncertainWrites.has(draft.campaign)) {
-    uncertainWrites.set(draft.campaign, { draft, rewind, baseRevision, accountId });
+    uncertainWrites.set(draft.campaign, { draft, rewind, baseRevision, accountId, predecessorHash: predecessorHash ?? null });
   }
   const existing = readPendingSyncMap()[draft.campaign];
   // If an earlier evicted predecessor's proof is already persisted (different turn), preserve it verbatim across retries!
@@ -743,7 +744,14 @@ async function flushCampaignUpload(
     uncertain.draft.turn === expectedDraft.turn &&
     uncertain.draft.savedAt === expectedDraft.savedAt;
   if (uncertain && uncertain.accountId === current.account.id && !sameAsUncertain) {
-    const predOk = await performUpload(uncertain.draft, uncertain.rewind, uncertain.baseRevision, current, gen);
+    const predOk = await performUpload(
+      uncertain.draft,
+      uncertain.rewind,
+      uncertain.baseRevision,
+      current,
+      gen,
+      uncertain.predecessorHash,
+    );
     if (!predOk || !isCurrentSession(gen, current.account.id)) return false;
   }
   const currentLatest = pendingUploads.get(campaignId);
@@ -807,28 +815,41 @@ export function uploadCloudSave(
     persistedBase ??
     findLatestRecordRevisionForCampaign(draft.campaign, draft.turn);
   const uncertain = uncertainWrites.get(draft.campaign);
-  const preservedHash = persistedPrior?.accountId === current.account.id ? persistedPrior.uncertainHash : undefined;
+  const preservedPriorUncertain =
+    persistedPrior?.accountId === current.account.id &&
+    persistedPrior.uncertainHash &&
+    persistedPrior.uncertainTurn !== undefined &&
+    persistedPrior.uncertainSavedAt
+      ? {
+          uncertainTurn: persistedPrior.uncertainTurn,
+          uncertainSavedAt: persistedPrior.uncertainSavedAt,
+          uncertainRewind: !!persistedPrior.uncertainRewind,
+          ...(persistedPrior.uncertainBaseRevision !== undefined
+            ? { uncertainBaseRevision: persistedPrior.uncertainBaseRevision }
+            : {}),
+          uncertainHash: persistedPrior.uncertainHash,
+        }
+      : null;
+  const keepEvictedPrior =
+    !!preservedPriorUncertain &&
+    (!uncertain ||
+      uncertain.predecessorHash === preservedPriorUncertain.uncertainHash ||
+      preservedPriorUncertain.uncertainTurn !== uncertain.draft.turn);
   setPendingSyncEntry(draft.campaign, {
     accountId: current.account.id,
     turn: draft.turn,
     savedAt: draft.savedAt,
     rewind,
     ...(baseRevision !== null ? { baseRevision } : {}),
-    ...(uncertain
-      ? {
-          uncertainTurn: uncertain.draft.turn,
-          uncertainSavedAt: uncertain.draft.savedAt,
-          uncertainRewind: uncertain.rewind,
-          ...(uncertain.baseRevision !== null ? { uncertainBaseRevision: uncertain.baseRevision } : {}),
-          ...(preservedHash ? { uncertainHash: preservedHash } : {}),
-        }
-      : preservedHash && persistedPrior?.uncertainTurn !== undefined && persistedPrior.uncertainSavedAt
+    ...(keepEvictedPrior
+      ? preservedPriorUncertain!
+      : uncertain
         ? {
-            uncertainTurn: persistedPrior.uncertainTurn,
-            uncertainSavedAt: persistedPrior.uncertainSavedAt,
-            uncertainRewind: !!persistedPrior.uncertainRewind,
-            ...(persistedPrior.uncertainBaseRevision !== undefined ? { uncertainBaseRevision: persistedPrior.uncertainBaseRevision } : {}),
-            uncertainHash: preservedHash,
+            uncertainTurn: uncertain.draft.turn,
+            uncertainSavedAt: uncertain.draft.savedAt,
+            uncertainRewind: uncertain.rewind,
+            ...(uncertain.baseRevision !== null ? { uncertainBaseRevision: uncertain.baseRevision } : {}),
+            ...(preservedPriorUncertain ? { uncertainHash: preservedPriorUncertain.uncertainHash } : {}),
           }
         : {}),
   });

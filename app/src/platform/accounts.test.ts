@@ -984,6 +984,85 @@ describe('platform/accounts', () => {
         { base: '1', predHash: expectedHash },
       ]);
       expect(getAccountSnapshot().syncState).toBe('synced');
+
+      // Part 3: Same evicted-predecessor recovery, except the player plays turn 23 after the interrupted turn 22 retry.
+      resetAccountStateForTest();
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      resetAutosaveStoreForTests();
+      setCampaignOwner('camp-evict-q', 'acc-A');
+
+      globalThis.fetch = vi.fn(async () =>
+        new Response(JSON.stringify({ save: { campaignId: 'camp-evict-q', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+      ) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict-q', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+      globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict-q', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: t11Text })).toBe(false);
+
+      await writeAutosave({
+        campaign: 'camp-evict-q',
+        turn: 22,
+        savedAt: '2026-12-13T12:22:00Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":22}',
+      });
+      expect(await uploadCloudSave({ campaign: 'camp-evict-q', turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', text: '{"turn":22}' })).toBe(false);
+
+      // Reload: turn 11 is evicted from IndexedDB, only turn 22 remains.
+      resetAccountStateForTest();
+      const queuedAttempts: Array<{ base: string | null; predHash: string | null }> = [];
+      let observedPersistedUncertainTurn: number | undefined;
+      let observedPersistedUncertainHash: string | undefined;
+      let failQueuedFirstPut = true;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/saves/camp-evict-q') && init?.method === 'PUT') {
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          const predHash = h['X-Save-Predecessor-Hash'] ?? null;
+          const base = h['X-Save-Base-Revision'] ?? null;
+          queuedAttempts.push({ base, predHash });
+          if (failQueuedFirstPut) {
+            failQueuedFirstPut = false;
+            throw new TypeError('interrupted before commit');
+          }
+          if (queuedAttempts.length === 2) {
+            // While turn 22 is being retried ahead of queued turn 23, pendingSync must still keep turn 11's metadata with turn 11's hash.
+            const pendingRaw = localStorage.getItem('legatum.pendingSync.v1');
+            const pendingMap = pendingRaw ? (JSON.parse(pendingRaw) as Record<string, { uncertainTurn?: number; uncertainHash?: string }>) : {};
+            observedPersistedUncertainTurn = pendingMap['camp-evict-q']?.uncertainTurn;
+            observedPersistedUncertainHash = pendingMap['camp-evict-q']?.uncertainHash;
+          }
+          if (base === '1' && predHash === expectedHash) {
+            return new Response(JSON.stringify({ save: { campaignId: 'camp-evict-q', revision: 3, turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+          }
+          if (base === '3' && predHash === null) {
+            return new Response(JSON.stringify({ save: { campaignId: 'camp-evict-q', revision: 4, turn: 23, savedAt: '2026-12-13T12:23:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 4 } }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+        }
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      expect(
+        await uploadCloudSave({
+          campaign: 'camp-evict-q',
+          turn: 23,
+          savedAt: '2026-12-13T12:23:00Z',
+          label: 'A',
+          text: '{"turn":23}',
+        }),
+      ).toBe(true);
+      expect(observedPersistedUncertainTurn).toBe(11);
+      expect(observedPersistedUncertainHash).toBe(expectedHash);
+      expect(queuedAttempts).toEqual([
+        { base: '1', predHash: expectedHash },
+        { base: '1', predHash: expectedHash },
+        { base: '3', predHash: null },
+      ]);
+      expect(getAccountSnapshot().syncState).toBe('synced');
     } finally {
       Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
     }
