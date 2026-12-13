@@ -531,6 +531,27 @@ describe('one decision at a time', () => {
     expect(why).not.toMatch(/%/);
   });
 
+  it('uses the city name alone, but keeps the article for units and marked tiles', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const to = neighbors(unit.pos)[0];
+    const lastStep = (order: Order, touch: boolean) => {
+      const selected = ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]);
+      return advisorSuggestion({ ...selected, touch }, ['welcome', 'autoExplore'], [])?.steps.at(-1);
+    };
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    expect(lastStep(move, true)?.instruction).toBe('Tap the marked tile, then tap it again.');
+    view.units.push({ ...unit, id: 9999, kind: 'Horseman', owner: rival.id, pos: to });
+    expect(lastStep(move, true)?.instruction).toBe('Tap the Horseman, then tap it again.');
+    expect(lastStep(shot, false)?.instruction).toBe('Click the Horseman.');
+    view.cities.push({ ...city, id: 9998, owner: rival.id, pos: to, name: 'Karakorum' });
+    expect(lastStep(move, true)).toEqual({ instruction: 'Tap Karakorum, then tap it again.', target: { kind: 'tile', hex: to } });
+    expect(lastStep(move, false)?.instruction).toBe('Right-click Karakorum. On a trackpad, click with two fingers.');
+    expect(lastStep(shot, true)?.instruction).toBe('Tap Karakorum.');
+    expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
+  });
+
   it('says the exact outcome of an attack, never a chance', async () => {
     const { view, unit } = await opening();
     const to = neighbors(unit.pos)[0];
