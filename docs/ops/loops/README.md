@@ -48,7 +48,7 @@ Retired: the Kanban sync and needs-human hygiene workflows (an unused experiment
 
 ## Claude heartbeat
 
-Fresh cloud session each hour at :05. Step 0 is the budget gate: hourly while more than 10% of the weekly budget is left, then one full run a day until the reset (every four hours if usage cannot be read). Then the [heartbeat priority order](../multi-agent.md#autonomous-heartbeat-recurring-check), and, when that is empty and more than half the budget is left, one item from the idle backlog (private project storage, weighted toward Hard AI). Logs: each run's session; idle runs in `idle-backlog-log.jsonl`; the budget board is issue #705. **Healthy:** a run in the last two hours, and `last_full_run_at` in the gate's state no older than the mode allows. **Stop:** pause the heartbeat and the watchdog together, or the watchdog recreates it.
+Fresh cloud session each hour at :05. Step 0 is the budget gate: hourly while more than 10% of the weekly budget is left, then one full run a day until the reset (every four hours if usage cannot be read). Then the [heartbeat priority order](../multi-agent.md#autonomous-heartbeat-recurring-check), and, when that is empty and more than half the budget is left, one item from the idle backlog (private project storage, weighted toward Hard AI). Logs: each run's session; idle runs in `idle-backlog-log.jsonl`. **Healthy:** a run in the last two hours, and `last_full_run_at` in the gate's state no older than the mode allows. **Stop:** pause the heartbeat and the watchdog together, or the watchdog recreates it.
 
 ## Claude budget watchdog
 
@@ -98,11 +98,11 @@ Own launchd job `com.legatum.housekeeping`, daily at 03:15 local (nice 10, backg
 
 ## Codex repo heartbeat
 
-ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maintainer (hourly at :10 ET). Same priority order as the Claude heartbeat. **Healthy:** its budget-board row on #705 was updated in the last few hours. **Stop:** pause it in ChatGPT/Codex Scheduled tasks.
+ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maintainer (hourly at :10 ET). Same priority order as the Claude heartbeat. **Healthy:** recent heartbeat runs or GitHub activity in the last few hours. **Stop:** pause it in ChatGPT/Codex Scheduled tasks.
 
 ## Gemini heartbeat
 
-Antigravity desktop Automations (local, pauses when the computer sleeps) or a Remote Agent `/schedule`. Its schedule is not recorded anywhere a Claude session can read; fill it in here when known. **Healthy:** its budget-board row on #705 is recent. **Stop:** pause it in Antigravity Automations.
+Antigravity desktop Automations (local, pauses when the computer sleeps) or a Remote Agent `/schedule`. Its schedule is not recorded anywhere a Claude session can read; fill it in here when known. **Healthy:** recent heartbeat runs or GitHub activity while the runner is active. **Stop:** pause it in Antigravity Automations.
 
 ## Hard AI ratchet
 
