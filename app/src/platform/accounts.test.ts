@@ -542,4 +542,50 @@ describe('platform/accounts', () => {
     expect(getAccountSnapshot().pendingCount).toBe(1);
     expect(getAccountSnapshot().syncState).not.toBe('synced');
   });
+
+  it('never promotes conflict revision to a loaded base and preserves ownership on delete 409', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-base', 'acc-A');
+
+    const seenBases: Array<string | null> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenBases.push(h['X-Save-Base-Revision'] ?? null);
+      return new Response(
+        JSON.stringify({ reason: 'stale', save: { campaignId: 'camp-base', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z' } }),
+        { status: 409 },
+      );
+    }) as unknown as typeof fetch;
+
+    await uploadCloudSave({ campaign: 'camp-base', turn: 6, savedAt: '2026-12-13T12:16:00Z', label: 'A', text: '{"turn":6}' });
+    await uploadCloudSave({ campaign: 'camp-base', turn: 7, savedAt: '2026-12-13T12:17:00Z', label: 'A', text: '{"turn":7}' });
+    expect(seenBases).toEqual([null, null]);
+
+    // DELETE returning 409 keeps ownership and refreshes the surviving cloud save.
+    let listCalled = false;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/v1/saves/camp-base') && method === 'DELETE') {
+        return new Response(JSON.stringify({ error: 'conflict', reason: 'conflict' }), { status: 409 });
+      }
+      if (url.endsWith('/v1/saves') && method === 'GET') {
+        listCalled = true;
+        return new Response(
+          JSON.stringify({ saves: [{ campaignId: 'camp-base', revision: 2, turn: 11, savedAt: '2026-12-13T12:18:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 }] }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    expect(await deleteCloudSave('camp-base')).toBe(false);
+    expect(getCampaignOwner('camp-base')).toBe('acc-A');
+    await vi.waitFor(() => expect(listCalled).toBe(true));
+    expect(getAccountSnapshot().cloudSaves[0]?.campaignId).toBe('camp-base');
+  });
 });

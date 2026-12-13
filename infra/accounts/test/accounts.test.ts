@@ -420,4 +420,110 @@ describe("legatum-accounts worker", () => {
     const pending = await testEnv.DB.prepare("SELECT COUNT(*) AS count FROM pending_r2_deletes").first<{ count: number }>();
     expect(pending?.count).toBe(0);
   });
+
+  it("rejects silent lower-turn rollback on matching base revision and rejects obsolete base after remote rewind", async () => {
+    const user = await signIn("lineage@example.com");
+
+    // Case 1: Save turn 10 at 12:10 (rev 1), then PUT turn 7 at 12:17 on base 1 without rewind -> 409 stale.
+    const r10 = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-silent", {
+      method: "PUT",
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+      body: makeSaveJson(10, "2026-12-13T12:10:00.000Z"),
+    });
+    expect(r10.status).toBe(200);
+
+    const r7Silent = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-silent", {
+      method: "PUT",
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${user.token}`,
+        "Content-Type": "application/json",
+        "X-Save-Base-Revision": "1",
+      },
+      body: makeSaveJson(7, "2026-12-13T12:17:00.000Z"),
+    });
+    expect(r7Silent.status).toBe(409);
+    expect(((await r7Silent.json()) as { reason?: string }).reason).toBe("stale");
+
+    // Case 2: Save turn 10 at 12:10 (rev 1), explicitly rewind to turn 5 at 12:12 on base 1 (rev 2),
+    // then PUT turn 11 at 12:17 on obsolete base 1 -> 409 conflict, preserving turn 5.
+    expect(
+      (
+        await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-rewind-race", {
+          method: "PUT",
+          headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+          body: makeSaveJson(10, "2026-12-13T12:10:00.000Z"),
+        })
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-rewind-race", {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Authorization: `Bearer ${user.token}`,
+            "Content-Type": "application/json",
+            "X-Save-Rewind": "1",
+            "X-Save-Base-Revision": "1",
+          },
+          body: makeSaveJson(5, "2026-12-13T12:12:00.000Z"),
+        })
+      ).status,
+    ).toBe(200);
+
+    const r11Obsolete = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-rewind-race", {
+      method: "PUT",
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${user.token}`,
+        "Content-Type": "application/json",
+        "X-Save-Base-Revision": "1",
+      },
+      body: makeSaveJson(11, "2026-12-13T12:17:00.000Z"),
+    });
+    expect(r11Obsolete.status).toBe(409);
+    expect(((await r11Obsolete.json()) as { reason?: string }).reason).toBe("conflict");
+
+    const preserved = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-rewind-race", {
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+    });
+    expect(JSON.parse(await preserved.text()).turn).toBe(5);
+  });
+
+  it("handles concurrent PUT and DELETE safely without leaving dangling rows or orphaned blobs", async () => {
+    const user = await signIn("delrace@example.com");
+    expect(
+      (
+        await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-dr", {
+          method: "PUT",
+          headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+          body: makeSaveJson(1, "2026-12-13T12:01:00.000Z"),
+        })
+      ).status,
+    ).toBe(200);
+
+    const [delResp, putResp] = await Promise.all([
+      SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-dr", {
+        method: "DELETE",
+        headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+      }),
+      SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-dr", {
+        method: "PUT",
+        headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+        body: makeSaveJson(2, "2026-12-13T12:02:00.000Z"),
+      }),
+    ]);
+    expect([200, 409]).toContain(delResp.status);
+    expect(putResp.status).toBe(200);
+
+    // Whatever won, D1 and R2 stay consistent: either 0 rows & 0 blobs, or 1 readable row & 1 blob.
+    const listResp = await SELF.fetch("https://accounts.playlegatum.com/v1/saves", {
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+    });
+    const { saves } = (await listResp.json()) as { saves: Array<{ campaignId: string }> };
+    const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-dr/` });
+    expect(objs.objects).toHaveLength(saves.length);
+  });
 });

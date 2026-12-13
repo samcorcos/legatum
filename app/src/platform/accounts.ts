@@ -437,13 +437,13 @@ async function performUpload(
     if (resp.status === 409) {
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
       if (!isCurrentSession(gen, current.account.id)) return false;
-      // Only treat 409 as superseded when the server genuinely holds a strictly higher turn (not a clock-skew conflict).
+      // Only treat 409 as superseded when the server genuinely holds a strictly higher turn (not a clock-skew or lineage conflict).
+      // Never promote conflict metadata to knownCloudRevision until the client actually loads that cloud save.
       if (!rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
         if (pendingUploads.get(draft.campaign)?.draft === draft) {
           pendingUploads.delete(draft.campaign);
           clearPendingSyncEntry(draft.campaign);
         }
-        if (typeof data.save.revision === 'number') setKnownCloudRevision(draft.campaign, data.save.revision);
         const nextSaves = [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10);
         updateSnapshot({
           cloudSaves: nextSaves,
@@ -703,6 +703,11 @@ export async function deleteCloudSave(campaignId: string): Promise<boolean> {
     if (!isCurrentSession(gen, current.account.id)) return false;
     if (resp.status === 401) {
       setSession(null);
+      return false;
+    }
+    if (resp.status === 409) {
+      // A newer save was uploaded concurrently while deleting; keep ownership and refresh the cloud list.
+      void refreshCloudSaves();
       return false;
     }
     if (!resp.ok) return false;

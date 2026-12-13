@@ -502,15 +502,22 @@ async function handlePutSave(
       .bind(auth.account.id, campaignId)
       .first<CloudSaveRow>();
 
-    // If the client explicitly built on the exact current server revision, accept even across device clock skew.
-    const matchesBaseRevision = existing !== null && baseRevision !== null && baseRevision === existing.revision;
-    if (
-      existing &&
-      !matchesBaseRevision &&
-      !isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)
-    ) {
-      await env.SAVES.delete(objectKey);
-      return json({ error: "A newer save already exists.", reason: "stale", save: toSaveSummary(existing) }, 409);
+    if (existing) {
+      if (baseRevision !== null) {
+        // Explicit base revision mismatch means divergent lineage (e.g., remote rewind): reject before timestamp fallback.
+        if (baseRevision !== existing.revision) {
+          await env.SAVES.delete(objectKey);
+          return json({ error: "Save conflicts with a newer cloud revision.", reason: "conflict", save: toSaveSummary(existing) }, 409);
+        }
+        // Even with a matching base revision, never allow a silent rollback to a lower turn without explicit rewind.
+        if (!isRewind && meta.turn < existing.turn) {
+          await env.SAVES.delete(objectKey);
+          return json({ error: "A newer save already exists.", reason: "stale", save: toSaveSummary(existing) }, 409);
+        }
+      } else if (!isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)) {
+        await env.SAVES.delete(objectKey);
+        return json({ error: "A newer save already exists.", reason: "stale", save: toSaveSummary(existing) }, 409);
+      }
     }
 
     if (!existing) {
@@ -692,8 +699,16 @@ async function handleDeleteSave(auth: { account: AccountRow }, campaignId: strin
   ]);
   if ((delBatch[1]?.meta.changes ?? 0) > 0) {
     await deleteObjectAndClearQueue(env, current.object_key);
+    return json({ ok: true });
   }
-  return json({ ok: true });
+  // Zero rows deleted: confirm whether the campaign is already absent or a newer revision landed concurrently.
+  const stillThere = await env.DB.prepare(
+    "SELECT revision FROM cloud_saves WHERE account_id = ? AND campaign_id = ?",
+  )
+    .bind(auth.account.id, campaignId)
+    .first<{ revision: number }>();
+  if (!stillThere) return json({ ok: true });
+  return json({ error: "A newer save was uploaded while deleting.", reason: "conflict" }, 409);
 }
 
 export default {
