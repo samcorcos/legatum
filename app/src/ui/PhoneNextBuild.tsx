@@ -20,8 +20,8 @@ export function notePhoneNext(): void {
 
 /**
  * A phone's "Next: Build" lands on the build the advisor would pick: the same gilt ring, scrolled into view in the
- * sheet, as the advisor's own Build step. Shown only while the advisor is on and free to speak, no advisor card is up (that card rings it itself) and the
- * city still needs a build.
+ * sheet, as the advisor's own Build step. An active lesson for this city supplies its own ring.
+ * Both paths position the whole build card, including Queue and Buy.
  */
 export function PhoneNextBuildRing() {
   const phone = usePhoneLayout();
@@ -43,7 +43,7 @@ export function PhoneNextBuildRing() {
     return () => { live = false; };
   }, [here]);
   const key = (() => {
-    if (!phone || !here || showing || quiet || !view) return null;
+    if (!phone || !here || (showing && showing !== `city:${city}`) || quiet || !view) return null;
     const c = view.cities.find((x) => x.id === city);
     const d = c?.detail;
     if (!c || !d || c.owner !== view.me || d.producing || d.production_queue?.length) return null;
@@ -74,6 +74,6 @@ export function PhoneNextBuildRing() {
     const timers = [200, 650].map((ms) => window.setTimeout(place, ms));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [key]);
-  if (!key) return null;
+  if (!key || showing) return null;
   return <AdvisorRing target={{ kind: 'control', name: 'build', value: key }} still={!animationsOn} />;
 }

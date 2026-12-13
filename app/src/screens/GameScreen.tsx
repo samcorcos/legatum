@@ -1,5 +1,5 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
-import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
+import { CelebrationProvider, MomentLane, useCelebration } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
@@ -148,6 +148,9 @@ const RightSidebar = memo(function RightSidebar() {
   }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
   // A phone shows the turn report inside This Turn's sheet, one surface with a way back, never as a second card.
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
+  // TurnReport waits for the celebration. Keep its request, but hide its empty sheet until then.
+  const { holding } = useCelebration();
+  const waitingForReport = reportShown && holding;
   useEffect(() => {
     if (!phone || !reportShown) return;
     if (useGame.getState().selection) useGame.getState().select(null);
@@ -161,7 +164,7 @@ const RightSidebar = memo(function RightSidebar() {
     <aside className="right-sidebar" aria-label="Empire sidebar">
       <SeatBar race={<VpTrack showGoal={!phone} />} onOpenDetails={phone ? openDetails : undefined} />
       {phone && <Minimap />}
-      {phone && details && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={closeDetails}
+      {phone && details && !waitingForReport && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={closeDetails}
         onBack={reportShown ? backToTurn : undefined} backLabel="This Turn" collapse={pingLesson}>
         {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails onDone={closeDetails} />}
       </PhoneSheet>}

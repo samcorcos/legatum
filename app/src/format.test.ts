@@ -1079,3 +1079,142 @@ describe('upgrade report', () => {
     expect(formatEvent(upgrade('Fighter', 40), ctx).text).toBe('Your Biplane upgraded to Fighter for 210 Gold');
   });
 });
+
+describe('air strike volleys and bombardment city destruction (#1719)', () => {
+  const b = (total: number) => ({ total, parts: [] });
+  const strike = (attacker: number, damage: number, hpAfter: number): Event => ({
+    type: 'Battle',
+    attacker,
+    attacker_owner: 0,
+    defender: { kind: 'Unit', unit: 90, owner: 2, unit_kind: 'Tank' },
+    at: { q: 2, r: 2 },
+    attacker_at: { q: 0, r: 0 },
+    attacker_strength: b(90),
+    defender_strength: b(50),
+    attacker_roll: 0,
+    defender_roll: 0,
+    meeting: false,
+    damage_to_attacker: 0,
+    damage_to_defender: damage,
+    attacker_hp_after: 100,
+    defender_hp_after: hpAfter,
+    ranged: true,
+    air_strike: true,
+  });
+
+  it('groups six air strikes against a 32-HP garrison into one line capped at 32 health and one destruction', () => {
+    const bomberCtx: ReportContext = {
+      ...ctx,
+      unitKind: (id) => (id >= 10 && id <= 15 ? 'Bomber' : ctx.unitKind(id)),
+      unitHpBefore: (id) => (id === 90 ? 32 : null),
+    };
+    const damages = [222, 155, 108, 95, 88, 74];
+    const events: Event[] = [
+      ...damages.map((d, i) => strike(10 + i, d, 0)),
+      { type: 'UnitDestroyed', unit: 90, owner: 2, unit_kind: 'Tank', at: { q: 2, r: 2 } },
+    ];
+    const lines = formatEvents(events, bomberCtx).filter((l) => l.category === 'combat');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toBe("Your 6 Bombers struck Hollow Crown's Tank at this tile: −32 health, destroyed");
+    expect(lines[0].details).toHaveLength(6);
+    expect(lines[0].details[0]).toContain('222 damage');
+    expect(lines[0].details[0]).not.toContain('raw damage');
+  });
+
+  it('omits raw overkill damage on a volley kill when starting HP is unknown or a same-turn upgrade intervened', () => {
+    const bomberCtx: ReportContext = {
+      ...ctx,
+      unitKind: (id) => (id >= 10 && id <= 11 ? 'Bomber' : ctx.unitKind(id)),
+      unitHpBefore: () => null,
+    };
+    const lines = formatEvents([strike(10, 222, 0), strike(11, 155, 0)], bomberCtx).filter((l) => l.category === 'combat');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toBe("Your 2 Bombers struck Hollow Crown's Tank at this tile: destroyed");
+
+    // If a Castrum upgrade intervened on the same turn, turn-start HP (32) is stale and must not be printed as the loss.
+    const upgradedCtx: ReportContext = { ...bomberCtx, unitHpBefore: (id) => (id === 90 ? 32 : null) };
+    const upgradedLines = formatEvents([
+      { type: 'UnitUpgraded', unit: 90, owner: 2, to: 'Tank', gold: 100 },
+      strike(10, 222, 0),
+      strike(11, 155, 0),
+    ], upgradedCtx).filter((l) => l.category === 'combat');
+    expect(upgradedLines).toHaveLength(1);
+    expect(upgradedLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's Tank at this tile: destroyed");
+
+    // A single lethal ranged hit after a same-turn UnitUpgraded also omits the HP debit and keeps damage in details.
+    const singleUpgraded = formatEvents([
+      { type: 'UnitUpgraded', unit: 90, owner: 2, to: 'Tank', gold: 100 },
+      strike(10, 222, 0),
+    ], upgradedCtx).filter((l) => l.category === 'combat');
+    expect(singleUpgraded).toHaveLength(1);
+    expect(singleUpgraded[0].text).toBe("Your Bomber bombarded Hollow Crown's Tank at this tile, from 4 tiles NW: destroyed");
+    expect(singleUpgraded[0].details.join(' ')).toContain('Dealt 222 damage');
+  });
+
+  it('reports city volley total damage separately from remaining city health, including already-fallen cities', () => {
+    const cityStrike = (attacker: number, damage: number, hpAfter: number): Event => ({
+      type: 'Battle',
+      attacker,
+      attacker_owner: 0,
+      defender: { kind: 'City', city: 1, owner: 2 },
+      at: { q: 2, r: 2 },
+      attacker_at: { q: 0, r: 0 },
+      attacker_strength: b(90),
+      defender_strength: b(40),
+      attacker_roll: 0,
+      defender_roll: 0,
+      meeting: false,
+      damage_to_attacker: 0,
+      damage_to_defender: damage,
+      attacker_hp_after: 100,
+      defender_hp_after: hpAfter,
+      ranged: true,
+      air_strike: true,
+    });
+    const bomberCtx: ReportContext = {
+      ...ctx,
+      unitKind: (id) => (id >= 10 && id <= 11 ? 'Bomber' : ctx.unitKind(id)),
+      cityHpBefore: (id) => (id === 1 ? 5 : null),
+    };
+    const fellLines = formatEvents([cityStrike(10, 60, 0), cityStrike(11, 50, 0)], bomberCtx).filter((l) => l.category === 'combat');
+    expect(fellLines).toHaveLength(1);
+    expect(fellLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 110 total damage, the city fell to 0 health");
+
+    const alreadyZeroCtx: ReportContext = { ...bomberCtx, cityHpBefore: (id) => (id === 1 ? 0 : null) };
+    const alreadyZeroLines = formatEvents([cityStrike(10, 40, 0), cityStrike(11, 35, 0)], alreadyZeroCtx).filter((l) => l.category === 'combat');
+    expect(alreadyZeroLines).toHaveLength(1);
+    expect(alreadyZeroLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
+
+    const unknownCityCtx: ReportContext = { ...bomberCtx, cityHpBefore: () => null };
+    const unknownCityLines = formatEvents([cityStrike(10, 40, 0), cityStrike(11, 35, 0)], unknownCityCtx).filter((l) => l.category === 'combat');
+    expect(unknownCityLines).toHaveLength(1);
+    expect(unknownCityLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
+  });
+
+  it('keeps surviving-city bombardment loss and folds last-population bombardment with bombed CityRazed, covering killing-strike overkill', () => {
+    const surviving: Event[] = [
+      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 2, overkill: 1 },
+    ];
+    const survivingLines = formatEvents(surviving, ctx);
+    expect(survivingLines).toHaveLength(1);
+    expect(survivingLines[0].text).toBe("Hollow Crown's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left");
+    expect(survivingLines[0].details[0]).toContain('damage to spare');
+
+    const fatal: Event[] = [
+      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 0, overkill: 1 },
+      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, bombed: true },
+    ];
+    const fatalLines = formatEvents(fatal, ctx);
+    expect(fatalLines).toHaveLength(1);
+    expect(fatalLines[0].text).toBe("You destroyed Hollow Crown's city Tithe Station: its last population killed by air strikes spilling past its garrison");
+    expect(fatalLines[0].details[0]).toContain('damage to spare');
+
+    // Non-bombardment raze stays separate from CityBombarded.
+    const sack: Event[] = [
+      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 1 },
+      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 100 },
+    ];
+    expect(formatEvents(sack, ctx)).toHaveLength(2);
+  });
+});
+

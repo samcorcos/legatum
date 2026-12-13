@@ -95,7 +95,7 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   const turn = mineDone && view ? scoredCard(view, era)?.turn : undefined;
   return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot} data-status={card?.status}>
     <span className="vh-obj-fam"><Icon name={FAMILY_ICON[o.family]} size={11} />{o.name} · {vpWords(o.vp)}</span>
-    <span className="vh-obj-text">{cardAsk(o.text)}</span>
+    <span className="vh-obj-text">{card?.rule ?? cardAsk(o.text, o.kind)}</span>
     {count && have && card && <Meter p={{ value: card.current, target: card.target, label: count }} color={me?.ink} />}
     {card && card.status !== 'scored' && card.facts.map((f) => <span key={f} className="vh-obj-note">{f}</span>)}
     {status && <span className="vh-obj-note">{status}</span>}

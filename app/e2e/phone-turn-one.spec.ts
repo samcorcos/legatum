@@ -4,6 +4,7 @@
 import { devices } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { setMapSeed } from './mapSeed';
+import type { GameWindow } from './tour/helpers';
 
 const PHONES = ['iPhone 13', 'iPhone SE', 'Pixel 7'] as const;
 
@@ -11,6 +12,38 @@ test.describe.configure({ mode: 'parallel' });
 for (const name of PHONES) test.describe(`phone turn 1 on ${name}`, () => {
   const { defaultBrowserType: _, ...device } = devices[name];
   test.use(device);
+  test('the advisor highlights Research without covering the neighboring top-bar cells', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] })));
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).tap();
+    await setMapSeed(page, '424242');
+    await page.getByRole('button', { name: /^Start game/ }).tap();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    // Leave the empty research queue as the only pending decision.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      const s = store.getState(), views = s.views!.slice(), v = structuredClone(views[s.seat]);
+      v.units = [];
+      for (const city of v.cities) if (city.detail) city.detail.producing = { kind: 'Unit', unit: 'Spearman' };
+      views[s.seat] = v;
+      store.setState({ views, selection: null, techOpen: false });
+    });
+    await expect(page.getByTestId('advisor')).toContainText('Tap Research at the top.');
+    const ring = page.getByTestId('advisor-ring');
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await expect.poll(() => ring.evaluate((el) => {
+        const r = el.getBoundingClientRect(), chip = document.querySelector('.topbar .research-chip')!.getBoundingClientRect();
+        const shadow = getComputedStyle(el).boxShadow;
+        return r.left >= chip.left && r.right <= chip.right && r.top >= chip.top && r.bottom <= chip.bottom
+          && (shadow === 'none' || shadow.includes('inset'));
+      })).toBe(true);
+    }
+    await page.locator('.topbar .research-chip').tap();
+    await expect(page.locator('dialog.tech-modal[open]')).toBeVisible();
+  });
+
   test('following the advisor ends turn 1, with the sheet and turn bar clear of each other', async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto('/?client=wasm');

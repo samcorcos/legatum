@@ -1,6 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { feel } from '../feel';
 
+/** Open only the current peek for the lifetime of a ring. A later manual expansion belongs to the player. */
+export function expandForAdvisor() {
+  const sheet = document.querySelector('.phone-sheet[data-peek]:not([data-held])');
+  if (!sheet) return;
+  sheet.dispatchEvent(new Event('advisor-expand'));
+  return () => { sheet.dispatchEvent(new Event('advisor-release')); };
+}
+
 /**
  * The phone's bottom sheet: what is selected (or the turn's details) sits over the lower part of the map, above the
  * turn bar, so the map stays in view. The handle grows it to most of the screen and back; a downward swipe on the
@@ -12,8 +20,9 @@ import { feel } from '../feel';
 export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, children }: {
   label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode; collapse?: boolean; children: ReactNode;
 }) {
-  const [tall, setTall] = useState(false);
-  useEffect(() => { if (collapse) setTall(false); }, [collapse]);
+  const [expandedBy, setExpandedBy] = useState<'player' | 'advisor' | null>(null);
+  const tall = expandedBy !== null;
+  useEffect(() => { if (collapse) setExpandedBy(null); }, [collapse]);
   // A short sheet whose whole content already shows offers no taller form: the handle would open an empty sheet.
   const [fits, setFits] = useState(false);
   const body = useRef<HTMLDivElement>(null);
@@ -30,9 +39,20 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
   });
   const still = collapse || fits;
   const start = useRef<number | null>(null);
-  const toggle = () => { if (still) return; setTall((t) => !t); feel.sheet(); };
-  // The map's corner tools (lens, world map) stand just above the sheet: publish its height.
+  const toggle = () => { if (still) return; setExpandedBy(tall ? null : 'player'); feel.sheet(); };
   const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const expand = () => setExpandedBy((owner) => owner ?? 'advisor');
+    const release = () => setExpandedBy((owner) => owner === 'advisor' ? null : owner);
+    el.addEventListener('advisor-expand', expand);
+    el.addEventListener('advisor-release', release);
+    return () => {
+      el.removeEventListener('advisor-expand', expand);
+      el.removeEventListener('advisor-release', release);
+    };
+  }, []);
+  // The map's corner tools (lens, world map) stand just above the sheet: publish its height.
   useLayoutEffect(() => {
     const el = box.current, game = el?.closest<HTMLElement>('.game');
     if (!el || !game) return;
@@ -43,7 +63,8 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
     return () => { watch.disconnect(); game.style.removeProperty('--phone-sheet-h'); };
   }, []);
   return (
-    <section ref={box} className="phone-sheet" data-held={collapse || undefined} data-tall={tall || undefined} data-peek={(!tall && !!peek) || undefined} aria-label={label}>
+    <section ref={box} className="phone-sheet" data-held={collapse || undefined} data-tall={tall || undefined}
+      data-advisor-expanded={expandedBy === 'advisor' || undefined} data-peek={(!tall && !!peek) || undefined} aria-label={label}>
       <div className="phone-sheet-head"
         onPointerDown={(e) => { start.current = e.clientY; }}
         onPointerUp={(e) => {
@@ -51,8 +72,8 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
           start.current = null;
           if (from === null) return;
           const dy = e.clientY - from;
-          if (dy > 48) { if (tall) setTall(false); else onClose(); }
-          else if (dy < -48 && !tall && !still) setTall(true);
+          if (dy > 48) { if (tall) setExpandedBy(null); else onClose(); }
+          else if (dy < -48 && !tall && !still) setExpandedBy('player');
         }}>
         {onBack && <button type="button" className="phone-sheet-back" onClick={onBack} aria-label={`Back to ${backLabel ?? 'the list'}`}>
           <span aria-hidden="true">‹</span> {backLabel}

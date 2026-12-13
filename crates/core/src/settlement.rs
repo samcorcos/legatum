@@ -241,9 +241,9 @@ fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
 
 /// Travel turns to reach each explored tile from `unit.pos` under continuous movement (`0` at
 /// `unit.pos`, `i32::MAX` when unreachable or beyond `max_turns`). Matches actual turn resolution
-/// and `path::path_turns_by_step` (`view.unit_step_cost_from`, `rules::movement::can_step`, and
-/// `rules::units::reset_turn` road/Coast start-of-turn bonuses) without strategic mid-turn stops
-/// on road/Railway tiles.
+/// (`view.unit_step_cost_from`, `rules::movement::can_step`, and `rules::units::reset_turn` +1
+/// road / +2 Railways / +1 embarked Coast start-of-turn bonuses) without strategic mid-turn stops
+/// on road/Railway tiles. (Note: `path::path_turns_by_step` only models +1 road and no Coast bonus.)
 fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i32) -> Vec<i32> {
     let mut best = vec![(i32::MAX, i32::MAX); view.tiles.len()];
     let Some(start) = view.index(unit.pos) else {

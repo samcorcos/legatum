@@ -1,0 +1,18 @@
+# First contact: Inca (#1758)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-12
+# Delivery: https://cinematics.playlegatum.com/first-contact/inca/550fdefba476a968484fa4c2f3689ffea3a1acab71414c68e4f15224e898445e.mp4
+# SHA-256: 550fdefba476a968484fa4c2f3689ffea3a1acab71414c68e4f15224e898445e
+# Bytes: 5796046
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Crisp golden late-afternoon sunlight on a broad dry-laid fitted polygonal stone terrace high in the Peruvian Andes around 1480 CE, overlooking green stepped agricultural terraces, dramatic cloud-draped emerald mountain peaks, and a distant valley river far below. A dignified Inca noble envoy and noblewoman stand side-by-side wearing fine hand-woven alpaca wool tunics and shoulder shawls in deep crimson, ochre, cream, and indigo geometric woven patterns, simple woven wool headbands, modest gold ear spools, and hide sandals. Both take two calm measured steps forward along the sunlit stone terrace with completely bare empty hands, pausing respectfully facing the camera as the envoy places one bare open hand over his chest in a composed diplomatic welcome gesture. Consistent faces, authentic woven wool and fitted Inca stonework, zero flags or text. Soft sandaled footsteps on stone, crisp high-altitude Andean mountain wind, and a faint distant mountain bird. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Final Cut Command
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart inca.mp4

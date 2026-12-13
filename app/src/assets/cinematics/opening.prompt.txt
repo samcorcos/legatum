@@ -1,33 +1,30 @@
-# Opening cinematic (1080p Veo 3.1 upgrade, #1216)
-# Model: Google Flow (`Veo 3.1 - Quality`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
-# Date: 2026-12-08
-# Replaces 2026-11-28 720p Gemini Omni 1.2 Flash cut.
-# Delivery: https://cinematics.playlegatum.com/opening/3d7bad50fd7281b428d83bac8a4b7d1caeccdfd8fac6accca08dc929c5b57361.mp4
-# SHA-256: 3d7bad50fd7281b428d83bac8a4b7d1caeccdfd8fac6accca08dc929c5b57361
-# Bytes: 6517173
-# Format: 1920x1080, 24 fps, 9.667 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
+# Opening cinematic (v3 Shot 1 replacement + CRF 20 encode, #1530)
+# Model: Shot 1 Google Flow (`Omni 1.2 Flash`, 16:9, 8s, 720p Original -> Lanczos 1920x1080); Shot 2 preserved from 2026-12-08 Veo 3.1 - Quality 1080p Upscaled master (`Builders_laying_limestone_block_69f3fb4f_1080p.mp4`, 0.00..4.60 s)
+# Date: 2026-12-12
+# Delivery: https://cinematics.playlegatum.com/opening/f7c8b6b64e2e7c73ba5f580ba588fd134a7bab25837ee545742d62551d118daf.mp4
+# SHA-256: f7c8b6b64e2e7c73ba5f580ba588fd134a7bab25837ee545742d62551d118daf
+# Bytes: 13189815
+# Format: 1920x1080, 24 fps, 12.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-## Shot 1 — Arrival on the Mediterranean Coast (trimmed 2.20..7.85 s = 5.65 s, 1080p Upscaled)
-# Trimmed to start at 2.20 s to remove an early 1.4-1.8 s AI dissolve into the elevated harbor view.
-Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take camera crane up, zero cuts, zero transitions, zero wipes, zero fades. Naturalistic golden-hour sunlight over a fertile eastern Mediterranean coast around 1000 BCE. Beginning behind three travelers in plain undyed linen tunics and woven wool cloaks standing on an olive hillside, the camera smoothly cranes upward to reveal a sheltered turquoise bay, a single small wooden merchant boat with a plain square linen sail gliding toward shore, green freshwater valley fields, and a small seaside settlement of low mudbrick and limestone houses. Realistic skin, cloth, water, and foliage; subtle natural coastal breeze, rustling olive leaves, gentle surf, and distant seabirds. Pure natural environmental audio only, zero voices, zero speech, zero music.
+## Shot 1 — Arrival on the Mediterranean Coast (v3, 7.93 s, native full-bleed 16:9)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth elevated aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Warm golden-hour morning sunlight over a fertile eastern Mediterranean coast around 1000 BCE. The camera glides smoothly above a sunlit olive hillside overlooking a sheltered turquoise bay where a single ancient wooden merchant boat with a billowing square undyed linen sail drifts gently toward a clean sandy cove. Along the gentle curve of the shore sits a small, serene ancient seaside settlement of simple flat-roofed pale limestone and ochre mudbrick houses beside green irrigated river-valley fields and rolling coastal hills. Crisp natural sunlight on calm sea ripples, clean uncluttered ancient architecture, two white seabirds gliding over the water, zero modern awnings or clutter. Gentle ocean surf, soft coastal breeze through olive trees, and distant seabirds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-## Shot 2 — Laying the First Civic Stone (trimmed 0.00..4.60 s = 4.60 s, 1080p Upscaled)
-# Trimmed at 4.60 s after the limestone block settles cleanly, before a late-clip duplicated mallet.
+## Shot 2 — Laying the First Civic Stone (preserved from 2026-12-08 #1216, trimmed 0.00..4.60 s)
 Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Warm morning sunlight at a coastal eastern Mediterranean settlement around 1000 BCE. Two builders in plain undyed linen tunics carefully lower a squared pale limestone block onto the low unfinished stone courses of a civic building, with a wooden mallet, twine plumb line, and woven wicker basket resting on the stonework, and the sunlit blue bay visible in the soft background. Natural weathered limestone grain, dust motes, authentic hand movements. Quiet stone contact, soft footsteps on gravel, and light coastal breeze. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
 ## Final Cut Command
-# Both raw shots carried thin top/bottom letterbox bars (108 px on shot 1, 34 px on shot 2),
-# so each is center-cropped to exact 16:9 active picture and Lanczos-scaled to 1920x1080.
+# Shot 1 v3 is native full-bleed 16:9 (zero letterbox bars); Shot 2 carries thin 34 px bars so it
+# is center-cropped (1800x1012) and Lanczos-scaled to 1920x1080. Encoded at CRF 20 to eliminate
+# high-frequency foliage/water macroblocking (#1530).
 ffmpeg -y \
-  -ss 2.20 -i opening_s1_1080p.mp4 \
+  -i opening_s1_v3_720p.mp4 \
   -t 4.60 -i opening_s2_1080p.mp4 \
   -filter_complex "\
-    [0:v]crop=1536:864:192:108,scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v0]; \
+    [0:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v0]; \
     [1:v]crop=1800:1012:60:34,scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v1]; \
-    [v0][v1]xfade=transition=fade:duration=0.6:offset=5.05,fade=t=in:st=0:d=0.35,fade=t=out:st=8.95:d=0.7[v]; \
-    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=8.95:d=0.7[a]" \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.33,fade=t=in:st=0:d=0.35,fade=t=out:st=11.23:d=0.7[v]; \
+    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=11.23:d=0.7[a]" \
   -map "[v]" -map "[a]" \
-  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
   -c:a aac -b:a 96k -ar 48000 -ac 2 \
-  -movflags +faststart \
-  opening.mp4
+  -movflags +faststart opening.mp4

@@ -744,8 +744,8 @@ fn travel_turns_matches_path_turns_across_flat_rough_river_road_and_coast() {
 
     // 5. Continuous movement with Railways (no strategic mid-turn stop): 5 flat steps with
     // only step 1 on a road. Stopping early on step 1 would yield 4 moves next turn (2 turns),
-    // but continuous movement (matching `path_turns_by_step` and turn execution) steps through
-    // step 2 on turn 1, steps 3-4 on turn 2, and step 5 on turn 3 (3 turns).
+    // but continuous movement (matching turn execution, and `path_turns_by_step` on this route)
+    // steps through step 2 on turn 1, steps 3-4 on turn 2, and step 5 on turn 3 (3 turns).
     let (mut v_rail, u_rail) = corridor(&[
         (2, Terrain::Grassland),
         (3, Terrain::Grassland),

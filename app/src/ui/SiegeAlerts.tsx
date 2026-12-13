@@ -27,7 +27,7 @@ export function whoLine(a: CityAlarm): string {
 
 /** "−80 last turn", or the plain fact when only the city's own record is left (a loaded game). */
 function lostText(a: CityAlarm): string | null {
-  if (a.walls > 0) return a.attackedLastTurn ? 'Hit last turn' : null;
+  if (a.walls > 0) return a.hit?.wallsLost ? `−${a.hit.wallsLost} last turn` : a.attackedLastTurn ? 'Hit last turn' : null;
   if (a.hit) return `−${a.hit.lost} last turn`;
   return a.attackedLastTurn ? 'Took damage last turn' : null;
 }
@@ -42,7 +42,9 @@ function SiegeCard({ a }: { a: CityAlarm }) {
   const max = walled ? a.wallsMax : a.maxHp;
   const unit = walled ? 'Walls' : 'health';
   const fill = Math.max(0, Math.min(100, (now / max) * 100));
-  const before = !walled && a.hit ? Math.max(0, Math.min(100, (a.hit.before / a.maxHp) * 100)) : fill;
+  const before = walled
+    ? (a.hit?.wallsBefore != null ? Math.max(0, Math.min(100, (a.hit.wallsBefore / a.wallsMax) * 100)) : fill)
+    : (a.hit ? Math.max(0, Math.min(100, (a.hit.before / a.maxHp) * 100)) : fill);
   const title = a.kind === 'approach' ? `Army closing on ${a.name}` : `${a.name} is under attack`;
   const approachingWhen = a.kind === 'approach'
     ? (a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away')
@@ -62,7 +64,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         {a.kind === 'attack' && <span className="siege-empire"> · {a.from}</span>}
         {approachingWhen && <span className="siege-approach-time"> · {approachingWhen}</span>}
       </header>
-      {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${!walled && a.hit ? `, ${a.hit.lost} lost last turn` : ''}`} data-walls={walled || undefined}>
+      {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${walled ? (a.hit?.wallsLost ? `, ${a.hit.wallsLost} lost last turn` : '') : (a.hit ? `, ${a.hit.lost} lost last turn` : '')}`} data-walls={walled || undefined}>
         <span className="siege-bar" aria-hidden="true">
           <span className="siege-lostbar" style={{ width: `${before}%` }} />
           <span className="siege-fillbar" style={walled ? { width: `${fill}%`, background: WALLS_STONE } : { width: `${fill}%` }} />
