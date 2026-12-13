@@ -2106,7 +2106,10 @@ pub fn resolve_boundary(
             // A vow taken this turn closes the country before a treaty could be signed.
             if let Some(reason) = closed_refusal(after, &d.proposals, player, team, other, &order) {
                 Err(reason)
-            } else if after.finished {
+            } else if after.finished
+                || (!after.continued_after_victory
+                    && after.setup.turn_limit.is_some_and(|lim| after.turn >= lim))
+            {
                 Err("The game ended before diplomacy could activate".into())
             } else if !after.team_alive(team) || !after.team_alive(other) {
                 Err("A team was eliminated before diplomacy could activate".into())

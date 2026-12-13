@@ -99,6 +99,34 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.textContent).toContain('Starving');
   expect(container.textContent).toContain('−1 population in 1');
+
+  // Size-2 city with a queued Settler purchase or 1-turn Settler production projects 1 turn
+  // left and +10 Gold total (final turn this turn).
+  city.population = 2;
+  city.razing = false;
+  city.detail!.producing = { kind: 'Unit', unit: 'Settler' };
+  const settlerOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Settler');
+  if (settlerOpt) {
+    settlerOpt.consumes_population = true;
+    settlerOpt.turns = 1;
+  } else {
+    city.detail!.options.push({
+      item: { kind: 'Unit', unit: 'Settler' },
+      cost: 40,
+      turns: 1,
+      buy_cost: 160,
+      production_stored: 39,
+      production_banked: 0,
+      consumes_population: true,
+      yields: city.detail!.yields,
+    });
+  }
+  useGame.setState({ orders: [[]] });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('1 turn to destroy');
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('Destroys it at the end of this turn');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold total');
 });
 
 it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit’a', async () => {

@@ -3223,4 +3223,52 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn projected_raze_lost_aircraft_accounts_for_completing_settler_production() {
+        let mut s = game(&[0, 1]);
+        let _home = city(&mut s, 0, hex(2, 2), 3);
+        let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+        let target = city(&mut s, 1, hex(7, 5), 2);
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            });
+            // 1 production away from completing this turn before process_razing.
+            c.production_stored = 500;
+        }
+        base_new(&mut s, target, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
+        let raze_orders = vec![Order::Raze {
+            city: target,
+            razing: true,
+        }];
+
+        // Both core state preview and PlayerView preview must predict the Fighter is lost
+        // because the completing Settler drops population 2 -> 1 before process_razing.
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+            vec![plane]
+        );
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                target,
+                &raze_orders,
+            ),
+            vec![plane]
+        );
+
+        // Actual turn resolution must match: Settler completes (2 -> 1), then raze destroys
+        // the city (1 -> 0) and its based Fighter.
+        let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
+        assert!(!next.cities.contains_key(&target));
+        assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
 }

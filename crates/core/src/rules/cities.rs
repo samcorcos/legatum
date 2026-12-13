@@ -573,11 +573,54 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
     prospective
 }
 
+/// Whether `city` in `sim` will complete a population-consuming production item this turn
+/// (before `process_razing` runs), reducing its population by 1.
+fn completes_pop_consuming_build_this_turn(
+    sim: &GameState,
+    player: PlayerId,
+    city: CityId,
+) -> bool {
+    let Some(c) = sim.cities.get(&city) else {
+        return false;
+    };
+    let Some(item) = c.producing else {
+        return false;
+    };
+    if c.resistance > 0
+        || c.population < data::SETTLER_MIN_POP
+        || super::occupation::city_freeze(sim, c).is_some()
+        || crate::goals::tomb_working(sim, player)
+        || !economy::consumes_population(sim, player, item)
+        || economy::production_blocker(sim, c, item, false).is_some()
+    {
+        return false;
+    }
+    if let ProductionItem::Unit { unit } = item
+        && !data::is_aircraft(unit)
+        && spawn_tile(sim, player, c.pos, unit).is_none()
+    {
+        return false;
+    }
+    let y = economy::city_yields(sim, c);
+    let egypt = sim.player(player).faction == Faction::Egypt
+        && !sim
+            .setup
+            .rule_experiments
+            .faction_rules_off
+            .contains(crate::experiments::FactionRule::EgyptNile);
+    if egypt && y.total.food <= data::FOOD_PER_POP * c.population {
+        return false;
+    }
+    let cost = economy::city_production_cost(sim, c, item);
+    c.production_stored.saturating_add(y.total.production) >= cost
+}
+
 /// Aircraft based in `city` that would be destroyed this turn if `player` enabled razing on `city`
 /// alongside `orders` (including the prospective `Order::Raze { city, razing: true }` if not yet
-/// queued). Only a city at population <= 1 is destroyed on this turn's raze tick; larger cities
-/// survive the tick and lose no aircraft this turn. Runs the exact same pre-city unit-phase
-/// projection, city-order validation, and ranged-phase `Rebase` resolution as turn resolution.
+/// queued). Only a city at population <= 1 (after purchases and completing population-consuming
+/// production) is destroyed on this turn's raze tick; larger cities survive the tick and lose no
+/// aircraft this turn. Runs the exact same pre-city unit-phase projection, city-order validation,
+/// and ranged-phase `Rebase` resolution as turn resolution.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
@@ -591,6 +634,19 @@ pub fn projected_raze_lost_aircraft(
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
+    let completing: Vec<CityId> = sim
+        .cities
+        .values()
+        .filter(|c| {
+            c.owner == player && completes_pop_consuming_build_this_turn(&sim, player, c.id)
+        })
+        .map(|c| c.id)
+        .collect();
+    for cid in completing {
+        if let Some(c) = sim.cities.get_mut(&cid) {
+            c.population -= 1;
+        }
+    }
     let Some(c) = sim.cities.get(&city) else {
         return Vec::new();
     };
@@ -959,6 +1015,45 @@ pub fn projected_raze_lost_aircraft_from_view(
         }
     }
 
+    // Account for ordinary population-consuming production (e.g. a Settler) completing this turn
+    // before `process_razing`, respecting queued `SetProduction` / `SetProductionQueue` orders.
+    let tomb_working = view
+        .players
+        .iter()
+        .any(|p| p.id == view.me && p.faction == Faction::Egypt && p.tomb_work);
+    if !tomb_working {
+        for (&cid, c) in &view_cities {
+            let Some(detail) = &c.detail else {
+                continue;
+            };
+            if detail.resistance > 0 || c.occupation_lock.is_some() {
+                continue;
+            }
+            let mut producing = detail.producing;
+            for order in &prospective {
+                match order {
+                    Order::SetProduction { city: id, item } if *id == cid => {
+                        producing = Some(*item);
+                    }
+                    Order::SetProductionQueue { city: id, queue } if *id == cid => {
+                        producing = queue.first().copied();
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(item) = producing
+                && detail
+                    .options
+                    .iter()
+                    .any(|o| o.item == item && o.consumes_population && o.turns == 1)
+                && let Some(p) = city_pop.get_mut(&cid)
+                && *p >= data::SETTLER_MIN_POP
+            {
+                *p -= 1;
+            }
+        }
+    }
+
     let doomed_this_turn: BTreeSet<CityId> = razing
         .iter()
         .copied()
@@ -1207,12 +1302,21 @@ pub(crate) fn apply_city_orders_with_evacuations(
     }
 }
 
+/// Summary of gradual raze ticks resolved this turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RazeOutcome {
+    /// At least one razing city lost population (possibly shrinking territory and releasing resources).
+    pub ticked: bool,
+    /// At least one razing city reached 0 population and was destroyed.
+    pub destroyed: bool,
+}
+
 /// Resolve one gradual raze tick for every city with `razing == true` that is still held by a
 /// non-founder owner after combat and ownership changes. Each active city loses 1 population and
 /// pays `data::RAZE_GOLD_PER_POP` (10 Gold; 0 for no-Gold empires). A city reaching 0 population
 /// is destroyed (losing any remaining based aircraft and releasing all tiles and improvements).
-pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> bool {
-    let mut destroyed_any = false;
+pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> RazeOutcome {
+    let mut outcome = RazeOutcome::default();
     let ids: Vec<CityId> = state
         .cities
         .values()
@@ -1230,6 +1334,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
             }
             continue;
         }
+        outcome.ticked = true;
         let from = former_owner(state, c);
         let at = c.pos;
         let original_capital = c.original_capital;
@@ -1249,7 +1354,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
             c.population
         };
         if pop_after <= 0 {
-            destroyed_any = true;
+            outcome.destroyed = true;
             super::air::lose_city_aircraft(state, city, events);
             state.cities.remove(&city);
             for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
@@ -1285,7 +1390,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
             });
         }
     }
-    destroyed_any
+    outcome
 }
 
 pub use super::city_names::city_names;

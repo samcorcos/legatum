@@ -2,9 +2,10 @@
 // building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
 import { Game } from './wasm-pkg/legatum.js';
-import { BUILDING_NAME, GREAT_WORK_VP, factionGoalVp, isGreatWork, itemName, theName } from './data';
+import { BUILDING_NAME, GREAT_WORK_VP, factionGoalVp, isGreatWork, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
+import { effectiveProduction } from './orders';
 import { counted } from './plural';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
 import { liveEngineFor } from './settlement';
@@ -34,27 +35,44 @@ export function effectiveRazing(city: Pick<CityView, 'id' | 'razing'>, orders: r
 }
 
 /**
- * Whether `city` is projected to be destroyed by razing at the end of this turn, respecting
- * queued Raze start/stop orders and population-consuming purchases (such as a Settler).
+ * Projected population entering this turn's raze tick, accounting for both queued
+ * population-consuming purchases (such as a Settler) and ordinary population-consuming
+ * production completing this turn.
  */
-export function isRazingFinalTurn(
-  city: Pick<CityView, 'id' | 'population' | 'razing' | 'detail'>,
+export function projectedPopulationForRaze(
+  city: Pick<CityView, 'id' | 'population' | 'occupation_lock' | 'detail'>,
   orders: readonly Order[] = [],
-): boolean {
-  if (!effectiveRazing(city, orders)) return false;
+  tombStopped = false,
+): number {
   let pop = city.population;
   for (const o of orders) {
     if (o.type !== 'BuyItem' || o.city !== city.id) continue;
-    const opt = city.detail?.options.find((x) =>
-      x.item.kind === o.item.kind
-      && (x.item.kind === 'Unit' && o.item.kind === 'Unit' ? x.item.unit === o.item.unit
-        : x.item.kind === 'Building' && o.item.kind === 'Building' ? x.item.building === o.item.building
-        : x.item.kind === 'Project' && o.item.kind === 'Project' ? x.item.project === o.item.project
-        : false));
+    const opt = city.detail?.options.find((x) => sameItem(x.item, o.item));
     const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
-    if (consumesPop) pop = Math.max(0, pop - 1);
+    if (consumesPop && pop >= 2) pop -= 1;
   }
-  return pop <= 1;
+  const d = city.detail;
+  if (d && !tombStopped && d.resistance === 0 && city.occupation_lock == null && pop >= 2) {
+    const producing = effectiveProduction([...orders], city.id, d.producing);
+    if (producing) {
+      const opt = d.options.find((x) => sameItem(x.item, producing));
+      if (opt?.consumes_population && opt.turns === 1) pop -= 1;
+    }
+  }
+  return pop;
+}
+
+/**
+ * Whether `city` is projected to be destroyed by razing at the end of this turn, respecting
+ * queued Raze start/stop orders, population-consuming purchases, and completing Settler production.
+ */
+export function isRazingFinalTurn(
+  city: Pick<CityView, 'id' | 'population' | 'razing' | 'occupation_lock' | 'detail'>,
+  orders: readonly Order[] = [],
+  tombStopped = false,
+): boolean {
+  if (!effectiveRazing(city, orders)) return false;
+  return projectedPopulationForRaze(city, orders, tombStopped) <= 1;
 }
 
 /** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */

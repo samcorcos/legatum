@@ -1088,6 +1088,229 @@ fn byzantine_city_purchase_clears_razing_and_cancels_tick_while_war_veto_still_t
 }
 
 #[test]
+fn call_to_arms_acceptance_vetoes_byzantine_purchase_and_lets_raze_tick() {
+    // P0 = Byzantium (buyer), P1 = Switzerland (seller, allied to P2), P2 = Rome (calls P1 to arms vs P0).
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        // Ally Team 1 and Team 2.
+        if let Some(r) = d
+            .relations
+            .iter_mut()
+            .find(|r| (r.a, r.b) == (TeamId(1), TeamId(2)) || (r.a, r.b) == (TeamId(2), TeamId(1)))
+        {
+            r.state = crate::diplomacy::RelationState::Alliance;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 1;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P1).gold = 500;
+    s.player_mut(PlayerId(2)).gold = 500;
+
+    // Turn 1: P2 declares War on P0, generating a CallToArms for its ally P1.
+    let (mut s, ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            PlayerId(2),
+            vec![Order::DeclareWar {
+                against: TeamId(0),
+                breach: false,
+            }],
+        )]),
+    );
+    let call_id = ev1
+        .iter()
+        .find_map(|e| match e {
+            Event::CallToArms { call } if call.team == TeamId(1) => Some(call.id),
+            _ => None,
+        })
+        .expect("P1 must receive a CallToArms against P0");
+    // P1 enables razing on target (still at Peace with P0, so BuyCity is legal to reserve).
+    s.cities.get_mut(&target).unwrap().razing = true;
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    // Turn 2: P0 reserves BuyCity while P1 accepts the CallToArms via RespondToProposal.
+    // Authoritative diplomacy::resolve_boundary puts P1 at War with P0, vetoing BuyCity
+    // and allowing process_razing to finish destroying the size-1 city.
+    let (next, ev2) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::RespondToProposal {
+                    proposal: call_id,
+                    accept: true,
+                    explanation: None,
+                }],
+            ),
+        ]),
+    );
+    assert!(
+        !ev2.iter().any(|e| matches!(e, Event::CityBought { .. })),
+        "accepted Call to Arms must veto reserved Byzantine purchase: {ev2:?}"
+    );
+    assert!(
+        !next.cities.contains_key(&target),
+        "vetoed purchase must let the raze tick destroy the size-1 city"
+    );
+    assert!(ev2.iter().any(|e| matches!(
+        e,
+        Event::CityRazed { city, by: P1, ordered: true, sack_gold: Some(10), .. } if *city == target
+    )));
+}
+
+#[test]
+fn transfer_city_evacuates_aircraft_past_final_tick_razing_hangar_to_safe_hangar() {
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.map = crate::state::Map::new(18, 10, Terrain::Grassland);
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let sold = found(&mut s, P1, at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    // Nearest P1 city (distance 4 from sold) is a captured size-1 city on its final raze tick.
+    let burning_near = found(&mut s, PlayerId(2), at(10, 5));
+    crate::rules::battle::capture_city(&mut s, burning_near, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&burning_near).unwrap();
+        c.resistance = 0;
+        c.population = 1;
+        c.razing = true;
+    }
+    // Farther P1 city (distance 8 from sold) is safe and has a free hangar slot.
+    let safe_far = found(&mut s, P1, at(14, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(14, 1));
+    s.cities.get_mut(&sold).unwrap().is_capital = false;
+    s.cities.get_mut(&sold).unwrap().original_capital = false;
+    s.cities.get_mut(&safe_far).unwrap().is_capital = true;
+    crate::rules::air::base_new(&mut s, sold, UnitKind::Fighter);
+    let plane_id = s.aircraft[0].id;
+    s.player_mut(P0).gold = 5000;
+    assert_eq!(crate::buy_city::blocker(&s, P0, sold), None);
+
+    let (next, _) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(P0, vec![Order::BuyCity { city: sold }])]),
+    );
+    assert!(!next.cities.contains_key(&burning_near));
+    let plane = next
+        .aircraft
+        .iter()
+        .find(|a| a.id == plane_id)
+        .expect("aircraft must survive by evacuating to the safe hangar");
+    assert_eq!(plane.city, safe_far);
+}
+
+#[test]
+fn raze_tick_territory_shrink_refreshes_resource_supply_without_deals() {
+    let mut s = two_players();
+    let _home = found(&mut s, P0, at(2, 2));
+    let _p1_cap = found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(10, 6));
+    // Place an improved Iron tile in ring 2 and make it the city's single grown tile at pop 2.
+    let iron_hex = at(12, 6);
+    {
+        let t = s.map.get_mut(iron_hex).unwrap();
+        t.resource = Some(crate::resources::Resource::Iron);
+        t.improved = true;
+        t.owner = Some(P1);
+        t.city = Some(target);
+    }
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.population = 2;
+        c.grown_tiles = vec![iron_hex];
+        c.tiles_claimed = 1;
+    }
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.grown_tiles = vec![iron_hex];
+        c.tiles_claimed = 1;
+    }
+    s.map.get_mut(iron_hex).unwrap().owner = Some(P0);
+    s.map.get_mut(iron_hex).unwrap().city = Some(target);
+    s.player_mut(P0).techs.insert(TechId::IronWorking);
+    let sword = crate::game::spawn_unit(&mut s, P0, UnitKind::Knight, at(3, 2));
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+    assert!(
+        crate::resources::supplied(&s, P0, crate::resources::Resource::Iron) > 0,
+        "P0 must start with Iron supply from the grown ring-2 tile"
+    );
+    assert!(
+        s.player(P0)
+            .supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: sword } && !r.idle),
+        "Legionary must be supplied before the raze tick"
+    );
+
+    // Raze tick 2 -> 1 shrinks territory, releasing `iron_hex`, and must refresh supply even
+    // though the city was not destroyed and no resource deals exist.
+    let (next, _) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    assert_eq!(next.cities[&target].population, 1);
+    assert_eq!(next.map.get(iron_hex).unwrap().owner, None);
+    assert_eq!(
+        crate::resources::supplied(&next, P0, crate::resources::Resource::Iron),
+        0,
+        "Iron supply must drop to 0 immediately after 2 -> 1 raze tick releases the only Iron tile"
+    );
+    assert!(
+        next.player(P0)
+            .supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: sword } && r.idle),
+        "update_supply must mark the Legionary idle immediately after the 2 -> 1 raze shrink"
+    );
+}
+
+#[test]
 fn replacement_after_original_capital_is_destroyed_is_not_original() {
     let mut s = two_players();
     let original = found(&mut s, P0, at(3, 3));

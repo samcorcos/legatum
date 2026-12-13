@@ -8,7 +8,7 @@ import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCi
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
-import { razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
+import { projectedPopulationForRaze, razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
 import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -317,7 +317,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     : undefined;
   const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
-  const razeTurns = Math.max(1, city.population);
+  const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped) : city.population;
+  const razeTurns = Math.max(1, projectedRazePop);
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (
     <>
@@ -378,7 +379,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   }
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
-  const razeGold = city.population * 10;
+  const razeGold = projectedRazePop * 10;
   const losses = razeLosses(view, city, orders);
   const lossLines = razeLossLines(losses);
   const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
@@ -412,7 +413,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     <div className="cp-sub">Raze</div>
     {d.raze_blocker && !city.razing && <p role="note" className="prod-blocked">{d.raze_blocker}</p>}
     {razeConfirm && !effectiveRazing ? <div role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
-      <p>{city.population <= 1
+      <p>{projectedRazePop <= 1
         ? `Raze ${city.name}? Destroys it at the end of this turn (unless retaken):`
         : `Raze ${city.name}? Loses 1 population each turn (${turnLabel} to destroy, growth paused). At 0 population it destroys:`}</p>
       <ul className="raze-loses">

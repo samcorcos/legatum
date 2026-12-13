@@ -627,30 +627,32 @@ pub fn resolve_turn(
     visibility::update_explored(&mut s);
     crate::wonders::discover(&mut s, &mut events);
     units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
-    // 10.5. City purchases settle before gradual razing and scoring (with the same-turn War
-    // declaration veto preserved) so any successful ownership transfer clears `city.razing` and
-    // cancels that turn's raze tick & Gold payout, and scoring sees final post-transfer/post-raze
-    // capitals, wonders, and goal holdings.
-    crate::buy_city::settle_orders(state, &mut s, &orders, reserved_city_buys, &mut events);
-    let razed_any = cities::process_razing(&mut s, &mut events);
-    if razed_any {
-        units::check_elimination(&mut s, &mut events);
-        crate::resources::update_supply(&mut s, &mut events);
-    }
-    // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties).
-    scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
+    // 10.5. Authoritative diplomacy, then Byzantine city purchases, then gradual razing:
+    // - `diplomacy::resolve_boundary` settles every War, Call to Arms, and superseded declaration.
+    // - `buy_city::settle_orders` sees that resolved diplomacy state; legal purchases transfer
+    //   ownership and clear `city.razing`, cancelling that turn's raze tick & Gold payout.
+    // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
+    //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.
     let had_resource_deals = s
         .diplomacy
         .as_ref()
         .is_some_and(|d| !d.resource_deals.is_empty());
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, &mut events);
-    if had_resource_deals
+    crate::buy_city::settle_orders(&mut s, reserved_city_buys, &mut events);
+    let raze_outcome = cities::process_razing(&mut s, &mut events);
+    if raze_outcome.destroyed {
+        units::check_elimination(&mut s, &mut events);
+    }
+    if raze_outcome.ticked
+        || had_resource_deals
         || s.diplomacy
             .as_ref()
             .is_some_and(|d| !d.resource_deals.is_empty())
     {
         crate::resources::update_supply(&mut s, &mut events);
     }
+    // 11. Scoring, then the next turn.
+    scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.

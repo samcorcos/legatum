@@ -485,17 +485,11 @@ pub fn reserve_orders(
     reserved
 }
 
-/// Complete every reserved city purchase at the end of the turn (before gradual razing and
-/// scoring, while preserving the same-turn War declaration veto). Refunds the reserved Gold in
-/// full if end-of-turn legality fails (War, same-turn War declaration, owner/team change,
-/// resistance, or game already finished).
-pub fn settle_orders(
-    before: &GameState,
-    state: &mut GameState,
-    orders: &BTreeMap<PlayerId, &[Order]>,
-    reserved: Vec<ReservedBuy>,
-    events: &mut Vec<Event>,
-) {
+/// Complete every reserved city purchase at the end of the turn (after diplomacy resolves, so a
+/// same-turn War declaration or accepted Call to Arms prevents the sale). Refunds the reserved
+/// Gold in full if end-of-turn legality fails (War, owner/team change, resistance, or game
+/// already finished).
+pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: &mut Vec<Event>) {
     if state.finished {
         for r in reserved {
             state.player_mut(r.player).gold =
@@ -504,27 +498,6 @@ pub fn settle_orders(
         return;
     }
     for r in reserved {
-        let buyer_team = state.team_of(r.player);
-        let seller_team = state.team_of(r.seller);
-        let war_declared = orders.iter().any(|(&p, os)| {
-            let team = before.team_of(p);
-            (team == buyer_team || team == seller_team)
-                && os.iter().any(|o| {
-                    matches!(o, Order::DeclareWar { against, .. }
-                        if (*against == seller_team && team == buyer_team)
-                            || (*against == buyer_team && team == seller_team))
-                        && crate::diplomacy::check_order(before, p, o).is_ok()
-                })
-        });
-        if war_declared {
-            state.player_mut(r.player).gold =
-                crate::validation::credit_gold(state.player(r.player).gold, r.cost);
-            events.push(Event::OrderFailed {
-                player: r.player,
-                reason: "City not bought: War was declared this turn".into(),
-            });
-            continue;
-        }
         if let Some(reason) = city_blocker(state, r.player, r.city) {
             state.player_mut(r.player).gold =
                 crate::validation::credit_gold(state.player(r.player).gold, r.cost);
@@ -626,6 +599,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
             .filter(|d| {
                 d.owner == from
                     && d.id != city
+                    && (!d.razing || d.population > 1)
                     && crate::rules::air::hangar_blocker(state, d.id).is_none()
             })
             .min_by_key(|d| (d.pos.distance(pos), d.id))
