@@ -2062,10 +2062,17 @@ impl Planner<'_> {
             .filter(|u| u.kind == UnitKind::Scout)
             .collect();
         let mut targets: Vec<Hex> = Vec::new();
+        // Retreat exposed scouts before any leader-scouting or sentry assignment so
+        // threatened scouts never march toward a distant post through barbarians or city fire.
+        for s in &scouts {
+            if !self.has_acted(s.id) && self.unit_exposure_key(s, s.pos).0 > 0 && !self.retreat(s) {
+                self.unit_order(s.id, Order::SkipUnit { unit: s.id });
+            }
+        }
         // A known leader fighting on another front is a short opportunity. Send one
         // Scout to open a legal city route before ordinary sentry posts occupy both.
         for s in &scouts {
-            if self.has_acted(s.id) || self.unit_exposure_key(s, s.pos).0 > 0 {
+            if self.has_acted(s.id) {
                 continue;
             }
             if let Some(target) = self.busy_leader_scout_target(s)
@@ -2086,12 +2093,6 @@ impl Planner<'_> {
         }
         for s in &scouts {
             if self.has_acted(s.id) {
-                continue;
-            }
-            if self.unit_exposure_key(s, s.pos).0 > 0 {
-                if !self.retreat(s) {
-                    self.unit_order(s.id, Order::SkipUnit { unit: s.id });
-                }
                 continue;
             }
             if let Some(t) = self
@@ -2329,8 +2330,7 @@ impl Planner<'_> {
         };
         if post == s.pos {
             self.unit_order(s.id, Order::SkipUnit { unit: s.id });
-        } else {
-            let to = self.campaign_approach(s, post).unwrap_or(post);
+        } else if let Some(to) = self.campaign_approach(s, post) {
             self.move_or_hold(s, to);
         }
     }
@@ -3543,6 +3543,165 @@ mod foreign_settler_race_tests {
                 .iter()
                 .any(|n| n.starts_with("probe tile rejected:") && !n.contains("foreign settler")),
             "wartime military threat must still reject the unsafe site: {notes:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod scout_retreat_tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
+    use legatum_core::{AiDifficulty, Faction, PlayerId, Terrain};
+
+    fn scout_order<'a>(p: &'a Planner<'_>, id: UnitId) -> Option<&'a Order> {
+        p.orders.iter().find(|o| match o {
+            Order::MoveUnit { unit, .. } | Order::SkipUnit { unit } => *unit == id,
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn exposed_wounded_scout_retreats_instead_of_marching_to_distant_sentry_post() {
+        // Watched rusher city on the left would pull the scout via post_sentry,
+        // while a barbarian threatens the scout's tile. Retreat must run first.
+        let mut view = ViewBuilder::new(24, 14)
+            .faction(Faction::Germany)
+            .city(1, ME, off(10, 7), 3)
+            .city(2, ENEMY, off(4, 7), 3)
+            .unit_hp(1, ME, UnitKind::Scout, off(16, 7), 53)
+            .unit(10, PlayerId::BARBARIAN, UnitKind::Spearman, off(15, 7))
+            .build();
+        view.players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .faction = Faction::Mongols;
+        let model = crate::opponents::OpponentAssessments::default();
+        let mut p = planner(&view, 74);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.sentry = 2;
+        p.opponents = Some(&model);
+        p.plan_scouts();
+
+        let Some(Order::MoveUnit { to, .. }) = scout_order(&p, UnitId(1)) else {
+            panic!("expected exposed scout to retreat, got {:?}", p.orders);
+        };
+        assert_eq!(
+            p.unit_exposure_key(&view.units[0], *to).0,
+            0,
+            "scout must retreat to an unexposed tile, not march to sentry post (got {to:?})"
+        );
+        assert!(
+            to.distance(off(16, 7)) <= 3,
+            "retreat should pick a reachable this-turn safe tile, got {to:?}"
+        );
+    }
+
+    #[test]
+    fn scout_under_enemy_city_fire_retreats_instead_of_marching_to_sentry_post() {
+        // Wounded scout at range 2 of a firing enemy city must retreat out of city
+        // fire instead of letting post_sentry send it to a distant watched city.
+        let mut view = ViewBuilder::new(24, 14)
+            .faction(Faction::Athens)
+            .city(1, ME, off(10, 7), 3)
+            .city(2, ENEMY, off(4, 7), 3)
+            .city(3, ENEMY, off(16, 7), 3)
+            .walled(3)
+            .unit_hp(1, ME, UnitKind::Scout, off(18, 7), 25)
+            .build();
+        view.players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .faction = Faction::Mongols;
+        let model = crate::opponents::OpponentAssessments::default();
+        let mut p = planner(&view, 150);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.sentry = 2;
+        p.opponents = Some(&model);
+        p.plan_scouts();
+
+        let Some(Order::MoveUnit { to, .. }) = scout_order(&p, UnitId(1)) else {
+            panic!(
+                "expected scout under city fire to retreat, got {:?}",
+                p.orders
+            );
+        };
+        assert!(
+            to.distance(off(16, 7)) > 2,
+            "scout must step out of range-2 enemy city fire, got {to:?}"
+        );
+        assert_eq!(p.unit_exposure_key(&view.units[0], *to).0, 0);
+    }
+
+    #[test]
+    fn unexposed_scout_does_not_march_through_danger_when_sentry_route_is_blocked() {
+        // Scout at (12, 5) is safe where it stands, but a narrow land bridge to the
+        // watched city at (2, 5) is blocked by a barbarian at (8, 5). post_sentry_at
+        // must not fall back to MoveUnit(post) when campaign_approach returns None.
+        let mut b = ViewBuilder::new(16, 10)
+            .faction(Faction::Switzerland)
+            .city(1, ME, off(13, 5), 3)
+            .city(2, ENEMY, off(2, 5), 3)
+            .unit(1, ME, UnitKind::Scout, off(12, 5))
+            .unit(10, PlayerId::BARBARIAN, UnitKind::Spearman, off(8, 5));
+        for y in 0..10 {
+            if y != 5 {
+                b = b.terrain(off(8, y), Terrain::Ocean);
+            }
+        }
+        let mut view = b.build();
+        view.players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .faction = Faction::Mongols;
+        let model = crate::opponents::OpponentAssessments::default();
+        let mut p = planner(&view, 40);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.sentry = 2;
+        p.opponents = Some(&model);
+        p.plan_scouts();
+
+        if let Some(Order::MoveUnit { to, .. }) = scout_order(&p, UnitId(1)) {
+            assert!(
+                to.distance(off(2, 5)) > SENTRY_RADIUS,
+                "scout must not march across the barbarian-blocked bridge to a sentry post (got {to:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn unexposed_scout_with_safe_route_still_posts_sentry() {
+        // Control: when the scout is unexposed and has a clear safe route, post_sentry
+        // still sends it toward the watched neighbor city.
+        let mut view = ViewBuilder::new(20, 12)
+            .faction(Faction::Germany)
+            .city(1, ME, off(12, 6), 3)
+            .city(2, ENEMY, off(5, 6), 3)
+            .unit(1, ME, UnitKind::Scout, off(11, 6))
+            .build();
+        view.players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .faction = Faction::Mongols;
+        let model = crate::opponents::OpponentAssessments::default();
+        let mut p = planner(&view, 20);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.sentry = 2;
+        p.opponents = Some(&model);
+        p.plan_scouts();
+
+        let Some(Order::MoveUnit { to, .. }) = scout_order(&p, UnitId(1)) else {
+            panic!(
+                "expected safe scout to move to sentry post, got {:?}",
+                p.orders
+            );
+        };
+        assert!(
+            to.distance(off(5, 6)) <= SENTRY_RADIUS,
+            "safe scout should still take sentry post near watched city, got {to:?}"
         );
     }
 }
