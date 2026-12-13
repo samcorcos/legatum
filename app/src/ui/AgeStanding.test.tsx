@@ -94,11 +94,16 @@ describe('the Age cards in the sidebar', () => {
   it('an Inca Tribute being paid counts the Food paid', () => {
     const view = twoAges();
     view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca', food_tribute: { era: 2, price: 450, paid: 120 } } : p));
-    view.eras = view.eras.filter((e) => e.era === 2).map((e) => ({ ...e, objectives: [{ ...e.objectives[0], text: "Tribute: pay 450 Food. Your cities don't grow until it is paid", price: { price: 'Food' as const, amount: 450 }, next_price: null }] }));
-    view.objective_progress = [{ era: 2, slot: 0, current: 120, target: 450, entered: true, era_scored: false, ready: false, blocker: 'You are already paying a Tribute' }];
+    view.eras = view.eras.filter((e) => e.era === 2).map((e) => ({ ...e, objectives: [{ ...e.objectives[0], text: "Tribute: pay 900 Food. Your cities don't grow until it is paid", price: { price: 'Food' as const, amount: 900 }, next_price: null }] }));
+    view.objective_progress = [{ era: 2, slot: 0, current: 120, target: 900, entered: true, era_scored: false, ready: false, blocker: 'You are already paying a Tribute' }];
+    const city = view.cities.find((c) => c.owner === view.me && c.detail)!;
+    view.cities = [city];
+    city.detail!.yields.total.food = city.population * 2 + 110;
     act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
     expect(face().dataset.status).toBe('paying');
     expect(text('.agc-count small')).toBe('120 of 450 Food');
+    expect(text('.agc-rule')).toContain('Pay 450 Food.');
+    expect(text('.agc-fact')).toBe('About 3 more turns to pay it.');
   });
 
   it('a card blocked for a reason its count does not show says the reason', () => {
@@ -137,13 +142,15 @@ describe('the Age cards in the sidebar', () => {
   it('a Treatise being paid shows its Science and that research waits; a Levy shows its turns left', () => {
     const view = withV2(base, { era: 3, scored: [] });
     view.turn = 120;
-    view.eras = view.eras.filter((e) => e.era === 3).map((e) => ({ ...e, objectives: [{ ...e.objectives[1], slot: 0 }] }));
-    view.objective_progress = [{ era: 3, slot: 0, current: 200, target: 360, entered: true, era_scored: false, ready: false, blocker: 'You are already paying a Treatise' }];
+    view.eras = view.eras.filter((e) => e.era === 3).map((e) => ({ ...e, objectives: [{ ...e.objectives[1], slot: 0, price: { price: 'Science' as const, amount: 1500 }, text: 'Treatise: spend 1500 Science. Research waits until it is paid' }] }));
+    view.objective_progress = [{ era: 3, slot: 0, current: 200, target: 1500, entered: true, era_scored: false, ready: false, blocker: 'You are already paying a Treatise' }];
     view.players = view.players.map((p) => (p.id === view.me ? { ...p, treatise: { era: 3, price: 360, paid: 200 }, levy: { until: 143, resources: ['Iron'] } } : p));
+    view.economy.science_per_turn.total = 47;
     act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
     expect(face().dataset.status).toBe('paying');
     expect(text('.agc-count small')).toBe('200 of 360 Science');
-    expect(text('.agc-fact')).toMatch(/^Your research waits until it is paid/);
+    expect(text('.agc-rule')).toContain('Spend 360 Science.');
+    expect(text('.agc-fact')).toBe('Your research waits until it is paid, about 4 more turns.');
     expect(host.querySelector('[data-testid=age-card-pay]')).toBeNull();
     expect(host.querySelector('[data-testid=age-card-blocker]')).toBeNull();
     expect([...host.querySelectorAll('.agc-effect')].map((e) => e.textContent)).toEqual(['Levy24 turns left']);
