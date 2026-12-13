@@ -781,3 +781,32 @@ it('names one primary order for both the phone peek and the full card', () => {
   expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
   expect(unitLead({ ...base, promote: true, leads: false })).toBe('promote');
 });
+
+it('phone peek surfaces Disband and Cancel order for the bankruptcy-targeted unit without changing ordinary turns', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  const btn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
+  // Ordinary turn: no Disband in the short peek sheet.
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(btn('Disband')).toBeUndefined();
+  expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
+  // Bankruptcy targeting a different unit still leaves this unit's peek unchanged.
+  view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id + 99, kind: unit.kind, pos: unit.pos, city: null } };
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(btn('Disband')).toBeUndefined();
+  // Bankruptcy targeting this unit surfaces the warning and Disband without scrolling.
+  view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null } };
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
+  expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('false');
+  expect(btn('Cancel order')).toBeUndefined();
+  // Tapping Disband queues DisbandUnit and offers Cancel order right beside it.
+  act(() => btn('Disband')!.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'DisbandUnit', unit: unit.id }]);
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('true');
+  expect(btn('Cancel order')).toBeDefined();
+  // Cancelling removes DisbandUnit cleanly.
+  act(() => btn('Cancel order')!.click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+});

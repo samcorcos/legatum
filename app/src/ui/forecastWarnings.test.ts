@@ -40,19 +40,30 @@ beforeEach(async () => {
 });
 
 describe('bankruptcy warnings', () => {
-  it('names the exact unit and the negative treasury, not the per-turn income', () => {
+  it('names the unit with its faction name and nearest owned city without leaking entity ids', () => {
     view.economy.gold_per_turn.total = -7;
+    const nearby = { q: city.pos.q + 1, r: city.pos.r };
     view.economy.bankruptcy = { gold: { total: -3, parts: [['Treasury', 4], ['Unit upkeep', -7]] },
-      disband: { unit: 12, kind: 'Pikeman', pos: { q: 1, r: 2 }, city: null } };
-    expect(bankruptcyWarning(view)).toBe('Next turn −3 Gold: Reisläufer #12 will be disbanded');
+      disband: { unit: 12, kind: 'Pikeman', pos: nearby, city: null } };
+    expect(bankruptcyWarning(view)).toBe(`Next turn −3 Gold: Reisläufer near ${city.name} will be disbanded`);
+    view.economy.bankruptcy.disband!.pos = city.pos;
+    expect(disbandUnitLabel(view)).toBe(`Reisläufer in ${city.name}`);
     view.players.find((p) => p.id === view.me)!.faction = 'Byzantium';
-    expect(disbandUnitLabel(view)).toBe('Tagmatic Soldier #12');
+    view.economy.bankruptcy.disband!.pos = nearby;
+    expect(disbandUnitLabel(view)).toBe(`Tagmatic Soldier near ${city.name}`);
+    // Missing owned cities falls back to the faction-specific unit name alone, never #id.
+    view.cities = view.cities.filter((c) => c.owner !== view.me);
+    expect(disbandUnitLabel(view)).toBe('Tagmatic Soldier');
+    expect(bankruptcyWarning(view)).not.toMatch(/#\d+/);
   });
 
-  it('identifies a completing unit by its city without inventing a unit id', () => {
+  it('identifies a completing unit by its city and avoids entity ids when the city is missing', () => {
     view.economy.bankruptcy = { gold: { total: -2, parts: [] },
       disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
     expect(bankruptcyWarning(view)).toBe(`Next turn −2 Gold: Archer (completing in ${city.name}) will be disbanded`);
+    view.economy.bankruptcy.disband!.city = 9999;
+    expect(bankruptcyWarning(view)).toBe('Next turn −2 Gold: Archer (completing in a city) will be disbanded');
+    expect(disbandUnitLabel(view)).not.toMatch(/#\d+/);
   });
 
   it('does not warn for an affordable deficit or an exact-zero forecast', () => {

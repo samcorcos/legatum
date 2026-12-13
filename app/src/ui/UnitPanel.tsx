@@ -281,7 +281,21 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     ];
     const first = buttons.findIndex((b) => b.key === lead);
     const ordered = first > 0 ? [buttons[first]!, ...buttons.filter((_, i) => i !== first)] : buttons;
+    const bankruptcy = view.economy.bankruptcy;
+    const bankruptcyTarget = !over && !locked && !!bankruptcy && bankruptcy.gold.total < 0 && bankruptcy.disband?.unit === unit.id;
+    const disbanding = pending?.type === 'DisbandUnit';
     return <div className={`phone-primary-actions${unit.kind === 'Scout' ? ' phone-scout-actions' : ''}`} aria-label={`${fromLabel} actions`} data-count={ordered.length} data-lead={lead ?? undefined}>
+      {bankruptcyTarget && (
+        <p className="hint warn" role="alert" data-testid="phone-bankruptcy">
+          <Amounts text={disbanding ? 'Disbands at turn end.' : `Next turn −${Math.abs(bankruptcy.gold.total)} Gold: this unit will be disbanded.`} />
+        </p>
+      )}
+      {(bankruptcyTarget || disbanding) && !over && !locked && (
+        <div className="phone-disband-row">
+          <button type="button" className="btn danger" disabled={view.finished} aria-pressed={disbanding} onClick={disbandSelected}>Disband</button>
+          {disbanding && <button type="button" className="btn" disabled={view.finished} onClick={cancelSelected}>Cancel order</button>}
+        </div>
+      )}
       {ordered.map((b) => b.el(b.key === lead))}
       {canFound && cityUpkeepForecast(view) && <small className="phone-action-why prod-upkeep paid"><Amounts text={cityUpkeepForecast(view)!} /></small>}
     </div>;

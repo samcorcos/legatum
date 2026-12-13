@@ -371,8 +371,10 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   // answered (a build picked), Next is the primary again, so the screen never has no primary.
   const selectionOwned = !!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
     .some((x) => x.id === selection.id && x.owner === view.me);
-  const selectionPending = !!selection && decisions.some((d) => 'id' in d && d.id === selection.id
-    && (d.kind === selection.kind || (d.kind === 'siege' && selection.kind === 'city') || (d.kind === 'promotion' && (selection.kind === 'unit' || selection.kind === 'air'))));
+  const selectionPending = !!selection && decisions.some((d) =>
+    ('id' in d && d.id === selection.id
+      && (d.kind === selection.kind || (d.kind === 'siege' && selection.kind === 'city') || (d.kind === 'promotion' && (selection.kind === 'unit' || selection.kind === 'air'))))
+    || (d.kind === 'treasury' && d.target?.kind === selection.kind && d.target.id === selection.id));
   const stepBack = returnOwned || diplomacyOpen || (selectionOwned && (!phone || selectionPending));
   if (phone && eliminated) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
     <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="Room progress">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}</span> : 'Standings'}</button>
@@ -399,7 +401,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
       ? <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={() => { cta.onClick(); notePhoneNext(); }} aria-label={`Next decision: ${cta.label}`}
         disabled={!!busy || view.finished || eliminated || disconnected}>
         {/* Two short lines, so the decision's name is never cut on a narrow phone. */}
-        <span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : 'Unit'}</span>
+        <span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : next?.kind === 'treasury' ? 'Treasury' : 'Unit'}</span>
       </button>
       : <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={readyAndPass}
         disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
