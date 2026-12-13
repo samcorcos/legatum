@@ -35,8 +35,13 @@ impl Planner<'_> {
                 }
             }
         }
-        let rome_barb_hunter =
-            self.faction == Faction::Rome && self.hard_defense() && self.rome_wants_more_cities();
+        let rome_focus = self.faction == Faction::Rome
+            && self.hard_defense()
+            && self.decisions.rome_barbarian_focus > 0;
+        let rome_barb_hunter = rome_focus
+            || (self.faction == Faction::Rome
+                && self.hard_defense()
+                && self.rome_wants_more_cities());
         let mut camps: Vec<(bool, i32, Hex, bool)> = self
             .view()
             .barbarian_camps
@@ -105,6 +110,9 @@ impl Planner<'_> {
                             }
                             if u.pos.distance(pos) <= 1 {
                                 self.reaches_this_turn(u, pos).then_some((u, None))
+                            } else if rome_focus {
+                                self.rome_barbarian_staging_spot(u, pos)
+                                    .map(|to| (u, Some(to)))
                             } else {
                                 self.campaign_staging_spot(u, pos, 1)
                                     .map(|to| (u, Some(to)))
