@@ -1,6 +1,6 @@
 # Game analysis loop
 
-Registry entry: [README.md](README.md#game-analysis). Polls uploaded human games from Cloudflare R2, replays and audits up to two due games per pass against trusted commits on `origin/master`, and turns reproducible engine or AI defects into issues and PRs. Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over this loop; only one runner may own it at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
+Registry entry: [README.md](README.md#game-analysis). Runs once a day, polling uploaded human games from Cloudflare R2, replaying and auditing up to five recent due games (prioritizing Hard AI and recent `origin/master` commits), and turning reproducible engine or AI defects into issues and PRs. Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over this loop; only one runner may own it at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
 
 ## Stub (the whole scheduled prompt)
 
@@ -17,26 +17,25 @@ Run one pass of the human-game analysis & improvement loop on samcorcos/legatum 
 - Fetch origin (`git fetch origin master -q`) and check `docs/ops/loops/README.md` plus this file's runner notes on `origin/master`.
 - Respect pause: if the loop is recorded as paused, stop immediately without polling R2 or mutating the ledger unless the maintainer explicitly asked to resume.
 - Single active owner: only one runner may own the loop at a time. Confirm your family is the recorded active owner before running; update `docs/ops/loops/README.md` before handing off.
-- Exclusive ledger lock: `<ledger_dir>` (`~/LegatumData/game-analysis-ledger`) shares both `ledger.json` and the detached engine build worktree (`<ledger_dir>/engine/wt`). Either run via `LEGATUM_ANALYSE_PER_RUN=2 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review` (which acquires `<home>/.lock` itself) or acquire `<ledger_dir>/.lock` exclusively (`O_CREAT | O_EXCL` with current PID, matching `tools/games/analyse_games.py::poll()`). If `.lock` is held by a live PID, exit immediately without touching the ledger or worktree; reclaim only if the PID is dead, and always remove `.lock` in a `finally` block.
+- Exclusive ledger lock: `<ledger_dir>` (`~/LegatumData/game-analysis-ledger`) shares both `ledger.json` and the detached engine build worktree (`<ledger_dir>/engine/wt`). Either run via `LEGATUM_ANALYSE_PER_RUN=5 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review` (which acquires `<home>/.lock` itself) or acquire `<ledger_dir>/.lock` exclusively (`O_CREAT | O_EXCL` with current PID, matching `tools/games/analyse_games.py::poll()`). If `.lock` is held by a live PID, exit immediately without touching the ledger or worktree; reclaim only if the PID is dead, and always remove `.lock` in a `finally` block.
 
 1. Safety boundary (follow `tools/games/README.md` -> Safety)
 - Never load raw upload records into a tool-enabled agent's context: do not read, dump or print raw uploaded JSON, `record["tape"]`, player notes or coach answers into agent context.
 - Route all record downloading, commit validation, replay and parsing through either:
-  - the existing bounded helper: `LEGATUM_ANALYSE_PER_RUN=2 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review` (enforces the 2-game per-pass limit, `--home`, exclusive `.lock`, trusted-commit verification, `initial_state` skip, subprocess timeouts and `facts.md` scrubbing); or
+  - the existing bounded helper: `LEGATUM_ANALYSE_PER_RUN=5 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review` (enforces the 5-game per-pass limit, `--home`, exclusive `.lock`, trusted-commit verification, `initial_state` skip, subprocess timeouts and `facts.md` scrubbing); or
   - a deterministic local parser script built on `tools/games/analyse_games.py` helpers that keeps raw upload files strictly inside the script / temp directory and prints only validated identifiers (R2 key, 40-hex `engine_commit`, numeric turn/error/incident counts) and scrubbed findings (`facts.md`, `game_dump` stdout hash-mismatch lines, `OrderFailed` counts/reasons from `events.jsonl`, and `*.incidents.json` `behavior` counts).
 - Never print, echo or log `$LEGATUM_GAMES_READ_TOKEN`.
 - Only build or replay commits that pass `analyse_games.commit_trusted(repo, commit, log)` (ancestors of `refs/remotes/origin/master` or pinned `refs/trusted/`). Never build or replay an untrusted commit.
 - Bound every build, replay and analysis subprocess with an explicit timeout (matching `analyse_games.run`: e.g. `timeout=600` for `legatum-analyze`, `timeout=1800` max for builds/replay) so a crafted tape cannot hang the pass or hold `.lock`.
 
-2. Poll Cloudflare R2 and select due games (max 2 per pass)
-- Poll `https://games.playlegatum.com/v1/read/games` using `tools/games/analyse_games.py` (`read_token()`, `list_games(DEFAULT_URL, token)`, `merge_listing(merged, listing)`, `due(entry, now)`), or via `LEGATUM_ANALYSE_PER_RUN=2 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review`.
-- Prioritize finished (`"final"`) games first, newest `uploaded` timestamp first, then in-progress games.
-- Selection criteria (`analyse_games.due`):
-  - Has a human seat (`*` in `seats`) and `>= 10` turns.
-  - New `etag` not yet analysed, and either finished/abandoned (`"final"`) or in-progress & idle `>= 6` hours with new turns since last analysis.
-  - Skip excluded games and games that already failed 3 times on the same `etag`.
+2. Poll Cloudflare R2 and select recent due games (max 5 per daily pass)
+- Poll `https://games.playlegatum.com/v1/read/games` using `tools/games/analyse_games.py` (`read_token()`, `list_games(DEFAULT_URL, token)`, `merge_listing(merged, listing)`, `due(entry, now)`), or via `LEGATUM_ANALYSE_PER_RUN=5 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review`.
+- Recent-commits-only filter (skip stale backlog):
+  - Only consider due games uploaded in the last **48 hours** whose `engine_commit` is a trusted commit on `origin/master` committed within the last **7 days**.
+  - Selection criteria (`analyse_games.due`): human seat (`*` in `seats`), `>= 10` turns, new `etag` not yet analysed, finished/abandoned (`"final"`) or in-progress & idle `>= 6` hours with new turns, not excluded, and fewer than 3 failures on the same `etag`.
+  - Ordering: finished (`"final"`) games first, **Hard AI** games (`:Hard` in `seats`) ahead of Easy/Normal games, then newest `uploaded` timestamp first. Cap at **5 games** per daily pass.
 - Always key entries inside `ledger["games"]` by the full R2 key (`games/YYYY-MM/web-....json.gz`), never bare game IDs. Record canonical fields: `analysed_at`, `analysed_etag`, `analysed_kind`, `analysed_turns`, `reviewer`, `note`, and pop `attempts`.
-- Quiet tick: if no games are due, update nothing, release `.lock`, re-arm the next trigger per your runner notes, and reply with one line: `Game loop (HH:MMZ): no new due human games`.
+- Quiet tick: if no recent games are due, update nothing, release `.lock`, re-arm the next daily trigger per your runner notes, and reply with one line: `Game loop (YYYY-MM-DD HH:MMZ): no new due human games on recent builds`.
 
 3. Replay and deterministic extraction (inside `analyse_games.py` or a bounded script)
 - Check cached `game_dump` and `legatum-analyze` binaries in both `~/LegatumData/game-analysis/engine/bin/<commit>` and `~/LegatumData/game-analysis-ledger/engine/bin/<commit>` before calling `analyse_games.engine_bins(ledger_dir, commit, log)`. Locate built binaries directly at `ledger_dir / "engine" / "bin" / commit / "game_dump"` and `"legatum-analyze"`.
@@ -67,22 +66,22 @@ Run one pass of the human-game analysis & improvement loop on samcorcos/legatum 
 6. Finish the pass
 - Save the updated `ledger.json` and release `<ledger_dir>/.lock`.
 - Check any open PRs or issues from earlier passes for review feedback.
-- Report a brief summary of games analysed and any issues/PRs opened.
-- Re-arm the next trigger per your runner notes.
+- Report in **plain English**: for each game analysed, state who the human played, opponents/difficulty, turn count, how it ended and who won, whether it replayed cleanly without desyncs or failed orders, any notable Hard-AI behavior (or why nothing was actionable), and any issues/PRs opened. Avoid raw jargon like `initial hash matches: true` or unexplained incident counts.
+- Re-arm the next daily trigger per your runner notes (staggered off `:00/:15/:30/:45` to avoid colliding with `io.legatum.game-analysis`).
 ```
 
 ## Runner notes
 
 ### gemini (Antigravity)
-- **Status (2026-12-11):** paused at the maintainer's request after Pass 158 (`469` analysed games recorded in `~/LegatumData/game-analysis-ledger/ledger.json`).
-- **Cadence when active:** self-scheduled `+8m` (`DurationSeconds=480`) one-off timer via `schedule` at the end of every pass so the session stays awake until paused or stopped.
+- **Status (2026-12-13):** active on a **daily** recent-commits-only cadence (`503` analysed games recorded through Pass 176 in `~/LegatumData/game-analysis-ledger/ledger.json`).
+- **Cadence:** self-scheduled `+24h` (`DurationSeconds=86400`) one-off timer via `schedule` at the end of every pass, staggered off `:00/:15/:30/:45` so R2 list bursts never collide with `io.legatum.game-analysis`.
 - **Cached binaries:** `~/LegatumData/game-analysis/engine/bin/<commit>` and `~/LegatumData/game-analysis-ledger/engine/bin/<commit>`.
-- **To resume or stop:** tell the session to resume or pause/stop, cancel any active timer task via `manage_task`, and update the [README.md](README.md#game-analysis) row.
+- **To pause or stop:** tell the session to pause/stop, cancel any active timer task via `manage_task`, and update the [README.md](README.md#game-analysis) row.
 
 ### Handing off to another agent (`claude` or `chatgpt`)
-- Needs `$LEGATUM_GAMES_READ_TOKEN` in the environment (never logged) and exclusive access to `~/LegatumData/game-analysis-ledger/` (using `LEGATUM_ANALYSE_PER_RUN=2 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review`, or `<ledger_dir>/.lock` with a deterministic bounded parser, or a separate seeded copy of `ledger.json` if running on a different host).
+- Needs `$LEGATUM_GAMES_READ_TOKEN` in the environment (never logged) and exclusive access to `~/LegatumData/game-analysis-ledger/` (using `LEGATUM_ANALYSE_PER_RUN=5 python3 tools/games/analyse_games.py poll --home ~/LegatumData/game-analysis-ledger --no-review`, or `<ledger_dir>/.lock` with a deterministic bounded parser, or a separate seeded copy of `ledger.json` if running on a different host).
 - Ensure the previous owner is paused before starting, and update the [README.md](README.md#game-analysis) row with the new runner, schedule and enabled state.
-- Use the host's native recurring scheduler (or `+8m` one-off self-scheduling while draining backlog) with the stub above, substituting your agent family name.
+- Use the host's native daily scheduler (staggered off `:00/:15/:30/:45`) with the stub above, substituting your agent family name.
 
 ## Track record
 
