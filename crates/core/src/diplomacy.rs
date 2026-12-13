@@ -2581,10 +2581,7 @@ pub fn resolve_boundary(
                         proposal: p,
                         effective_turn,
                     });
-                    move_deal_gold(after, deal, events);
-                    if let Some(f) = funding.as_mut() {
-                        move_deal_gold(f, deal, &mut Vec::new());
-                    }
+                    move_deal_gold_with_funding(after, &mut funding, deal, events);
                     add_deal_gpt(&mut d, gpt_deal);
                     add_deal_resources(&mut d, proposer, player, &res_terms);
                     for relation in ended {
@@ -2637,10 +2634,7 @@ pub fn resolve_boundary(
                         proposal: p,
                         effective_turn,
                     });
-                    move_deal_gold(after, deal, events);
-                    if let Some(f) = funding.as_mut() {
-                        move_deal_gold(f, deal, &mut Vec::new());
-                    }
+                    move_deal_gold_with_funding(after, &mut funding, deal, events);
                     add_deal_gpt(&mut d, gpt_deal);
                     add_deal_resources(&mut d, proposer, player, &res_terms);
                     continue;
@@ -2655,10 +2649,7 @@ pub fn resolve_boundary(
                         proposal: p,
                         effective_turn,
                     });
-                    move_deal_gold(after, deal, events);
-                    if let Some(f) = funding.as_mut() {
-                        move_deal_gold(f, deal, &mut Vec::new());
-                    }
+                    move_deal_gold_with_funding(after, &mut funding, deal, events);
                     add_deal_gpt(&mut d, gpt_deal);
                     add_deal_resources(&mut d, proposer, player, &res_terms);
                     events.push(Event::BordersOpened {
@@ -2697,7 +2688,7 @@ pub fn resolve_boundary(
                     proposal: p,
                     effective_turn,
                 });
-                move_deal_gold(after, deal, events);
+                move_deal_gold_with_funding(after, &mut funding, deal, events);
                 add_deal_gpt(&mut d, gpt_deal);
                 add_deal_resources(&mut d, proposer, player, &res_terms);
                 events.push(Event::TreatyActivated { relation });
@@ -2920,6 +2911,20 @@ fn afford_gpt(state: &GameState, player: PlayerId, gpt: i32, what: &str) -> Resu
 }
 
 /// Why a deal's Gold can't be paid now: "<Empire> could not pay N Gold".
+/// Move deal Gold on `after` and mirror the transfer onto the pre-sale `funding` snapshot so
+/// subsequent treaty acceptances in the same boundary never double-spend the same Gold.
+fn move_deal_gold_with_funding(
+    after: &mut GameState,
+    funding: &mut Option<GameState>,
+    deal: Option<(PlayerId, PlayerId, i32)>,
+    events: &mut Vec<Event>,
+) {
+    move_deal_gold(after, deal, events);
+    if let Some(f) = funding.as_mut() {
+        move_deal_gold(f, deal, &mut Vec::new());
+    }
+}
+
 fn deal_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);

@@ -1503,6 +1503,127 @@ fn city_sale_proceeds_cannot_fund_paid_alliance_defensive_war() {
 }
 
 #[test]
+fn accepting_two_paid_alliances_with_pending_city_sale_cannot_double_spend_gold() {
+    // 4 teams: P0 = Byzantium (buys P1's city), P1 = Switzerland (sells city to P0),
+    // P2 = Rome & P3 = Athens (each offers a 100-Gold Alliance to P1).
+    // P1 has 150 Gold before the sale: accepting BOTH 100-Gold Alliances on the same turn as
+    // the city sale must only allow one Alliance to activate (debiting funding snapshot), never both!
+    let mut s = crate::rules::test_support::game(&[0, 1, 2, 3]);
+    s.setup.deals = true;
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    s.players[3].faction = Faction::Athens;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let _p3_cap = found(&mut s, PlayerId(3), at(2, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P1).gold = 500;
+    s.player_mut(PlayerId(2)).gold = 500;
+    s.player_mut(PlayerId(3)).gold = 500;
+
+    // Turn 1: P2 and P3 each propose a 100-Gold Alliance to P1 (P1 pays 100 Gold on acceptance).
+    let (mut s, _) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (
+                PlayerId(2),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: crate::diplomacy::TreatyKind::Alliance,
+                    gold: -100,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            ),
+            (
+                PlayerId(3),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: crate::diplomacy::TreatyKind::Alliance,
+                    gold: -100,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            ),
+        ]),
+    );
+    let prop_ids: Vec<_> = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .filter(|p| p.kind == crate::diplomacy::TreatyKind::Alliance)
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(prop_ids.len(), 2, "P1 must receive both Alliance proposals");
+
+    // Set P1 so it ends economy at 150 Gold before the city sale (enough for ONE 100-Gold Alliance,
+    // NOT two!).
+    let p1_income = crate::view::player_view(&s, P1).economy.gold_per_turn.total;
+    s.player_mut(P1).gold = (150 - p1_income).max(0);
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    // Turn 2: P0 buys P1's city while P1 accepts BOTH 100-Gold Alliance offers.
+    let (next, ev2) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![
+                    Order::RespondToProposal {
+                        proposal: prop_ids[0],
+                        accept: true,
+                        explanation: None,
+                    },
+                    Order::RespondToProposal {
+                        proposal: prop_ids[1],
+                        accept: true,
+                        explanation: None,
+                    },
+                ],
+            ),
+        ]),
+    );
+    let alliances_activated = ev2
+        .iter()
+        .filter(|e| matches!(e, Event::TreatyActivated { .. }))
+        .count();
+    assert_eq!(
+        alliances_activated, 1,
+        "150 pre-sale Gold must fund at most one 100-Gold Alliance: {ev2:?}"
+    );
+    assert!(
+        next.player(P1).gold >= 0,
+        "P1 treasury must never go negative"
+    );
+}
+
+#[test]
 fn replacement_after_original_capital_is_destroyed_is_not_original() {
     let mut s = two_players();
     let original = found(&mut s, P0, at(3, 3));
