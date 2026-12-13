@@ -1,0 +1,39 @@
+{
+  // Legatum accounts and cloud saves: passwordless email sign-in and cross-device game sync.
+  // No account id or secrets live here. Set CLOUDFLARE_API_TOKEN (and CLOUDFLARE_ACCOUNT_ID if the token sees
+  // several accounts) when deploying, and set RESEND_API_KEY via `npx wrangler secret put RESEND_API_KEY`.
+  "name": "legatum-accounts",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // The public address. A custom domain puts the Worker behind the zone's rate-limiting rule.
+  "routes": [{ "pattern": "accounts.playlegatum.com", "custom_domain": true }],
+  // No workers.dev address: it would sit outside the edge rule, and no kept build calls it.
+  "workers_dev": false,
+  // Replace database_id with the id returned by `npx wrangler d1 create legatum-accounts` before deploying.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "legatum-accounts",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "SAVES", "bucket_name": "legatum-saves" }],
+  // SQLite-backed Durable Object for salted-hash per-IP and per-email OTP rate limiting (works on Workers Free plan).
+  "durable_objects": { "bindings": [{ "name": "RATE_LIMIT", "class_name": "RateLimit" }] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RateLimit"] }
+  ],
+  "vars": {
+    // Pages that may call the accounts API, comma separated. "*.legatum-game.pages.dev" covers preview deploys.
+    "ALLOWED_ORIGINS": "https://playlegatum.com,https://www.playlegatum.com,https://legatum-game.pages.dev,*.legatum-game.pages.dev,http://localhost:*,http://127.0.0.1:*,capacitor://localhost",
+    "EMAIL_FROM": "Legatum <signin@playlegatum.com>",
+    // Maximum synced campaigns retained per account (oldest pruned when exceeded).
+    "MAX_CLOUD_SAVES": "10",
+    // OTP sign-in requests per IP address per hour, and per email address per hour.
+    "MAX_CODES_PER_IP_PER_HOUR": "10",
+    "MAX_CODES_PER_EMAIL_PER_HOUR": "5"
+  },
+  // Off on purpose: request logs would hold players' IP addresses.
+  "observability": { "enabled": false }
+}

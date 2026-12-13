@@ -1,0 +1,39 @@
+# Legatum accounts & cloud saves
+
+A Cloudflare Worker (`infra/accounts`) that provides optional passwordless email sign-in and cross-device cloud save sync for Legatum.
+
+- **Sign-in:** `POST /v1/auth/request-code` emails a 6-digit one-time code via [Resend](https://resend.com); `POST /v1/auth/verify-code` exchanges it for a revocable 90-day bearer session token (only the SHA-256 hash is stored in D1).
+- **Cloud saves:** Signed-in clients automatically upload their latest autosave (`PUT /v1/saves/<campaignId>`) after each turn. Saves are stored gzipped in a private R2 bucket (`legatum-saves`) with metadata in D1, capped at 10 campaigns per account (oldest pruned automatically).
+- **Account deletion:** `DELETE /v1/account` deletes the account, all sessions, all cloud-save rows, and every R2 save object for that account.
+- **Privacy separation:** Accounts are never joined to anonymous game uploads (`infra/games`) or online relay rooms (`infra/relay`). Request observability logs are disabled (`observability.enabled = false`), and OTP rate limiting uses only salted hashes in a Durable Object.
+
+## Local development & tests
+
+```sh
+cd infra/accounts
+npm ci
+npm run typecheck
+npm test
+```
+
+To run the Worker locally with dev code echo (no Resend API key needed):
+
+```sh
+echo "DEV_ECHO_CODE=1" > .dev.vars
+npx wrangler d1 migrations apply legatum-accounts --local
+npm run dev
+```
+
+## Deploy
+
+```sh
+export CLOUDFLARE_API_TOKEN=...      # Workers Scripts: Edit, D1: Edit, Workers R2 Storage: Edit
+npx wrangler d1 create legatum-accounts
+# Put the returned database_id into infra/accounts/wrangler.jsonc
+npx wrangler d1 migrations apply legatum-accounts --remote
+npx wrangler r2 bucket create legatum-saves
+npx wrangler secret put RESEND_API_KEY
+npx wrangler deploy
+```
+
+Then set `LEGATUM_ACCOUNTS_URL=https://accounts.playlegatum.com` in the web build environment (`scripts/build-web.sh` / Cloudflare Pages deploy). Without `LEGATUM_ACCOUNTS_URL`, the web build hides the account UI and makes no requests to this Worker.
