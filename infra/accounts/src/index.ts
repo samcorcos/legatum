@@ -133,8 +133,7 @@ function toSaveSummary(r: CloudSaveRow) {
   };
 }
 
-async function deleteAccountPrefix(bucket: R2Bucket, accountId: string): Promise<void> {
-  const prefix = accountSavesPrefix(accountId);
+async function deleteAccountPrefix(bucket: R2Bucket, prefix: string): Promise<void> {
   let cursor: string | undefined;
   for (;;) {
     const listed = await bucket.list({ prefix, cursor, limit: 1000 });
@@ -143,6 +142,19 @@ async function deleteAccountPrefix(bucket: R2Bucket, accountId: string): Promise
     }
     if (!listed.truncated) break;
     cursor = listed.cursor;
+  }
+}
+
+async function drainPendingR2Deletes(env: Env): Promise<void> {
+  const rows = await env.DB.prepare("SELECT prefix FROM pending_r2_deletes ORDER BY created_at ASC LIMIT 5")
+    .all<{ prefix: string }>();
+  for (const row of rows.results) {
+    try {
+      await deleteAccountPrefix(env.SAVES, row.prefix);
+      await env.DB.prepare("DELETE FROM pending_r2_deletes WHERE prefix = ?").bind(row.prefix).run();
+    } catch {
+      // Leave the durable row in pending_r2_deletes for the next retry.
+    }
   }
 }
 
@@ -355,7 +367,10 @@ async function handleSignOut(auth: { sessionId: string }, env: Env): Promise<Res
 }
 
 async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Promise<Response> {
-  // Delete D1 rows first so concurrent save writes fail their account-exists check and clean up their own R2 blobs.
+  const prefix = accountSavesPrefix(auth.account.id);
+  const now = Date.now();
+  // Delete D1 rows and durably record R2 prefix cleanup in one atomic batch.
+  // Concurrent save writes will fail their EXISTS(accounts) check and clean up their own blobs.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM auth_codes WHERE email = ?").bind(auth.account.email),
     env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(auth.account.id),
@@ -363,9 +378,15 @@ async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Pro
     env.DB.prepare("DELETE FROM links WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM entitlements WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(auth.account.id),
+    env.DB.prepare("INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at) VALUES (?, ?)").bind(prefix, now),
   ]);
-  // Clean the entire account prefix in R2 (including any orphaned blobs from interrupted writes).
-  await deleteAccountPrefix(env.SAVES, auth.account.id);
+  // Clean the entire account prefix in R2; if R2 fails transiently, pending_r2_deletes retains the work for retry.
+  try {
+    await deleteAccountPrefix(env.SAVES, prefix);
+    await env.DB.prepare("DELETE FROM pending_r2_deletes WHERE prefix = ?").bind(prefix).run();
+  } catch {
+    // Durable retry record remains in pending_r2_deletes.
+  }
   return json({ ok: true });
 }
 
@@ -443,37 +464,71 @@ async function handlePutSave(
   const label = meta.label;
   const now = Date.now();
 
-  const existing = await env.DB.prepare(
-    `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
-     FROM cloud_saves
-     WHERE account_id = ? AND campaign_id = ?`,
-  )
-    .bind(auth.account.id, campaignId)
-    .first<CloudSaveRow>();
-
-  if (existing && !isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)) {
-    return json({ error: "A newer save already exists.", save: toSaveSummary(existing) }, 409);
-  }
-
   const objectKey = newSaveObjectKey(auth.account.id, campaignId);
   await env.SAVES.put(objectKey, gzBytes, {
     httpMetadata: { contentType: "application/json", contentEncoding: "gzip" },
   });
 
   let nextRevision = 1;
+  let supersededKey: string | null = null;
   let committed = false;
 
-  if (!existing) {
-    try {
+  // Retry optimistic-concurrency updates up to 3 times if another writer raced from the same revision.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await env.DB.prepare(
+      `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+       FROM cloud_saves
+       WHERE account_id = ? AND campaign_id = ?`,
+    )
+      .bind(auth.account.id, campaignId)
+      .first<CloudSaveRow>();
+
+    if (existing && !isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)) {
+      await env.SAVES.delete(objectKey);
+      return json({ error: "A newer save already exists.", reason: "stale", save: toSaveSummary(existing) }, 409);
+    }
+
+    if (!existing) {
+      try {
+        const res = await env.DB.prepare(
+          `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
+           SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?
+           WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+        )
+          .bind(
+            auth.account.id,
+            campaignId,
+            objectKey,
+            meta.turn,
+            meta.savedAt,
+            label,
+            faction,
+            meta.rulesVersion,
+            gzBytes.byteLength,
+            now,
+            auth.account.id,
+          )
+          .run();
+        if ((res.meta.changes ?? 0) > 0) {
+          nextRevision = 1;
+          supersededKey = null;
+          committed = true;
+          break;
+        }
+      } catch {
+        // Unique constraint race: loop and re-evaluate against the winning row.
+      }
+    } else {
+      const candidateRevision = existing.revision + 1;
       const res = await env.DB.prepare(
-        `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
-         SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?
-         WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+        `UPDATE cloud_saves
+         SET object_key = ?, revision = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
+         WHERE account_id = ? AND campaign_id = ? AND revision = ?
+           AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
       )
         .bind(
-          auth.account.id,
-          campaignId,
           objectKey,
+          candidateRevision,
           meta.turn,
           meta.savedAt,
           label,
@@ -482,49 +537,31 @@ async function handlePutSave(
           gzBytes.byteLength,
           now,
           auth.account.id,
+          campaignId,
+          existing.revision,
+          auth.account.id,
         )
         .run();
-      committed = (res.meta.changes ?? 0) > 0;
-    } catch {
-      // Unique constraint race: another write inserted the row first.
-      committed = false;
+      if ((res.meta.changes ?? 0) > 0) {
+        nextRevision = candidateRevision;
+        supersededKey = existing.object_key;
+        committed = true;
+        break;
+      }
     }
-  } else {
-    nextRevision = existing.revision + 1;
-    const res = await env.DB.prepare(
-      `UPDATE cloud_saves
-       SET object_key = ?, revision = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
-       WHERE account_id = ? AND campaign_id = ? AND revision = ?
-         AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
-    )
-      .bind(
-        objectKey,
-        nextRevision,
-        meta.turn,
-        meta.savedAt,
-        label,
-        faction,
-        meta.rulesVersion,
-        gzBytes.byteLength,
-        now,
-        auth.account.id,
-        campaignId,
-        existing.revision,
-        auth.account.id,
-      )
-      .run();
-    committed = (res.meta.changes ?? 0) > 0;
-  }
 
-  if (!committed) {
-    // Clean up our uncommitted versioned blob immediately.
-    await env.SAVES.delete(objectKey);
+    // Check whether the account was deleted concurrently.
     const accountStillExists = await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE id = ?")
       .bind(auth.account.id)
       .first<{ ok: number }>();
     if (!accountStillExists) {
+      await env.SAVES.delete(objectKey);
       return json({ error: "Account was deleted." }, 401);
     }
+  }
+
+  if (!committed) {
+    await env.SAVES.delete(objectKey);
     const latest = await env.DB.prepare(
       `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
        FROM cloud_saves
@@ -532,35 +569,37 @@ async function handlePutSave(
     )
       .bind(auth.account.id, campaignId)
       .first<CloudSaveRow>();
-    return json(
-      { error: "A newer save already exists.", ...(latest ? { save: toSaveSummary(latest) } : {}) },
-      409,
-    );
+    if (latest && !isIncomingNewer(latest, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)) {
+      return json({ error: "A newer save already exists.", reason: "stale", save: toSaveSummary(latest) }, 409);
+    }
+    return json({ error: "Save conflicted with another update. Please retry.", reason: "retry" }, 503);
   }
 
   // Delete the superseded R2 object after D1 points to the new revision.
-  if (existing && existing.object_key !== objectKey) {
-    await env.SAVES.delete(existing.object_key);
+  if (supersededKey && supersededKey !== objectKey) {
+    await env.SAVES.delete(supersededKey);
   }
 
-  // Prune oldest campaigns beyond MAX_CLOUD_SAVES.
+  // Prune oldest campaigns beyond MAX_CLOUD_SAVES using conditional revision deletes.
   const maxSaves = capFrom(env.MAX_CLOUD_SAVES, 10);
   const overflow = await env.DB.prepare(
-    `SELECT campaign_id, object_key FROM cloud_saves
+    `SELECT campaign_id, revision FROM cloud_saves
      WHERE account_id = ?
      ORDER BY updated_at DESC, turn DESC
      LIMIT -1 OFFSET ?`,
   )
     .bind(auth.account.id, maxSaves)
-    .all<{ campaign_id: string; object_key: string }>();
+    .all<{ campaign_id: string; revision: number }>();
 
-  if (overflow.results.length > 0) {
-    await env.DB.batch(
-      overflow.results.map((r) =>
-        env.DB.prepare("DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ?").bind(auth.account.id, r.campaign_id),
-      ),
-    );
-    await env.SAVES.delete(overflow.results.map((r) => r.object_key));
+  for (const row of overflow.results) {
+    const deleted = await env.DB.prepare(
+      "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ? RETURNING object_key",
+    )
+      .bind(auth.account.id, row.campaign_id, row.revision)
+      .first<{ object_key: string }>();
+    if (deleted?.object_key) {
+      await env.SAVES.delete(deleted.object_key);
+    }
   }
 
   return json({
@@ -598,14 +637,14 @@ async function handleGetSave(auth: { account: AccountRow }, campaignId: string, 
 
 async function handleDeleteSave(auth: { account: AccountRow }, campaignId: string, env: Env): Promise<Response> {
   if (!CAMPAIGN_ID_RE.test(campaignId)) return json({ error: "Invalid campaign id." }, 400);
-  const row = await env.DB.prepare("SELECT object_key FROM cloud_saves WHERE account_id = ? AND campaign_id = ?")
+  // Atomically delete the row and return the exact object_key that was removed.
+  const deleted = await env.DB.prepare(
+    "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? RETURNING object_key",
+  )
     .bind(auth.account.id, campaignId)
     .first<{ object_key: string }>();
-  await env.DB.prepare("DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ?")
-    .bind(auth.account.id, campaignId)
-    .run();
-  if (row) {
-    await env.SAVES.delete(row.object_key);
+  if (deleted?.object_key) {
+    await env.SAVES.delete(deleted.object_key);
   }
   return json({ ok: true });
 }
@@ -616,6 +655,7 @@ export default {
     const origin = request.headers.get("Origin");
 
     if (request.method === "GET" && url.pathname === "/health") {
+      await drainPendingR2Deletes(env);
       return cors(origin && originAllowed(origin, env.ALLOWED_ORIGINS) ? origin : null, json({ ok: true }));
     }
 

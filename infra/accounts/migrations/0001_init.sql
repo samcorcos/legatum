@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS cloud_saves (
 );
 CREATE INDEX IF NOT EXISTS idx_cloud_saves_account_updated ON cloud_saves(account_id, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS pending_r2_deletes (
+  prefix TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL
+);
+
 -- Reserved for Phase 2b cross-platform provider links and paid faction entitlements (#1589).
 CREATE TABLE IF NOT EXISTS links (
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

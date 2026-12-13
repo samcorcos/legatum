@@ -61,6 +61,7 @@ describe("legatum-accounts worker", () => {
     testEnv.MAX_CODES_PER_IP_PER_HOUR = "100";
     testEnv.MAX_CODES_PER_EMAIL_PER_HOUR = "100";
     await testEnv.DB.batch([
+      testEnv.DB.prepare("DELETE FROM pending_r2_deletes"),
       testEnv.DB.prepare("DELETE FROM cloud_saves"),
       testEnv.DB.prepare("DELETE FROM sessions"),
       testEnv.DB.prepare("DELETE FROM auth_codes"),
@@ -341,5 +342,50 @@ describe("legatum-accounts worker", () => {
       body: JSON.stringify({ hello: "world" }),
     });
     expect(badPayload.status).toBe(400);
+  });
+
+  it("handles two concurrent writers starting from the same revision so the newer turn wins cleanly", async () => {
+    const user = await signIn("race@example.com");
+    const put = (turn: number, savedAt: string) =>
+      SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-race", {
+        method: "PUT",
+        headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+        body: makeSaveJson(turn, savedAt),
+      });
+
+    expect((await put(1, "2026-12-13T12:01:00.000Z")).status).toBe(200);
+
+    // Fire Turn 2 and Turn 3 concurrently from revision 1; Turn 3 must win (not lose with a false 409).
+    const [r2, r3] = await Promise.all([
+      put(2, "2026-12-13T12:02:00.000Z"),
+      put(3, "2026-12-13T12:03:00.000Z"),
+    ]);
+    expect(r3.status).toBe(200);
+    expect([200, 409]).toContain(r2.status);
+
+    const latest = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-race", {
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+    });
+    expect(JSON.parse(await latest.text()).turn).toBe(3);
+    const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-race/` });
+    expect(objs.objects).toHaveLength(1);
+  });
+
+  it("durably records R2 prefix cleanup in pending_r2_deletes and drains it on retry", async () => {
+    const user = await signIn("drain@example.com");
+    await testEnv.SAVES.put(`saves/${user.account.id}/camp-1/blob.json.gz`, await gzipBytes(makeSaveJson(4)));
+    // Simulate a leftover pending_r2_deletes row from a transient R2 failure during DELETE /v1/account.
+    await testEnv.DB.prepare("INSERT INTO pending_r2_deletes (prefix, created_at) VALUES (?, ?)")
+      .bind(`saves/${user.account.id}/`, Date.now())
+      .run();
+
+    // Calling /health drains pending_r2_deletes cleanly.
+    const health = await SELF.fetch("https://accounts.playlegatum.com/health", { headers: { Origin: ORIGIN } });
+    expect(health.status).toBe(200);
+
+    const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/` });
+    expect(objs.objects).toHaveLength(0);
+    const pending = await testEnv.DB.prepare("SELECT COUNT(*) AS count FROM pending_r2_deletes").first<{ count: number }>();
+    expect(pending?.count).toBe(0);
   });
 });

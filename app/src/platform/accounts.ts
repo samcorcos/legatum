@@ -13,6 +13,7 @@ import { localGet, localSet, safeRemoveItem } from './storage';
 
 const SESSION_KEY = 'legatum.account.v1';
 const CAMPAIGN_OWNERS_STORAGE = 'legatum.owners.v1';
+const PENDING_REWINDS_STORAGE = 'legatum.pendingRewinds.v1';
 const MAX_TRACKED_OWNERS = 200;
 
 const ENV_ACCOUNTS_URL = String(import.meta.env.VITE_LEGATUM_ACCOUNTS_URL ?? '').replace(/\/+$/, '');
@@ -103,6 +104,34 @@ function readCampaignOwners(): Record<string, string> {
   } catch {
     return {};
   }
+}
+
+function readPendingRewinds(): Set<string> {
+  try {
+    const raw = localGet(PENDING_REWINDS_STORAGE);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writePendingRewinds(set: Set<string>): void {
+  const arr = Array.from(set).slice(-MAX_TRACKED_OWNERS);
+  if (arr.length === 0) safeRemoveItem('local', PENDING_REWINDS_STORAGE);
+  else localSet(PENDING_REWINDS_STORAGE, JSON.stringify(arr));
+}
+
+function markCampaignRewindPending(campaignId: string): void {
+  const set = readPendingRewinds();
+  set.add(campaignId);
+  writePendingRewinds(set);
+}
+
+function clearCampaignRewindPending(campaignId: string): void {
+  const set = readPendingRewinds();
+  if (set.delete(campaignId)) writePendingRewinds(set);
 }
 
 export function getCampaignOwner(campaignId: string): string | null {
@@ -341,25 +370,42 @@ async function performUpload(
       return false;
     }
     if (resp.status === 409) {
-      // Server already holds a newer turn/revision; drop this stale pending entry and adopt server metadata.
-      pendingUploads.delete(draft.campaign);
-      const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
-      const nextSaves = data.save
-        ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
-        : snapshot.cloudSaves;
-      updateSnapshot({
-        cloudSaves: nextSaves,
-        pendingCount: pendingUploads.size,
-        syncState: pendingUploads.size > 0 ? 'offline' : 'synced',
-      });
-      return true;
-    }
-    if (!resp.ok) {
-      pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
+      if (data.reason === 'stale') {
+        // Server genuinely holds a newer turn/revision; only clear if no newer draft was queued while in flight.
+        if (pendingUploads.get(draft.campaign)?.draft === draft) {
+          pendingUploads.delete(draft.campaign);
+        }
+        clearCampaignRewindPending(draft.campaign);
+        const nextSaves = data.save
+          ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
+          : snapshot.cloudSaves;
+        updateSnapshot({
+          cloudSaves: nextSaves,
+          pendingCount: pendingUploads.size,
+          syncState: pendingUploads.size > 0 ? 'offline' : 'synced',
+        });
+        return true;
+      }
+      // Unresolved conflict (not stale): keep pending for retry if still the latest draft.
+      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
+        pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
     }
-    pendingUploads.delete(draft.campaign);
+    if (!resp.ok) {
+      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
+        pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      }
+      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      return false;
+    }
+    // Only clear the pending entry if no newer draft replaced it while this request was in flight.
+    if (pendingUploads.get(draft.campaign)?.draft === draft) {
+      pendingUploads.delete(draft.campaign);
+    }
+    clearCampaignRewindPending(draft.campaign);
     const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
     const nextSaves = data.save
       ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
@@ -372,7 +418,9 @@ async function performUpload(
     return true;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
+        pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
     }
     return false;
@@ -401,7 +449,11 @@ export function uploadCloudSave(
   }
 
   const gen = sessionGeneration;
-  const rewind = !!options.rewind;
+  const prior = pendingUploads.get(draft.campaign);
+  // Preserve rewind intent across subsequent offline turns and reloads until the server acknowledges.
+  const rewind = !!options.rewind || !!prior?.rewind || readPendingRewinds().has(draft.campaign);
+  if (rewind) markCampaignRewindPending(draft.campaign);
+
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
   pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
   updateSnapshot({ pendingCount: pendingUploads.size });
@@ -413,20 +465,29 @@ export function uploadCloudSave(
       // A newer turn for this campaign superseded this queued upload.
       return true;
     }
-    return performUpload(draft, rewind, current, gen);
+    return performUpload(draft, latest.rewind, current, gen);
   });
   uploadChain = run.then(() => undefined, () => undefined);
   return run;
 }
 
-export async function retryPendingUploads(): Promise<void> {
+export function retryPendingUploads(): Promise<void> {
   const current = snapshot.session;
-  if (!current || !accountsEnabled() || pendingUploads.size === 0) return;
-  const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
-  for (const entry of entries) {
-    const gen = sessionGeneration;
-    await performUpload(entry.draft, entry.rewind, current, gen);
-  }
+  if (!current || !accountsEnabled() || pendingUploads.size === 0) return Promise.resolve();
+  const gen = sessionGeneration;
+  // Serialize retries on the same uploadChain as normal writes so they never overlap.
+  const run = uploadChain.then(async () => {
+    if (!isCurrentSession(gen, current.account.id)) return;
+    const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
+    for (const entry of entries) {
+      if (!isCurrentSession(gen, current.account.id)) return;
+      const latest = pendingUploads.get(entry.draft.campaign);
+      if (!latest || latest.draft !== entry.draft) continue;
+      await performUpload(latest.draft, latest.rewind, current, gen);
+    }
+  });
+  uploadChain = run.then(() => undefined, () => undefined);
+  return run;
 }
 
 export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {

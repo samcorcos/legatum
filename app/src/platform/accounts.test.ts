@@ -262,4 +262,112 @@ describe('platform/accounts', () => {
     expect(getAccountSession()?.account.id).toBe('acc-B');
     expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
   });
+
+  it('keeps and uploads turn 6 after an overlapping turn 5 succeeds or fails', async () => {
+    for (const olderStatus of [200, 503]) {
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-A', 'acc-A');
+
+      let unblock!: () => void;
+      const delayed = new Promise<void>((r) => { unblock = r; });
+      let calls = 0;
+      globalThis.fetch = vi.fn(async () => {
+        if (++calls === 1) {
+          await delayed;
+          return new Response(JSON.stringify({ ok: olderStatus === 200 }), { status: olderStatus });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      const save = (turn: number) =>
+        uploadCloudSave({
+          campaign: 'camp-A',
+          turn,
+          savedAt: new Date(1797163200000 + turn * 1000).toISOString(),
+          label: 'A',
+          faction: 'Rome',
+          text: JSON.stringify({ turn }),
+        });
+
+      const early = save(5);
+      await vi.waitFor(() => expect(calls).toBe(1));
+      const late = save(6);
+      unblock();
+      const [r5, r6] = await Promise.all([early, late]);
+      expect(r5).toBe(olderStatus === 200);
+      expect(r6).toBe(true);
+      expect(calls).toBe(2);
+      expect(getAccountSnapshot().pendingCount).toBe(0);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    }
+  });
+
+  it('preserves rewind intent across offline turns and reloads, and only treats stale 409 as superseded', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-rw', 'acc-A');
+
+    // Rewind 20 -> 5 fails while offline.
+    globalThis.fetch = vi.fn(async () => new Response('offline', { status: 503 })) as unknown as typeof fetch;
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 5,
+      savedAt: '2026-12-13T12:05:00.000Z',
+      label: 'A',
+      text: '{"turn":5}',
+    }, { rewind: true })).toBe(false);
+
+    // Simulate a page reload before playing turn 6.
+    resetAccountStateForTest();
+
+    // Non-stale 409 stays pending and offline.
+    let seenRewindHeader: string | null = null;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenRewindHeader = h['X-Save-Rewind'] ?? null;
+      return new Response(JSON.stringify({ error: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 6,
+      savedAt: '2026-12-13T12:06:00.000Z',
+      label: 'A',
+      text: '{"turn":6}',
+    })).toBe(false);
+    expect(seenRewindHeader).toBe('1');
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).toBe('offline');
+
+    // Once server accepts (200), rewind intent clears on subsequent normal turns.
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenRewindHeader = h['X-Save-Rewind'] ?? null;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 6,
+      savedAt: '2026-12-13T12:06:30.000Z',
+      label: 'A',
+      text: '{"turn":6}',
+    })).toBe(true);
+    expect(seenRewindHeader).toBe('1');
+
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 7,
+      savedAt: '2026-12-13T12:07:00.000Z',
+      label: 'A',
+      text: '{"turn":7}',
+    })).toBe(true);
+    expect(seenRewindHeader).toBeNull();
+  });
 });

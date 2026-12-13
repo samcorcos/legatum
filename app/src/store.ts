@@ -685,7 +685,10 @@ async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<
   if (arrived?.kind === 'continue' || arrived?.kind === 'open') return false;
   const target = buildForSave(await fetchVersions(), saveRulesVersion(save.game), save.build);
   if (!target) return false;
-  if (campaign && (await listAutosaves()).some((r) => r.campaign === campaign)) {
+  if (
+    campaign &&
+    (await listAutosaves()).some((r) => r.campaign === campaign && r.turn === save.turn && r.savedAt === save.savedAt)
+  ) {
     navigate(buildUrl(target.id, { continue: campaign }));
     return true;
   }
