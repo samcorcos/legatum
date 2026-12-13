@@ -716,6 +716,100 @@ fn accepts(v: &PlayerView) -> bool {
     matches!(response(v), Order::RespondToProposal { accept: true, .. })
 }
 
+fn alliance_reasons(v: &PlayerView) -> Vec<String> {
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Russia, 99, v.me, AiDifficulty::Hard);
+    let order = brain
+        .orders(v)
+        .into_iter()
+        .find(|o| matches!(o, Order::RespondToProposal { .. }))
+        .unwrap();
+    let Order::RespondToProposal {
+        accept,
+        explanation: Some(e),
+        ..
+    } = order
+    else {
+        panic!("missing alliance explanation")
+    };
+    let score = e.score.unwrap();
+    let sum: i32 = e
+        .reasons
+        .iter()
+        .filter_map(|r| r.rsplit_once(": "))
+        .filter(|(_, value)| value.starts_with(['+', '-']))
+        .map(|(_, value)| value.parse::<i32>().unwrap())
+        .sum();
+    assert_eq!(sum, score, "{e:?}");
+    assert_eq!(accept, score >= 0);
+    e.reasons
+}
+
+#[test]
+fn two_city_alliance_explains_shared_vision() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    let mut second = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    second.id = CityId(4);
+    second.pos = h(4, 12);
+    v.cities.push(second);
+    let reasons = alliance_reasons(&v);
+    assert!(reasons.iter().any(|r| r == "Shared vision: -10"));
+    assert!(reasons.last().unwrap().starts_with("Final score -22;"));
+}
+
+#[test]
+fn forced_alliance_refusal_is_not_a_deal_bonus() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    v.diplomacy.deals = true;
+    let city = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    // Twenty cities make the neutral offer worth -130, below the refusal score.
+    for i in 1..20 {
+        let mut extra = city.clone();
+        extra.id = CityId(3 + i);
+        extra.pos = h((i % 5) as i32 * 3, (i / 5) as i32 * 4);
+        v.cities.push(extra);
+    }
+    let reasons = alliance_reasons(&v);
+    assert!(
+        reasons.last().unwrap().starts_with("Final score -130;"),
+        "{reasons:?}"
+    );
+    v.diplomacy.proposals[0].gold = -10;
+    let forced = alliance_reasons(&v);
+    assert!(
+        forced.iter().any(|r| r == "Deal terms force refusal: -100"),
+        "{forced:?}"
+    );
+    // The same total can also be a genuine +30 payment.
+    v.diplomacy.proposals[0].gold = 300;
+    let paid = alliance_reasons(&v);
+    assert!(paid.iter().any(|r| r == "Deal terms: +30"), "{paid:?}");
+}
+
+#[test]
+fn nearby_alliance_explains_passage_and_discounted_security() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    v.cities
+        .iter_mut()
+        .find(|c| c.owner == PlayerId(1))
+        .unwrap()
+        .pos = h(10, 6);
+    v.players[1].army = v.players[0].army;
+    let reasons = alliance_reasons(&v);
+    assert!(
+        reasons.iter().any(|r| r == "Military passage: -15"),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r == "Security after the exit discount: +10"),
+        "{reasons:?}"
+    );
+}
+
 #[test]
 fn alliances_need_a_shared_enemy_or_coalition_and_price_upkeep() {
     let mut v = alliance_view();

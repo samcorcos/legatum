@@ -79,6 +79,11 @@ describe('the new-Age board', () => {
       ageEra(3, 'Medieval', 'Tribute', 'Tribute', 'Tribute: pay 600 Gold', { price: 'Gold', amount: 600 }, { price: 'Gold', amount: 760 }),
       ageEra(4, 'Renaissance', 'Levy', 'Levy', 'Levy: give up all your Niter for 30 turns', { price: 'Supply', resources: ['Niter'], turns: 30 }, null, { entered_by: [2] }),
     ] });
+    // Medieval and Renaissance together: even the first announcement uses the final prices.
+    const first = ageBoard(after, 3, { ...before, eras: before.eras.slice(0, 1) });
+    expect(first.priceEra).toBe(4);
+    expect(first.fresh).toMatchObject({ name: 'Tribute', price: '600 Gold' });
+    expect(first.unpaid.map((c) => c.price)).toEqual(['2 units with 3 promotions']);
     const board = ageBoard(after, 4, before);
     expect(board.fresh).toMatchObject({ era: 4, age: 'Renaissance Age', name: 'Levy', vp: 1, price: 'All your Niter for 30 turns', paid: false, was: null });
     expect(board.unpaid.map((c) => [c.name, c.was, c.price])).toEqual([

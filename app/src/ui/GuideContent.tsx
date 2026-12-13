@@ -365,7 +365,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p><b>A card is a price.</b> Pay it and you keep its VP for good. Nothing scores by accident: you choose whether to pay, and when. Every empire can pay the same card, once each.</p>
       <p><b>Pay.</b> {touch ? 'Tap' : 'Press'} Pay on the card in the Victory race. The game shows what you give up and asks you to confirm. The payment happens when the turn ends. You can pay one Age card per turn.</p>
       <p><b>1 VP or 2 VP.</b> The cards of the {AGES_ONE_VP} Ages are worth <Amount n={1} unit="VP" />. The cards of the {AGES_TWO_VP} Ages are worth <Amount n={2} unit="VP" /> and cost more.</p>
-      <p><b>Prices rise.</b> A card never expires, but you pay the price of the Age in which you pay it. Each new Age makes every unpaid card cost more. When an Age begins, the new-Age screen shows each unpaid card’s old price struck through beside the new one.</p>
+      <p><b>Prices can rise.</b> A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed. When a price goes up, the score check shows the old price crossed out beside the new one.</p>
       <p><b>Rivals see it.</b> Every payment is public. All empires are told who paid, what it cost them and their new score. An empire that has just paid is weaker for a while, and its rivals know where.</p>
       <p>There are seven kinds of card. Five are paid:</p>
       <ul data-testid="guide-age-kinds">

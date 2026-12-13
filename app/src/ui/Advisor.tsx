@@ -202,7 +202,7 @@ const UNIT_CARD_CONTROLS = new Set<string>(['ranged', 'pillage', 'heal', 'upgrad
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
 function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {
-  return [...document.querySelectorAll('.advisor-card, .phone-vp-strip, .phone-sheet, .phone-turn-dock, .map-lenses, .minimap-button, .ping-row')]
+  return [...document.querySelectorAll('.advisor-card, .phone-vp-strip, .phone-sheet, .phone-turn-dock, .map-lenses, .minimap-button, .ping-row, .game .toast')]
     .map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height)
     .some((b) => r.x < b.right && r.x + r.width > b.left && r.y < b.bottom && r.y + r.height > b.top);
 }
@@ -588,12 +588,16 @@ export function Advisor() {
   useLayoutEffect(() => {
     const el = card.current, game = document.querySelector<HTMLElement>('.game');
     if (!el || !game) return;
-    const measure = () => game.style.setProperty('--hint-bottom', `${el.getBoundingClientRect().bottom - game.getBoundingClientRect().top}px`);
+    // Revealing supplies moves the phone card without resizing it. Let its offset follow the strip.
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      game.style.setProperty('--hint-bottom', phone ? `calc(var(--story-top) + ${rect.height}px)` : `${rect.bottom - game.getBoundingClientRect().top}px`);
+    };
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(el);
     return () => { resize.disconnect(); game.style.removeProperty('--hint-bottom'); };
-  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement]);
+  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, phone]);
   if (hidden || !suggestion) return null;
   const step = suggestion.steps[suggestion.current];
   const welcome = suggestion.id === 'welcome';
