@@ -893,6 +893,18 @@ impl Planner<'_> {
                 {
                     continue;
                 }
+                let already_supplying = v.diplomacy.resource_deals.iter().any(|d| {
+                    d.from == v.me
+                        && d.resource == s.resource
+                        && d.amount > 0
+                        && d.turns_left > 0
+                        && v.players
+                            .iter()
+                            .any(|p| p.id == d.to && p.team == ally && p.alive)
+                });
+                if already_supplying {
+                    continue;
+                }
                 let ally_lacks = v.players.iter().any(|p| {
                     p.team == ally
                         && p.alive
@@ -1549,7 +1561,7 @@ impl Planner<'_> {
 mod tests {
     use super::*;
     use crate::Knobs;
-    use legatum_core::diplomacy::ProposalId;
+    use legatum_core::diplomacy::{ActiveResourceDeal, ProposalId};
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::Map;
     use legatum_core::{
@@ -2806,6 +2818,161 @@ mod tests {
                 500,
             ),
             DealSuggestion::Refused { reason: None }
+        );
+    }
+
+    #[test]
+    fn warring_ally_gift_skips_duplicate_while_lease_active_and_renews_on_expiry() {
+        let mut s = peaceful_deals_game(4);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let p3 = PlayerId(3);
+        // Give P0 two Iron deposits (4 supply) so P0 still has exportable spare Iron even while
+        // supplying two active leases; P1 and P3 have no domestic Iron deposits.
+        for (col, row) in [(3, 9), (4, 9)] {
+            let idx = s.map.index(Hex::from_offset(col, row)).unwrap();
+            s.map.tiles[idx].terrain = Terrain::Hills;
+            s.map.tiles[idx].resource = Some(Resource::Iron);
+            s.map.tiles[idx].owner = Some(p0);
+        }
+        s.players[p3.0 as usize].gold = 500;
+        // Make P1 a living Ally of P0 at War with P2; P3 remains at Peace with P0.
+        if let Some(d) = s.diplomacy.as_mut() {
+            if let Some(r) = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)))
+            {
+                r.state = RelationState::Alliance;
+            }
+            if let Some(r) = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(1), TeamId(2)))
+            {
+                r.state = RelationState::War;
+            }
+        }
+        visibility::update_explored(&mut s);
+
+        let iron_gift_to_p1 = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Trade,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: vec![ResourceTerm {
+                resource: Resource::Iron,
+                amount: 1,
+            }],
+        };
+
+        // (a) Initial aid to an unsupplied warring ally still fires.
+        let v = player_view(&s, p0);
+        let p = planner(&v);
+        let offers = p.plan_trade_offers(&BTreeSet::new());
+        assert!(
+            offers.iter().any(|(_, _, _, o)| o == &iron_gift_to_p1),
+            "expected initial warring-ally Iron aid, got {offers:?}"
+        );
+
+        // (b) Fixture with zero exportable supply and two live Iron gifts from P0 to P1:
+        // no-re-export keeps P1's public spare_supply at 0, yet P0 must not offer another Iron gift.
+        s.diplomacy.as_mut().unwrap().resource_deals.extend([
+            ActiveResourceDeal {
+                from: p0,
+                to: p1,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 26,
+            },
+            ActiveResourceDeal {
+                from: p0,
+                to: p1,
+                resource: Resource::Iron,
+                amount: 1,
+                turns_left: 21,
+            },
+        ]);
+        s.turn = TRADE_SELL_EVERY_TURNS;
+        let v_active = player_view(&s, p0);
+        assert_eq!(
+            v_active
+                .diplomacy
+                .spare_supply
+                .get(&p1)
+                .and_then(|m| m.get(&Resource::Iron)),
+            Some(&0),
+            "no-re-export rule must keep import-only ally's public spare_supply at 0"
+        );
+        let p_active = planner(&v_active);
+        assert!(
+            p_active.available_resource(Resource::Iron) > 0,
+            "donor must still hold spare Iron so only the active-lease guard suppresses the duplicate"
+        );
+        let offers_active = p_active.plan_trade_offers(&BTreeSet::new());
+        assert!(
+            !offers_active.iter().any(|(_, to, _, _)| *to == TeamId(1)),
+            "must not propose duplicate Iron lease while an active lease exists, got {offers_active:?}"
+        );
+        // Paid trade to a non-ally lacking Iron is unaffected by the active-lease guard.
+        assert!(
+            offers_active.iter().any(|(_, to, kind, order)| {
+                *to == TeamId(3)
+                    && *kind == TreatyKind::Trade
+                    && matches!(
+                        order,
+                        Order::ProposeTreaty {
+                            gold,
+                            resources,
+                            ..
+                        } if *gold < 0
+                            && resources.iter().any(|r| r.resource == Resource::Iron && r.amount == 1)
+                    )
+            }),
+            "paid Iron sale to peaceful P3 must still fire, got {offers_active:?}"
+        );
+
+        // (c) A different resource (Niter) lacking at P1 is still gifted while Iron is active.
+        s.players[p0.0 as usize]
+            .techs
+            .insert(legatum_core::TechId::Gunpowder);
+        s.players[p1.0 as usize]
+            .techs
+            .insert(legatum_core::TechId::Gunpowder);
+        let niter_idx = s.map.index(Hex::from_offset(5, 9)).unwrap();
+        s.map.tiles[niter_idx].terrain = Terrain::Plains;
+        s.map.tiles[niter_idx].resource = Some(Resource::Niter);
+        s.map.tiles[niter_idx].owner = Some(p0);
+        let v_other_res = player_view(&s, p0);
+        let p_other_res = planner(&v_other_res);
+        let offers_other_res = p_other_res.plan_trade_offers(&BTreeSet::new());
+        assert!(
+            offers_other_res.iter().any(|(_, _, _, o)| {
+                o == &Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: TreatyKind::Trade,
+                    gold: 0,
+                    gold_per_turn: 0,
+                    resources: vec![ResourceTerm {
+                        resource: Resource::Niter,
+                        amount: 1,
+                    }],
+                }
+            }),
+            "expected free aid for a different unleased resource (Niter), got {offers_other_res:?}"
+        );
+
+        // (d) Once the active Iron leases expire (removed by core turn resolution), renewal fires.
+        s.map.tiles[niter_idx].resource = None;
+        s.diplomacy.as_mut().unwrap().resource_deals.clear();
+        let v_expired = player_view(&s, p0);
+        let p_expired = planner(&v_expired);
+        let offers_expired = p_expired.plan_trade_offers(&BTreeSet::new());
+        assert!(
+            offers_expired
+                .iter()
+                .any(|(_, _, _, o)| o == &iron_gift_to_p1),
+            "expected Iron aid renewal once active leases expire, got {offers_expired:?}"
         );
     }
 

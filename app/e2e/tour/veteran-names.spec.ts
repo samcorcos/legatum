@@ -177,7 +177,7 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
 
     await page.getByTestId('naming-continue').click();
     await expect(ceremony).toHaveCount(0);
-    // On a phone the unit card opens as a peek: show all of it.
+    // gate-allow: PhoneSheet still renders the peek grip for manual expansion. Only the advisor stopped clicking it.
     if (size.name === PHONE.name) await page.locator('.phone-sheet[data-peek] .phone-sheet-grip').click();
     await expect(page.getByTestId('unit-battle-record')).toContainText('6 battles');
     await expect(page.getByTestId('unit-battle-record')).toContainText('3 enemies destroyed');

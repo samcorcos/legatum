@@ -299,7 +299,8 @@ describe('garrisoned city forecasts (core combat::city_tile_defender)', () => {
   it('names the exposed garrison of a fallen city and what destroying it does', () => {
     const f = { ...base, defender_hp: 60, garrison: { unit: 9, owner: 1, kind: 'Spearman' as const, hp: 60, shielded: false } };
     expect(garrisonHeadline(f, view, 'Epoch', false)).toBe('Epoch has fallen: you fight its Spearman garrison (60 health), and destroying it captures the city.');
-    expect(garrisonHeadline(f, view, 'Epoch', true)).toBe('Epoch has fallen: this shot hits its Spearman garrison (60 health). Only a melee attack can capture the city.');
+    expect(garrisonHeadline(f, view, 'Epoch', true)).toBe('Epoch has fallen: this shot hits its Spearman garrison (60 health).');
+    expect(garrisonHeadline(f, view, 'Epoch', true, true)).toBe('Epoch has fallen: this strike hits its Spearman garrison (60 health).');
     expect(forecastWinLabel(f, true, false, false)).toBe('kill the garrison, capture');
     expect(forecastWinLabel(f, true, true, true)).toBe('destroy the garrison');
   });

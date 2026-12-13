@@ -1796,8 +1796,9 @@ pub fn heal_and_fortify(state: &mut GameState) {
     }
 }
 
-/// A unit on a heal order wakes the turn its HP is full: the order ends, it asks for orders
-/// again and its owner's team is told. Runs right after `heal_and_fortify`.
+/// A unit on a heal order wakes the turn its HP is full (`Event::UnitHealed`), or when it can no
+/// longer heal where it stands (`Event::HealStopped`, e.g. closed foreign territory). The order
+/// ends, it asks for orders again and its owner's team is told. Runs right after `heal_and_fortify`.
 pub fn wake_healed(state: &mut GameState, events: &mut Vec<Event>) {
     for u in state.units.values_mut() {
         if u.standing_order == Some(StandingOrder::Heal) && u.hp >= UNIT_HP {
@@ -1810,6 +1811,34 @@ pub fn wake_healed(state: &mut GameState, events: &mut Vec<Event>) {
                 at: u.pos,
             });
         }
+    }
+    wake_unhealable(state, events);
+}
+
+/// Wakes any damaged unit on a heal order that can no longer heal where it stands
+/// (`resting_heal <= 0`, such as when peace or expanding borders close foreign territory).
+/// Leaves ordinary `StandingOrder::Sleep` untouched.
+pub fn wake_unhealable(state: &mut GameState, events: &mut Vec<Event>) {
+    let blocked: Vec<_> = state
+        .units
+        .values()
+        .filter(|u| {
+            u.standing_order == Some(StandingOrder::Heal)
+                && u.hp < UNIT_HP
+                && resting_heal(state, u).total <= 0
+        })
+        .map(|u| u.id)
+        .collect();
+    for id in blocked {
+        let u = state.units.get_mut(&id).expect("healing unit");
+        u.standing_order = None;
+        u.needs_orders = true;
+        events.push(Event::HealStopped {
+            unit: u.id,
+            owner: u.owner,
+            unit_kind: u.kind,
+            at: u.pos,
+        });
     }
 }
 
@@ -2365,8 +2394,79 @@ mod tests {
             }]
         );
         assert_eq!(s.units[&id].fortify, FORTIFY_MAX);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::HealStopped { .. }))
+        );
         let (_, events) = resolve_units(&s, &no_orders());
         assert!(!events.iter().any(|e| matches!(e, Event::UnitHealed { .. })));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::HealStopped { .. }))
+        );
+    }
+
+    #[test]
+    fn a_heal_order_wakes_when_closed_borders_stop_healing_while_sleep_and_full_hp_keep_their_rules()
+     {
+        let mut s = game(&[0, 1]);
+        // Switzerland avoids Byzantium camping and Celts attrition.
+        s.player_mut(PlayerId(0)).faction = crate::Faction::Switzerland;
+        s.player_mut(PlayerId(1)).faction = crate::Faction::Switzerland;
+        // Put 0 and 1 at Peace so tiles owned by 1 are closed foreign territory.
+        s.diplomacy = Some(crate::diplomacy::DiplomacyState::new(
+            s.players.iter().map(|p| p.team),
+        ));
+        for pos in [hex(4, 4), hex(5, 4), hex(6, 4)] {
+            s.map.get_mut(pos).unwrap().owner = Some(PlayerId(1));
+        }
+        let wounded = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        let full = unit(&mut s, 0, UnitKind::Spearman, hex(5, 4));
+        let sleeper = unit(&mut s, 0, UnitKind::Spearman, hex(6, 4));
+        s.units.get_mut(&wounded).unwrap().hp = 65;
+        s.units.get_mut(&wounded).unwrap().standing_order = Some(StandingOrder::Heal);
+        s.units.get_mut(&wounded).unwrap().needs_orders = false;
+        s.units.get_mut(&full).unwrap().hp = UNIT_HP;
+        s.units.get_mut(&full).unwrap().standing_order = Some(StandingOrder::Heal);
+        s.units.get_mut(&full).unwrap().needs_orders = false;
+        s.units.get_mut(&sleeper).unwrap().hp = 65;
+        s.units.get_mut(&sleeper).unwrap().standing_order = Some(StandingOrder::Sleep);
+        s.units.get_mut(&sleeper).unwrap().needs_orders = false;
+
+        let (s, events) = resolve_units(&s, &no_orders());
+        assert_eq!(s.units[&wounded].hp, 65);
+        assert_eq!(s.units[&wounded].standing_order, None);
+        assert!(s.units[&wounded].needs_orders);
+        assert!(events.contains(&Event::HealStopped {
+            unit: wounded,
+            owner: PlayerId(0),
+            unit_kind: UnitKind::Spearman,
+            at: hex(4, 4),
+        }));
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            Event::UnitHealed { unit, .. } if *unit == wounded
+        )));
+
+        // Already-full HP control wakes with UnitHealed, not HealStopped.
+        assert_eq!(s.units[&full].standing_order, None);
+        assert!(s.units[&full].needs_orders);
+        assert!(events.contains(&Event::UnitHealed {
+            unit: full,
+            owner: PlayerId(0),
+            unit_kind: UnitKind::Spearman,
+            at: hex(5, 4),
+        }));
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            Event::HealStopped { unit, .. } if *unit == full
+        )));
+
+        // Ordinary Sleep stays asleep.
+        assert_eq!(s.units[&sleeper].standing_order, Some(StandingOrder::Sleep));
+        assert!(!s.units[&sleeper].needs_orders);
     }
 
     #[test]

@@ -2237,3 +2237,109 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
         "{reason}"
     );
 }
+
+#[test]
+fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_or_waking_sleep() {
+    let mut s = rich(game(&[0, 1]));
+    // Isolate closed-border healing from faction rules (Byzantium camping / Celts attrition).
+    s.player_mut(PlayerId(0)).faction = Faction::Switzerland;
+    s.player_mut(PlayerId(1)).faction = Faction::Switzerland;
+    let s = step(&s, &[(0, vec![war(1)])]).0;
+    assert!(at_war(&s, 0, 1));
+    let mut s = s;
+    for tile in h(6, 5).within(2) {
+        s.map.get_mut(tile).unwrap().owner = Some(PlayerId(1));
+    }
+    let wounded_pos = h(6, 5);
+    let nearly_full_pos = h(7, 5);
+    let sleeper_pos = h(5, 5);
+    let wounded = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, wounded_pos);
+    let nearly_full = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, nearly_full_pos);
+    let sleeper = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, sleeper_pos);
+
+    let (mut s, _) = step(&s, &[(1, vec![offer(0)])]);
+    let p = proposal_to(&s, 0);
+    s.units.get_mut(&wounded).unwrap().hp = 55;
+    s.units.get_mut(&nearly_full).unwrap().hp = 95;
+    s.units.get_mut(&sleeper).unwrap().hp = 55;
+
+    // Accept peace on the same turn the units take Heal / Sleep orders inside enemy borders.
+    let (s, events) = step(
+        &s,
+        &[(
+            0,
+            vec![
+                response(p.id.0, true),
+                Order::SleepUnit {
+                    unit: wounded,
+                    until_healed: true,
+                },
+                Order::SleepUnit {
+                    unit: nearly_full,
+                    until_healed: true,
+                },
+                Order::SleepUnit {
+                    unit: sleeper,
+                    until_healed: false,
+                },
+            ],
+        )],
+    );
+    assert!(!at_war(&s, 0, 1));
+    assert!(!s.unit_in_open_land(&s.units[&wounded]));
+
+    // Wounded healer healed 55 -> 65 before peace settled, then woke because borders closed.
+    assert_eq!(s.units[&wounded].hp, 65);
+    assert_eq!(s.units[&wounded].standing_order, None);
+    assert!(s.units[&wounded].needs_orders);
+    assert_eq!(s.units[&wounded].fortify, 0);
+    assert!(events.contains(&Event::HealStopped {
+        unit: wounded,
+        owner: PlayerId(0),
+        unit_kind: UnitKind::Spearman,
+        at: wounded_pos,
+    }));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::UnitHealed { unit, .. } if *unit == wounded
+    )));
+
+    // Nearly-full healer finished healing to 100 HP before peace closed borders: normal UnitHealed.
+    assert_eq!(s.units[&nearly_full].hp, legatum_core::data::UNIT_HP);
+    assert_eq!(s.units[&nearly_full].standing_order, None);
+    assert!(s.units[&nearly_full].needs_orders);
+    assert!(events.contains(&Event::UnitHealed {
+        unit: nearly_full,
+        owner: PlayerId(0),
+        unit_kind: UnitKind::Spearman,
+        at: nearly_full_pos,
+    }));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::HealStopped { unit, .. } if *unit == nearly_full
+    )));
+
+    // Ordinary Sleep is untouched by closed borders.
+    assert_eq!(
+        s.units[&sleeper].standing_order,
+        Some(legatum_core::types::StandingOrder::Sleep)
+    );
+    assert!(!s.units[&sleeper].needs_orders);
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::HealStopped { unit, .. } | Event::UnitHealed { unit, .. } if *unit == sleeper
+    )));
+
+    // Next turn: sleeper stays asleep with 0 heal; wounded unit does not emit HealStopped again.
+    let (s, next_events) = step(&s, &[]);
+    assert_eq!(
+        s.units[&sleeper].standing_order,
+        Some(legatum_core::types::StandingOrder::Sleep)
+    );
+    assert_eq!(s.units[&sleeper].hp, 65);
+    assert!(
+        !next_events
+            .iter()
+            .any(|e| matches!(e, Event::HealStopped { .. }))
+    );
+}

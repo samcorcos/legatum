@@ -661,7 +661,8 @@ pub fn resolve_turn(
     units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
     barbarians::end_of_turn(state, &mut s, &mut events);
     // Peace and expanding borders can strand units; no displacement, but old fortification
-    // cannot remain active in territory where fortifying is forbidden.
+    // cannot remain active in territory where fortifying is forbidden, and a heal order
+    // that can no longer heal where the unit stands ends immediately.
     let closed: Vec<_> = s
         .units
         .values()
@@ -671,6 +672,7 @@ pub fn resolve_turn(
     for id in closed {
         s.units.get_mut(&id).expect("unit").fortify = 0;
     }
+    units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
     battle_record::record(&mut s, &events);

@@ -161,12 +161,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   if (!ctx.placingBuild && available('pillage')) {
-    const pillager = ctx.selection?.kind === 'unit'
-      ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)
-      : !ctx.selection
-        ? v.units.find((u) => u.owner === v.me && u.pillage != null && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id))
-        : undefined;
-    if (pillager?.pillage && !ctx.orders.some((o) => 'unit' in o && o.unit === pillager.id)) {
+    const { selection } = ctx;
+    const pillager = v.units.find((u) => u.owner === v.me && u.pillage != null
+      && (!selection || (selection.kind === 'unit' && selection.id === u.id))
+      && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id)
+      && !cityFireIsLethal(v, u));
+    if (pillager?.pillage) {
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
       const food = p.food;
@@ -413,7 +413,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
     // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
     && !cityFireIsLethal(v, unit)) {
-    return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);
+    return lesson('heal', 'Rest until healed', 'This unit asks for orders at full health, when closed borders stop healing, or when a new enemy arrives.', unitSteps('Heal', 'heal', 'H'), 1);
   }
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',

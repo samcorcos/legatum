@@ -232,3 +232,10 @@
 }
 /* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }
+
+.touch-card-content { display: contents; }
+/* The action has its own row so no forecast text scrolls behind it. */
+.game .map-touch-card:has(> .phone-forecast-body) { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.phone-forecast-body { overflow-y: auto; overscroll-behavior: contain; }
+:root .game .map-touch-card > .phone-forecast-body + .confirm-order { position: static; flex: none; box-shadow: none; }
+.game:has(.phone-forecast-body) .advisor-ring.map-target { z-index: 5; }

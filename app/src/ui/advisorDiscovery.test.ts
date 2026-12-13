@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
-// a switch stands in for it so the advisor's Heal guard can be checked on the fixture engine.
-const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
+// the fixture can flag all units or a single unit as doomed.
+const fire = vi.hoisted(() => ({ lethal: false, lethalUnit: null as number | null, saves: false }));
 vi.mock('../cityFire', async (importOriginal) => {
   const m = await importOriginal<typeof import('../cityFire')>();
-  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) =>
+    fire.lethal || a[1].id === fire.lethalUnit || m.cityFireIsLethal(...a),
     // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
     upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
 });
@@ -151,7 +152,12 @@ describe('feature discovery', () => {
     const { ctx, city, scout } = await fixture();
     ctx.selection = { kind: 'unit', id: scout.id };
     scout.hp = 60; scout.resting_heal = { total: 10, parts: [['Rest', 10]] };
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
+    const healLesson = discoverySuggestion(ctx, seen, [], {});
+    expect(healLesson?.id).toBe('heal');
+    expect(healLesson?.why).toMatch(/closed borders/i);
+    expect(healLesson?.why).toMatch(/orders/i);
+    expect(healLesson?.current).toBe(1);
+    expect(healLesson?.steps[1]?.target).toEqual({ kind: 'control', name: 'heal' });
     // City fire that destroys the unit before anyone moves: resting saves nothing.
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
@@ -367,6 +373,29 @@ describe('feature discovery', () => {
     expect(modTip.id).toBe('modernize');
     expect(modTip.why).toContain('for free');
     expect(modTip.why).not.toContain('0 Gold');
+  });
+
+  it('skips a pillager killed by city fire before it can heal and finds a surviving pillager', async ({ onTestFinished }) => {
+    const { ctx, view, scout } = await fixture();
+    scout.kind = 'Horseman';
+    scout.military = true;
+    scout.hp = 10;
+    scout.pillage = { improvement: 'Farm', heal: 50, gold: 0 };
+    fire.lethalUnit = scout.id;
+    onTestFinished(() => { fire.lethalUnit = null; });
+
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('pillage');
+    const selected: AdvisorContext = { ...ctx, selection: { kind: 'unit', id: scout.id } };
+    expect(discoverySuggestion(selected, seen, [], {})?.id).not.toBe('pillage');
+
+    const pos = neighbors(scout.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+    view.units.push({ ...scout, id: 999, pos });
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
+      id: 'pillage', current: 0, steps: [{ target: { kind: 'tile', hex: pos } }, {}],
+    });
+    expect(discoverySuggestion(selected, seen, [], {})?.id).not.toBe('pillage');
+    expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: 999 } }, seen, [], {}))
+      .toMatchObject({ id: 'pillage', current: 1 });
   });
 
   it('teaches pillaging when an eligible unit stands on an enemy improvement, respects learning/priority, and explains Pillage and Repair', async () => {

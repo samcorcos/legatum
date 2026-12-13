@@ -104,6 +104,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   OrderSuperseded: [['superseded', ev({ type: 'OrderSuperseded', decision: { team: 0, player: 1, order: { type: 'DeclareWar', against: 2 }, winner: 0, winner_order: { type: 'DeclareWar', against: 2 }, reported_turn: 12 } }), 'neutral']],
   UnitAwakened: [['yours', ev({ type: 'UnitAwakened', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'neutral']],
   UnitHealed: [['yours', ev({ type: 'UnitHealed', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'good']],
+  HealStopped: [['yours', ev({ type: 'HealStopped', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'neutral']],
   AutomationStopped: [['yours', ev({ type: 'AutomationStopped', unit: 7, owner: 0, at, reason: 'EnemySighted' }), 'neutral']],
   CampaignEnded: [
     ['has fallen', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Taken', turns: 5, lost: 1 }), 'good'],

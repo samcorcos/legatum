@@ -282,6 +282,7 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
   expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.']);
   for (const li of doc.querySelectorAll('[data-testid="guide-age-kinds"] li')) expect(li.textContent).toContain('The risk:');
   expect(page).toContain('Breach. Capture a city with Walls');
+  expect(page).toContain('For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP.');
   expect(page).toContain('Humble the mighty. Capture a city from an empire ahead of you on VP');
   expect(page).toContain('for 30 turns');
   // The older rules are gone: no card is held, and the cut kinds are not taught.
