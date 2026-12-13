@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { withScoreCheck, withWorldAges } from '../test/vpV2Fixture';
+import { withScoreCheck, withV2, withWorldAges } from '../test/vpV2Fixture';
 import { momentsForTurn, planMoments } from './moments';
 import { scoreCheckFor } from './scoreCheckCards';
 import { ageEra } from './ageCardFixture';
@@ -130,6 +130,13 @@ describe('when it plays', () => {
     expect(fresh().querySelector('h3')?.textContent).toBe('Triumph');
     expect(fresh().querySelector('p')?.textContent).toBe('Retire a unit with 3 promotions.');
     expect(host.querySelector('[data-testid=age-older] [data-era="2"] .sc-price b')?.textContent).toBe('450 Gold');
+  });
+
+  it('points to the Victory race for extra unpaid cards without claiming G opens it', () => {
+    const view = withV2(base, { era: 7 });
+    const [m] = momentsForTurn([{ type: 'AgeBegan', era: 7, first: view.me }], view.me, base, view);
+    act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
+    expect(host.querySelector('.sc-older-foot')?.textContent).toContain('2 more unpaid cards in the Victory race.');
   });
 
   it('the era-up no longer repeats the points in a World Ages game', () => {

@@ -180,6 +180,7 @@ it('an empire whose goal rule is the Swarm sees The New Fire in the race panel, 
   const dialog = host.querySelector('dialog[data-goal-dialog="Swarm"]')!;
   expect(dialog.hasAttribute('open')).toBe(true);
   expect(dialog.querySelector('.new-fire-torches')!.children).toHaveLength(SWARM);
+  expect(dialog.textContent).toContain('Until then you can cancel it from the Victory race.');
   // Each city's loss is named, and the cost is in the spend colour.
   const rows = [...dialog.querySelectorAll('tbody tr')].map((r) => r.textContent);
   expect(rows).toHaveLength(2); // the sacrifice comes off the biggest cities first: Cell and Seed give nothing

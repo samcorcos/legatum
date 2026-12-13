@@ -920,7 +920,7 @@ function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; 
   if (unexplained > 0 && me) {
     const moment: Moment = { id: `${after.turn}:vp:${viewer}`, eventIndex: base, tier: 'major', owner: viewer, faction: me.faction, partner: false, at: null,
       title: 'VP scored', effect: `+${unexplained} VP`, lore: '', details: [], deltas: [{ counter: 'vp', amount: unexplained }] };
-    points.push({ moment, amount: unexplained, gain: { name: 'VP scored', how: 'Your score rose this turn. The Victory race (G) lists every point you have.', keep: '' } });
+    points.push({ moment, amount: unexplained, gain: { name: 'VP scored', how: 'Your score rose this turn. The Victory race lists every point you have.', keep: '' } });
     out.push(moment);
   }
   let total = final;

@@ -221,7 +221,7 @@ export function LeaderRibbon({
             {incomingDiplomacy > 0 && <span className="lr-diplo-badge" aria-label={`${incomingDiplomacy} incoming offers`}>{incomingDiplomacy}</span>}
           </button>
         </Tip>
-        <Tip hoverOnly placement="bottom" content="Open full Score ledger (G)">
+        <Tip hoverOnly placement="bottom" content="Open full Score ledger">
           <button
             type="button"
             className="lr-ctrl-btn lr-ledger"

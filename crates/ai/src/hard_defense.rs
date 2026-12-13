@@ -952,6 +952,24 @@ impl Planner<'_> {
             return army.iter().copied().find(|u| u.id == only.id);
         }
         let cities: Vec<legatum_core::Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
+        // A long trip from the empty capital would be recalled on the very next turn
+        // under the same pressure (#1716). Keep short founding trips and moves to safety.
+        for s in self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| u.kind == UnitKind::Settler && u.pos == capital)
+        {
+            if self.settler_arrival(s).is_some_and(|stop| {
+                stop.distance(capital) <= CAPITAL_RECALL && !cities.contains(&stop)
+            }) && let Some(order) = self.orders.iter_mut().find(|o| {
+                matches!(o, Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                    if *unit == s.id && to.distance(capital) > CAPITAL_RECALL && !cities.contains(to))
+            }) {
+                *order = Order::SkipUnit { unit: s.id };
+            }
+        }
         let settlers: Vec<&UnitView> = self
             .ctx
             .own_units
@@ -1840,6 +1858,56 @@ mod tests {
             v.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
         }
         assert_eq!(declaration_routes(&v, &v.units[0]), BTreeSet::from([pos]));
+    }
+
+    #[test]
+    fn pressed_capital_does_not_send_a_recalled_settler_straight_back_out() {
+        let home = Hex::new(8, 6);
+        let field = Hex::new(10, 6);
+        let site = Hex::new(16, 6);
+        let refuge = Hex::new(9, 12);
+        let unit = legatum_core::UnitId(1);
+        let plan = |from, enemy, garrison, to| {
+            let mut b = ViewBuilder::new(30, 16)
+                .city(1, ME, home, 3)
+                .city(2, ENEMY, Hex::new(21, 6), 3)
+                .city(3, ME, refuge, 3)
+                .unit(1, ME, UnitKind::Settler, from)
+                .unit(50, ENEMY, UnitKind::Spearman, enemy);
+            if garrison {
+                b = b.unit(2, ME, UnitKind::Spearman, home);
+            }
+            let v = b.build();
+            let mut p = planner(&v);
+            p.decisions.capitals = 1;
+            let s = v.units.iter().find(|u| u.id == unit).unwrap();
+            assert!(!p.snipe_exposed(s.pos));
+            p.move_settler(s, to);
+            let outbound = p.orders[0].clone();
+            p.guard_exposed_settlers(&[]);
+            (outbound, p.orders[0].clone())
+        };
+
+        let rival = Hex::new(2, 6);
+        // The same site is still attractive next turn, but the same recall would undo the trip.
+        assert_eq!(
+            plan(field, rival, false, site).1,
+            Order::MoveUnit { unit, to: home }
+        );
+        let (outbound, guarded) = plan(home, rival, false, site);
+        assert!(matches!(
+            outbound,
+            Order::MoveUnitPath { .. } | Order::MoveUnit { .. }
+        ));
+        assert_eq!(guarded, Order::SkipUnit { unit });
+        for to in [Hex::new(12, 6), refuge] {
+            let (outbound, guarded) = plan(home, rival, false, to);
+            assert_eq!(guarded, outbound);
+        }
+        for (enemy, defended) in [(Hex::new(1, 6), false), (rival, true)] {
+            let (outbound, guarded) = plan(home, enemy, defended, site);
+            assert_eq!(guarded, outbound);
+        }
     }
 
     #[test]

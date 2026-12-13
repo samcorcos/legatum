@@ -219,6 +219,7 @@ export function AlarmScreen() {
         <button ref={primary} className={`btn primary alarm-primary${canDeclare ? ' hostile' : ''}`} onClick={toArms}>
           {primaryLabel}{!touch && <Kbd>Return</Kbd>}
         </button>
+        {canDeclare && <button className="btn alarm-diplomacy" onClick={() => close()}>Continue</button>}
         {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => close(nearCity.pos)}>Show on map</button>}
         {top.kind === 'warByYou' && <button className="btn alarm-diplomacy" onClick={() => close(alarmFocus(view, [top]))}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {
