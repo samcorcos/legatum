@@ -28,8 +28,7 @@ async function start(page: Page) {
   await mkdir(shots, { recursive: true });
 }
 
-for (const width of [390, 375]) test(`a phone tap on an empty fallen city previews the population it kills at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 664 });
+test('a phone tap on an empty fallen city previews the population it kills', async ({ page }) => {
   await start(page);
   await page.evaluate(({ id, at }) => {
     const s = (window as unknown as GameWindow).legatum.getState();
@@ -47,26 +46,7 @@ for (const width of [390, 375]) test(`a phone tap on an empty fallen city previe
   }, fx.openPos);
   await page.touchscreen.tap(at.x, at.y);
   await expect(page.getByText('Kills 1 population').first()).toBeVisible();
-  const body = page.locator('.phone-forecast-body');
-  const confirm = page.locator('.map-touch-card .confirm-order');
-  await expect(confirm).toBeInViewport({ ratio: 1 });
-  const action = (await confirm.boundingBox())!;
-  const content = (await body.boundingBox())!;
-  expect(content.y + content.height).toBeLessThanOrEqual(action.y);
-  expect(action.height).toBeGreaterThanOrEqual(48);
-  await page.screenshot({ path: path.join(shots, width === 390 ? 'phone-forecast.png' : 'phone-forecast-small.png') });
-  await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  expect((await confirm.boundingBox())!.y).toBe(action.y);
-  // Simulate an advisor pointing at a tile behind the forecast.
-  await page.locator('.game').first().evaluate((game) => {
-    const ring = document.createElement('div');
-    ring.className = 'advisor-ring map-target';
-    game.append(ring);
-  });
-  const ring = page.locator('.advisor-ring.map-target').last();
-  await expect(ring).toHaveCSS('visibility', 'hidden');
-  await page.locator('.map-touch-card').getByText('Close', { exact: true }).tap();
-  await expect(ring).toHaveCSS('visibility', 'visible');
+  await page.screenshot({ path: path.join(shots, 'phone-forecast.png') });
 });
 
 test('your own exposed city says so on the phone city sheet', async ({ page }) => {

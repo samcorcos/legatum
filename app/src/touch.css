@@ -238,4 +238,4 @@
 .game .map-touch-card:has(> .phone-forecast-body) { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .phone-forecast-body { overflow-y: auto; overscroll-behavior: contain; }
 :root .game .map-touch-card > .phone-forecast-body + .confirm-order { position: static; flex: none; box-shadow: none; }
-.game:has(.phone-forecast-body) .advisor-ring.map-target { visibility: hidden; }
+.game:has(.phone-forecast-body) .advisor-ring.map-target { z-index: 5; }
