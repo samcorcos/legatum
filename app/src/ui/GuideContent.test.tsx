@@ -273,7 +273,7 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
   expect(page).toContain('A card is a price. Pay it and you keep its VP for good.');
   expect(page).toContain('Press Pay on the card in the Victory race.');
   expect(page).toContain('You can pay one Age card per turn.');
-  expect(page).toContain('A card never expires, but you pay the price of the Age in which you pay it.');
+  expect(page).toContain('A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed.');
   expect(page).toContain('Every payment is public.');
   expect(page).toContain('The cards of the Classical, Medieval, Renaissance, Industrial, Machine and World War Ages are worth 1 VP.');
   expect(page).toContain('The cards of the Modern and Future Ages are worth 2 VP and cost more.');

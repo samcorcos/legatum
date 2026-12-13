@@ -87,7 +87,8 @@ export interface BoardCard {
 
 /** The new-Age screen's cards: the Age's new card, the older cards still unpaid, and the ones already paid. */
 export interface AgeBoard {
-  priceAge: string | undefined;
+  /** The latest Age in the resolved turn (1-based), even when announcing an earlier card. */
+  priceEra: number;
   /** The card of the Age that just began; null when this view does not show it. */
   fresh: (BoardCard & { paid: boolean }) | null;
   /** Older cards the viewer has not paid, newest first: each now costs this Age's price. */
@@ -171,7 +172,7 @@ export function ageBoard(view: PlayerView, newest: number, before: PlayerView | 
   };
   const fresh = cards.find((c) => c.era === newest);
   return {
-    priceAge: cards.at(-1)?.age,
+    priceEra: cards.at(-1)?.era ?? newest,
     fresh: fresh ? { ...row(fresh), paid: fresh.paidTurn !== null } : null,
     unpaid: cards.filter((c) => c.era < newest && c.paidTurn === null).sort((a, b) => b.era - a.era).map(row),
     paid: cards.filter((c) => c.era < newest && c.paidTurn !== null).map((c) => ({ age: c.age, name: c.name, vp: c.vp, turn: c.paidTurn ?? 0 })),
@@ -214,7 +215,7 @@ function ageLine(view: PlayerView, newest: number): SheetLine {
   const rest = lead === fresh ? older : older.slice(1);
   const detail = rest.length
     ? `Also unpaid: ${and(rest.map((c) => `${c.age} (${c.name}, ${c.price ? priceLabel(c.price) : 'open'})`))}.`
-    : 'A card never expires, but its price rises with each new Age.';
+    : 'A card never expires. Its price can rise until you start paying.';
   const left = open.reduce((n, c) => n + c.vp, 0);
   const terms = cards.some((c) => c.vp > 1) ? '1 or 2 VP each' : '1 VP each';
   return { key: 'ages', name: 'Age cards', terms, boxes, how, detail, open: left, fresh: cards.some((c) => c.era === newest) };

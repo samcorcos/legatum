@@ -81,7 +81,7 @@ describe('the new-Age board', () => {
     ] });
     // Medieval and Renaissance together: even the first announcement uses the final prices.
     const first = ageBoard(after, 3, { ...before, eras: before.eras.slice(0, 1) });
-    expect(first.priceAge).toBe('Renaissance Age');
+    expect(first.priceEra).toBe(4);
     expect(first.fresh).toMatchObject({ name: 'Tribute', price: '600 Gold' });
     expect(first.unpaid.map((c) => c.price)).toEqual(['2 units with 3 promotions']);
     const board = ageBoard(after, 4, before);

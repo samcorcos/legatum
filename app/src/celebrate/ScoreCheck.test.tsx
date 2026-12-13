@@ -122,6 +122,7 @@ describe('when it plays', () => {
     expect(fresh().textContent).toContain('New card · Classical Age');
     expect(fresh().querySelector('h3')?.textContent).toBe('Tribute');
     expect(fresh().querySelector('p')?.textContent).toBe('Pay 450 Gold.');
+    expect(fresh().querySelector('.sc-rise')?.textContent).toBe('Costs 600 Gold in the Renaissance Age.');
     expect(host.querySelector('[data-testid=age-older] [data-era]')).toBeNull();
     act(() => root.render(<ScoreCheck moment={medieval} dismiss={vi.fn()} />));
     expect(fresh().textContent).toContain('New card · Medieval Age');
@@ -158,7 +159,7 @@ describe('shown again from the report', () => {
   it('never says an older card is open when none is', () => {
     const card = scoreCheckFor(withScoreCheck(base), 3, 0);
     const ages = card.lines.find((l) => l.key === 'ages')!;
-    expect(ages.detail).toBe('A card never expires, but its price rises with each new Age.');
+    expect(ages.detail).toBe('A card never expires. Its price can rise until you start paying.');
   });
 });
 
