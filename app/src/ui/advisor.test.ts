@@ -9,9 +9,9 @@ import { ownerName } from '../barbarians';
 import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
-async function opening() {
+async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
   const client = new FixtureClient();
-  await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  await client.newGame(await client.standardSetup('4545', faction, 'India', 'Ada', 'Bo'));
   const view = client.view(0);
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me)!;
@@ -286,6 +286,17 @@ describe('one decision at a time', () => {
     const unitDone = [...cityDone, ...plan.filter((o) => o.type === 'MoveUnit' || o.type === 'MoveUnitPath').map((o) => ({ ...o, type: 'SkipUnit' as const }))];
     expect(advisorSuggestion(ctx(unitDone), ['welcome'], [])?.id).not.toBe(`unit:${unit.id}`);
     expect(advisorSuggestion(ctx(unitDone), ['welcome'], [])?.title).toBeTruthy();
+  });
+
+  it('names Egypt’s Grow button and rings it on touch and desktop', async () => {
+    const { city, ctx } = await opening('Egypt');
+    const grow: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } };
+    const selected = ctx([], { kind: 'city', id: city.id }, [grow]);
+    for (const touch of [true, false]) {
+      const card = advisorSuggestion({ ...selected, touch }, ['welcome'], []);
+      expect(card).toMatchObject({ title: `Grow ${city.name}`, why: `${city.name} uses its surplus Food to grow.`, current: 1 });
+      expect(card?.steps[1]).toMatchObject({ instruction: touch ? 'Tap Grow.' : 'Click Grow.', target: { kind: 'control', name: 'build', value: 'p:Grow' } });
+    }
   });
 
   it('never lets a discovery cooldown suppress core onboarding', async () => {

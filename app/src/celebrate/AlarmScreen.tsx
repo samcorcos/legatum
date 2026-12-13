@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Crest } from '../brand/ornaments';
 import { FACTION_INFO, factionName } from '../data';
 import { empireMembers, empireTitle, headNameIfMet, unmetTeam } from '../empires';
+import { hexEq } from '../hex';
 import { EmpireCrest } from '../ui/vpParts';
 import { pendingAlarms, useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
@@ -165,6 +166,8 @@ export function AlarmScreen() {
   if (!up || !view || !top) return null;
   // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const lead = [top, ...(top.coalition ?? [])];
+  // On phones the pinned map button replaces only its own destination. Queued alarms lead with Continue.
+  const footerFocus = phone && top.kind === 'war' && pending.length === 1 ? alarmFocus(view, lead) : null;
   const rest = alarms.filter((a) => !lead.includes(a));
   const isHold = top.kind === 'victoryHold';
   const isNear = top.kind === 'victoryNear';
@@ -227,7 +230,7 @@ export function AlarmScreen() {
         {isNear ? <NearDetail alarm={top} view={view} />
           : isHold
           ? lead.map((a) => <HoldDetail key={a.team} alarm={a} view={view} named={lead.length > 1} />)
-          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={close} />)}
+          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} footerFocus={footerFocus} onShow={close} />)}
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
@@ -242,7 +245,7 @@ export function AlarmScreen() {
 }
 
 /** What it means now, and where they are. `shared`: a coalition member after the first, whose War facts the first block already states. */
-function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; onShow: (to: Hex) => void }) {
+function AlarmDetail({ alarm: a, view, named, shared = false, footerFocus, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; footerFocus: Hex | null; onShow: (to: Hex) => void }) {
   const threat = threatFrom(view, a.team);
   const name = (t: TeamId) => empireTitle(view, t);
   const theirAllies = a.kind === 'war' ? (view.diplomacy?.relations ?? [])
@@ -289,10 +292,10 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
             <button className="link alarm-show" onClick={() => onShow(a.city!.pos)}>Show on map</button></dd></>}
           <dt>Forces in sight</dt>
           <dd>{threat.summary ? <span><b>{threat.summary}</b>{threat.nearest && <small>{threat.nearest.text}</small>}</span> : <span>None in sight</span>}
-            {threat.nearest && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
+            {threat.nearest && !hexEq(threat.nearest.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
           <dt>Nearest city</dt>
           <dd>{threat.city ? <span>{threat.city.text}</span> : <span>Not found yet</span>}
-            {threat.city && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
+            {threat.city && !hexEq(threat.city.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
         </dl>
       </div>}
     </div>

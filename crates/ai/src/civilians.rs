@@ -873,13 +873,10 @@ impl Planner<'_> {
             Some("border risk")
         } else if self.settle_targets.iter().any(|t| t.distance(h) <= gap) {
             Some("another settler's target")
-        } else if v.units.iter().any(|u| {
-            u.owner != self.ctx.me
-                && u.kind == UnitKind::Settler
-                && u.pos.distance(h) <= v.rule_experiments.min_city_gap(v.faction_of(u.owner))
-        }) {
-            Some("foreign settler near")
         } else {
+            // A Settler already on `h` founds this turn (turn 0), so no foreign Settler can beat
+            // it to the site; any same-turn founding conflict falls through to `found_tried` next
+            // turn.
             None
         };
         if let Some(why) = blocked {
@@ -1439,6 +1436,141 @@ impl Planner<'_> {
         }
     }
 
+    /// Whether a visible foreign Settler `u` can legally found a city on its current tile.
+    fn foreign_settler_can_found_here(&self, u: &UnitView, their_gap: i32) -> bool {
+        let v = self.view();
+        let Some(t) = v.tile(u.pos) else {
+            return false;
+        };
+        if !t.explored || t.wonder.is_some() {
+            return false;
+        }
+        let Some(terrain) = t.terrain else {
+            return false;
+        };
+        let our_gap = v.rule_experiments.min_city_gap(v.faction_of(self.ctx.me));
+        if their_gap >= our_gap && v.city_gap_blocked.contains(&u.pos) {
+            return false;
+        }
+        legatum_core::settlement::legal_site(
+            u.owner,
+            their_gap,
+            terrain,
+            t.owner,
+            u.pos,
+            v.cities.iter().map(|c| c.pos),
+        )
+    }
+
+    /// Minimum turns for a visible foreign Settler `u` to reach `target` through known passable
+    /// terrain (bounded by `max_turns`), or `None` if known barriers make `target` unreachable
+    /// within `max_turns`.
+    ///
+    /// Explored impassable tiles (e.g. Mountains, unembarked Water) and closed borders block the
+    /// path; unexplored tiles are treated optimistically as 1-cost land so fog never hides a
+    /// rival approach. If `u` is already embarked on water, water tiles remain passable for it.
+    fn foreign_settler_travel_turns(
+        &self,
+        u: &UnitView,
+        target: Hex,
+        max_turns: i32,
+    ) -> Option<i32> {
+        if u.pos == target {
+            return Some(0);
+        }
+        if max_turns <= 0 {
+            return None;
+        }
+        let v = self.view();
+        let moves = self.turn_moves(u).max(1);
+        let limit = max_turns.saturating_mul(moves);
+        let embarked = v
+            .tile(u.pos)
+            .and_then(|t| t.terrain)
+            .is_some_and(|t| !t.is_land());
+        let mut dist: std::collections::BTreeMap<Hex, i32> = std::collections::BTreeMap::new();
+        let mut open = std::collections::BinaryHeap::new();
+        dist.insert(u.pos, 0);
+        open.push(std::cmp::Reverse((0i32, u.pos)));
+        while let Some(std::cmp::Reverse((d, pos))) = open.pop() {
+            if pos == target {
+                return Some((d + moves - 1) / moves);
+            }
+            if d > dist[&pos] {
+                continue;
+            }
+            for next_pos in pos.neighbors() {
+                let Some(t) = v.tile(next_pos) else {
+                    continue;
+                };
+                if t.explored && !v.passage_allowed(u.owner, u.kind, t.owner) {
+                    continue;
+                }
+                let step_cost = if !t.explored {
+                    1
+                } else if let Some(cost) = t.move_cost() {
+                    cost
+                } else if embarked && t.terrain.is_some_and(|ter| !ter.is_land()) {
+                    1
+                } else {
+                    continue;
+                };
+                let step_cost = step_cost.min(moves);
+                let remaining = moves - d % moves;
+                let next_d = d + if step_cost > remaining {
+                    remaining + step_cost
+                } else {
+                    step_cost
+                };
+                if next_d <= limit && dist.get(&next_pos).is_none_or(|&best| next_d < best) {
+                    dist.insert(next_pos, next_d);
+                    open.push(std::cmp::Reverse((next_d, next_pos)));
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether a visible foreign Settler can claim or contest `h` at least as fast as our Settler
+    /// (arriving at `h` in `our_turns` turns).
+    ///
+    /// A Settler already on `h` (`our_turns == 0`) founds this turn, so no rival can beat it.
+    /// Otherwise, a foreign Settler within city-spacing distance that can legally found where it
+    /// stands can claim the zone this turn (`0` turns), beating any Settler still in transit;
+    /// if it must move first, we compare its terrain-aware arrival turns to `h` against ours
+    /// (`their_turns <= our_turns`).
+    fn foreign_settler_beats_us(&self, h: Hex, our_turns: i32) -> bool {
+        if our_turns <= 0 {
+            return false;
+        }
+        let v = self.view();
+        let our_gap = v.rule_experiments.min_city_gap(v.faction_of(self.ctx.me));
+        v.units.iter().any(|u| {
+            if u.owner == self.ctx.me || u.kind != UnitKind::Settler {
+                return false;
+            }
+            let their_gap = v.rule_experiments.min_city_gap(v.faction_of(u.owner));
+            let their_dist = u.pos.distance(h);
+            if their_dist > our_gap.max(their_gap) {
+                return false;
+            }
+            let their_turns = if self.foreign_settler_can_found_here(u, their_gap) {
+                0
+            } else {
+                let Some(turns) = self.foreign_settler_travel_turns(u, h, our_turns) else {
+                    return false;
+                };
+                turns
+            };
+            let block_gap = if their_turns < our_turns {
+                our_gap
+            } else {
+                our_gap.max(their_gap)
+            };
+            their_dist <= block_gap && their_turns <= our_turns
+        })
+    }
+
     /// The best reachable site for this settler, trading site quality against travel time.
     #[cfg(test)]
     pub fn choose_site(&self, s: &UnitView) -> Option<Hex> {
@@ -1572,15 +1704,7 @@ impl Planner<'_> {
                 Some("site threats")
             } else if self.settle_targets.iter().any(|t| t.distance(h) <= gap) {
                 Some("another settler's target")
-            } else if self.view().units.iter().any(|u| {
-                u.owner != ctx.me
-                    && u.kind == UnitKind::Settler
-                    && u.pos.distance(h)
-                        <= self
-                            .view()
-                            .rule_experiments
-                            .min_city_gap(self.view().faction_of(u.owner))
-            }) {
+            } else if self.foreign_settler_beats_us(h, turns) {
                 Some("foreign settler near")
             } else if !first_city && turns + 8 >= self.turns_remaining() {
                 Some("too late in the game")
@@ -3202,6 +3326,224 @@ mod peace_army_site_tests {
         let mut busy = planner(&view, 7);
         busy.difficulty = AiDifficulty::Hard;
         assert!(busy.peace_army_site_risk(exposed) < peace);
+    }
+}
+
+#[cfg(test)]
+mod foreign_settler_race_tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
+    use legatum_core::diplomacy::{Relation, RelationState};
+    use legatum_core::{AiDifficulty, Faction, TeamId, Terrain};
+
+    fn peace_view(builder: ViewBuilder) -> legatum_core::PlayerView {
+        let mut view = builder.build();
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations.push(Relation {
+            a: TeamId(0),
+            b: TeamId(2),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        });
+        view
+    }
+
+    fn hard_planner(view: &legatum_core::PlayerView) -> Planner<'_> {
+        let mut p = planner(view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p
+    }
+
+    #[test]
+    fn settler_one_move_away_beats_foreign_settler_three_tiles_away_unable_to_found() {
+        // Issue #1717 geometry: our Settler at (12, 8) is 1 move from site (12, 9);
+        // foreign Settler at (9, 9) is 3 tiles away (within min_city_gap) on a tile
+        // where it cannot legally found (within 3 tiles of an existing city at (6, 9)).
+        let site = off(12, 9);
+        let our_pos = off(12, 8);
+        let foreign_pos = off(9, 9);
+        assert_eq!(our_pos.distance(site), 1);
+        assert_eq!(foreign_pos.distance(site), 3);
+
+        let view = peace_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Celts)
+                .city(1, ME, off(16, 9), 3)
+                .city(2, ENEMY, off(6, 9), 3)
+                .unit(1, ME, UnitKind::Settler, our_pos)
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p = hard_planner(&view);
+        let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        assert!(
+            !p.foreign_settler_beats_us(site, 1),
+            "our Settler 1 move away must beat a foreign Settler 3 tiles away that cannot found where it stands"
+        );
+
+        let (_, notes) = trace_settler(UnitId(1), Some(site), || p.choose_site(s));
+        assert!(
+            !notes
+                .iter()
+                .any(|n| n.contains("probe tile rejected: foreign settler near")),
+            "site should not be rejected for foreign settler near: {notes:?}"
+        );
+    }
+
+    #[test]
+    fn foreign_settler_able_to_found_this_turn_within_gap_still_rejects_site() {
+        // Same geometry as above, except the foreign Settler at (9, 9) stands on a legal
+        // site (no city within min_city_gap) so it can found on turn 0 before we arrive on turn 1.
+        let site = off(12, 9);
+        let our_pos = off(12, 8);
+        let foreign_pos = off(9, 9);
+
+        let view = peace_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Celts)
+                .city(1, ME, off(16, 9), 3)
+                .unit(1, ME, UnitKind::Settler, our_pos)
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p = hard_planner(&view);
+        let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        assert!(
+            p.foreign_settler_beats_us(site, 1),
+            "foreign Settler able to found on turn 0 within min_city_gap beats our 1-turn trip"
+        );
+
+        let (_, notes) = trace_settler(UnitId(1), Some(site), || p.choose_site(s));
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("probe tile rejected: foreign settler near")),
+            "site should be rejected when foreign settler can claim first: {notes:?}"
+        );
+    }
+
+    #[test]
+    fn closer_or_tied_foreign_settler_on_contested_site_still_rejects() {
+        // Even when the foreign Settler cannot found on its current tile (embarked on Coast),
+        // it still beats or ties us when it is closer to or tied on the contested site.
+        let site = off(12, 9);
+        let foreign_pos = off(11, 9); // 1 tile from site, on Coast (cannot found here)
+        assert_eq!(foreign_pos.distance(site), 1);
+
+        // Tied: our Settler also 1 tile away (1 turn, distance 1).
+        let tied_view = peace_view(
+            ViewBuilder::new(24, 16)
+                .city(1, ME, off(17, 9), 3)
+                .terrain(foreign_pos, Terrain::Coast)
+                .unit(1, ME, UnitKind::Settler, off(12, 8))
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p_tied = hard_planner(&tied_view);
+        assert!(
+            p_tied.foreign_settler_beats_us(site, 1),
+            "tied turns on a contested site should still back off"
+        );
+
+        // Tied on unroaded Hills: both adjacent Settlers need 2 moves (1 turn).
+        let hills_view = peace_view(
+            ViewBuilder::new(24, 16)
+                .city(1, ME, off(17, 9), 3)
+                .terrain(site, Terrain::Hills)
+                .terrain(foreign_pos, Terrain::Coast)
+                .unit(1, ME, UnitKind::Settler, off(12, 8))
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p_hills = hard_planner(&hills_view);
+        assert!(
+            p_hills.foreign_settler_beats_us(site, 1),
+            "tied adjacent Settlers on unroaded Hills (both 1 turn / 2 moves) must still back off"
+        );
+
+        // Closer: our Settler is 3 tiles away (2 turns) while foreign Settler is 1 tile away (1 turn).
+        let closer_view = peace_view(
+            ViewBuilder::new(24, 16)
+                .city(1, ME, off(19, 9), 3)
+                .terrain(foreign_pos, Terrain::Coast)
+                .unit(1, ME, UnitKind::Settler, off(15, 9))
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p_closer = hard_planner(&closer_view);
+        assert!(
+            p_closer.foreign_settler_beats_us(site, 2),
+            "closer foreign Settler must still reject the contested site"
+        );
+    }
+
+    #[test]
+    fn rival_settler_blocked_or_slowed_by_known_impassable_barrier_does_not_beat_us() {
+        // Rival Settler is 2 hexes straight-line from `site` (would tie/beat a 2-turn trip
+        // under straight-line distance) and cannot found where it stands (too close to its
+        // own city), but a known Mountain range blocks the direct path.
+        let site = off(12, 9);
+        let foreign_pos = off(10, 9);
+        assert_eq!(foreign_pos.distance(site), 2);
+
+        // Unreachable rival: ring of Mountains around `foreign_pos` seals it off.
+        let mut unreachable_builder = ViewBuilder::new(24, 16)
+            .faction(Faction::Celts)
+            .city(1, ME, off(18, 9), 3)
+            .city(2, ENEMY, off(7, 9), 3)
+            .unit(1, ME, UnitKind::Settler, off(15, 9)) // 3 tiles = 2 turns away
+            .unit(2, ENEMY, UnitKind::Settler, foreign_pos);
+        for n in foreign_pos.neighbors() {
+            unreachable_builder = unreachable_builder.terrain(n, Terrain::Mountains);
+        }
+        let unreachable_view = peace_view(unreachable_builder);
+        let p_unreachable = hard_planner(&unreachable_view);
+        assert!(
+            !p_unreachable.foreign_settler_beats_us(site, 2),
+            "unreachable rival behind Mountains must not beat our Settler"
+        );
+
+        // Slower rival: a Mountain wall between `foreign_pos` and `site` forces a detour
+        // that takes > 1 turn while our Settler is 1 move away.
+        let slower_view = peace_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Celts)
+                .city(1, ME, off(16, 9), 3)
+                .city(2, ENEMY, off(7, 9), 3)
+                .terrain(off(11, 8), Terrain::Mountains)
+                .terrain(off(11, 9), Terrain::Mountains)
+                .terrain(off(11, 10), Terrain::Mountains)
+                .unit(1, ME, UnitKind::Settler, off(12, 8)) // 1 tile = 1 turn away
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p_slower = hard_planner(&slower_view);
+        assert!(
+            !p_slower.foreign_settler_beats_us(site, 1),
+            "rival slowed by a Mountain barrier must not beat our Settler 1 move away"
+        );
+    }
+
+    #[test]
+    fn wartime_threat_still_blocks_site_one_move_away() {
+        // Safety control: at war with an enemy Spearman next to the site, our Settler
+        // 1 move away must still reject the site for unit safety.
+        let site = off(12, 9);
+        let our_pos = off(12, 8);
+        let view = ViewBuilder::new(24, 16)
+            .faction(Faction::Celts)
+            .city(1, ME, off(16, 9), 3)
+            .unit(1, ME, UnitKind::Settler, our_pos)
+            .unit(2, ENEMY, UnitKind::Spearman, off(11, 9))
+            .build();
+        let p = hard_planner(&view);
+        let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        let (_, notes) = trace_settler(UnitId(1), Some(site), || p.choose_site(s));
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("probe tile rejected:") && !n.contains("foreign settler")),
+            "wartime military threat must still reject the unsafe site: {notes:?}"
+        );
     }
 }
 

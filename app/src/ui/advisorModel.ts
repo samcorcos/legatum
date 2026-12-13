@@ -150,6 +150,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
     const item = order.type === 'SetProduction' ? order.item : order.queue[0];
     if (!item) return `${city.name} needs a build to use its Production.`;
+    if (item.kind === 'Project' && item.project === 'Grow') return `${city.name} uses its surplus Food to grow.`;
     if (item.kind === 'Unit' && item.unit === 'Settler') return 'A Settler founds a new city, and more cities grow your empire.';
     if (item.kind === 'Unit' && item.unit === 'Scout') return 'A Scout can find city sites, ruins and rivals.';
     if (item.kind === 'Unit') {
@@ -272,15 +273,18 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
   const needsPlace = item?.kind === 'Wonder';
   const placingThis = needsPlace && placingMatchesItem(ctx.placingBuild, city.id, item);
+  const grow = item?.kind === 'Project' && item.project === 'Grow';
   const verb = isRepair ? 'Repair' : 'Build';
+  const press = ctx.touch ? 'Tap' : 'Click';
+  const action = grow ? 'Grow' : `${verb} on ${name}`;
   const steps: AdvisorStep[] = [
-    { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name}.`, target: tile(city.pos) },
-    { instruction: name ? `${ctx.touch ? 'Tap' : 'Click'} ${verb} on ${name}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
+    { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
+    { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     ...(needsPlace
-      ? [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} the marked tile.`, target: tile(item.tile) }]
+      ? [{ instruction: `${press} the marked tile.`, target: tile(item.tile) }]
       : []),
   ];
-  return { id: `city:${city.id}`, title: name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
+  return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
     current: placingThis ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
