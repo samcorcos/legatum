@@ -399,7 +399,7 @@ export function foundCitySelected() {
   }
 }
 
-export function disbandSelected() {
+export function disbandSelected(advance = true) {
   const aircraft = selectedOwnAircraft();
   if (aircraft) {
     st().editOrders((orders) => setAirOrder(orders, { type: 'DisbandUnit', unit: aircraft.id }), 'commit');
@@ -408,7 +408,7 @@ export function disbandSelected() {
   }
   const u = selectedOwnUnit();
   if (!u || lockedRefusal(u)) return;
-  issue({ type: 'DisbandUnit', unit: u.id });
+  issue({ type: 'DisbandUnit', unit: u.id }, advance);
 }
 
 /** A key that would act on a greyed-out button says the button's reason instead of doing nothing. */

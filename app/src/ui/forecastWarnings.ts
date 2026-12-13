@@ -295,7 +295,10 @@ export function disbandUnitLabel(view: PlayerView): string | null {
         .map((c) => ({ c, at: distance(c.pos, pos) }))
         .sort((a, b) => a.at - b.at || a.c.id - b.c.id)[0]
     : undefined;
-  return near ? `${name} ${near.at === 0 ? 'in' : 'near'} ${near.c.name}` : name;
+  if (!near) return name;
+  if (near.at === 0) return `${name} in ${near.c.name}`;
+  if (near.at <= 3) return `${name} near ${near.c.name}`;
+  return `${name} (${near.at} tiles from ${near.c.name})`;
 }
 
 export function bankruptcyWarning(view: PlayerView): string | null {

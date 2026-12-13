@@ -411,6 +411,33 @@ describe('one decision at a time', () => {
       .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
+  it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
+    const { view, city, ctx } = await opening();
+    const targetUnit = view.units.find((u) => u.owner === view.me && u.military)!;
+    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] },
+      disband: { unit: targetUnit.id, kind: targetUnit.kind, pos: targetUnit.pos, city: null } };
+    // Before selection: rings the turn button with the human-readable unit label (no #id).
+    const before = advisorSuggestion({ ...ctx(), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
+    expect(before).toMatchObject({ title: 'Answer this first',
+      steps: [{ instruction: 'Tap Next: Treasury.', target: { kind: 'control', name: 'turn' } }] });
+    expect(before!.why).not.toMatch(/#\d+/);
+    // Once the endangered unit sheet is open, stop telling the player to tap Next: Treasury again.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
+    // With Research open over the selection, still tell the player to leave Research.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+    // Queuing DisbandUnit clears the treasury prompt; cancelling and deselecting restores the ring.
+    expect(advisorSuggestion({ ...ctx([{ type: 'DisbandUnit', unit: targetUnit.id }]), touch: true, phone: true, turnLabel: 'Next: Unit' }, ['welcome', 'report'], [])?.id).not.toBe('answer:treasury:');
+    const restored = advisorSuggestion({ ...ctx([]), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
+    expect(restored).toMatchObject({ id: 'answer:treasury:', steps: [{ instruction: 'Tap Next: Treasury.', target: { kind: 'control', name: 'turn' } }] });
+    // Completing unit: suppresses the navigation prompt once the completing city opens.
+    city.detail!.producing = { kind: 'Unit', unit: 'Archer' };
+    city.detail!.production_queue = [];
+    view.economy.bankruptcy = { gold: { total: -2, parts: [] },
+      disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
+  });
+
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {
     const { view, ctx } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;

@@ -51,6 +51,8 @@ describe('bankruptcy warnings', () => {
     view.players.find((p) => p.id === view.me)!.faction = 'Byzantium';
     view.economy.bankruptcy.disband!.pos = nearby;
     expect(disbandUnitLabel(view)).toBe(`Tagmatic Soldier near ${city.name}`);
+    view.economy.bankruptcy.disband!.pos = { q: city.pos.q + 5, r: city.pos.r };
+    expect(disbandUnitLabel(view)).toBe(`Tagmatic Soldier (5 tiles from ${city.name})`);
     // Missing owned cities falls back to the faction-specific unit name alone, never #id.
     view.cities = view.cities.filter((c) => c.owner !== view.me);
     expect(disbandUnitLabel(view)).toBe('Tagmatic Soldier');

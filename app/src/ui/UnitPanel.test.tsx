@@ -783,30 +783,50 @@ it('names one primary order for both the phone peek and the full card', () => {
 });
 
 it('phone peek surfaces Disband and Cancel order for the bankruptcy-targeted unit without changing ordinary turns', async () => {
-  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
-  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
-  const btn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
-  // Ordinary turn: no Disband in the short peek sheet.
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(btn('Disband')).toBeUndefined();
-  expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
-  // Bankruptcy targeting a different unit still leaves this unit's peek unchanged.
-  view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id + 99, kind: unit.kind, pos: unit.pos, city: null } };
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(btn('Disband')).toBeUndefined();
-  // Bankruptcy targeting this unit surfaces the warning and Disband without scrolling.
-  view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null } };
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
-  expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('false');
-  expect(btn('Cancel order')).toBeUndefined();
-  // Tapping Disband queues DisbandUnit and offers Cancel order right beside it.
-  act(() => btn('Disband')!.click());
-  expect(useGame.getState().orders[0]).toEqual([{ type: 'DisbandUnit', unit: unit.id }]);
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('true');
-  expect(btn('Cancel order')).toBeDefined();
-  // Cancelling removes DisbandUnit cleanly.
-  act(() => btn('Cancel order')!.click());
-  expect(useGame.getState().orders[0]).toEqual([]);
+  vi.useFakeTimers();
+  try {
+    const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
+    const other = { ...unit, id: unit.id + 50 };
+    view.units = [...view.units, other];
+    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    const btn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
+    // Ordinary turn: no Disband in the short peek sheet.
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')).toBeUndefined();
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
+    // Bankruptcy targeting a different unit still leaves this unit's peek unchanged.
+    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: other.id, kind: other.kind, pos: other.pos, city: null } };
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')).toBeUndefined();
+    // Bankruptcy targeting this unit surfaces the warning and Disband without scrolling.
+    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null } };
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
+    expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('false');
+    expect(btn('Cancel order')).toBeUndefined();
+    // Queuing a valid disband on another paid unit clears the forced-disband promise here; undoing restores it.
+    act(() => useGame.getState().editOrders(() => [{ type: 'DisbandUnit', unit: other.id }]));
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
+    expect(btn('Disband')).toBeUndefined();
+    act(() => useGame.getState().editOrders(() => []));
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')).toBeDefined();
+    // Tapping Disband queues DisbandUnit and keeps selection on this unit past the 120ms auto-advance window.
+    act(() => btn('Disband')!.click());
+    act(() => vi.advanceTimersByTime(250));
+    expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'DisbandUnit', unit: unit.id }]);
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('true');
+    expect(btn('Cancel order')).toBeDefined();
+    expect(container.querySelector('.btn.primary')).toBeNull();
+    // Cancelling removes DisbandUnit and restores the treasury warning.
+    act(() => btn('Cancel order')!.click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
+  } finally {
+    vi.useRealTimers();
+  }
 });
