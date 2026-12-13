@@ -227,6 +227,8 @@ export interface RenderInput {
   selectedCity: number | null;
   path: PathStep[] | null;
   pathAttack: boolean;
+  /** The selected unit is destroyed by city fire before anyone moves: fade the route and omit turn numerals (#1632 item 11). */
+  pathDoomed?: boolean;
   pathUnreachable: Hex | null;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
@@ -234,6 +236,8 @@ export interface RenderInput {
   /** This seat's campaigns: a broad arrow from the army to its city (drawn under units). */
   campaigns?: CampaignArrow[];
   pendingMarks: Map<number, PendingMark>;
+  /** Own units that walled-city fire destroys before anyone moves (and no queued upgrade saves): shown with a red cue on the map (#1632 item 15). */
+  doomedUnits?: ReadonlySet<number>;
   /** Stops the player placed on the selected unit's exact route (Shift+right-click), marked where the drawn route passes them. */
   routeStops?: Hex[];
   rangedTiles: { valid: Hex[]; blocked: Hex[] } | null;
@@ -1309,6 +1313,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (stride && !animFrame) y += stride.lift * z;
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
+    const doomed = u.owner === view.me && !!inp.doomedUnits?.has(u.id);
     if (far) {
       drawPip(ctx, look, u.owner, u.military, x, y, tw, dpr, u.kind as UnitKind, factionOf.get(u.owner));
       const rank = u.military ? rankLevel(u.level ?? 0, factionOf.get(u.owner)) : null;
@@ -1322,7 +1327,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const width = 20;
         drawRankInsignia(ctx, rank, x + tw * 0.9 - width / 2, y - tw * 0.8 - width * 34 / 48, width);
       }
-      if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, tw);
+      if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, tw, 0, doomed);
       if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
       // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel.
       if (strengthCue?.targets.has(u.id)) {
@@ -1333,7 +1338,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
     const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
-    drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
+    drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100 || doomed) });
     const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
     const embarked = unitTile?.terrain === 'Coast';
     if (embarked && inp.idle && !inp.unitPos.has(u.id)) {
@@ -1341,7 +1346,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
     const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null);
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null, doomed);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -2114,7 +2119,7 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
   return null;
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null) {
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {
   if (embarked) {
     const hull = embarkHullImage();
     if (hull) {
@@ -2143,7 +2148,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
     drawEraPlaque(ctx, unitEra(u.kind as UnitKind), x, py, w, FONTS[look].display);
     drop = Math.max(drop, py + plaqueHeight(w) / 2 + 1.5 - (y + w * 1.04 + 3));
   }
-  if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
+  if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, w, drop, doomed);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
   // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.
   if (names && u.name && u.military) names.out.push({ id: u.id, pos: u.pos, name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
@@ -2155,6 +2160,8 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   // The strength cue: an enemy your selected unit could attack this turn carries how much stronger or weaker it is in that fight.
   if (cue?.targets.has(u.id)) drawStrengthChip(ctx, matchupStrength(u, faction, cue.sel, false), matchupStrength(cue.sel, cue.selFaction, u, true), bx + 5, y - w * 0.85 - 5, FONTS[look].sans, 1, false, cue.neutralBarbarians && isBarbarian(u.owner));
   if (mark) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, MARK_ICON[mark]);
+  // A unit walled-city fire destroys before anyone moves wears a red alert mark so it reads on the map without opening the card (#1632 item 15).
+  else if (mine && doomed) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   // An idle unit (short of a strategic resource) wears the alert mark until its supply returns; a pending order's badge takes the spot first.
   else if (mine && u.unsupplied) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.42, '', true, 'ui-alert');
   else if (mine && u.standing_order) drawBadge(ctx, look, bx, y - w * 0.85, w * 0.38, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
@@ -2181,7 +2188,7 @@ function drawRouteRisk(ctx: CanvasRenderingContext2D, S: MapStyle, p: { x: numbe
   ctx.restore();
 }
 
-function drawRoute(
+export function drawRoute(
   ctx: CanvasRenderingContext2D,
   inp: RenderInput,
   S: MapStyle,
@@ -2200,6 +2207,7 @@ function drawRoute(
   const cut = Math.min(12, d * 0.5);
   const end = { x: last.x - ((last.x - prev.x) / d) * cut, y: last.y - ((last.y - prev.y) / d) * cut };
   ctx.save();
+  if (inp.pathDoomed) ctx.globalAlpha = 0.35;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const trace = () => {
@@ -2223,56 +2231,59 @@ function drawRoute(
   ctx.lineWidth = 2;
   if (S.ink.routeDash) {
     ctx.setLineDash(S.ink.routeDash);
-    ctx.lineDashOffset = -(inp.pulseTime ?? inp.time) / 60;
+    ctx.lineDashOffset = inp.pathDoomed ? 0 : -(inp.pulseTime ?? inp.time) / 60;
   }
   ctx.stroke();
   ctx.setLineDash([]);
-  // Stops the player placed: a small ink pip, smaller than and distinct from a turn roundel (which wins where both fall).
-  for (const stop of inp.routeStops ?? []) {
-    const st = path.find((x) => x.hex.q === stop.q && x.hex.r === stop.r);
-    if (!st || st.endsTurn || st === path[path.length - 1]) continue;
-    const p = P(st.hex);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = S.ink.markerFill;
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-  // Turn markers: roundels with the turn in roman numerals.
-  for (const st of path) {
-    if (!st.endsTurn) continue;
-    const p = P(st.hex);
-    const F = FONTS[look];
-    ctx.lineWidth = 1.2;
-    {
+  // A doomed unit never walks this route, so omit waypoint pips and turn numerals (#1632 item 11).
+  if (!inp.pathDoomed) {
+    // Stops the player placed: a small ink pip, smaller than and distinct from a turn roundel (which wins where both fall).
+    for (const stop of inp.routeStops ?? []) {
+      const st = path.find((x) => x.hex.q === stop.q && x.hex.r === stop.r);
+      if (!st || st.endsTurn || st === path[path.length - 1]) continue;
+      const p = P(st.hex);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
       ctx.fillStyle = S.ink.markerFill;
       ctx.fill();
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
-      ctx.font = `700 13px ${F.display}`;
+      ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
     }
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(roman(st.turn), p.x, p.y + 1);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
+    // Turn markers: roundels with the turn in roman numerals.
+    for (const st of path) {
+      if (!st.endsTurn) continue;
+      const p = P(st.hex);
+      const F = FONTS[look];
+      ctx.lineWidth = 1.2;
+      {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = S.ink.markerFill;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+        ctx.font = `700 13px ${F.display}`;
+      }
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(roman(st.turn), p.x, p.y + 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
   }
   ctx.restore();
-  if (!S.ink.routeDash) return null;
+  if (!S.ink.routeDash || inp.pathDoomed) return null;
   // Everything the route draws: the line and its shadow, and the turn roundels (radius 11).
   const pad = 14;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);

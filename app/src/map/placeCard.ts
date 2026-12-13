@@ -34,30 +34,35 @@ export function placeCard(
   const below = hex.y + hex.r + gap, above = hex.y - hex.r - gap - size.height;
   const topmost = area.top + 8, lowest = area.bottom - size.height - 8;
   const leftmost = area.left + 8, rightmost = area.right - size.width - 8;
+  // Panels inside a soft edge (the race table and This Turn in the sidebar) cost only as that edge.
+  const within = (b: Box, o: Box) => b.left >= o.left - 1 && b.right <= o.right + 1 && b.top >= o.top - 1 && b.bottom <= o.bottom + 1;
+  avoid = avoid.filter((b) => !(more.soft ?? []).some((o) => within(b, o)));
+  // Clear edges beside hard panels (e.g. just right of the unit panel at 1000x600) so a hover card never covers the panel title (#1632 item 13).
+  const panelClearXs = avoid.flatMap((p) => [p.right + gap, p.left - size.width - gap]).filter((x) => x >= leftmost && x <= rightmost);
+  const panelClearYs = avoid.flatMap((p) => [p.bottom + gap, p.top - size.height - gap]).filter((y) => y >= topmost && y <= lowest);
   // The four sides centred on the hex, then each side slid to the ends of its free axis (a tall card
   // beside the hex can sit diagonally off a route that runs straight into it).
   const sides = [
-    { dx: 1, dy: 0, at: [{ left: right, top: clampY(hex.y - size.height / 2) }, { left: right, top: topmost }, { left: right, top: lowest }] },
-    { dx: -1, dy: 0, at: [{ left, top: clampY(hex.y - size.height / 2) }, { left, top: topmost }, { left, top: lowest }] },
-    { dx: 0, dy: 1, at: [{ left: clampX(hex.x - size.width / 2), top: below }, { left: leftmost, top: below }, { left: rightmost, top: below }] },
-    { dx: 0, dy: -1, at: [{ left: clampX(hex.x - size.width / 2), top: above }, { left: leftmost, top: above }, { left: rightmost, top: above }] },
+    { dx: 1, dy: 0, at: [{ left: right, top: clampY(hex.y - size.height / 2) }, { left: right, top: topmost }, { left: right, top: lowest }, ...panelClearYs.map((top) => ({ left: right, top }))] },
+    { dx: -1, dy: 0, at: [{ left, top: clampY(hex.y - size.height / 2) }, { left, top: topmost }, { left, top: lowest }, ...panelClearYs.map((top) => ({ left, top }))] },
+    { dx: 0, dy: 1, at: [{ left: clampX(hex.x - size.width / 2), top: below }, { left: leftmost, top: below }, { left: rightmost, top: below }, ...panelClearXs.map((x) => ({ left: x, top: below }))] },
+    { dx: 0, dy: -1, at: [{ left: clampX(hex.x - size.width / 2), top: above }, { left: leftmost, top: above }, { left: rightmost, top: above }, ...panelClearXs.map((x) => ({ left: x, top: above }))] },
   ];
   const route = more.route;
   const away = route ? { x: hex.x - route.from.x, y: hex.y - route.from.y } : null;
   const ordered = away ? [...sides].sort((a, b) => (b.dx * away.x + b.dy * away.y) - (a.dx * away.x + a.dy * away.y)) : sides;
   // Centred positions first, then the slid ones (stable order breaks ties).
   // Last, the map's top and bottom strips in the hex's own column (a tall card at 1000x600 whose target sits
-  // just below the unit: the strip above the unit is free), then flush against the map's left and right edges:
+  // just below the unit: the strip above the unit is free), then clear of hard panels, then flush against the map's left and right edges:
   // away from the hex, but it may keep the unit in view where nothing beside the hex can.
   const strips = [topmost, lowest].map((top) => ({ left: clampX(hex.x - size.width / 2), top }));
-  const edges = [...strips, ...[clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }])];
-  const beside = [0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k]));
+  const panelLanes = [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => panelClearXs.map((x) => ({ left: x, top })));
+  const edges = [...strips, ...panelLanes, ...[clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }])];
+  const maxAt = Math.max(...ordered.map((s) => s.at.length));
+  const beside = Array.from({ length: maxAt }, (_, k) => ordered.flatMap((s) => (s.at[k] ? [s.at[k]] : []))).flat();
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
-  // Panels inside a soft edge (the race table and This Turn in the sidebar) cost only as that edge.
-  const within = (b: Box, o: Box) => b.left >= o.left - 1 && b.right <= o.right + 1 && b.top >= o.top - 1 && b.bottom <= o.bottom + 1;
-  avoid = avoid.filter((b) => !(more.soft ?? []).some((o) => within(b, o)));
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;

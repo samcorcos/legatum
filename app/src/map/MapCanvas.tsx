@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
-import { cityFireIsLethal, routeCityFireText } from '../cityFire';
+import { cityFireIsLethal, routeCityFireText, upgradeSaves } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { draw, HEX_SIZE, perf, recoverTerrainCaches, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
@@ -94,7 +94,7 @@ export function frameChanged<T extends Record<string, unknown>>(prev: T, next: T
 }
 
 /** The fields that follow the tile under the pointer: the hover mark and the selected unit's route preview. */
-const HOVER_FIELDS = new Set(['hover', 'hoverSelect', 'pathInfo', 'pathAttack']);
+const HOVER_FIELDS = new Set(['hover', 'hoverSelect', 'pathInfo', 'pathAttack', 'pathDoomed']);
 /** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
 const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
@@ -425,6 +425,18 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Walled enemy cities destroy the selected unit before anyone moves: the move preview drops its path line
   // and every line about what the unit would do afterwards (arrival, detours, captures).
   const previewDoomed = !!view && !!ownSel && aim !== 'ranged' && cityFireIsLethal(view, ownSel);
+  // Own units walled-city fire destroys before anyone moves (unless a queued upgrade saves them): shown with a red cue on the map (#1632 item 15).
+  const doomedUnits = useMemo(() => {
+    const ids = new Set<number>();
+    if (!view) return ids;
+    for (const u of view.units) {
+      if (u.owner !== view.me || !u.military) continue;
+      if (!cityFireIsLethal(view, u)) continue;
+      if (upgradeSaves(view, u) && orders.some((o) => o.type === 'UpgradeUnit' && o.unit === u.id)) continue;
+      ids.add(u.id);
+    }
+    return ids;
+  }, [view, orders]);
   const pathInfo = useMemo(() => {
     if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
     if (waypointBase?.length) {
@@ -630,8 +642,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     selection,
     pathInfo,
     pathAttack,
+    pathDoomed: previewDoomed,
     pendingLines,
     pendingMarks,
+    doomedUnits,
     campaigns,
     stops: [] as Hex[],
     cityFocuses,
@@ -661,7 +675,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1271,10 +1285,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         selectedCity: f.selection?.kind === 'city' ? f.selection.id : null,
         path: f.pathInfo?.steps ?? null,
         pathAttack: f.pathAttack,
+        pathDoomed: f.pathDoomed,
         pathUnreachable: f.pathInfo?.unreachable ?? null,
         pathRisk: f.pathInfo?.risk?.hex ?? null,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
+        doomedUnits: f.doomedUnits,
         campaigns: f.campaigns,
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
@@ -1730,11 +1746,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return { x: at.x, y: at.y, r, avoid, banners: banners.current.map(rect), unit, route };
   })() : null;
 
-  // Keep the action outside the phone forecast's scrolling text. A later or doomed attack only confirms an order.
+  // Keep the action outside the phone forecast's scrolling text. A later-turn attack only confirms an order;
+  // a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const phoneForecast = phone && activePreview && !previewPeace && forecast;
-  const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
-  const confirmButton = activePreview && !previewPeace && (
-    <button className={`btn${previewDoomed ? '' : ' primary'} confirm-order`} disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button>
+  const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? ((reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
+  const confirmButton = activePreview && !previewPeace && !previewDoomed && (
+    <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button>
   );
 
   return (

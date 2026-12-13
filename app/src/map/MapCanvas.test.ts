@@ -6,6 +6,7 @@ import { MapCanvas } from './MapCanvas';
 import { draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
+import * as cityFire from '../cityFire';
 import { FixtureClient } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { celebrationFixture } from '../test/celebrationFixture';
@@ -502,6 +503,29 @@ it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack 
   tap(defender.pos);
   expect(document.querySelector('.forecast-kind')?.textContent).toBe('Attack');
   expect(document.querySelector('.confirm-order')?.textContent).toBe(label);
+});
+
+it('drops Confirm order on a doomed unit preview while keeping Close and Tile details (#1632 item 19)', () => {
+  vi.useFakeTimers(); capture();
+  const client = useGame.getState().client as FixtureClient;
+  const state = client.debugState();
+  const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
+  state.terrain.fill('Grassland');
+  spear.pos = { q: 5, r: 5 };
+  spear.hp = 5;
+  state.units = [spear];
+  const spy = vi.spyOn(cityFire, 'cityFireIsLethal').mockImplementation((_v, u) => u.id === spear.id);
+  try {
+    const dest = { q: 6, r: 5 };
+    act(() => useGame.setState({ views: [client.view(0)], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+    tap(dest);
+    expect(document.querySelector('.map-touch-card')).not.toBeNull();
+    expect(document.querySelector('.confirm-order')).toBeNull();
+    expect(document.querySelector('[aria-label="Close tile actions"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="touch-tile-details"]')).not.toBeNull();
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 it('long-press opens actions without an order, including the native contextmenu and release', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as cityFire from '../cityFire';
 import { FixtureClient } from '../test/fixtureEngine';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { neighbors, tileIndex } from '../hex';
@@ -370,6 +371,7 @@ describe('one decision at a time', () => {
     const { view, unit, plan, ctx } = await opening();
     unit.kind = 'Spearman';
     unit.military = true;
+    view.units = view.units.filter((u) => u.owner !== view.me || u.id === unit.id);
     const index = tileIndex(unit.pos, view.width, view.height);
     view.tiles[index] = { ...view.tiles[index]!, terrain };
     const selection = { kind: 'unit', id: unit.id };
@@ -910,5 +912,31 @@ it('the Settler card never promises a Best spot marker, since the map shows none
     const step = advisorSuggestion(ctx([plan[0], plan[2]], null, p), ['welcome'], [])?.steps[1];
     expect(step?.target).toBeNull();
     expect(step?.instruction).toMatch(/^Move it to a safe city site and found a city there\. If the map marks a Best spot/);
+  }
+});
+
+it('skips doomed units in unitSuggestion and names the place when two units share a name (#1632 item 22)', async () => {
+  const { view, city, unit, plan, ctx } = await opening();
+  const doomedPos = neighbors(city.pos)[0]!;
+  const doomedUnit = { ...unit, id: 9201, kind: 'Spearman' as const, military: true, hp: 5, pos: doomedPos };
+  const safeUnit = { ...unit, id: 9202, kind: 'Spearman' as const, military: true, hp: 100, pos: city.pos };
+  view.units = [...view.units.filter((u) => u.owner !== view.me), doomedUnit, safeUnit];
+
+  const spy = vi.spyOn(cityFire, 'cityFireIsLethal').mockImplementation((_v, u) => u.id === doomedUnit.id);
+  try {
+    // Even when the doomed unit is selected and has a planned MoveUnit, unitSuggestion skips it and advises the surviving Spearman,
+    // naming its place ("in <city>") because two own units share the name.
+    const movePlan: Order[] = [
+      plan[0],
+      { type: 'MoveUnit', unit: doomedUnit.id, to: neighbors(doomedPos)[0]! },
+      { type: 'MoveUnit', unit: safeUnit.id, to: neighbors(city.pos)[0]! },
+      plan[2],
+    ];
+    const card = advisorSuggestion(ctx([plan[0], plan[2]], { kind: 'unit', id: doomedUnit.id }, movePlan), ['welcome', 'report', 'howToWin', 'rivers'], []);
+    expect(card?.id).toBe(`unit:${safeUnit.id}`);
+    expect(card?.title).toContain(`in ${city.name}`);
+    expect(card?.steps[0].instruction).toContain(`in ${city.name}`);
+  } finally {
+    spy.mockRestore();
   }
 });

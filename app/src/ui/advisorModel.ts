@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { cityFireIsLethal } from '../cityFire';
+import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -258,6 +260,14 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
 const tile = (hex: Hex): AdvisorTarget => ({ kind: 'tile', hex });
 const control = (name: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>['name'], value?: string): AdvisorTarget => ({ kind: 'control', name, value });
 const unitName = (v: PlayerView, u: UnitView) => itemName({ kind: 'Unit', unit: u.kind }, factionOf(v));
+/** Names the place when two of the player's own units share a name so the lesson points to the right one (#1632 item 22). */
+function advisorUnitLabel(v: PlayerView, u: UnitView): string {
+  const base = unitName(v, u);
+  if (ownUnits(v).filter((other) => unitName(v, other) === base).length <= 1) return base;
+  const place = placeName(v, u.pos, Infinity);
+  if (!place) return base;
+  return v.cities.some((c) => hexEq(c.pos, u.pos)) ? `${base} in ${place}` : `${base} ${place}`;
+}
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
 function placingMatchesItem(place: AdvisorContext['placingBuild'], cityId: number, item: ProductionItem | undefined): boolean {
@@ -308,7 +318,9 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
     current: ctx.techOpen ? 1 + done : 0, steps };
 }
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
-  const name = unitName(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
+  // Walled-city fire destroys this unit before anyone moves: skip doomed units except for a ranged shot that still lands (#1632 item 22).
+  if (cityFireIsLethal(ctx.view, unit) && order?.type !== 'RangedAttack') return null;
+  const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
