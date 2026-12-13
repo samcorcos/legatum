@@ -1,6 +1,6 @@
 import { empireTitle } from './empires';
 import { isBarbarian } from './barbarians';
-import type { DiplomaticAction, Order, PlayerView, TeamId, TreatyKind, Hex, Event, UnitKind } from './types';
+import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { canEmbarkCoast, moveCost } from './data';
 import { bordersOpen } from './deals';
@@ -161,6 +161,20 @@ export function unqueuedTeams(view: PlayerView, orders: Order[], teams: TeamId[]
  */
 export const endsOffers = (o: Order) => o.type === 'DeclareWar' || (o.type === 'BreakTreaty' && o.agreement !== 'OpenBorders');
 
+// Exits and declarations resolve before joins. A decline can still be recorded first.
+export function endsCall(order: Order, call: WarCall): boolean {
+  return order.type === 'DeclareWar' ? order.against === call.ally || order.against === call.target
+    : order.type === 'BreakTreaty' && order.agreement !== 'OpenBorders' && order.with === call.ally;
+}
+
+/** Plans are in seat order. Only the first order in each ordinary team slot can end a call. */
+export function callEnding(view: PlayerView, plans: { order: Order }[], call: WarCall): Order | undefined {
+  for (const team of [call.ally, call.target]) {
+    const order = plans.find((q) => diplomacySlot(view, q.order) === team)?.order;
+    if (order && endsCall(order, call)) return order;
+  }
+}
+
 /**
  * The queued order (ours or a teammate's) that already settles incoming offer `p`: a reply to it,
  * or a war or exit toward its sender (playtest 8.9.2: declaring War on Switzerland left
@@ -219,9 +233,16 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
 }
 
 /** Merge this browser's queued diplomatic plans into the same contract online publishes. */
-export function withLocalDiplomacy(view: PlayerView, humans: number[], orders: Order[][]): PlayerView {
+export function withLocalDiplomacy(view: PlayerView, humans: number[], orders: Order[][], errors?: OrderError[][]): PlayerView {
   const local = new Set(humans);
-  const queued = [...view.diplomacy.queued.filter((q) => !local.has(q.player)), ...orders.flatMap((os, seat) => view.players.some((p) => p.id === humans[seat] && p.team === view.team) ? os.filter((o) => otherTeam(view, o) !== null).map((order) => ({ player: humans[seat], order })) : [])];
+  const queued = view.diplomacy.queued.filter((q) => !local.has(q.player));
+  orders.forEach((os, seat) => {
+    const player = humans[seat];
+    if (player === undefined || !view.players.some((p) => p.id === player && p.team === view.team)) return;
+    os.forEach((order, index) => {
+      if (otherTeam(view, order) !== null && !errors?.[seat]?.some((e) => e.index === index)) queued.push({ player, order });
+    });
+  });
   queued.sort((a, b) => a.player - b.player);
   return { ...view, diplomacy: { ...view.diplomacy, queued } };
 }

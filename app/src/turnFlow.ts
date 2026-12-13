@@ -3,7 +3,7 @@ import { goldForViewer } from './deals';
 import { effectiveResearchQueue, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitsNeedingOrders } from './orders';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction } from './ui/forecastWarnings';
-import { incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
+import { callEnding, incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
 import { disbandUnitLabel } from './ui/forecastWarnings';
@@ -120,15 +120,14 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const refused = (refusal && shortRefusal(refusal)) || undefined;
       return { kind: 'city', id: c.id, label: refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid), ...(refused ? { refused } : {}) };
     });
-  const plans = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local
-    ? local.orders.map((os, seat) => os.filter((_, i) => !local.errors[seat]?.some((e) => e.index === i))) : [valid]).diplomacy.queued : [];
+  const plans = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors).diplomacy.queued : [];
   return [
     // Answered, or ended by a queued war or exit toward its sender: no longer a decision.
     ...incomingOffers(view).filter((p) => !offerSettledBy(view, plans, p))
       .sort((a, b) => a.id - b.id).map((p): PendingDecision => ({ kind: 'diplomacy', id: p.id, team: proposalCounterparty(view, p, view.team),
         label: offerDecisionLabel(view, p) })),
-    // A call to arms is answered with Join or Decline; a queued reply settles it. Letting it lapse declines.
-    ...incomingCalls(view).filter((c) => !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
+    // No answer needed if a declaration or Alliance exit makes the call lapse before Join.
+    ...incomingCalls(view).filter((c) => !callEnding(view, plans, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
       .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally,
         label: `Call to arms: ${teamName(view, c.ally)} asks you to join its war on ${teamName(view, c.target)} (answer by turn ${c.respond_by})` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.

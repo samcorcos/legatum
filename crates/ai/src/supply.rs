@@ -178,8 +178,8 @@ pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resou
     budget(view, orders).1
 }
 
-/// Counterparty team of a diplomatic order, matching `legatum_core::diplomacy::other_team`
-/// so `immediate_war_teams` applies core's first-order-per-pair (`chosen_orders`) precedence.
+/// Team slot used by an ordinary diplomatic order for first-order-per-pair precedence.
+/// Call IDs are distinct from treaty proposals and never consume the ally's team slot.
 fn diplomatic_other_team(
     view: &PlayerView,
     my_team: legatum_core::TeamId,
@@ -190,15 +190,6 @@ fn diplomatic_other_team(
         Order::BreakTreaty { with, .. } => Some(*with),
         Order::ProposeTreaty { to, .. } => Some(*to),
         Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
-            if let Some(call) = view
-                .diplomacy
-                .calls
-                .iter()
-                .find(|c| c.id == *proposal && c.team == my_team)
-                .filter(|_| matches!(order, Order::RespondToProposal { .. }))
-            {
-                return Some(call.ally);
-            }
             let p = view
                 .diplomacy
                 .proposals

@@ -856,7 +856,7 @@ impl Diplomat<'_> {
         // An ally's war is a call to arms: join when the target is about to win or a campaign
         // against it is affordable and can reach it; decline otherwise (the Alliance stands).
         for call in &v.diplomacy.calls {
-            if handled.contains(&call.ally) || !self.alive(call.target) {
+            if !self.alive(call.target) {
                 continue;
             }
             let yes = Order::RespondToProposal {
@@ -874,7 +874,6 @@ impl Diplomat<'_> {
             };
             if self.legal(&order) {
                 out.push(order);
-                handled.insert(call.ally);
             }
         }
         for team in teams {

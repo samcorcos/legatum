@@ -374,8 +374,8 @@ fn coalition_disengage(v: &PlayerView, other: TeamId) -> bool {
         && (coalition_pressure(v, other) < 60 || best >= coalition_pressure(v, other) + 10)
 }
 
-/// The team a diplomatic order is addressed to, as core's `other_team` reads it from what this
-/// player can see; `None` for a non-diplomatic order or an unknown proposal.
+/// Team slot consumed by an ordinary diplomatic order. Calls share the proposal ID
+/// sequence but live outside the proposals list and use their own slots.
 fn order_counterparty(v: &PlayerView, order: &Order) -> Option<TeamId> {
     match order {
         Order::DeclareWar { against, .. } => Some(*against),
@@ -383,14 +383,6 @@ fn order_counterparty(v: &PlayerView, order: &Order) -> Option<TeamId> {
         Order::ProposeTreaty { to, .. } => Some(*to),
         Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
             let d = &v.diplomacy;
-            if matches!(order, Order::RespondToProposal { .. })
-                && let Some(call) = d
-                    .calls
-                    .iter()
-                    .find(|c| c.id == *proposal && c.team == v.team)
-            {
-                return Some(call.ally);
-            }
             d.proposals
                 .iter()
                 .find(|p| p.id == *proposal)
@@ -478,15 +470,15 @@ impl Planner<'_> {
     /// each declaration takes effect: a surprise war starts this turn, before `GiveGold`, and
     /// drags in the allies listed in `new_wars`; a breach or guaranteed-Peace declaration
     /// starts at the turn boundary, after gifts, so it blocks nothing this turn. Core takes only
-    /// the first diplomatic order to each team (`chosen_orders`), so a declaration that follows
-    /// a response or proposal to the same team starts nothing. A declaration the preview does
+    /// the first ordinary diplomatic order to each team (`chosen_orders`), so a declaration that follows
+    /// a treaty response or proposal to the same team starts nothing. A declaration the preview does
     /// not list is counted against its target only, to stay safe.
     pub(crate) fn war_before_gifts(&self, decisions: &[Order]) -> Vec<TeamId> {
         let v = self.view();
         let mut teams = BTreeSet::new();
         let mut slots = BTreeSet::new();
         for o in self.orders.iter().chain(decisions) {
-            // The first diplomatic order to a team takes its slot; later ones are dropped.
+            // Call responses leave the team slot free for an ordinary order.
             if let Some(other) = order_counterparty(v, o)
                 && !slots.insert(other)
             {
@@ -804,11 +796,7 @@ impl Planner<'_> {
         // An ally's war is a call we may decline: join what is worth fighting, stay allied
         // and at Peace with the rest.
         for call in &v.diplomacy.calls {
-            // One diplomatic order per other team per turn: an answer to an offer from the same
-            // ally already used it, and the call lapses as a decline.
-            if handled.contains(&call.ally) {
-                continue;
-            }
+            // Each call has its own slot, even if we already answered this ally.
             let join = Order::RespondToProposal {
                 proposal: call.id,
                 accept: true,
@@ -821,7 +809,6 @@ impl Planner<'_> {
             };
             if legal(&order) {
                 decisions.push(order);
-                handled.insert(call.ally);
             }
         }
         // Peace we sign this turn: an Alliance offer to a team still at War with one of these

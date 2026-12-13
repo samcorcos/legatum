@@ -220,9 +220,10 @@ it.each([[5, 6], [6, 5]])('answers calls from one ally in order %i then %i and c
   const decline: Order = { type: 'RespondToProposal', proposal: second, accept: false };
   const war: Order = { type: 'DeclareWar', against: 2, breach: false };
   const trade: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade' };
-  const one = queueDiplomacy([war], join, view);
+  const one = queueDiplomacy([], join, view);
   expect(pending(one)).toEqual([second]);
   expect(replacesText(view, one, trade)).toBeNull();
+  one.unshift(war);
   expect(unqueuedTeams(view, one, [1, 2])).toEqual([1]);
   const both = queueDiplomacy(queueDiplomacy(one, trade, view), decline, view);
   expect(both).toEqual([war, join, trade, decline]);

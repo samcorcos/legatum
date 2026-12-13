@@ -1,5 +1,5 @@
 //! V4 uses only public diplomacy and fogged combat evidence; resolve the real boundaries.
-use legatum_ai::{Brain, PROXY_VERSION, ProxyBrain, ProxyV2Brain};
+use legatum_ai::{Brain, PROXY_VERSION, ProxyBrain, ProxyV2Brain, ScriptedBrain};
 use legatum_core::diplomacy::{RelationState, TreatyKind};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::Map;
@@ -173,6 +173,35 @@ fn a_war_the_proxy_declares_calls_its_ally_to_arms() {
             .any(|e| matches!(e, Event::CallToArms { call } if call.team == TeamId(2) && call.ally == TeamId(0))),
         "{events:?}"
     );
+}
+
+#[test]
+fn hard_and_proxy_answer_both_calls_from_one_ally() {
+    let s = sign(&situation(), 2, 0, TreatyKind::Alliance);
+    let wars = [1, 3].map(|target| Order::DeclareWar {
+        against: TeamId(target),
+        breach: false,
+    });
+    let (s, _) = resolve_turn(&s, &BTreeMap::from([(PlayerId(2), wars.to_vec())]));
+    let view = player_view(&s, ME);
+    assert_eq!(view.diplomacy.calls.len(), 2);
+    let mut hard = ScriptedBrain::with_difficulty(Faction::India, 44, ME, AiDifficulty::Hard);
+    for (brain, orders) in [
+        ("Hard", hard.orders(&view)),
+        ("Proxy", ProxyBrain.orders(&view)),
+    ] {
+        let errors = validate_orders(&s, ME, &orders);
+        assert!(errors.is_empty(), "{brain}: {errors:?}");
+        for call in &view.diplomacy.calls {
+            assert!(
+                orders.iter().any(|o| matches!(
+                    o,
+                    Order::RespondToProposal { proposal, .. } if *proposal == call.id
+                )),
+                "{brain} missed {call:?}: {orders:?}"
+            );
+        }
+    }
 }
 
 #[test]
