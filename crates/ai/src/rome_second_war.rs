@@ -17,10 +17,15 @@ const STORM_MIN_DAMAGE: i32 = 40;
 
 impl Planner<'_> {
     pub(crate) fn rome_second_on(&self) -> bool {
+        let last_turn = if self.faction == Faction::Rome {
+            180
+        } else {
+            LAST_TURN
+        };
         self.conquest_opening_faction()
             && self.difficulty == AiDifficulty::Hard
             && self.decisions.rome_second_war > 0
-            && self.view().turn <= LAST_TURN
+            && self.view().turn <= last_turn
             && (self.view().turn >= FIRST_TURN
                 || (self.faction == Faction::Rome
                     && self.view().turn >= 25
@@ -93,13 +98,18 @@ impl Planner<'_> {
     fn rome_second_soft(&self, city: &CityView) -> bool {
         let v = self.view();
         let at_war = v.at_war(v.me, city.owner);
+        let max_defenders = if self.faction == Faction::Rome {
+            2
+        } else {
+            SOFT_DEFENDERS
+        };
         let fresh_neighbour = self
             .ctx
             .own_units
             .iter()
             .filter(|unit| self.rome_second_fit(unit))
             .any(|unit| unit.pos.distance(city.pos) <= NEIGHBOUR_RANGE)
-            && self.rome_second_visible_defenders(city) <= SOFT_DEFENDERS;
+            && self.rome_second_visible_defenders(city) <= max_defenders;
         !city.owner.is_barbarian()
             && !v.same_team(v.me, city.owner)
             && (!city.walls || self.rome_siege_covers(city))
