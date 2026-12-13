@@ -20,6 +20,8 @@
   /* The empire's controls are placed one by one against the screen's edges, not stacked in a side column. */
   .game .right-sidebar { position: absolute; inset: 0; width: auto; max-width: none; z-index: 6; pointer-events: none; display: block; }
   .game .right-sidebar > * { pointer-events: auto; }
+  /* The World map scrim is inside this stacking context. Cover the selection sheet (7) and Settle lens (67). */
+  .game .right-sidebar:has(> .minimap-overview-scrim) { z-index: 68; }
 
   .phone-vp-strip {
     position: absolute; top: calc(var(--phone-top) + 6px); left: 8px; right: 8px; height: var(--phone-strip-h);
