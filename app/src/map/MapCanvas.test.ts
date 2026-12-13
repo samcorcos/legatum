@@ -528,6 +528,28 @@ it('drops Confirm order on a doomed unit preview while keeping Close and Tile de
   }
 });
 
+it('keeps the doomed map cue when a queued saving upgrade is rejected in orderErrors (#1632 item 15)', () => {
+  const client = useGame.getState().client as FixtureClient;
+  const view = client.view(0);
+  const spear = view.units.find((u) => u.owner === 0 && u.military)!;
+  const lethalSpy = vi.spyOn(cityFire, 'cityFireIsLethal').mockImplementation((_v, u) => u.id === spear.id);
+  const savesSpy = vi.spyOn(cityFire, 'upgradeSaves').mockImplementation((_v, u) => u.id === spear.id);
+  try {
+    const orders = [[{ type: 'UpgradeUnit' as const, unit: spear.id }]];
+    act(() => useGame.setState({ views: [view], orders, errors: [[]] }));
+    frame(100);
+    expect(vi.mocked(draw).mock.calls.at(-1)?.[1].doomedUnits?.has(spear.id)).toBe(false);
+
+    // Reject the queued upgrade via orderErrors without changing orders: the doomed map cue returns.
+    act(() => useGame.setState({ errors: [[{ index: 0, message: 'Not enough Gold to upgrade.' }]] }));
+    frame(200);
+    expect(vi.mocked(draw).mock.calls.at(-1)?.[1].doomedUnits?.has(spear.id)).toBe(true);
+  } finally {
+    lethalSpy.mockRestore();
+    savesSpy.mockRestore();
+  }
+});
+
 it('long-press opens actions without an order, including the native contextmenu and release', () => {
   vi.useFakeTimers(); capture();
   const unit = useGame.getState().views![0].units[0];

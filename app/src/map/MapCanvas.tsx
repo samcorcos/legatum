@@ -425,18 +425,19 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Walled enemy cities destroy the selected unit before anyone moves: the move preview drops its path line
   // and every line about what the unit would do afterwards (arrival, detours, captures).
   const previewDoomed = !!view && !!ownSel && aim !== 'ranged' && cityFireIsLethal(view, ownSel);
-  // Own units walled-city fire destroys before anyone moves (unless a queued upgrade saves them): shown with a red cue on the map (#1632 item 15).
+  // Own units walled-city fire destroys before anyone moves (unless a valid queued upgrade saves them): shown with a red cue on the map (#1632 item 15).
   const doomedUnits = useMemo(() => {
     const ids = new Set<number>();
     if (!view) return ids;
+    const failed = new Set(orderErrors?.map((e) => e.index));
     for (const u of view.units) {
       if (u.owner !== view.me || !u.military) continue;
       if (!cityFireIsLethal(view, u)) continue;
-      if (upgradeSaves(view, u) && orders.some((o) => o.type === 'UpgradeUnit' && o.unit === u.id)) continue;
+      if (upgradeSaves(view, u) && orders.some((o, i) => o.type === 'UpgradeUnit' && o.unit === u.id && !failed.has(i))) continue;
       ids.add(u.id);
     }
     return ids;
-  }, [view, orders]);
+  }, [view, orders, orderErrors]);
   const pathInfo = useMemo(() => {
     if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
     if (waypointBase?.length) {

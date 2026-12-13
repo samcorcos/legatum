@@ -133,17 +133,17 @@ it('at 1000x600 covers a city banner in the strip above the unit rather than the
 
 it('at 1000x600 keeps a hover attack card clear of the unit panel title (#1632 item 13)', () => {
   const small = { left: 0, top: 56, right: 1000, bottom: 600 };
-  const card = { width: 320, height: 180 };
+  const card = { width: 320, height: 260 };
   const r = 37;
   const box = (x: number, y: number) => ({ left: x - r, top: y - r, right: x + r, bottom: y + r });
   const unitPanel = { left: 16, top: 72, right: 336, bottom: 483 };
   const minimap = { left: 348, top: 440, right: 592, bottom: 582 };
   const soft = [{ left: 742, top: 60, right: 989, bottom: 164 }, { left: 730, top: 496, right: 989, bottom: 594 }];
-  // Target near the upper-left map edge beside the unit panel, selected unit to its east:
-  // centred above/below and left-of-hex all overlap the unit panel, while sliding to unitPanel.right + gap clears it.
-  const hex = { x: 430, y: 170, r };
-  const unit = box(580, 220);
-  const route = { from: { x: 580, y: 220 }, tiles: [box(505, 195)] };
+  // Target near the upper-left beside the unit panel with a tall 320x260 card and unit to the southeast:
+  // centred/edge defaults overlap the unit panel, while panel-cleared lanes keep the card clear of the unit panel.
+  const hex = { x: 380, y: 120, r };
+  const unit = box(740, 300);
+  const route = { from: { x: 740, y: 300 }, tiles: [box(560, 210)] };
   const p = placeCard(hex, card, small, [unitPanel, minimap], { unit, route, soft });
   const b = { left: p.left, top: p.top, right: p.left + card.width, bottom: p.top + card.height };
   const overlaps = (o: { left: number; top: number; right: number; bottom: number }) => b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top;
