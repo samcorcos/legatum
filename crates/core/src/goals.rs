@@ -846,19 +846,35 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
         }
         GoalRule::Diwan => {
             let holds = diwan_holder(state, p) == Some(p);
-            let label = state
+            if let Some(c) = state
                 .player(p)
                 .diwan_city
                 .and_then(|id| state.cities.get(&id))
                 .filter(|c| data::has_building(&c.buildings, BuildingKind::ImperialDiwan))
-                .map_or("The Imperial Diwan is not built".to_string(), |c| {
-                    if c.owner == p {
-                        format!("The Imperial Diwan stands in {}", c.name)
-                    } else {
-                        format!("A rival holds the Imperial Diwan in {}", c.name)
-                    }
-                });
-            (i32::from(holds), 1, label)
+            {
+                let label = if c.owner == p {
+                    format!("The Imperial Diwan stands in {}", c.name)
+                } else {
+                    format!("A rival holds the Imperial Diwan in {}", c.name)
+                };
+                (i32::from(holds), 1, label)
+            } else {
+                let best_pop = state
+                    .cities_of(p)
+                    .map(|c| c.population)
+                    .max()
+                    .unwrap_or(0)
+                    .min(data::IMPERIAL_DIWAN_MIN_POP);
+                let label = if best_pop >= data::IMPERIAL_DIWAN_MIN_POP {
+                    "Ready to build the Imperial Diwan".to_string()
+                } else {
+                    format!(
+                        "Largest city: {best_pop} of {} population",
+                        data::IMPERIAL_DIWAN_MIN_POP
+                    )
+                };
+                (best_pop, data::IMPERIAL_DIWAN_MIN_POP, label)
+            }
         }
         GoalRule::Retire => {
             let retired = i32::from(player.veterans_retired).min(SPARTA_RETIRE_COUNT);

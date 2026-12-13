@@ -604,7 +604,7 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
             120,
             "Alpine Redoubt",
         ),
-        (Faction::India, BuildingKind::Market, 60, "Revenue Office"),
+        (Faction::India, BuildingKind::Bank, 200, "Revenue Office"),
         (Faction::Athens, BuildingKind::Library, 70, "Lyceum"),
     ] {
         let mut s = state(f);
@@ -614,6 +614,15 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
         if let Some(tech) = data::building_stats(b).requires {
             assert!(!economy::can_produce(&s, &s.cities[&c], building(b)));
             s.player_mut(P).techs.insert(tech);
+        }
+        if let Some(prev) = data::building_predecessor(b) {
+            s.cities.get_mut(&c).unwrap().buildings.insert(prev);
+        }
+        s.cities.get_mut(&c).unwrap().population = 5;
+        if let Some(res) = resources::building_need(b) {
+            s.player_mut(P).techs.insert(TechId::IronWorking);
+            s.player_mut(P).techs.insert(TechId::Gunpowder);
+            s.map.get_mut(at(4, 4)).unwrap().resource = Some(res);
         }
         assert!(economy::can_produce(&s, &s.cities[&c], building(b)));
         s.cities.get_mut(&c).unwrap().buildings.insert(b);
@@ -865,14 +874,11 @@ fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_
         &s.cities[&capital],
         building(BuildingKind::ImperialDiwan)
     ));
-    s.cities
-        .get_mut(&capital)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Market);
+    s.cities.get_mut(&province).unwrap().population = data::IMPERIAL_DIWAN_MIN_POP;
+    s.cities.get_mut(&province).unwrap().food_stored = 500;
     assert!(economy::can_produce(
         &s,
-        &s.cities[&capital],
+        &s.cities[&province],
         building(BuildingKind::ImperialDiwan)
     ));
     s.cities.get_mut(&province).unwrap().producing = Some(building(BuildingKind::ImperialDiwan));

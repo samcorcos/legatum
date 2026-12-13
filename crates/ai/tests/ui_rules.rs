@@ -399,6 +399,8 @@ fn ui_rules_match_core() {
         "indiaCapitalRadius": data::INDIA_CAPITAL_RADIUS,
         "indiaNetworkRadius": data::INDIA_NETWORK_RADIUS,
         "indiaNetworkPercentPerCity": data::INDIA_NETWORK_PERCENT_PER_CITY,
+        "indiaCorruptionPopulation": data::INDIA_CORRUPTION_POPULATION,
+        "imperialDiwanMinPop": data::IMPERIAL_DIWAN_MIN_POP,
         "indiaYieldPercentPerHex": data::INDIA_YIELD_PERCENT_PER_HEX,
         "swissInterestThreshold": data::SWISS_INTEREST_THRESHOLD,
         "swissTollPopulation": data::SWISS_TOLL_POPULATION,

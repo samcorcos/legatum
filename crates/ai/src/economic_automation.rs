@@ -155,7 +155,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
             };
             if o.item
                 == (ProductionItem::Building {
-                    building: legatum_core::BuildingKind::Market,
+                    building: legatum_core::BuildingKind::Bank,
                 })
             {
                 gain.gold += city.revenue_office_upkeep_savings.unwrap_or(0);

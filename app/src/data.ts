@@ -255,7 +255,7 @@ export const BUILDING_STATS: Record<
   Granary: { cost: 50, yields: { food: 2 }, cityStrength: 0, requires: null, summary: '+2 Food', blurb: '+2 Food' },
   Workshop: { cost: 60, yields: { production: 2 }, cityStrength: 0, requires: 'BronzeWorking', summary: '+2 Production', blurb: '+2 Production' },
   Market: { cost: 60, yields: { gold: 3 }, cityStrength: 0, requires: 'Currency', summary: '+3 Gold', blurb: '+3 Gold' },
-  ImperialDiwan: { cost: 300, yields: {}, cityStrength: 0, requires: 'Currency', summary: 'Build after every city has a Revenue Office; whoever holds its city scores 2 VP', blurb: 'India only: build after every owned city has a Revenue Office. Whoever holds its city scores 2 VP.' },
+  ImperialDiwan: { cost: 300, yields: {}, cityStrength: 0, requires: 'Currency', summary: `Build in a city of population ${RULES.imperialDiwanMinPop}+; whoever holds its city scores 2 VP`, blurb: `India only: build in a city of population ${RULES.imperialDiwanMinPop} or more. Whoever holds its city scores 2 VP.` },
   Library: { cost: 80, yields: { science: 3 }, cityStrength: 0, requires: 'Writing', summary: '+3 Science', blurb: '+3 Science' },
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
@@ -463,7 +463,7 @@ export const KESHIG_SHOT_LIMIT = 'A shot never moves it and cannot take a city.'
 const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & { Aztecs: null; Celts: null } = {
   Aztecs: null,
   Switzerland: { name: 'Alpine Redoubt', replaces: 'Walls', cost: 120, effect: '+15 city strength in the Ancient era, adjusted by era', requires: 'Masonry', rules: [] },
-  India: { name: 'Revenue Office', replaces: 'Market', cost: 60, effect: '+3 Gold', requires: 'Currency', rules: ['Only India can build the Imperial Diwan after every owned city has one.'] },
+  India: { name: 'Revenue Office', replaces: 'Bank', cost: 200, effect: '+4 Gold', requires: 'Banking', rules: ['Halves population corruption in its city.'] },
   // The Tagmatic Soldier is the Pikeman plus 4 design strength on the era curve, read from the stats so a retuned curve follows (a getter, as the Keshig's).
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
@@ -634,10 +634,10 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   India: {
     name: 'The Imperial Diwan', live: goalLive('India'), held: goalHeld('India'), heldItem: 'the Imperial Diwan', icon: 'building-imperialdiwan',
-    rule: () => `Build a Revenue Office in every owned city, then build the Imperial Diwan. Whoever holds its city scores ${goalVp('India')} VP`,
-    ask: () => 'Build a Revenue Office in each of your cities, then the Imperial Diwan',
-    detail: () => `Every city you own needs a Revenue Office before you can build the Imperial Diwan. Whoever holds its city scores ${goalVp('India')} VP; capture transfers the points`,
-    sheet: () => `Build a Revenue Office in every city, then the Imperial Diwan: whoever holds its city scores ${goalVp('India')} VP`,
+    rule: () => `Build the Imperial Diwan in a city of population ${RULES.imperialDiwanMinPop}+. Whoever holds its city scores ${goalVp('India')} VP`,
+    ask: () => `Grow a city to population ${RULES.imperialDiwanMinPop} and build the Imperial Diwan there`,
+    detail: () => `Build the Imperial Diwan in an Indian city of population ${RULES.imperialDiwanMinPop} or more. Whoever holds its city scores ${goalVp('India')} VP; capture transfers the points`,
+    sheet: () => `Build the Imperial Diwan in a city of population ${RULES.imperialDiwanMinPop}+: whoever holds its city scores ${goalVp('India')} VP`,
   },
   Byzantium: {
     name: 'The Walls of Constantinople', live: goalLive('Byzantium'), held: goalHeld('Byzantium'), icon: 'building-wallsofconstantinople',
@@ -724,7 +724,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Egypt: factionInfo('egypt', 'Egypt', 'The river builds everything.', `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${RULES.egyptNileBuildPercent === 100 ? '' : `: ${RULES.egyptNileBuildPercent} progress for every 100 Food`}.`, uniquePieceText(UNIQUE_PIECE.Egypt, 'Egypt'), goalLine('Egypt'), "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."),
   Aztecs: factionInfo('aztecs', 'Aztecs', 'War feeds the city. Torches carry the New Fire.', FLOWER_WARS, '', goalLine('Aztecs'), AZTEC_NO_HORSES + '.'),
   Switzerland: factionInfo("switzerland", "Switzerland", "Guard the passes. Keep the accounts.", `${swissTollRule()} ${swissInterestRule()} ${SWISS_CHEAP_BUYS}`, uniquePieceText(UNIQUE_PIECE.Switzerland), goalLine('Switzerland'), `Military unit upkeep is triple: 3 Gold a turn instead of 1. ${SWISS_CAPTURE_RULE}`),
-  India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A city with a Revenue Office pays no city upkeep.`, uniquePieceText(UNIQUE_PIECE.India), goalLine('India'), `Corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
+  India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A Revenue Office halves population corruption in its city.`, uniquePieceText(UNIQUE_PIECE.India), goalLine('India'), `Population corruption costs 1 Gold per ${RULES.indiaCorruptionPopulation} population in every city. Distance corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
   Byzantium: factionInfo("byzantium", "Byzantium", "Hold Constantinople.", BYZANTIUM_BUY_CITY, BYZANTIUM_LEGIONARY, goalLine('Byzantium'), BYZANTIUM_COLLAPSE),
   Germany: factionInfo("germany", "Germany", "Coal, steel, and skilled hands.", `Your strategic deposits supply twice as much. Your Gold and Science projects pay more: ${RULES.germanyProjectGoldPercent}% and ${RULES.germanyProjectSciencePercent}% of a city’s Production. Other empires get ${RULES.projectGoldPercent}% and ${RULES.projectSciencePercent}%.`, uniquePieceText(UNIQUE_PIECE.Germany), goalLine('Germany'), 'Each Production building in a German city costs 1 Food.'),
   Celts: factionInfo("celts", "Celts", "Raid, burn and move on.", `A sack takes ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp. A sacked rival capital scores 1 VP for good. Barbarians don't attack the Celts.`, '', goalLine('Celts'), `Celts can't keep cities they capture: they sack and burn them. A city you founded comes home intact when you retake it. Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`),
@@ -888,7 +888,7 @@ export const techHasBenefit = (faction: Faction, tech: TechId): boolean =>
 export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item: ProductionItem; name: string }> & { Aztecs: null; Celts: null } = {
   Aztecs: null,
   Switzerland: { item: { kind: 'Building', building: 'Walls' }, name: 'Alpine Redoubt' },
-  India: { item: { kind: 'Building', building: 'Market' }, name: 'Revenue Office' },
+  India: { item: { kind: 'Building', building: 'Bank' }, name: 'Revenue Office' },
   Byzantium: { item: { kind: 'Unit', unit: 'Pikeman' }, name: 'Tagmatic Soldier' },
   Germany: { item: { kind: 'Building', building: 'Forge' }, name: 'Ruhr Foundry' },
   Celts: null,
@@ -1161,6 +1161,8 @@ export const tileRingPercent = (ring: number) => 100 + TILE_RING_STEP_PERCENT * 
 export const INDIA_CAPITAL_RADIUS = RULES.indiaCapitalRadius;
 export const INDIA_NETWORK_RADIUS = RULES.indiaNetworkRadius;
 export const INDIA_NETWORK_PERCENT_PER_CITY = RULES.indiaNetworkPercentPerCity;
+export const INDIA_CORRUPTION_POPULATION = RULES.indiaCorruptionPopulation;
+export const IMPERIAL_DIWAN_MIN_POP = RULES.imperialDiwanMinPop;
 export const INDIA_YIELD_PERCENT_PER_HEX = RULES.indiaYieldPercentPerHex;
 /** Every empire's starting treasury (core `data::START_GOLD`). */
 export const START_GOLD = RULES.startGold;

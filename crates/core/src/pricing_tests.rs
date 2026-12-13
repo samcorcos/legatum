@@ -91,7 +91,7 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
             if item == (ProductionItem::Building {
                 building: BuildingKind::ImperialDiwan,
             }) {
-                c.buildings.insert(BuildingKind::Market);
+                c.population = data::IMPERIAL_DIWAN_MIN_POP;
             }
             s.cities.get_mut(&city).unwrap().producing = Some(item);
             assert!(economy::production_cost(&s, P0, item) > 0);

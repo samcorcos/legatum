@@ -250,6 +250,10 @@ pub fn india_distance_loss_percent(beyond: i32) -> i32 {
     INDIA_YIELD_PERCENT_PER_HEX * beyond.clamp(0, 10)
 }
 pub const INDIA_NETWORK_PERCENT_PER_CITY: i32 = 5;
+/// Population per -1 Gold of Indian population corruption (inverse of `SWISS_TOLL_POPULATION`).
+pub const INDIA_CORRUPTION_POPULATION: i32 = 3;
+/// Minimum population in an Indian city required to build the Imperial Diwan.
+pub const IMPERIAL_DIWAN_MIN_POP: i32 = 16;
 pub const IMPERIAL_DIWAN_COST: i32 = 300;
 /// Gold in the treasury that earns a Swiss city set +1 Gold a turn in interest. There is no maximum
 /// (user, 2026-10-17); there is no maximum.
@@ -2216,7 +2220,7 @@ pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {
         (Faction::Switzerland, BuildingKind::Walls) => "Alpine Redoubt",
         (Faction::Germany, BuildingKind::Forge) => "Ruhr Foundry",
         (Faction::Athens, BuildingKind::Library) => "Lyceum",
-        (Faction::India, BuildingKind::Market) => "Revenue Office",
+        (Faction::India, BuildingKind::Bank) => "Revenue Office",
         (Faction::Egypt, BuildingKind::Granary) => "Royal Granary",
         (Faction::Rome, BuildingKind::Walls) => "Castrum",
         (Faction::Russia, BuildingKind::Mill) => "Zemstvo",
