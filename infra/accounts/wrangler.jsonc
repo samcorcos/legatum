@@ -27,7 +27,7 @@
   "vars": {
     // Pages that may call the accounts API, comma separated. "*.legatum-game.pages.dev" covers preview deploys.
     "ALLOWED_ORIGINS": "https://playlegatum.com,https://www.playlegatum.com,https://legatum-game.pages.dev,*.legatum-game.pages.dev,http://localhost:*,http://127.0.0.1:*,capacitor://localhost",
-    "EMAIL_FROM": "Legatum <signin@playlegatum.com>",
+    "EMAIL_FROM": "Legatum <noreply@playlegatum.com>",
     // Maximum synced campaigns retained per account (oldest pruned when exceeded).
     "MAX_CLOUD_SAVES": "10",
     // OTP sign-in requests per IP address per hour, and per email address per hour.

@@ -224,7 +224,7 @@ async function handleRequestCode(request: Request, env: Env): Promise<Response> 
   ]);
 
   if (env.RESEND_API_KEY) {
-    const from = env.EMAIL_FROM?.trim() || "Legatum <signin@playlegatum.com>";
+    const from = env.EMAIL_FROM?.trim() || "Legatum <noreply@playlegatum.com>";
     const sent = await sendSignInCodeEmail({ apiKey: env.RESEND_API_KEY, from, to: email, code });
     if (!sent.ok) {
       await env.DB.prepare("DELETE FROM auth_codes WHERE id = ?").bind(codeId).run();
