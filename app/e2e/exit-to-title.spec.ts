@@ -14,7 +14,17 @@
 // reproduce that on any engine (including Chromium and the Linux WebKit container, which do focus
 // buttons on click) by cancelling mousedown's default focus change and blurring the focused element.
 import { test, expect } from './fixtures';
+import { setMapSeed } from './mapSeed';
 import { endPlanning } from './turnActions';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  // A random map can open a natural wonder film over Menu after the first turn.
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.getByTestId('turn-number')).toBeVisible();
+});
 
 async function openGameMenuAndExit(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -22,11 +32,6 @@ async function openGameMenuAndExit(page: import('@playwright/test').Page) {
 }
 
 test('normal game: Exit to title returns to the title screen', async ({ page }) => {
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.getByTestId('turn-number')).toBeVisible();
-
   await openGameMenuAndExit(page);
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible();
   // Exiting keeps the autosave: Resume shows the game was kept, not lost.
@@ -71,10 +76,6 @@ async function pressSlowly(page: import('@playwright/test').Page, name: string) 
 }
 
 test('Safari click (no focus on mousedown): Exit to title still fires', async ({ page }) => {
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.getByTestId('turn-number')).toBeVisible();
   await behaveLikeSafari(page);
 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -84,10 +85,6 @@ test('Safari click (no focus on mousedown): Exit to title still fires', async ({
 });
 
 test('Safari click: pressing a menu button keeps the menu open until the click', async ({ page }) => {
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.getByTestId('turn-number')).toBeVisible();
   await behaveLikeSafari(page);
 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -101,10 +98,6 @@ test('Safari click: pressing a menu button keeps the menu open until the click',
 });
 
 test('menu still closes on Escape, an outside press, and keyboard focus leaving it', async ({ page }) => {
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.getByTestId('turn-number')).toBeVisible();
   const menu = page.locator('.menu-pop');
   const open = () => page.getByRole('button', { name: 'Menu', exact: true }).click();
 
