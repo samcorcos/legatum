@@ -183,31 +183,28 @@ impl Planner<'_> {
         loot.saturating_add(save) > risked.max(defended)
     }
 
-    /// Gold-equivalent value of an endangered occupying military garrison at `city.pos` that
-    /// razing frees when Hard faces a frozen/locked city that cannot afford reinforcements,
-    /// has high fall risk, has no imminent Peace with its former owner, and offers a safer
-    /// reachable escape tile (`raze_save_veteran` gene, #1706). Uses only visible `PlayerView`
-    /// state.
+    /// Gold-equivalent value of an endangered occupation-locked military garrison at `city.pos`
+    /// that razing frees when Hard cannot afford reinforcements, faces high fall risk, has no
+    /// imminent Peace with the city's occupying owner, and the veteran is forecast to survive
+    /// turn T on the bare hex with a safer reachable escape tile for turn T+1
+    /// (`raze_save_veteran` gene, #1706). Uses only visible `PlayerView` state.
     fn garrison_save_value(&self, city: &CityView, fall: i32, cannot_reinforce: bool) -> i32 {
         let weight = self.decisions.raze_save_veteran;
         if self.difficulty != AiDifficulty::Hard
             || weight <= 0
             || !cannot_reinforce
             || fall < GARRISON_FALL_MIN
+            || city.occupation_lock.is_none()
+            || self.imminent_peace_for_city(city)
         {
             return 0;
         }
-        let frozen = city.detail.as_ref().is_some_and(|d| d.resistance > 0)
-            || city.occupation_lock.is_some();
-        if !frozen || self.imminent_peace_for_city(city) {
-            return 0;
-        }
-        let Some(garrison) = self
-            .ctx
-            .own_units
-            .iter()
-            .find(|u| u.pos == city.pos && u.military && u.kind != UnitKind::Scout)
-        else {
+        let Some(garrison) = self.ctx.own_units.iter().find(|u| {
+            u.pos == city.pos
+                && u.military
+                && u.kind != UnitKind::Scout
+                && u.occupation_lock.is_some()
+        }) else {
             return 0;
         };
         if !self.survives_raze_turn(city, garrison) || !self.has_garrison_escape(city, garrison) {
@@ -586,6 +583,34 @@ mod tests {
             p_empty.garrison_save_value(&v_empty.cities[0], 60, true),
             0,
             "empty city has no occupying garrison to save"
+        );
+
+        // Control: positive resistance WITHOUT occupation lock (e.g. team retake or Barbarian
+        // capture): the veteran is already mobile and can leave without razing the city.
+        let mut v_unlocked_res = v_vet.clone();
+        v_unlocked_res.cities[0].occupation_lock = None;
+        v_unlocked_res
+            .units
+            .iter_mut()
+            .find(|u| u.id.0 == 10)
+            .unwrap()
+            .occupation_lock = None;
+        assert_eq!(
+            v_unlocked_res.cities[0].detail.as_ref().unwrap().resistance,
+            2
+        );
+        let mut p_unlocked_res = crate::fixture::planner(&v_unlocked_res, 7);
+        p_unlocked_res.difficulty = AiDifficulty::Hard;
+        p_unlocked_res.decisions.raze_value = 1;
+        p_unlocked_res.decisions.raze_save_veteran = 100;
+        assert_eq!(
+            p_unlocked_res.garrison_save_value(&v_unlocked_res.cities[0], 60, true),
+            0,
+            "unlocked mobile veteran with positive resistance must receive zero garrison save"
+        );
+        assert!(
+            !razes_with_save_at(&v_unlocked_res, AiDifficulty::Hard, 100),
+            "unlocked mobile veteran with resistance=2 must not trigger early raze"
         );
     }
 
