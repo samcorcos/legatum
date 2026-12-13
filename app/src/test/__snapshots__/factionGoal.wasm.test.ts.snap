@@ -83,9 +83,9 @@ exports[`faction goal progress: core behavior > Germany: an empty empire and a p
 exports[`faction goal progress: core behavior > India: an empty empire and a part-way one report the same progress 1`] = `
 {
   "done": false,
-  "label": "The Imperial Diwan is not built",
+  "label": "Largest city: 0 of 16 population",
   "live": false,
-  "target": 1,
+  "target": 16,
   "value": 0,
 }
 `;
@@ -93,10 +93,10 @@ exports[`faction goal progress: core behavior > India: an empty empire and a par
 exports[`faction goal progress: core behavior > India: an empty empire and a part-way one report the same progress 2`] = `
 {
   "done": false,
-  "label": "The Imperial Diwan is not built",
+  "label": "Largest city: 8 of 16 population",
   "live": false,
-  "target": 1,
-  "value": 0,
+  "target": 16,
+  "value": 8,
 }
 `;
 

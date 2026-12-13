@@ -1182,7 +1182,7 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 /// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
 fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     use legatum_core::resources::{
-        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, fusion_waives, unit_need,
+        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_for_faction, fusion_waives, unit_need,
     };
     let has_fusion = view
         .research
@@ -1195,7 +1195,7 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
             if has_fusion && fusion_waives(tier) {
                 continue;
             }
-            let Some(resource) = building_need(tier) else {
+            let Some(resource) = building_need_for_faction(view.faction_of(view.me), tier) else {
                 continue;
             };
             if !d

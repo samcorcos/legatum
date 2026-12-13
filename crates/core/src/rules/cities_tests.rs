@@ -4126,8 +4126,7 @@ fn city_upkeep_rate_caps_at_five_gold_per_city() {
         );
     }
 
-    // Verify in-game economy totals, added-city forecast, breakdown label, and India Revenue
-    // Office exemption at the 5 GPT/city cap.
+    // Neither Markets nor Revenue Offices exempt Indian cities from the upkeep cap.
     let mut s = test_game(&[(Faction::India, 0)]);
     let mut ids = Vec::new();
     for i in 0..11 {
@@ -4140,6 +4139,14 @@ fn city_upkeep_rate_caps_at_five_gold_per_city() {
         economy::city_upkeep_label(&s, P0),
         "City upkeep (free up to 5 cities, max 5 Gold/city)"
     );
+    city_mut(&mut s, ids[0])
+        .buildings
+        .insert(BuildingKind::Market);
+    city_mut(&mut s, ids[1])
+        .buildings
+        .insert(BuildingKind::Bank);
+    assert_eq!(economy::city_upkeep(&s, P0), 55);
+    assert_eq!(economy::upkeep(&s, P0), 55);
     assert_eq!(economy::added_city_upkeep(&s, P0), 5);
 }
 
@@ -4150,12 +4157,22 @@ fn india_population_corruption_and_revenue_office_halving_have_ablations() {
     let office = found(&mut s, P0, at(12, 5));
     city_mut(&mut s, capital).population = 12; // raw 4 -> saves 2
     city_mut(&mut s, office).population = 15; // raw 5 -> halved to 2 (saves 3)
+    assert_eq!(
+        economy::revenue_office_upkeep_savings(&s, city(&s, office)),
+        3
+    );
     city_mut(&mut s, office)
         .buildings
         .insert(BuildingKind::Bank);
 
-    assert_eq!(economy::india_population_corruption(&s, city(&s, capital)), 4);
-    assert_eq!(economy::india_population_corruption(&s, city(&s, office)), 2);
+    assert_eq!(
+        economy::india_population_corruption(&s, city(&s, capital)),
+        4
+    );
+    assert_eq!(
+        economy::india_population_corruption(&s, city(&s, office)),
+        2
+    );
     assert_eq!(
         economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
         2
@@ -4163,6 +4180,16 @@ fn india_population_corruption_and_revenue_office_halving_have_ablations() {
     assert_eq!(
         economy::revenue_office_upkeep_savings(&s, city(&s, office)),
         0
+    );
+    let yields = economy::city_yields(&s, city(&s, office));
+    assert!(yields.sources.iter().any(|source| {
+        source.label == "India: corruption (halved by Revenue Office)" && source.yields.gold == -2
+    }));
+    assert!(
+        yields
+            .sources
+            .iter()
+            .any(|source| source.label.starts_with("Corruption: "))
     );
     let with_office = economy::player_income(&s, P0);
     assert!(
@@ -4191,6 +4218,22 @@ fn india_population_corruption_and_revenue_office_halving_have_ablations() {
     let own_json = serde_json::to_value(own_city).unwrap();
     assert_eq!(own_json["revenue_office_upkeep_savings"], 2);
 
+    // Resistance suppresses all income. A phantom bill must not appear on either side.
+    city_mut(&mut s, office).resistance = 1;
+    assert_eq!(
+        economy::india_population_corruption(&s, city(&s, office)),
+        0
+    );
+    let resisting = economy::player_income(&s, P0);
+    assert!(
+        resisting
+            .gold
+            .parts
+            .iter()
+            .any(|(label, value)| { label == "India: population corruption" && *value == -4 })
+    );
+    city_mut(&mut s, office).resistance = 0;
+
     s.player_mut(P0).faction = Faction::Rome;
     assert_eq!(
         economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
@@ -4202,7 +4245,10 @@ fn india_population_corruption_and_revenue_office_halving_have_ablations() {
         .rule_experiments
         .faction_rules_off
         .insert(FactionRule::IndiaOfficeUpkeep);
-    assert_eq!(economy::india_population_corruption(&s, city(&s, office)), 5);
+    assert_eq!(
+        economy::india_population_corruption(&s, city(&s, office)),
+        5
+    );
     assert_eq!(
         economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
         0
@@ -4216,7 +4262,10 @@ fn india_population_corruption_and_revenue_office_halving_have_ablations() {
         .rule_experiments
         .faction_rules_off
         .insert(FactionRule::IndiaCorruption);
-    assert_eq!(economy::india_population_corruption(&s, city(&s, capital)), 0);
+    assert_eq!(
+        economy::india_population_corruption(&s, city(&s, capital)),
+        0
+    );
     assert_eq!(
         economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
         0
@@ -5023,8 +5072,7 @@ fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
     let mut s = test_game(&[(Faction::India, 0)]);
     found(&mut s, P0, at(5, 5));
     let court = found(&mut s, P0, at(5, 12));
-    // A Gold wonder (not a Market-family building, which would count as an Office) gives the
-    // provincial city some Gold of its own.
+    // A Gold wonder gives the provincial city some Gold of its own.
     city_mut(&mut s, court)
         .buildings
         .insert(BuildingKind::GrandCanal);

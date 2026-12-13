@@ -618,11 +618,15 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
         if let Some(prev) = data::building_predecessor(b) {
             s.cities.get_mut(&c).unwrap().buildings.insert(prev);
         }
-        s.cities.get_mut(&c).unwrap().population = 5;
-        if let Some(res) = resources::building_need(b) {
-            s.player_mut(P).techs.insert(TechId::IronWorking);
-            s.player_mut(P).techs.insert(TechId::Gunpowder);
-            s.map.get_mut(at(4, 4)).unwrap().resource = Some(res);
+        s.cities.get_mut(&c).unwrap().population = data::building_min_population(b).max(1);
+        if let Some(res) = resources::building_need_for(s.player(P), b) {
+            assert_eq!(res, Resource::Iron);
+            s.player_mut(P)
+                .techs
+                .extend([TechId::BronzeWorking, TechId::IronWorking]);
+            let tile = s.map.get_mut(at(5, 4)).unwrap();
+            tile.resource = Some(res);
+            tile.owner = Some(P);
         }
         assert!(economy::can_produce(&s, &s.cities[&c], building(b)));
         s.cities.get_mut(&c).unwrap().buildings.insert(b);
@@ -844,7 +848,7 @@ fn replacement_yields_and_india_food_penalty_precede_consumption() {
 }
 
 #[test]
-fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_diwan() {
+fn india_provinces_send_gold_before_a_market_and_population_unlocks_a_transferable_diwan() {
     let mut s = state(Faction::India);
     let capital = city(&mut s, at(4, 4));
     let province = city(&mut s, at(7, 4));
@@ -862,7 +866,7 @@ fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_
         .unwrap()
         .buildings
         .insert(BuildingKind::Market);
-    // The province already sent its Gold; the Office adds its own +3.
+    // The province already sent its Gold; the Market adds its own +3.
     assert_eq!(economy::player_income(&s, P).gold.total - before, 3);
     let mut turn = s.clone();
     turn.player_mut(P).gold = 1_000;
@@ -874,7 +878,25 @@ fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_
         &s.cities[&capital],
         building(BuildingKind::ImperialDiwan)
     ));
-    s.cities.get_mut(&province).unwrap().population = data::IMPERIAL_DIWAN_MIN_POP;
+    // Two cities with enough total population are not enough. One must reach the threshold.
+    let target = data::IMPERIAL_DIWAN_MIN_POP;
+    s.cities.get_mut(&province).unwrap().population = target - 1;
+    let goal = goals::view(&s, P).unwrap();
+    assert_eq!((goal.value, goal.target), (target - 1, target));
+    assert!(!economy::can_produce(
+        &s,
+        &s.cities[&province],
+        building(BuildingKind::ImperialDiwan)
+    ));
+    s.cities.get_mut(&province).unwrap().population = target;
+    let goal = goals::view(&s, P).unwrap();
+    assert_eq!((goal.value, goal.target), (target, target));
+    assert!(!goal.done);
+    assert!(!economy::can_produce(
+        &s,
+        &s.cities[&capital],
+        building(BuildingKind::ImperialDiwan)
+    ));
     s.cities.get_mut(&province).unwrap().food_stored = 500;
     assert!(economy::can_produce(
         &s,
@@ -889,6 +911,9 @@ fn india_provinces_send_gold_before_an_office_and_offices_unlock_a_transferable_
     assert_eq!(player_view(&s, P).imperial_diwans[0].city, province);
     rules::battle::capture_city(&mut s, province, PlayerId(1), &mut vec![]);
     assert_eq!(goals::diwan_holder(&s, P), Some(PlayerId(1)));
+    let lost = goals::view(&s, P).unwrap();
+    assert_eq!((lost.value, lost.target), (0, 1));
+    assert!(lost.label.contains("A rival holds"));
     assert!(
         s.cities[&province]
             .buildings

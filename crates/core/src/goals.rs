@@ -845,9 +845,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
             (i32::from(holds), 1, label)
         }
         GoalRule::Diwan => {
-            let holds = diwan_holder(state, p) == Some(p);
-            if let Some(c) = state
-                .player(p)
+            if let Some(c) = player
                 .diwan_city
                 .and_then(|id| state.cities.get(&id))
                 .filter(|c| data::has_building(&c.buildings, BuildingKind::ImperialDiwan))
@@ -857,7 +855,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 } else {
                     format!("A rival holds the Imperial Diwan in {}", c.name)
                 };
-                (i32::from(holds), 1, label)
+                (i32::from(c.owner == p), 1, label)
             } else {
                 let best_pop = state
                     .cities_of(p)
@@ -866,7 +864,8 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                     .unwrap_or(0)
                     .min(data::IMPERIAL_DIWAN_MIN_POP);
                 let label = if best_pop >= data::IMPERIAL_DIWAN_MIN_POP {
-                    "Ready to build the Imperial Diwan".to_string()
+                    // Currency and an available production slot are separate requirements.
+                    "Population target met. Build the Imperial Diwan.".to_string()
                 } else {
                     format!(
                         "Largest city: {best_pop} of {} population",

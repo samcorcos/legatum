@@ -554,7 +554,7 @@ pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource
     })
 }
 
-/// The building tier's own need, its era's resource (`SUPPLY_TIERS`): Forge and
+/// The building tier's default need, its era's resource (`SUPPLY_TIERS`): Forge and
 /// University Iron, Bank Niter, Factory Coal, Stock Exchange and Research Lab Oil. A higher tier keeps its lower
 /// tiers' needs (a Factory city holds the Forge tier below it, so it uses Iron and Coal; a Stock Exchange
 /// city uses Niter and Oil). Walls, food buildings, Air Defence, Roadworks, Great Works and faction landmarks need nothing.
@@ -578,13 +578,22 @@ pub fn fusion_waives(building: BuildingKind) -> bool {
     )
 }
 
+/// India's Revenue Office uses Iron in place of the Bank's Niter.
+pub fn building_need_for_faction(faction: Faction, building: BuildingKind) -> Option<Resource> {
+    if faction == Faction::India && building == BuildingKind::Bank {
+        Some(Resource::Iron)
+    } else {
+        building_need(building)
+    }
+}
+
 /// Fusion releases the Factory, Stock Exchange and Research Lab tiers from their own Coal/Oil
 /// supply. Lower tiers continue to use their historical resources (Iron, Niter).
 pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Resource> {
     if player.techs.contains(&TechId::FusionPower) && fusion_waives(building) {
         None
     } else {
-        building_need(building)
+        building_need_for_faction(player.faction, building)
     }
 }
 

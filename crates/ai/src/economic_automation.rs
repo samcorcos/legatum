@@ -94,7 +94,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
             {
                 return None;
             }
-            let mut gain = match o.item {
+            let gain = match o.item {
                 ProductionItem::Building { building } => {
                     let quoted = view
                         .research
@@ -107,11 +107,16 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                     // Sparse decision/test views use the canonical incremental building yields.
                     quoted.map_or_else(
                         || {
-                            raw_gain(
+                            let mut gain = raw_gain(
                                 view.rule_experiments
                                     .building_stats_for(faction, building)
                                     .yields,
-                            )
+                            );
+                            // A full yield quote already includes the corruption reduction.
+                            if building == legatum_core::BuildingKind::Bank {
+                                gain.gold += city.revenue_office_upkeep_savings.unwrap_or(0);
+                            }
+                            gain
                         },
                         |u| {
                             let y = u.yields_after.total;
@@ -153,13 +158,6 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                 }
                 _ => return None,
             };
-            if o.item
-                == (ProductionItem::Building {
-                    building: legatum_core::BuildingKind::Bank,
-                })
-            {
-                gain.gold += city.revenue_office_upkeep_savings.unwrap_or(0);
-            }
             let benefit = points(gain);
             let turns = o.turns.max(1);
             // Production invested now forgoes the Gold project. Reject investments that cannot
@@ -471,8 +469,13 @@ mod tests {
     }
     #[test]
     fn revenue_office_uses_the_visible_treasury_savings() {
-        let mut v = view();
-        only(&mut v, &[BuildingKind::Market, BuildingKind::Library]);
+        let mut v = ViewBuilder::new(20, 20)
+            .faction(legatum_core::Faction::India)
+            .known_techs(&[TechId::Banking, TechId::Writing])
+            .city(1, ME, off(8, 8), 16)
+            .build();
+        v.research.unlocks.clear();
+        only(&mut v, &[BuildingKind::Bank, BuildingKind::Library]);
         v.cities[0]
             .detail
             .as_mut()
@@ -482,7 +485,7 @@ mod tests {
             .find(|o| {
                 o.item
                     == ProductionItem::Building {
-                        building: BuildingKind::Market,
+                        building: BuildingKind::Bank,
                     }
             })
             .unwrap()
@@ -493,11 +496,11 @@ mod tests {
                 building: BuildingKind::Library
             })
         );
-        v.cities[0].revenue_office_upkeep_savings = Some(20);
+        v.cities[0].revenue_office_upkeep_savings = Some(3);
         assert_eq!(
             choose(&v, CityId(1)),
             Some(ProductionItem::Building {
-                building: BuildingKind::Market
+                building: BuildingKind::Bank
             })
         );
     }

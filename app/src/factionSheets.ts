@@ -76,7 +76,7 @@ export interface SheetCard {
 /** The normal unique buildings only a faction can build, each with painted art (replacements in core `data::building_name_for` and Sparta's Agoge). 2 VP Goal buildings (`ImperialDiwan`, `YamRelayStation`, `RoyalTomb`) live in the Goal block rather than the piece-card row. */
 const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Switzerland: ['Walls'],
-  India: ['Market'],
+  India: ['Bank'],
   Germany: ['Forge'],
   Egypt: ['Granary'],
   Rome: ['Walls'],
@@ -173,9 +173,9 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces resist the centre.',
     ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
-      { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
-      { strength: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', price: `Population corruption costs 1 Gold per ${INDIA_CORRUPTION_POPULATION} population in every city.`, priceDetail: `Every Indian city loses 1 Gold a turn for every ${INDIA_CORRUPTION_POPULATION} population (rounded down). Markets and Revenue Offices keep your treasury solvent as your core booms.`, strengthIcon: 'yield-food', priceIcon: 'yield-gold' },
-      { strength: 'Revenue Office replaces the Bank and halves population corruption in its city.', strengthDetail: `Revenue Office replaces the Bank (+4 Gold, uses its strategic resource) and halves population corruption in that city. Grow a city to population ${IMPERIAL_DIWAN_MIN_POP} to build the Imperial Diwan; whoever holds its city scores ${factionGoalVp('India')} VP.`, strengthIcon: 'building-market-india', onCard: true },
+      { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero before population corruption, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
+      { strength: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', price: `Population corruption costs 1 Gold per ${INDIA_CORRUPTION_POPULATION} population in every city.`, priceDetail: `After distance corruption, each Indian city loses 1 Gold a turn for every ${INDIA_CORRUPTION_POPULATION} people. Count each city separately.`, strengthIcon: 'yield-food', priceIcon: 'yield-gold' },
+      { strength: 'Revenue Office replaces the Bank and halves population corruption in its city.', strengthDetail: `The Revenue Office replaces the Bank. It uses 1 Iron instead of 1 Niter, gives +4 Gold and halves the city’s population corruption, rounding the bill down. Grow a city to population ${IMPERIAL_DIWAN_MIN_POP} to build the Imperial Diwan there. Whoever holds that city scores ${factionGoalVp('India')} VP.`, strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
     counteredBy: 'Capture the Imperial Diwan to take its points. Contest the compact city network.',

@@ -71,17 +71,7 @@ impl Planner<'_> {
             return (Vec::new(), Vec::new());
         }
         if self.faction == legatum_core::Faction::India {
-            return (
-                vec![
-                    ProductionItem::Building {
-                        building: BuildingKind::Market,
-                    },
-                    ProductionItem::Building {
-                        building: BuildingKind::ImperialDiwan,
-                    },
-                ],
-                Vec::new(),
-            );
+            return (vec![building(BuildingKind::ImperialDiwan)], Vec::new());
         }
         (Vec::new(), Vec::new())
     }
@@ -215,36 +205,7 @@ impl Planner<'_> {
         {
             return;
         }
-        let missing_offices: Vec<legatum_core::CityId> = self
-            .ctx
-            .own_cities
-            .iter()
-            .filter(|city| {
-                city.detail
-                    .as_ref()
-                    .is_some_and(|d| !data::has_building(&d.buildings, BuildingKind::Market))
-            })
-            .map(|city| city.id)
-            .collect();
-        if !missing_offices.is_empty() {
-            // When 1-3 cities are holding up the Imperial Diwan, route them through
-            // `plan_faction_goal` so surplus Gold can buy the 60-Production Revenue Office
-            // immediately and unlock the +2 VP Diwan.
-            if missing_offices.len() <= 3
-                && self.ctx.own_cities.len() >= 3
-                && self
-                    .view()
-                    .research
-                    .known
-                    .contains(&legatum_core::TechId::Currency)
-            {
-                let office = building(BuildingKind::Market);
-                for id in missing_offices {
-                    steps.push((id, office));
-                }
-            }
-            return;
-        }
+        // Core offers the Diwan in eligible cities. Other cities need no prerequisite.
         let diwan = building(BuildingKind::ImperialDiwan);
         if self.ctx.own_cities.iter().any(|city| {
             city.detail

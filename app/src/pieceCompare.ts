@@ -66,7 +66,13 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
     'u:Pikeman': { against: unit('Pikeman'), rules: [{ text: `+${RULES.specialUnitNumbers.reislauferMountedPercent}% of its strength against mounted units, on top of the usual bonus.`, tone: 'good' }] },
   },
   India: {
-    'b:Market': { against: building('Market'), rules: [{ text: 'Its city pays no city upkeep.', tone: 'good' }] },
+    'b:Bank': {
+      against: building('Bank'),
+      rules: [
+        { text: 'Halves population corruption in its city.', tone: 'good' },
+        { text: 'Uses 1 Iron instead of 1 Niter.', tone: 'bad' },
+      ],
+    },
     'u:Knight': { against: unit('Knight'), rules: [{ text: 'No strength penalty charging a city.', tone: 'good' }] },
   },
   Byzantium: {

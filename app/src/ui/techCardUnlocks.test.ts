@@ -102,6 +102,7 @@ describe('faction-accurate tech cards', () => {
       expect(techCardUnlocks(research, tech, 'Byzantium')).not.toEqual([]);
     }
     expect(techCardUnlocks(research, 'PrintingPress', 'Athens').map((u) => u.label)).toEqual(['+1 Science for each Library, University and Research Lab', '+1 Gold for each Market and Bank']);
+    expect(techCardUnlocks(research, 'PrintingPress', 'India').map((u) => u.label)).toContain('+1 Gold for each Market and Revenue Office');
   });
 
   it('every card a faction researches gives it something; a tech with nothing for it is skipped', () => {

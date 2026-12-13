@@ -43,11 +43,17 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Silicon: 'your Future units',};
 
 /** Who needs a resource, in the viewer's faction's building names. */
-export const resourceUsers = (resource: Resource, faction?: Faction | string): string | undefined => RESOURCE_USERS[resource]?.replace(/\bForges\b/, forgesName(faction as Faction | undefined));
+export const resourceUsers = (resource: Resource, faction?: Faction | string): string | undefined => {
+  if (faction === 'India' && resource === 'Iron') return 'your Classical and Medieval units, Forges, Universities and Revenue Offices';
+  if (faction === 'India' && resource === 'Niter') return 'your gunpowder units';
+  return RESOURCE_USERS[resource]?.replace(/\bForges\b/, forgesName(faction as Faction | undefined));
+};
 
 /** Plain language for the units and key building newly using this resource in the current era. */
 export function resourceUsersThisEra(resource: Resource, era: number, faction?: Faction | string): string {
   const forges = forgesName(faction as Faction | undefined);
+  if (faction === 'India' && resource === 'Iron' && era >= 3) return 'Forges, Universities, Revenue Offices, Siege and Iron units from earlier eras';
+  if (faction === 'India' && resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers and Cuirassiers' : 'gunpowder units from earlier eras';
   if (resource === 'Iron') return era === 1
     ? `Phalangites, Composite Archers, Cataphracts, ${forges} and Siege`
     : era === 2 ? `Pikemen, Crossbowmen, Knights, Universities, ${forges} and Siege`

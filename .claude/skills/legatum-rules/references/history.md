@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 155 (2026-12-13).** India (#1824) pays 1 Gold per 3 people per city after yield modifiers. A supplied Revenue Office replaces the Bank, uses 1 Iron instead of Niter and halves that city's population corruption bill, rounded down. It no longer waives city upkeep. Building the Imperial Diwan requires population 16 in its city instead of a Revenue Office in every city. Holding the city still grants 2 VP. Save shape unchanged.
+
 **Rules 154 (2026-12-13).** Rome's Barbarian Frontier (#1849): valid fogged sites within `ROME_FRONTIER_RANGE` (10) hexes of a living Roman city receive `ROME_FRONTIER_WEIGHT` (3×) spawn weight (existing global camp cap unchanged; overlapping Roman frontiers do not stack), and barbarian scouts prefer spotting visible Roman cities over visible non-Roman cities (`barbarians::scout_goto`). Globally, fighting barbarians awards full XP up to the first promotion (`BARBARIAN_XP_MAX_LEVEL = 1`) and 50% XP (rounded down, minimum 1) thereafter instead of stopping at 0 XP (`barbarians::cap_barbarian_xp`). The save format is unchanged.
 
 **Rules 153 (2026-12-13).** India's city-network Food and Production bonus (`INDIA_NETWORK_PERCENT_PER_CITY`) is reduced from `+7%` to `+5%` per other Indian city within 5 hexes (#1823, `factions.md`). The save format is unchanged.

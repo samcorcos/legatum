@@ -72,7 +72,8 @@ describe('unlock art lookup', () => {
     for (const slug of ['building-workshop', 'building-walls', 'building-market', 'building-library', 'effect-irrigation']) {
       for (const size of [64, 128, 256] as const) expect(slugUrl(slug, size), `${slug} ${size}`).toMatch(new RegExp(`${slug}-${size}`));
     }
-    expect(itemArtUrl({ kind: 'Building', building: 'Market' }, 'India', 128)).toMatch(/building-market-india-128/);
+    expect(itemArtUrl({ kind: 'Building', building: 'Market' }, 'India', 128)).toMatch(/building-market-128/);
+    expect(itemArtUrl({ kind: 'Building', building: 'Bank' }, 'India', 128)).toMatch(/building-market-india-128/);
     expect(itemArtUrl({ kind: 'Unit', unit: 'Knight' }, 'India', 256)).toMatch(/war-elephant-256/);
     expect(itemArtUrl({ kind: 'Unit', unit: 'Archer' }, 'Egypt', 256)).toMatch(/chariot-archer-256/);
     for (const project of ['Gold', 'Science', 'Grow'] as const) {

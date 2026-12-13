@@ -57,11 +57,11 @@ describe('what a faction piece does differently from the item it replaces', () =
     expect(comparisonSentence(c)).toContain(`+${RULES.hoplitePhalanxStrength} strength next to another Hoplite (the phalanx); it is lost on upgrade.`);
   });
 
-  it('India: the Revenue Office replaces the Market and waives city upkeep', () => {
+  it('India: the Revenue Office replaces the Bank and halves population corruption', () => {
     const c = compare('India');
     expect(c.mode).toBe('replaces');
-    expect(c.against).toBe('Market');
-    expect(summaryText(c)).toContain('pays no city upkeep');
+    expect(c.against).toBe('Bank');
+    expect(summaryText(c)).toBe('vs Bank: halves population corruption in its city, uses 1 Iron instead of 1 Niter');
   });
 
   it('says it plainly in running text: only what changes, gains first', () => {

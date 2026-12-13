@@ -16,7 +16,7 @@ it('every faction’s sheet shows its piece against what it replaces, in its own
     Mongols: ['Cataphract: 150', 'Cataphract: 0', 'Shoots or charges each turn, never both.'],
     Athens: ['Library: 80', 'Library: +3'],
     Sparta: ['+5 strength next to another Hoplite (the phalanx).', 'It is lost on upgrade.'],
-    India: ['Revenue Office', 'replaces Market', 'pays no city upkeep'],
+    India: ['Revenue Office', 'replaces Bank', 'Halves population corruption', 'Uses 1 Iron'],
   };
   for (const f of FACTIONS) {
     const sheet = text(renderToStaticMarkup(<FactionSheetView faction={f} sheetId={`s-${f}`} />));
@@ -45,7 +45,7 @@ it('the build card says a renamed piece is the same, and an added one is not a r
   // No faction piece is a rename now (user, 2026-10-17); the wording stays for one that ever is.
   const rename: PieceComparison = { name: 'Spartan Hoplite', against: 'Spearman', mode: 'replaces', diffs: [], rules: [], same: true };
   expect(text(renderToStaticMarkup(<PieceVsLine comparison={rename} />))).toBe('Same numbers as the Spearman.');
-  expect(text(renderToStaticMarkup(<PieceVsLine comparison={pieceComparison('India', FACTION_PIECES.India.item)!} />))).toContain('Same as the Market, plus');
+  expect(text(renderToStaticMarkup(<PieceVsLine comparison={pieceComparison('India', FACTION_PIECES.India.item)!} />))).toContain('vs Bank: halves population corruption');
 });
 
 it('the hovercard block lists each difference with the standard item’s number', () => {

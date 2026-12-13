@@ -45,8 +45,11 @@ describe('faction sheets', () => {
     // A drawback that only restates its ability is not one: the project row has no price.
     expect(FACTION_SHEETS.Germany.pairs[3].price).toBeUndefined();
     expect(FACTION_SHEETS.India.pairs[0].priceDetail).toContain('Production never falls below 3');
-    expect(FACTION_SHEETS.India.pairs[1].price).toBeUndefined();
-    expect(FACTION_SHEETS.India.pairs[2].strength).toContain('Imperial Diwan');
+    expect(FACTION_SHEETS.India.pairs[1].price).toContain('1 Gold per 3 population');
+    expect(FACTION_SHEETS.India.pairs[2].strengthDetail).toContain('population 16 to build the Imperial Diwan');
+    expect(sheetCards('India')[1]).toMatchObject({
+      item: { kind: 'Building', building: 'Bank' }, name: 'Revenue Office', replaces: 'Bank', text: 'Needs Banking.',
+    });
     expect(FACTION_SHEETS.Mongols.pairs[0].price).toContain('You never build or upgrade Walls.');
     expect(FACTION_SHEETS.Mongols.pairs[0].price).not.toContain('buy no Siege');
     expect(FACTION_SHEETS.Mongols.pairs[1].strength).toContain('Horse-mounted units cost 33% less Production and Gold.');

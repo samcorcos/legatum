@@ -825,6 +825,50 @@ fn an_upgrade_frees_its_old_resource_and_is_the_newest_user_of_the_new_one() {
 }
 
 #[test]
+fn revenue_office_reserves_and_uses_iron_instead_of_niter() {
+    let (mut s, id, iron) = iron_game();
+    let bank = BuildingKind::Bank;
+    let office = ProductionItem::Building { building: bank };
+    assert_eq!(item_need_for(s.player(P0), office), Some(Resource::Niter));
+    s.player_mut(P0).faction = Faction::India;
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::Currency, TechId::Banking]);
+    give(&mut s, id, BuildingKind::Market);
+    s.cities.get_mut(&id).unwrap().population = 12;
+    assert_eq!(item_need_for(s.player(P0), office), Some(Resource::Iron));
+    assert_eq!(start_blocker(&s, &s.cities[&id], office), None);
+    s.cities.get_mut(&id).unwrap().producing = Some(office);
+    assert_eq!(reserved(&s, P0, Resource::Iron, None), vec![(id, office)]);
+    assert!(reserved(&s, P0, Resource::Niter, None).is_empty());
+
+    s.cities.get_mut(&id).unwrap().producing = None;
+    give(&mut s, id, bank);
+    assert_eq!(in_use(&s, P0, Resource::Iron), 1);
+    assert_eq!(in_use(&s, P0, Resource::Niter), 0);
+    assert_eq!(
+        crate::economy::india_population_corruption(&s, &s.cities[&id]),
+        2
+    );
+
+    // An idle Office loses its discount. A Stock Exchange still depends on the Office.
+    give(&mut s, id, BuildingKind::StockExchange);
+    s.player_mut(P0).techs.insert(TechId::FusionPower);
+    s.map.get_mut(iron).unwrap().resource = None;
+    update_supply(&mut s, &mut vec![]);
+    assert_eq!(idle_tier(s.player(P0), id, bank), Some(Resource::Iron));
+    assert_eq!(
+        crate::economy::india_population_corruption(&s, &s.cities[&id]),
+        4
+    );
+    let other = crate::rules::test_support::city(&mut s, 0, at(12, 12), 5);
+    give(&mut s, other, BuildingKind::Market);
+    let city = &s.cities[&other];
+    assert!(start_blocker(&s, city, office).unwrap().contains("Iron"));
+    assert!(buy_blocker(&s, city, office).unwrap().contains("Iron"));
+}
+
+#[test]
 fn a_market_and_bank_do_not_need_copper() {
     let (mut s, id, _) = swiss_iron_game();
     s.player_mut(P0)

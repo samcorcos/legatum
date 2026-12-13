@@ -51,7 +51,6 @@ const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>
   Switzerland: { Walls: true },
   Germany: { Forge: true },
   Athens: { Library: true },
-  India: { Market: true },
   Egypt: { Granary: true },
   Rome: { Walls: true },
   Russia: { Mill: true },
@@ -60,6 +59,8 @@ const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>
 
 export function buildingArtSlug(building: BuildingKind, faction?: Faction): string {
   if (building === 'UpgradeWalls') return buildingArtSlug('Walls', faction);
+  // The Revenue Office painting predates its move from Market to Bank.
+  if (building === 'Bank' && faction === 'India') return 'building-market-india';
   const base = `building-${building.toLowerCase()}`;
   return faction && REPLACEMENTS[faction]?.[building] ? `${base}-${faction.toLowerCase()}` : base;
 }

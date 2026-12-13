@@ -1,5 +1,6 @@
 // The words that sell an unlock on its hovercard: one line of real history (flavour) and, for buildings, one
 // line on why you would want it. Rules numbers never live here (they come from the rules data); this is prose.
+import { IMPERIAL_DIWAN_MIN_POP, factionGoalVp } from '../data';
 import type { BuildingKind, UnitKind } from '../types';
 
 /** One line of history per unit kind. Faction pieces that rename a unit have their own line below. */
@@ -122,7 +123,7 @@ export const BUILDING_WHY: Record<BuildingKind, string> = {
   Fab18: 'Fab 18 can be completed once in the world. Its builder scores 1 VP while holding it.',
   ResearchLab: 'The best Science building in the game: it speeds every later technology.',
   YamRelayStation: 'Roads link every city to it, and while it stands you score VP and every empire may cross your land at Peace.',
-  ImperialDiwan: 'Whoever holds its city scores 2 VP; grow an Indian city to population 16 to build it.',
+  ImperialDiwan: `Grow an Indian city to population ${IMPERIAL_DIWAN_MIN_POP} to build it. Whoever holds the city scores ${factionGoalVp('India')} VP.`,
   WallsOfConstantinople: 'Byzantium’s first capital only: Walls that grow each era and mend themselves; 2 VP while they stand.',
   Roadworks: 'Roads to every city within 8 tiles: your armies move faster, but rivals use them too.',
 };

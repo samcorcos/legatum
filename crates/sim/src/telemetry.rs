@@ -357,7 +357,7 @@ impl Collector {
                 }
                 if *item
                     == (ProductionItem::Building {
-                        building: legatum_core::BuildingKind::Market,
+                        building: legatum_core::BuildingKind::Bank,
                     })
                 {
                     self.india_office_first_turn
@@ -645,9 +645,7 @@ impl Collector {
                     .collect();
                 let offices = provinces
                     .iter()
-                    .filter(|c| {
-                        data::has_building(&c.buildings, legatum_core::BuildingKind::Market)
-                    })
+                    .filter(|c| data::has_building(&c.buildings, legatum_core::BuildingKind::Bank))
                     .count();
                 self.india_office_coverage_by_turn
                     .entry(player.id.0)
@@ -1304,7 +1302,7 @@ pub struct GameTelemetry {
     /// First resolved scoring turn to award each player their permanent goal.
     #[serde(default)]
     pub faction_goal_turns: BTreeMap<u8, u32>,
-    /// First Market completion by seat; for India this is its first Revenue Office.
+    /// First Bank completion by seat; for India this is its first Revenue Office.
     #[serde(default)]
     pub india_office_first_turn: BTreeMap<u8, u32>,
     /// India seat -> resolved turn -> [non-capital cities with offices, non-capital cities].

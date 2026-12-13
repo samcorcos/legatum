@@ -67,8 +67,8 @@ export function unlockSentence(item: ProductionItem, faction: Faction): string {
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
   // A unique piece's own line already states its rules. When every rule the comparison adds is one of those (Rome's Castrum),
-  // the card says once that its numbers match instead of repeating the rule. A comparison rule the line lacks (India's
-  // Revenue Office pays no upkeep) keeps the full comparison, so the card never drops a benefit.
+  // the card says once that its numbers match instead of repeating the rule. A comparison rule the line lacks
+  // keeps the full comparison, so the card never drops a benefit.
   const unique = FACTION_PIECES[faction];
   if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
     return plainSentence(item, faction, `same as ${theName(c.against)}`);
@@ -92,7 +92,7 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
 
 /** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
 const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, () => string>> = {
-  ImperialDiwan: () => `Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
+  ImperialDiwan: () => `Build the Imperial Diwan in a city of population ${RULES.imperialDiwanMinPop} or more: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
   WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: stronger Walls, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
 };
 

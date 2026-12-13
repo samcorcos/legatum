@@ -1,10 +1,10 @@
-// Screen tour, India's Revenue Office (rules 65): the faction sheet, the Guide, the Office's build card against
-// the Market, and the Gold breakdown's single Revenue Offices offset in an 8-city India game.
+// Screen tour, India's Revenue Office: the faction sheet, the Guide, the Office's build card against
+// the Bank, and population corruption in the Gold breakdown in an 8-city India game.
 // Run alone with `npx playwright test e2e/tour/india-office`. Shots land in test-results/screen-tour/<size>/india-office/.
 import { test, expect } from '../fixtures';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
-import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
+import { FixtureClient, idxOf, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { SIZES, loadFixture, parkMouse, selectThing, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -26,13 +26,18 @@ function eightCities() {
   client.load(JSON.stringify(s));
   client.endTurn(Object.fromEntries([0, 1].map((p) => [p, s.units.filter((u) => u.owner === p).map((u) => ({ type: 'FoundCity' as const, unit: u.id }))])));
   const f = client.debugState();
-  for (const c of f.cities) c.population = 4;
-  f.players[0].techs = [...new Set([...(f.players[0].techs ?? []), 'BronzeWorking', 'Currency'])] as typeof f.players[0]['techs'];
+  for (const c of f.cities) c.population = 9;
+  f.players[0].techs = [...new Set([...(f.players[0].techs ?? []), 'BronzeWorking', 'Currency', 'IronWorking', 'Banking'])] as typeof f.players[0]['techs'];
   const mine = f.cities.filter((c) => c.owner === 0);
   const capital = mine.find((c) => c.isCapital) ?? mine[0];
   const others = mine.filter((c) => c !== capital);
-  for (const c of [capital, others[0], others[1]]) c.buildings = [...(c.buildings ?? []), 'Market'];
+  f.resource = f.terrain.map(() => null);
+  for (const c of [capital, others[0], others[1]]) {
+    c.buildings = ['Bank'];
+    f.resource[idxOf(f, c.pos)] = 'Iron';
+  }
   const noOffice = others[2];
+  noOffice.buildings = ['Market'];
   noOffice.producing = null; noOffice.productionQueue = [];
   refreshVision(f);
   return { fixture: f, noOffice: noOffice.id };
@@ -67,7 +72,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await expect(guide).toBeVisible();
     for (const [chapter, text, name] of [
-      [/Cities & research/, 'An Indian city with a Revenue Office pays no city upkeep', '04-guide-city-upkeep'],
+      [/Cities & research/, 'India’s Revenue Office uses 1 Iron', '04-guide-office-iron'],
       [/The victory race/, 'The Imperial Diwan (India)', '05-guide-diwan'],
       [/The peoples/, 'Imperial Diwan', '06-guide-peoples-india'],
     ] as const) {
@@ -91,7 +96,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const setup = eightCities();
     await loadFixture(page, coreFixture(setup.fixture), 2);
     await page.locator('.gold-stat').click();
-    const tip = page.locator('.tip-bubble').filter({ hasText: 'Revenue Offices (' }).first();
+    const tip = page.locator('.tip-bubble').filter({ hasText: 'India: population corruption' }).first();
     await expect(tip).toBeVisible();
     await page.waitForTimeout(450);
     await shot(page, size, '08-gold-breakdown');
@@ -99,10 +104,10 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await parkMouse(page);
 
     await selectThing(page, 'city', setup.noOffice);
-    const card = page.locator('.city-panel .production-choice[data-item="b:Market"]');
+    const card = page.locator('.city-panel .production-choice[data-item="b:Bank"]');
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
-    await expect(card.getByTestId('office-city-upkeep')).toHaveText('City upkeep: saves 3 Gold a turn');
+    await expect(card.getByTestId('office-corruption-saving')).toHaveText('Halving corruption saves 2 Gold a turn here');
     await parkMouse(page);
     await shot(page, size, '09-office-build-card');
     await card.locator('.tip-trigger, .prod-name, button').first().hover();

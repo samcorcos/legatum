@@ -68,9 +68,9 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await endPlanning(page);
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toContainText('Currency');
-    await expect(card(page)).toContainText('Build a Revenue Office in any city: +3 Gold');
+    await expect(card(page)).toContainText('Build a Market in any city: +3 Gold');
     await expect(card(page)).toContainText('Imperial Diwan');
-    await expect(card(page).getByRole('button', { name: /^Show Revenue Office in / })).toBeVisible();
+    await expect(card(page).getByRole('button', { name: /^Show Market in / })).toBeVisible();
     // Nothing is queued behind Currency: the card offers the idle decision as a button too.
     const nextLine = card(page).getByTestId('unlock-choose-next');
     await expect(nextLine).toContainText('No research is set.');
@@ -184,7 +184,7 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await page.locator('.topbar .research-chip').click();
     await page.locator('.tree-node[data-tech="Currency"]').click();
     const node = page.locator('.tree-inspector');
-    await expect(node).toContainText('Revenue Office');
+    await expect(node).toContainText('Market');
     await expect(node.locator('.new-diamond, .era-new')).toHaveCount(0);
   });
 
@@ -202,7 +202,7 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(card(page)).toHaveCount(0);
     const report = page.getByRole('complementary', { name: 'Turn report' });
     await expect(report).toBeVisible();
-    const line = report.getByRole('button', { name: /researched Currency · unlocks Revenue Office/ });
+    const line = report.getByRole('button', { name: /researched Currency · unlocks Market/ });
     await expect(line).toBeVisible();
     await line.click();
     await expect(card(page)).toBeVisible();

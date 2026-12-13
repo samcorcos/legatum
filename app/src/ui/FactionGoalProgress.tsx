@@ -68,7 +68,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
   if (action) return <section className="sidebar-goal sidebar-goal-action goal-chip" data-testid="faction-goal-chip">
     <GoalActionRow />
   </section>;
-  const badge = p.done ? (p.live ? 'Held' : 'Scored') : `${Math.min(p.value, p.target)}/${p.target}`;
+  const badge = p.done ? (p.live || goal.held ? 'Held' : 'Scored') : `${Math.min(p.value, p.target)}/${p.target}`;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule(me.faction)}.</p><p className="muted">{cappedGoalLabel(p.label)}</p></>;
   return <details className={`sidebar-goal goal-chip${p.done ? ' is-done' : ''}`} data-testid="faction-goal-chip">
     <summary>

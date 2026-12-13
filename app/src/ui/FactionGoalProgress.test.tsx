@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Faction, FactionGoalView, PlayerView } from '../types';
-import { FactionGoalProgressLine, HoardReadout } from './FactionGoalProgress';
+import { FactionGoalProgressLine, HoardReadout, SidebarFactionGoal } from './FactionGoalProgress';
 
 let host: HTMLElement, root: Root, base: PlayerView;
 beforeEach(async () => {
@@ -19,7 +19,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 
 const goals: { faction: Faction; name: string; value: number; target: number; label: string }[] = [
   { faction: 'Switzerland', name: 'The Reserve', value: 3800, target: 5000, label: '3,800 of 5,000 Gold' },
-  { faction: 'India', name: 'The Imperial Diwan', value: 1, target: 1, label: 'The Imperial Diwan stands in City' },
+  { faction: 'India', name: 'The Imperial Diwan', value: 15, target: 16, label: 'Largest city: 15 of 16 population' },
   { faction: 'Byzantium', name: 'The Walls of Constantinople', value: 1, target: 1, label: 'Standing' },
   { faction: 'Germany', name: 'Ruhr Foundries', value: 4, target: 5, label: '4 of 5 Ruhr Foundries' },
   { faction: 'Celts', name: 'Raise the Warbands', value: 3, target: 4, label: '3 of 4 cities with a wild camp in their territory' },
@@ -32,7 +32,7 @@ function withGoal(faction: Faction, value: number, target: number, label: string
   return {
     ...base,
     players: base.players.map((p) => p.id === base.me ? { ...p, faction } : p),
-    faction_goal: { value, target, label, live: faction === 'Switzerland' || faction === 'Germany' || faction === 'Celts' || faction === 'India', done } satisfies FactionGoalView,
+    faction_goal: { value, target, label, live: faction === 'Switzerland' || faction === 'Germany' || faction === 'Celts', done } satisfies FactionGoalView,
   };
 }
 
@@ -70,4 +70,14 @@ it('shows India’s Diwan when held even if a legacy Sakoku action is present', 
   const view = { ...baseView, actions: { ...baseView.actions, sakoku: { closed: true, turns: 24, target: 30, holding: false, blocker: null } } };
   act(() => root.render(<FactionGoalProgressLine view={view} />));
   expect(host.querySelector('.faction-goal-progress')?.textContent).toContain('The Imperial Diwan');
+});
+
+it('separates reaching population 16 from holding the Diwan', () => {
+  const ready = withGoal('India', 16, 16, 'Population target met. Build the Imperial Diwan.');
+  act(() => root.render(<SidebarFactionGoal view={ready} />));
+  expect(host.querySelector('.goal-chip-meta')?.textContent).toContain('16/16');
+  expect(host.querySelector('.goal-chip.is-done')).toBeNull();
+  const held = withGoal('India', 1, 1, 'The Imperial Diwan stands in City', true);
+  act(() => root.render(<SidebarFactionGoal view={held} />));
+  expect(host.querySelector('.goal-chip.is-done .goal-chip-meta')?.textContent).toContain('Held');
 });

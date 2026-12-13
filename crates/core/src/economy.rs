@@ -477,6 +477,21 @@ fn yields_for_item<const FULL: bool>(
             }
         }
     }
+    // A flat bill after all yield multipliers, so the Office saves exactly the amount
+    // shown in the picker even in cities affected by distance or decadence.
+    if owner.faction == Faction::India {
+        let corruption = india_population_corruption(state, city);
+        if corruption > 0 {
+            y.add(
+                if corruption < city.population / data::INDIA_CORRUPTION_POPULATION {
+                    "India: corruption (halved by Revenue Office)"
+                } else {
+                    "India: population corruption"
+                },
+                Yields::new(0, 0, -corruption, 0),
+            );
+        }
+    }
     if crate::eras::all_researched(&owner.techs) {
         let converted = y.y.total.science / 2;
         match owner.science_conversion {
@@ -948,19 +963,6 @@ fn yields_base<const FULL: bool>(
                 "Minimum city production",
                 Yields::new(0, (CITY_MIN_PRODUCTION - y.y.total.production).max(0), 0, 0),
             );
-            let pop_corr = india_population_corruption(state, city);
-            if pop_corr > 0 {
-                let has_office = data::has_building(&city.buildings, BuildingKind::Bank)
-                    && !rules.rule_off(FactionRule::IndiaOfficeUpkeep);
-                y.add(
-                    if has_office {
-                        "India: corruption (halved by Revenue Office)"
-                    } else {
-                        "India: population corruption"
-                    },
-                    Yields::new(0, 0, -pop_corr, 0),
-                );
-            }
         }
         Faction::Mongols
             if !rules.rule_off(FactionRule::MongolsCommerce)
@@ -1140,13 +1142,9 @@ pub(crate) fn upkeep_breakdown_with_military(
             camps * data::CELTS_WARBAND_FEED_GOLD,
         );
     }
-    let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
-    if gross > 0 {
-        b.add(city_upkeep_label(state, p), gross);
-    }
-    if !offices.is_empty() {
-        b.parts.push((revenue_offices_label(&offices), -offset));
-        b.total -= offset;
+    let administration = city_upkeep(state, p);
+    if administration > 0 {
+        b.add(city_upkeep_label(state, p), administration);
     }
     b
 }
@@ -1175,63 +1173,14 @@ pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
         return 0;
     }
     let cities = state.cities_of(p).count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities, liable)
+    city_upkeep_total(state, p, cities)
 }
 
-fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
-    if data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) {
-        return (0, 0, Vec::new());
-    }
-    let cities = state.cities_of(p).count() as i32;
-    let gross = city_upkeep_total(state, p, cities, cities);
-    let net = city_upkeep(state, p);
-    let mut offices: Vec<_> = exempt_india_cities(state, p)
-        .map(|city| city.name.clone())
-        .collect();
-    offices.sort();
-    (gross, gross - net, offices)
-}
-
-fn revenue_offices_label(offices: &[String]) -> String {
-    format!("Revenue Offices ({}): no city upkeep", offices.join(", "))
-}
-
-/// Population-driven Gold corruption in an Indian city (`pop / 3`, halved by a Revenue Office).
-pub fn india_population_corruption(state: &GameState, city: &City) -> i32 {
-    if state.player(city.owner).faction != Faction::India
-        || state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::IndiaCorruption)
-    {
-        return 0;
-    }
-    let raw = city.population / data::INDIA_CORRUPTION_POPULATION;
-    if data::has_building(&city.buildings, BuildingKind::Bank)
-        && !state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::IndiaOfficeUpkeep)
-    {
-        raw / 2
-    } else {
-        raw
-    }
-}
-
-fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &City> {
-    state.cities_of(p).filter(|_| false)
-}
-
-fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -> i32 {
+fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32) -> i32 {
     state
         .setup
         .rule_experiments
-        .city_upkeep_with_free(cities, liable, city_upkeep_free(state, p))
+        .city_upkeep_with_free(cities, cities, city_upkeep_free(state, p))
 }
 
 /// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
@@ -1240,29 +1189,43 @@ pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
         return 0;
     }
     let cities = state.cities_of(p).count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities + 1, liable + 1)
-        - city_upkeep_total(state, p, cities, liable)
+    city_upkeep_total(state, p, cities + 1) - city_upkeep_total(state, p, cities)
 }
 
-/// Gold saved each turn if this owned city builds an Indian Revenue Office (Bank) now.
-pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
-    let p = city.owner;
-    if state.player(p).faction != Faction::India
-        || state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::IndiaOfficeUpkeep)
-        || state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::IndiaCorruption)
-        || data::has_building(&city.buildings, BuildingKind::Bank)
+/// Population-driven Gold corruption, halved (round down the bill) by a working Revenue Office.
+pub fn india_population_corruption(state: &GameState, city: &City) -> i32 {
+    let player = state.player(city.owner);
+    let rules = state.setup.rule_experiments;
+    if player.faction != Faction::India
+        || city.resistance > 0
+        || rules.rule_off(FactionRule::IndiaCorruption)
     {
         return 0;
     }
     let raw = city.population / data::INDIA_CORRUPTION_POPULATION;
-    raw - raw / 2
+    if !rules.rule_off(FactionRule::IndiaOfficeUpkeep)
+        && data::has_building(&city.buildings, BuildingKind::Bank)
+        && crate::resources::idle_tier(player, city.id, BuildingKind::Bank).is_none()
+    {
+        raw / 2
+    } else {
+        raw
+    }
+}
+
+/// Gold saved on corruption each turn if this city adds a supplied Indian Revenue Office now.
+pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
+    let bill = india_population_corruption(state, city);
+    if bill == 0
+        || state
+            .setup
+            .rule_experiments
+            .rule_off(FactionRule::IndiaOfficeUpkeep)
+        || data::has_building(&city.buildings, BuildingKind::Bank)
+    {
+        return 0;
+    }
+    bill - bill / 2
 }
 
 /// Food a city needs to grow, less decadence (rounding down once).
@@ -1363,6 +1326,7 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
         let y = city_totals(state, c);
         let corr = india_population_corruption(state, c);
         cities += y;
+        // Show city receipts before the separate empire-wide corruption line.
         gold.add(c.name.clone(), y.gold + corr);
         india_pop_corruption += corr;
         science.add(c.name.clone(), y.science);
@@ -1408,13 +1372,8 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
     if feed > 0 {
         gold.add(warband_feed_label(feed_camps), -feed);
     }
-    let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
-    if gross > 0 {
-        gold.add(city_upkeep_label(state, p), -gross);
-    }
-    if !offices.is_empty() {
-        gold.parts.push((revenue_offices_label(&offices), offset));
-        gold.total += offset;
+    if administration > 0 {
+        gold.add(city_upkeep_label(state, p), -administration);
     }
     if india_pop_corruption > 0 {
         gold.add("India: population corruption", -india_pop_corruption);
@@ -2418,7 +2377,8 @@ fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
     if city.population < data::IMPERIAL_DIWAN_MIN_POP {
         return Some(format!(
             "Needs population {} ({} now)",
-            data::IMPERIAL_DIWAN_MIN_POP, city.population
+            data::IMPERIAL_DIWAN_MIN_POP,
+            city.population
         ));
     }
     if let Some(other) = state.cities_of(city.owner).find(|c| {

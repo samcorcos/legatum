@@ -26,7 +26,7 @@ World wonders (the roster approved in #499, rules 83): all nine wonders (`buildi
 
 Three faction goals with no building of their own have a painted scene for their goal card (2026-11-22): `goal-reserve` (Switzerland's Reserve, an Alpine strongroom with its gold), `goal-warbands` (the Celts' warband muster camp, thatched roundhouses and a carnyx standard, distinct from the barbarian camp) and `goal-newfire` (the Aztec New Fire altar, shown when the rite completes). `celebrate/moments.ts` `GOAL_ART` maps them; prompts sit beside the files.
 
-India uses generated painted miniatures (given a ground patch by an image edit, 2026-11-22) `building-market-india-*` for its Revenue Office (Market replacement) and `building-imperialdiwan-*` for its held-goal building. Prompt records sit beside the assets.
+India uses generated painted miniatures (given a ground patch by an image edit, 2026-11-22) `building-market-india-*` for its Revenue Office (Bank replacement) and `building-imperialdiwan-*` for its held-goal building. Prompt records sit beside the assets.
 
 Egypt's goal has a painted scene too (2026-11-25): `goal-royaltomb`, an Old Kingdom walled precinct with a battered mastaba, a sandstone chapel, two small mastabas and one small pyramid. It is the goal card's picture when the tomb stands, and the finished landmark on the map (from its graded copy in `../landmarks/`). Its prompt is beside the master in `docs/design/unlock-art/masters/`, like the world wonders'.
 

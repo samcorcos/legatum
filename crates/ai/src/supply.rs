@@ -21,6 +21,9 @@ pub(crate) fn item_need_for_view(view: &PlayerView, item: ProductionItem) -> Opt
         {
             None
         }
+        ProductionItem::Building { building } => {
+            resources::building_need_for_faction(view.faction_of(view.me), building)
+        }
         _ => resources::item_need(item),
     }
 }
@@ -433,6 +436,17 @@ mod tests {
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::view::SiegeOffer;
     use legatum_core::{Breakdown, BuildingKind, UnitId, UnitKind};
+
+    #[test]
+    fn indian_bank_reserves_iron_instead_of_niter() {
+        let office = ProductionItem::Building {
+            building: BuildingKind::Bank,
+        };
+        let india = ViewBuilder::new(20, 20).faction(Faction::India).build();
+        assert_eq!(item_need_for_view(&india, office), Some(Resource::Iron));
+        let athens = ViewBuilder::new(20, 20).faction(Faction::Athens).build();
+        assert_eq!(item_need_for_view(&athens, office), Some(Resource::Niter));
+    }
 
     #[test]
     fn siege_and_city_orders_share_iron_after_a_build_in_progress_holds_its_one() {

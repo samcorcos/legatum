@@ -15,8 +15,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Granary | 50 | +2 Food | — (turn 1) |
 | Workshop | 60 | +2 Production | Bronze Working |
 | Market | 60 | +3 Gold | Currency |
-| Revenue Office (India's Market) | 60 | +3 Gold; waives its city's upkeep (rules 65) | Currency |
-| Imperial Diwan (India) | 300 | Held goal: its city holder scores 2 VP; build once every owned city has a Revenue Office | Currency |
+| Revenue Office (India's Bank) | 200 | Upgrades Market at population 5. Uses 1 Iron instead of Niter. +4 Gold and halves the city's population corruption bill, rounded down | Banking |
+| Imperial Diwan (India) | 300 | Requires population 16 in the building city. Its holder scores 2 VP | Currency |
 | Walls | 100 (rule experiment `walls-cost=N` overrides this base price; the Swiss Redoubt adds 20, so it costs 120 by default) | +10 city strength (more each era); **the city fires** (only walled cities do, §4) | Masonry |
 | Library | 80 | +3 Science | Writing |
 | Roadworks | 140 (`data::ROADWORKS_COST`) | +1 Gold, flat; roads | Engineering. Any faction, buyable with Gold like any building, no per-empire limit. A one-time build that "just turns on": `roads::extend_roadworks` (every resolution, after the Hall's `extend`) links each Roadworks city to every city of any empire within `data::ROADWORKS_RANGE` = 8 hexes, or `RAILWAYS_ROADWORKS_RANGE` = 12 after its owner researches Railways that its road network does not reach yet, by the same layout as the Hall's roads (`roads::connect`, rooted at the Roadworks city; another network's road tiles are walked over for free and merged). A city founded or captured within that range later is linked the next resolution. The Gold is the building's flat yield, not per connection (the Hall's roads give none). Roads persist when the building's city is razed or captured; a captor's Roadworks keeps linking. Rivals use the roads: mobility for both sides, no border opened. AI production priority is described in §10; the frozen proxy AIs never build it |
@@ -26,7 +26,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | University | 240 | +4 Science | Education |
 | Upgrade Walls (`UpgradeWalls`, repeatable; rules 58, stacks since rules 106) | 80 × (k + 3) for upgrade k (0-indexed): 240, 320, 400, 480, 560 (`data::upgrade_walls_cost`) | +10% of the era-scaled Walls bar per stack, up to +50% (`data::MAX_WALL_UPGRADES` 5); repairs a damaged bar; no era cap; Gold-buyable, not while under attack | Walls (no technology of its own) |
 | Forge | 320 | +3 Production; uses 1 Iron (idle without it) | Iron Working |
-| Stock Exchange (`StockExchange`) | 360 | +6 Gold (the Gold line's third tier, after Market and Bank); population 8; uses 1 Oil (keeps the Bank's Niter; Fusion Power waives the Oil) | Electricity |
+| Stock Exchange (`StockExchange`) | 360 | +6 Gold (the Gold line's third tier, after Market and Bank); population 8; uses 1 Oil (keeps the Bank's Niter or the Revenue Office's Iron in India; Fusion Power waives the Oil) | Electricity |
 | Research Lab (`ResearchLab`) | 360 | +6 Science | Electronics |
 | Factory | 440 | +5 Production; adds 1 Coal and keeps the Forge's Iron (idle without either) | Industrialization |
 | Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder, +1 VP for its builder while held (`scoring::GREAT_WORK_VP`) |

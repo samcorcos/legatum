@@ -394,21 +394,26 @@ it('shows the next city upkeep on the Settler build card only when it costs Gold
   expect(container.querySelector('[data-testid="settler-city-upkeep"]')).toBeNull();
 });
 
-it('shows an Indian Revenue Office upkeep saving inside its build card only when positive', async () => {
-  const { client } = await renderCity('India', undefined, 2);
-  client.debugState().players[0].techs.push('Currency');
+it('quotes the Revenue Office’s local savings from the same corruption bill as the treasury', async () => {
+  const { client } = await renderCity('India', undefined, 9);
+  const state = client.debugState();
+  state.players[0].techs.push('Currency', 'IronWorking', 'Banking');
+  const own = state.cities.find((c) => c.owner === 0)!;
+  own.buildings.push('Market');
+  (state.resource ??= state.terrain.map(() => null))[tileIndex(own.pos, state.width, state.height)] = 'Iron';
   const view = client.view(0);
-  const city = view.cities.find((candidate) => candidate.owner === view.me)!;
-  city.revenue_office_upkeep_savings = 2;
+  const city = view.cities.find((candidate) => candidate.id === own.id)!;
+  expect(city.detail!.yields.sources.find((s) => s.label === 'India: population corruption')?.yields.gold).toBe(-3);
+  expect(view.economy.gold_per_turn.parts).toContainEqual(['India: population corruption', -3]);
   act(() => root.render(<CityPanel city={city} view={view} />));
-  const card = container.querySelector('.production-choice[data-item="b:Market"]')!;
-  expect(card.querySelector('[data-testid="office-city-upkeep"]')?.textContent)
-    .toBe('City upkeep: saves 2 Gold a turn');
-  expect(card.querySelector('.prod-upkeep.gain')).not.toBeNull();
+  const card = container.querySelector('.production-choice[data-item="b:Bank"]')!;
+  expect(card.querySelector('[data-testid="office-corruption-saving"]')?.textContent)
+    .toBe('Halving corruption saves 2 Gold a turn here');
+  expect(card.querySelector('.prod-supply-need')?.getAttribute('title')).toContain('Uses 1 Iron');
   expect(card.querySelector('.production-more')?.textContent).not.toContain('saves');
   city.revenue_office_upkeep_savings = 0;
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="office-city-upkeep"]')).toBeNull();
+  expect(container.querySelector('[data-testid="office-corruption-saving"]')).toBeNull();
 });
 
 it('drops the claim from the territory bar when there is no free tile', async () => {

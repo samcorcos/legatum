@@ -463,7 +463,7 @@ export const KESHIG_SHOT_LIMIT = 'A shot never moves it and cannot take a city.'
 const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & { Aztecs: null; Celts: null } = {
   Aztecs: null,
   Switzerland: { name: 'Alpine Redoubt', replaces: 'Walls', cost: 120, effect: '+15 city strength in the Ancient era, adjusted by era', requires: 'Masonry', rules: [] },
-  India: { name: 'Revenue Office', replaces: 'Bank', cost: 200, effect: '+4 Gold', requires: 'Banking', rules: ['Halves population corruption in its city.'] },
+  India: { name: 'Revenue Office', replaces: 'Bank', cost: 200, effect: '+4 Gold', requires: 'Banking', rules: ['Halves population corruption in its city.', 'Uses 1 Iron instead of 1 Niter.'], other: ['Upgrades a Market in a city of 5 or more.'] },
   // The Tagmatic Soldier is the Pikeman plus 4 design strength on the era curve, read from the stats so a retuned curve follows (a getter, as the Keshig's).
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
@@ -557,6 +557,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Switzerland: { 'b:Walls': '+15 city strength and a Walls bar that takes hits first. Fires at enemies' },
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
   Celts: { 'u:Phalangite': `+${RULES.specialUnitNumbers.gaesataeAttack} strength attacking, −${-RULES.specialUnitNumbers.gaesataeDefense} defending; takes cities` },
+  India: { 'b:StockExchange': '+6 Gold; upgrades your Revenue Office' },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },
   Mongols: { 'u:Cataphract': 'Rides or shoots at range 2; a shot cannot take a city' },
   Athens: { 'b:Library': '+5 Science', 'b:Market': '+1 Gold' },
@@ -859,12 +860,13 @@ export function availableToPlayer(faction: Faction, item: ProductionItem): boole
   return availableToFaction(faction, item);
 }
 
-/** The building families named in effect lines. Only the Workshop family changes with the faction: Germany's Forge is the Ruhr Foundry. */
+/** The building families named in effect lines. Use the viewer's own names for the Forge and Bank. */
 const FAMILY_NAMES: Record<string, string> = {
-  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab', Market: 'Market and Bank',
+  Granary: 'Granary and Mill', Library: 'Library, University and Research Lab',
   University: 'University and Research Lab',
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
+  family === 'Market' ? `Market and ${itemName({ kind: 'Building', building: 'Bank' }, faction)}` :
   family === 'Workshop' ? `Workshop, ${itemName({ kind: 'Building', building: 'Forge' }, faction)} and Factory` : FAMILY_NAMES[family];
 /** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names, a true minus. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
@@ -950,7 +952,8 @@ export function itemDescription(item: ProductionItem, faction?: Faction): string
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    const text = `${stats.blurb}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
+    const blurb = item.building === 'StockExchange' ? stats.blurb.replace('Bank', from) : stats.blurb;
+    const text = `${blurb}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return faction === 'Mongols' && buildingFamily(item.building) === 'Market' ? `${text} ${MONGOLS_MARKET_NOTE}` : text;
   }
@@ -1017,7 +1020,7 @@ const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string
 const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind, string>>>> = {
   Switzerland: { Walls: 'building-alpineredoubt' }, Germany: { Forge: 'building-foundry' },
   Athens: { Library: 'building-lyceum' },
-  India: { Market: 'building-market-india' },
+  India: { Bank: 'building-market-india' },
   Egypt: { Granary: 'building-royalgranary' },
   Rome: { Walls: 'building-castrum' },
   Inca: { Roadworks: 'building-roadworks' },

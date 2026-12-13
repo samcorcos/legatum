@@ -880,7 +880,7 @@ pub struct CityView {
     /// An own Athenian city's remaining free-technology liability to at least one rival.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub greece_captive_at_risk: bool,
-    /// Gold per turn this viewer saves by building a Revenue Office in their own city.
+    /// Population corruption saved per turn by building a Revenue Office in this owned city.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revenue_office_upkeep_savings: Option<i32>,
     pub walls: bool,

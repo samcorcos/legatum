@@ -20,11 +20,11 @@ use legatum_core::view::CityView;
 use legatum_core::{BuildingKind, Faction, Hex, PlayerId, PlayerView, UnitKind, Yields};
 use std::collections::BTreeMap;
 
-/// The key buildings that use `resource` (`resources::building_need`).
-fn tiers(resource: Resource) -> impl Iterator<Item = BuildingKind> {
+/// The key buildings that use `resource` (`resources::building_need_for_faction`).
+fn tiers(faction: Faction, resource: Resource) -> impl Iterator<Item = BuildingKind> {
     resources::SUPPLY_TIERS
         .into_iter()
-        .filter(move |b| resources::building_need(*b) == Some(resource))
+        .filter(move |b| resources::building_need_for_faction(faction, *b) == Some(resource))
 }
 
 /// A yield in Production per turn, priced like the tile score (Food 4, Production 3, Gold 2,
@@ -45,7 +45,7 @@ pub(crate) fn per_user_production(
     faction: Faction,
     resource: Resource,
 ) -> i32 {
-    tiers(resource)
+    tiers(faction, resource)
         .map(|b| building_worth(rules, faction, b))
         .max()
         .unwrap_or(0)
@@ -111,7 +111,7 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
         per_user_production(view.rule_experiments, faction, resource).max(1);
         supply.idle.len().saturating_sub(idle_aircraft.len())
     ];
-    for building in tiers(resource).filter(|building| {
+    for building in tiers(faction, resource).filter(|building| {
         !view
             .research
             .known
@@ -337,7 +337,7 @@ pub(crate) fn rival_loss(view: &PlayerView, owner: PlayerId, resource: Resource,
     let faction = view.faction_of(owner);
     let era = view.era_of(owner);
     let mut users: Vec<i32> = Vec::new();
-    for building in tiers(resource) {
+    for building in tiers(faction, resource) {
         let tech_era = data::building_stats(building).requires.map_or(
             legatum_core::eras::FIRST_ERA,
             legatum_core::eras::era_of_tech,
