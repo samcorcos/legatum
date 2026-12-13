@@ -98,7 +98,7 @@ describe('faction-accurate tech cards', () => {
   });
   it('show Byzantium every effect, city Science included, like every other faction', () => {
     for (const tech of ['StealthTechnology', 'PrintingPress'] as const) {
-      expect(techCardUnlocks(research, tech, 'Byzantium').map((u) => u.label)).toEqual(techCardUnlocks(research, tech, 'India').map((u) => u.label));
+      expect(techCardUnlocks(research, tech, 'Byzantium').map((u) => u.label)).toEqual(techCardUnlocks(research, tech, 'Athens').map((u) => u.label));
       expect(techCardUnlocks(research, tech, 'Byzantium')).not.toEqual([]);
     }
     expect(techCardUnlocks(research, 'PrintingPress', 'Athens').map((u) => u.label)).toEqual(['+1 Science for each Library, University and Research Lab', '+1 Gold for each Market and Bank']);

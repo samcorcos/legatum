@@ -1063,10 +1063,10 @@ exports[`faction goal WASM behavior > a barbarian unit or camp on a worked tile 
 exports[`faction goal WASM behavior > every faction goal view agrees 1`] = `
 {
   "done": false,
-  "label": "The Imperial Diwan is not built",
+  "label": "Largest city: 2 of 16 population",
   "live": false,
-  "target": 1,
-  "value": 0,
+  "target": 16,
+  "value": 2,
 }
 `;
 
