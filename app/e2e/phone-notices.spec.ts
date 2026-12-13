@@ -1,3 +1,4 @@
+import { setMapSeed } from './mapSeed';
 import { test, expect } from './fixtures';
 import { FixtureClient, makeStandardSetup } from '../src/test/fixtureEngine';
 import { loadFixture, stageHallReport, type GameWindow } from './tour/helpers';
@@ -38,5 +39,40 @@ for (const [width, height] of [[390, 664], [375, 667]]) test.describe(`Phone not
     }
     await dismiss.tap();
     await expect(notice).toHaveCount(0);
+  });
+});
+
+test.describe('A point notice during a map lesson', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, reducedMotion: 'reduce' });
+  test('the Scout stays tappable when a notice arrives after the advisor', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({
+      enabled: true, seen: ['welcome', 'report', 'howToWin', 'tileImprovements', 'cityAutomation'],
+    })));
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).tap();
+    await setMapSeed(page, '424242');
+    await page.getByRole('button', { name: /^Start game/ }).tap();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const views = s.views!.slice(), v = views[s.seat];
+      views[s.seat] = { ...v, turn: 100, supply: v.supply!.map((x) => ({ ...x, revealed: x.resource === 'Iron' })) };
+      s.set({ views, selection: null, techOpen: false });
+    });
+    await expect(page.getByTestId('advisor')).toHaveAttribute('data-advisor-id', 'autoExplore');
+    const ring = page.locator('.advisor-ring.map-target');
+    await expect(ring).toBeVisible();
+    await stageHallReport(page, [{ type: 'GreatWorkCompleted', player: 1, of: 1, building: 'VenetianArsenal', vp: 1, again: false }]);
+    const notice = page.getByTestId('point-notice');
+    await expect(notice).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const r = document.querySelector('.advisor-ring.map-target')?.getBoundingClientRect();
+      const b = document.querySelector('.point-notice')?.getBoundingClientRect();
+      return !!r && !!b && r.top > b.bottom && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[data-game-map]');
+    })).toBe(true);
+    const box = (await ring.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('.phone-sheet')).toBeVisible();
   });
 });
