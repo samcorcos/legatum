@@ -1344,6 +1344,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} healed to full. Needs orders.`, {
         at: e.at, players: [e.owner], weight: 1, tone: 'good', icon: 'mark-heal',
       });
+    case 'HealStopped':
+      return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} stopped healing: closed foreign territory. Needs orders.`, {
+        at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+      });
     case 'AutomationStopped':
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped auto-explore: ${STOP_REASON[e.reason]}. Needs orders.`, {
         at: e.at, players: [e.owner], weight: 2, tone: 'neutral',

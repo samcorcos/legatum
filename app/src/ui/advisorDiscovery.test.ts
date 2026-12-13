@@ -152,7 +152,12 @@ describe('feature discovery', () => {
     const { ctx, city, scout } = await fixture();
     ctx.selection = { kind: 'unit', id: scout.id };
     scout.hp = 60; scout.resting_heal = { total: 10, parts: [['Rest', 10]] };
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('heal');
+    const healLesson = discoverySuggestion(ctx, seen, [], {});
+    expect(healLesson?.id).toBe('heal');
+    expect(healLesson?.why).toMatch(/closed borders/i);
+    expect(healLesson?.why).toMatch(/orders/i);
+    expect(healLesson?.current).toBe(1);
+    expect(healLesson?.steps[1]?.target).toEqual({ kind: 'control', name: 'heal' });
     // City fire that destroys the unit before anyone moves: resting saves nothing.
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
