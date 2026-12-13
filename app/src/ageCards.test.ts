@@ -115,15 +115,65 @@ describe('the Age cards of a seat', () => {
     expect(ageCards(view)[1]).toMatchObject({ name: 'Levy', status: 'open', blocker: 'The Levy needs a deposit of Iron in your land' });
   });
 
-  it('a Treatise in progress shows the Science paid and that research waits', async () => {
+  it('a Treatise or Food Tribute in progress keeps its locked price even after the World Age escalates (#1749)', async () => {
     const base = await baseView();
-    const view = withV2(base, { era: 3, scored: [] });
-    view.eras = view.eras.map((e) => (e.era === 3 ? { ...e, objectives: [{ ...e.objectives[1], slot: 0 }] } : e));
-    view.players = view.players.map((p) => (p.id === view.me ? { ...p, treatise: { era: 3, price: 360, paid: 200 } } : p));
+    const view = withV2(base, { era: 3, scored: [], progress: { '3:0': [0, 1500] } });
+    // Escalated live text/price (1500 Science) while the active payment is locked at 748 Science (743 paid, +47/turn => 1 more turn).
+    view.eras = view.eras.map((e) => (e.era === 3
+      ? {
+          ...e,
+          objectives: [{
+            ...e.objectives[1],
+            slot: 0,
+            text: 'Treatise: spend 1500 Science. Research waits until it is paid',
+            target: 1500,
+            price: { price: 'Science', amount: 1500 },
+          }],
+        }
+      : e));
+    view.economy = { ...view.economy, science_per_turn: { ...view.economy.science_per_turn, total: 47 } };
+    // Before paying: card shows the current escalated price (1500).
+    const openTreatise = ageCards(view).find((c) => c.era === 3)!;
+    expect(openTreatise.rule).toBe('Spend 1500 Science. Research waits until it is paid.');
+    expect(openTreatise.target).toBe(1500);
+
+    // While paying: description, meter, price, and remaining research delay all agree on the locked 748.
+    view.players = view.players.map((p) => (p.id === view.me ? { ...p, treatise: { era: 3, price: 748, paid: 743 } } : p));
     const treatise = ageCards(view).find((c) => c.era === 3)!;
-    expect(treatise).toMatchObject({ status: 'paying', current: 200, target: 360 });
-    expect(treatise.facts[0]).toMatch(/^Your research waits until it is paid/);
+    expect(treatise).toMatchObject({
+      status: 'paying',
+      rule: 'Spend 748 Science. Research waits until it is paid.',
+      price: { price: 'Science', amount: 748 },
+      current: 743,
+      target: 748,
+    });
+    expect(treatise.facts).toEqual(['Your research waits until it is paid, about 1 more turn.']);
     expect(nextPriceLine(treatise)).toBeNull();
+
+    // Shared Food Tribute path: escalated live text/price (900 Food) vs locked active payment (450 Food, 400 paid).
+    const foodView = withV2(base, { era: 2, scored: [] });
+    foodView.eras = foodView.eras.map((e) => (e.era === 2
+      ? {
+          ...e,
+          objectives: [{
+            ...e.objectives[0],
+            slot: 0,
+            text: "Tribute: pay 900 Food. Your cities don't grow until it is paid",
+            target: 900,
+            price: { price: 'Food', amount: 900 },
+          }],
+        }
+      : e));
+    foodView.players = foodView.players.map((p) => (p.id === foodView.me ? { ...p, food_tribute: { era: 2, price: 450, paid: 400 } } : p));
+    const foodTribute = ageCards(foodView).find((c) => c.era === 2)!;
+    expect(foodTribute).toMatchObject({
+      status: 'paying',
+      rule: "Pay 450 Food. Your cities don't grow until it is paid.",
+      price: { price: 'Food', amount: 450 },
+      current: 400,
+      target: 450,
+    });
+    expect(nextPriceLine(foodTribute)).toBeNull();
   });
 
   it('a scored Age keeps its turn and drops its price talk', async () => {
