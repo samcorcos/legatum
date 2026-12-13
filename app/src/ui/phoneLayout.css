@@ -33,6 +33,9 @@
   .phone-vp-strip .phone-countdown { min-width: 0; white-space: nowrap; gap: 4px; }
   .phone-countdown b { overflow: hidden; text-overflow: ellipsis; }
   .phone-vp-strip .vh-pips { --pip: 8px; --pip-gap: 3px; }
+  @media (max-width: 360px) {
+    .phone-vp-strip .vh-pips { --pip: 7px; --pip-gap: 2px; }
+  }
 
   .phone-turn-dock {
     position: absolute; left: 0; right: 0; bottom: 0; height: var(--phone-dock-h); box-sizing: border-box;

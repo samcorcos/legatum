@@ -1,17 +1,38 @@
+import type { Page } from '@playwright/test';
 import { setMapSeed } from './mapSeed';
 import { test, expect } from './fixtures';
 import { FixtureClient, makeStandardSetup } from '../src/test/fixtureEngine';
 import { loadFixture, stageHallReport, type GameWindow } from './tour/helpers';
 
+async function startRace(page: Page, advisor: boolean) {
+  const client = new FixtureClient();
+  const setup = makeStandardSetup('1805', 'Rome', 'India', 'Ada', 'Bo');
+  setup.players = setup.players.slice(0, 6).map((p, team) => ({ ...p, team, is_human: team === 0 }));
+  await client.newGame(setup);
+  const view = client.view(0);
+  await loadFixture(page, client.save(), view.turn, advisor);
+  return view;
+}
+
+test.describe('Victory race on a narrow phone', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: 'reduce' });
+  test('both tracks and the disclosure arrow fit inside the button', async ({ page }) => {
+    await startRace(page, false);
+    const race = page.locator('.phone-vp-strip');
+    await expect(race.locator('.vh-pips i')).toHaveCount(20);
+    const arrow = race.getByText('▾', { exact: true });
+    const box = (await race.boundingBox())!;
+    const caret = (await arrow.boundingBox())!;
+    expect(caret.x + caret.width).toBeLessThan(box.x + box.width);
+    await arrow.tap();
+    await expect(page.getByTestId('objective-sheet')).toBeVisible();
+  });
+});
+
 for (const [width, height] of [[390, 664], [375, 667]]) test.describe(`Phone notices at ${width}×${height}`, () => {
   test.use({ viewport: { width, height }, hasTouch: true, reducedMotion: 'reduce' });
   for (const advisor of [false, true]) test(`a rival point clears the race as supplies appear, advisor ${advisor ? 'on' : 'off'}`, async ({ page }) => {
-    const client = new FixtureClient();
-    const setup = makeStandardSetup('1805', 'Rome', 'India', 'Ada', 'Bo');
-    setup.players = setup.players.slice(0, 6).map((p, team) => ({ ...p, team, is_human: team === 0 }));
-    await client.newGame(setup);
-    const view = client.view(0);
-    await loadFixture(page, client.save(), view.turn, advisor);
+    const view = await startRace(page, advisor);
     const rival = view.players.find((p) => p.team !== view.team)!;
     await stageHallReport(page, [{ type: 'GreatWorkCompleted', player: rival.id, of: rival.id, building: 'VenetianArsenal', vp: 1, again: false }]);
     const notice = page.getByTestId('point-notice');
