@@ -118,3 +118,49 @@ test('Ping stands above the world map button, on screen and uncovered', async ({
   expect(await hit(page, '.ping-row .ping-btn')).toBe(true);
 });
 });
+
+test.describe('phone spectator toolbar', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('map tools stay above the spectator controls after elimination', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await start(page);
+    // Stage the eliminated seat with a report so Events occupies its full share of the bar.
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const view = structuredClone(s.views![s.seat]);
+      view.players.find((p) => p.id === view.me)!.alive = false;
+      s.set({
+        views: [view], selection: null, defeatDismissed: [view.me],
+        spectator: { unlocked: true, watching: true, perspective: 'god', seatPlayer: view.me },
+        report: { turn: view.turn, hash: 'spectator', lines: [[]], events: [[]] },
+      });
+    });
+    const bar = page.getByTestId('spectator-bar');
+    await expect(bar).toBeVisible();
+    await page.getByTestId('spectator-events').tap();
+    await expect(page.locator('.phone-sheet .report')).toBeVisible();
+    await expect(bar).toBeHidden();
+    await page.locator('.phone-sheet-close').tap();
+    await expect(bar).toBeVisible();
+    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    for (const [width, height] of [[390, 664], [375, 667], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      // Reserve an additional 34px for the home indicator on the smallest screen.
+      if (width === 320) await page.locator('.game').evaluate((el) => el.style.setProperty('--phone-dock-h', '94px'));
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const bounds = (await bar.boundingBox())!;
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual((await page.getByTestId('phone-spectator-dock').boundingBox())!.y);
+      for (const selector of ['.lens-toggle', '.minimap-button']) {
+        const tool = (await page.locator(selector).boundingBox())!;
+        expect(tool.y + tool.height).toBeLessThanOrEqual(bounds.y);
+        expect(await hit(page, selector)).toBe(true);
+      }
+      expect(await hit(page, '.spec-perspective')).toBe(true);
+      expect(await hit(page, '[data-testid="spectator-events"]')).toBe(true);
+    }
+    await page.locator('.lens-toggle').tap();
+    await page.locator('.lens-sheet-close').tap();
+    await page.locator('.minimap-button').tap();
+    await expect(page.locator('.minimap-overview')).toBeVisible();
+  });
+});
