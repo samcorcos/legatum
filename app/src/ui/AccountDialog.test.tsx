@@ -114,4 +114,46 @@ describe('AccountDialog', () => {
     await flush();
     expect(host.querySelector('#account-email-input')).toBeTruthy();
   });
+
+  it('preserves local autosaves and reports an error when a cloud save download fails', async () => {
+    localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }),
+    );
+    resetAccountStateForTest();
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/v1/saves')) {
+        return new Response(
+          JSON.stringify({
+            saves: [
+              {
+                campaignId: 'camp-bad',
+                turn: 22,
+                savedAt: '2026-12-13T12:00:00.000Z',
+                label: 'Sam',
+                faction: 'Rome',
+                rulesVersion: 148,
+                sizeBytes: 1024,
+                updatedAt: 1797163200000,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('unavailable', { status: 503 });
+    }) as unknown as typeof fetch;
+
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    await flush();
+
+    const continueBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Continue')!;
+    await act(async () => { continueBtn.click(); });
+    await flush();
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not download');
+  });
 });

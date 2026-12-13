@@ -4,7 +4,8 @@ import type { Faction } from '../types';
 import {
   deleteAccount,
   deleteCloudSave,
-  downloadCloudSave,
+  findImportableLocalSave,
+  importLocalSaveToAccount,
   refreshCloudSaves,
   requestSignInCode,
   signOut,
@@ -12,9 +13,10 @@ import {
   verifySignInCode,
   type CloudSaveSummary,
 } from '../platform/accounts';
-import { writeAutosave } from '../platform/autosaveStore';
+import type { AutosaveRecord } from '../platform/autosaveStore';
+import { resumeCloudSave as openCloudSave } from '../platform/cloudResume';
 import { PRIVACY_URL } from '../platform/gameUpload';
-import { needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
+import type { SaveFile } from '../store';
 import './EndTurnConfirmation.css';
 import './AccountDialog.css';
 
@@ -35,8 +37,6 @@ export function AccountDialog({
   onHostSave?: (save: SaveFile) => void;
 }) {
   const { session, syncState, cloudSaves, loadingSaves } = useAccount();
-  const continueAutosave = useGame((s) => s.continueAutosave);
-  const online = useGame((s) => s.online);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -46,6 +46,8 @@ export function AccountDialog({
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resumingId, setResumingId] = useState<string | null>(null);
+  const [importable, setImportable] = useState<AutosaveRecord | null>(null);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -57,7 +59,14 @@ export function AccountDialog({
   }, []);
 
   useEffect(() => {
-    if (session) void refreshCloudSaves();
+    if (!session) {
+      setImportable(null);
+      return;
+    }
+    void refreshCloudSaves();
+    let live = true;
+    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
+    return () => { live = false; };
   }, [session?.account.id]);
 
   const sendCode = async (e: React.FormEvent) => {
@@ -89,49 +98,27 @@ export function AccountDialog({
   const resumeCloudSave = async (summary: CloudSaveSummary) => {
     setResumingId(summary.campaignId);
     setError(null);
-    const text = await downloadCloudSave(summary.campaignId);
-    if (!text) {
-      setResumingId(null);
-      setError('Could not download that saved game. Check your connection and try again.');
-      return;
-    }
-    const save = parseAutosave(text);
-    if (!save) {
-      setResumingId(null);
-      setError('That cloud save could not be read.');
-      return;
-    }
-    if (needsOnlineHost(save)) {
-      setResumingId(null);
-      if (online?.relay && onHostSave) {
-        onClose();
-        onHostSave(save);
-      } else {
-        setError('This game has other players. Open it from the Title screen to host it online.');
-      }
-      return;
-    }
-    const record = {
-      id: `${summary.campaignId}:${save.turn}`,
-      campaign: summary.campaignId,
-      turn: save.turn,
-      savedAt: save.savedAt,
-      label: summary.label,
-      faction: summary.faction,
-      text,
-    };
-    await writeAutosave({
-      campaign: record.campaign,
-      turn: record.turn,
-      savedAt: record.savedAt,
-      label: record.label,
-      faction: record.faction,
-      text: record.text,
-    }).catch(() => undefined);
-    await continueAutosave(record, save);
+    const result = await openCloudSave(summary, {
+      onHostSave: onHostSave
+        ? (save) => {
+            onClose();
+            onHostSave(save);
+          }
+        : undefined,
+    });
     setResumingId(null);
-    if (!useGame.getState().error) onClose();
-    else setError(useGame.getState().error);
+    if (result.ok) onClose();
+    else setError(result.error);
+  };
+
+  const handleImportLocal = async () => {
+    if (!importable) return;
+    setImporting(true);
+    setError(null);
+    const ok = await importLocalSaveToAccount(importable);
+    setImporting(false);
+    if (ok) setImportable(null);
+    else setError('Could not sync this game right now. Check your connection and try again.');
   };
 
   const handleDeleteAccount = async () => {
@@ -176,7 +163,28 @@ export function AccountDialog({
                   autoFocus
                 />
               </div>
-              {error && <p className="account-error" role="alert">{error}</p>}
+              {importable && (
+            <div className="account-save-row" data-testid="import-local-save" style={{ marginBottom: 10 }}>
+              <div className="account-save-info">
+                <span className="account-save-title">
+                  Local game on this device · Turn {importable.turn}
+                </span>
+                <span className="account-save-sub">
+                  {importable.faction || importable.label} · not synced to any account yet
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                disabled={importing || busy}
+                onClick={() => void handleImportLocal()}
+              >
+                {importing ? 'Syncing…' : 'Sync game'}
+              </button>
+            </div>
+          )}
+
+          {error && <p className="account-error" role="alert">{error}</p>}
               <div className="end-turn-actions">
                 <button type="submit" className="btn primary" disabled={busy}>
                   {busy ? 'Sending…' : 'Send code'}
@@ -214,7 +222,28 @@ export function AccountDialog({
                   autoFocus
                 />
               </div>
-              {error && <p className="account-error" role="alert">{error}</p>}
+              {importable && (
+            <div className="account-save-row" data-testid="import-local-save" style={{ marginBottom: 10 }}>
+              <div className="account-save-info">
+                <span className="account-save-title">
+                  Local game on this device · Turn {importable.turn}
+                </span>
+                <span className="account-save-sub">
+                  {importable.faction || importable.label} · not synced to any account yet
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                disabled={importing || busy}
+                onClick={() => void handleImportLocal()}
+              >
+                {importing ? 'Syncing…' : 'Sync game'}
+              </button>
+            </div>
+          )}
+
+          {error && <p className="account-error" role="alert">{error}</p>}
               <div className="end-turn-actions">
                 <button type="submit" className="btn primary" disabled={busy}>
                   {busy ? 'Signing in…' : 'Sign in'}
@@ -297,6 +326,27 @@ export function AccountDialog({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {importable && (
+            <div className="account-save-row" data-testid="import-local-save" style={{ marginBottom: 10 }}>
+              <div className="account-save-info">
+                <span className="account-save-title">
+                  Local game on this device · Turn {importable.turn}
+                </span>
+                <span className="account-save-sub">
+                  {importable.faction || importable.label} · not synced to any account yet
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                disabled={importing || busy}
+                onClick={() => void handleImportLocal()}
+              >
+                {importing ? 'Syncing…' : 'Sync game'}
+              </button>
             </div>
           )}
 

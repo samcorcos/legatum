@@ -69,7 +69,7 @@ import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
-import { uploadCloudSave } from './platform/accounts';
+import { claimNewCampaignIfSignedIn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
@@ -685,7 +685,7 @@ async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<
   if (arrived?.kind === 'continue' || arrived?.kind === 'open') return false;
   const target = buildForSave(await fetchVersions(), saveRulesVersion(save.game), save.build);
   if (!target) return false;
-  if (campaign) {
+  if (campaign && (await listAutosaves()).some((r) => r.campaign === campaign)) {
     navigate(buildUrl(target.id, { continue: campaign }));
     return true;
   }
@@ -722,7 +722,7 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
     void keepAutosave(draft)
       .then(() => { if (useGame.getState().autosaveNotice) useGame.getState().set({ autosaveNotice: false }); })
       .catch(failed);
-    void uploadCloudSave(draft);
+    void uploadCloudSave(draft, { rewind: uploadNow });
     savedGame = save.game;
   } catch {
     failed();
@@ -1037,6 +1037,7 @@ export const useGame = create<State>((set, get) => {
           ? JSON.stringify(save.pendingOrders)
           : null;
       campaign = resume ?? newCampaignId();
+      if (!resume) claimNewCampaignIfSignedIn(campaign);
       const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
       measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
       // A loaded turn may already have taken work before this session.
@@ -2351,6 +2352,7 @@ export const useGame = create<State>((set, get) => {
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
         const views = get().views;
         campaign = newCampaignId();
+        claimNewCampaignIfSignedIn(campaign);
         if (views) writeAutosave(client, views);
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);

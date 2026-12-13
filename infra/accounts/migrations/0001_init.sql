@@ -31,6 +31,8 @@ CREATE INDEX IF NOT EXISTS idx_sessions_account_id ON sessions(account_id);
 CREATE TABLE IF NOT EXISTS cloud_saves (
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   campaign_id TEXT NOT NULL,
+  object_key TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
   turn INTEGER NOT NULL,
   saved_at TEXT NOT NULL,
   label TEXT NOT NULL,

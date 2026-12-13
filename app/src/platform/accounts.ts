@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { listAutosaves, type AutosaveDraft } from './autosaveStore';
+import { listAutosaves, type AutosaveDraft, type AutosaveRecord } from './autosaveStore';
 import { localGet, localSet, safeRemoveItem } from './storage';
 
 /**
@@ -12,6 +12,8 @@ import { localGet, localSet, safeRemoveItem } from './storage';
  */
 
 const SESSION_KEY = 'legatum.account.v1';
+const CAMPAIGN_OWNERS_STORAGE = 'legatum.owners.v1';
+const MAX_TRACKED_OWNERS = 200;
 
 const ENV_ACCOUNTS_URL = String(import.meta.env.VITE_LEGATUM_ACCOUNTS_URL ?? '').replace(/\/+$/, '');
 let accountsUrlOverride: string | null = null;
@@ -37,6 +39,7 @@ export interface AccountSession {
 
 export interface CloudSaveSummary {
   campaignId: string;
+  revision?: number;
   turn: number;
   savedAt: string;
   label: string;
@@ -53,6 +56,13 @@ export interface AccountSnapshot {
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
   loadingSaves: boolean;
+  pendingCount: number;
+}
+
+interface PendingUpload {
+  draft: AutosaveDraft;
+  rewind: boolean;
+  accountId: string;
 }
 
 function readStoredSession(): AccountSession | null {
@@ -68,7 +78,10 @@ function readStoredSession(): AccountSession | null {
       typeof parsed.account.id === 'string' &&
       typeof parsed.account.email === 'string'
     ) {
-      return { token: parsed.token, account: { id: parsed.account.id, email: parsed.account.email, createdAt: parsed.account.createdAt } };
+      return {
+        token: parsed.token,
+        account: { id: parsed.account.id, email: parsed.account.email, createdAt: parsed.account.createdAt },
+      };
     }
     return null;
   } catch {
@@ -76,11 +89,52 @@ function readStoredSession(): AccountSession | null {
   }
 }
 
+function readCampaignOwners(): Record<string, string> {
+  try {
+    const raw = localGet(CAMPAIGN_OWNERS_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.length > 0) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function getCampaignOwner(campaignId: string): string | null {
+  return readCampaignOwners()[campaignId] ?? null;
+}
+
+export function setCampaignOwner(campaignId: string, accountId: string): void {
+  const owners = readCampaignOwners();
+  delete owners[campaignId];
+  owners[campaignId] = accountId;
+  const entries = Object.entries(owners).slice(-MAX_TRACKED_OWNERS);
+  localSet(CAMPAIGN_OWNERS_STORAGE, JSON.stringify(Object.fromEntries(entries)));
+}
+
+/** Claim ownership of a newly created campaign when signed in. */
+export function claimNewCampaignIfSignedIn(campaignId: string): void {
+  const session = snapshot.session;
+  if (session && accountsEnabled()) {
+    setCampaignOwner(campaignId, session.account.id);
+  }
+}
+
+let sessionGeneration = 0;
+let uploadChain: Promise<void> = Promise.resolve();
+const pendingUploads = new Map<string, PendingUpload>();
+
 let snapshot: AccountSnapshot = {
   session: readStoredSession(),
   syncState: 'idle',
   cloudSaves: [],
   loadingSaves: false,
+  pendingCount: 0,
 };
 
 const listeners = new Set<() => void>();
@@ -90,7 +144,13 @@ function updateSnapshot(patch: Partial<AccountSnapshot>): void {
   for (const listener of listeners) listener();
 }
 
+function isCurrentSession(gen: number, accountId: string): boolean {
+  return gen === sessionGeneration && snapshot.session?.account.id === accountId;
+}
+
 function setSession(next: AccountSession | null): void {
+  sessionGeneration++;
+  pendingUploads.clear();
   if (next) {
     localSet(SESSION_KEY, JSON.stringify(next));
   } else {
@@ -98,7 +158,8 @@ function setSession(next: AccountSession | null): void {
   }
   updateSnapshot({
     session: next,
-    ...(next ? {} : { cloudSaves: [], syncState: 'idle', loadingSaves: false }),
+    pendingCount: 0,
+    ...(next ? { cloudSaves: [], syncState: 'idle', loadingSaves: false } : { cloudSaves: [], syncState: 'idle', loadingSaves: false }),
   });
 }
 
@@ -112,11 +173,15 @@ export function getAccountSession(): AccountSession | null {
 
 /** Reset in-memory state from localStorage (for tests). */
 export function resetAccountStateForTest(): void {
+  sessionGeneration++;
+  pendingUploads.clear();
+  uploadChain = Promise.resolve();
   updateSnapshot({
     session: readStoredSession(),
     syncState: 'idle',
     cloudSaves: [],
     loadingSaves: false,
+    pendingCount: 0,
   });
 }
 
@@ -181,7 +246,7 @@ export async function verifySignInCode(
     }
     const session: AccountSession = { token: data.token, account: data.account };
     setSession(session);
-    // Refresh cloud saves and push any newer local autosave right away in the background.
+    // Refresh cloud saves and push only local saves already owned by this account.
     void syncAfterSignIn();
     return { ok: true, session };
   } catch {
@@ -208,11 +273,13 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return { ok: false, error: 'You are not signed in.' };
+  const gen = sessionGeneration;
   try {
     const resp = await fetch(`${base}/v1/account`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${current.token}` },
     });
+    if (!isCurrentSession(gen, current.account.id)) return { ok: false, error: 'Your session changed.' };
     if (resp.status === 401) {
       setSession(null);
       return { ok: false, error: 'Your session expired. Sign in again to delete your account.' };
@@ -227,33 +294,6 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
   }
 }
 
-export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
-  const current = snapshot.session;
-  const base = accountsUrl();
-  if (!current || !base) return null;
-  updateSnapshot({ loadingSaves: true });
-  try {
-    const resp = await fetch(`${base}/v1/saves`, {
-      headers: { Authorization: `Bearer ${current.token}` },
-    });
-    if (resp.status === 401) {
-      setSession(null);
-      return null;
-    }
-    if (!resp.ok) {
-      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
-      return null;
-    }
-    const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
-    const saves = Array.isArray(data.saves) ? data.saves : [];
-    updateSnapshot({ cloudSaves: saves, loadingSaves: false, syncState: 'synced' });
-    return saves;
-  } catch {
-    updateSnapshot({ loadingSaves: false, syncState: 'offline' });
-    return null;
-  }
-}
-
 async function gzipText(text: string): Promise<Uint8Array | null> {
   if (typeof CompressionStream === 'undefined') return null;
   try {
@@ -264,18 +304,30 @@ async function gzipText(text: string): Promise<Uint8Array | null> {
   }
 }
 
-export async function uploadCloudSave(draft: AutosaveDraft): Promise<boolean> {
-  const current = snapshot.session;
+function asciiHeader(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 120);
+  return cleaned || null;
+}
+
+async function performUpload(
+  draft: AutosaveDraft,
+  rewind: boolean,
+  current: AccountSession,
+  gen: number,
+): Promise<boolean> {
   const base = accountsUrl();
-  if (!current || !base) return false;
+  if (!base || !isCurrentSession(gen, current.account.id)) return false;
+
   updateSnapshot({ syncState: 'syncing' });
   try {
     const gz = await gzipText(draft.text);
+    const faction = asciiHeader(draft.faction);
     const headers: Record<string, string> = {
       Authorization: `Bearer ${current.token}`,
       'Content-Type': 'application/json',
-      ...(draft.faction ? { 'X-Save-Faction': draft.faction } : {}),
-      ...(draft.label ? { 'X-Save-Label': draft.label } : {}),
+      ...(faction ? { 'X-Save-Faction': faction } : {}),
+      ...(rewind ? { 'X-Save-Rewind': '1' } : {}),
       ...(gz ? { 'Content-Encoding': 'gzip' } : {}),
     };
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(draft.campaign)}`, {
@@ -283,25 +335,139 @@ export async function uploadCloudSave(draft: AutosaveDraft): Promise<boolean> {
       headers,
       body: gz ? (gz as unknown as BodyInit) : draft.text,
     });
+    if (!isCurrentSession(gen, current.account.id)) return false;
     if (resp.status === 401) {
       setSession(null);
       return false;
     }
+    if (resp.status === 409) {
+      // Server already holds a newer turn/revision; drop this stale pending entry and adopt server metadata.
+      pendingUploads.delete(draft.campaign);
+      const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
+      const nextSaves = data.save
+        ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
+        : snapshot.cloudSaves;
+      updateSnapshot({
+        cloudSaves: nextSaves,
+        pendingCount: pendingUploads.size,
+        syncState: pendingUploads.size > 0 ? 'offline' : 'synced',
+      });
+      return true;
+    }
     if (!resp.ok) {
-      updateSnapshot({ syncState: 'offline' });
+      pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
     }
-    const data = (await resp.json()) as { save?: CloudSaveSummary };
-    if (data.save) {
-      const next = [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10);
-      updateSnapshot({ cloudSaves: next, syncState: 'synced' });
-    } else {
-      updateSnapshot({ syncState: 'synced' });
-    }
+    pendingUploads.delete(draft.campaign);
+    const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
+    const nextSaves = data.save
+      ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
+      : snapshot.cloudSaves;
+    updateSnapshot({
+      cloudSaves: nextSaves,
+      pendingCount: pendingUploads.size,
+      syncState: pendingUploads.size > 0 ? 'offline' : 'synced',
+    });
     return true;
   } catch {
-    updateSnapshot({ syncState: 'offline' });
+    if (isCurrentSession(gen, current.account.id)) {
+      pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+    }
     return false;
+  }
+}
+
+export function uploadCloudSave(
+  draft: AutosaveDraft,
+  options: { rewind?: boolean; forceClaim?: boolean } = {},
+): Promise<boolean> {
+  const current = snapshot.session;
+  const base = accountsUrl();
+  if (!current || !base) return Promise.resolve(false);
+
+  const owner = getCampaignOwner(draft.campaign);
+  if (owner && owner !== current.account.id) {
+    // Campaign belongs to a different account on this shared device; never upload it to this account.
+    return Promise.resolve(false);
+  }
+  if (!owner && !options.forceClaim) {
+    // Unowned local save requires explicit import before syncing.
+    return Promise.resolve(false);
+  }
+  if (!owner && options.forceClaim) {
+    setCampaignOwner(draft.campaign, current.account.id);
+  }
+
+  const gen = sessionGeneration;
+  const rewind = !!options.rewind;
+  // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
+  pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+  updateSnapshot({ pendingCount: pendingUploads.size });
+
+  const run = uploadChain.then(async () => {
+    if (!isCurrentSession(gen, current.account.id)) return false;
+    const latest = pendingUploads.get(draft.campaign);
+    if (!latest || latest.draft !== draft) {
+      // A newer turn for this campaign superseded this queued upload.
+      return true;
+    }
+    return performUpload(draft, rewind, current, gen);
+  });
+  uploadChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+export async function retryPendingUploads(): Promise<void> {
+  const current = snapshot.session;
+  if (!current || !accountsEnabled() || pendingUploads.size === 0) return;
+  const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
+  for (const entry of entries) {
+    const gen = sessionGeneration;
+    await performUpload(entry.draft, entry.rewind, current, gen);
+  }
+}
+
+export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
+  const current = snapshot.session;
+  const base = accountsUrl();
+  if (!current || !base) return null;
+  const gen = sessionGeneration;
+  updateSnapshot({ loadingSaves: true });
+
+  // Retry any failed uploads first so a list refresh never masks an unsynced turn.
+  if (pendingUploads.size > 0) {
+    await retryPendingUploads();
+    if (!isCurrentSession(gen, current.account.id)) return null;
+  }
+
+  try {
+    const resp = await fetch(`${base}/v1/saves`, {
+      headers: { Authorization: `Bearer ${current.token}` },
+    });
+    if (!isCurrentSession(gen, current.account.id)) return null;
+    if (resp.status === 401) {
+      setSession(null);
+      return null;
+    }
+    if (!resp.ok) {
+      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
+      return null;
+    }
+    const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
+    const saves = Array.isArray(data.saves) ? data.saves : [];
+    updateSnapshot({
+      cloudSaves: saves,
+      loadingSaves: false,
+      syncState: pendingUploads.size > 0 ? 'offline' : 'synced',
+    });
+    return saves;
+  } catch {
+    if (isCurrentSession(gen, current.account.id)) {
+      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
+    }
+    return null;
   }
 }
 
@@ -309,18 +475,24 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return null;
+  const gen = sessionGeneration;
   try {
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(campaignId)}`, {
       headers: { Authorization: `Bearer ${current.token}` },
     });
+    if (!isCurrentSession(gen, current.account.id)) return null;
     if (resp.status === 401) {
       setSession(null);
       return null;
     }
     if (!resp.ok) return null;
-    return await resp.text();
+    const text = await resp.text();
+    if (!isCurrentSession(gen, current.account.id)) return null;
+    return text;
   } catch {
-    updateSnapshot({ syncState: 'offline' });
+    if (isCurrentSession(gen, current.account.id)) {
+      updateSnapshot({ syncState: 'offline' });
+    }
     return null;
   }
 }
@@ -329,31 +501,71 @@ export async function deleteCloudSave(campaignId: string): Promise<boolean> {
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return false;
+  const gen = sessionGeneration;
   try {
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(campaignId)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${current.token}` },
     });
+    if (!isCurrentSession(gen, current.account.id)) return false;
     if (resp.status === 401) {
       setSession(null);
       return false;
     }
     if (!resp.ok) return false;
-    updateSnapshot({ cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId) });
+    pendingUploads.delete(campaignId);
+    updateSnapshot({
+      cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
+      pendingCount: pendingUploads.size,
+    });
     return true;
   } catch {
     return false;
   }
 }
 
-/** After signing in, fetch cloud saves and push the newest local autosave if it is newer than the cloud copy. */
+/** Return the newest unowned local autosave on this device, if any, for explicit user import. */
+export async function findImportableLocalSave(): Promise<AutosaveRecord | null> {
+  try {
+    const local = await listAutosaves();
+    const newest = local[0];
+    if (!newest) return null;
+    return getCampaignOwner(newest.campaign) === null ? newest : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Explicitly claim an unowned local autosave for the signed-in account and upload it. */
+export async function importLocalSaveToAccount(record: AutosaveRecord): Promise<boolean> {
+  return uploadCloudSave(
+    {
+      campaign: record.campaign,
+      turn: record.turn,
+      savedAt: record.savedAt,
+      label: record.label,
+      faction: record.faction,
+      text: record.text,
+    },
+    { forceClaim: true },
+  );
+}
+
+/**
+ * After signing in, fetch cloud saves and push the newest local autosave ONLY if it is already
+ * owned by this exact account (never auto-uploading another account's or an unowned local save).
+ */
 export async function syncAfterSignIn(): Promise<void> {
+  const current = snapshot.session;
+  if (!current) return;
+  const gen = sessionGeneration;
   const cloud = await refreshCloudSaves();
-  if (!cloud) return;
+  if (!cloud || !isCurrentSession(gen, current.account.id)) return;
   try {
     const local = await listAutosaves();
     const newestLocal = local[0];
     if (!newestLocal) return;
+    if (getCampaignOwner(newestLocal.campaign) !== current.account.id) return;
     const match = cloud.find((c) => c.campaignId === newestLocal.campaign);
     const localMs = Date.parse(newestLocal.savedAt) || 0;
     const cloudMs = match ? Date.parse(match.savedAt) || 0 : 0;

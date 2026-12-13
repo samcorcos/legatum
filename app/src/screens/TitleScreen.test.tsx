@@ -9,7 +9,8 @@ import { coopVsAiSetup } from '../gameSetup';
 import { IDBFactory } from 'fake-indexeddb';
 import { RULES } from '../data';
 import { loadFromFile } from '../platform/files';
-import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
+import { listAutosaves, resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
+import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
 import * as gameUpload from '../platform/gameUpload';
 
 vi.mock('./TitleArt', () => ({ TitleArt: () => null }));
@@ -187,4 +188,68 @@ it('Load Game asks before a chosen file replaces a saved game, and loads at once
   await press(loadButton());
   await press([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Load the file')!);
   expect(useGame.getState().screen).toBe('game');
+});
+
+it('preserves local autosaves and falls back to local Continue when a cloud download fails', async () => {
+  const client = new FixtureClient();
+  await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+  const localSave = saveFile(client, [client.view(0)]);
+  await writeAutosave({
+    campaign: 'local-camp',
+    turn: 1,
+    savedAt: '2026-12-13T10:00:00.000Z',
+    label: 'Sam',
+    faction: 'Rome',
+    text: JSON.stringify(localSave),
+  });
+
+  localStorage.setItem(
+    'legatum.account.v1',
+    JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }),
+  );
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  resetAccountStateForTest();
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/v1/saves')) {
+      return new Response(
+        JSON.stringify({
+          saves: [
+            {
+              campaignId: 'cloud-camp',
+              turn: 9,
+              savedAt: '2026-12-13T12:00:00.000Z',
+              label: 'Sam',
+              faction: 'Athens',
+              rulesVersion: 148,
+              sizeBytes: 512,
+              updatedAt: 1797163200000,
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response('unavailable', { status: 503 });
+  }) as unknown as typeof fetch;
+
+  try {
+    await show(<TitleScreen />);
+    const cloudBtn = host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement | null;
+    expect(cloudBtn).not.toBeNull();
+    await press(cloudBtn!);
+
+    // Cloud entry failed -> local autosave is untouched and Continue falls back to the local Rome save.
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not download');
+    expect(host.querySelector('[data-testid="continue-cloud"]')).toBeNull();
+    const fallbackBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Continue'))!;
+    expect(fallbackBtn.textContent).toContain('Rome');
+    const localAfter = await listAutosaves();
+    expect(localAfter.map((r) => r.campaign)).toEqual(['local-camp']);
+  } finally {
+    globalThis.fetch = origFetch;
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
 });

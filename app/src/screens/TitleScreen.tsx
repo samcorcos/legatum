@@ -2,8 +2,9 @@ import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data
 import type { Faction } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
-import { listAutosaves, writeAutosave, type AutosaveRecord } from '../platform/autosaveStore';
-import { accountsEnabled, downloadCloudSave, refreshCloudSaves, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
+import { accountsEnabled, refreshCloudSaves, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
 import { pickSaveFile } from '../ui/GameMenu';
@@ -31,6 +32,9 @@ import { slowEngineNotice, useEngineRunsSlow } from '../platform/slowEngine';
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
 const unreadableAutosaves = new Set<string>();
+/** Cloud save entries that failed to download or open in this session, so Continue falls back to local saves. */
+const failedCloudSaves = new Set<string>();
+const cloudEntryKey = (s: CloudSaveSummary) => `${s.campaignId}:${s.turn}:${s.savedAt}`;
 /** Why a game with more than one human player cannot carry on in a build with no online play. */
 const OTHER_PLAYERS_OFFLINE = 'This game has other players. Online play is unavailable in this version.';
 
@@ -158,9 +162,11 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const firstSlot = slots[0];
   const firstUsable = usable[0];
   // If signed in and a cloud save is newer than the newest local autosave (or no local save exists), offer it in Continue.
+  // Entries that failed to download or open are skipped so Continue falls back to the local autosave.
   const newestCloud: CloudSaveSummary | null = (() => {
     if (!accountsEnabled() || !session || cloudSaves.length === 0) return null;
-    const top = cloudSaves[0]!;
+    const top = cloudSaves.find((s) => !failedCloudSaves.has(cloudEntryKey(s))) ?? null;
+    if (!top) return null;
     if (!firstUsable) return top;
     const cloudMs = Date.parse(top.savedAt) || top.updatedAt;
     const localMs = Date.parse(firstUsable.record.savedAt) || 0;
@@ -172,37 +178,16 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const continueCloud = async (summary: CloudSaveSummary) => {
     setLoadingCloud(true);
     set({ error: null });
-    const text = await downloadCloudSave(summary.campaignId);
-    if (!text) {
-      setLoadingCloud(false);
-      set({ error: 'Could not download your synced game. Check your connection and try again.' });
-      return;
-    }
-    const save = parseAutosave(text);
-    if (!save) {
-      setLoadingCloud(false);
-      set({ error: 'Your synced save could not be read.' });
-      return;
-    }
-    const record: AutosaveRecord = {
-      id: `${summary.campaignId}:${save.turn}`,
-      campaign: summary.campaignId,
-      turn: save.turn,
-      savedAt: save.savedAt,
-      label: summary.label,
-      faction: summary.faction,
-      text,
-    };
-    await writeAutosave({
-      campaign: record.campaign,
-      turn: record.turn,
-      savedAt: record.savedAt,
-      label: record.label,
-      faction: record.faction,
-      text: record.text,
-    }).catch(() => undefined);
+    const result = await resumeCloudSave(summary, {
+      onHostSave,
+      hostUnavailableError: OTHER_PLAYERS_OFFLINE,
+    });
     setLoadingCloud(false);
-    await continueAuto(record, save);
+    if (!result.ok) {
+      failedCloudSaves.add(cloudEntryKey(summary));
+      set({ error: result.error });
+      refresh((n) => n + 1);
+    }
   };
   const auto = firstUsable?.save ?? null;
   const skipped = auto && firstSlot && firstUsable && firstSlot.record !== firstUsable.record ? firstSlot.record.turn : null;

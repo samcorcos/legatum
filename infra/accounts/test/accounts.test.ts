@@ -6,12 +6,12 @@ import type { Env } from "../src/index";
 
 const ORIGIN = "https://playlegatum.com";
 
-function makeSaveJson(turn: number, savedAt = "2026-12-13T12:00:00.000Z", rulesVersion = 148): string {
+function makeSaveJson(turn: number, savedAt = "2026-12-13T12:00:00.000Z", rulesVersion = 148, names = ["Sam"]): string {
   return JSON.stringify({
     version: 1,
     turn,
     savedAt,
-    names: ["Sam"],
+    names,
     game: JSON.stringify({ save_version: rulesVersion, turn, players: [] }),
   });
 }
@@ -140,7 +140,7 @@ describe("legatum-accounts worker", () => {
     const alice = await signIn("alice@example.com");
     const bob = await signIn("bob@example.com");
 
-    const saveText = makeSaveJson(14, "2026-12-13T10:30:00.000Z", 148);
+    const saveText = makeSaveJson(14, "2026-12-13T10:30:00.000Z", 148, ["王"]);
     const gz = await gzipBytes(saveText);
 
     const putResp = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-1", {
@@ -151,7 +151,6 @@ describe("legatum-accounts worker", () => {
         "Content-Type": "application/json",
         "Content-Encoding": "gzip",
         "X-Save-Faction": "Rome",
-        "X-Save-Label": "Alice",
       },
       body: gz,
     });
@@ -161,11 +160,12 @@ describe("legatum-accounts worker", () => {
       headers: { Origin: ORIGIN, Authorization: `Bearer ${alice.token}` },
     });
     expect(listResp.status).toBe(200);
-    const listed = (await listResp.json()) as { saves: Array<{ campaignId: string; turn: number; faction?: string; rulesVersion: number }> };
+    const listed = (await listResp.json()) as { saves: Array<{ campaignId: string; turn: number; label: string; faction?: string; rulesVersion: number }> };
     expect(listed.saves).toHaveLength(1);
     expect(listed.saves[0]).toMatchObject({
       campaignId: "camp-1",
       turn: 14,
+      label: "王",
       faction: "Rome",
       rulesVersion: 148,
     });
@@ -188,20 +188,70 @@ describe("legatum-accounts worker", () => {
     expect(getResp.status).toBe(200);
     expect(await getResp.text()).toBe(saveText);
 
-    // Delete account wipes R2 objects and revokes session.
+    // Seed an orphaned R2 blob (simulating an interrupted write before D1 commit) and verify DELETE /v1/account removes the whole prefix.
+    await testEnv.SAVES.put(`saves/${alice.account.id}/camp-orphan/deadbeef.json.gz`, gz);
+
+    // Delete account wipes all R2 objects under the account prefix and revokes session.
     const delResp = await SELF.fetch("https://accounts.playlegatum.com/v1/account", {
       method: "DELETE",
       headers: { Origin: ORIGIN, Authorization: `Bearer ${alice.token}` },
     });
     expect(delResp.status).toBe(200);
 
-    const r2Obj = await testEnv.SAVES.get(`saves/${alice.account.id}/camp-1.json.gz`);
-    expect(r2Obj).toBeNull();
+    const remaining = await testEnv.SAVES.list({ prefix: `saves/${alice.account.id}/` });
+    expect(remaining.objects).toHaveLength(0);
 
     const afterDel = await SELF.fetch("https://accounts.playlegatum.com/v1/account", {
       headers: { Origin: ORIGIN, Authorization: `Bearer ${alice.token}` },
     });
     expect(afterDel.status).toBe(401);
+  });
+
+  it("rejects stale older-turn uploads with 409 and accepts explicit rewinds", async () => {
+    const user = await signIn("order@example.com");
+    const turn10 = makeSaveJson(10, "2026-12-13T12:10:00.000Z");
+    const turn8Stale = makeSaveJson(8, "2026-12-13T12:08:00.000Z");
+    const turn7Rewind = makeSaveJson(7, "2026-12-13T12:12:00.000Z");
+
+    const r10 = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      method: "PUT",
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+      body: turn10,
+    });
+    expect(r10.status).toBe(200);
+
+    // Stale older turn finishing late must NOT overwrite turn 10.
+    const r8 = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      method: "PUT",
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+      body: turn8Stale,
+    });
+    expect(r8.status).toBe(409);
+
+    const check10 = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+    });
+    expect(await check10.text()).toBe(turn10);
+
+    // Explicit rewind with a newer timestamp IS accepted and cleans up the old R2 object.
+    const rRewind = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      method: "PUT",
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${user.token}`,
+        "Content-Type": "application/json",
+        "X-Save-Rewind": "1",
+      },
+      body: turn7Rewind,
+    });
+    expect(rRewind.status).toBe(200);
+
+    const check7 = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+    });
+    expect(await check7.text()).toBe(turn7Rewind);
+    const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-ord/` });
+    expect(objs.objects).toHaveLength(1);
   });
 
   it("prunes oldest cloud saves past MAX_CLOUD_SAVES", async () => {
@@ -227,7 +277,8 @@ describe("legatum-accounts worker", () => {
     });
     const { saves } = (await listResp.json()) as { saves: Array<{ campaignId: string }> };
     expect(saves.map((s) => s.campaignId)).toEqual(["camp-4", "camp-3", "camp-2"]);
-    expect(await testEnv.SAVES.get(`saves/${user.account.id}/camp-1.json.gz`)).toBeNull();
+    const prunedObjs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-1/` });
+    expect(prunedObjs.objects).toHaveLength(0);
   });
 
   it("locks out a code after 5 wrong attempts and enforces hourly rate limits", async () => {

@@ -46,6 +46,8 @@ interface AccountRow {
 
 interface CloudSaveRow {
   campaign_id: string;
+  object_key: string;
+  revision: number;
   turn: number;
   saved_at: string;
   label: string;
@@ -109,8 +111,39 @@ function bearerToken(request: Request): string | null {
   return match ? match[1]!.toLowerCase() : null;
 }
 
-function saveObjectKey(accountId: string, campaignId: string): string {
-  return `saves/${accountId}/${campaignId}.json.gz`;
+function newSaveObjectKey(accountId: string, campaignId: string): string {
+  return `saves/${accountId}/${campaignId}/${crypto.randomUUID()}.json.gz`;
+}
+
+function accountSavesPrefix(accountId: string): string {
+  return `saves/${accountId}/`;
+}
+
+function toSaveSummary(r: CloudSaveRow) {
+  return {
+    campaignId: r.campaign_id,
+    revision: r.revision,
+    turn: r.turn,
+    savedAt: r.saved_at,
+    label: r.label,
+    faction: r.faction || undefined,
+    rulesVersion: r.rules_version,
+    sizeBytes: r.size_bytes,
+    updatedAt: r.updated_at,
+  };
+}
+
+async function deleteAccountPrefix(bucket: R2Bucket, accountId: string): Promise<void> {
+  const prefix = accountSavesPrefix(accountId);
+  let cursor: string | undefined;
+  for (;;) {
+    const listed = await bucket.list({ prefix, cursor, limit: 1000 });
+    if (listed.objects.length > 0) {
+      await bucket.delete(listed.objects.map((o) => o.key));
+    }
+    if (!listed.truncated) break;
+    cursor = listed.cursor;
+  }
 }
 
 async function readJsonBody(request: Request, maxBytes = 16_384): Promise<Record<string, unknown> | null> {
@@ -322,12 +355,7 @@ async function handleSignOut(auth: { sessionId: string }, env: Env): Promise<Res
 }
 
 async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Promise<Response> {
-  const saves = await env.DB.prepare("SELECT campaign_id FROM cloud_saves WHERE account_id = ?")
-    .bind(auth.account.id)
-    .all<{ campaign_id: string }>();
-  if (saves.results.length > 0) {
-    await env.SAVES.delete(saves.results.map((r) => saveObjectKey(auth.account.id, r.campaign_id)));
-  }
+  // Delete D1 rows first so concurrent save writes fail their account-exists check and clean up their own R2 blobs.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM auth_codes WHERE email = ?").bind(auth.account.email),
     env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(auth.account.id),
@@ -336,13 +364,15 @@ async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Pro
     env.DB.prepare("DELETE FROM entitlements WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(auth.account.id),
   ]);
+  // Clean the entire account prefix in R2 (including any orphaned blobs from interrupted writes).
+  await deleteAccountPrefix(env.SAVES, auth.account.id);
   return json({ ok: true });
 }
 
 async function handleListSaves(auth: { account: AccountRow }, env: Env): Promise<Response> {
   const maxSaves = capFrom(env.MAX_CLOUD_SAVES, 10);
   const rows = await env.DB.prepare(
-    `SELECT campaign_id, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+    `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
      FROM cloud_saves
      WHERE account_id = ?
      ORDER BY updated_at DESC, turn DESC
@@ -351,17 +381,23 @@ async function handleListSaves(auth: { account: AccountRow }, env: Env): Promise
     .bind(auth.account.id, maxSaves)
     .all<CloudSaveRow>();
   return json({
-    saves: rows.results.map((r) => ({
-      campaignId: r.campaign_id,
-      turn: r.turn,
-      savedAt: r.saved_at,
-      label: r.label,
-      faction: r.faction || undefined,
-      rulesVersion: r.rules_version,
-      sizeBytes: r.size_bytes,
-      updatedAt: r.updated_at,
-    })),
+    saves: rows.results.map(toSaveSummary),
   });
+}
+
+function isIncomingNewer(
+  existing: CloudSaveRow,
+  incoming: { turn: number; savedAt: string },
+  isRewind: boolean,
+): boolean {
+  const incomingMs = Date.parse(incoming.savedAt) || 0;
+  const existingMs = Date.parse(existing.saved_at) || 0;
+  if (isRewind) {
+    return incomingMs >= existingMs;
+  }
+  if (incoming.turn > existing.turn) return true;
+  if (incoming.turn === existing.turn && incomingMs >= existingMs) return true;
+  return false;
 }
 
 async function handlePutSave(
@@ -400,56 +436,138 @@ async function handlePutSave(
   const meta = extractSaveMetadata(saveText);
   if (!meta) return json({ error: "Invalid Legatum save file." }, 400);
 
-  const factionHeader = request.headers.get("X-Save-Faction")?.trim().slice(0, 120) ?? "";
-  const labelHeader = request.headers.get("X-Save-Label")?.trim().slice(0, 120) ?? "";
+  // Extract player label exclusively from the UTF-8 JSON save body so non-Latin names work without header encoding errors.
+  const factionHeader = (request.headers.get("X-Save-Faction") ?? "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 120);
+  const isRewind = request.headers.get("X-Save-Rewind") === "1";
   const faction = factionHeader || meta.faction;
-  const label = labelHeader || meta.label;
+  const label = meta.label;
   const now = Date.now();
 
-  await env.SAVES.put(saveObjectKey(auth.account.id, campaignId), gzBytes, {
+  const existing = await env.DB.prepare(
+    `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+     FROM cloud_saves
+     WHERE account_id = ? AND campaign_id = ?`,
+  )
+    .bind(auth.account.id, campaignId)
+    .first<CloudSaveRow>();
+
+  if (existing && !isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)) {
+    return json({ error: "A newer save already exists.", save: toSaveSummary(existing) }, 409);
+  }
+
+  const objectKey = newSaveObjectKey(auth.account.id, campaignId);
+  await env.SAVES.put(objectKey, gzBytes, {
     httpMetadata: { contentType: "application/json", contentEncoding: "gzip" },
   });
 
-  await env.DB.prepare(
-    `INSERT INTO cloud_saves (account_id, campaign_id, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(account_id, campaign_id) DO UPDATE SET
-       turn = excluded.turn,
-       saved_at = excluded.saved_at,
-       label = excluded.label,
-       faction = excluded.faction,
-       rules_version = excluded.rules_version,
-       size_bytes = excluded.size_bytes,
-       updated_at = excluded.updated_at`,
-  )
-    .bind(auth.account.id, campaignId, meta.turn, meta.savedAt, label, faction, meta.rulesVersion, gzBytes.byteLength, now)
-    .run();
+  let nextRevision = 1;
+  let committed = false;
+
+  if (!existing) {
+    try {
+      const res = await env.DB.prepare(
+        `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
+         SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?
+         WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+      )
+        .bind(
+          auth.account.id,
+          campaignId,
+          objectKey,
+          meta.turn,
+          meta.savedAt,
+          label,
+          faction,
+          meta.rulesVersion,
+          gzBytes.byteLength,
+          now,
+          auth.account.id,
+        )
+        .run();
+      committed = (res.meta.changes ?? 0) > 0;
+    } catch {
+      // Unique constraint race: another write inserted the row first.
+      committed = false;
+    }
+  } else {
+    nextRevision = existing.revision + 1;
+    const res = await env.DB.prepare(
+      `UPDATE cloud_saves
+       SET object_key = ?, revision = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
+       WHERE account_id = ? AND campaign_id = ? AND revision = ?
+         AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+    )
+      .bind(
+        objectKey,
+        nextRevision,
+        meta.turn,
+        meta.savedAt,
+        label,
+        faction,
+        meta.rulesVersion,
+        gzBytes.byteLength,
+        now,
+        auth.account.id,
+        campaignId,
+        existing.revision,
+        auth.account.id,
+      )
+      .run();
+    committed = (res.meta.changes ?? 0) > 0;
+  }
+
+  if (!committed) {
+    // Clean up our uncommitted versioned blob immediately.
+    await env.SAVES.delete(objectKey);
+    const accountStillExists = await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE id = ?")
+      .bind(auth.account.id)
+      .first<{ ok: number }>();
+    if (!accountStillExists) {
+      return json({ error: "Account was deleted." }, 401);
+    }
+    const latest = await env.DB.prepare(
+      `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+       FROM cloud_saves
+       WHERE account_id = ? AND campaign_id = ?`,
+    )
+      .bind(auth.account.id, campaignId)
+      .first<CloudSaveRow>();
+    return json(
+      { error: "A newer save already exists.", ...(latest ? { save: toSaveSummary(latest) } : {}) },
+      409,
+    );
+  }
+
+  // Delete the superseded R2 object after D1 points to the new revision.
+  if (existing && existing.object_key !== objectKey) {
+    await env.SAVES.delete(existing.object_key);
+  }
 
   // Prune oldest campaigns beyond MAX_CLOUD_SAVES.
   const maxSaves = capFrom(env.MAX_CLOUD_SAVES, 10);
   const overflow = await env.DB.prepare(
-    `SELECT campaign_id FROM cloud_saves
+    `SELECT campaign_id, object_key FROM cloud_saves
      WHERE account_id = ?
      ORDER BY updated_at DESC, turn DESC
      LIMIT -1 OFFSET ?`,
   )
     .bind(auth.account.id, maxSaves)
-    .all<{ campaign_id: string }>();
+    .all<{ campaign_id: string; object_key: string }>();
 
   if (overflow.results.length > 0) {
-    const ids = overflow.results.map((r) => r.campaign_id);
-    await env.SAVES.delete(ids.map((id) => saveObjectKey(auth.account.id, id)));
     await env.DB.batch(
-      ids.map((id) =>
-        env.DB.prepare("DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ?").bind(auth.account.id, id),
+      overflow.results.map((r) =>
+        env.DB.prepare("DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ?").bind(auth.account.id, r.campaign_id),
       ),
     );
+    await env.SAVES.delete(overflow.results.map((r) => r.object_key));
   }
 
   return json({
     ok: true,
     save: {
       campaignId,
+      revision: nextRevision,
       turn: meta.turn,
       savedAt: meta.savedAt,
       label,
@@ -463,7 +581,11 @@ async function handlePutSave(
 
 async function handleGetSave(auth: { account: AccountRow }, campaignId: string, env: Env): Promise<Response> {
   if (!CAMPAIGN_ID_RE.test(campaignId)) return json({ error: "Invalid campaign id." }, 400);
-  const obj = await env.SAVES.get(saveObjectKey(auth.account.id, campaignId));
+  const row = await env.DB.prepare("SELECT object_key FROM cloud_saves WHERE account_id = ? AND campaign_id = ?")
+    .bind(auth.account.id, campaignId)
+    .first<{ object_key: string }>();
+  if (!row) return json({ error: "Saved game not found." }, 404);
+  const obj = await env.SAVES.get(row.object_key);
   if (!obj) return json({ error: "Saved game not found." }, 404);
   const gzBuf = await obj.arrayBuffer();
   const text = await gunzipToString(gzBuf, MAX_JSON_SAVE_BYTES);
@@ -476,10 +598,15 @@ async function handleGetSave(auth: { account: AccountRow }, campaignId: string, 
 
 async function handleDeleteSave(auth: { account: AccountRow }, campaignId: string, env: Env): Promise<Response> {
   if (!CAMPAIGN_ID_RE.test(campaignId)) return json({ error: "Invalid campaign id." }, 400);
-  await env.SAVES.delete(saveObjectKey(auth.account.id, campaignId));
+  const row = await env.DB.prepare("SELECT object_key FROM cloud_saves WHERE account_id = ? AND campaign_id = ?")
+    .bind(auth.account.id, campaignId)
+    .first<{ object_key: string }>();
   await env.DB.prepare("DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ?")
     .bind(auth.account.id, campaignId)
     .run();
+  if (row) {
+    await env.SAVES.delete(row.object_key);
+  }
   return json({ ok: true });
 }
 
@@ -503,7 +630,7 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, X-Save-Faction, X-Save-Label",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, X-Save-Faction, X-Save-Rewind",
             "Access-Control-Max-Age": "86400",
           },
         }),
