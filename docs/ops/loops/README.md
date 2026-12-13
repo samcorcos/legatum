@@ -31,7 +31,7 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 | [Codex moderation](#codex-moderation) | Codex (Mac) | hourly :27 | Closes off-topic issues and PRs, hides off-topic comments | [codex-moderation.md](codex-moderation.md) | no | running, last log 14:27 "nothing new" |
 | [Codex supervisor](#codex-supervisor) | Codex (Mac) | retired 2026-12-12 | Worked a fixed task list on the Mac | [codex-supervisor.md](codex-supervisor.md) | no | retired: every task on its list was done; launchd job unloaded, files kept |
 | [Mac housekeeping](#mac-housekeeping) | Mac (launchd) | daily 03:15 local | Frees disk, flags stuck processes | [codex-supervisor.md](codex-supervisor.md#mac-housekeeping) | no | own launchd job since 2026-12-12; the 303-hour AWS session flagged on 12-11 ended with a reboot |
-| [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | hourly :10 ET | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
+| [Codex repo heartbeat](#codex-repo-heartbeat) | Codex | every 10m (see Scheduled tasks) | The ChatGPT family's heartbeat ([multi-agent.md](../multi-agent.md#autonomous-heartbeat-recurring-check)) | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | not verifiable from a Claude session |
 | [Gemini heartbeat](#gemini-heartbeat) | Gemini | unknown | The Gemini family's heartbeat | [multi-agent.md](../multi-agent.md#copy-paste-heartbeat-prompt-for-each-agents-recurring-schedule) | own | schedule unknown; Gemini PRs were opened today |
 | [Hard AI ratchet](#hard-ai-ratchet) | Gemini (handoff-ready) | continuous on demand (paused) | Two-track Hard AI faction win-rate ratchet (#1160) on 6-player FFA | [hard-ai-ratchet.md](hard-ai-ratchet.md) | own | paused 2026-12-11 after merging Rome (#1496) and Switzerland (#1518) |
 | [Game analysis](#game-analysis) | Gemini (handoff-ready) | every 8m when active (paused) | Replays uploaded human games from R2, files/fixes reproducible engine & AI bugs | [game-analysis.md](game-analysis.md) | own | paused 2026-12-11 after Pass 158 (469 games analysed) |
@@ -98,7 +98,7 @@ Own launchd job `com.legatum.housekeeping`, daily at 03:15 local (nice 10, backg
 
 ## Codex repo heartbeat
 
-ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maintainer (hourly at :10 ET). Same priority order as the Claude heartbeat. **Healthy:** recent heartbeat runs or GitHub activity in the last few hours. **Stop:** pause it in ChatGPT/Codex Scheduled tasks.
+ChatGPT/Codex scheduled task **Legatum Repo Heartbeat**, configured by the maintainer (see the live schedule in ChatGPT/Codex Scheduled tasks; currently every 10 minutes). Same priority order as the Claude heartbeat. **Healthy:** recent heartbeat runs or GitHub activity in the last few hours. **Stop:** pause it in ChatGPT/Codex Scheduled tasks.
 
 ## Gemini heartbeat
 
