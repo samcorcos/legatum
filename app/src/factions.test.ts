@@ -15,9 +15,9 @@ describe('faction content and setup', () => {
     expect(lyceum).toContain('70 Production');
     expect(lyceum).toContain('+5 Science');
     const revenueOffice = itemDescription(FACTION_PIECES.India.item, 'India');
-    expect(revenueOffice).toContain('60 Production');
-    expect(revenueOffice).toContain('+3 Gold');
-    expect(revenueOffice).toContain('60 Production, +3 Gold');
+    expect(revenueOffice).toContain('200 Production');
+    expect(revenueOffice).toContain('+4 Gold');
+    expect(revenueOffice).toContain('200 Production, +4 Gold');
     const legionary = itemDescription(FACTION_PIECES.Byzantium.item, 'Byzantium');
     expect(legionary).toContain('162 Production');
     expect(legionary).toContain('84 Gold');

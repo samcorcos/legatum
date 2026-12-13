@@ -673,7 +673,7 @@ exports[`matches WASM reward events and consequences (city true): India 2`] = `
       "population": 3,
       "yields": {
         "food": 2,
-        "gold": 0,
+        "gold": -1,
         "production": 2,
         "science": 0,
       },
@@ -699,7 +699,7 @@ exports[`matches WASM reward events and consequences (city true): India 3`] = `
       "population": 3,
       "yields": {
         "food": 2,
-        "gold": 0,
+        "gold": -1,
         "production": 2,
         "science": 0,
       },

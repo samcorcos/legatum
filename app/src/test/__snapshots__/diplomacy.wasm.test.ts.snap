@@ -5759,10 +5759,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           "science": 0,
         },
       },
+      {
+        "label": "India: population corruption",
+        "yields": {
+          "food": 0,
+          "gold": -1,
+          "production": 0,
+          "science": 0,
+        },
+      },
     ],
     "total": {
       "food": 21,
-      "gold": 1,
+      "gold": 0,
       "production": 7,
       "science": 3,
     },
@@ -5906,10 +5915,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6041,10 +6059,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6111,7 +6138,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "upkeep": {
         "free": true,
         "free_slots_left": 1,
-        "gold_per_turn_after": 1,
+        "gold_per_turn_after": 0,
         "rate": 1,
       },
       "yields": {
@@ -6181,10 +6208,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6251,7 +6287,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "upkeep": {
         "free": true,
         "free_slots_left": 1,
-        "gold_per_turn_after": 1,
+        "gold_per_turn_after": 0,
         "rate": 1,
       },
       "yields": {
@@ -6321,10 +6357,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6391,7 +6436,7 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
       "upkeep": {
         "free": true,
         "free_slots_left": 1,
-        "gold_per_turn_after": 1,
+        "gold_per_turn_after": 0,
         "rate": 1,
       },
       "yields": {
@@ -6461,10 +6506,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6595,10 +6649,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6727,10 +6790,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 2,
+          "gold": 1,
           "production": 7,
           "science": 3,
         },
@@ -6850,10 +6922,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -6982,10 +7063,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 22,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -7143,10 +7233,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -7304,10 +7403,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -7465,10 +7573,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
               "science": 0,
             },
           },
+          {
+            "label": "India: population corruption",
+            "yields": {
+              "food": 0,
+              "gold": -1,
+              "production": 0,
+              "science": 0,
+            },
+          },
         ],
         "total": {
           "food": 21,
-          "gold": 1,
+          "gold": 0,
           "production": 7,
           "science": 3,
         },
@@ -7635,10 +7752,19 @@ exports[`WASM diplomacy behavior > population is territory: growth claims a tile
           "science": 0,
         },
       },
+      {
+        "label": "India: population corruption",
+        "yields": {
+          "food": 0,
+          "gold": -1,
+          "production": 0,
+          "science": 0,
+        },
+      },
     ],
     "total": {
       "food": 21,
-      "gold": 1,
+      "gold": 0,
       "production": 7,
       "science": 3,
     },

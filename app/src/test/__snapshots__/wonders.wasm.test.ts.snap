@@ -65,6 +65,15 @@ exports[`matches WASM wonder visibility, city bonus and one-time discovery 1`] =
       "science": 1,
     },
   },
+  {
+    "label": "India: population corruption",
+    "yields": {
+      "food": 0,
+      "gold": -1,
+      "production": 0,
+      "science": 0,
+    },
+  },
 ]
 `;
 
@@ -133,13 +142,22 @@ exports[`matches WASM wonder visibility, city bonus and one-time discovery 2`] =
       "science": 1,
     },
   },
+  {
+    "label": "India: population corruption",
+    "yields": {
+      "food": 0,
+      "gold": -1,
+      "production": 0,
+      "science": 0,
+    },
+  },
 ]
 `;
 
 exports[`matches WASM wonder visibility, city bonus and one-time discovery 3`] = `
 {
   "food": 9,
-  "gold": 2,
+  "gold": 1,
   "production": 5,
   "science": 4,
 }
