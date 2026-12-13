@@ -69,7 +69,7 @@ import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
-import { claimNewCampaignIfSignedIn, uploadCloudSave } from './platform/accounts';
+import { claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
@@ -692,7 +692,8 @@ async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<
     navigate(buildUrl(target.id, { continue: campaign }));
     return true;
   }
-  if (!(await handOffSave(JSON.stringify(save), campaign ?? undefined))) return false;
+  const baseRev = campaign ? (getTabLoadedRevision(campaign) ?? restoreTabRevisionForRecord(campaign, save.turn, save.savedAt)) : null;
+  if (!(await handOffSave(JSON.stringify(save), campaign ?? undefined, baseRev ?? undefined))) return false;
   navigate(buildUrl(target.id, { open: 'save' }));
   return true;
 }
@@ -2366,7 +2367,10 @@ export const useGame = create<State>((set, get) => {
 
     loadSave: (save, forkHistory = false) => openSave(save, { forkHistory }),
 
-    continueAutosave: (record, save) => openSave(save, { resume: record.campaign, restoreOrders: true }),
+    continueAutosave: (record, save) => {
+      restoreTabRevisionForRecord(record.campaign, record.turn, record.savedAt);
+      return openSave(save, { resume: record.campaign, restoreOrders: true });
+    },
 
     rewindTo: async (target, save) => {
       // Left from the open game, or (from the title) from this game's newest kept turn.

@@ -1,4 +1,4 @@
-import { downloadCloudSave, getAccountSession, setCampaignOwner, setKnownCloudRevision, type CloudSaveSummary } from './accounts';
+import { downloadCloudSave, getAccountSession, setCampaignOwner, setKnownCloudRevision, setRecordBaseRevision, type CloudSaveSummary } from './accounts';
 import type { AutosaveRecord } from './autosaveStore';
 import { needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 
@@ -61,7 +61,10 @@ export async function resumeCloudSave(
   }
   if (session) {
     setCampaignOwner(summary.campaignId, session.account.id);
-    if (typeof summary.revision === 'number') setKnownCloudRevision(summary.campaignId, summary.revision);
+    if (typeof summary.revision === 'number') {
+      setKnownCloudRevision(summary.campaignId, summary.revision);
+      setRecordBaseRevision(summary.campaignId, save.turn, save.savedAt, summary.revision);
+    }
   }
   return { ok: true };
 }

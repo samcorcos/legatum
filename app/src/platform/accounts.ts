@@ -15,6 +15,7 @@ const SESSION_KEY = 'legatum.account.v1';
 const CAMPAIGN_OWNERS_STORAGE = 'legatum.owners.v1';
 const PENDING_SYNC_STORAGE = 'legatum.pendingSync.v1';
 const CLOUD_REVISIONS_STORAGE = 'legatum.revisions.v1';
+const RECORD_REVISIONS_STORAGE = 'legatum.recordRevisions.v1';
 const MAX_TRACKED_OWNERS = 200;
 
 const ENV_ACCOUNTS_URL = String(import.meta.env.VITE_LEGATUM_ACCOUNTS_URL ?? '').replace(/\/+$/, '');
@@ -66,6 +67,14 @@ interface PendingUpload {
   rewind: boolean;
   baseRevision: number | null;
   accountId: string;
+  /** True after a network/5xx upload attempt whose server outcome is uncertain (might have committed). */
+  uncertain?: boolean;
+  /** An uncertain predecessor write that must be reconciled before sending this successor draft. */
+  uncertainPredecessor?: {
+    draft: AutosaveDraft;
+    rewind: boolean;
+    baseRevision: number | null;
+  };
 }
 
 function readStoredSession(): AccountSession | null {
@@ -198,6 +207,78 @@ export function setKnownCloudRevision(campaignId: string, revision: number): voi
   localSet(CLOUD_REVISIONS_STORAGE, JSON.stringify(Object.fromEntries(Object.entries(map).slice(-MAX_TRACKED_OWNERS))));
 }
 
+interface RecordRevisionEntry {
+  campaignId: string;
+  turn: number;
+  savedAt: string;
+  revision: number;
+}
+
+function recordRevisionKey(campaignId: string, turn: number, savedAt: string): string {
+  return `${campaignId}:${turn}:${savedAt}`;
+}
+
+function readRecordRevisions(): Record<string, RecordRevisionEntry> {
+  try {
+    const raw = localGet(RECORD_REVISIONS_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, RecordRevisionEntry> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const e = v as Partial<RecordRevisionEntry> | null;
+      if (
+        e &&
+        typeof e.campaignId === 'string' &&
+        typeof e.turn === 'number' &&
+        typeof e.savedAt === 'string' &&
+        typeof e.revision === 'number' &&
+        Number.isInteger(e.revision) &&
+        e.revision >= 1
+      ) {
+        out[k] = { campaignId: e.campaignId, turn: e.turn, savedAt: e.savedAt, revision: e.revision };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function setRecordBaseRevision(campaignId: string, turn: number, savedAt: string, revision: number): void {
+  if (!Number.isInteger(revision) || revision < 1) return;
+  const map = readRecordRevisions();
+  const key = recordRevisionKey(campaignId, turn, savedAt);
+  delete map[key];
+  map[key] = { campaignId, turn, savedAt, revision };
+  localSet(RECORD_REVISIONS_STORAGE, JSON.stringify(Object.fromEntries(Object.entries(map).slice(-MAX_TRACKED_OWNERS))));
+}
+
+export function getRecordBaseRevision(campaignId: string, turn: number, savedAt: string): number | null {
+  return readRecordRevisions()[recordRevisionKey(campaignId, turn, savedAt)]?.revision ?? null;
+}
+
+/** Restore this tab's base revision from a specific local autosave record (e.g. on Continue after reload). */
+export function restoreTabRevisionForRecord(campaignId: string, turn: number, savedAt: string): number | null {
+  const rev = getRecordBaseRevision(campaignId, turn, savedAt);
+  if (rev !== null) loadedTabRevisions.set(campaignId, rev);
+  return rev;
+}
+
+/** Find the most recently acknowledged local record revision for a campaign on this device (for clean-reload fallback). */
+function findLatestRecordRevisionForCampaign(campaignId: string, maxTurn: number): number | null {
+  const entries = Object.values(readRecordRevisions()).filter(
+    (e) => e.campaignId === campaignId && e.turn <= maxTurn,
+  );
+  if (entries.length === 0) return null;
+  entries.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0) || b.turn - a.turn);
+  return entries[0]!.revision;
+}
+
+export function getTabLoadedRevision(campaignId: string): number | null {
+  return loadedTabRevisions.get(campaignId) ?? null;
+}
+
 export function clearKnownCloudRevision(campaignId: string): void {
   loadedTabRevisions.delete(campaignId);
   const map = readCloudRevisions();
@@ -205,6 +286,15 @@ export function clearKnownCloudRevision(campaignId: string): void {
     delete map[campaignId];
     localSet(CLOUD_REVISIONS_STORAGE, JSON.stringify(map));
   }
+  const recMap = readRecordRevisions();
+  let changed = false;
+  for (const [k, v] of Object.entries(recMap)) {
+    if (v.campaignId === campaignId) {
+      delete recMap[k];
+      changed = true;
+    }
+  }
+  if (changed) localSet(RECORD_REVISIONS_STORAGE, JSON.stringify(recMap));
 }
 
 export function getCampaignOwner(campaignId: string): string | null {
@@ -482,14 +572,25 @@ async function performUpload(
     }
     if (!resp.ok) {
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+        const cur = pendingUploads.get(draft.campaign);
+        pendingUploads.set(draft.campaign, {
+          draft,
+          rewind,
+          baseRevision: effectiveBase,
+          accountId: current.account.id,
+          uncertain: true,
+          ...(cur?.uncertainPredecessor ? { uncertainPredecessor: cur.uncertainPredecessor } : {}),
+        });
       }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
     }
     const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
     if (!isCurrentSession(gen, current.account.id)) return false;
-    if (typeof data.save?.revision === 'number') setKnownCloudRevision(draft.campaign, data.save.revision);
+    if (typeof data.save?.revision === 'number') {
+      setKnownCloudRevision(draft.campaign, data.save.revision);
+      setRecordBaseRevision(draft.campaign, draft.turn, draft.savedAt, data.save.revision);
+    }
     // Only clear the pending entry and persistent sync marker if no newer draft replaced it while in flight.
     if (pendingUploads.get(draft.campaign)?.draft === draft) {
       pendingUploads.delete(draft.campaign);
@@ -508,7 +609,15 @@ async function performUpload(
     if (isCurrentSession(gen, current.account.id)) {
       const effectiveBase = baseRevision ?? loadedTabRevisions.get(draft.campaign) ?? null;
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+        const cur = pendingUploads.get(draft.campaign);
+        pendingUploads.set(draft.campaign, {
+          draft,
+          rewind,
+          baseRevision: effectiveBase,
+          accountId: current.account.id,
+          uncertain: true,
+          ...(cur?.uncertainPredecessor ? { uncertainPredecessor: cur.uncertainPredecessor } : {}),
+        });
       }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
     }
@@ -545,11 +654,13 @@ export function uploadCloudSave(
     !!options.rewind ||
     !!prior?.rewind ||
     (persistedPrior?.accountId === current.account.id && persistedPrior.rewind);
-  // Bind baseRevision strictly to THIS tab's loaded/acknowledged revision (never another tab's localStorage value).
+  // Bind baseRevision strictly to THIS tab's loaded/acknowledged revision (or this campaign's acknowledged record on reload).
+  const persistedBase = persistedPrior?.accountId === current.account.id ? (persistedPrior.baseRevision ?? null) : null;
   const baseRevision =
     loadedTabRevisions.get(draft.campaign) ??
     prior?.baseRevision ??
-    (persistedPrior?.accountId === current.account.id ? (persistedPrior.baseRevision ?? null) : null);
+    persistedBase ??
+    findLatestRecordRevisionForCampaign(draft.campaign, draft.turn);
   setPendingSyncEntry(draft.campaign, {
     accountId: current.account.id,
     turn: draft.turn,
@@ -558,8 +669,20 @@ export function uploadCloudSave(
     ...(baseRevision !== null ? { baseRevision } : {}),
   });
 
+  // If the prior pending write had an uncertain outcome (lost ack / network error), retain it so we reconcile it
+  // before sending this successor draft.
+  const uncertainPredecessor = prior?.uncertain
+    ? { draft: prior.draft, rewind: prior.rewind, baseRevision: prior.baseRevision }
+    : prior?.uncertainPredecessor;
+
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
-  pendingUploads.set(draft.campaign, { draft, rewind, baseRevision, accountId: current.account.id });
+  pendingUploads.set(draft.campaign, {
+    draft,
+    rewind,
+    baseRevision,
+    accountId: current.account.id,
+    ...(uncertainPredecessor ? { uncertainPredecessor } : {}),
+  });
   updateSnapshot({ pendingCount: pendingUploads.size });
 
   const run = uploadChain.then(async () => {
@@ -569,7 +692,17 @@ export function uploadCloudSave(
       // A newer turn for this campaign superseded this queued upload.
       return true;
     }
-    // Use this tab's latest acknowledged revision if an earlier queued turn succeeded while this turn waited.
+    // Reconcile any uncertain predecessor first so a lost acknowledgement recovers its committed revision.
+    if (latest.uncertainPredecessor) {
+      const pred = latest.uncertainPredecessor;
+      const predOk = await performUpload(pred.draft, pred.rewind, pred.baseRevision, current, gen);
+      if (!predOk || !isCurrentSession(gen, current.account.id)) return false;
+      const afterPred = pendingUploads.get(draft.campaign);
+      if (afterPred && afterPred.draft === draft) {
+        delete afterPred.uncertainPredecessor;
+      }
+    }
+    // Use this tab's latest acknowledged revision if an earlier queued turn or reconciled predecessor succeeded.
     const latestBase = loadedTabRevisions.get(draft.campaign) ?? latest.baseRevision;
     return performUpload(draft, latest.rewind, latestBase, current, gen);
   });

@@ -3,7 +3,7 @@ import type { Faction } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { accountsEnabled, getKnownCloudRevision, refreshCloudSaves, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { accountsEnabled, getKnownCloudRevision, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
@@ -235,6 +235,9 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
         try {
           const save = parseSaveFile(entry.text);
           if (entry.campaign) {
+            if (typeof entry.baseRevision === 'number') {
+              setRecordBaseRevision(entry.campaign, save.turn, save.savedAt, entry.baseRevision);
+            }
             void continueAutosave(
               {
                 id: `${entry.campaign}:${save.turn}`,
