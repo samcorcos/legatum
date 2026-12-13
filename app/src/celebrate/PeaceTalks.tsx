@@ -198,8 +198,9 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
 }) {
   const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === team && !!a.order.breach === (relationWith(view, team)?.state === 'Alliance'));
   const orders = useGame((s) => s.orders[s.seat] ?? []);
+  const phone = usePhoneLayout();
   const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team]);
+  useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team, phone]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -210,7 +211,6 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
-  const phone = usePhoneLayout();
   const lead = empireMembers(view, team)[0];
   const lines = action && !action.blocked_reason ? [
     attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War begins turn ${action.effective_turn}.`),
@@ -227,6 +227,8 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   const rows = phone ? armyRows(view, team, armyTeams) : null;
   const title = keepNameTogether(empireTitle(view, team));
   const cut = title.search(/\s·\s/);
+  const actions = <div className="pt-actions">{action && !action.blocked_reason && <button className="btn primary" onClick={onConfirm}>{confirmLabel}</button>}
+    <button ref={keep} className="btn quiet" onClick={onClose}>Keep the Peace</button></div>;
   return <Plate view={view} team={team} mode="war" onClose={onClose}>
     <Top view={view} team={team} war />
     <main className="pt-main"><People view={view} team={team} /><div className="pt-content">
@@ -241,9 +243,9 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
       </section>
       {action?.blocked_reason && <p className="pt-blocked">{action.blocked_reason}</p>}
       {!action && <p className="pt-blocked">War is unavailable now.</p>}
-      <div className="pt-actions">{action && !action.blocked_reason && <button className="btn primary" onClick={onConfirm}>{confirmLabel}</button>}
-        <button ref={keep} className="btn quiet" onClick={onClose}>Keep the Peace</button></div>
+      {!phone && actions}
     </div></main>
+    {phone && actions}
   </Plate>;
 }
 

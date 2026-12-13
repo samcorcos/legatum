@@ -116,7 +116,7 @@ export function warLines(action: DiplomaticAction, view: PlayerView, withJoin = 
   const askedMe = calls.filter((c) => c.team === view.team), asked = calls.filter((c) => c.team !== view.team);
   if (askedMe.length) lines.push({ tone: 'note', text: `You would be asked to join the war on ${names(view, askedMe.map((c) => c.enemy))}. You may decline` });
   if (asked.length) lines.push({ tone: 'note', text: o.type === 'DeclareWar'
-    ? `${names(view, asked.map((c) => c.team))}, your ${asked.length > 1 ? 'allies' : 'ally'}, would be asked to join this war. Each may decline`
+    ? `${names(view, asked.map((c) => c.team))}, your ${asked.length > 1 ? 'allies' : 'ally'}, would be asked to join this war. ${asked.length > 1 ? 'Each' : 'They'} may decline.`
     : `${names(view, asked.map((c) => c.team))} would be asked to join your war on ${names(view, asked.map((c) => c.enemy))}. They may decline` });
   return lines;
 }
