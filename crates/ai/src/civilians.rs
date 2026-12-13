@@ -1462,13 +1462,83 @@ impl Planner<'_> {
         )
     }
 
+    /// Minimum turns and movement cost for a visible foreign Settler `u` to reach `target`
+    /// through known passable terrain (bounded by `max_turns`), or `None` if known barriers make
+    /// `target` unreachable within `max_turns`.
+    ///
+    /// Explored impassable tiles (e.g. Mountains, unembarked Water) and closed borders block the
+    /// path; unexplored tiles are treated optimistically as 1-cost land so fog never hides a
+    /// rival approach. If `u` is already embarked on water, water tiles remain passable for it.
+    fn foreign_settler_travel_turns(
+        &self,
+        u: &UnitView,
+        target: Hex,
+        max_turns: i32,
+    ) -> Option<(i32, i32)> {
+        if u.pos == target {
+            return Some((0, 0));
+        }
+        if max_turns <= 0 {
+            return None;
+        }
+        let v = self.view();
+        let moves = self.turn_moves(u).max(1);
+        let limit = max_turns.saturating_mul(moves);
+        let embarked = v
+            .tile(u.pos)
+            .and_then(|t| t.terrain)
+            .is_some_and(|t| !t.is_land());
+        let mut dist: std::collections::BTreeMap<Hex, i32> = std::collections::BTreeMap::new();
+        let mut open = std::collections::BinaryHeap::new();
+        dist.insert(u.pos, 0);
+        open.push(std::cmp::Reverse((0i32, u.pos)));
+        while let Some(std::cmp::Reverse((d, pos))) = open.pop() {
+            if pos == target {
+                return Some(((d + moves - 1) / moves, d));
+            }
+            if d > dist[&pos] {
+                continue;
+            }
+            for next_pos in pos.neighbors() {
+                let Some(t) = v.tile(next_pos) else {
+                    continue;
+                };
+                if t.explored && !v.passage_allowed(u.owner, u.kind, t.owner) {
+                    continue;
+                }
+                let step_cost = if !t.explored {
+                    1
+                } else if let Some(cost) = t.move_cost() {
+                    cost
+                } else if embarked && t.terrain.is_some_and(|ter| !ter.is_land()) {
+                    1
+                } else {
+                    continue;
+                };
+                let step_cost = step_cost.min(moves);
+                let remaining = moves - d % moves;
+                let next_d = d + if step_cost > remaining {
+                    remaining + step_cost
+                } else {
+                    step_cost
+                };
+                if next_d <= limit && dist.get(&next_pos).is_none_or(|&best| next_d < best) {
+                    dist.insert(next_pos, next_d);
+                    open.push(std::cmp::Reverse((next_d, next_pos)));
+                }
+            }
+        }
+        None
+    }
+
     /// Whether a visible foreign Settler can claim or contest `h` at least as fast as our Settler
     /// `s` (arriving at `h` in `our_turns` turns).
     ///
     /// A foreign Settler within city-spacing distance that can legally found where it stands can
     /// claim the zone this turn (`0` turns), beating any Settler still in transit. Otherwise it
-    /// must move first, so we compare travel turns (and hex distance as a tie-breaker) to `h`:
-    /// we do not abandon a site we will reach first, while still backing off when a rival can
+    /// must move first, so we compare its terrain-aware travel turns (and movement cost as a
+    /// tie-breaker) to `h` against ours: we do not abandon a site we will reach first or when
+    /// known impassable terrain slows/blocks the rival, while still backing off when a rival can
     /// claim first or is closer/tied on the contested site.
     fn foreign_settler_beats_us(&self, s: &UnitView, h: Hex, our_turns: i32) -> bool {
         let v = self.view();
@@ -1483,18 +1553,20 @@ impl Planner<'_> {
             if their_dist > our_gap.max(their_gap) {
                 return false;
             }
-            let their_turns = if self.foreign_settler_can_found_here(u, their_gap) {
-                0
+            let (their_turns, their_cost) = if self.foreign_settler_can_found_here(u, their_gap) {
+                (0, their_dist)
             } else {
-                let moves = self.turn_moves(u).max(1);
-                (their_dist + moves - 1) / moves
+                let Some(eta) = self.foreign_settler_travel_turns(u, h, our_turns) else {
+                    return false;
+                };
+                eta
             };
             let block_gap = if their_turns < our_turns {
                 our_gap
             } else {
                 our_gap.max(their_gap)
             };
-            their_dist <= block_gap && (their_turns, their_dist) <= (our_turns, our_dist)
+            their_dist <= block_gap && (their_turns, their_cost) <= (our_turns, our_dist)
         })
     }
 
@@ -3392,6 +3464,62 @@ mod foreign_settler_race_tests {
         assert!(
             p_closer.foreign_settler_beats_us(s_closer, site, 2),
             "closer foreign Settler must still reject the contested site"
+        );
+    }
+
+    #[test]
+    fn rival_settler_blocked_or_slowed_by_known_impassable_barrier_does_not_beat_us() {
+        // Rival Settler is 2 hexes straight-line from `site` (would tie/beat a 2-turn trip
+        // under straight-line distance) and cannot found where it stands (too close to its
+        // own city), but a known Mountain range blocks the direct path.
+        let site = off(12, 9);
+        let foreign_pos = off(10, 9);
+        assert_eq!(foreign_pos.distance(site), 2);
+
+        // Unreachable rival: ring of Mountains around `foreign_pos` seals it off.
+        let mut unreachable_builder = ViewBuilder::new(24, 16)
+            .faction(Faction::Celts)
+            .city(1, ME, off(18, 9), 3)
+            .city(2, ENEMY, off(7, 9), 3)
+            .unit(1, ME, UnitKind::Settler, off(15, 9)) // 3 tiles = 2 turns away
+            .unit(2, ENEMY, UnitKind::Settler, foreign_pos);
+        for n in foreign_pos.neighbors() {
+            unreachable_builder = unreachable_builder.terrain(n, Terrain::Mountains);
+        }
+        let unreachable_view = peace_view(unreachable_builder);
+        let p_unreachable = hard_planner(&unreachable_view);
+        let s_unreachable = unreachable_view
+            .units
+            .iter()
+            .find(|u| u.id == UnitId(1))
+            .unwrap();
+        assert!(
+            !p_unreachable.foreign_settler_beats_us(s_unreachable, site, 2),
+            "unreachable rival behind Mountains must not beat our Settler"
+        );
+
+        // Slower rival: a Mountain wall between `foreign_pos` and `site` forces a detour
+        // that takes > 1 turn while our Settler is 1 move away.
+        let slower_view = peace_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Celts)
+                .city(1, ME, off(16, 9), 3)
+                .city(2, ENEMY, off(7, 9), 3)
+                .terrain(off(11, 8), Terrain::Mountains)
+                .terrain(off(11, 9), Terrain::Mountains)
+                .terrain(off(11, 10), Terrain::Mountains)
+                .unit(1, ME, UnitKind::Settler, off(12, 8)) // 1 tile = 1 turn away
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p_slower = hard_planner(&slower_view);
+        let s_slower = slower_view
+            .units
+            .iter()
+            .find(|u| u.id == UnitId(1))
+            .unwrap();
+        assert!(
+            !p_slower.foreign_settler_beats_us(s_slower, site, 1),
+            "rival slowed by a Mountain barrier must not beat our Settler 1 move away"
         );
     }
 
