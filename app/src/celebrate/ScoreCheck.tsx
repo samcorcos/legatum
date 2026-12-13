@@ -6,6 +6,8 @@ import { EmpireCrest } from '../ui/vpParts';
 import { FactionMark, Icon } from '../ui/bits';
 import { useAdvisor } from '../ui/advisorModel';
 import { HOLD_TURNS } from '../victoryHold';
+import { useCoarsePointer } from '../ui/useCoarsePointer';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt } from './eraArt';
 import type { Moment } from './moments';
@@ -108,6 +110,8 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
   const card: ScoreCheckCard = moment.scoreCheck!;
   const art = eraArt(card.era - 1);
   const motionOff = useReducedMotion();
+  const phone = usePhoneLayout();
+  const touch = useCoarsePointer();
   const animationsOn = useCombatFx((s) => s.enabled);
   const reduced = motionOff || !animationsOn;
   const root = useRef<HTMLDivElement>(null);
@@ -157,7 +161,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           </div>)}
           {!board.unpaid.length && <p className="sc-older-none">{board.paid.length ? 'You have paid every older card.' : 'No older card: this is the first Age card of the game.'}</p>}
           <p className="sc-older-foot">
-            {hidden > 0 && <span>{hidden} more unpaid {hidden === 1 ? 'card' : 'cards'} in the Victory race (G). </span>}
+            {hidden > 0 && <span>{hidden} more unpaid {hidden === 1 ? 'card' : 'cards'} in the Victory race{!phone && !touch && ' (G)'}. </span>}
             {board.paid.length > 0 && <span data-testid="age-paid">Paid: {board.paid.map((c) => c.name).join(', ')}. {keptVp} VP kept for good. </span>}
             {board.unpaid.some((c) => c.was) ? <span>Cards you start paying now use the {ageName(eraName(board.priceEra - 1))} price.</span> : <span>A card never expires. Its price can rise until you start paying.</span>}
           </p>
