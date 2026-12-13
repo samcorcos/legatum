@@ -52,6 +52,21 @@
   :root .phone-sheet-body .cp-foot .lbl { font: 600 13px/1.4 var(--sans); color: var(--ink); }
   :root .phone-sheet-body .cp-idle-quiet:empty { display: none; }
 
+  .prod-picker-row { position: relative; margin-bottom: 4px; }
+  .prod-disclosure {
+    display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 16px; align-items: center; gap: 8px;
+    min-height: 44px; padding: 0 12px; background: var(--field); color: var(--ink);
+    border: 1px solid var(--rule-2); border-radius: 10px; font: 600 15px/1.2 var(--sans); cursor: pointer;
+  }
+  .prod-disclosure::-webkit-details-marker { display: none; }
+  .prod-disclosure .prod-status { color: var(--ink-2); font-size: 13px; }
+  .prod-picker-row[open] > .prod-disclosure {
+    position: absolute; right: 1px; top: 1px; width: 44px; min-height: 44px; display: grid;
+    grid-template-columns: 1fr; justify-items: center; border: 0; transform: rotate(180deg);
+  }
+  .prod-picker-row[open] > .prod-disclosure > :not(:last-child) { display: none; }
+  :root .phone-sheet-body .prod-picker-row .production-choice > .tip-trigger { margin-right: 44px; }
+
   /* ---- A build card: one frame, everything inside it. ---- */
   :root .phone-sheet-body .production-choice {
     display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0 0 8px; overflow: hidden;

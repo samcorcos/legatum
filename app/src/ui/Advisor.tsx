@@ -269,11 +269,17 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     // A build card or technology further down its list is brought into view inside its own panel; checked again
     // once a phone's sheet has slid up and has its height.
     const onPhone = !!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches;
+    // Reveal the recommended action once. Later taps belong to the player.
+    if (onPhone && target.kind === 'control') {
+      const row = targetElement(target)?.closest<HTMLDetailsElement>('.prod-picker-row');
+      if (row) row.open = true;
+    }
     let afterExpand = 0;
     let releaseSheet: (() => void) | undefined;
     const bringIntoView = () => {
       if (target.kind !== 'control') return;
       const el = targetElement(target), r = el?.getBoundingClientRect();
+      if (el?.closest('.prod-picker-row:not([open])')) return;
       // A phone's unit sheet opens short, with only the unit's main buttons: a lesson about another of its controls
       // (Ranged attack, Heal, Upgrade...) opens the full card so the control it names is there to ring.
       if (!el && onPhone && !releaseSheet && UNIT_CARD_CONTROLS.has(target.name)) {
