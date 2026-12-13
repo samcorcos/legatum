@@ -44,9 +44,9 @@
 //! - **Units by era**: barbarians advance through the melee and ranged lines through Modern
 //!   when half the living empires know each kind's required technology (Civ 6's
 //!   `BARBARIAN_TECH_PERCENT` = 50). The two early intermediate kinds stay skipped.
-//! - **Experience** (`rules::promotion::combat_xp`): fighting barbarians earns a unit XP only
-//!   up to its first promotion ([`cap_barbarian_xp`], Civ 6's `EXPERIENCE_MAX_BARB_LEVEL` = 2,
-//!   counting the unpromoted level as 1). Barbarian units never gain XP.
+//! - **Experience** (`rules::promotion::combat_xp`): fighting barbarians earns a unit full XP
+//!   up to its first promotion ([`cap_barbarian_xp`], [`BARBARIAN_XP_MAX_LEVEL`] = 1) and half XP
+//!   (rounded down, minimum 1) thereafter. Barbarian units never gain XP.
 //! - **Knowledge**: barbarians decide from their own units' sight (`native_visible_tiles` of
 //!   their team), and empires see camps only where they have sight, remembering the last
 //!   known camps per team ([`BarbarianState::known`]).
@@ -100,8 +100,12 @@ pub const RAID_COOLDOWN: u32 = 30;
 pub const ROAM_CITY_DISTANCE: i32 = 5;
 /// Gold for clearing a camp.
 pub const CAMP_CLEAR_GOLD: i32 = 50;
-/// Fighting barbarians can earn a unit this many promotion levels, no more (Civ 6).
+/// Fighting barbarians earns full XP up to this promotion level, and 50% XP thereafter.
 pub const BARBARIAN_XP_MAX_LEVEL: u8 = 1;
+/// Max distance from a Roman city considered part of Rome's Barbarian frontier.
+pub const ROME_FRONTIER_RANGE: i32 = 10;
+/// Spawn-site weight multiplier for valid fogged camp tiles on Rome's frontier.
+const ROME_FRONTIER_WEIGHT: usize = 3;
 /// A barbarian below this HP stops raiding and falls back to its camp to heal (or pillages a
 /// Farm or Pasture it stands on, which heals it).
 pub const RETREAT_HP: i32 = 40;
@@ -202,11 +206,30 @@ impl BarbarianState {
     }
 }
 
-/// Of `gained` XP from a fight against a barbarian, what a unit with `xp_before` may keep when
-/// its first promotion needs `first_promotion_xp` (Civ 6 `EXPERIENCE_MAX_BARB_LEVEL`:
-/// barbarians can teach a unit its first promotion only). Used by `promotion::combat_xp`.
+/// Of `gained` XP from a fight against a barbarian, what a unit with `xp_before` keeps:
+/// full XP up to its first promotion (`first_promotion_xp`), and 50% (rounded down, min 1
+/// when `gained > 0`) for XP earned after the first promotion. Used by `promotion::combat_xp`.
 pub fn cap_barbarian_xp(xp_before: u32, gained: u32, first_promotion_xp: u32) -> u32 {
-    gained.min(first_promotion_xp.saturating_sub(xp_before))
+    if gained == 0 {
+        return 0;
+    }
+    if xp_before >= first_promotion_xp {
+        (gained / 2).max(1)
+    } else {
+        let full = gained.min(first_promotion_xp - xp_before);
+        let overflow = gained - full;
+        full + overflow / 2
+    }
+}
+
+/// Whether `owner` is a Roman empire with the Barbarian Frontier rule active.
+fn is_rome_frontier(state: &GameState, owner: PlayerId) -> bool {
+    !owner.is_barbarian()
+        && state.player(owner).faction == Faction::Rome
+        && !state
+            .setup
+            .rule_experiments
+            .rule_off(crate::experiments::FactionRule::RomeBarbarianBonus)
 }
 
 /// Barbarians heal only beside their own camp (or by pillaging a Farm or Pasture).
@@ -629,7 +652,13 @@ fn scout_goto(
             .cities
             .values()
             .filter(|c| c.pos.distance(u.pos) <= sight && !spares(state, c.owner))
-            .min_by_key(|c| (c.pos.distance(camp.pos), c.id))
+            .min_by_key(|c| {
+                (
+                    !is_rome_frontier(state, c.owner),
+                    c.pos.distance(camp.pos),
+                    c.id,
+                )
+            })
         {
             camp.scout_report = Some(c.id);
             events.push(Event::BarbarianScoutSpotted {
@@ -643,13 +672,10 @@ fn scout_goto(
     }
     match u.goto {
         Some(g) if g != u.pos && g.distance(camp.pos) <= SCOUT_RANGE => Some(g),
-        _ => random_tile(
-            state,
-            camp.pos,
-            SCOUT_RANGE,
-            1,
-            &mut rng(state, &[1, scout.0 as u64]),
-        ),
+        _ => {
+            let mut r = rng(state, &[1, scout.0 as u64]);
+            random_tile(state, camp.pos, SCOUT_RANGE, 1, &mut r)
+        }
     }
 }
 
@@ -1546,8 +1572,45 @@ fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<
     if sites.is_empty() {
         return None;
     }
+    let rome_cities: Vec<Hex> = state
+        .cities
+        .values()
+        .filter(|c| is_rome_frontier(state, c.owner))
+        .map(|c| c.pos)
+        .collect();
     let mut r = rng(state, &[3, barb.next_camp_id as u64]);
-    Some(sites[r.range(0, sites.len() as i64 - 1) as usize])
+    if rome_cities.is_empty() {
+        return Some(sites[r.range(0, sites.len() as i64 - 1) as usize]);
+    }
+    let total_weight: usize = sites
+        .iter()
+        .map(|h| {
+            if rome_cities
+                .iter()
+                .any(|rc| rc.distance(*h) <= ROME_FRONTIER_RANGE)
+            {
+                ROME_FRONTIER_WEIGHT
+            } else {
+                1
+            }
+        })
+        .sum();
+    let mut roll = r.range(0, total_weight as i64 - 1) as usize;
+    for h in sites {
+        let w = if rome_cities
+            .iter()
+            .any(|rc| rc.distance(h) <= ROME_FRONTIER_RANGE)
+        {
+            ROME_FRONTIER_WEIGHT
+        } else {
+            1
+        };
+        if roll < w {
+            return Some(h);
+        }
+        roll -= w;
+    }
+    None
 }
 
 /// Raid waves and each camp's slow timer.
