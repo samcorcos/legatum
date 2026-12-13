@@ -716,6 +716,60 @@ fn accepts(v: &PlayerView) -> bool {
     matches!(response(v), Order::RespondToProposal { accept: true, .. })
 }
 
+fn alliance_reasons(v: &PlayerView) -> Vec<String> {
+    let Order::RespondToProposal {
+        accept,
+        explanation: Some(e),
+        ..
+    } = response(v)
+    else {
+        panic!("missing alliance explanation")
+    };
+    let score = e.score.unwrap();
+    let sum: i32 = e
+        .reasons
+        .iter()
+        .filter_map(|r| r.rsplit_once(": ")?.1.parse::<i32>().ok())
+        .sum();
+    assert_eq!(sum, score, "{e:?}");
+    assert_eq!(accept, score >= 0);
+    e.reasons
+}
+
+#[test]
+fn two_city_alliance_explains_shared_vision() {
+    let mut v = alliance_view();
+    let mut second = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    second.id = CityId(4);
+    second.pos = h(4, 12);
+    v.cities.push(second);
+    let reasons = alliance_reasons(&v);
+    assert!(reasons.iter().any(|r| r == "Shared vision: -10"));
+    assert!(reasons.last().unwrap().starts_with("Final score -22;"));
+}
+
+#[test]
+fn nearby_alliance_explains_passage_and_discounted_security() {
+    let mut v = alliance_view();
+    v.cities
+        .iter_mut()
+        .find(|c| c.owner == PlayerId(1))
+        .unwrap()
+        .pos = h(10, 6);
+    v.players[1].army = v.players[0].army;
+    let reasons = alliance_reasons(&v);
+    assert!(
+        reasons.iter().any(|r| r == "Military passage: -15"),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r == "Security after the exit discount: +10"),
+        "{reasons:?}"
+    );
+}
+
 #[test]
 fn alliances_need_a_shared_enemy_or_coalition_and_price_upkeep() {
     let mut v = alliance_view();
