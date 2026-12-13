@@ -210,7 +210,7 @@ impl Planner<'_> {
         else {
             return 0;
         };
-        if !self.has_garrison_escape(city, garrison) {
+        if !self.survives_raze_turn(city, garrison) || !self.has_garrison_escape(city, garrison) {
             return 0;
         }
         let base_prod = self.effective_unit_cost(garrison);
@@ -222,6 +222,51 @@ impl Planner<'_> {
         };
         let gold = prod.saturating_mul(legatum_core::data::BUY_COST_PERCENT) / 100;
         gold.saturating_mul(fall) / 100 * weight / 100
+    }
+
+    /// Whether `garrison` is forecast to survive turn-T visible enemy attacks on the bare hex
+    /// `city.pos` after `Order::Raze` removes the city shield (core validation and
+    /// `drop_leaving_orders_of_locked_units` forbid an occupation-locked unit from leaving on
+    /// the raze turn, so it must survive turn T before retreating on turn T+1, #1706).
+    fn survives_raze_turn(&self, city: &CityView, garrison: &UnitView) -> bool {
+        let Some(attacks) = self.city_attacks.borrow().get(&city.id).cloned() else {
+            return true;
+        };
+        if attacks.is_empty() {
+            return true;
+        }
+        let mut bare = self.view().clone();
+        bare.cities.retain(|c| c.id != city.id);
+        for h in city.pos.within(1) {
+            if let Some(i) = bare.index(h)
+                && bare.tiles[i].owner == Some(city.owner)
+            {
+                bare.tiles[i].owner = None;
+            }
+        }
+        for &(_, attacker, mode) in attacks.iter() {
+            let Some(unit) = bare.units.iter().find(|u| u.id == attacker) else {
+                continue;
+            };
+            bare.me = unit.owner;
+            bare.team = bare.team_of(unit.owner);
+            let Some(forecast) =
+                legatum_core::forecast_attack_mode(&bare, attacker, city.pos, mode)
+            else {
+                continue;
+            };
+            if forecast.win_chance >= 50 {
+                return false;
+            }
+            let Some(g) = bare.units.iter_mut().find(|u| u.id == garrison.id) else {
+                return false;
+            };
+            g.hp -= forecast.expected_damage_to_defender;
+            if g.hp <= 0 {
+                return false;
+            }
+        }
+        true
     }
 
     /// Whether `garrison` has a tile reachable this turn with strictly lower visible enemy
@@ -443,16 +488,17 @@ mod tests {
     }
 
     fn doomed_veteran_view() -> PlayerView {
-        // Two enemy Musketmen + one Spearman at distance 2 to the east/south: they threaten this
-        // turn (`REACH_NOW`), pushing `fall` into the ~55% window where `raze_value` alone still
-        // keeps the city, while leaving open escape tiles to the west.
+        // Two enemy Musketmen at distance 2 (can strike this turn, leaving a 90-HP veteran alive
+        // on the bare hex) plus two follow-up Spearmen at distance 3 (pushing `fall >= 50%`
+        // while keeping `risk.falls == false`), with open escape tiles to the west.
         let b = ViewBuilder::new(24, 18)
             .city(1, ME, Hex::new(8, 8), 5)
             .city(2, ME, Hex::new(16, 8), 4)
             .unit(10, ME, UnitKind::Musketman, Hex::new(8, 8))
             .unit(20, ENEMY, UnitKind::Musketman, Hex::new(10, 8))
             .unit(21, ENEMY, UnitKind::Musketman, Hex::new(10, 7))
-            .unit(22, ENEMY, UnitKind::Spearman, Hex::new(8, 10));
+            .unit(22, ENEMY, UnitKind::Spearman, Hex::new(11, 8))
+            .unit(23, ENEMY, UnitKind::Spearman, Hex::new(11, 7));
         let mut v = b.build();
         v.cities[0].is_capital = false;
         v.cities[0].original_capital = false;
@@ -469,7 +515,7 @@ mod tests {
         home.yields.total.science = 1;
         let vet = v.units.iter_mut().find(|u| u.id.0 == 10).unwrap();
         vet.level = 2;
-        vet.hp = 65;
+        vet.hp = 90;
         vet.occupation_lock = Some(ENEMY);
         v
     }
@@ -632,6 +678,84 @@ mod tests {
             p_queued.garrison_save_value(&v_queued.cities[0], 60, true),
             0,
             "queued Peace proposal must suppress garrison save credit"
+        );
+
+        // Control 4: Critically wounded veteran (HP 21) cannot survive turn-T enemy attacks on
+        // the bare hex once razing removes the city shield (Start-110 control from #1706).
+        let mut v_doomed_hp = doomed_veteran_view();
+        v_doomed_hp
+            .units
+            .iter_mut()
+            .find(|u| u.id.0 == 10)
+            .unwrap()
+            .hp = 21;
+        let mut p_doomed_hp = crate::fixture::planner(&v_doomed_hp, 7);
+        p_doomed_hp.difficulty = AiDifficulty::Hard;
+        p_doomed_hp.decisions.raze_value = 1;
+        p_doomed_hp.decisions.raze_save_veteran = 100;
+        // Populate `city_attacks` cache via `defense_risk`, matching `raze_by_value`.
+        let _ = p_doomed_hp.defense_risk(&v_doomed_hp.cities[0], None);
+        assert_eq!(
+            p_doomed_hp.garrison_save_value(&v_doomed_hp.cities[0], 60, true),
+            0,
+            "veteran forecast to die on turn T after raze removes the city shield gets zero credit"
+        );
+    }
+
+    #[test]
+    fn threatened_great_work_city_vp_outweighs_garrison_save_and_is_kept() {
+        // Threatened captured city holding two Great Works (+600 VP_GOLD in worth) and a
+        // level-0 Spearman garrison under pre-fall threat (`fall >= 50%`): the VP calculation
+        // runs inside `raze_by_value` and keeps the city despite `raze_save_veteran = 100`.
+        let b = ViewBuilder::new(24, 18)
+            .city(1, ME, Hex::new(8, 8), 5)
+            .city(2, ME, Hex::new(16, 8), 4)
+            .unit(10, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .unit(20, ENEMY, UnitKind::Spearman, Hex::new(10, 8))
+            .unit(21, ENEMY, UnitKind::Spearman, Hex::new(10, 7))
+            .unit(22, ENEMY, UnitKind::Spearman, Hex::new(11, 8))
+            .unit(23, ENEMY, UnitKind::Spearman, Hex::new(11, 7));
+        let mut v = b.build();
+        v.cities[0].is_capital = false;
+        v.cities[0].original_capital = false;
+        v.cities[0].occupation_lock = Some(ENEMY);
+        v.cities[0]
+            .great_works
+            .push(legatum_core::BuildingKind::GreatLibrary);
+        v.cities[0]
+            .great_works
+            .push(legatum_core::BuildingKind::GreatLibrary);
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.captured = true;
+        // No former owner recapture bonus so held Great Work VP dominates `risked`.
+        d.former_owner = None;
+        d.raze_blocker = None;
+        d.resistance = 2;
+        let home = v.cities[1].detail.as_mut().unwrap();
+        home.yields.total.food = 5;
+        home.yields.total.production = 4;
+        home.yields.total.gold = 2;
+        home.yields.total.science = 1;
+        let garrison = v.units.iter_mut().find(|u| u.id.0 == 10).unwrap();
+        garrison.hp = 90;
+        garrison.occupation_lock = Some(ENEMY);
+
+        let mut p = crate::fixture::planner(&v, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.raze_value = 1;
+        p.decisions.raze_save_veteran = 100;
+        let risk = p.defense_risk(&v.cities[0], None);
+        assert!(
+            risk.threatened && !risk.falls,
+            "threatened Great Work control must reach the threatened pre-fall VP calculation"
+        );
+        assert!(
+            p.garrison_save_value(&v.cities[0], 55, true) > 0,
+            "garrison save term must be active so the VP comparison is actually tested"
+        );
+        assert!(
+            !razes_with_save_at(&v, AiDifficulty::Hard, 100),
+            "threatened Great Work VP must outweigh the garrison save and keep the city"
         );
     }
 
