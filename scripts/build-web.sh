@@ -9,6 +9,8 @@
 #   5. the teaser video the README links to (docs/media/legatum-teaser.mp4 -> media/legatum-teaser.mp4)
 # LEGATUM_GAMES_URL (optional) is the game-upload Worker (infra/games): every game played on the build is sent
 # there (app/src/platform/gameUpload.ts), and _headers lets the page connect to it. Unset, nothing is uploaded.
+# LEGATUM_ACCOUNTS_URL (optional) is the accounts & cloud-saves Worker (infra/accounts): when set, players can
+# sign in to sync games across devices, and _headers lets the page connect to it. Unset, accounts are hidden.
 # Usage: scripts/build-web.sh [--skip-wasm]     --skip-wasm reuses an engine already in app/src/wasm-pkg
 # LEGATUM_SITE_URL overrides the public address used in the link-preview tags (default: app/package.json homepage).
 # LEGATUM_CARRY_ASSETS_FROM (the production deploy sets it to the live site) keeps the live site's earlier files in
@@ -54,8 +56,13 @@ games_url="${games_url%/}"
 if [ -n "$games_url" ] && ! [[ "$games_url" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
   echo "LEGATUM_GAMES_URL must be an https origin such as https://games.playlegatum.com" >&2; exit 1
 fi
+accounts_url="${LEGATUM_ACCOUNTS_URL:-}"
+accounts_url="${accounts_url%/}"
+if [ -n "$accounts_url" ] && ! [[ "$accounts_url" =~ ^(https://[A-Za-z0-9.-]+|http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?)$ ]]; then
+  echo "LEGATUM_ACCOUNTS_URL must be an https origin (or local http://localhost:PORT)" >&2; exit 1
+fi
 # Bundled PNG art is served as WebP on the website (app/vite-plugin-webp.ts). LEGATUM_WEBP=0 keeps PNG.
-LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE_LEGATUM_RELAY_URL="$relay" VITE_LEGATUM_GAMES_URL="$games_url" npm run build
+LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE_LEGATUM_RELAY_URL="$relay" VITE_LEGATUM_GAMES_URL="$games_url" VITE_LEGATUM_ACCOUNTS_URL="$accounts_url" npm run build
 
 cp hosted/404.html dist/
 if [ -z "$relay" ]; then
@@ -63,8 +70,9 @@ if [ -z "$relay" ]; then
 else
   sed -e "s|$default_relay|$relay|; s|${default_relay/https/wss}|$(printf %s "$relay" | sed 's/^http/ws/')|" hosted/_headers > dist/_headers
 fi
-# The page may also connect to the upload Worker, and to nothing else off its own site.
+# The page may also connect to the upload and accounts Workers, and to nothing else off its own site.
 if [ -n "$games_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $games_url#" dist/_headers && rm dist/_headers.bak; fi
+if [ -n "$accounts_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $accounts_url#" dist/_headers && rm dist/_headers.bak; fi
 # Keep earlier builds' files, so a tab opened before this deploy still finds its art, fonts and code chunks.
 # LEGATUM_KEEP_LEGACY adds builds from before versions.json, as "<deployment-url>=<id>:<rules>" separated by spaces.
 legacy_crawl=(); legacy_keep=()

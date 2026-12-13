@@ -30,12 +30,12 @@ export interface Env {
   DEV_ECHO_CODE?: string;
 }
 
-export const CODE_TTL_MS = 10 * 60 * 1000;
-export const MAX_CODE_ATTEMPTS = 5;
-export const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
-export const MAX_GZIP_SAVE_BYTES = 4 * 1024 * 1024;
-export const MAX_JSON_SAVE_BYTES = 16 * 1024 * 1024;
-export const CAMPAIGN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const CODE_TTL_MS = 10 * 60 * 1000;
+const MAX_CODE_ATTEMPTS = 5;
+const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX_GZIP_SAVE_BYTES = 4 * 1024 * 1024;
+const MAX_JSON_SAVE_BYTES = 16 * 1024 * 1024;
+const CAMPAIGN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 interface AccountRow {
@@ -56,7 +56,7 @@ interface CloudSaveRow {
 }
 
 /** Origin patterns: exact, `*.host` for any subdomain, `http://host:*` for any port. */
-export function originAllowed(origin: string | null, allowed: string): boolean {
+function originAllowed(origin: string | null, allowed: string): boolean {
   if (!origin) return false;
   return allowed
     .split(",")

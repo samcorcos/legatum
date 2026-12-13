@@ -1,0 +1,154 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  accountsEnabled,
+  deleteAccount,
+  deleteCloudSave,
+  downloadCloudSave,
+  getAccountSession,
+  getAccountSnapshot,
+  refreshCloudSaves,
+  requestSignInCode,
+  resetAccountStateForTest,
+  setAccountsUrlForTest,
+  signOut,
+  uploadCloudSave,
+  verifySignInCode,
+} from './accounts';
+
+const makeStorage = () => {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); },
+    clear: () => { map.clear(); },
+    key: (i: number) => Array.from(map.keys())[i] ?? null,
+    get length() { return map.size; },
+  } as Storage;
+};
+
+describe('platform/accounts', () => {
+  const originalFetch = globalThis.fetch;
+  const originalLocalStorage = globalThis.localStorage;
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', { value: makeStorage(), configurable: true, writable: true });
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    resetAccountStateForTest();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    Object.defineProperty(globalThis, 'localStorage', { value: originalLocalStorage, configurable: true, writable: true });
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+    vi.restoreAllMocks();
+  });
+
+  it('disables accounts cleanly when URL is empty', async () => {
+    setAccountsUrlForTest('');
+    expect(accountsEnabled()).toBe(false);
+    const res = await requestSignInCode('sam@example.com');
+    expect(res.ok).toBe(false);
+  });
+
+  it('requests a code, verifies it, persists the session, and signs out', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method });
+      if (url.endsWith('/v1/auth/request-code')) {
+        return new Response(JSON.stringify({ ok: true, dev_code: '482910' }), { status: 200 });
+      }
+      if (url.endsWith('/v1/auth/verify-code')) {
+        return new Response(JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }), { status: 200 });
+      }
+      if (url.endsWith('/v1/saves')) {
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }
+      if (url.endsWith('/v1/auth/sign-out')) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const req = await requestSignInCode('sam@example.com');
+    expect(req).toEqual({ ok: true, devCode: '482910' });
+
+    const ver = await verifySignInCode('sam@example.com', '482 910');
+    expect(ver.ok).toBe(true);
+    expect(getAccountSession()?.account.email).toBe('sam@example.com');
+
+    await signOut();
+    expect(getAccountSession()).toBeNull();
+    expect(calls.some((c) => c.url.endsWith('/v1/auth/sign-out') && c.method === 'POST')).toBe(true);
+  });
+
+  it('uploads, lists, downloads, deletes cloud saves, and degrades offline without throwing', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'b'.repeat(64), account: { id: 'acc-2', email: 'player@example.com' } }),
+    );
+    resetAccountStateForTest();
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/v1/saves/camp-9') && method === 'PUT') {
+        return new Response(
+          JSON.stringify({
+            save: {
+              campaignId: 'camp-9',
+              turn: 12,
+              savedAt: '2026-12-13T12:00:00.000Z',
+              label: 'Sam',
+              faction: 'Rome',
+              rulesVersion: 148,
+              sizeBytes: 512,
+              updatedAt: 1797163200000,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/v1/saves/camp-9') && method === 'GET') {
+        return new Response('{"version":1,"turn":12,"game":"{}"}', { status: 200 });
+      }
+      if (url.endsWith('/v1/saves/camp-9') && method === 'DELETE') {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (url.endsWith('/v1/account') && method === 'DELETE') {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('err', { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const uploaded = await uploadCloudSave({
+      campaign: 'camp-9',
+      turn: 12,
+      savedAt: '2026-12-13T12:00:00.000Z',
+      label: 'Sam',
+      faction: 'Rome',
+      text: '{"version":1,"turn":12,"game":"{}"}',
+    });
+    expect(uploaded).toBe(true);
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(1);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    expect(await downloadCloudSave('camp-9')).toBe('{"version":1,"turn":12,"game":"{}"}');
+    expect(await deleteCloudSave('camp-9')).toBe(true);
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+
+    // Network outage sets syncState to offline without throwing or clearing the session.
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+    expect(await refreshCloudSaves()).toBeNull();
+    expect(getAccountSnapshot().syncState).toBe('offline');
+    expect(getAccountSession()?.account.email).toBe('player@example.com');
+
+    // Account deletion clears the session.
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch;
+    expect(await deleteAccount()).toEqual({ ok: true });
+    expect(getAccountSession()).toBeNull();
+  });
+});

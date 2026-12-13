@@ -2,7 +2,9 @@ import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data
 import type { Faction } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
-import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
+import { listAutosaves, writeAutosave, type AutosaveRecord } from '../platform/autosaveStore';
+import { accountsEnabled, downloadCloudSave, refreshCloudSaves, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
 import { pickSaveFile } from '../ui/GameMenu';
 import { Fan, Wordmark } from '../brand/ornaments';
@@ -84,6 +86,7 @@ export function TitleScreen() {
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
+      {menu === 'main' && accountsEnabled() && <AccountButton phone={phone} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
       {phone && menu === 'main' && <Settings gear />}
     </div>
   );
@@ -137,18 +140,70 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const busy = useGame((s) => s.busy);
   const views = useGame((s) => s.views);
   const continueAutosave = useGame((s) => s.continueAutosave);
+  const { session, cloudSaves } = useAccount();
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
+  const [loadingCloud, setLoadingCloud] = useState(false);
   useEffect(() => {
     let live = true;
     void listAutosaves().then((list) => { if (live) setRecords(list); });
     return () => { live = false; };
   }, []);
+  useEffect(() => {
+    if (accountsEnabled() && session) void refreshCloudSaves();
+  }, [session?.account.id]);
   const [, refresh] = useState(0);
   // Newest first. A turn that will not open is skipped, so Continue offers the turn before it, never a dead end.
   const slots = (records ?? []).map((record) => ({ record, save: parseAutosave(record.text) }));
   const usable = slots.filter((slot) => slot.save && !unreadableAutosaves.has(slot.record.id));
   const firstSlot = slots[0];
   const firstUsable = usable[0];
+  // If signed in and a cloud save is newer than the newest local autosave (or no local save exists), offer it in Continue.
+  const newestCloud: CloudSaveSummary | null = (() => {
+    if (!accountsEnabled() || !session || cloudSaves.length === 0) return null;
+    const top = cloudSaves[0]!;
+    if (!firstUsable) return top;
+    const cloudMs = Date.parse(top.savedAt) || top.updatedAt;
+    const localMs = Date.parse(firstUsable.record.savedAt) || 0;
+    if (top.campaignId === firstUsable.record.campaign) {
+      return top.turn > firstUsable.record.turn || (top.turn === firstUsable.record.turn && cloudMs > localMs) ? top : null;
+    }
+    return cloudMs > localMs ? top : null;
+  })();
+  const continueCloud = async (summary: CloudSaveSummary) => {
+    setLoadingCloud(true);
+    set({ error: null });
+    const text = await downloadCloudSave(summary.campaignId);
+    if (!text) {
+      setLoadingCloud(false);
+      set({ error: 'Could not download your synced game. Check your connection and try again.' });
+      return;
+    }
+    const save = parseAutosave(text);
+    if (!save) {
+      setLoadingCloud(false);
+      set({ error: 'Your synced save could not be read.' });
+      return;
+    }
+    const record: AutosaveRecord = {
+      id: `${summary.campaignId}:${save.turn}`,
+      campaign: summary.campaignId,
+      turn: save.turn,
+      savedAt: save.savedAt,
+      label: summary.label,
+      faction: summary.faction,
+      text,
+    };
+    await writeAutosave({
+      campaign: record.campaign,
+      turn: record.turn,
+      savedAt: record.savedAt,
+      label: record.label,
+      faction: record.faction,
+      text: record.text,
+    }).catch(() => undefined);
+    setLoadingCloud(false);
+    await continueAuto(record, save);
+  };
   const auto = firstUsable?.save ?? null;
   const skipped = auto && firstSlot && firstUsable && firstSlot.record !== firstUsable.record ? firstSlot.record.turn : null;
   const builds = useSiteBuilds();
@@ -219,12 +274,25 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
     else await loadSave(save, true);
   };
   // While a message shows, starting a new game is the way forward, so it takes the primary slot.
-  const newGamePrimary = !views && records !== null && (!auto || !!error || olderAuto || unreadableAuto || autoBlocked);
-  const continuePrimary = !views && !!auto && !error && !olderAuto && !unreadableAuto && !autoBlocked;
+  const hasContinue = !!auto || !!newestCloud;
+  const newGamePrimary = !views && records !== null && (!hasContinue || !!error || (!newestCloud && (olderAuto || unreadableAuto || autoBlocked)));
+  const continuePrimary = !views && hasContinue && !error && (!!newestCloud || (!olderAuto && !unreadableAuto && !autoBlocked));
   // Carrying on a game has one place: the top of the menu, as Resume or as the primary Continue.
   // With no saved game at all, Continue is a dead row: a phone leaves it out.
-  const noSave = records !== null && slots.length === 0;
-  const continueButton = autoIsOpen ? null : (
+  const noSave = records !== null && slots.length === 0 && !newestCloud;
+  const continueButton = autoIsOpen ? null : newestCloud ? (
+    <button
+      className={`btn big ${continuePrimary ? 'primary' : ''}`}
+      disabled={!!busy || loadingCloud}
+      onClick={() => void continueCloud(newestCloud)}
+      data-testid="continue-cloud"
+    >
+      {loadingCloud ? 'Loading synced game…' : 'Continue'}
+      <span className="btn-sub">
+        Synced · {peoplesLabel(newestCloud.faction, [newestCloud.label])} · Turn {newestCloud.turn} · {noBreak(calendarLabel(newestCloud.turn))} · {new Date(newestCloud.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+      </span>
+    </button>
+  ) : (
     <button className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
       {olderAuto ? 'Saved game (older version)' : unreadableAuto ? 'Saved game (unreadable)' : 'Continue'}
       <span className="btn-sub">
@@ -497,6 +565,32 @@ function Settings({ gear = false }: { gear?: boolean }) {
       </button>
       {open && <SettingsDialog onClose={close} />}
     </div>
+  );
+}
+
+/** Account trigger in the top corner of the title screen: sign in or manage synced games without crowding the menu. */
+function AccountButton({ phone, onHostSave }: { phone: boolean; onHostSave: (save: SaveFile) => void }) {
+  const { session, syncState } = useAccount();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <button
+        ref={trigger}
+        className={`title-account-trigger${phone ? ' phone' : ''}`}
+        data-testid="title-account-btn"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      >
+        <span>{session ? (syncState === 'offline' ? `${session.account.email} · Offline` : session.account.email) : 'Sign in'}</span>
+      </button>
+      {open && <AccountDialog onClose={close} onHostSave={onHostSave} />}
+    </>
   );
 }
 

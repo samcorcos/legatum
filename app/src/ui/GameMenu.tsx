@@ -3,6 +3,8 @@ import { currentCampaign, hostedSaveText, saveFile, useGame, type SaveFile } fro
 import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
 import { SettingsDialog } from './SettingsDialog';
+import { AccountDialog } from './AccountDialog';
+import { accountsEnabled, useAccount } from '../platform/accounts';
 import { loadFromFile, saveToFile } from '../platform/files';
 import { checkSaveText } from '../platform/saveLimits';
 import { hostedRoomId } from '../net/hosting';
@@ -53,7 +55,9 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
 export function GameMenu() {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [earlier, setEarlier] = useState(false);
+  const { session, syncState } = useAccount();
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const playClock = useRef<ReturnType<typeof startActivePlayClock> | null>(null);
@@ -145,6 +149,11 @@ export function GameMenu() {
               <hr />
             </>
           )}
+          {accountsEnabled() && (
+            <button onClick={() => (setOpen(false), setAccountOpen(true))}>
+              {session ? (syncState === 'syncing' ? 'Account · Syncing…' : syncState === 'offline' ? 'Account · Offline' : 'Account · Synced') : 'Sign in…'}
+            </button>
+          )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
           <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play <span className="menu-key">(?)</span></button>
           {godView && <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research</button>}
@@ -162,7 +171,15 @@ export function GameMenu() {
             <button onClick={() => (goto('title'), setOpen(false))}>Exit to title</button>
           )}
           <div className="menu-foot">
-            {kind !== 'remote' ? 'Autosaved each turn' : hostHere ? 'Online game · you host it: keep this tab open, or save to a file' : 'Online game · the host keeps the game'}
+            {kind !== 'remote'
+              ? session && accountsEnabled()
+                ? syncState === 'offline'
+                  ? 'Autosaved each turn · offline'
+                  : 'Autosaved & synced each turn'
+                : 'Autosaved each turn'
+              : hostHere
+                ? 'Online game · you host it: keep this tab open, or save to a file'
+                : 'Online game · the host keeps the game'}
           </div>
           {kind === 'remote' && hostHere && hostedRoomId() && (
             <div className="menu-foot menu-listed">In the game list, this game is “{listedRoomName(hostedRoomId()!)}”.</div>
@@ -184,6 +201,7 @@ export function GameMenu() {
         </div>
       )}
       {settingsOpen && <SettingsDialog onClose={() => { setSettingsOpen(false); trigger.current?.focus(); }} />}
+      {accountOpen && <AccountDialog onClose={() => { setAccountOpen(false); trigger.current?.focus(); }} />}
     </div>
   );
 }
