@@ -1,4 +1,4 @@
-// On a phone, a Ranged Attack starts from the full unit card, which covers most of the map. Aiming collapses the
+// On a phone, a Ranged Attack can also start from the full unit card, which covers most of the map. Aiming collapses the
 // sheet to its short form, keeping the unit selected and the attack armed, so the target can be tapped.
 import type { Page } from '@playwright/test';
 import { devices } from '@playwright/test';

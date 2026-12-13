@@ -3972,10 +3972,11 @@ dialog.gameover::backdrop {
 }
 @media (min-width: 961px) {
   .game .toast.game-error-toast {
-    /* Keep transient errors in the exposed map lane, clear of the pinned turn action. */
-    left: calc((100% + 352px - var(--race-width)) / 2);
-    bottom: 16px;
-    max-width: min(360px, calc(100vw - 352px - var(--race-width) - 64px));
+    /* Over the top of the exposed map lane, clear of the minimap, side panels, and pinned turn action (#1632 item 23). */
+    top: 76px;
+    bottom: auto;
+    left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2);
+    max-width: min(560px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px));
   }
 }
 .client-error-screen {

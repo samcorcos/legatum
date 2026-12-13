@@ -351,18 +351,18 @@ function atlasToken(icon: string, color: string, military: boolean, w: number, d
   return { c, ax: o, ay: o, w: size, h: size };
 }
 
-/** Health bar under the counter. */
-export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp: number, x: number, y: number, w: number, drop = 0) {
+/** Health bar under the counter. When `doomed`, tints track, fill and outline crimson to signal lethal city fire. */
+export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp: number, x: number, y: number, w: number, drop = 0, doomed = false) {
   // A health bar under the token: a clear empty track, a green-amber-red
   // fill and an outline, so who is hurt (and how badly) reads at a glance after a battle.
   const f = Math.max(0, Math.min(1, hp / 100));
   const bw = 2 * w, bh = 4.5, bx = x - w, by = y + w * 1.04 + 3 + drop;
-  ctx.fillStyle = rgba(INK.atlas.paper, 0.95);
+  ctx.fillStyle = doomed ? rgba(INK.atlas.red, 0.28) : rgba(INK.atlas.paper, 0.95);
   ctx.fillRect(bx, by, bw, bh);
-  ctx.fillStyle = healthColor(f);
+  ctx.fillStyle = doomed ? INK.atlas.red : healthColor(f);
   ctx.fillRect(bx, by, bw * f, bh);
-  ctx.strokeStyle = INK.atlas.ink;
-  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = doomed ? INK.atlas.red : INK.atlas.ink;
+  ctx.lineWidth = doomed ? 1.2 : 0.8;
   ctx.strokeRect(bx, by, bw, bh);
 }
 

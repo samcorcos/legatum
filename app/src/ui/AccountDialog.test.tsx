@@ -1,0 +1,159 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AccountDialog } from './AccountDialog';
+import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
+
+let root: Root;
+let host: HTMLDivElement;
+
+const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+describe('AccountDialog', () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    // happy-dom implements HTMLDialogElement partially; ensure showModal/close exist.
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); };
+    }
+    localStorage.clear();
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    resetAccountStateForTest();
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    globalThis.fetch = originalFetch;
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('walks through email -> 6-digit code -> signed-in synced games -> sign out', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/v1/auth/request-code')) {
+        return new Response(JSON.stringify({ ok: true, dev_code: '654321' }), { status: 200 });
+      }
+      if (url.endsWith('/v1/auth/verify-code')) {
+        return new Response(
+          JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/v1/saves') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            saves: [
+              {
+                campaignId: 'camp-1',
+                turn: 18,
+                savedAt: '2026-12-13T12:00:00.000Z',
+                label: 'Sam',
+                faction: 'Athens',
+                rulesVersion: 148,
+                sizeBytes: 1024,
+                updatedAt: 1797163200000,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/v1/auth/sign-out')) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+
+    // Step 1: Enter email and submit.
+    const emailInput = host.querySelector('#account-email-input') as HTMLInputElement;
+    expect(emailInput).toBeTruthy();
+    const setVal = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    await act(async () => { setVal(emailInput, 'sam@example.com'); });
+    const sendForm = host.querySelector('form')!;
+    await act(async () => { sendForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await flush();
+
+    // Step 2: Code input appears with dev hint.
+    expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321');
+    const codeInput = host.querySelector('#account-code-input') as HTMLInputElement;
+    expect(codeInput).toBeTruthy();
+    await act(async () => { setVal(codeInput, '654321'); });
+    const verifyForm = host.querySelector('form')!;
+    await act(async () => { verifyForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await flush();
+
+    // Step 3: Signed-in state shows email and synced Athens Turn 18 save.
+    expect(host.textContent).toContain('sam@example.com');
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Athens');
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 18');
+
+    // Step 4: Sign out returns to Sign in view.
+    const signOutBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Sign out')!;
+    await act(async () => { signOutBtn.click(); });
+    await flush();
+    expect(host.querySelector('#account-email-input')).toBeTruthy();
+  });
+
+  it('preserves local autosaves and reports an error when a cloud save download fails', async () => {
+    localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }),
+    );
+    resetAccountStateForTest();
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/v1/saves')) {
+        return new Response(
+          JSON.stringify({
+            saves: [
+              {
+                campaignId: 'camp-bad',
+                turn: 22,
+                savedAt: '2026-12-13T12:00:00.000Z',
+                label: 'Sam',
+                faction: 'Rome',
+                rulesVersion: 148,
+                sizeBytes: 1024,
+                updatedAt: 1797163200000,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('unavailable', { status: 503 });
+    }) as unknown as typeof fetch;
+
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    await flush();
+
+    const continueBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Continue')!;
+    await act(async () => { continueBtn.click(); });
+    await flush();
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not download');
+  });
+});

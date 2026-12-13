@@ -63,6 +63,13 @@ it('says which war you would join before you sign', () => {
   expect(joins).toEqual([{ team: 0, enemy: 2 }]);
 });
 
+it('says each ally may decline when two allies are called', () => {
+  for (const team of [1, 3]) Object.assign(relation(0, team), { state: 'Alliance', security: { id: team, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
+  client.debugState().diplomacy!.next_treaty_id = 3;
+  show(client.view(0), { diplomacyTeam: 2 });
+  expect(container.querySelector('.empire-detail')!.textContent).toContain('your allies, would be asked to join this war. Each may decline.');
+});
+
 it('says which allies defend a declaration\'s target and which of yours are asked to join', () => {
   Object.assign(relation(0, 1), { state: 'Alliance', security: { id: 1, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
   Object.assign(relation(2, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
@@ -70,7 +77,7 @@ it('says which allies defend a declaration\'s target and which of yours are aske
   show(client.view(0), { diplomacyTeam: 2 });
   const text = container.querySelector('.empire-detail')!.textContent!;
   expect(text).toMatch(/would defend them and be at War with you at once/);
-  expect(text).toMatch(/your ally, would be asked to join this war\. Each may decline/);
+  expect(text).toMatch(/your ally, would be asked to join this war\. They may decline\./);
 });
 
 /** Team 1 (player 2) is allied with us (team 0) and at war with team 2 (player 3): a call to arms for us. */

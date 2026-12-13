@@ -148,7 +148,8 @@ pub mod rules;
 /// 151: Gradual voluntary raze toggle (#1708): `Order::Raze { city, razing }` toggles `City::razing` on/off for an eligible captured city (`owner != founder`, `resistance < CAPTURE_RESISTANCE_TURNS`). Each active turn after combat and ownership changes (`rules::cities::process_razing`), growth is paused, 1 population is removed, `RAZE_GOLD_PER_POP` (10 Gold; 0 for no-Gold empires) is paid per population removed, and at 0 population the city is destroyed (`Event::CityRazed`); intermediate ticks emit `Event::CityRazeTick` (visible to owner's team and anyone with sight). Any ownership transfer clears `City::razing` and cancels that turn's pop loss and Gold payout. Save shape gains `City::razing`, `CityMemory::razing`, and `CityView::razing` (all omitted when false).
 /// 152: Each Call to Arms can be answered independently of other calls and ordinary diplomacy with the ally (#1814). Save shape is unchanged.
 /// 153: India's city-network Food and Production bonus (`INDIA_NETWORK_PERCENT_PER_CITY`) reduced from +7% to +5% per nearby Indian city within 5 hexes (#1823). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 153;
+/// 154: Rome's Barbarian Frontier (3× camp spawn weight within 10 hexes of Roman cities, scouts prefer visible Roman cities) and global 50% Barbarian XP after Level 1 instead of a hard 0-XP cap (#1849). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 154;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

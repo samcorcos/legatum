@@ -51,6 +51,11 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(`before th
     await expect(page.locator('.mp-doors')).toBeVisible();
     await page.waitForTimeout(600);
     expect(await overflowing(page)).toEqual([]);
+    const back = page.getByRole('button', { name: /← Back/ });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await back.tap();
+    await expect(primary).toBeVisible();
   });
 
   test('Single Player scrolls as one page down to its last opponent, with Start docked below', async ({ page }) => {

@@ -74,9 +74,9 @@ export function disbandTip(saves: number | undefined): string {
 
 
 /** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
-export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | null;
+export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
 export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolean; canFound: boolean; coloniaHere: boolean;
-  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean }): UnitLead {
+  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean; preferShot?: boolean }): UnitLead {
   // A Roman veteran on a Colonia site founds it whatever else the turn asks.
   if (o.coloniaHere) return 'found';
   // A promotion waiting to be chosen is free and is this unit's own: the phone's short sheet leads with it.
@@ -86,7 +86,8 @@ export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolea
   if (o.improvePrimary && !o.roleAction) return o.improvePrimary;
   if (o.scout) return o.canExplore && !o.locked ? 'explore' : null;
   if (o.roleAction) return o.canFound ? 'found' : null;
-  return o.movePrimary && !o.locked ? 'move' : null;
+  if (!o.movePrimary || o.locked) return null;
+  return o.preferShot ? 'ranged' : 'move';
 }
 
 /** Whether this Roman veteran founds the Colonia Victrix where he stands (core `goals::known_colonia_site`, through the settle site), cached per view. */
@@ -166,7 +167,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const cityFire = mine ? unitCityFireText(view, unit) : null;
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
-  const lastShot = doomed && hasRangedShot(view, unit);
+  const canShoot = hasRangedShot(view, unit);
+  const lastShot = doomed && canShoot;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
   const upgradeSavesIt = doomed && upgradeSaves(view, unit);
@@ -209,7 +211,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const movePrimary = !roleAction && !improvePrimary && !doomed;
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
-  const foundBlocked = canFound ? foundCityUnitBlocker(view, unit) : null;
+  const foundBlocked = canFound ? foundCityUnitBlocker(view, unit, peek) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
   const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
@@ -220,7 +222,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const lead = unitLead({ leads: leads && pending?.type !== 'DisbandUnit', scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
-    canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote });
+    preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
@@ -262,7 +264,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
       ...(lead === 'promote' ? [{ key: 'promote', el: (p: boolean) => <button key="promote" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished}
         onClick={() => useGame.getState().set({ promotionModalOpen: true, mode: 'normal' })}>Promote</button> }] : []),
-      ...(lead === 'move' ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
+      ...(lead === 'move' || lead === 'ranged' ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
+      ...(canShoot && !doomed && !pending ? [{ key: 'ranged', el: (p: boolean) => <button key="ranged" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button> }] : []),
       ...(lead === 'upgrade' && upgrade ? [{ key: 'upgrade', el: (p: boolean) => <button key="upgrade" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button> }] : []),
       ...(lead === 'siege' ? [{ key: 'siege', el: (p: boolean) => <button key="siege" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeSiege'} onClick={siegeSelected}>Siege</button> }] : []),
       ...(unit.kind === 'Scout' && canAutoExplore(unit.kind) && !locked ? [{ key: 'explore', el: (p: boolean) => <button key="explore" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={exploring}
@@ -273,7 +276,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         onClick={canFound ? foundCitySelected : sleepSelected}>
         {canFound ? foundLabel : canFortify ? 'Fortify' : 'Sleep'}
         {/* The peek row has no room for a sentence: the short reason, in the button; the full one is in the sheet. */}
-        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{(foundBlocked.split(':')[0] ?? '').replace(/\.$/, '')}</small>}
+        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{foundBlocked.replace(/\.$/, '')}</small>}
       </button> },
       ...(unit.kind !== 'Scout' && canAutoExplore(unit.kind) && !locked ? [{ key: 'explore', el: (p: boolean) => <button key="explore" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={exploring}
         onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button> }] : []),
@@ -422,9 +425,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
                 tip={tip} />
             );
           })()}
+          {lead === 'ranged' && rangedAction(true)}
           <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}</div>
           {joinCampaign && <Action label={joinCampaign.label} icon="mark-campaign" onClick={joinCampaign.run} tip={joinCampaign.tip} />}
-          {!locked && unit.ranged > 0 && rangedAction(false)}
+          {!locked && unit.ranged > 0 && lead !== 'ranged' && rangedAction(false)}
           {!locked && unit.ranged > 0 && view.cities.some((c) => c.owner === view.me && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) && (
             <Action label={standing === 'AutoFire' ? 'Stop auto-fire' : 'Auto-fire from city'} icon="mark-autofire" hotkey="V"
               active={standing === 'AutoFire' || pending?.type === 'SetAutoFire' && pending.enabled}

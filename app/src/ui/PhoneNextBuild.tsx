@@ -60,7 +60,7 @@ export function PhoneNextBuildRing() {
       const button = targetElement({ kind: 'control', name: 'build', value: key });
       const card = button?.closest<HTMLElement>('.production-choice') ?? button;
       const sheet = card?.closest<HTMLElement>('.phone-sheet-body');
-      if (!card || !sheet) return;
+      if (!card || !sheet || card.closest('.prod-picker-row:not([open])')) return;
       const head = sheet.querySelector<HTMLElement>('.cp-head');
       const edge = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().bottom : sheet.getBoundingClientRect().top;
       // A first card in its section brings its heading ("Units") with it, clear of the pinned head's rule.

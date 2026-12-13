@@ -53,7 +53,7 @@ export function revealBelowStickyHead(scroller: HTMLElement, el: HTMLElement | n
  */
 export function revealPhoneChoice(sheet: HTMLElement): boolean {
   const title = sheet.querySelector<HTMLElement>('.cp-choose-title');
-  const card = sheet.querySelector<HTMLElement>('.production-choice');
+  const card = sheet.querySelector<HTMLElement>('.prod-picker-row, .production-choice');
   if (!title) return false;
   const head = sheet.querySelector<HTMLElement>('.cp-head');
   const pinned = !!head && getComputedStyle(head).position === 'sticky';
@@ -67,7 +67,9 @@ export function revealPhoneChoice(sheet: HTMLElement): boolean {
     while (row && !row.contains(card)) { rows.push(row); row = row.nextElementSibling as HTMLElement | null ?? undefined; }
     if (row) rows.push(row);
   }
-  const need = (card?.firstElementChild as HTMLElement | null ?? card)?.getBoundingClientRect().bottom;
+  // Prefer three compact choices over the heading on a short screen. Never skip the first one.
+  const choices = card?.matches('.prod-picker-row') ? card.closest('.prod-list')?.querySelectorAll('.prod-picker-row') : null;
+  const need = (choices?.[2] ?? choices?.[1] ?? card?.firstElementChild ?? card)?.getBoundingClientRect().bottom;
   // An exposed city's warning (rules 141) always leads: the city is one hit from losing people, so that comes before the build.
   const exposed = sheet.querySelector<HTMLElement>('.cp-exposed');
   const start = exposed ?? (need === undefined ? title : rows.find((r) => need - r.getBoundingClientRect().top <= room) ?? card!);

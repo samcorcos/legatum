@@ -1156,11 +1156,13 @@ fn modern_camps_and_raids_spawn_the_selected_kinds() {
 }
 
 #[test]
-fn xp_from_barbarians_stops_at_the_first_promotion() {
-    assert_eq!(cap_barbarian_xp(0, 5, 30), 5);
-    assert_eq!(cap_barbarian_xp(28, 5, 30), 2);
-    assert_eq!(cap_barbarian_xp(30, 5, 30), 0);
-    assert_eq!(cap_barbarian_xp(45, 5, 30), 0);
+fn xp_from_barbarians_halves_after_the_first_promotion() {
+    assert_eq!(cap_barbarian_xp(0, 6, 30), 6);
+    assert_eq!(cap_barbarian_xp(28, 6, 30), 4);
+    assert_eq!(cap_barbarian_xp(30, 6, 30), 3);
+    assert_eq!(cap_barbarian_xp(45, 5, 30), 2);
+    assert_eq!(cap_barbarian_xp(45, 1, 30), 1);
+    assert_eq!(cap_barbarian_xp(45, 0, 30), 0);
 }
 
 #[test]
@@ -1219,9 +1221,10 @@ fn full_games_with_barbarians_are_deterministic_and_keep_invariants() {
 }
 
 #[test]
-fn fighting_barbarians_earns_xp_only_up_to_the_first_promotion() {
+fn fighting_barbarians_earns_half_xp_after_the_first_promotion() {
     let first = crate::rules::promotion::threshold(BARBARIAN_XP_MAX_LEVEL).unwrap();
-    for (xp_before, expect_gain) in [(0, true), (first, false)] {
+    let mut gains = Vec::new();
+    for xp_before in [0, first] {
         let mut s = peaceful();
         add_camp(&mut s, hex(10, 2));
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
@@ -1243,18 +1246,12 @@ fn fighting_barbarians_earns_xp_only_up_to_the_first_promotion() {
                 .iter()
                 .any(|e| matches!(e, Event::Battle { attacker, .. } if *attacker == spearman))
         );
-        let after = next.units[&spearman].xp;
-        if expect_gain {
-            assert!(
-                after > 0 && after <= first,
-                "capped at the first promotion: {after}"
-            );
-        } else {
-            assert_eq!(
-                after, xp_before,
-                "no XP from barbarians after the first promotion"
-            );
-        }
+        let gain = next.units[&spearman].xp - xp_before;
+        assert!(
+            gain > 0,
+            "expected positive XP gain at xp_before={xp_before}"
+        );
+        gains.push(gain);
         assert!(
             next.units
                 .values()
@@ -1262,6 +1259,13 @@ fn fighting_barbarians_earns_xp_only_up_to_the_first_promotion() {
                 .all(|u| u.xp == 0)
         );
     }
+    assert_eq!(
+        gains[1],
+        (gains[0] / 2).max(1),
+        "post-promotion barbarian XP should be halved: before={} after={}",
+        gains[0],
+        gains[1]
+    );
 }
 
 /// `peaceful()` with player 0 as the Celts.
@@ -1627,4 +1631,113 @@ fn an_uprising_raids_its_city_and_joins_a_camp_once_the_city_is_gone() {
             .all(|id| camp(&after, camp_id).unwrap().raiders.contains(id))
     );
     assert!(after.barbarians.as_ref().unwrap().uprisings.is_empty());
+}
+
+#[test]
+fn rome_frontier_does_not_raise_camp_target() {
+    let mut base = peaceful();
+    base.players[0].faction = Faction::Switzerland;
+    let mut rome = base.clone();
+    rome.players[0].faction = Faction::Rome;
+    assert_eq!(camp_target(&rome), camp_target(&base));
+}
+
+#[test]
+fn rome_frontier_scout_prefers_visible_roman_city_and_ignores_hidden_ones() {
+    // Scout at (5, 5) with UNIT_SIGHT=2: non-Roman city closer at (4, 5) (dist 1) and Roman
+    // city visible at (7, 5) (dist 2). Scout prefers spotting the visible Roman city.
+    let mut s = peaceful();
+    s.players[0].faction = Faction::Rome;
+    s.players[1].faction = Faction::Switzerland;
+    let camp_id = add_camp(&mut s, hex(5, 2));
+    let scout = camp(&s, camp_id).unwrap().scout.unwrap();
+    s.units.get_mut(&scout).unwrap().pos = hex(5, 5);
+    let _other = city(&mut s, 1, hex(4, 5), 2);
+    let rome_city = city(&mut s, 0, hex(7, 5), 2);
+    let mut c = camp(&s, camp_id).unwrap().clone();
+    let mut events = Vec::new();
+    scout_goto(&s, &mut c, scout, &mut events);
+    assert_eq!(c.scout_report, Some(rome_city));
+
+    // When RomeBarbarianBonus is turned off, the closer non-Roman city wins.
+    let mut off = s.clone();
+    off.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::RomeBarbarianBonus);
+    let mut c_off = camp(&off, camp_id).unwrap().clone();
+    let mut events_off = Vec::new();
+    scout_goto(&off, &mut c_off, scout, &mut events_off);
+    assert_eq!(c_off.scout_report, Some(_other));
+
+    // A hidden Roman city beyond sight is neither spotted nor homed in on: wandering is
+    // identical to a non-Roman seat.
+    let mut hidden_rome = peaceful();
+    hidden_rome.players[0].faction = Faction::Rome;
+    hidden_rome.players[1].faction = Faction::Switzerland;
+    let cid = add_camp(&mut hidden_rome, hex(5, 2));
+    let sc = camp(&hidden_rome, cid).unwrap().scout.unwrap();
+    hidden_rome.units.get_mut(&sc).unwrap().pos = hex(5, 3);
+    // Home Roman city is at (0, 9), far outside UNIT_SIGHT=2.
+    let mut hidden_other = hidden_rome.clone();
+    hidden_other.players[0].faction = Faction::Switzerland;
+    let mut c_r = camp(&hidden_rome, cid).unwrap().clone();
+    let mut c_o = camp(&hidden_other, cid).unwrap().clone();
+    let (mut e_r, mut e_o) = (Vec::new(), Vec::new());
+    let goto_r = scout_goto(&hidden_rome, &mut c_r, sc, &mut e_r);
+    let goto_o = scout_goto(&hidden_other, &mut c_o, sc, &mut e_o);
+    assert_eq!(c_r.scout_report, None);
+    assert_eq!(goto_r, goto_o);
+}
+
+#[test]
+fn rome_frontier_pick_site_weights_once_and_respects_rule_off() {
+    // Place Rome at (0, 9) so tiles within 10 hexes are weighted 3x, and compare:
+    // (1) single Roman city vs (2) two overlapping Roman cities covering the exact same
+    // frontier tiles (must produce identical picks across seeds), and (3) rule_off matches
+    // a non-Roman seat identically.
+    let mut one_rome = peaceful();
+    one_rome.players[0].faction = Faction::Rome;
+    one_rome.players[1].faction = Faction::Switzerland;
+    let mut two_rome = one_rome.clone();
+    city(&mut two_rome, 0, hex(1, 9), 1); // overlaps the exact same frontier region on 12x10
+    let mut rule_off = one_rome.clone();
+    rule_off
+        .setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::RomeBarbarianBonus);
+    let mut non_rome = one_rome.clone();
+    non_rome.players[0].faction = Faction::Switzerland;
+
+    // Mask out tiles within 4 of (1,9) or outside 10 of (0,9) so one_rome and two_rome share
+    // the exact same eligible site set (every eligible site is within 10 of BOTH Roman cities).
+    let mut fog = BitSet::new(one_rome.map.tiles.len());
+    for h in one_rome.map.hexes() {
+        if (h.distance(hex(1, 9)) < CAMP_MIN_CITY_DISTANCE
+            || (h.distance(hex(0, 9)) <= ROME_FRONTIER_RANGE)
+                != (h.distance(hex(1, 9)) <= ROME_FRONTIER_RANGE))
+            && let Some(idx) = one_rome.map.index(h)
+        {
+            fog.set(idx);
+        }
+    }
+    for id in 0..20u32 {
+        for s in [&mut one_rome, &mut two_rome, &mut rule_off, &mut non_rome] {
+            s.barbarians.as_mut().unwrap().next_camp_id = id;
+        }
+        assert_eq!(
+            pick_site(&rule_off, rule_off.barbarians.as_ref().unwrap(), &fog),
+            pick_site(&non_rome, non_rome.barbarians.as_ref().unwrap(), &fog),
+            "rule_off must disable Rome frontier weighting (id={id})"
+        );
+        // On a 12x10 map, (0,9) and (1,9) both reach the same valid fogged sites (every
+        // distance<=10 tile around (0,9) is also within 10 of (1,9) except (10,9)/(11,9),
+        // which are within 4 of player 1's city at (11,9) and thus ineligible anyway).
+        assert_eq!(
+            pick_site(&one_rome, one_rome.barbarians.as_ref().unwrap(), &fog),
+            pick_site(&two_rome, two_rome.barbarians.as_ref().unwrap(), &fog),
+            "overlapping Roman frontiers must not stack weights (id={id})"
+        );
+    }
 }

@@ -68,6 +68,8 @@
   /* ---- The unit's short sheet (peek): its main buttons. ---- */
   :root .phone-primary-actions > .btn { font-size: 13px; letter-spacing: .04em; }
   :root .phone-primary-actions .phone-action-why { font-size: 12px; }
+  :root .phone-primary-actions > .btn:has(.phone-action-why) { flex-direction: column; gap: 2px; padding-block: 4px; }
+  :root .phone-primary-actions > .btn > .phone-action-why { flex-basis: auto; letter-spacing: normal; text-transform: none; overflow-wrap: anywhere; }
 
   /* ---- This Turn: its rows and the way back to the report. ---- */
   :root .phone-sheet-body .turn-details .orders-disclosure { font-size: 12px; }
@@ -173,6 +175,8 @@
   :root .phone-sheet-body .cp-automation:not(:has(.cp-automation-reason)) { border-bottom: 0; }
   /* The unit's short sheet: with four orders the primary takes its own row, so no label is squeezed onto two lines. */
   :root .phone-primary-actions[data-count='4'] > .btn.primary { flex-basis: 100%; }
+  /* Keep the two targeting choices together above the three routine orders. */
+  :root .phone-primary-actions[data-count='5'] > .btn:nth-of-type(-n+2) { flex-basis: calc(50% - 3px); }
   /* A phone scrolls the card by touch: no red "Scroll for more" line under it. */
   :root .phone-sheet .unit-scroll-hint { display: none; }
   /* The turn report inside This Turn's sheet: the sheet is its frame (no card, border image or slide of its own),

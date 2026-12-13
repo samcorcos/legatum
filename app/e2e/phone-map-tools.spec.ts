@@ -118,3 +118,83 @@ test('Ping stands above the world map button, on screen and uncovered', async ({
   expect(await hit(page, '.ping-row .ping-btn')).toBe(true);
 });
 });
+
+test.describe('phone spectator toolbar', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('map tools stay above the spectator controls after elimination', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await start(page);
+    // Stage the eliminated seat with a report so Events occupies its full share of the bar.
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const view = structuredClone(s.views![s.seat]);
+      view.players.find((p) => p.id === view.me)!.alive = false;
+      s.set({
+        views: [view], selection: null, defeatDismissed: [view.me],
+        spectator: { unlocked: true, watching: true, perspective: 'god', seatPlayer: view.me },
+        report: { turn: view.turn, hash: 'spectator', lines: [[]], events: [[]] },
+      });
+    });
+    const bar = page.getByTestId('spectator-bar');
+    await expect(bar).toBeVisible();
+    await page.getByTestId('spectator-events').tap();
+    await expect(page.locator('.phone-sheet .report')).toBeVisible();
+    await expect(bar).toBeHidden();
+    await page.locator('.phone-sheet-close').tap();
+    await expect(bar).toBeVisible();
+    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    for (const [width, height] of [[390, 664], [375, 667], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      // Reserve an additional 34px for the home indicator on the smallest screen.
+      if (width === 320) await page.locator('.game').evaluate((el) => el.style.setProperty('--phone-dock-h', '94px'));
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const bounds = (await bar.boundingBox())!;
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual((await page.getByTestId('phone-spectator-dock').boundingBox())!.y);
+      for (const selector of ['.lens-toggle', '.minimap-button']) {
+        const tool = (await page.locator(selector).boundingBox())!;
+        expect(tool.y + tool.height).toBeLessThanOrEqual(bounds.y);
+        expect(await hit(page, selector)).toBe(true);
+      }
+      expect(await hit(page, '.spec-perspective')).toBe(true);
+      expect(await hit(page, '[data-testid="spectator-events"]')).toBe(true);
+    }
+    await page.locator('.lens-toggle').tap();
+    await page.locator('.lens-sheet-close').tap();
+    await page.locator('.minimap-button').tap();
+    await expect(page.locator('.minimap-overview')).toBeVisible();
+  });
+});
+
+test.describe('Settle on a short phone', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: 'reduce' });
+  test('the Settle scale leaves the advisor controls tappable', async ({ page }) => {
+    await openLate(page);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const views = s.views!.slice(), v = views[s.seat];
+      views[s.seat] = { ...v, supply: v.supply!.map((x) => ({ ...x, revealed: x.resource === 'Iron' })) };
+      s.set({ views, selection: null, techOpen: false });
+    });
+    await page.locator('.lens-toggle').tap();
+    await page.getByRole('radio', { name: 'Settle', exact: true }).tap();
+    const lens = page.locator('.map-lenses');
+    const card = page.getByTestId('advisor');
+    const dismiss = card.getByRole('button', { name: 'Not now' });
+    await expect(lens).toHaveAttribute('data-open', 'false');
+    await expect(dismiss).toBeVisible();
+    const box = (await card.boundingBox())!;
+    expect(box.y + box.height).toBeLessThan((await lens.boundingBox())!.y);
+    // Measure the text itself, since the five swatches share edges.
+    const gaps = await lens.locator('.settle-scale em').evaluateAll((labels) => {
+      const edges = labels.map((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getBoundingClientRect();
+      });
+      return edges.slice(1).map((r, i) => r.left - edges[i].right);
+    });
+    expect(gaps).toHaveLength(4);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(3);
+    await dismiss.tap();
+  });
+});

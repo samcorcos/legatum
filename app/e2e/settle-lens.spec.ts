@@ -343,6 +343,33 @@ for (const [width, height] of [[390, 844], [375, 667]] as const) test.describe(`
   });
 });
 
+for (const [width, height] of [[390, 664], [375, 667]] as const) test.describe(`World map covers the Settle lens on ${width}x${height} (#1834)`, () => {
+  test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  test('the overview owns taps until closed', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+    await showMapOptions(page);
+    await page.getByRole('radio', { name: 'Settle', exact: true }).tap();
+    const legend = page.locator('.settle-persistent-legend');
+    await expect(legend).toBeVisible();
+    const lens = page.getByRole('button', { name: /^Lens: Settle/ });
+    await expect(lens).toBeVisible();
+    await page.getByRole('button', { name: 'World map overview' }).tap();
+    const overview = page.getByRole('dialog', { name: 'World map' });
+    await expect(overview).toBeVisible();
+    await shot(page, `${width}x${height}`, '08-world-map');
+    for (const item of [lens, legend]) {
+      expect(await item.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.minimap-overview-scrim');
+      })).toBe(true);
+    }
+    await overview.getByRole('button', { name: 'Close' }).tap();
+    await lens.tap();
+    await expect(page.getByRole('radio', { name: 'Settle', exact: true })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
 test.describe('hidden-city founding gap', () => {
   test.use({ viewport: { width: 1000, height: 600 } });
   test('removes a newly blocked explored site from the Settle lens and gives its anonymous tile-card reason', async ({ page }) => {

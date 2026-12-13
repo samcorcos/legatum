@@ -1,4 +1,4 @@
-// A unit that fights only at range shoots when you tap an enemy it can hit (Civ 6), on a phone without the Ranged Attack
+// A unit that fights only at range shoots when you tap an enemy it can hit (Civ 6), on a phone without using the Ranged Attack
 // button: tap previews the shot, a second tap confirms it. It never walks in to melee by accident.
 // SHOTS=<dir> picks where the screenshots go.
 import type { Page } from '@playwright/test';

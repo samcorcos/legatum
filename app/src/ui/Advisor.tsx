@@ -93,25 +93,18 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
+    case 'ranged': return action(/^Ranged attack/i);
+    case 'build':
+    case 'buyItem':
     case 'queueBuild': {
       const card = productionCard(target.value);
-      const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
-      if (folded && !folded.open) return folded.querySelector<HTMLElement>('summary');
-      // A touch screen queues with + Queue; with a mouse there is none, and Shift+click on the card's Build queues it.
-      // (querySelector returns the first match in document order, and Build comes before + Queue, so ask in turn.)
-      return card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue') ?? card?.querySelector<HTMLElement>('button.prod') ?? null;
-    }
-    case 'ranged': return action(/^Ranged attack/i);
-    case 'build': {
-      const card = productionCard(target.value);
-      // An older unit folded under "Also: ..." is reached by opening that list first.
-      const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
-      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.prod') ?? null;
-    }
-    case 'buyItem': {
-      const card = productionCard(target.value);
-      const folded = card?.closest<HTMLDetailsElement>('details.unit-line');
-      return folded && !folded.open ? folded.querySelector<HTMLElement>('summary') : card?.querySelector<HTMLElement>('button.btn-buy') ?? null;
+      // Reach an older unit through “Also” before opening its own phone row.
+      const folded = card?.closest('details.unit-line:not([open])') ?? card?.closest('.prod-picker-row:not([open])');
+      if (folded) return folded.querySelector<HTMLElement>('summary');
+      if (target.name === 'buyItem') return card?.querySelector<HTMLElement>('button.btn-buy') ?? null;
+      // A touch screen queues with + Queue. A mouse queues with Shift+click on Build.
+      const queue = target.name === 'queueBuild' && card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue');
+      return queue || card?.querySelector<HTMLElement>('button.prod') || null;
     }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
@@ -135,11 +128,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'default';
+export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (!el) return 'default';
+  if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -147,12 +141,13 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   return 'default';
 }
 
-/** Adjust a leader-ribbon/diplomacy instruction to match the live resolved anchor (clipped portrait -> toggle, open drawer -> Rivals row/Diplomacy). */
+/** Match the instruction to the control the player can currently reach. */
 export function stepInstruction(
   step: { instruction: string; target?: AdvisorTarget },
   resolved: TargetAnchorKind | HTMLElement | null,
 ): string {
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
+  if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
       return step.instruction
@@ -269,11 +264,17 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     // A build card or technology further down its list is brought into view inside its own panel; checked again
     // once a phone's sheet has slid up and has its height.
     const onPhone = !!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches;
+    // Reveal the recommended action once. Later taps belong to the player.
+    if (onPhone && target.kind === 'control') {
+      const row = targetElement(target)?.closest<HTMLDetailsElement>('.prod-picker-row');
+      if (row) row.open = true;
+    }
     let afterExpand = 0;
     let releaseSheet: (() => void) | undefined;
     const bringIntoView = () => {
       if (target.kind !== 'control') return;
       const el = targetElement(target), r = el?.getBoundingClientRect();
+      if (el?.closest('.prod-picker-row:not([open])')) return;
       // A phone's unit sheet opens short, with only the unit's main buttons: a lesson about another of its controls
       // (Ranged attack, Heal, Upgrade...) opens the full card so the control it names is there to ring.
       if (!el && onPhone && !releaseSheet && UNIT_CARD_CONTROLS.has(target.name)) {

@@ -1,0 +1,1070 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  accountsEnabled,
+  deleteAccount,
+  deleteCloudSave,
+  downloadCloudSave,
+  getAccountSession,
+  getAccountSnapshot,
+  getCampaignOwner,
+  refreshCloudSaves,
+  requestSignInCode,
+  resetAccountStateForTest,
+  retryPendingUploads,
+  setAccountsUrlForTest,
+  setCampaignOwner,
+  signOut,
+  syncAfterSignIn,
+  uploadCloudSave,
+  verifySignInCode,
+} from './accounts';
+import { resetAutosaveStoreForTests, writeAutosave } from './autosaveStore';
+import { IDBFactory } from 'fake-indexeddb';
+
+const makeStorage = () => {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); },
+    clear: () => { map.clear(); },
+    key: (i: number) => Array.from(map.keys())[i] ?? null,
+    get length() { return map.size; },
+  } as Storage;
+};
+
+describe('platform/accounts', () => {
+  const originalFetch = globalThis.fetch;
+  const originalLocalStorage = globalThis.localStorage;
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', { value: makeStorage(), configurable: true, writable: true });
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    resetAccountStateForTest();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    Object.defineProperty(globalThis, 'localStorage', { value: originalLocalStorage, configurable: true, writable: true });
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+    vi.restoreAllMocks();
+  });
+
+  it('disables accounts cleanly when URL is empty', async () => {
+    setAccountsUrlForTest('');
+    expect(accountsEnabled()).toBe(false);
+    const res = await requestSignInCode('sam@example.com');
+    expect(res.ok).toBe(false);
+  });
+
+  it('requests a code, verifies it, persists the session, and signs out', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method });
+      if (url.endsWith('/v1/auth/request-code')) {
+        return new Response(JSON.stringify({ ok: true, dev_code: '482910' }), { status: 200 });
+      }
+      if (url.endsWith('/v1/auth/verify-code')) {
+        return new Response(JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }), { status: 200 });
+      }
+      if (url.endsWith('/v1/saves')) {
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }
+      if (url.endsWith('/v1/auth/sign-out')) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const req = await requestSignInCode('sam@example.com');
+    expect(req).toEqual({ ok: true, devCode: '482910' });
+
+    const ver = await verifySignInCode('sam@example.com', '482 910');
+    expect(ver.ok).toBe(true);
+    expect(getAccountSession()?.account.email).toBe('sam@example.com');
+
+    await signOut();
+    expect(getAccountSession()).toBeNull();
+    expect(calls.some((c) => c.url.endsWith('/v1/auth/sign-out') && c.method === 'POST')).toBe(true);
+  });
+
+  it('uploads, lists, downloads, deletes cloud saves, and degrades offline without throwing', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'b'.repeat(64), account: { id: 'acc-2', email: 'player@example.com' } }),
+    );
+    resetAccountStateForTest();
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/v1/saves/camp-9') && method === 'PUT') {
+        return new Response(
+          JSON.stringify({
+            save: {
+              campaignId: 'camp-9',
+              revision: 1,
+              turn: 12,
+              savedAt: '2026-12-13T12:00:00.000Z',
+              label: 'Sam',
+              faction: 'Rome',
+              rulesVersion: 148,
+              sizeBytes: 512,
+              updatedAt: 1797163200000,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/v1/saves/camp-9') && method === 'GET') {
+        return new Response('{"version":1,"turn":12,"game":"{}"}', { status: 200 });
+      }
+      if (url.endsWith('/v1/saves/camp-9') && method === 'DELETE') {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (url.endsWith('/v1/account') && method === 'DELETE') {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('err', { status: 500 });
+    }) as unknown as typeof fetch;
+
+    setCampaignOwner('camp-9', 'acc-2');
+    const uploaded = await uploadCloudSave({
+      campaign: 'camp-9',
+      turn: 12,
+      savedAt: '2026-12-13T12:00:00.000Z',
+      label: '王',
+      faction: 'Rome',
+      text: '{"version":1,"turn":12,"names":["王"],"game":"{}"}',
+    });
+    expect(uploaded).toBe(true);
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(1);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    expect(await downloadCloudSave('camp-9')).toBe('{"version":1,"turn":12,"game":"{}"}');
+    expect(await deleteCloudSave('camp-9')).toBe(true);
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+
+    // Network outage sets syncState to offline without throwing or clearing the session.
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+    expect(await refreshCloudSaves()).toBeNull();
+    expect(getAccountSnapshot().syncState).toBe('offline');
+    expect(getAccountSession()?.account.email).toBe('player@example.com');
+
+    // Account deletion clears the session.
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch;
+    expect(await deleteAccount()).toEqual({ ok: true });
+    expect(getAccountSession()).toBeNull();
+  });
+
+  it('keeps failed uploads pending, retries on refresh, and enforces account ownership + session isolation', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-A', 'acc-A');
+    setCampaignOwner('camp-other', 'acc-B');
+
+    // Another account's or unowned campaign is never auto-uploaded without forceClaim.
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch;
+    expect(await uploadCloudSave({
+      campaign: 'camp-other',
+      turn: 5,
+      savedAt: '2026-12-13T12:00:00.000Z',
+      label: 'B',
+      text: '{"version":1,"turn":5,"game":"{}"}',
+    })).toBe(false);
+    expect(await uploadCloudSave({
+      campaign: 'camp-unowned',
+      turn: 5,
+      savedAt: '2026-12-13T12:00:00.000Z',
+      label: 'Local',
+      text: '{"version":1,"turn":5,"game":"{}"}',
+    })).toBe(false);
+    expect(getCampaignOwner('camp-unowned')).toBeNull();
+
+    // Failed upload stays pending; list refresh retries it before marking synced.
+    let failPut = true;
+    let putCalls = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/v1/saves/camp-A') && method === 'PUT') {
+        putCalls++;
+        if (failPut) return new Response('err', { status: 503 });
+        return new Response(
+          JSON.stringify({
+            save: {
+              campaignId: 'camp-A',
+              revision: 1,
+              turn: 6,
+              savedAt: '2026-12-13T12:05:00.000Z',
+              label: 'A',
+              rulesVersion: 148,
+              sizeBytes: 200,
+              updatedAt: 1797163500000,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/v1/saves') && method === 'GET') {
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }
+      return new Response('ok', { status: 200 });
+    }) as unknown as typeof fetch;
+
+    expect(await uploadCloudSave({
+      campaign: 'camp-A',
+      turn: 6,
+      savedAt: '2026-12-13T12:05:00.000Z',
+      label: 'A',
+      text: '{"version":1,"turn":6,"game":"{}"}',
+    })).toBe(false);
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).toBe('offline');
+
+    // Refresh while PUT still fails must NOT report synced.
+    await refreshCloudSaves();
+    expect(putCalls).toBe(2);
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).toBe('offline');
+
+    // Once PUT succeeds, refresh clears pending and reports synced.
+    failPut = false;
+    await refreshCloudSaves();
+    expect(putCalls).toBe(3);
+    expect(getAccountSnapshot().pendingCount).toBe(0);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    // Stale in-flight list response from account A is ignored after sign-out / account B sign-in.
+    let resolveStale!: (r: Response) => void;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).endsWith('/v1/saves')) {
+        return new Promise<Response>((resolve) => { resolveStale = resolve; });
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    }) as unknown as typeof fetch;
+    const inflightA = refreshCloudSaves();
+    await vi.waitFor(() => expect(typeof resolveStale).toBe('function'));
+    await signOut();
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'e'.repeat(64), account: { id: 'acc-B', email: 'b@example.com' } }),
+    );
+    resetAccountStateForTest();
+    resolveStale(
+      new Response(
+        JSON.stringify({
+          saves: [{ campaignId: 'camp-A', turn: 6, savedAt: '2026-12-13T12:05:00.000Z', label: 'A', rulesVersion: 148, sizeBytes: 200, updatedAt: 1 }],
+        }),
+        { status: 200 },
+      ),
+    );
+    await inflightA;
+    expect(getAccountSession()?.account.id).toBe('acc-B');
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+  });
+
+  it('keeps and uploads turn 6 after an overlapping turn 5 succeeds or fails', async () => {
+    for (const olderStatus of [200, 503]) {
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-A', 'acc-A');
+
+      let unblock!: () => void;
+      const delayed = new Promise<void>((r) => { unblock = r; });
+      let calls = 0;
+      globalThis.fetch = vi.fn(async () => {
+        if (++calls === 1) {
+          await delayed;
+          return new Response(
+            JSON.stringify(olderStatus === 200 ? { ok: true, save: { campaignId: 'camp-A', revision: 1, turn: 5, savedAt: '2026-12-13T12:00:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } } : { ok: false }),
+            { status: olderStatus },
+          );
+        }
+        return new Response(
+          JSON.stringify({ ok: true, save: { campaignId: 'camp-A', revision: calls, turn: 6, savedAt: '2026-12-13T12:00:06Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: calls } }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch;
+
+      const save = (turn: number) =>
+        uploadCloudSave({
+          campaign: 'camp-A',
+          turn,
+          savedAt: new Date(1797163200000 + turn * 1000).toISOString(),
+          label: 'A',
+          faction: 'Rome',
+          text: JSON.stringify({ turn }),
+        });
+
+      const early = save(5);
+      await vi.waitFor(() => expect(calls).toBe(1));
+      const late = save(6);
+      unblock();
+      const [r5, r6] = await Promise.all([early, late]);
+      expect(r5).toBe(olderStatus === 200);
+      expect(r6).toBe(true);
+      // When turn 5 returned 503 (uncertain), turn 6 reconciles turn 5 first (3 calls) before uploading turn 6.
+      expect(calls).toBe(olderStatus === 200 ? 2 : 3);
+      expect(getAccountSnapshot().pendingCount).toBe(0);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    }
+  });
+
+  it('preserves rewind intent across offline turns and reloads, and only treats stale 409 as superseded', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-rw', 'acc-A');
+
+    // Rewind 20 -> 5 fails while offline.
+    globalThis.fetch = vi.fn(async () => new Response('offline', { status: 503 })) as unknown as typeof fetch;
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 5,
+      savedAt: '2026-12-13T12:05:00.000Z',
+      label: 'A',
+      text: '{"turn":5}',
+    }, { rewind: true })).toBe(false);
+
+    // Simulate a page reload before playing turn 6.
+    resetAccountStateForTest();
+
+    // Non-stale 409 stays pending and offline.
+    let seenRewindHeader: string | null = null;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenRewindHeader = h['X-Save-Rewind'] ?? null;
+      return new Response(JSON.stringify({ error: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 6,
+      savedAt: '2026-12-13T12:06:00.000Z',
+      label: 'A',
+      text: '{"turn":6}',
+    })).toBe(false);
+    expect(seenRewindHeader).toBe('1');
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).toBe('offline');
+
+    // Once server accepts (200), rewind intent clears on subsequent normal turns.
+    let rwRev = 0;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenRewindHeader = h['X-Save-Rewind'] ?? null;
+      rwRev++;
+      return new Response(
+        JSON.stringify({ ok: true, save: { campaignId: 'camp-rw', revision: rwRev, turn: 6, savedAt: '2026-12-13T12:06:30Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: rwRev } }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 6,
+      savedAt: '2026-12-13T12:06:30.000Z',
+      label: 'A',
+      text: '{"turn":6}',
+    })).toBe(true);
+    expect(seenRewindHeader).toBe('1');
+
+    expect(await uploadCloudSave({
+      campaign: 'camp-rw',
+      turn: 7,
+      savedAt: '2026-12-13T12:07:00.000Z',
+      label: 'A',
+      text: '{"turn":7}',
+    })).toBe(true);
+    expect(seenRewindHeader).toBeNull();
+  });
+
+  it('ignores response body from account A when account B signs in between headers and body', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+
+    let resolveBody!: (v: unknown) => void;
+    const fakeResp = {
+      ok: true,
+      status: 200,
+      json: () => new Promise((r) => { resolveBody = r; }),
+    } as unknown as Response;
+    globalThis.fetch = vi.fn(async () => fakeResp) as unknown as typeof fetch;
+
+    const reqA = refreshCloudSaves();
+    await vi.waitFor(() => expect(typeof resolveBody).toBe('function'));
+
+    // Switch to account B while A's JSON body is still pending.
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'b'.repeat(64), account: { id: 'acc-B', email: 'b@example.com' } }),
+    );
+    resetAccountStateForTest();
+
+    resolveBody({
+      saves: [{ campaignId: 'camp-A-secret', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 }],
+    });
+    await reqA;
+
+    expect(getAccountSession()?.account.id).toBe('acc-B');
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+  });
+
+  it('restores pending offline rewind on reload refresh and does not recreate a deleted cloud campaign on re-login', async () => {
+    const origIdb = globalThis.indexedDB;
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    try {
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-rel', 'acc-A');
+
+      // Local autosave holds rewound turn 5; initial offline rewind upload fails.
+      await writeAutosave({
+        campaign: 'camp-rel',
+        turn: 5,
+        savedAt: '2026-12-13T12:05:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"version":1,"turn":5,"game":"{}"}',
+      });
+      globalThis.fetch = vi.fn(async () => new Response('offline', { status: 503 })) as unknown as typeof fetch;
+      expect(await uploadCloudSave({
+        campaign: 'camp-rel',
+        turn: 5,
+        savedAt: '2026-12-13T12:05:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"version":1,"turn":5,"game":"{}"}',
+      }, { rewind: true })).toBe(false);
+
+      // Simulate reload and immediately call refreshCloudSaves (as TitleScreen does).
+      resetAccountStateForTest();
+      let putRewindHeader: string | null = null;
+      let putCount = 0;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        if (url.endsWith('/v1/saves/camp-rel') && method === 'PUT') {
+          putCount++;
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          putRewindHeader = h['X-Save-Rewind'] ?? null;
+          return new Response(
+            JSON.stringify({ ok: true, save: { campaignId: 'camp-rel', revision: 2, turn: 5, savedAt: '2026-12-13T12:05:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/v1/saves') && method === 'GET') {
+          return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(putCount).toBe(1);
+      expect(putRewindHeader).toBe('1');
+      expect(getAccountSnapshot().syncState).toBe('synced');
+
+      // Delete the cloud campaign, sign out, and sign back in: syncAfterSignIn must NOT recreate it.
+      expect(await deleteCloudSave('camp-rel')).toBe(true);
+      expect(getCampaignOwner('camp-rel')).toBeNull();
+      await signOut();
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+
+      putCount = 0;
+      await syncAfterSignIn();
+      expect(putCount).toBe(0);
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
+  });
+
+  it('retries ordinary autosaves after reload and clears marker once server catches up', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-ord', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () => new Response('offline', { status: 503 })) as unknown as typeof fetch;
+    const draft = { campaign: 'camp-ord', turn: 6, savedAt: '2026-12-13T12:06:00Z', label: 'A', text: '{"turn":6}' };
+    expect(await uploadCloudSave(draft)).toBe(false);
+
+    // Reload without IndexedDB draft: server still on turn 5 -> client must NOT report synced.
+    resetAccountStateForTest();
+    const methods: string[] = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(init?.method ?? 'GET');
+      return new Response(
+        JSON.stringify({ saves: [{ campaignId: 'camp-ord', turn: 5, savedAt: '2026-12-13T12:05:00Z' }] }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(methods.includes('PUT') || getAccountSnapshot().syncState !== 'synced').toBe(true);
+
+    // Once server has >= turn 6 (even if local draft was pruned), marker clears so it does not stay offline forever.
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ saves: [{ campaignId: 'camp-ord', turn: 6, savedAt: '2026-12-13T12:06:00Z' }] }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(getAccountSnapshot().syncState).toBe('synced');
+  });
+
+  it('keeps progress pending on device clock disagreement', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-clk', 'acc-A');
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ reason: 'stale', save: { campaignId: 'camp-clk', turn: 5, savedAt: '2026-12-13T12:05:00Z' } }),
+        { status: 409 },
+      ),
+    ) as unknown as typeof fetch;
+    const result = await uploadCloudSave({
+      campaign: 'camp-clk',
+      turn: 6,
+      savedAt: '2026-12-13T12:04:00Z',
+      label: 'A',
+      text: '{"turn":6}',
+    });
+    expect(result).toBe(false);
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).not.toBe('synced');
+  });
+
+  it('never promotes conflict revision to a loaded base and preserves ownership on delete 409', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-base', 'acc-A');
+
+    const seenBases: Array<string | null> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenBases.push(h['X-Save-Base-Revision'] ?? null);
+      return new Response(
+        JSON.stringify({ reason: 'stale', save: { campaignId: 'camp-base', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z' } }),
+        { status: 409 },
+      );
+    }) as unknown as typeof fetch;
+
+    await uploadCloudSave({ campaign: 'camp-base', turn: 6, savedAt: '2026-12-13T12:16:00Z', label: 'A', text: '{"turn":6}' });
+    await uploadCloudSave({ campaign: 'camp-base', turn: 7, savedAt: '2026-12-13T12:17:00Z', label: 'A', text: '{"turn":7}' });
+    expect(seenBases).toEqual([null, null]);
+
+    // DELETE returning 409 keeps ownership and refreshes the surviving cloud save.
+    let listCalled = false;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/v1/saves/camp-base') && method === 'DELETE') {
+        return new Response(JSON.stringify({ error: 'conflict', reason: 'conflict' }), { status: 409 });
+      }
+      if (url.endsWith('/v1/saves') && method === 'GET') {
+        listCalled = true;
+        return new Response(
+          JSON.stringify({ saves: [{ campaignId: 'camp-base', revision: 2, turn: 11, savedAt: '2026-12-13T12:18:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 }] }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    expect(await deleteCloudSave('camp-base')).toBe(false);
+    expect(getCampaignOwner('camp-base')).toBe('acc-A');
+    await vi.waitFor(() => expect(listCalled).toBe(true));
+    expect(getAccountSnapshot().cloudSaves[0]?.campaignId).toBe('camp-base');
+  });
+
+  it('keeps base revision isolated per tab so a second tab cannot silently overwrite another tab rewind', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    vi.resetModules();
+    const tabB = await import('./accounts');
+    vi.resetModules();
+    const tabA = await import('./accounts');
+
+    tabB.setAccountsUrlForTest('https://accounts.playlegatum.com');
+    tabA.setAccountsUrlForTest('https://accounts.playlegatum.com');
+    tabB.resetAccountStateForTest();
+    tabA.resetAccountStateForTest();
+    tabB.setCampaignOwner('camp-tabs', 'acc-A');
+
+    const observedBases: Array<string | null> = [];
+    let rev = 0;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      observedBases.push(h['X-Save-Base-Revision'] ?? null);
+      rev++;
+      return new Response(
+        JSON.stringify({
+          save: {
+            campaignId: 'camp-tabs',
+            revision: rev,
+            turn: rev === 2 ? 5 : 20,
+            savedAt: '2026-12-13T12:10:00Z',
+            label: 'A',
+            rulesVersion: 148,
+            sizeBytes: 100,
+            updatedAt: rev,
+          },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    // Tab B uploads turn 20 -> rev 1.
+    await tabB.uploadCloudSave({ campaign: 'camp-tabs', turn: 20, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":20}' });
+    // Tab A loads/rewinds to turn 5 on rev 1 -> rev 2.
+    tabA.setKnownCloudRevision('camp-tabs', 1);
+    await tabA.uploadCloudSave({ campaign: 'camp-tabs', turn: 5, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":5}' }, { rewind: true });
+    // Tab B never loaded Tab A's rewind; its turn 21 must still send base "1" (not Tab A's "2").
+    await tabB.uploadCloudSave({ campaign: 'camp-tabs', turn: 21, savedAt: '2026-12-13T12:13:00Z', label: 'A', text: '{"turn":21}' });
+
+    expect(observedBases).toEqual([null, '1', '1']);
+  });
+
+  it('retains acknowledged base revision across a clean reload before refreshing cloud list', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    vi.resetModules();
+    const beforeReload = await import('./accounts');
+    beforeReload.setAccountsUrlForTest('https://accounts.playlegatum.com');
+    beforeReload.resetAccountStateForTest();
+    beforeReload.setCampaignOwner('camp-reload', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          save: { campaignId: 'camp-reload', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 },
+        }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+
+    expect(
+      await beforeReload.uploadCloudSave({
+        campaign: 'camp-reload',
+        turn: 10,
+        savedAt: '2026-12-13T12:10:00Z',
+        label: 'A',
+        text: '{"turn":10}',
+      }),
+    ).toBe(true);
+
+    // Clean reload (module reset with same localStorage and session) before refreshing cloud list.
+    vi.resetModules();
+    const afterReload = await import('./accounts');
+    afterReload.setAccountsUrlForTest('https://accounts.playlegatum.com');
+    afterReload.resetAccountStateForTest();
+
+    let seenBase: string | null = null;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      seenBase = h['X-Save-Base-Revision'] ?? null;
+      return new Response(
+        JSON.stringify({
+          save: { campaignId: 'camp-reload', revision: 2, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    await afterReload.uploadCloudSave({
+      campaign: 'camp-reload',
+      turn: 12,
+      savedAt: '2026-12-13T12:12:00Z',
+      label: 'A',
+      text: '{"turn":12}',
+    });
+    expect(seenBase).toBe('1');
+  });
+
+  it('reconciles an uncertain lost-ack predecessor before sending its successor turn 12', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-pred', 'acc-A');
+
+    // Turn 10 -> rev 1.
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          save: { campaignId: 'camp-pred', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 },
+        }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-pred', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    // Turn 11 commits on server as rev 2, but client loses the response (network error).
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('connection dropped'); }) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-pred', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' })).toBe(false);
+
+    // Before retrying turn 11 manually, player saves turn 12.
+    // Server simulates idempotent replay for turn 11 on base 1 -> 200 rev 2, and accepts turn 12 on base 2 -> 200 rev 3.
+    const seen: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      let text: string;
+      if (init?.body instanceof Uint8Array) {
+        const ds = new Blob([init.body as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+        text = await new Response(ds).text();
+      } else {
+        text = String(init?.body ?? '');
+      }
+      const turn = JSON.parse(text).turn as number;
+      seen.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(
+          JSON.stringify({ save: { campaignId: 'camp-pred', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }),
+          { status: 200 },
+        );
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(
+          JSON.stringify({ save: { campaignId: 'camp-pred', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    expect(await uploadCloudSave({ campaign: 'camp-pred', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' })).toBe(true);
+    expect(seen).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
+    expect(getAccountSnapshot().pendingCount).toBe(0);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+  });
+
+  it('reconciles uncertain predecessor after a second outage via retryPendingUploads and when turn 12 queues before turn 11 drops', async () => {
+    const decodeTurn = async (init?: RequestInit): Promise<number> => {
+      if (init?.body instanceof Uint8Array) {
+        const ds = new Blob([init.body as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return JSON.parse(await new Response(ds).text()).turn as number;
+      }
+      return JSON.parse(String(init?.body ?? '{}')).turn as number;
+    };
+
+    // Case A: Turn 11 lost ack -> Turn 12 queued while STILL offline (replay of 11 also fails) -> restore connectivity -> retryPendingUploads.
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-out2', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ save: { campaignId: 'camp-out2', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-out2', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    // Outage: both turn 11 and turn 12's replay of 11 drop.
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-out2', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' })).toBe(false);
+    expect(await uploadCloudSave({ campaign: 'camp-out2', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' })).toBe(false);
+
+    // Restore connectivity: retryPendingUploads MUST replay 11 on base 1 (recover rev 2), then 12 on base 2 (rev 3).
+    const seenA: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      const turn = await decodeTurn(init);
+      seenA.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-out2', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }), { status: 200 });
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-out2', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    await retryPendingUploads();
+    expect(seenA).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    // Case B: Turn 12 queues BEFORE Turn 11's response is lost.
+    resetAccountStateForTest();
+    setCampaignOwner('camp-overlap-drop', 'acc-A');
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ save: { campaignId: 'camp-overlap-drop', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-overlap-drop', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    let fail11!: () => void;
+    let firstStarted = false;
+    const seenB: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      const turn = await decodeTurn(init);
+      if (!firstStarted && turn === 11) {
+        firstStarted = true;
+        await new Promise<void>((_res, rej) => { fail11 = () => rej(new TypeError('dropped')); });
+      }
+      seenB.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-overlap-drop', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }), { status: 200 });
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-overlap-drop', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    const p11 = uploadCloudSave({ campaign: 'camp-overlap-drop', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' });
+    await vi.waitFor(() => expect(firstStarted).toBe(true));
+    // Queue turn 12 BEFORE turn 11 drops.
+    const p12 = uploadCloudSave({ campaign: 'camp-overlap-drop', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' });
+    fail11();
+    expect(await p11).toBe(false);
+    expect(await p12).toBe(true);
+    expect(seenB).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+  });
+
+  it('treats truncated 200 responses as uncertain and reconciles evicted predecessors via SHA-256 digest after reload', async () => {
+    const decodeTurn = async (init?: RequestInit): Promise<number> => {
+      if (init?.body instanceof Uint8Array) {
+        const ds = new Blob([init.body as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return JSON.parse(await new Response(ds).text()).turn as number;
+      }
+      return JSON.parse(String(init?.body ?? '{}')).turn as number;
+    };
+
+    // Part 1: Truncated 200 response ("{") on turn 11.
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-trunc', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ save: { campaignId: 'camp-trunc', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-trunc', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    // Return HTTP 200 with truncated JSON "{".
+    globalThis.fetch = vi.fn(async () => new Response('{', { status: 200 })) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-trunc', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' })).toBe(false);
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).toBe('offline');
+
+    // Submitting turn 12 replays 11 on base 1 (recover rev 2), then sends 12 on base 2 (rev 3).
+    const seen: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      const turn = await decodeTurn(init);
+      seen.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-trunc', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }), { status: 200 });
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-trunc', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    expect(await uploadCloudSave({ campaign: 'camp-trunc', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' })).toBe(true);
+    expect(seen).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    // Part 2: Reload after turn 11 was evicted from rolling IndexedDB (only turn 22 remains locally).
+    const origIdb = globalThis.indexedDB;
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    try {
+      resetAccountStateForTest();
+      setCampaignOwner('camp-evict', 'acc-A');
+
+      globalThis.fetch = vi.fn(async () =>
+        new Response(JSON.stringify({ save: { campaignId: 'camp-evict', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+      ) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+      // Turn 11 drops; its SHA-256 digest is persisted in pendingSync.
+      const t11Text = '{"turn":11,"evicted":true}';
+      globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: t11Text })).toBe(false);
+
+      // Ten+ offline turns later, turn 11 is evicted from IndexedDB and only turn 22 remains locally.
+      await writeAutosave({
+        campaign: 'camp-evict',
+        turn: 22,
+        savedAt: '2026-12-13T12:22:00Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":22}',
+      });
+      expect(await uploadCloudSave({ campaign: 'camp-evict', turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', text: '{"turn":22}' })).toBe(false);
+
+      // Reload: turn 11 is NOT in IndexedDB, only turn 22 is.
+      resetAccountStateForTest();
+      const expectedDigestBuf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t11Text)));
+      const expectedHash = Array.from(expectedDigestBuf, (b) => b.toString(16).padStart(2, '0')).join('');
+
+      const attempts: Array<{ base: string | null; predHash: string | null }> = [];
+      let failFirstPut = true;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/saves/camp-evict') && init?.method === 'PUT') {
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          const predHash = h['X-Save-Predecessor-Hash'] ?? null;
+          const base = h['X-Save-Base-Revision'] ?? null;
+          attempts.push({ base, predHash });
+          if (failFirstPut) {
+            failFirstPut = false;
+            throw new TypeError('interrupted before commit');
+          }
+          if (base === '1' && predHash === expectedHash) {
+            return new Response(JSON.stringify({ save: { campaignId: 'camp-evict', revision: 3, turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+        }
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      await retryPendingUploads();
+      expect(attempts).toEqual([
+        { base: '1', predHash: expectedHash },
+        { base: '1', predHash: expectedHash },
+      ]);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+
+      // Part 3: Same evicted-predecessor recovery, except the player plays turn 23 after the interrupted turn 22 retry.
+      resetAccountStateForTest();
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      resetAutosaveStoreForTests();
+      setCampaignOwner('camp-evict-q', 'acc-A');
+
+      globalThis.fetch = vi.fn(async () =>
+        new Response(JSON.stringify({ save: { campaignId: 'camp-evict-q', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+      ) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict-q', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+      globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict-q', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: t11Text })).toBe(false);
+
+      await writeAutosave({
+        campaign: 'camp-evict-q',
+        turn: 22,
+        savedAt: '2026-12-13T12:22:00Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":22}',
+      });
+      expect(await uploadCloudSave({ campaign: 'camp-evict-q', turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', text: '{"turn":22}' })).toBe(false);
+
+      // Reload: turn 11 is evicted from IndexedDB, only turn 22 remains.
+      resetAccountStateForTest();
+      const queuedAttempts: Array<{ base: string | null; predHash: string | null }> = [];
+      let observedPersistedUncertainTurn: number | undefined;
+      let observedPersistedUncertainHash: string | undefined;
+      let failQueuedFirstPut = true;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/saves/camp-evict-q') && init?.method === 'PUT') {
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          const predHash = h['X-Save-Predecessor-Hash'] ?? null;
+          const base = h['X-Save-Base-Revision'] ?? null;
+          queuedAttempts.push({ base, predHash });
+          if (failQueuedFirstPut) {
+            failQueuedFirstPut = false;
+            throw new TypeError('interrupted before commit');
+          }
+          if (queuedAttempts.length === 2) {
+            // While turn 22 is being retried ahead of queued turn 23, pendingSync must still keep turn 11's metadata with turn 11's hash.
+            const pendingRaw = localStorage.getItem('legatum.pendingSync.v1');
+            const pendingMap = pendingRaw ? (JSON.parse(pendingRaw) as Record<string, { uncertainTurn?: number; uncertainHash?: string }>) : {};
+            observedPersistedUncertainTurn = pendingMap['camp-evict-q']?.uncertainTurn;
+            observedPersistedUncertainHash = pendingMap['camp-evict-q']?.uncertainHash;
+          }
+          if (base === '1' && predHash === expectedHash) {
+            return new Response(JSON.stringify({ save: { campaignId: 'camp-evict-q', revision: 3, turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+          }
+          if (base === '3' && predHash === null) {
+            return new Response(JSON.stringify({ save: { campaignId: 'camp-evict-q', revision: 4, turn: 23, savedAt: '2026-12-13T12:23:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 4 } }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+        }
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      expect(
+        await uploadCloudSave({
+          campaign: 'camp-evict-q',
+          turn: 23,
+          savedAt: '2026-12-13T12:23:00Z',
+          label: 'A',
+          text: '{"turn":23}',
+        }),
+      ).toBe(true);
+      expect(observedPersistedUncertainTurn).toBe(11);
+      expect(observedPersistedUncertainHash).toBe(expectedHash);
+      expect(queuedAttempts).toEqual([
+        { base: '1', predHash: expectedHash },
+        { base: '1', predHash: expectedHash },
+        { base: '3', predHash: null },
+      ]);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
+  });
+});

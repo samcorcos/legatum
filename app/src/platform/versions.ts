@@ -143,9 +143,14 @@ async function handoffTx<T>(mode: IDBTransactionMode, work: (store: IDBObjectSto
   }
 }
 
-/** Keep a save's text for the next page this tab opens. False when the browser keeps nothing. */
-export async function handOffSave(text: string): Promise<boolean> {
-  const entry = { text, at: Date.now() };
+/** Keep a save's text (and optional cloud campaign id + base revision) for the next page this tab opens. */
+export async function handOffSave(text: string, campaign?: string, baseRevision?: number): Promise<boolean> {
+  const entry = {
+    text,
+    at: Date.now(),
+    ...(campaign ? { campaign } : {}),
+    ...(typeof baseRevision === 'number' && Number.isInteger(baseRevision) && baseRevision >= 1 ? { baseRevision } : {}),
+  };
   try {
     await handoffTx('readwrite', (s) => s.put(entry, 'save'));
     return true;
@@ -154,13 +159,26 @@ export async function handOffSave(text: string): Promise<boolean> {
   }
 }
 
-/** The save another build handed to this page, once: it is removed as it is read. */
-export async function takeHandedOffSave(now = Date.now()): Promise<string | null> {
-  const fresh = (e: unknown): string | null => {
-    const x = e as { text?: unknown; at?: unknown } | null;
-    return x && typeof x.text === 'string' && typeof x.at === 'number' && now - x.at < HANDOFF_MS ? x.text : null;
+export interface HandedOffSave {
+  text: string;
+  campaign?: string;
+  baseRevision?: number;
+}
+
+/** The save (and optional campaign id + base revision) another build handed to this page, once: removed as it is read. */
+export async function takeHandedOffEntry(now = Date.now()): Promise<HandedOffSave | null> {
+  const fresh = (e: unknown): HandedOffSave | null => {
+    const x = e as { text?: unknown; at?: unknown; campaign?: unknown; baseRevision?: unknown } | null;
+    if (!x || typeof x.text !== 'string' || typeof x.at !== 'number' || now - x.at >= HANDOFF_MS) return null;
+    return {
+      text: x.text,
+      ...(typeof x.campaign === 'string' && x.campaign ? { campaign: x.campaign } : {}),
+      ...(typeof x.baseRevision === 'number' && Number.isInteger(x.baseRevision) && x.baseRevision >= 1
+        ? { baseRevision: x.baseRevision }
+        : {}),
+    };
   };
-  let found: string | null = null;
+  let found: HandedOffSave | null = null;
   try {
     found = fresh(await handoffTx('readonly', (s) => s.get('save')));
     await handoffTx('readwrite', (s) => s.delete('save'));
@@ -177,6 +195,11 @@ export async function takeHandedOffSave(now = Date.now()): Promise<string | null
     }
   }
   return found;
+}
+
+/** The save another build handed to this page, once: it is removed as it is read. */
+export async function takeHandedOffSave(now = Date.now()): Promise<string | null> {
+  return (await takeHandedOffEntry(now))?.text ?? null;
 }
 
 // ---------- Opening another build ----------

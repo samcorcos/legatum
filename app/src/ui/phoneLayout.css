@@ -20,6 +20,8 @@
   /* The empire's controls are placed one by one against the screen's edges, not stacked in a side column. */
   .game .right-sidebar { position: absolute; inset: 0; width: auto; max-width: none; z-index: 6; pointer-events: none; display: block; }
   .game .right-sidebar > * { pointer-events: auto; }
+  /* The World map scrim is inside this stacking context. Cover the selection sheet (7) and Settle lens (67). */
+  .game .right-sidebar:has(> .minimap-overview-scrim) { z-index: 68; }
 
   .phone-vp-strip {
     position: absolute; top: calc(var(--phone-top) + 6px); left: 8px; right: 8px; height: var(--phone-strip-h);
@@ -31,6 +33,9 @@
   .phone-vp-strip .phone-countdown { min-width: 0; white-space: nowrap; gap: 4px; }
   .phone-countdown b { overflow: hidden; text-overflow: ellipsis; }
   .phone-vp-strip .vh-pips { --pip: 8px; --pip-gap: 3px; }
+  @media (max-width: 360px) {
+    .phone-vp-strip .vh-pips { --pip: 7px; --pip-gap: 2px; }
+  }
 
   .phone-turn-dock {
     position: absolute; left: 0; right: 0; bottom: 0; height: var(--phone-dock-h); box-sizing: border-box;
@@ -49,6 +54,8 @@
 
   .game .minimap-button { position: absolute; right: 8px; bottom: calc(var(--phone-dock-h) + 8px); width: 52px; height: 52px; }
   .game .map-lenses { left: 8px; bottom: var(--lens-bottom); max-width: calc(100% - 84px); }
+  .settle-persistent-legend .settle-scale span { min-width: max-content; }
+  .settle-persistent-legend .settle-scale em { padding-inline: 2px; }
   /* Ping (a game with a human teammate) stands above the world map button, at the map's right edge. */
   .game .right-sidebar > .ping-row { position: absolute; right: 8px; bottom: calc(var(--lens-bottom) + 60px); max-width: calc(100% - 16px); justify-content: flex-end; padding: 0; background: none; border: 0; }
   .game .ping-row .btn { min-height: 44px; }
@@ -178,15 +185,15 @@
     .game:has(.phone-sheet) .map-lenses[data-open='true'] .lens-toggle { display: none; }
   }
 
-  /* The advisor's card sits under the race strip. With a sheet open the card shrinks to its title and step, so the
-     control it names in the sheet stays in view. */
+  /* The advisor's card sits under the race strip. With a sheet or the persistent Settle key, keep
+     the title and step but omit the explanation so the controls stay clear. */
   /* It never scrolls: every button on it stays in view (lenses.css caps it by the lens height on wider screens). */
   :root:root .game .advisor-card { top: var(--story-top); left: 8px; right: 8px; width: auto; max-width: none; transform: none; max-height: none; overflow: visible; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) { padding: 8px 14px 6px; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-copy p,
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-count { display: none; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) h3 { margin-bottom: 0; font-size: 16px; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) { padding: 8px 14px 6px; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-copy p,
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-count { display: none; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) h3 { margin-bottom: 0; font-size: 16px; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
   /* Short form in two rows: the title with Not now (or its one button) beside it, then the step. Turn off stays on the
      full card and in Settings. Dialogs and placement strips keep their own flex row even with a sheet underneath. */
   .game:has(.phone-sheet) .advisor-card:not(.welcome, .in-dialog, .in-placement) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 4px 12px 8px 14px; }

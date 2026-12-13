@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hoverOnlyChange } from './MapCanvas';
-import { HEX_SIZE, hoverClipBoxes } from './render';
+import { drawRoute, HEX_SIZE, hoverClipBoxes, type RenderInput } from './render';
+import { MAP_STYLES } from './style';
 import { hexToPixel } from '../hex';
 import type { PlayerView, UnitView } from '../types';
 
@@ -43,5 +44,51 @@ describe('hover-only frames', () => {
     const boxes = hoverClipBoxes({ ...base, view: viewOf(unit('Settler', 0, 0)), selectedUnit: 7, path: [{ hex: { q: 3, r: 0 } }] as never });
     for (const [q, r] of [[3, 0], [4, 0], [2, 0], [3, 1], [3, -1], [4, -1], [2, 1]]) expect(covers(boxes, screen(q, r), HEX_SIZE * cam.zoom)).toBe(true);
     expect(hoverClipBoxes({ ...base, view: viewOf(unit('Settler', 0, 0)), selectedUnit: null, path: null })).toEqual([]);
+  });
+
+  it('fades a doomed unit route and drops turn numerals (#1632 item 11)', () => {
+    const u = unit('Spearman', 0, 0);
+    const path = [{ hex: { q: 1, r: 0 }, turn: 1, endsTurn: true }];
+    const run = (pathDoomed: boolean) => {
+      const texts: string[] = [];
+      const strokeAlphas: number[] = [];
+      const stub = {
+        globalAlpha: 1,
+        lineCap: '',
+        lineJoin: '',
+        lineWidth: 1,
+        lineDashOffset: 0,
+        strokeStyle: '',
+        fillStyle: '',
+        font: '',
+        textAlign: '',
+        textBaseline: '',
+        save() {},
+        restore() { stub.globalAlpha = 1; },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        quadraticCurveTo() {},
+        arc() {},
+        setLineDash() {},
+        stroke() { strokeAlphas.push(stub.globalAlpha); },
+        fill() {},
+        fillText(t: string) { texts.push(t); },
+      };
+      const ctx = stub as unknown as CanvasRenderingContext2D;
+      const inp = { path, pathAttack: false, pathDoomed, time: 120, pulseTime: 120 } as unknown as RenderInput;
+      const box = drawRoute(ctx, inp, MAP_STYLES.atlas, 'atlas', (h) => ({ x: h.q * 60, y: h.r * 60 }), u);
+      return { texts, strokeAlphas, box };
+    };
+    const live = run(false);
+    expect(live.texts).toContain('I');
+    expect(live.strokeAlphas.every((a) => a === 1)).toBe(true);
+    expect(live.box).not.toBeNull();
+
+    const doomed = run(true);
+    expect(doomed.texts).toEqual([]);
+    expect(doomed.strokeAlphas.length).toBeGreaterThan(0);
+    expect(doomed.strokeAlphas.every((a) => a < 0.5)).toBe(true);
+    expect(doomed.box).toBeNull();
   });
 });

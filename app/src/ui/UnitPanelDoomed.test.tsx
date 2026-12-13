@@ -107,6 +107,21 @@ async function archerGame() {
   return { ...g, enemy };
 }
 
+it.each([
+  ['Archer', 'Ranged Attack', 'Move'],
+  ['Cataphract', 'Move or attack', 'Ranged Attack'], // Mongol Keshig
+] as const)('%s offers both legal orders with the same lead on the peek and full card', async (kind, first, second) => {
+  const { view, unit } = await archerGame();
+  unit.kind = kind;
+  for (const peek of [true, false]) {
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek={peek} />));
+    const primary = container.querySelectorAll('button.primary');
+    expect(primary).toHaveLength(1);
+    expect(primary[0]!.textContent).toContain(first);
+    if (peek) expect([...container.querySelectorAll('button')].slice(0, 2).map((b) => b.textContent)).toEqual([first, second]);
+  }
+});
+
 // Ranged attacks land together with walled-city fire (core battle.rs `resolve_ranged`; its test
 // city_shots_choose_lowest_hp_then_id_once_and_resolve_simultaneously checks that a killed Archer still shoots).
 it('a doomed unit with a legal shot still asks, and its card leads with Ranged Attack alone', async () => {

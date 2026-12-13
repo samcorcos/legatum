@@ -198,18 +198,21 @@ test('the War declared row says when the War starts', async ({ page }) => {
   await expect(tip.filter({ hasText: 'Your declaration of War.' })).toContainText(`It starts on turn ${later}.`);
 });
 
-test('phone countdown opens coalition actions and yields to the War confirmation', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 664 });
+for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width} countdown opens coalition actions and yields to the War confirmation`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
   await open(page);
-  const { leader } = await stage(page);
-  await page.evaluate((leader) => {
+  const { leader, enemy } = await stage(page);
+  await page.evaluate(({ leader, enemy }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     const v = structuredClone(s.views![s.seat]!);
     const row = v.standings.find((x) => x.team === leader)!;
     row.vp = row.target;
+    const war = v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === leader && !a.blocked_reason)!;
+    const ally = v.standings.find((x) => x.team !== leader && x.team !== enemy && x.team !== v.team)!;
+    war.calls = [{ team: ally.team, enemy: leader }];
     row.victory_hold = { turns_held: 5, turns_needed: 10 };
     store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
-  }, leader);
+  }, { leader, enemy });
   const strip = page.locator('.phone-vp-strip');
   await expect(strip).toContainText('wins in 5');
   await strip.click();
@@ -218,5 +221,13 @@ test('phone countdown opens coalition actions and yields to the War confirmation
   await sheet.getByTestId('join-coalition').click();
   await expect(sheet).toBeHidden();
   await expect(page.getByTestId('war-alliance-offer')).toBeVisible();
+  await expect(page.locator('.pt-army-rows dd')).toHaveCount(3);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-confirm.png` });
+  await expect(page.getByRole('button', { name: 'Keep the Peace' })).toBeFocused();
+  for (const name of [/^Declare War and offer/, /^Keep the Peace$/]) {
+    const button = page.getByRole('button', { name });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await button.click({ trial: true });
+  }
   expect((await orders(page)).some((o) => o.type === 'DeclareWar')).toBe(false);
 });

@@ -188,7 +188,7 @@ export function moveSelected(to: Hex, waypoint = false) {
   }
   const view = seatView()!;
   // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
-  if (st().mode === 'ranged' || (st().mode === 'normal' && shootsOnTap(view, u, to))) {
+  if (shootsOnTap(view, u, to, st().mode)) {
     rangedSelected(to);
     return;
   }

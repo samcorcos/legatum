@@ -609,9 +609,9 @@ pub(crate) fn combat_xp(
             }
         }
     }
-    // Barbarians never promote, and fighting them can earn a unit its first promotion only
-    // (Civ 6 EXPERIENCE_MAX_BARB_LEVEL; see rules::barbarians::cap_barbarian_xp). Awards are
-    // capped in fight order against the unit's running XP within the stage.
+    // Barbarians never promote; fighting them earns full XP up to the first promotion and half
+    // XP (rounded down, minimum 1) thereafter (see rules::barbarians::cap_barbarian_xp). Awards
+    // are scaled in fight order against the unit's running XP within the stage.
     let first = threshold(super::barbarians::BARBARIAN_XP_MAX_LEVEL).unwrap_or(u32::MAX);
     let mut running: BTreeMap<UnitId, u32> = BTreeMap::new();
     let mut awards = Vec::new();

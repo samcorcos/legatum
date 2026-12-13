@@ -139,7 +139,14 @@
   :root .title-screen:has(.title-resume) .mp-door-foot { display: block; }
   :root .open-games.compact .online-room { padding: 8px 0; }
   :root .open-games.compact .online-join { min-height: 44px; padding: 6px 16px; }
-  :root .title-actions .mp-doors + .btn.quiet:not(.big) { width: 100%; margin-top: 0; border-top: 1px solid var(--rule-2); }
+  /* Keep Back above even a long list of hosted games on phones. */
+  :root .title-actions:has(> .mp-doors) { reading-flow: flex-visual; }
+  :root .title-actions .mp-doors + .btn.quiet:not(.big) {
+    order: -1;
+    align-self: flex-start;
+    min-height: 44px;
+    margin-top: 0;
+  }
 
   /* ---------- Setup screens (Single Player, the game room, hosted games, rejoin) ---------- */
   :root .setup-inner {
