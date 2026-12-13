@@ -110,8 +110,8 @@ function decides what an attack on a hostile city's tile damages:
   (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
   list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
   (`AirWing.tsx::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
-  (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes after its
-  garrison fell". AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
+  (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes spilling past
+  its garrison" (or folds with `CityRazed` when the last population falls). AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
   population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population`; an exact kill is not a spill), never
   when its own melee nearby would see the city destroyed; Fighters guard a fallen own city at
   double population weight (`air/coverage.rs::guard_value`) and Air Defence scores

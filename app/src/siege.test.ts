@@ -414,9 +414,15 @@ describe('the turn report line', () => {
     expect(multiSiege.details[1]).toContain('−5 Walls and −15 health.');
     expect(multiSiege.details[2]).toContain('−15 health.');
     const multiCombats = multi.filter((l) => l.category === 'combat');
-    expect(multiCombats[0].text).toContain('−15 Walls (5 Walls left)');
-    expect(multiCombats[1].text).toContain('−5 Walls and −15 health (170 health left)');
-    expect(multiCombats[2].text).toContain('−15 health (170 left)');
+    expect(multiCombats).toHaveLength(1);
+    expect(multiCombats[0].text).toContain('−20 Walls and −30 health (170 health left)');
+    expect(multiCombats[0].hp).toEqual([
+      { text: '−20 Walls', tone: 'bad' },
+      { text: '−30 health', tone: 'bad' },
+    ]);
+    expect(multiCombats[0].details[0]).toContain('−15 Walls');
+    expect(multiCombats[0].details[1]).toContain('−5 Walls and −15 health');
+    expect(multiCombats[0].details[2]).toContain('−15 health');
   });
 
   it('keeps unwalled city combat and siege lines unchanged (#1723)', () => {
@@ -478,10 +484,36 @@ describe('the turn report line', () => {
     expect(multiSiege.details[1]).toContain('−2 Walls and −8 health.');
     expect(multiSiege.details[2]).toContain('−2 health.');
     const multiCombats = multiLines.filter((l) => l.category === 'combat');
-    expect(multiCombats[0].text).toContain('−3 Walls');
-    expect(multiCombats[1].text).toContain('−2 Walls and −8 health');
-    expect(multiCombats[2].text).toContain('−2 health');
-    expect(multiCombats[2].text).not.toContain('−12 health');
+    expect(multiCombats).toHaveLength(1);
+    expect(multiCombats[0].text).toContain('−5 Walls and −10 health, the city fell to 0 health');
+    expect(multiCombats[0].details[0]).toContain('−3 Walls');
+    expect(multiCombats[0].details[1]).toContain('−2 Walls and −8 health');
+    expect(multiCombats[0].details[2]).toContain('−2 health');
+    expect(multiCombats[0].details[2]).not.toContain('−12 health');
+
+    // Two ranged hits on one city that exhaust both Walls and health: [8, 17] -> hit 1 takes 5 Walls + 3 HP, hit 2 takes 7 HP (10 carried past 0).
+    const twoHitEvents = [
+      battle(attackers[0], 8, 0, { ranged: true, damage_to_attacker: 0 }),
+      battle(attackers[1], 17, 0, { ranged: true, damage_to_attacker: 0 }),
+    ];
+    const [twoHit] = cityHits(twoHitEvents, (o) => o === 0, () => 'Spearman', () => 10, () => 5);
+    expect(twoHit.strikes.map((s) => [s.wallsDamage, s.hpDamage, s.pastDamage])).toEqual([
+      [5, 3, 0],
+      [0, 7, 10],
+    ]);
+    const twoHitLines = formatEvents(twoHitEvents, contextFromViews(before, after));
+    expect(twoHitLines.find((l) => l.category === 'attack')!.text)
+      .toBe('Waypost Seven was attacked: Walls 5 → 0, 10 → 0 health by 2 Spearmen from Byzantium, and it is at 0 health');
+    const twoHitCombat = twoHitLines.filter((l) => l.category === 'combat');
+    expect(twoHitCombat).toHaveLength(1);
+    expect(twoHitCombat[0].text).toContain('−5 Walls and −10 health, the city fell to 0 health');
+    expect(twoHitCombat[0].hp).toEqual([
+      { text: '−5 Walls', tone: 'bad' },
+      { text: '−10 health', tone: 'bad' },
+    ]);
+    expect(twoHitCombat[0].details[0]).toContain('−5 Walls and −3 health');
+    expect(twoHitCombat[0].details[1]).toContain('−7 health');
+    expect(twoHitCombat[0].details[1]).not.toContain('−17 health');
 
     // Combined melee assault ending at 0 HP with past-zero carry: [15, 10] -> hit 1 takes 5 Walls + 10 HP, hit 2 is already at 0 HP.
     const combinedEvents = [battle(attackers[0], 15, 0), battle(attackers[1], 10, 0)];
