@@ -1843,6 +1843,50 @@ mod tests {
     }
 
     #[test]
+    fn pressed_capital_does_not_send_a_recalled_settler_straight_back_out() {
+        let home = Hex::new(8, 6);
+        let field = Hex::new(10, 6);
+        let site = Hex::new(16, 6);
+        let unit = legatum_core::UnitId(1);
+        let plan = |from, enemy, garrison, to| {
+            let mut b = ViewBuilder::new(30, 16)
+                .city(1, ME, home, 3)
+                .city(2, ENEMY, Hex::new(21, 6), 3)
+                .unit(1, ME, UnitKind::Settler, from)
+                .unit(50, ENEMY, UnitKind::Spearman, enemy);
+            if garrison {
+                b = b.unit(2, ME, UnitKind::Spearman, home);
+            }
+            let v = b.build();
+            let mut p = planner(&v);
+            p.decisions.capitals = 1;
+            let s = v.units.iter().find(|u| u.id == unit).unwrap();
+            assert!(!p.snipe_exposed(s.pos));
+            p.move_settler(s, to);
+            let outbound = p.orders[0].clone();
+            p.guard_exposed_settlers(&[]);
+            (outbound, p.orders[0].clone())
+        };
+
+        let rival = Hex::new(2, 6);
+        // The same site is still attractive next turn, but the same recall would undo the trip.
+        assert_eq!(
+            plan(field, rival, false, site).1,
+            Order::MoveUnit { unit, to: home }
+        );
+        let (outbound, guarded) = plan(home, rival, false, site);
+        assert!(matches!(
+            outbound,
+            Order::MoveUnitPath { .. } | Order::MoveUnit { .. }
+        ));
+        assert_eq!(guarded, Order::SkipUnit { unit });
+        for (enemy, defended) in [(Hex::new(1, 6), false), (rival, true)] {
+            let (outbound, guarded) = plan(home, enemy, defended, site);
+            assert_eq!(guarded, outbound);
+        }
+    }
+
+    #[test]
     fn settler_founds_before_a_distant_scout_can_capture_it() {
         let from = Hex::new(7, 6);
         let mut v = ViewBuilder::new(28, 20)
