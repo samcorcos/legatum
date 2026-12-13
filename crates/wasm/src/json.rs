@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-151 saved state as a current (rules-152) one, for analysis that starts from
+/// Read a rules-49 to rules-152 saved state as a current (rules-153) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 151) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 152) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -205,7 +205,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(125) | Some(126) | Some(127) | Some(128) | Some(129) | Some(130) | Some(131)
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
-        | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) => {
+        | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -437,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_152_saves_round_trip_and_a_version_151_save_is_refused() {
+    fn rules_153_saves_round_trip_and_a_version_152_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -602,7 +602,8 @@ mod tests {
         // Rules 151: Gradual voluntary raze toggle (#1708): `City::razing`, `CityMemory::razing`,
         // `CityView::razing` (all omitted when false).
         // Rules 152: Each Call to Arms has its own reply. Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 152);
+        // Rules 153: India city-network bonus reduced from +7% to +5% per nearby city (#1823). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 153);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -625,7 +626,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":152"));
+        assert!(save.contains("\"save_version\":153"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -636,12 +637,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(151);
+        old["save_version"] = Value::from(152);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(151), current {}",
+                    "incompatible rules version: saved Some(152), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
