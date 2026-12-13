@@ -1960,7 +1960,6 @@ fn alliance_effects(
     d: &mut DiplomacyState,
     state: &GameState,
     turn: u32,
-    created_turn: u32,
     a: TeamId,
     b: TeamId,
     events: &mut Vec<Event>,
@@ -1981,7 +1980,7 @@ fn alliance_effects(
     }
     for NewWar { team, enemy } in calls {
         let partner = if team == a { b } else { a };
-        raise_call(d, team, partner, enemy, created_turn, events);
+        raise_call(d, team, partner, enemy, turn, events);
     }
 }
 
@@ -2121,7 +2120,8 @@ pub fn resolve_boundary(
         }
     }
     end_dead_alliances(&mut d, after, effective_turn, events);
-    // Withdrawals and rejections, then declarations, acceptances by ID, new proposals.
+    // Resolve Alliance acceptances last among replies, so check_alliance sees every
+    // signed Peace even when the Alliance offer has the lower ID.
     valid.sort_by_key(|(player, _, _, o)| match o {
         Order::WithdrawProposal { proposal }
         | Order::RespondToProposal {
@@ -2134,8 +2134,14 @@ pub fn resolve_boundary(
             proposal,
             accept: true,
             ..
-        } => (2, proposal.0, *player),
-        _ => (3, 0, *player),
+        } => {
+            let alliance = d
+                .proposals
+                .iter()
+                .any(|p| p.id == *proposal && p.kind == TreatyKind::Alliance);
+            (if alliance { 3 } else { 2 }, proposal.0, *player)
+        }
+        _ => (4, 0, *player),
     });
     // Close proposals before deciding which peace acceptances can veto a call.
     let closing = valid.partition_point(|(_, _, _, order)| {
@@ -2187,10 +2193,8 @@ pub fn resolve_boundary(
             });
         }
     }
-    // Wars begun and Alliances signed at this boundary: under the calls-to-arms rules their
-    // consequences (defenders, calls) are applied once all orders have been.
+    // Apply declaration effects once all orders have been processed.
     let mut began: Vec<(TeamId, TeamId)> = Vec::new();
-    let mut signed: Vec<(TeamId, TeamId)> = Vec::new();
     let mut declarations: BTreeMap<(TeamId, TeamId), Vec<TeamId>> = BTreeMap::new();
     for (_, team, other, o) in &valid {
         if matches!(o, Order::DeclareWar { .. }) {
@@ -2652,7 +2656,8 @@ pub fn resolve_boundary(
                 add_deal_gpt(&mut d, gpt_deal);
                 add_deal_resources(&mut d, proposer, player, &res_terms);
                 events.push(Event::TreatyActivated { relation });
-                signed.push((p_from, p_to));
+                // The next Alliance must see the wars this one brings its partners into.
+                alliance_effects(&mut d, after, effective_turn, p_from, p_to, events);
             }
             Order::ProposeTreaty {
                 kind,
@@ -2725,8 +2730,7 @@ pub fn resolve_boundary(
             _ => unreachable!(),
         }
     }
-    // Defenders join at once; the aggressors' allies are called, and a new Alliance's
-    // partners join or are called into each other's wars.
+    // Defenders join at once and the aggressors' allies are called.
     for (aggressor, victim) in began {
         start_war_effects(
             &mut d,
@@ -2738,9 +2742,6 @@ pub fn resolve_boundary(
             true,
             events,
         );
-    }
-    for (a, b) in signed {
-        alliance_effects(&mut d, after, effective_turn, effective_turn, a, b, events);
     }
     end_warring_alliances(&mut d, after, effective_turn, events);
     close_lapsed_borders(&mut d, after, effective_turn, events);

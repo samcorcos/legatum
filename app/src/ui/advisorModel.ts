@@ -316,17 +316,17 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     const at = order.type === 'RangedAttack' ? order.target : order.to;
     const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
     const targetCity = ctx.view.cities.find((c) => hexEq(c.pos, at) && otherSide(ctx.view, c.owner));
-    const targetName = targetCity?.name ?? (enemy ? unitName(ctx.view, enemy) : 'marked tile');
+    const targetLabel = targetCity?.name ?? (enemy ? `the ${unitName(ctx.view, enemy)}` : 'the marked tile');
     const ranged = order.type === 'RangedAttack';
     if (ranged) return { ...base, title: `Attack with your ${name}`, current: !selected(ctx, 'unit', unit.id) ? 0 : ctx.mode === 'ranged' ? 2 : 1,
       steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Ranged Attack.`, key: ctx.touch ? undefined : 'R', target: control('ranged') },
-        { instruction: `${ctx.touch ? 'Tap' : 'Click'} the ${targetName}.`, target: tile(at) }] };
+        { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${targetLabel}.`, target: tile(at) }] };
     const supported = !enemy && !targetCity ? supportedCity(ctx.view, unit, at) : null;
     return { ...base, title: supported ? `Support ${supported.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
       steps: [first, { instruction: supported
         // A tap on a tile that holds your own unit selects it; Move or attack makes the tap an order.
         ? ctx.touch ? `Tap Move or attack, then tap ${supported.name}.` : `Right-click ${supported.name}. On a trackpad, click with two fingers.`
-        : ctx.touch ? `Tap the ${targetName}, then tap it again.` : `Right-click the ${targetName}. On a trackpad, click with two fingers.`, target: tile(at) }] };
+        : ctx.touch ? `Tap ${targetLabel}, then tap it again.` : `Right-click ${targetLabel}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
     SleepUnit: { title: canFortify ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}.`, key: 'F', target: control('fortify') },

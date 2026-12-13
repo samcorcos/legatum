@@ -172,7 +172,7 @@ export function stepInstruction(
   return step.instruction;
 }
 
-function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean } | null {
+function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; inset?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
@@ -186,9 +186,9 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (!r || !r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return null;
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
-  // In the phone top bar, the Research chip shares its edges with Science and Turn.
-  if (target.name === 'research' && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
-    return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false };
+  // On phones Research touches Science and Turn, and Build touches the effect and More row.
+  if ((target.name === 'research' || (target.name === 'build' && el?.matches('button.prod'))) && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
+    return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
   // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
   const pad = 6, edge = 3;
@@ -250,7 +250,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
       if (el !== marked) { marked?.removeAttribute('data-advisor-target'); el?.setAttribute('data-advisor-target', ''); marked = el; }
       const next = targetRect(target);
-      const key = next ? `${next.x},${next.y},${next.width},${next.height}` : '';
+      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset}` : '';
       if (key !== last) { last = key; setRect(next); }
       // A phone's card, race strip, sheet and turn bar cover much of the map: a tile the step names that is hidden
       // under them (or off screen) is brought into the clear part of the map.
@@ -298,8 +298,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     };
   }, [sheetUnit, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  const research = target?.kind === 'control' && target.name === 'research';
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${research ? ' advisor-ring--research' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
       {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none">
         {placed && <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="rgba(255, 250, 232, 0.24)" stroke="rgba(24, 18, 8, 0.85)" strokeWidth="11" />}

@@ -69,13 +69,13 @@
 }
 
 @media (max-width: 699px) {
-  /* Keep the phone Research ring and its glow off the neighboring Science and Turn cells. */
-  .advisor-ring--research { border-radius: 4px; box-shadow: none; }
+  /* Keep the glow inside phone controls that touch neighboring text. */
+  .advisor-ring--inset { border-radius: 4px; box-shadow: none; }
 }
 @media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
-  .advisor-ring.advisor-ring--research:not(.map-target):not(.still) { animation-name: advisor-research-ring; }
+  .advisor-ring.advisor-ring--inset:not(.map-target):not(.still) { animation-name: advisor-inset-ring; }
 }
-@keyframes advisor-research-ring {
+@keyframes advisor-inset-ring {
   0%, 100% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gilt) 35%, transparent); }
   50% { box-shadow: inset 0 0 12px 3px color-mix(in srgb, var(--gilt) 50%, transparent); }
 }

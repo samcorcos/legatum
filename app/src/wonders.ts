@@ -52,8 +52,8 @@ export function wonderRewardText(wonder: Wonder, noGold = false): string {
 /** The discovery line: the reward while it is still open, a plain note once it has been paid. */
 export function wonderDiscoveryLine(wonder: Wonder, found: boolean, noGold = false): string {
   return found
-    ? 'Discovery reward: already paid to the first empire to see it.'
-    : `Discovery reward: ${wonderRewardText(wonder, noGold)}, paid once to the first empire to see it.`;
+    ? 'Discovery reward already paid.'
+    : `Earn ${wonderRewardText(wonder, noGold)} if your unit or city sees it first.`;
 }
 
 /** The label the core puts on a city's yield breakdown for a wonder ("Grand Canyon (+25%)"), or null. */

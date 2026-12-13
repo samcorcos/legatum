@@ -185,7 +185,7 @@ for (const size of SIZES) {
     await expect(card).toBeVisible();
     await expect(card.getByTestId('wonder-bonus')).toContainText(/The city that owns this tile gets \+25% (Science|Production|Food|Gold)\./);
     await expect(card.getByTestId('wonder-owner')).toContainText(/Unclaimed|Held by/);
-    await expect(card.getByTestId('wonder-discovery')).toContainText(/Discovery reward: (\d+ (Science|Gold), paid once to the first empire to see it\.|already paid)/);
+    await expect(card.getByTestId('wonder-discovery')).toContainText(/Earn \d+ (Science|Gold) if your unit or city sees it first\.|Discovery reward already paid\./);
     const r = (await card.boundingBox())!;
     expect(r.x).toBeGreaterThanOrEqual(0); expect(r.y).toBeGreaterThanOrEqual(0);
     expect(r.x + r.width).toBeLessThanOrEqual(size.width); expect(r.y + r.height).toBeLessThanOrEqual(size.height);
