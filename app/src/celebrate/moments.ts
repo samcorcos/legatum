@@ -308,7 +308,7 @@ function wallsTitle(item: ProductionItem, city: CityView | undefined, owner: Fac
   return { title: itemName(item, owner), effect: `Completed in ${place}` };
 }
 
-export function momentsForTurn(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView): Moment[] {
+export function momentsForTurn(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView, mode: 'live' | 'replay' = 'live'): Moment[] {
   const team = new Set(after.players.filter((p) => p.team === after.team).map((p) => p.id));
   const cities = new Map([...(before?.cities ?? []), ...after.cities].map((c) => [c.id, c]));
   const cityName = (id: number) => cities.get(id)?.name ?? 'your city';
@@ -490,7 +490,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'AgeBegan':
         // Every player tallies up when a World Age begins (user, 2026-11-22): after the opener's own era-up, before the rest of the story.
         push(i, viewer, { tier: 'major', at: null, title: 'Score check', effect: `The ${ageName(eraName(e.era - 1))} begins`, kicker: 'A new Age',
-          lore: '', details: [], deltas: [], scoreCheck: scoreCheckFor(after, e.era, e.first, before) });
+          lore: '', details: [], deltas: [], scoreCheck: scoreCheckFor(after, e.era, e.first, before, mode) });
         break;
       case 'ProductionCompleted':
         if (e.item.kind === 'Wonder' && isGreatWork(e.item.building)) {
@@ -949,19 +949,26 @@ export function planMoments(moments: readonly Moment[]): { shown: Moment[]; coll
 
 function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
   // The score check is never collapsed: it plays right after your era-up, else first.
-  const check = moments.find((m) => m.scoreCheck);
+  const checks = moments.filter((m) => m.scoreCheck);
   const raid = moments.find((m) => m.raid);
   const loss = raid && moments.find((m) => !m.raid && m.loss && m.owner === raid.owner && m.eventIndex === raid.eventIndex);
   // Reserve one recap slot for the raid pair, after the era-up if there is one.
   const priority = (m: Moment) => loss ? (m.eraUp ? 2 : m === loss ? 1 : 0) : 0;
-  const ordered = moments.filter((m) => m !== check && !(loss && m === raid))
+  const ordered = moments.filter((m) => !m.scoreCheck && !(loss && m === raid))
     .sort((a, b) => priority(b) - priority(a) || TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
   // A lost point always shows: it takes one of the turn's places rather than waiting in the report.
   const lost = ordered.filter((m) => m.vpLost);
-  const others = ordered.filter((m) => !m.vpLost).slice(0, Math.max(0, (check ? 2 : 3) - lost.length));
+  const others = ordered.filter((m) => !m.vpLost).slice(0, Math.max(0, (checks.length ? 2 : 3) - lost.length));
   const shown = ordered.filter((m) => lost.includes(m) || others.includes(m));
   const collapsed = ordered.filter((m) => !shown.includes(m) && m.tier !== 'minor');
-  if (check) shown.splice(shown.findIndex((m) => m.eraUp) + 1, 0, check);
+  // Several Ages can open together. Keep each check after its own era-up, or in event order for rivals.
+  let next = 0;
+  for (const check of checks) {
+    const up = shown.findIndex((m) => m.eraUp?.era === check.scoreCheck!.era - 1);
+    next = Math.max(next, up + 1);
+    shown.splice(next, 0, check);
+    next++;
+  }
   if (raid && loss && shown.includes(loss)) shown.splice(shown.indexOf(loss), 0, raid);
   return { shown, collapsed };
 }

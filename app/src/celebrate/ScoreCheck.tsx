@@ -159,7 +159,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           <p className="sc-older-foot">
             {hidden > 0 && <span>{hidden} more unpaid {hidden === 1 ? 'card' : 'cards'} in the Victory race (G). </span>}
             {board.paid.length > 0 && <span data-testid="age-paid">Paid: {board.paid.map((c) => c.name).join(', ')}. {keptVp} VP kept for good. </span>}
-            {board.unpaid.some((c) => c.was) ? <span>Unpaid cards now cost the {ageName(card.name)} price.</span> : <span>A card never expires. Its price rises with each new Age.</span>}
+            {board.unpaid.some((c) => c.was) ? <span>Unpaid cards now cost the {board.priceAge} price.</span> : <span>A card never expires. Its price rises with each new Age.</span>}
           </p>
         </div>
       </section>

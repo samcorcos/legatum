@@ -107,6 +107,29 @@ describe('when it plays', () => {
     expect(theirs[0].scoreCheck?.opener).toBe('Mongols reached the Medieval era first.');
   });
 
+  it('pairs both live checks with their era-ups and prices each card from the resolved turn', () => {
+    const view = withWorldAges(base);
+    const { shown } = planMoments(momentsForTurn([
+      { type: 'EraEntered', player: view.me, era: 2, first: true },
+      { type: 'AgeBegan', era: 2, first: view.me },
+      { type: 'EraEntered', player: view.me, era: 3, first: true },
+      { type: 'AgeBegan', era: 3, first: view.me },
+    ], view.me, base, view));
+    expect(shown.map((m) => m.scoreCheck?.era ?? m.eraUp?.eraName)).toEqual(['Classical', 2, 'Medieval', 3]);
+    const [, classical, , medieval] = shown;
+    act(() => root.render(<ScoreCheck moment={classical} dismiss={vi.fn()} />));
+    const fresh = () => host.querySelector('[data-testid=age-new-card]')!;
+    expect(fresh().textContent).toContain('New card · Classical Age');
+    expect(fresh().querySelector('h3')?.textContent).toBe('Tribute');
+    expect(fresh().querySelector('p')?.textContent).toBe('Pay 450 Gold.');
+    expect(host.querySelector('[data-testid=age-older] [data-era]')).toBeNull();
+    act(() => root.render(<ScoreCheck moment={medieval} dismiss={vi.fn()} />));
+    expect(fresh().textContent).toContain('New card · Medieval Age');
+    expect(fresh().querySelector('h3')?.textContent).toBe('Triumph');
+    expect(fresh().querySelector('p')?.textContent).toBe('Retire a unit with 3 promotions.');
+    expect(host.querySelector('[data-testid=age-older] [data-era="2"] .sc-price b')?.textContent).toBe('450 Gold');
+  });
+
   it('the era-up no longer repeats the points in a World Ages game', () => {
     const view = withWorldAges(base);
     useGame.setState({ views: [view], seat: 0 });
@@ -121,12 +144,11 @@ describe('shown again from the report', () => {
   it('marks the newest Age begun as new and says the sheet is the score now', () => {
     const view = withScoreCheck(base);
     // Replaying the Classical Age (II) on turn 92, after the Medieval Age (III) has begun.
-    const card = { ...scoreCheckFor(view, 2, view.me), replay: true };
+    const [m] = momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, null, view, 'replay');
+    const card = m.scoreCheck!;
     const ages = card.lines.find((l) => l.key === 'ages')!;
     expect(ages.boxes.slice(0, 3).map((b) => b.state)).toEqual(['kept', 'new', 'later']);
     expect(ages.how.startsWith(`New card: ${view.eras.find((e) => e.era === 3)!.objectives[0].name}: `)).toBe(true);
-    const m = { ...momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, base, view)[0] };
-    m.scoreCheck = card;
     act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
     expect(host.querySelector('.sc-kicker')?.textContent).toBe('The score now · Turn 92');
     expect(host.querySelector('.sc-title')?.textContent).toBe('The Classical Age');

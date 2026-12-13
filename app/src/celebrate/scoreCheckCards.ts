@@ -87,6 +87,7 @@ export interface BoardCard {
 
 /** The new-Age screen's cards: the Age's new card, the older cards still unpaid, and the ones already paid. */
 export interface AgeBoard {
+  priceAge: string | undefined;
   /** The card of the Age that just began; null when this view does not show it. */
   fresh: (BoardCard & { paid: boolean }) | null;
   /** Older cards the viewer has not paid, newest first: each now costs this Age's price. */
@@ -124,7 +125,7 @@ export function trackFor(view: PlayerView): { track: TrackSpace[]; target: numbe
  * The score check for the viewer when Age `era` (1-based) begins, opened by `first`. `before` is the view of the turn
  * before: an unpaid card's price there is its old price, shown struck through beside what it costs now.
  */
-export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, before: PlayerView | null = null): ScoreCheckCard {
+export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, before: PlayerView | null = null, mode: 'live' | 'replay' = 'live'): ScoreCheckCard {
   const model = buildVpModel(view);
   const mine = model.rows.find((r) => r.isMine);
   const { track, target } = trackFor(view);
@@ -151,13 +152,15 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
     : null;
 
   const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(metName(view, first))} reached the ${name} era first.`;
-  return { era, name, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), track, standing, leader, hold, lines: sheetLines(view, era), board: ageBoard(view, era, before) };
+  // Announce each live card in turn, but use the final view's prices even for the first of two Ages.
+  const replay = mode === 'replay';
+  const cards = ageCards(view);
+  const newest = replay ? Math.max(era, ...cards.map((c) => c.era)) : era;
+  return { era, name, replay, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), track, standing, leader, hold, lines: sheetLines(view, newest), board: ageBoard(view, newest, before, cards) };
 }
 
 /** The Age cards on the table when Age `era` begins (or, on a replay, as they stand now). */
-export function ageBoard(view: PlayerView, era: number, before: PlayerView | null = null): AgeBoard {
-  const cards = ageCards(view);
-  const newest = Math.max(era, ...cards.map((c) => c.era));
+export function ageBoard(view: PlayerView, newest: number, before: PlayerView | null = null, cards = ageCards(view)): AgeBoard {
   const old = new Map((before ? ageCards(before) : []).map((c) => [c.era, c]));
   const row = (c: AgeCardState): BoardCard => {
     const price = c.price ? priceLabel(c.price) : '';
@@ -168,9 +171,10 @@ export function ageBoard(view: PlayerView, era: number, before: PlayerView | nul
   };
   const fresh = cards.find((c) => c.era === newest);
   return {
+    priceAge: cards.at(-1)?.age,
     fresh: fresh ? { ...row(fresh), paid: fresh.paidTurn !== null } : null,
-    unpaid: cards.filter((c) => c.era !== newest && c.paidTurn === null).sort((a, b) => b.era - a.era).map(row),
-    paid: cards.filter((c) => c.era !== newest && c.paidTurn !== null).map((c) => ({ age: c.age, name: c.name, vp: c.vp, turn: c.paidTurn ?? 0 })),
+    unpaid: cards.filter((c) => c.era < newest && c.paidTurn === null).sort((a, b) => b.era - a.era).map(row),
+    paid: cards.filter((c) => c.era < newest && c.paidTurn !== null).map((c) => ({ age: c.age, name: c.name, vp: c.vp, turn: c.paidTurn ?? 0 })),
   };
 }
 
@@ -190,11 +194,9 @@ function sheetLines(view: PlayerView, era: number): SheetLine[] {
 }
 
 /** Age cards II..IX: paid, open (the new one marked), or still to come. A card worth 2 VP is a wide box. */
-function ageLine(view: PlayerView, era: number): SheetLine {
+function ageLine(view: PlayerView, newest: number): SheetLine {
   const boxes: Box[] = [];
-  const cards = ageCards(view);
-  // The newest Age begun is the new card: on a replay from an older report, that is the Age begun since.
-  const newest = Math.max(era, ...cards.map((c) => c.era));
+  const cards = ageCards(view).filter((c) => c.era <= newest);
   const open: AgeCardState[] = [];
   for (let e = 2; e <= ERA_COUNT; e++) {
     const c = cards.find((x) => x.era === e);
