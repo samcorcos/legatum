@@ -955,15 +955,20 @@ describe('platform/accounts', () => {
       const expectedDigestBuf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t11Text)));
       const expectedHash = Array.from(expectedDigestBuf, (b) => b.toString(16).padStart(2, '0')).join('');
 
-      let seenPredHash: string | null = null;
-      let seenBase: string | null = null;
+      const attempts: Array<{ base: string | null; predHash: string | null }> = [];
+      let failFirstPut = true;
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith('/v1/saves/camp-evict') && init?.method === 'PUT') {
           const h = (init?.headers ?? {}) as Record<string, string>;
-          seenPredHash = h['X-Save-Predecessor-Hash'] ?? null;
-          seenBase = h['X-Save-Base-Revision'] ?? null;
-          if (seenBase === '1' && seenPredHash === expectedHash) {
+          const predHash = h['X-Save-Predecessor-Hash'] ?? null;
+          const base = h['X-Save-Base-Revision'] ?? null;
+          attempts.push({ base, predHash });
+          if (failFirstPut) {
+            failFirstPut = false;
+            throw new TypeError('interrupted before commit');
+          }
+          if (base === '1' && predHash === expectedHash) {
             return new Response(JSON.stringify({ save: { campaignId: 'camp-evict', revision: 3, turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
           }
           return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
@@ -972,8 +977,12 @@ describe('platform/accounts', () => {
       }) as unknown as typeof fetch;
 
       await refreshCloudSaves();
-      expect(seenBase).toBe('1');
-      expect(seenPredHash).toBe(expectedHash);
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      await retryPendingUploads();
+      expect(attempts).toEqual([
+        { base: '1', predHash: expectedHash },
+        { base: '1', predHash: expectedHash },
+      ]);
       expect(getAccountSnapshot().syncState).toBe('synced');
     } finally {
       Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });

@@ -548,14 +548,30 @@ async function recordUncertainWrite(
   rewind: boolean,
   baseRevision: number | null,
   accountId: string,
+  predecessorHash?: string | null,
 ): Promise<void> {
   // Retain the earliest unresolved uncertain write for this campaign until reconciled.
   if (!uncertainWrites.has(draft.campaign)) {
     uncertainWrites.set(draft.campaign, { draft, rewind, baseRevision, accountId });
   }
   const existing = readPendingSyncMap()[draft.campaign];
+  // If an earlier evicted predecessor's proof is already persisted (different turn), preserve it verbatim across retries!
+  if (
+    existing?.uncertainHash &&
+    existing.uncertainTurn !== undefined &&
+    existing.uncertainSavedAt &&
+    (predecessorHash === existing.uncertainHash || existing.uncertainTurn !== draft.turn)
+  ) {
+    setPendingSyncEntry(draft.campaign, {
+      ...existing,
+      accountId,
+      turn: existing.turn ?? draft.turn,
+      savedAt: existing.savedAt ?? draft.savedAt,
+    });
+    return;
+  }
   const u = uncertainWrites.get(draft.campaign)!;
-  const uHash = existing?.uncertainHash ?? (await sha256HexClient(u.draft.text)) ?? undefined;
+  const uHash = (await sha256HexClient(u.draft.text)) ?? undefined;
   setPendingSyncEntry(draft.campaign, {
     accountId,
     turn: existing?.turn ?? draft.turn,
@@ -656,7 +672,7 @@ async function performUpload(
     }
     if (!resp.ok) {
       // Server outcome is uncertain (5xx): always record in uncertainWrites even if a newer turn already replaced pendingUploads.
-      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
+      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, predecessorHash);
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
@@ -668,7 +684,7 @@ async function performUpload(
     if (!isCurrentSession(gen, current.account.id)) return false;
     const ackRev = data?.save?.revision;
     if (typeof ackRev !== 'number' || !Number.isInteger(ackRev) || ackRev < 1) {
-      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
+      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, predecessorHash);
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
@@ -695,7 +711,7 @@ async function performUpload(
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
       // Network drop or truncated JSON body: server may have committed this write — always record in uncertainWrites!
-      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
+      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, predecessorHash);
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
@@ -732,10 +748,17 @@ async function flushCampaignUpload(
   }
   const currentLatest = pendingUploads.get(campaignId);
   if (!currentLatest || currentLatest.draft !== expectedDraft) return true;
-  // If an uncertain predecessor's payload was evicted from IndexedDB after reload, supply its persisted SHA-256 digest.
+  // If an uncertain predecessor's payload was evicted from IndexedDB after reload, supply its persisted SHA-256 digest
+  // (retaining that proof across retries even if the successor itself hits a network interruption).
   const persisted = readPendingSyncMap()[campaignId];
+  const hasSeparateUncertainPayload =
+    uncertainWrites.has(campaignId) &&
+    !(
+      uncertainWrites.get(campaignId)!.draft.turn === expectedDraft.turn &&
+      uncertainWrites.get(campaignId)!.draft.savedAt === expectedDraft.savedAt
+    );
   const evictedPredHash =
-    !uncertainWrites.has(campaignId) &&
+    !hasSeparateUncertainPayload &&
     persisted?.accountId === current.account.id &&
     persisted.uncertainHash &&
     persisted.uncertainTurn !== expectedDraft.turn

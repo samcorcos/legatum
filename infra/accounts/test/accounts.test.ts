@@ -601,5 +601,14 @@ describe("legatum-accounts worker", () => {
     const matchingHashResp = await putEvict(t22, 1, t11Hash);
     expect(matchingHashResp.status).toBe(200);
     expect(((await matchingHashResp.json()) as { save: { revision: number } }).save.revision).toBe(3);
+
+    // Repeating the exact evicted-predecessor recovery request after a lost 200 returns 200 with unchanged revision 3.
+    const replayEvict = await putEvict(t22, 1, t11Hash);
+    expect(replayEvict.status).toBe(200);
+    expect(((await replayEvict.json()) as { save: { revision: number } }).save.revision).toBe(3);
+
+    // Repeating with a wrong predecessor proof or divergent payload is still rejected with 409.
+    expect((await putEvict(t22, 1, "0".repeat(64))).status).toBe(409);
+    expect((await putEvict(makeSaveJson(22, "2026-12-13T12:22:30.000Z", 148, ["Divergent"]), 1, t11Hash)).status).toBe(409);
   });
 });

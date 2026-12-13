@@ -49,6 +49,7 @@ interface CloudSaveRow {
   object_key: string;
   revision: number;
   content_hash: string;
+  predecessor_hash: string;
   turn: number;
   saved_at: string;
   label: string;
@@ -412,7 +413,7 @@ async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Pro
 async function handleListSaves(auth: { account: AccountRow }, env: Env): Promise<Response> {
   const maxSaves = capFrom(env.MAX_CLOUD_SAVES, 10);
   const rows = await env.DB.prepare(
-    `SELECT campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+    `SELECT campaign_id, object_key, revision, content_hash, predecessor_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
      FROM cloud_saves
      WHERE account_id = ?
      ORDER BY updated_at DESC, turn DESC
@@ -500,7 +501,7 @@ async function handlePutSave(
   // Retry optimistic-concurrency updates up to 3 times if another writer raced from the same revision.
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await env.DB.prepare(
-      `SELECT campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+      `SELECT campaign_id, object_key, revision, content_hash, predecessor_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
        FROM cloud_saves
        WHERE account_id = ? AND campaign_id = ?`,
     )
@@ -508,10 +509,19 @@ async function handlePutSave(
       .first<CloudSaveRow>();
 
     if (existing) {
-      // Exact replay after a lost 200 acknowledgement: return the already-committed revision without a second write.
+      // Exact replay after a lost 200 acknowledgement (including after an evicted-predecessor advance of +2 revisions):
+      // return the already-committed revision without a second write.
+      const replayMatchesEvicted =
+        predecessorHash !== null &&
+        baseRevision === existing.revision - 2 &&
+        existing.predecessor_hash.length === 64 &&
+        constantTimeEqual(existing.predecessor_hash, predecessorHash);
       if (
         existing.content_hash === contentHash &&
-        (baseRevision === null || baseRevision === existing.revision - 1 || baseRevision === existing.revision)
+        (baseRevision === null ||
+          baseRevision === existing.revision - 1 ||
+          baseRevision === existing.revision ||
+          replayMatchesEvicted)
       ) {
         await env.SAVES.delete(objectKey);
         return json({ ok: true, save: toSaveSummary(existing) });
@@ -583,13 +593,14 @@ async function handlePutSave(
         ).bind(now, auth.account.id, campaignId, existing.revision, auth.account.id),
         env.DB.prepare(
           `UPDATE cloud_saves
-           SET object_key = ?, revision = ?, content_hash = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
+           SET object_key = ?, revision = ?, content_hash = ?, predecessor_hash = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
            WHERE account_id = ? AND campaign_id = ? AND revision = ?
              AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
         ).bind(
           objectKey,
           candidateRevision,
           contentHash,
+          existing.content_hash,
           meta.turn,
           meta.savedAt,
           label,
@@ -625,7 +636,7 @@ async function handlePutSave(
   if (!committed) {
     await env.SAVES.delete(objectKey);
     const latest = await env.DB.prepare(
-      `SELECT campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+      `SELECT campaign_id, object_key, revision, content_hash, predecessor_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
        FROM cloud_saves
        WHERE account_id = ? AND campaign_id = ?`,
     )
