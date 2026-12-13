@@ -3293,6 +3293,7 @@ impl Planner<'_> {
             && !c.is_capital
             && !c.walls
             && self.ctx.own_cities.len() >= 2
+            && tally.army >= self.ctx.own_cities.len() as i32 + 2
             && let Some(d) = c.detail.as_ref()
             && !d.walls_blocked
             && d.options.iter().any(|o| {
@@ -3312,7 +3313,7 @@ impl Planner<'_> {
         if self.faction == Faction::Rome
             && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && (c.is_capital || (c.walls && c.population >= 4))
+            && (c.is_capital || c.population >= 3)
             && self.ctx.own_cities.len() < 5
             && self.view().turn <= 90
             && {
