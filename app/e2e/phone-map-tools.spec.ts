@@ -164,3 +164,37 @@ test.describe('phone spectator toolbar', () => {
     await expect(page.locator('.minimap-overview')).toBeVisible();
   });
 });
+
+test.describe('Settle on a short phone', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: 'reduce' });
+  test('the Settle scale leaves the advisor controls tappable', async ({ page }) => {
+    await openLate(page);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const views = s.views!.slice(), v = views[s.seat];
+      views[s.seat] = { ...v, supply: v.supply!.map((x) => ({ ...x, revealed: x.resource === 'Iron' })) };
+      s.set({ views, selection: null, techOpen: false });
+    });
+    await page.locator('.lens-toggle').tap();
+    await page.getByRole('radio', { name: 'Settle', exact: true }).tap();
+    const lens = page.locator('.map-lenses');
+    const card = page.getByTestId('advisor');
+    const dismiss = card.getByRole('button', { name: 'Not now' });
+    await expect(lens).toHaveAttribute('data-open', 'false');
+    await expect(dismiss).toBeVisible();
+    const box = (await card.boundingBox())!;
+    expect(box.y + box.height).toBeLessThan((await lens.boundingBox())!.y);
+    // Measure the text itself, since the five swatches share edges.
+    const gaps = await lens.locator('.settle-scale em').evaluateAll((labels) => {
+      const edges = labels.map((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getBoundingClientRect();
+      });
+      return edges.slice(1).map((r, i) => r.left - edges[i].right);
+    });
+    expect(gaps).toHaveLength(4);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(3);
+    await dismiss.tap();
+  });
+});
