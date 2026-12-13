@@ -18,9 +18,115 @@ const ARMY_SIZE = 2;
 /** The forecast gives up beyond this many turns ("holds for now"). */
 const HORIZON = 12;
 
+export interface CityStrikeAllocation {
+  /** Raw `damage_to_defender` reported by core (`hit.walls + hit.hp + hit.past`). */
+  damage: number;
+  /** Portion absorbed by standing Walls. */
+  walls: number;
+  /** Walls HP immediately before and after this strike (null when `wallsBefore` is unknown). */
+  wallsBefore: number | null;
+  wallsAfter: number | null;
+  /** Portion debited from city health (capped at observed city HP loss across all strikes). */
+  hp: number;
+  /** Overflow past 0 city HP (carried to garrison / bombard spill). */
+  past: number;
+}
+
+export interface CityDamageAllocation {
+  /** Whether Walls/HP debits could be attributed reliably; false when starting bars are unknown on a 0-HP outcome. */
+  splitKnown: boolean;
+  hpBefore: number;
+  hpAfter: number;
+  hpLost: number;
+  wallsBefore: number | null;
+  wallsAfter: number | null;
+  wallsLost: number;
+  strikes: CityStrikeAllocation[];
+}
+
+/**
+ * Shared damage allocation routine for a city's battles in a single turn.
+ * Core reports `damage_to_defender = hit.walls + hit.hp + hit.past`, so standing Walls consume
+ * damage first, then city health up to the observed health loss, and any remainder carried past 0 HP.
+ * Never infers Walls from unchanged 0 HP; when starting HP is unknown on a 0-HP outcome, marks
+ * `splitKnown = false` so callers report total damage only rather than inventing health debits.
+ */
+export function allocateCityDamage(
+  damages: readonly number[],
+  hpAfter: number,
+  hpBefore: number | null,
+  wallsBefore: number | null,
+): CityDamageAllocation {
+  const totalRaw = damages.reduce((s, d) => s + d, 0);
+  const knownHp = hpBefore !== null && hpBefore >= hpAfter ? hpBefore : null;
+  const observedHpLost = knownHp !== null ? knownHp - hpAfter : null;
+
+  if (knownHp === null && hpAfter <= 0 && (wallsBefore === null || totalRaw > wallsBefore)) {
+    return {
+      splitKnown: false,
+      hpBefore: hpAfter,
+      hpAfter,
+      hpLost: 0,
+      wallsBefore,
+      wallsAfter: wallsBefore,
+      wallsLost: 0,
+      strikes: damages.map((damage) => ({ damage, walls: 0, wallsBefore: null, wallsAfter: null, hp: 0, past: damage })),
+    };
+  }
+
+  let wallsBudget = 0;
+  let hasWallsBar = false;
+  if (wallsBefore !== null && wallsBefore > 0) {
+    wallsBudget = observedHpLost !== null
+      ? Math.min(wallsBefore, Math.max(0, totalRaw - observedHpLost))
+      : Math.min(wallsBefore, totalRaw);
+    hasWallsBar = wallsBudget > 0;
+  } else if (wallsBefore === null && knownHp !== null && hpAfter > 0 && observedHpLost! < totalRaw) {
+    // Only infer Walls when the city survived with positive HP (`hpAfter > 0`) and lost less HP than raw damage.
+    wallsBudget = totalRaw - observedHpLost!;
+  }
+
+  const hpBudget = observedHpLost !== null ? observedHpLost : Math.max(0, totalRaw - wallsBudget);
+  let wallsRem = wallsBudget;
+  let wallsCur = hasWallsBar ? wallsBefore! : null;
+  let hpRem = hpBudget;
+
+  const strikes: CityStrikeAllocation[] = damages.map((damage) => {
+    const walls = Math.min(wallsRem, damage);
+    wallsRem -= walls;
+    const wBefore = wallsCur;
+    const wAfter = wallsCur !== null ? wallsCur - walls : null;
+    if (wAfter !== null) wallsCur = wAfter;
+    const remAfterWalls = damage - walls;
+    const hp = Math.min(hpRem, remAfterWalls);
+    hpRem -= hp;
+    const past = remAfterWalls - hp;
+    return { damage, walls, wallsBefore: wBefore, wallsAfter: wAfter, hp, past };
+  });
+
+  const wallsLost = wallsBudget - wallsRem;
+  const resolvedHpBefore = knownHp !== null ? knownHp : hpAfter + (hpBudget - hpRem);
+  const hpLost = resolvedHpBefore - hpAfter;
+
+  return {
+    splitKnown: true,
+    hpBefore: resolvedHpBefore,
+    hpAfter,
+    hpLost,
+    wallsBefore: hasWallsBar ? wallsBefore : null,
+    wallsAfter: hasWallsBar ? wallsBefore! - wallsLost : null,
+    wallsLost,
+    strikes,
+  };
+}
+
 /** Last turn's hits on one city, from its visible battle events. */
 export interface CityHit {
   city: number;
+  /** Whether Walls/HP debits could be separated; false when starting bars are unknown on a 0-HP outcome. */
+  splitKnown?: boolean;
+  /** Sum of raw `damage_to_defender` across all strikes on this city. */
+  rawDamage?: number;
   /** HP before the first hit and after the last, as the battle events report them. */
   before: number;
   after: number;
@@ -41,8 +147,10 @@ export interface CityHit {
     damage: number;
     /** Portion of `damage` absorbed by standing Walls. */
     wallsDamage?: number;
-    /** Portion of `damage` that reached city health (or carried past 0 HP). */
+    /** Portion of `damage` debited from city health (capped at observed health loss). */
     hpDamage?: number;
+    /** Portion of `damage` carried past 0 city health. */
+    pastDamage?: number;
     left: number;
     ranged: boolean;
   }[];
@@ -64,7 +172,6 @@ export function cityHits(
   wallsBefore?: (city: number) => number | null,
 ): CityHit[] {
   const out = new Map<number, CityHit>();
-  const rawTotal = new Map<number, number>();
   for (const e of events) {
     if (e.type !== 'Battle' || e.defender.kind !== 'City' || !mine(e.defender.owner) || mine(e.attacker_owner) || e.damage_to_defender <= 0) continue;
     if (typeof e.attacker !== 'number') continue;
@@ -76,57 +183,32 @@ export function cityHits(
       out.set(id, hit);
     }
     hit.after = Math.min(hit.after, e.defender_hp_after);
-    rawTotal.set(id, (rawTotal.get(id) ?? 0) + e.damage_to_defender);
     if (!hit.attackers.some((a) => a.unit === e.attacker)) hit.attackers.push({ unit: e.attacker, owner: e.attacker_owner, kind });
     hit.strikes.push({ unit: e.attacker, owner: e.attacker_owner, kind, damage: e.damage_to_defender, left: e.defender_hp_after, ranged: e.ranged });
   }
   for (const hit of out.values()) {
-    const totalRaw = rawTotal.get(hit.city) ?? 0;
-    const knownHp = hpBefore?.(hit.city) ?? null;
-    const knownWalls = wallsBefore?.(hit.city) ?? null;
-    if (knownWalls !== null && knownWalls > 0) {
-      // Core reports the actual Walls loss + HP loss + carried damage, so Walls consume this first;
-      // cap by damage not already accounted for by city HP loss.
-      const wallsBudget = knownHp !== null && knownHp >= hit.after
-        ? Math.min(knownWalls, Math.max(0, totalRaw - (knownHp - hit.after)))
-        : knownWalls;
-      if (wallsBudget > 0) {
-        let wallsRem = wallsBudget;
-        let totalHpDamage = 0;
-        for (const s of hit.strikes) {
-          const w = Math.min(wallsRem, s.damage);
-          const h = s.damage - w;
-          wallsRem -= w;
-          s.wallsDamage = w;
-          s.hpDamage = h;
-          totalHpDamage += h;
-        }
-        const wallsLost = wallsBudget - wallsRem;
-        hit.wallsBefore = knownWalls;
-        hit.wallsAfter = knownWalls - wallsLost;
-        hit.wallsLost = wallsLost;
-        hit.before = knownHp !== null && knownHp >= hit.after ? knownHp : hit.after + totalHpDamage;
-        hit.lost = hit.before - hit.after;
-      } else {
-        hit.before = knownHp !== null && knownHp >= hit.after ? knownHp : hit.after + totalRaw;
-        hit.lost = hit.before - hit.after;
+    const alloc = allocateCityDamage(
+      hit.strikes.map((s) => s.damage),
+      hit.after,
+      hpBefore?.(hit.city) ?? null,
+      wallsBefore?.(hit.city) ?? null,
+    );
+    hit.splitKnown = alloc.splitKnown;
+    hit.rawDamage = hit.strikes.reduce((sum, s) => sum + s.damage, 0);
+    hit.before = alloc.hpBefore;
+    hit.lost = alloc.hpLost;
+    if (alloc.wallsLost > 0) {
+      hit.wallsLost = alloc.wallsLost;
+      if (alloc.wallsBefore !== null && alloc.wallsAfter !== null) {
+        hit.wallsBefore = alloc.wallsBefore;
+        hit.wallsAfter = alloc.wallsAfter;
       }
-    } else if (knownWalls === null && knownHp !== null && knownHp >= hit.after && (knownHp - hit.after) < totalRaw && (hit.after > 0 || knownHp === hit.after)) {
-      // Without `wallsBefore`, unchanged (or less-than-expected) city HP proves Walls absorbed the difference.
-      let remWalls = totalRaw - (knownHp - hit.after);
-      hit.wallsLost = remWalls;
-      for (const s of hit.strikes) {
-        const w = Math.min(remWalls, s.damage);
-        remWalls -= w;
-        s.wallsDamage = w;
-        s.hpDamage = s.damage - w;
-      }
-      hit.before = knownHp;
-      hit.lost = knownHp - hit.after;
-    } else {
-      hit.before = knownHp !== null && knownHp >= hit.after ? knownHp : hit.after + totalRaw;
-      hit.lost = hit.before - hit.after;
     }
+    alloc.strikes.forEach((a, i) => {
+      hit.strikes[i].wallsDamage = a.walls;
+      hit.strikes[i].hpDamage = a.hp;
+      hit.strikes[i].pastDamage = a.past;
+    });
   }
   return [...out.values()];
 }
