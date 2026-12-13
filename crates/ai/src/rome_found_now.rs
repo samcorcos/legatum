@@ -76,7 +76,6 @@ impl Planner<'_> {
         // fall immediately).
         if let Some(city) = self.rome_opening_city()
             && self.view().at_war(self.view().me, city.owner)
-            && !(self.rome_drill() && self.rome_wing_recruits(city.pos) >= 2)
         {
             let own_cities = self.ctx.own_cities.len();
             let free_melee = self
