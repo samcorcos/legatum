@@ -141,9 +141,9 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .research-takeover .research-head-main > .muted { font: 12px/1.4 var(--sans); }
 .research-takeover .modal-foot { display: none; }
 .tech-tree { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.tree-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 38px; padding: 0 24px; background: var(--field); border-bottom: 1px solid var(--rule-2); font: 12px/1.35 var(--sans); }
+.tree-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 0 24px; background: var(--field); border-bottom: 1px solid var(--rule-2); font: 12px/1.35 var(--sans); }
 .tree-toolbar nav { display: flex; align-items: center; flex: none; }
-.tree-toolbar .btn { padding: 5px 10px; min-height: 30px; font-size: 12px; }
+.tree-toolbar .btn { font-size: 12px; }
 .tree-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; flex: 1; }
 .tree-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .tree-canvas { position: relative; isolation: isolate; }
@@ -157,20 +157,18 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-era.current .tree-era-pips .vh-pips i.on, .tree-list-era.current .tree-era-pips .vh-pips i.on { background: var(--gilt); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
 .tree-era.current .tree-era-head { border-bottom: 2px solid var(--gold, #a98b43); }
 .tree-links { position: absolute; inset: 0; pointer-events: none; }
-.tree-links path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; opacity: .28; }
-.tree-node { position: absolute; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-align: left; cursor: pointer; font-family: var(--sans); scroll-margin: 62px 24px 24px; }
+.tree-links path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; }
+.tree-node { position: absolute; display: flex; flex-direction: column; align-items: stretch; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-align: left; cursor: pointer; font-family: var(--sans); scroll-margin: 62px 24px 24px; }
 .tree-node:hover { border-color: var(--ink); }
 .tree-node:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.tree-node.selected { border: 2px solid var(--ink); padding: 11px 13px; box-shadow: 3px 3px 0 var(--rule-2); }
-.tree-node.locked { background: var(--panel); color: var(--ink-2); border-style: dashed; }
-.tree-node.known { background: var(--panel); color: var(--ink-2); }
+.tree-node.locked { color: var(--ink-2); border-style: dashed; }
+.tree-node.known { color: var(--ink-2); }
 .tree-node.known img { opacity: .6; }
-.tree-node.researching { border: 2px solid #3c697b; padding: 11px 13px; background: #e4ebdf; }
+.tree-node.researching { border: 2px solid #3c697b; background: #e4ebdf; }
 .tree-node.queued { border-color: #3c697b; }
-.tn-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tn-head b { font: 600 22px/1.05 var(--display); }
+.tn-head { display: flex; justify-content: space-between; gap: 8px; }
 
-.tn-badge { position: absolute; top: -4px; right: -12px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #3c697b; color: #fff; border: 2px solid var(--panel); font: 700 14px/1 var(--sans); box-shadow: 0 0 0 1px #3c697b; }
+.tn-badge { position: absolute; display: grid; place-items: center; border-radius: 50%; background: #3c697b; color: #fff; border: 2px solid var(--panel); font: 700 14px/1 var(--sans); box-shadow: 0 0 0 1px #3c697b; }
 .tn-bar { height: 3px; position: absolute; bottom: 0; left: 0; right: 0; background: #cad7d5; }
 .tn-bar i { display: block; height: 100%; background: #3c697b; }
 .tree-inspector { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--rule-2); background: var(--field); }
@@ -208,7 +206,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   .tree-action:has(> b) > b { flex: 1; white-space: nowrap; }
   .tree-action:has(> b) .btn { width: auto; min-height: 34px; }
 }
-.tree-note { flex: none; padding: 5px 24px; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
+.tree-note { flex: none; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
 @media (max-width: 700px) {
   .research-takeover .modal-head { padding: 8px 12px; }
   .research-takeover .modal-head h2 { font-size: 24px; }
@@ -238,12 +236,6 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .research-takeover .advisor-card.in-dialog { position: static; order: 3; flex: none; box-shadow: none; border: 0; border-top: 1px solid var(--rule-2); }
 .research-takeover .advisor-card.in-dialog .advisor-dialog-why { display: none; }
 .research-takeover .advisor-card.in-dialog .advisor-step { white-space: normal; overflow: visible; }
-
-/* Branching cards keep text readable; smaller windows scroll instead of shrinking the benefits. */
-.tree-node { gap: 4px; padding: 9px 12px; border-radius: 2px; }
-.tree-node.selected, .tree-node.researching { padding: 8px 11px; }
-.tn-head b { font-size: 20px; }
-
 .tree-links path { opacity: .48; stroke-linejoin: round; transition: opacity 150ms ease, stroke 150ms ease, stroke-width 150ms ease; }
 .tree-links path.selected-path { opacity: 1; stroke: #9b732c; stroke-width: 2.5; }
 .tree-requirements { margin-top: 14px; font: 12px/1.5 var(--sans); }
@@ -254,7 +246,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 
 /* Cards fit the window: five rows always fit the tree's height (techTreeLayout::treeMetrics), and every
    benefit is on its card. A card whose list overflows steps down to denser type (data-density). */
-.tree-node { gap: 3px; padding: 6px 10px; overflow: visible; }
+.tree-node { border-radius: 2px; gap: 3px; padding: 6px 10px; overflow: visible; }
 .tree-node.selected, .tree-node.researching { padding: 5px 9px; }
 .tn-head { align-items: baseline; flex: none; }
 .tn-head b { font: 600 19px/1.05 var(--display); }
