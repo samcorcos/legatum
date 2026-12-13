@@ -588,12 +588,16 @@ export function Advisor() {
   useLayoutEffect(() => {
     const el = card.current, game = document.querySelector<HTMLElement>('.game');
     if (!el || !game) return;
-    const measure = () => game.style.setProperty('--hint-bottom', `${el.getBoundingClientRect().bottom - game.getBoundingClientRect().top}px`);
+    // Revealing supplies moves the phone card without resizing it. Let its offset follow the strip.
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      game.style.setProperty('--hint-bottom', phone ? `calc(var(--story-top) + ${rect.height}px)` : `${rect.bottom - game.getBoundingClientRect().top}px`);
+    };
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(el);
     return () => { resize.disconnect(); game.style.removeProperty('--hint-bottom'); };
-  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement]);
+  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, phone]);
   if (hidden || !suggestion) return null;
   const step = suggestion.steps[suggestion.current];
   const welcome = suggestion.id === 'welcome';

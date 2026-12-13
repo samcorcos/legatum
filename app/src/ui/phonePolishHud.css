@@ -3,6 +3,11 @@
    tap target per order, and This Turn without empty rows. Phone only (usePhoneLayout's query); desktop is untouched.
    Prefixed `:root` where a desktop rule with the same selector loads later or ties on specificity. */
 @media (max-width: 699px) {
+  /* Top notices clear the Victory race and any advisor card. Point notices share the era banner. */
+  .game .toast:is(.decision-notice, .save-notice, .era-notice) {
+    top: max(var(--story-top), calc(var(--hint-bottom, 0px) + 8px));
+  }
+
   /* ---- Buttons and small labels anywhere in the game: 13 px buttons, 12 px text. ---- */
   :root .game .btn { font-size: 13px; letter-spacing: .05em; }
   :root .game .phone-turn-dock > .btn { font-size: 13px; letter-spacing: .05em; }
