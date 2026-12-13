@@ -572,5 +572,34 @@ describe("legatum-accounts worker", () => {
     const r12 = await put(t12, recoveredRev);
     expect(r12.status).toBe(200);
     expect(((await r12.json()) as { save: { revision: number } }).save.revision).toBe(3);
+
+    // Evicted-predecessor digest verification: on a fresh campaign, commit turn 10 (rev 1) -> turn 11 (rev 2, lost ack),
+    // then submit turn 22 on base 1 with X-Save-Predecessor-Hash = SHA-256(t11) -> 200 (rev 3),
+    // while a wrong predecessor hash -> 409 conflict.
+    const putEvict = (body: string, baseRev?: number, predHash?: string) =>
+      SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-evict", {
+        method: "PUT",
+        headers: {
+          Origin: ORIGIN,
+          Authorization: `Bearer ${user.token}`,
+          "Content-Type": "application/json",
+          ...(baseRev !== undefined ? { "X-Save-Base-Revision": String(baseRev) } : {}),
+          ...(predHash ? { "X-Save-Predecessor-Hash": predHash } : {}),
+        },
+        body,
+      });
+    expect((await putEvict(t10)).status).toBe(200);
+    const rEv11 = await putEvict(t11, 1);
+    expect(rEv11.status).toBe(200);
+    const t11Hash = ((await rEv11.json()) as { save: { contentHash: string } }).save.contentHash;
+    expect(t11Hash).toMatch(/^[0-9a-f]{64}$/);
+
+    const t22 = makeSaveJson(22, "2026-12-13T12:22:00.000Z");
+    const wrongHashResp = await putEvict(t22, 1, "0".repeat(64));
+    expect(wrongHashResp.status).toBe(409);
+
+    const matchingHashResp = await putEvict(t22, 1, t11Hash);
+    expect(matchingHashResp.status).toBe(200);
+    expect(((await matchingHashResp.json()) as { save: { revision: number } }).save.revision).toBe(3);
   });
 });

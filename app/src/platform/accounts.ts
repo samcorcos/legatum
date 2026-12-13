@@ -126,6 +126,7 @@ interface PersistedPendingSync {
   uncertainSavedAt?: string;
   uncertainRewind?: boolean;
   uncertainBaseRevision?: number;
+  uncertainHash?: string;
 }
 
 function readPendingSyncMap(): Record<string, PersistedPendingSync> {
@@ -153,6 +154,9 @@ function readPendingSyncMap(): Record<string, PersistedPendingSync> {
                 uncertainRewind: !!e.uncertainRewind,
                 ...(typeof e.uncertainBaseRevision === 'number' && Number.isInteger(e.uncertainBaseRevision) && e.uncertainBaseRevision >= 1
                   ? { uncertainBaseRevision: e.uncertainBaseRevision }
+                  : {}),
+                ...(typeof e.uncertainHash === 'string' && /^[0-9a-f]{64}$/.test(e.uncertainHash)
+                  ? { uncertainHash: e.uncertainHash }
                   : {}),
               }
             : {}),
@@ -529,18 +533,29 @@ function asciiHeader(raw: string | undefined): string | null {
   return cleaned || null;
 }
 
-function recordUncertainWrite(
+async function sha256HexClient(text: string): Promise<string | null> {
+  try {
+    if (!globalThis.crypto?.subtle) return null;
+    const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+    return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+async function recordUncertainWrite(
   draft: AutosaveDraft,
   rewind: boolean,
   baseRevision: number | null,
   accountId: string,
-): void {
+): Promise<void> {
   // Retain the earliest unresolved uncertain write for this campaign until reconciled.
   if (!uncertainWrites.has(draft.campaign)) {
     uncertainWrites.set(draft.campaign, { draft, rewind, baseRevision, accountId });
   }
   const existing = readPendingSyncMap()[draft.campaign];
   const u = uncertainWrites.get(draft.campaign)!;
+  const uHash = existing?.uncertainHash ?? (await sha256HexClient(u.draft.text)) ?? undefined;
   setPendingSyncEntry(draft.campaign, {
     accountId,
     turn: existing?.turn ?? draft.turn,
@@ -551,6 +566,7 @@ function recordUncertainWrite(
     uncertainSavedAt: u.draft.savedAt,
     uncertainRewind: u.rewind,
     ...(u.baseRevision !== null ? { uncertainBaseRevision: u.baseRevision } : {}),
+    ...(uHash ? { uncertainHash: uHash } : {}),
   });
 }
 
@@ -558,11 +574,22 @@ function clearUncertainWriteIfMatches(campaignId: string, draft: AutosaveDraft):
   const cur = uncertainWrites.get(campaignId);
   if (cur && cur.draft.turn === draft.turn && cur.draft.savedAt === draft.savedAt) {
     uncertainWrites.delete(campaignId);
-    const existing = readPendingSyncMap()[campaignId];
-    if (existing && existing.uncertainTurn !== undefined) {
-      const { uncertainTurn: _t, uncertainSavedAt: _s, uncertainRewind: _r, uncertainBaseRevision: _b, ...rest } = existing;
-      setPendingSyncEntry(campaignId, rest);
-    }
+  }
+  const existing = readPendingSyncMap()[campaignId];
+  if (
+    existing &&
+    existing.uncertainTurn !== undefined &&
+    (!cur || (cur.draft.turn === draft.turn && cur.draft.savedAt === draft.savedAt))
+  ) {
+    const {
+      uncertainTurn: _t,
+      uncertainSavedAt: _s,
+      uncertainRewind: _r,
+      uncertainBaseRevision: _b,
+      uncertainHash: _h,
+      ...rest
+    } = existing;
+    setPendingSyncEntry(campaignId, rest);
   }
 }
 
@@ -572,6 +599,7 @@ async function performUpload(
   baseRevision: number | null,
   current: AccountSession,
   gen: number,
+  predecessorHash?: string | null,
 ): Promise<boolean> {
   const base = accountsUrl();
   if (!base || !isCurrentSession(gen, current.account.id)) return false;
@@ -587,6 +615,7 @@ async function performUpload(
       ...(faction ? { 'X-Save-Faction': faction } : {}),
       ...(rewind ? { 'X-Save-Rewind': '1' } : {}),
       ...(effectiveBase !== null ? { 'X-Save-Base-Revision': String(effectiveBase) } : {}),
+      ...(predecessorHash ? { 'X-Save-Predecessor-Hash': predecessorHash } : {}),
       ...(gz ? { 'Content-Encoding': 'gzip' } : {}),
     };
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(draft.campaign)}`, {
@@ -627,19 +656,27 @@ async function performUpload(
     }
     if (!resp.ok) {
       // Server outcome is uncertain (5xx): always record in uncertainWrites even if a newer turn already replaced pendingUploads.
-      recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
+      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
     }
-    const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
+    // Require a valid JSON body with an integer save.revision before acknowledging; truncated/corrupt 200s are uncertain.
+    const data = (await resp.json()) as { save?: CloudSaveSummary };
     if (!isCurrentSession(gen, current.account.id)) return false;
-    if (typeof data.save?.revision === 'number') {
-      setKnownCloudRevision(draft.campaign, data.save.revision);
-      setRecordBaseRevision(draft.campaign, draft.turn, draft.savedAt, data.save.revision);
+    const ackRev = data?.save?.revision;
+    if (typeof ackRev !== 'number' || !Number.isInteger(ackRev) || ackRev < 1) {
+      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
+      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
+        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+      }
+      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      return false;
     }
+    setKnownCloudRevision(draft.campaign, ackRev);
+    setRecordBaseRevision(draft.campaign, draft.turn, draft.savedAt, ackRev);
     clearUncertainWriteIfMatches(draft.campaign, draft);
     // Only clear the pending entry and persistent sync marker if no newer draft replaced it while in flight.
     if (pendingUploads.get(draft.campaign)?.draft === draft) {
@@ -657,8 +694,8 @@ async function performUpload(
     return true;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      // Network drop: server may have committed this write — always record in uncertainWrites even if a successor queued!
-      recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
+      // Network drop or truncated JSON body: server may have committed this write — always record in uncertainWrites!
+      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id);
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
@@ -670,7 +707,8 @@ async function performUpload(
 
 /**
  * Shared reconciliation + upload path used by both uploadCloudSave and retryPendingUploads:
- * replays any uncertain predecessor write first (recovering its committed revision) before sending the latest draft.
+ * replays any uncertain predecessor write first (recovering its committed revision) before sending the latest draft,
+ * or supplies the persisted SHA-256 predecessor digest if the predecessor payload was evicted from rolling IndexedDB.
  */
 async function flushCampaignUpload(
   campaignId: string,
@@ -694,8 +732,19 @@ async function flushCampaignUpload(
   }
   const currentLatest = pendingUploads.get(campaignId);
   if (!currentLatest || currentLatest.draft !== expectedDraft) return true;
-  const latestBase = loadedTabRevisions.get(campaignId) ?? currentLatest.baseRevision;
-  return performUpload(expectedDraft, currentLatest.rewind, latestBase, current, gen);
+  // If an uncertain predecessor's payload was evicted from IndexedDB after reload, supply its persisted SHA-256 digest.
+  const persisted = readPendingSyncMap()[campaignId];
+  const evictedPredHash =
+    !uncertainWrites.has(campaignId) &&
+    persisted?.accountId === current.account.id &&
+    persisted.uncertainHash &&
+    persisted.uncertainTurn !== expectedDraft.turn
+      ? persisted.uncertainHash
+      : null;
+  const latestBase =
+    loadedTabRevisions.get(campaignId) ??
+    (evictedPredHash ? (persisted?.uncertainBaseRevision ?? currentLatest.baseRevision) : currentLatest.baseRevision);
+  return performUpload(expectedDraft, currentLatest.rewind, latestBase, current, gen, evictedPredHash);
 }
 
 export function uploadCloudSave(
@@ -735,6 +784,7 @@ export function uploadCloudSave(
     persistedBase ??
     findLatestRecordRevisionForCampaign(draft.campaign, draft.turn);
   const uncertain = uncertainWrites.get(draft.campaign);
+  const preservedHash = persistedPrior?.accountId === current.account.id ? persistedPrior.uncertainHash : undefined;
   setPendingSyncEntry(draft.campaign, {
     accountId: current.account.id,
     turn: draft.turn,
@@ -747,8 +797,17 @@ export function uploadCloudSave(
           uncertainSavedAt: uncertain.draft.savedAt,
           uncertainRewind: uncertain.rewind,
           ...(uncertain.baseRevision !== null ? { uncertainBaseRevision: uncertain.baseRevision } : {}),
+          ...(preservedHash ? { uncertainHash: preservedHash } : {}),
         }
-      : {}),
+      : preservedHash && persistedPrior?.uncertainTurn !== undefined && persistedPrior.uncertainSavedAt
+        ? {
+            uncertainTurn: persistedPrior.uncertainTurn,
+            uncertainSavedAt: persistedPrior.uncertainSavedAt,
+            uncertainRewind: !!persistedPrior.uncertainRewind,
+            ...(persistedPrior.uncertainBaseRevision !== undefined ? { uncertainBaseRevision: persistedPrior.uncertainBaseRevision } : {}),
+            uncertainHash: preservedHash,
+          }
+        : {}),
   });
 
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.

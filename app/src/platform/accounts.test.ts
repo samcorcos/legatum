@@ -106,6 +106,7 @@ describe('platform/accounts', () => {
           JSON.stringify({
             save: {
               campaignId: 'camp-9',
+              revision: 1,
               turn: 12,
               savedAt: '2026-12-13T12:00:00.000Z',
               label: 'Sam',
@@ -199,6 +200,7 @@ describe('platform/accounts', () => {
           JSON.stringify({
             save: {
               campaignId: 'camp-A',
+              revision: 1,
               turn: 6,
               savedAt: '2026-12-13T12:05:00.000Z',
               label: 'A',
@@ -283,9 +285,15 @@ describe('platform/accounts', () => {
       globalThis.fetch = vi.fn(async () => {
         if (++calls === 1) {
           await delayed;
-          return new Response(JSON.stringify({ ok: olderStatus === 200 }), { status: olderStatus });
+          return new Response(
+            JSON.stringify(olderStatus === 200 ? { ok: true, save: { campaignId: 'camp-A', revision: 1, turn: 5, savedAt: '2026-12-13T12:00:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } } : { ok: false }),
+            { status: olderStatus },
+          );
         }
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        return new Response(
+          JSON.stringify({ ok: true, save: { campaignId: 'camp-A', revision: calls, turn: 6, savedAt: '2026-12-13T12:00:06Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: calls } }),
+          { status: 200 },
+        );
       }) as unknown as typeof fetch;
 
       const save = (turn: number) =>
@@ -353,10 +361,15 @@ describe('platform/accounts', () => {
     expect(getAccountSnapshot().syncState).toBe('offline');
 
     // Once server accepts (200), rewind intent clears on subsequent normal turns.
+    let rwRev = 0;
     globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const h = (init?.headers ?? {}) as Record<string, string>;
       seenRewindHeader = h['X-Save-Rewind'] ?? null;
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      rwRev++;
+      return new Response(
+        JSON.stringify({ ok: true, save: { campaignId: 'camp-rw', revision: rwRev, turn: 6, savedAt: '2026-12-13T12:06:30Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: rwRev } }),
+        { status: 200 },
+      );
     }) as unknown as typeof fetch;
     expect(await uploadCloudSave({
       campaign: 'camp-rw',
@@ -453,7 +466,10 @@ describe('platform/accounts', () => {
           putCount++;
           const h = (init?.headers ?? {}) as Record<string, string>;
           putRewindHeader = h['X-Save-Rewind'] ?? null;
-          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+          return new Response(
+            JSON.stringify({ ok: true, save: { campaignId: 'camp-rel', revision: 2, turn: 5, savedAt: '2026-12-13T12:05:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }),
+            { status: 200 },
+          );
         }
         if (url.endsWith('/v1/saves') && method === 'GET') {
           return new Response(JSON.stringify({ saves: [] }), { status: 200 });
@@ -852,5 +868,115 @@ describe('platform/accounts', () => {
       { base: '2', turn: 12 },
     ]);
     expect(getAccountSnapshot().syncState).toBe('synced');
+  });
+
+  it('treats truncated 200 responses as uncertain and reconciles evicted predecessors via SHA-256 digest after reload', async () => {
+    const decodeTurn = async (init?: RequestInit): Promise<number> => {
+      if (init?.body instanceof Uint8Array) {
+        const ds = new Blob([init.body as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return JSON.parse(await new Response(ds).text()).turn as number;
+      }
+      return JSON.parse(String(init?.body ?? '{}')).turn as number;
+    };
+
+    // Part 1: Truncated 200 response ("{") on turn 11.
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-trunc', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ save: { campaignId: 'camp-trunc', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-trunc', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    // Return HTTP 200 with truncated JSON "{".
+    globalThis.fetch = vi.fn(async () => new Response('{', { status: 200 })) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-trunc', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' })).toBe(false);
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).toBe('offline');
+
+    // Submitting turn 12 replays 11 on base 1 (recover rev 2), then sends 12 on base 2 (rev 3).
+    const seen: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      const turn = await decodeTurn(init);
+      seen.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-trunc', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }), { status: 200 });
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-trunc', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    expect(await uploadCloudSave({ campaign: 'camp-trunc', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' })).toBe(true);
+    expect(seen).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    // Part 2: Reload after turn 11 was evicted from rolling IndexedDB (only turn 22 remains locally).
+    const origIdb = globalThis.indexedDB;
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    try {
+      resetAccountStateForTest();
+      setCampaignOwner('camp-evict', 'acc-A');
+
+      globalThis.fetch = vi.fn(async () =>
+        new Response(JSON.stringify({ save: { campaignId: 'camp-evict', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+      ) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+      // Turn 11 drops; its SHA-256 digest is persisted in pendingSync.
+      const t11Text = '{"turn":11,"evicted":true}';
+      globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+      expect(await uploadCloudSave({ campaign: 'camp-evict', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: t11Text })).toBe(false);
+
+      // Ten+ offline turns later, turn 11 is evicted from IndexedDB and only turn 22 remains locally.
+      await writeAutosave({
+        campaign: 'camp-evict',
+        turn: 22,
+        savedAt: '2026-12-13T12:22:00Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"turn":22}',
+      });
+      expect(await uploadCloudSave({ campaign: 'camp-evict', turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', text: '{"turn":22}' })).toBe(false);
+
+      // Reload: turn 11 is NOT in IndexedDB, only turn 22 is.
+      resetAccountStateForTest();
+      const expectedDigestBuf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t11Text)));
+      const expectedHash = Array.from(expectedDigestBuf, (b) => b.toString(16).padStart(2, '0')).join('');
+
+      let seenPredHash: string | null = null;
+      let seenBase: string | null = null;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/saves/camp-evict') && init?.method === 'PUT') {
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          seenPredHash = h['X-Save-Predecessor-Hash'] ?? null;
+          seenBase = h['X-Save-Base-Revision'] ?? null;
+          if (seenBase === '1' && seenPredHash === expectedHash) {
+            return new Response(JSON.stringify({ save: { campaignId: 'camp-evict', revision: 3, turn: 22, savedAt: '2026-12-13T12:22:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+        }
+        return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(seenBase).toBe('1');
+      expect(seenPredHash).toBe(expectedHash);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
   });
 });

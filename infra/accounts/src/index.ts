@@ -124,6 +124,7 @@ function toSaveSummary(r: CloudSaveRow) {
   return {
     campaignId: r.campaign_id,
     revision: r.revision,
+    contentHash: r.content_hash,
     turn: r.turn,
     savedAt: r.saved_at,
     label: r.label,
@@ -480,6 +481,8 @@ async function handlePutSave(
   const isRewind = request.headers.get("X-Save-Rewind") === "1";
   const rawBaseRev = request.headers.get("X-Save-Base-Revision");
   const baseRevision = rawBaseRev && /^\d+$/.test(rawBaseRev.trim()) ? Number(rawBaseRev.trim()) : null;
+  const rawPredHash = request.headers.get("X-Save-Predecessor-Hash")?.trim().toLowerCase() ?? "";
+  const predecessorHash = /^[0-9a-f]{64}$/.test(rawPredHash) ? rawPredHash : null;
   const faction = factionHeader || meta.faction;
   const label = meta.label;
   const now = Date.now();
@@ -514,8 +517,15 @@ async function handlePutSave(
         return json({ ok: true, save: toSaveSummary(existing) });
       }
       if (baseRevision !== null) {
+        // Allow advancing past a lost-ack predecessor whose payload was evicted from local rolling storage
+        // ONLY when the client supplies the exact SHA-256 digest of the committed revision (baseRevision + 1).
+        const matchesEvictedPredecessor =
+          predecessorHash !== null &&
+          existing.revision === baseRevision + 1 &&
+          existing.content_hash.length === 64 &&
+          constantTimeEqual(existing.content_hash, predecessorHash);
         // Explicit base revision mismatch means divergent lineage (e.g., remote rewind): reject before timestamp fallback.
-        if (baseRevision !== existing.revision) {
+        if (baseRevision !== existing.revision && !matchesEvictedPredecessor) {
           await env.SAVES.delete(objectKey);
           return json({ error: "Save conflicts with a newer cloud revision.", reason: "conflict", save: toSaveSummary(existing) }, 409);
         }
@@ -663,6 +673,7 @@ async function handlePutSave(
     save: {
       campaignId,
       revision: nextRevision,
+      contentHash,
       turn: meta.turn,
       savedAt: meta.savedAt,
       label,
@@ -744,7 +755,7 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, X-Save-Faction, X-Save-Rewind, X-Save-Base-Revision",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, X-Save-Faction, X-Save-Rewind, X-Save-Base-Revision, X-Save-Predecessor-Hash",
             "Access-Control-Max-Age": "86400",
           },
         }),
