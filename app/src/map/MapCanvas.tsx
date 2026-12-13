@@ -400,7 +400,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A unit that fights only at range previews a shot at an enemy it can hit (commands.moveSelected shoots there), so the
   // preview, the forecast and the cursor read as in ranged mode without entering it.
   const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
-  const aim: typeof mode = mode === 'normal' && view && ownSel && shotTarget && shootsOnTap(view, ownSel, shotTarget) ? 'ranged' : mode;
+  const aim: typeof mode = view && ownSel && shotTarget && shootsOnTap(view, ownSel, shotTarget, mode) ? 'ranged' : mode;
   const intent = view && hover && !pingMode ? pointerIntent(view, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
   const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
