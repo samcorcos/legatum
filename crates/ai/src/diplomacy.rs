@@ -5,6 +5,40 @@ use legatum_core::diplomacy::{RelationState, TreatyKind};
 use legatum_core::{Hex, Order, PlayerView, TeamId, UnitKind};
 use std::collections::BTreeSet;
 
+#[derive(Default)]
+struct AllianceExplanation {
+    notes: Vec<String>,
+    terms: Vec<(&'static str, i32)>,
+}
+
+impl AllianceExplanation {
+    fn finish(self, score: Option<i32>) -> legatum_core::diplomacy::DecisionExplanation {
+        // Core accepts at most twelve reasons. Reserve the last for the decision.
+        let mut reasons = self.notes;
+        reasons.truncate(10);
+        let slots = 11 - reasons.len();
+        let shown = if self.terms.len() > slots {
+            slots - 1
+        } else {
+            self.terms.len()
+        };
+        let (visible, remaining) = self.terms.split_at(shown);
+        reasons.extend(
+            visible
+                .iter()
+                .map(|(label, value)| format!("{label}: {value:+}")),
+        );
+        if !remaining.is_empty() {
+            let rest: i32 = remaining.iter().map(|(_, value)| value).sum();
+            reasons.push(format!("Other factors: {rest:+}"));
+        }
+        if let Some(score) = score {
+            reasons.push(format!("Final score {score}; accept at zero or higher"));
+        }
+        legatum_core::diplomacy::DecisionExplanation { score, reasons }
+    }
+}
+
 /// Turns an AI must know a team before offering it an Alliance. Every team is public on the
 /// victory race from turn 1, so this is game turns since the start: no AI opens with an
 /// Alliance.
@@ -603,18 +637,6 @@ impl Planner<'_> {
             .is_some_and(|a| a.blocked_reason.is_none())
     }
 
-    pub(crate) fn response_base_score(
-        &self,
-        other: TeamId,
-        kind: TreatyKind,
-        order: &Order,
-        budget: &TreatyBudget,
-        oath_target: Option<TeamId>,
-    ) -> Option<i32> {
-        self.response_base_score_with_veto(other, kind, order, budget, oath_target)
-            .ok()
-    }
-
     pub(crate) fn response_base_score_with_veto(
         &self,
         other: TeamId,
@@ -623,12 +645,30 @@ impl Planner<'_> {
         budget: &TreatyBudget,
         oath_target: Option<TeamId>,
     ) -> Result<i32, crate::deals::TreatyVeto> {
+        self.response_base_score(other, kind, order, budget, oath_target, None)
+    }
+
+    fn response_base_score(
+        &self,
+        other: TeamId,
+        kind: TreatyKind,
+        order: &Order,
+        budget: &TreatyBudget,
+        oath_target: Option<TeamId>,
+        explanation: Option<&mut AllianceExplanation>,
+    ) -> Result<i32, crate::deals::TreatyVeto> {
         if (oath_target == Some(other) && kind == TreatyKind::Alliance)
             || (kind == TreatyKind::Peace && !self.wants_peace(other))
         {
-            Ok(-100)
+            let score = -100;
+            if let Some(details) = explanation {
+                details
+                    .terms
+                    .push(("The Iron Guard needs this border", score));
+            }
+            Ok(score)
         } else {
-            self.treaty_score_with_veto(other, kind, order, budget)
+            self.treaty_score_with_veto(other, kind, order, budget, explanation)
         }
     }
 
@@ -681,7 +721,17 @@ impl Planner<'_> {
                 accept: true,
                 explanation: None,
             };
-            let score = self.response_base_score(other, p.kind, &accept, &budget, oath_target);
+            let mut explanation =
+                (p.kind == TreatyKind::Alliance).then(AllianceExplanation::default);
+            let base = self.response_base_score(
+                other,
+                p.kind,
+                &accept,
+                &budget,
+                oath_target,
+                explanation.as_mut(),
+            );
+            let score = base.ok();
             // Deals (rules 61): count the offer's Gold (`deals.rs`).
             let score = if deals {
                 self.deal_response_score(p, other, score)
@@ -691,8 +741,8 @@ impl Planner<'_> {
             let order = Order::RespondToProposal {
                 proposal: p.id,
                 accept: self.diplomatic_action_legal(&accept) && score.is_some_and(|s| s >= 0),
-                explanation: (p.kind == TreatyKind::Alliance)
-                    .then(|| self.explain_response(p, score, &accept, &budget)),
+                explanation: explanation
+                    .map(|details| self.explain_response(other, base, score, &accept, details)),
             };
             if self.diplomatic_action_legal(&order) {
                 if matches!(order, Order::RespondToProposal { accept: true, .. })
@@ -1234,20 +1284,18 @@ impl Planner<'_> {
 
     fn explain_response(
         &self,
-        p: &legatum_core::diplomacy::PeaceProposal,
+        other: TeamId,
+        base: Result<i32, crate::deals::TreatyVeto>,
         score: Option<i32>,
         order: &Order,
-        budget: &TreatyBudget,
+        mut details: AllianceExplanation,
     ) -> legatum_core::diplomacy::DecisionExplanation {
+        use crate::deals::{DealRefusalReason, TreatyVeto};
         let v = self.view();
-        let target = self.diplomatic_target();
-        let mut reasons = vec![
-            "Base score: -10".into(),
-            format!("Proposer victory progress: {}%", progress(v, p.from)),
-        ];
-        if score == Some(-100) && self.sparta_expedition_target() == Some(p.from) {
-            reasons.push("The Iron Guard war needs this nearby border; honor existing notice periods before war".into());
-        }
+        details.notes.push(format!(
+            "Proposer victory progress: {}%",
+            progress(v, other)
+        ));
         if let Some(reason) = v
             .diplomacy
             .actions
@@ -1255,80 +1303,31 @@ impl Planner<'_> {
             .find(|a| legatum_core::diplomacy::same_action(&a.order, order))
             .and_then(|a| a.blocked_reason.clone())
         {
-            reasons.push(reason);
+            details.notes.push(reason);
         }
-        if p.kind == TreatyKind::Alliance {
-            if progress(v, p.from) >= (self.decisions.ally_offer_progress as u32)
-                && self.shared_leader_war(p.from).is_none_or(|lead| {
-                    lead < progress(v, p.from) + 10
-                        || progress(v, p.from) >= (self.decisions.ally_progress_limit as u32)
-                })
-            {
-                reasons.push("A prospective ally has reached 60% victory progress".into());
+        match base {
+            Err(TreatyVeto::Public(DealRefusalReason::NearVictory)) => details
+                .notes
+                .push("The proposer is too close to victory".into()),
+            Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => {
+                details.notes.push("They broke an alliance with us".into())
             }
-            if betrayed(v, p.from, v.team) {
-                reasons.push("They broke an alliance with us; we won't ally yet".into());
-            }
-            if target.is_some_and(|x| x != v.team && x != p.from) {
-                reasons.push("We face the same coalition target: +25".into());
-            }
-            let shared_enemy = v
-                .standings
-                .iter()
-                .any(|s| v.teams_at_war(v.team, s.team) && v.teams_at_war(p.from, s.team));
-            if shared_enemy {
-                reasons.push("Shared enemy: +25".into());
-            }
-            if !shared_enemy && !target.is_some_and(|x| x != v.team && x != p.from) {
-                reasons.push(
-                    "No shared enemy or coalition target: +0 (a coalition forms against a team \
-                     strictly ahead at 60% with a 15-point lead, or at 80%)"
-                        .into(),
-                );
-            }
-            let distance = nearest_known(v, p.from);
-            let (ours, theirs) = (strength(v, v.team), strength(v, p.from));
-            let opportunity = alliance_opportunity(self.knobs.aggression, ours, theirs, distance);
-            reasons.extend(self.alliance_war_value(order).1);
-            reasons.push(format!(
-                "Their army it keeps off us: +{}; wars it forecloses: -{}",
-                alliance_security(ours, theirs, distance),
-                opportunity
-            ));
-            let c = treaty_cost(v, p.kind, p.from);
-            reasons.push(format!(
-                "{} Gold/turn upkeep: score -{}",
-                treaty_upkeep(v, p.kind, p.from),
-                c.penalty
-            ));
-            if let Some(lead) = self.shared_leader_war(p.from) {
-                reasons.push(format!(
-                    "We both fight the leader ({lead}% of its target): its win costs more than \
-                     the upkeep, +{}",
-                    leader_war_value(lead)
-                ));
-            } else if !c.affordable {
-                reasons.push("The upkeep would empty our treasury within 20 turns".into());
-            }
-            reasons.push(format!(
-                "Alliances held or committed: {} (score -{})",
-                budget.held,
-                TREATY_HELD_PENALTY * budget.held
-            ));
+            Err(_) => details
+                .notes
+                .push("Our plans or treasury prevent this agreement".into()),
+            Ok(_) => {}
         }
-        if self.endangered() {
-            reasons.push("Endangered: alliance security +15".into());
-        }
-        if score.is_none() {
-            reasons.push(
-                "Victory progress, a betrayal or the Gold cost prevents this agreement".into(),
-            );
-        }
-        reasons.truncate(11);
         if let Some(score) = score {
-            reasons.push(format!("Final score {score}; accept at zero or higher"));
+            let adjustment = score - base.unwrap_or(0);
+            if adjustment != 0 {
+                details.terms.push(("Deal terms", adjustment));
+            }
+        } else if base.is_ok() {
+            details
+                .notes
+                .push("The deal terms prevent this agreement".into());
         }
-        legatum_core::diplomacy::DecisionExplanation { score, reasons }
+        details.finish(score)
     }
 
     /// What answering an ally's call to arms against `target` with Join is worth to us: the
@@ -1381,12 +1380,10 @@ impl Planner<'_> {
             ));
         }
         if joined > 0 {
-            notes.push(format!("Wars we would join: {joined} (score {cost:+})"));
+            notes.push(format!("Wars we would join: {joined}"));
         }
         if helpers > 0 {
-            notes.push(format!(
-                "Allies who would join our wars: {helpers} (score {gain:+})"
-            ));
+            notes.push(format!("Allies who would join our wars: {helpers}"));
         }
         (cost + gain, notes)
     }
@@ -1550,15 +1547,17 @@ impl Planner<'_> {
         order: &Order,
         budget: &TreatyBudget,
     ) -> Option<i32> {
-        self.treaty_score_with_veto(other, kind, order, budget).ok()
+        self.treaty_score_with_veto(other, kind, order, budget, None)
+            .ok()
     }
 
-    pub(crate) fn treaty_score_with_veto(
+    fn treaty_score_with_veto(
         &self,
         other: TeamId,
         kind: TreatyKind,
         order: &Order,
         budget: &TreatyBudget,
+        explanation: Option<&mut AllianceExplanation>,
     ) -> Result<i32, crate::deals::TreatyVeto> {
         use crate::deals::{DealRefusalReason, TreatyVeto};
         // Deals (rules 61, 107): Open Borders and standalone Trade (`deals.rs`).
@@ -1703,7 +1702,7 @@ impl Planner<'_> {
                 let (ours, theirs) = (strength(v, v.team), strength(v, other));
                 let opportunity =
                     alliance_opportunity(self.knobs.aggression, ours, theirs, distance);
-                let (war_value, _) = self.alliance_war_value(order);
+                let (war_value, war_notes) = self.alliance_war_value(order);
                 // A pact made while a conqueror approaches can draft us into its
                 // next war. Price that commitment until every city has a defender
                 // and one field unit can answer the call.
@@ -1721,25 +1720,72 @@ impl Planner<'_> {
                     .filter(|u| u.military && u.kind != UnitKind::Scout)
                     .count();
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
-                -10 + 25 * i32::from(shared_enemy)
-                    + war_value
-                    + shared_leader.map_or(0, leader_war_value)
-                    + 25 * i32::from(coalition)
-                    + 20 * i32::from(shared_threat)
-                    + 15 * i32::from(self.endangered())
-                    + alliance_security(ours, theirs, distance)
-                        * (100 - self.decisions.ally_exit_discount_percent)
-                        / 100
-                    - opportunity
-                    - self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2
-                    - self.decisions.ally_passage_cost * treaty_reach(distance) / 100
-                    - 80 * i32::from(leader == Some(other))
-                    - penalty
-                    - TREATY_HELD_PENALTY * budget.held
-                    - self.bloc_size_cost(other)
-                    + self.runaway_alliance_value(other)
-                    + self.runaway_bloc_value(other)
-                    - warning.min(100) * unready
+                let terms = [
+                    ("Base score", -10),
+                    ("Shared enemy", 25 * i32::from(shared_enemy)),
+                    ("Wars joined by either side", war_value),
+                    (
+                        "We both fight the leader",
+                        shared_leader.map_or(0, leader_war_value),
+                    ),
+                    (
+                        "We face the same coalition target",
+                        25 * i32::from(coalition),
+                    ),
+                    ("Shared threat", 20 * i32::from(shared_threat)),
+                    ("We are in danger", 15 * i32::from(self.endangered())),
+                    (
+                        "Security after the exit discount",
+                        alliance_security(ours, theirs, distance)
+                            * (100 - self.decisions.ally_exit_discount_percent)
+                            / 100,
+                    ),
+                    ("Wars we give up", -opportunity),
+                    (
+                        "Shared vision",
+                        -self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2,
+                    ),
+                    (
+                        "Military passage",
+                        -self.decisions.ally_passage_cost * treaty_reach(distance) / 100,
+                    ),
+                    (
+                        "Alliance with the leader",
+                        -80 * i32::from(leader == Some(other)),
+                    ),
+                    ("Upkeep cost", -penalty),
+                    (
+                        "Alliances held or committed",
+                        -TREATY_HELD_PENALTY * budget.held,
+                    ),
+                    ("Alliance size", -self.bloc_size_cost(other)),
+                    (
+                        "Ally against a runaway leader",
+                        self.runaway_alliance_value(other),
+                    ),
+                    (
+                        "Coalition against a runaway leader",
+                        self.runaway_bloc_value(other),
+                    ),
+                    ("Unprepared for war", -warning.min(100) * unready),
+                ];
+                if let Some(details) = explanation {
+                    details.notes = war_notes;
+                    if !shared_enemy && !coalition {
+                        details
+                            .notes
+                            .push("No shared enemy or coalition target".into());
+                    }
+                    details.notes.push(format!(
+                        "{} Gold/turn upkeep, {} alliances held or committed",
+                        treaty_upkeep(v, kind, other),
+                        budget.held
+                    ));
+                    details
+                        .terms
+                        .extend(terms.into_iter().filter(|&(_, value)| value != 0));
+                }
+                terms.iter().map(|(_, value)| value).sum()
             }
             TreatyKind::Peace => {
                 // A plan that chose Peace with this team accepts it whatever the score says.
@@ -2763,6 +2809,24 @@ mod tests {
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::view::TeamStanding;
     use legatum_core::{Faction, PlayerId, UnitKind};
+
+    #[test]
+    fn alliance_explanation_groups_the_signed_remainder() {
+        let mut details = AllianceExplanation {
+            notes: vec!["Proposer victory progress: 15%".into()],
+            terms: vec![("Bonus", 2); 9],
+        };
+        details.terms.extend([("Cost", -7), ("Bonus", 3)]);
+        let e = details.finish(Some(14));
+        assert_eq!(e.reasons.len(), 12);
+        let sum: i32 = e.reasons[1..11]
+            .iter()
+            .map(|r| r.rsplit_once(": ").unwrap().1.parse::<i32>().unwrap())
+            .sum();
+        assert_eq!(Some(sum), e.score);
+        assert_eq!(e.reasons[10], "Other factors: -4");
+        assert_eq!(e.reasons[11], "Final score 14; accept at zero or higher");
+    }
 
     #[test]
     fn pre_hold_leader_cannot_buy_off_an_active_valuable_siege() {

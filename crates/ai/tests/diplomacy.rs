@@ -717,11 +717,17 @@ fn accepts(v: &PlayerView) -> bool {
 }
 
 fn alliance_reasons(v: &PlayerView) -> Vec<String> {
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Russia, 99, v.me, AiDifficulty::Hard);
+    let order = brain
+        .orders(v)
+        .into_iter()
+        .find(|o| matches!(o, Order::RespondToProposal { .. }))
+        .unwrap();
     let Order::RespondToProposal {
         accept,
         explanation: Some(e),
         ..
-    } = response(v)
+    } = order
     else {
         panic!("missing alliance explanation")
     };
@@ -729,7 +735,9 @@ fn alliance_reasons(v: &PlayerView) -> Vec<String> {
     let sum: i32 = e
         .reasons
         .iter()
-        .filter_map(|r| r.rsplit_once(": ")?.1.parse::<i32>().ok())
+        .filter_map(|r| r.rsplit_once(": "))
+        .filter(|(_, value)| value.starts_with(['+', '-']))
+        .map(|(_, value)| value.parse::<i32>().unwrap())
         .sum();
     assert_eq!(sum, score, "{e:?}");
     assert_eq!(accept, score >= 0);
@@ -739,6 +747,7 @@ fn alliance_reasons(v: &PlayerView) -> Vec<String> {
 #[test]
 fn two_city_alliance_explains_shared_vision() {
     let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
     let mut second = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
     second.id = CityId(4);
     second.pos = h(4, 12);
@@ -751,6 +760,7 @@ fn two_city_alliance_explains_shared_vision() {
 #[test]
 fn nearby_alliance_explains_passage_and_discounted_security() {
     let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
     v.cities
         .iter_mut()
         .find(|c| c.owner == PlayerId(1))
