@@ -146,6 +146,14 @@ export function setCampaignOwner(campaignId: string, accountId: string): void {
   localSet(CAMPAIGN_OWNERS_STORAGE, JSON.stringify(Object.fromEntries(entries)));
 }
 
+export function clearCampaignOwner(campaignId: string): void {
+  const owners = readCampaignOwners();
+  if (campaignId in owners) {
+    delete owners[campaignId];
+    localSet(CAMPAIGN_OWNERS_STORAGE, JSON.stringify(owners));
+  }
+}
+
 /** Claim ownership of a newly created campaign when signed in. */
 export function claimNewCampaignIfSignedIn(campaignId: string): void {
   const session = snapshot.session;
@@ -371,12 +379,13 @@ async function performUpload(
     }
     if (resp.status === 409) {
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
+      if (!isCurrentSession(gen, current.account.id)) return false;
       if (data.reason === 'stale') {
         // Server genuinely holds a newer turn/revision; only clear if no newer draft was queued while in flight.
         if (pendingUploads.get(draft.campaign)?.draft === draft) {
           pendingUploads.delete(draft.campaign);
+          clearCampaignRewindPending(draft.campaign);
         }
-        clearCampaignRewindPending(draft.campaign);
         const nextSaves = data.save
           ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
           : snapshot.cloudSaves;
@@ -401,12 +410,13 @@ async function performUpload(
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
     }
-    // Only clear the pending entry if no newer draft replaced it while this request was in flight.
+    const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
+    if (!isCurrentSession(gen, current.account.id)) return false;
+    // Only clear the pending entry and persistent rewind marker if no newer draft replaced it while in flight.
     if (pendingUploads.get(draft.campaign)?.draft === draft) {
       pendingUploads.delete(draft.campaign);
+      clearCampaignRewindPending(draft.campaign);
     }
-    clearCampaignRewindPending(draft.campaign);
-    const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
     const nextSaves = data.save
       ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
       : snapshot.cloudSaves;
@@ -490,12 +500,49 @@ export function retryPendingUploads(): Promise<void> {
   return run;
 }
 
+async function restorePendingRewindsFromLocal(current: AccountSession, gen: number): Promise<void> {
+  const rewinds = readPendingRewinds();
+  if (rewinds.size === 0) return;
+  try {
+    const local = await listAutosaves();
+    if (!isCurrentSession(gen, current.account.id)) return;
+    for (const campaignId of rewinds) {
+      if (pendingUploads.has(campaignId)) continue;
+      if (getCampaignOwner(campaignId) !== current.account.id) continue;
+      const match = local.find((r) => r.campaign === campaignId);
+      if (match) {
+        pendingUploads.set(campaignId, {
+          draft: {
+            campaign: match.campaign,
+            turn: match.turn,
+            savedAt: match.savedAt,
+            label: match.label,
+            faction: match.faction,
+            text: match.text,
+          },
+          rewind: true,
+          accountId: current.account.id,
+        });
+      }
+    }
+    if (pendingUploads.size > 0) {
+      updateSnapshot({ pendingCount: pendingUploads.size });
+    }
+  } catch {
+    // Ignore local IndexedDB errors; persistent rewind markers remain intact.
+  }
+}
+
 export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return null;
   const gen = sessionGeneration;
   updateSnapshot({ loadingSaves: true });
+
+  // Restore any persisted offline rewinds from local autosaves so a page reload never reports "synced" prematurely.
+  await restorePendingRewindsFromLocal(current, gen);
+  if (!isCurrentSession(gen, current.account.id)) return null;
 
   // Retry any failed uploads first so a list refresh never masks an unsynced turn.
   if (pendingUploads.size > 0) {
@@ -517,11 +564,16 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
       return null;
     }
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
+    // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
+    if (!isCurrentSession(gen, current.account.id)) return null;
     const saves = Array.isArray(data.saves) ? data.saves : [];
+    const hasUnresolvedRewind = Array.from(readPendingRewinds()).some(
+      (cid) => getCampaignOwner(cid) === current.account.id,
+    );
     updateSnapshot({
       cloudSaves: saves,
       loadingSaves: false,
-      syncState: pendingUploads.size > 0 ? 'offline' : 'synced',
+      syncState: pendingUploads.size > 0 || hasUnresolvedRewind ? 'offline' : 'synced',
     });
     return saves;
   } catch {
@@ -575,6 +627,9 @@ export async function deleteCloudSave(campaignId: string): Promise<boolean> {
     }
     if (!resp.ok) return false;
     pendingUploads.delete(campaignId);
+    // Clear local ownership & pending rewind so signing out and back in never recreates a deleted cloud campaign.
+    clearCampaignOwner(campaignId);
+    clearCampaignRewindPending(campaignId);
     updateSnapshot({
       cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
       pendingCount: pendingUploads.size,

@@ -253,6 +253,16 @@ describe("legatum-accounts worker", () => {
     expect(await check7.text()).toBe(turn7Rewind);
     const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-ord/` });
     expect(objs.objects).toHaveLength(1);
+
+    // A delayed pre-rewind turn 10 (with an older savedAt than the rewind) must be rejected as stale!
+    const delayedPreRewind10 = makeSaveJson(10, "2026-12-13T12:11:00.000Z");
+    const rDelayed = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      method: "PUT",
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" },
+      body: delayedPreRewind10,
+    });
+    expect(rDelayed.status).toBe(409);
+    expect(((await rDelayed.json()) as { reason?: string }).reason).toBe("stale");
   });
 
   it("prunes oldest cloud saves past MAX_CLOUD_SAVES", async () => {
@@ -379,9 +389,17 @@ describe("legatum-accounts worker", () => {
       .bind(`saves/${user.account.id}/`, Date.now())
       .run();
 
-    // Calling /health drains pending_r2_deletes cleanly.
-    const health = await SELF.fetch("https://accounts.playlegatum.com/health", { headers: { Origin: ORIGIN } });
-    expect(health.status).toBe(200);
+    // Calling an authenticated endpoint (or /health) drains both prefix and exact-key pending_r2_deletes automatically.
+    const exactKey = `saves/${user.account.id}/camp-2/single.json.gz`;
+    await testEnv.SAVES.put(exactKey, await gzipBytes(makeSaveJson(5)));
+    await testEnv.DB.prepare("INSERT INTO pending_r2_deletes (prefix, created_at) VALUES (?, ?)")
+      .bind(exactKey, Date.now())
+      .run();
+
+    const listResp = await SELF.fetch("https://accounts.playlegatum.com/v1/saves", {
+      headers: { Origin: ORIGIN, Authorization: `Bearer ${user.token}` },
+    });
+    expect(listResp.status).toBe(200);
 
     const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/` });
     expect(objs.objects).toHaveLength(0);

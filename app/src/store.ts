@@ -692,7 +692,7 @@ async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<
     navigate(buildUrl(target.id, { continue: campaign }));
     return true;
   }
-  if (!(await handOffSave(JSON.stringify(save)))) return false;
+  if (!(await handOffSave(JSON.stringify(save), campaign ?? undefined))) return false;
   navigate(buildUrl(target.id, { open: 'save' }));
   return true;
 }

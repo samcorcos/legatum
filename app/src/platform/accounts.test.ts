@@ -13,9 +13,12 @@ import {
   setAccountsUrlForTest,
   setCampaignOwner,
   signOut,
+  syncAfterSignIn,
   uploadCloudSave,
   verifySignInCode,
 } from './accounts';
+import { resetAutosaveStoreForTests, writeAutosave } from './autosaveStore';
+import { IDBFactory } from 'fake-indexeddb';
 
 const makeStorage = () => {
   const map = new Map<string, string>();
@@ -244,6 +247,7 @@ describe('platform/accounts', () => {
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     }) as unknown as typeof fetch;
     const inflightA = refreshCloudSaves();
+    await vi.waitFor(() => expect(typeof resolveStale).toBe('function'));
     await signOut();
     globalThis.localStorage.setItem(
       'legatum.account.v1',
@@ -369,5 +373,112 @@ describe('platform/accounts', () => {
       text: '{"turn":7}',
     })).toBe(true);
     expect(seenRewindHeader).toBeNull();
+  });
+
+  it('ignores response body from account A when account B signs in between headers and body', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+
+    let resolveBody!: (v: unknown) => void;
+    const fakeResp = {
+      ok: true,
+      status: 200,
+      json: () => new Promise((r) => { resolveBody = r; }),
+    } as unknown as Response;
+    globalThis.fetch = vi.fn(async () => fakeResp) as unknown as typeof fetch;
+
+    const reqA = refreshCloudSaves();
+    await vi.waitFor(() => expect(typeof resolveBody).toBe('function'));
+
+    // Switch to account B while A's JSON body is still pending.
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'b'.repeat(64), account: { id: 'acc-B', email: 'b@example.com' } }),
+    );
+    resetAccountStateForTest();
+
+    resolveBody({
+      saves: [{ campaignId: 'camp-A-secret', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 }],
+    });
+    await reqA;
+
+    expect(getAccountSession()?.account.id).toBe('acc-B');
+    expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+  });
+
+  it('restores pending offline rewind on reload refresh and does not recreate a deleted cloud campaign on re-login', async () => {
+    const origIdb = globalThis.indexedDB;
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    try {
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+      setCampaignOwner('camp-rel', 'acc-A');
+
+      // Local autosave holds rewound turn 5; initial offline rewind upload fails.
+      await writeAutosave({
+        campaign: 'camp-rel',
+        turn: 5,
+        savedAt: '2026-12-13T12:05:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"version":1,"turn":5,"game":"{}"}',
+      });
+      globalThis.fetch = vi.fn(async () => new Response('offline', { status: 503 })) as unknown as typeof fetch;
+      expect(await uploadCloudSave({
+        campaign: 'camp-rel',
+        turn: 5,
+        savedAt: '2026-12-13T12:05:00.000Z',
+        label: 'A',
+        faction: 'Rome',
+        text: '{"version":1,"turn":5,"game":"{}"}',
+      }, { rewind: true })).toBe(false);
+
+      // Simulate reload and immediately call refreshCloudSaves (as TitleScreen does).
+      resetAccountStateForTest();
+      let putRewindHeader: string | null = null;
+      let putCount = 0;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        if (url.endsWith('/v1/saves/camp-rel') && method === 'PUT') {
+          putCount++;
+          const h = (init?.headers ?? {}) as Record<string, string>;
+          putRewindHeader = h['X-Save-Rewind'] ?? null;
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        if (url.endsWith('/v1/saves') && method === 'GET') {
+          return new Response(JSON.stringify({ saves: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      await refreshCloudSaves();
+      expect(putCount).toBe(1);
+      expect(putRewindHeader).toBe('1');
+      expect(getAccountSnapshot().syncState).toBe('synced');
+
+      // Delete the cloud campaign, sign out, and sign back in: syncAfterSignIn must NOT recreate it.
+      expect(await deleteCloudSave('camp-rel')).toBe(true);
+      expect(getCampaignOwner('camp-rel')).toBeNull();
+      await signOut();
+      globalThis.localStorage.setItem(
+        'legatum.account.v1',
+        JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+      );
+      resetAccountStateForTest();
+
+      putCount = 0;
+      await syncAfterSignIn();
+      expect(putCount).toBe(0);
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
+    }
   });
 });

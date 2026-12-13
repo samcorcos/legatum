@@ -20,7 +20,7 @@ import { buildTime } from '../buildTime';
 import { browserNote } from '../platform/browser';
 import { isAstraPlaytestPage, PRIVACY_URL, uploadsGames } from '../platform/gameUpload';
 import { isOlderVersionMessage, loadErrorMessage, olderAutosaveMessage, parseSaveFile, saveHasCurrentRules, saveRulesVersion } from '../saveErrors';
-import { buildForSave, isBehind, navigate, newestUrl, pageLaunch, takeHandedOffSave } from '../platform/versions';
+import { buildForSave, isBehind, navigate, newestUrl, pageLaunch, takeHandedOffEntry } from '../platform/versions';
 import { useSiteBuilds } from '../ui/useSiteBuilds';
 import { OpenGamesList } from '../ui/OpenGamesList';
 import { MIN_SEATS } from '../lobby';
@@ -228,10 +228,25 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
       if (slot?.save) void continueAuto(slot.record, slot.save);
     } else if (launch.kind === 'open') {
       launchHandled = true;
-      void takeHandedOffSave().then((text) => {
-        if (!text) return;
+      void takeHandedOffEntry().then((entry) => {
+        if (!entry) return;
         try {
-          void loadSave(parseSaveFile(text), true);
+          const save = parseSaveFile(entry.text);
+          if (entry.campaign) {
+            void continueAutosave(
+              {
+                id: `${entry.campaign}:${save.turn}`,
+                campaign: entry.campaign,
+                turn: save.turn,
+                savedAt: save.savedAt,
+                label: save.names.join(' & '),
+                text: entry.text,
+              },
+              save,
+            );
+          } else {
+            void loadSave(save, true);
+          }
         } catch (e) {
           set({ error: loadErrorMessage(e) });
         }

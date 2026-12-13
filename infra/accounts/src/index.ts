@@ -150,11 +150,26 @@ async function drainPendingR2Deletes(env: Env): Promise<void> {
     .all<{ prefix: string }>();
   for (const row of rows.results) {
     try {
-      await deleteAccountPrefix(env.SAVES, row.prefix);
+      if (row.prefix.endsWith("/")) {
+        await deleteAccountPrefix(env.SAVES, row.prefix);
+      } else {
+        await env.SAVES.delete(row.prefix);
+      }
       await env.DB.prepare("DELETE FROM pending_r2_deletes WHERE prefix = ?").bind(row.prefix).run();
     } catch {
       // Leave the durable row in pending_r2_deletes for the next retry.
     }
+  }
+}
+
+async function deleteObjectOrQueue(env: Env, objectKey: string): Promise<void> {
+  try {
+    await env.SAVES.delete(objectKey);
+  } catch {
+    await env.DB.prepare("INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at) VALUES (?, ?)")
+      .bind(objectKey, Date.now())
+      .run()
+      .catch(() => undefined);
   }
 }
 
@@ -413,9 +428,9 @@ function isIncomingNewer(
 ): boolean {
   const incomingMs = Date.parse(incoming.savedAt) || 0;
   const existingMs = Date.parse(existing.saved_at) || 0;
-  if (isRewind) {
-    return incomingMs >= existingMs;
-  }
+  // A save with an older saved_at timestamp is always stale (e.g., a delayed pre-rewind turn arriving after a rewind).
+  if (incomingMs < existingMs) return false;
+  if (isRewind) return true;
   if (incoming.turn > existing.turn) return true;
   if (incoming.turn === existing.turn && incomingMs >= existingMs) return true;
   return false;
@@ -575,9 +590,9 @@ async function handlePutSave(
     return json({ error: "Save conflicted with another update. Please retry.", reason: "retry" }, 503);
   }
 
-  // Delete the superseded R2 object after D1 points to the new revision.
+  // Delete the superseded R2 object after D1 points to the new revision (queueing on transient R2 error).
   if (supersededKey && supersededKey !== objectKey) {
-    await env.SAVES.delete(supersededKey);
+    await deleteObjectOrQueue(env, supersededKey);
   }
 
   // Prune oldest campaigns beyond MAX_CLOUD_SAVES using conditional revision deletes.
@@ -598,7 +613,7 @@ async function handlePutSave(
       .bind(auth.account.id, row.campaign_id, row.revision)
       .first<{ object_key: string }>();
     if (deleted?.object_key) {
-      await env.SAVES.delete(deleted.object_key);
+      await deleteObjectOrQueue(env, deleted.object_key);
     }
   }
 
@@ -644,13 +659,13 @@ async function handleDeleteSave(auth: { account: AccountRow }, campaignId: strin
     .bind(auth.account.id, campaignId)
     .first<{ object_key: string }>();
   if (deleted?.object_key) {
-    await env.SAVES.delete(deleted.object_key);
+    await deleteObjectOrQueue(env, deleted.object_key);
   }
   return json({ ok: true });
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
 
@@ -685,11 +700,12 @@ export default {
       return cors(origin, await handleVerifyCode(request, env));
     }
 
-    // Authenticated endpoints.
+    // Authenticated endpoints: opportunistically drain any queued R2 deletes.
     const auth = await authenticate(request, env);
     if (!auth) {
       return cors(origin, json({ error: "Sign in required." }, 401));
     }
+    await drainPendingR2Deletes(env);
 
     if (request.method === "GET" && url.pathname === "/v1/account") {
       return cors(origin, await handleGetAccount(auth, env));
