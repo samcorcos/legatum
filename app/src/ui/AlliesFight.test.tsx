@@ -11,6 +11,9 @@ import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { incomingOffers, proposalCounterparty } from '../diplomacy';
+import { contextFromViews, formatEvent } from '../format';
+import { describeOrder } from '../orders';
+import { empireTitle } from '../empires';
 import { pendingDecisions } from '../turnFlow';
 import type { PlayerView } from '../types';
 
@@ -133,6 +136,28 @@ it('an incoming Peace ends one war and names the offerers allied war that contin
   expect(accept.disabled).toBe(false);
   act(() => accept.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'RespondToProposal', proposal: 5, accept: true }]);
+});
+
+it.each([0, 2])('Peace omits eliminated enemies of signer %i from the offer, responses and report', (signer) => {
+  for (const [a, b] of [[0, 2], [signer, 1], [signer, 3]]) relation(a, b).state = 'War';
+  client.debugState().diplomacy!.proposals = [{ id: 5, kind: 'Peace', from: 2, to: 0, proposer: 3,
+    created_turn: 1, respond_by: 4, relation_version: relation(0, 2).version, consents: [2] }];
+  const v = client.view(0);
+  v.players.find((p) => p.team === 1)!.alive = false;
+  const proposal = v.diplomacy.proposals[0];
+  const enemy = empireTitle(v, 3);
+  const live = signer === 0 ? `Your war with ${enemy} continues.`
+    : `The war between ${empireTitle(v, 2)} and ${enemy} continues.`;
+  show(v);
+  const signed = formatEvent({ type: 'ProposalAccepted', proposal, effective_turn: 2 }, contextFromViews(null, v));
+  for (const text of [
+    container.querySelector('.offer-card')!.textContent!,
+    ...[true, false].map((accept) => describeOrder({ type: 'RespondToProposal', proposal: 5, accept }, v)),
+    signed.details.join(' '),
+  ]) {
+    expect(text).toContain(live);
+    expect(text).not.toContain(empireTitle(v, 1));
+  }
 });
 
 it('names the allied enemy on an outgoing Peace action', () => {
