@@ -44,6 +44,29 @@ describe('audio manifest', () => {
     expect(fs.readFileSync(path.join(AUDIO_DIR, 'CREDITS.md'), 'utf8')).toBe(renderCredits(manifest));
   });
 
+  it('uses clean standalone https:// listing URLs for #991 PD/CC0 replacement sources', () => {
+    const replacements = [
+      'fx/drone.m4a',
+      'fx/musket-1.m4a',
+      'fx/soldier-falls-1.m4a',
+      'fx/soldier-falls-2.m4a',
+      'music/new-world-largo.m4a',
+      'music/mahler-adagietto.m4a',
+      'music/brahms-symphony-3-andante.m4a',
+      'music/new-world-allegro.m4a',
+      'music/night-on-bald-mountain.m4a',
+      'music/brahms-symphony-4-allegro.m4a',
+    ];
+    for (const file of replacements) {
+      const entry = manifest.find((e) => e.file === file);
+      expect(entry, file).toBeDefined();
+      expect(entry.source, file).toMatch(/^https:\/\/\S+$/);
+      expect(entry.source, file).not.toMatch(/[\s]/);
+      expect(entry.source, file).not.toContain(' (');
+      expect(() => new URL(entry.source), file).not.toThrow();
+    }
+  });
+
   it('rejects a manifest that breaks the rules (the checks above are not vacuous)', () => {
     const bad = [{ license: 'CC-BY-NC-4.0' }, { license: 'CC-BY-ND-4.0' }];
     expect(bad.every((e) => /NC|ND|Sampling/i.test(e.license))).toBe(true);

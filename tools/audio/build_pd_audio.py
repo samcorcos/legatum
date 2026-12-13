@@ -194,7 +194,7 @@ def build_music(slug, filename, sha256_expected, download_url, listing_url, titl
         'events': [f'music:{slug}'],
         'title': title,
         'author': author,
-        'source': f'{download_url} (via {listing_url})',
+        'source': listing_url,
         'license': lic,
         'attribution': (
             f'"{title}" by {author}, Public Domain (Musopen / Wikimedia Commons), edited for Legatum'
@@ -205,7 +205,7 @@ def build_music(slug, filename, sha256_expected, download_url, listing_url, titl
             f'leading {cut_s:.2f} s and trailing {cut_e:.2f} s below -60 dBFS trimmed; '
             + (f'cut to the first {CUT_S} s with a 6 s fade-out; ' if cut else '')
             + ('1.5 s fade-out added (the source does not end in silence); ' if faded else '')
-            + f'static gain {gain:+.1f} dB toward -20 LUFS with the true peak under -2 dBTP (now {i1} LUFS, {pk1} dBTP); '
+            + f'static gain {gain:+.1f} dB toward -20 LUFS targeting a -2 dBTP true-peak ceiling (now {i1} LUFS, {pk1} dBTP); '
             'transcoded to AAC-LC 96 kb/s stereo .m4a; metadata stripped'
         ),
         'rationale': (
@@ -241,7 +241,7 @@ def build_one_shot(group, slug, n, filename, sha256_expected, download_url, list
         'events': [f'fx:{group}:{n}'],
         'title': title,
         'author': author,
-        'source': f'{download_url} (HQ MP3 preview of {listing_url})',
+        'source': listing_url,
         'license': 'CC0-1.0',
         'attribution': f'"{title}" by {author} (freesound.org), CC0 1.0, edited for Legatum',
         'modified': (
