@@ -1090,7 +1090,7 @@ fn byzantine_city_purchase_clears_razing_and_cancels_tick_while_war_veto_still_t
 #[test]
 fn call_to_arms_acceptance_vetoes_byzantine_purchase_and_lets_raze_tick() {
     // P0 = Byzantium (buyer), P1 = Switzerland (seller, allied to P2), P2 = Rome (calls P1 to arms vs P0).
-    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    let mut s = crate::rules::test_support::game(&[0, 1, 2, 3]);
     s.players[0].faction = Faction::Byzantium;
     s.players[1].faction = Faction::Switzerland;
     s.players[2].faction = Faction::Rome;
@@ -1112,6 +1112,7 @@ fn call_to_arms_acceptance_vetoes_byzantine_purchase_and_lets_raze_tick() {
     let byz_city = found(&mut s, P0, at(2, 5));
     let _p1_cap = found(&mut s, P1, at(11, 5));
     let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let _p3_cap = found(&mut s, PlayerId(3), at(2, 1));
     let target = found(&mut s, PlayerId(2), at(6, 5));
     if let Some(tile) = s.map.get_mut(at(4, 5)) {
         tile.owner = Some(P0);
@@ -1130,24 +1131,35 @@ fn call_to_arms_acceptance_vetoes_byzantine_purchase_and_lets_raze_tick() {
     s.player_mut(P1).gold = 500;
     s.player_mut(PlayerId(2)).gold = 500;
 
-    // Turn 1: P2 declares War on P0, generating a CallToArms for its ally P1.
+    // P2 calls P1 into two wars. Only the second answer should veto the sale.
     let (mut s, ev1) = crate::resolve_turn(
         &s,
         &BTreeMap::from([(
             PlayerId(2),
-            vec![Order::DeclareWar {
-                against: TeamId(0),
-                breach: false,
-            }],
+            vec![
+                Order::DeclareWar {
+                    against: TeamId(3),
+                    breach: false,
+                },
+                Order::DeclareWar {
+                    against: TeamId(0),
+                    breach: false,
+                },
+            ],
         )]),
     );
-    let call_id = ev1
-        .iter()
-        .find_map(|e| match e {
-            Event::CallToArms { call } if call.team == TeamId(1) => Some(call.id),
-            _ => None,
-        })
-        .expect("P1 must receive a CallToArms against P0");
+    let call_id_for = |enemy| {
+        ev1.iter()
+            .find_map(|e| match e {
+                Event::CallToArms { call }
+                    if call.team == TeamId(1) && call.target == TeamId(enemy) =>
+                {
+                    Some(call.id)
+                }
+                _ => None,
+            })
+            .expect("P1 must receive a CallToArms against each enemy")
+    };
     // P1 enables razing on target (still at Peace with P0, so BuyCity is legal to reserve).
     s.cities.get_mut(&target).unwrap().razing = true;
     assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
@@ -1161,11 +1173,18 @@ fn call_to_arms_acceptance_vetoes_byzantine_purchase_and_lets_raze_tick() {
             (P0, vec![Order::BuyCity { city: target }]),
             (
                 P1,
-                vec![Order::RespondToProposal {
-                    proposal: call_id,
-                    accept: true,
-                    explanation: None,
-                }],
+                vec![
+                    Order::RespondToProposal {
+                        proposal: call_id_for(3),
+                        accept: false,
+                        explanation: None,
+                    },
+                    Order::RespondToProposal {
+                        proposal: call_id_for(0),
+                        accept: true,
+                        explanation: None,
+                    },
+                ],
             ),
         ]),
     );

@@ -316,3 +316,23 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await expect(page.getByRole('button', { name: /Answer call to arms/ })).toHaveCount(0);
   });
 });
+
+// #1814: Answering the second call used to silently undo the first, trapping Next: Offer.
+for (const size of [{ width: 390, height: 664 }, { width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`two calls ${size.width}×${size.height}`, () => {
+  test.use({ viewport: size });
+  test('answers both calls from one ally without skipping a decision', async ({ page }, testInfo) => {
+    await loadSave(page, callToArmsCoreSave(true), 16);
+    const answer = page.getByRole('button', { name: /Answer call to arms/ });
+    await answer.first().click();
+    const cards = page.locator('.call-card');
+    await expect(cards).toHaveCount(2);
+    await cards.first().getByRole('button', { name: 'Decline', exact: true }).click();
+    await expect(cards.first().getByTestId('diplomacy-queued')).toBeVisible();
+    const join = cards.last().getByRole('button', { name: /^Join the war on/ });
+    await expect(join).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('second-call.png') });
+    await join.click();
+    await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
+    await expect(answer).toHaveCount(0);
+  });
+});

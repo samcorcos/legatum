@@ -12195,7 +12195,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 151,
+  "saveVersion": 152,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

@@ -760,19 +760,34 @@ pub fn is_diplomatic(order: &Order) -> bool {
     )
 }
 
-/// Never reveal whether a guessed private proposal ID exists for another pair.
+/// Ordinary orders compete per counterparty. Each call gets its own answer,
+/// even when several calls come from the same ally or concern the same war.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct OrderSlot {
+    other: TeamId,
+    call: Option<ProposalId>,
+}
+
 fn other_team(state: &GameState, team: TeamId, order: &Order) -> Result<TeamId, String> {
-    match order {
-        Order::DeclareWar { against, .. } => Ok(*against),
-        Order::BreakTreaty { with, .. } => Ok(*with),
-        Order::ProposeTreaty { to, .. } => Ok(*to),
+    order_slot(state, team, order).map(|slot| slot.other)
+}
+
+/// Never reveal whether a guessed private proposal ID exists for another pair.
+fn order_slot(state: &GameState, team: TeamId, order: &Order) -> Result<OrderSlot, String> {
+    let other = match order {
+        Order::DeclareWar { against, .. } => *against,
+        Order::BreakTreaty { with, .. } => *with,
+        Order::ProposeTreaty { to, .. } => *to,
         Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
             let d = state.diplomacy.as_ref();
             if let Some(call) = d
                 .and_then(|d| d.call(*proposal))
                 .filter(|c| c.team == team && matches!(order, Order::RespondToProposal { .. }))
             {
-                return Ok(call.ally);
+                return Ok(OrderSlot {
+                    other: call.ally,
+                    call: Some(call.id),
+                });
             }
             let p = d
                 .and_then(|d| {
@@ -781,10 +796,11 @@ fn other_team(state: &GameState, team: TeamId, order: &Order) -> Result<TeamId, 
                         .find(|p| p.id == *proposal && d.required_teams(p).contains(&team))
                 })
                 .ok_or("No such proposal for your team")?;
-            Ok(d.expect("found above").counterparty(p, team))
+            d.expect("found above").counterparty(p, team)
         }
-        _ => Err("Not a diplomatic order".into()),
-    }
+        _ => return Err("Not a diplomatic order".into()),
+    };
+    Ok(OrderSlot { other, call: None })
 }
 
 /// The teams `team` is allied with.
@@ -1260,9 +1276,14 @@ fn validate_treaty_orders(
         .filter(|(_, o)| is_diplomatic(o))
         .filter_map(|(index, o)| {
             let result = check_order(state, player, o).and_then(|()| {
-                let other = other_team(state, state.team_of(player), o)?;
-                if !seen.insert(other) {
-                    return Err("One diplomatic order per other team per turn".into());
+                let slot = order_slot(state, state.team_of(player), o)?;
+                if !seen.insert(slot) {
+                    let message = if slot.call.is_some() {
+                        "One answer per call to arms per turn"
+                    } else {
+                        "One diplomatic order per other team per turn"
+                    };
+                    return Err(message.into());
                 }
                 let out_gpt = match o {
                     Order::ProposeTreaty { gold_per_turn, .. } => (*gold_per_turn).max(0),
@@ -1770,19 +1791,19 @@ pub fn surprise_war(r: &Relation, turn: u32) -> bool {
     r.state == RelationState::Peace && turn >= r.guarantee_until
 }
 
-/// The winning diplomatic order of each (team, other team) pair, as `resolve_boundary` picks
+/// The winning diplomatic order for each team and slot, as `resolve_boundary` picks
 /// it: lower PlayerId first, then submission order.
 fn chosen_orders(
     state: &GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
-) -> BTreeMap<(TeamId, TeamId), (PlayerId, Order)> {
+) -> BTreeMap<(TeamId, OrderSlot), (PlayerId, Order)> {
     let mut chosen = BTreeMap::new();
     for (&player, os) in orders {
         let team = state.team_of(player);
         for order in os.iter().filter(|o| is_diplomatic(o)) {
-            if let Ok(other) = other_team(state, team, order) {
+            if let Ok(slot) = order_slot(state, team, order) {
                 chosen
-                    .entry((team, other))
+                    .entry((team, slot))
                     .or_insert_with(|| (player, order.clone()));
             }
         }
@@ -1805,7 +1826,7 @@ pub fn declare_surprise_wars(
     if state.finished {
         return BTreeSet::new();
     }
-    for ((team, other), (player, order)) in chosen_orders(state, orders) {
+    for ((team, OrderSlot { other, .. }), (player, order)) in chosen_orders(state, orders) {
         if matches!(order, Order::DeclareWar { .. })
             && check_order(state, player, &order).is_ok()
             && d.relation(team, other)
@@ -2098,19 +2119,18 @@ pub fn resolve_boundary(
     d.resource_deals.retain(|deal| deal.turns_left > 0);
     d.superseded.clear();
     let effective_turn = before.turn + 1;
-    let mut chosen: BTreeMap<(TeamId, TeamId), (PlayerId, Order)> = BTreeMap::new();
+    let mut chosen: BTreeMap<(TeamId, OrderSlot), (PlayerId, Order)> = BTreeMap::new();
     for (&player, os) in orders {
         let team = before.team_of(player);
         for order in os.iter().filter(|o| is_diplomatic(o)) {
-            let result = other_team(before, team, order);
-            let other = match result {
-                Ok(other) => other,
+            let slot = match order_slot(before, team, order) {
+                Ok(slot) => slot,
                 Err(reason) => {
                     events.push(Event::OrderFailed { player, reason });
                     continue;
                 }
             };
-            if let Some((winner, winner_order)) = chosen.get(&(team, other)) {
+            if let Some((winner, winner_order)) = chosen.get(&(team, slot)) {
                 let s = SupersededOrder {
                     team,
                     player,
@@ -2124,12 +2144,12 @@ pub fn resolve_boundary(
                 });
                 d.superseded.push(s);
             } else {
-                chosen.insert((team, other), (player, order.clone()));
+                chosen.insert((team, slot), (player, order.clone()));
             }
         }
     }
     let mut valid = Vec::new();
-    for ((team, other), (player, order)) in chosen {
+    for ((team, OrderSlot { other, .. }), (player, order)) in chosen {
         let result = check_order(before, player, &order).and_then(|()| {
             // A vow taken this turn closes the country before a treaty could be signed.
             if let Some(reason) = closed_refusal(after, &d.proposals, player, team, other, &order) {

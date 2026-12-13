@@ -6,7 +6,8 @@ import { turnFlowFixture } from './test/turnFlowFixture';
 import { describeOrder, refusalLine, unitsNeedingOrders } from './orders';
 import type { Event, Order, PlayerView } from './types';
 import { useGame } from './store';
-import { queueDiplomacy } from './diplomacy';
+import { queueDiplomacy, unqueuedTeams, withoutOrdersTo } from './diplomacy';
+import { replacesText } from './offerStatus';
 import { releasedGarrison } from './releasedGarrison';
 import { contextFromViews, releasedGarrisonLines } from './format';
 
@@ -206,6 +207,40 @@ it('labels an incoming offer by its kind and Gold: Open Borders is never a Peace
   expect(peace).toMatch(/^Peace with .* · pays 25 Gold · respond by turn \d+$/);
   view.diplomacy.proposals = [{ ...offer, kind: 'Peace', gold: -30 }];
   expect(pendingDecisions(view, []).find((x) => x.kind === 'diplomacy')!.label).toContain(' · asks 30 Gold · respond by turn');
+});
+
+function warCall(id: number, ally: number, target: number) {
+  return { id, team: view.team, ally, target, created_turn: view.turn, respond_by: view.turn + 1, alliance_version: 1, war_version: 1 };
+}
+
+it.each([[5, 6], [6, 5]])('answers calls from one ally in order %i then %i and changes only one reply', (first, second) => {
+  view.diplomacy.calls = [warCall(5, 1, 2), warCall(6, 1, 3)];
+  const pending = (orders: Order[]) => pendingDecisions(view, orders).filter((d) => d.kind === 'diplomacy').map((d) => d.id);
+  const join: Order = { type: 'RespondToProposal', proposal: first, accept: true };
+  const decline: Order = { type: 'RespondToProposal', proposal: second, accept: false };
+  const war: Order = { type: 'DeclareWar', against: 2, breach: false };
+  const trade: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade' };
+  const one = queueDiplomacy([war], join, view);
+  expect(pending(one)).toEqual([second]);
+  expect(replacesText(view, one, trade)).toBeNull();
+  expect(unqueuedTeams(view, one, [1, 2])).toEqual([1]);
+  const both = queueDiplomacy(queueDiplomacy(one, trade, view), decline, view);
+  expect(both).toEqual([war, join, trade, decline]);
+  expect(withoutOrdersTo(view, both, 1)).toEqual([war, join, decline]);
+  expect(pending(both)).toEqual([]);
+  const change = { ...join, accept: false };
+  expect(replacesText(view, both, change)).toBe('Replaces your reply to the call to arms');
+  const changed = queueDiplomacy(both, change, view);
+  expect(changed).toEqual([war, trade, decline, change]);
+  expect(pending(changed)).toEqual([]);
+});
+
+it('can decline two allies calling against the same target', () => {
+  view.diplomacy.calls = [warCall(5, 1, 2), warCall(6, 3, 2)];
+  const replies: Order[] = view.diplomacy.calls.map((c) => ({ type: 'RespondToProposal', proposal: c.id, accept: false }));
+  const orders = queueDiplomacy([replies[0]], replies[1], view);
+  expect(orders).toEqual(replies);
+  expect(pendingDecisions(view, orders).filter((d) => d.kind === 'diplomacy')).toEqual([]);
 });
 
 // Playtest 8.9.2 T20: Switzerland offered an Alliance, he declined, then declared War on it to

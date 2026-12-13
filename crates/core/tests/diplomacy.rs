@@ -1668,6 +1668,133 @@ fn an_allys_war_is_a_call_to_arms_and_joining_is_an_order() {
     assert_eq!(r.war_id, rel(&s, 0, 2).war_id);
 }
 
+fn call_answers(events: &[Event]) -> Vec<(ProposalId, bool)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::CallAnswered { call, joined, .. } => Some((call.id, *joined)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn one_allys_two_calls_can_be_answered_independently_in_either_order() {
+    let s = rich(game(&[0, 1, 2, 3]));
+    let s = step(&s, &[(0, vec![war(2), war(3)])]).0;
+    let s = alliance(&s, 0, 1);
+    let mut calls = calls_for(&s, 1);
+    calls.sort_by_key(|c| c.target);
+    let [a, b] = calls.as_slice() else {
+        panic!("expected two calls")
+    };
+    assert_eq!((a.target, b.target), (TeamId(2), TeamId(3)));
+    let errors = validate_orders(&s, PlayerId(1), &[join(a), decline(b), decline(a)]);
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].index, 2);
+
+    for orders in [vec![join(a), decline(b)], vec![decline(b), join(a)]] {
+        assert!(validate_orders(&s, PlayerId(1), &orders).is_empty());
+        let (next, events) = step(&s, &[(1, orders)]);
+        assert!(calls_for(&next, 1).is_empty());
+        assert!(at_war(&next, 1, 2) && !at_war(&next, 1, 3));
+        assert_eq!(joined_events(&events), [(1, 2, 0)]);
+        assert_eq!(call_answers(&events), [(b.id, false), (a.id, true)]);
+    }
+    let (next, events) = step(&s, &[(1, vec![join(a), join(b)])]);
+    assert!(at_war(&next, 1, 2) && at_war(&next, 1, 3));
+    assert_eq!(joined_events(&events).len(), 2);
+    assert_eq!(call_answers(&events).len(), 2);
+}
+
+#[test]
+fn teammates_compete_only_for_the_same_call_and_can_trade_with_the_caller() {
+    let mut s = rich(game(&[0, 1, 2, 1]));
+    s.setup.deals = true;
+    let s = alliance(&s, 0, 1);
+    let s = step(&s, &[(0, vec![war(2)])]).0;
+    let call = calls_for(&s, 1).remove(0);
+    let orders = vec![
+        Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Trade,
+            gold: 5,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        },
+        decline(&call),
+    ];
+    let errors = validate_orders(&s, PlayerId(1), &orders);
+    assert!(errors.is_empty(), "{errors:?}");
+    let (next, events) = step(&s, &[(3, vec![join(&call)]), (1, orders)]);
+    assert_eq!(call_answers(&events), [(call.id, false)]);
+    assert!(!at_war(&next, 1, 2));
+    assert!(
+        next.diplomacy
+            .as_ref()
+            .unwrap()
+            .proposals
+            .iter()
+            .any(|p| p.kind == TreatyKind::Trade && p.from == TeamId(1))
+    );
+    assert!(events.iter().any(|e| matches!(e, Event::OrderSuperseded { decision } if decision.player == PlayerId(3) && decision.winner == PlayerId(1))));
+}
+
+#[test]
+fn two_allies_can_be_declined_separately_but_only_one_join_starts_the_war() {
+    let s = alliance(&rich(game(&[0, 1, 2, 3])), 0, 1);
+    let s = alliance(&s, 2, 1);
+    let s = step(&s, &[(0, vec![war(3)]), (2, vec![war(3)])]).0;
+    let calls = calls_for(&s, 1);
+    let [a, b] = calls.as_slice() else {
+        panic!("expected two calls")
+    };
+    assert_ne!(a.ally, b.ally);
+    assert_eq!((a.target, b.target), (TeamId(3), TeamId(3)));
+    let declines = vec![decline(a), decline(b)];
+    assert!(validate_orders(&s, PlayerId(1), &declines).is_empty());
+    let (next, events) = step(&s, &[(1, declines)]);
+    assert!(!at_war(&next, 1, 3));
+    assert!(calls_for(&next, 1).is_empty());
+    let answered = call_answers(&events);
+    assert_eq!(answered.len(), 2);
+    assert!(answered.contains(&(a.id, false)) && answered.contains(&(b.id, false)));
+
+    let joins = vec![join(a), join(b)];
+    assert!(validate_orders(&s, PlayerId(1), &joins).is_empty());
+    let (next, events) = step(&s, &[(1, joins)]);
+    assert!(at_war(&next, 1, 3));
+    assert!(calls_for(&next, 1).is_empty());
+    assert_eq!(joined_events(&events).len(), 1);
+    let answered = call_answers(&events);
+    assert_eq!(answered.len(), 1);
+    let other = if answered[0].0 == a.id { b } else { a };
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CallLapsed { call, .. } if call.id == other.id))
+    );
+}
+
+#[test]
+fn answering_a_call_does_not_delay_a_direct_declaration() {
+    let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    let s = step(&s, &[(0, vec![war(2)])]).0;
+    let call = calls_for(&s, 1).remove(0);
+    for orders in [vec![join(&call), war(2)], vec![war(2), join(&call)]] {
+        assert!(validate_orders(&s, PlayerId(1), &orders).is_empty());
+        let (next, events) = step(&s, &[(1, orders)]);
+        assert!(at_war(&next, 1, 2));
+        assert_eq!(rel(&next, 1, 2).effective_turn, s.turn);
+        assert!(joined_events(&events).is_empty());
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CallLapsed { call: c, .. } if c.id == call.id))
+        );
+    }
+}
+
 #[test]
 fn declining_a_call_keeps_the_alliance_and_the_peace_with_no_penalty() {
     let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
