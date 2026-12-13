@@ -182,7 +182,7 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-152 saved state as a current (rules-153) one, for analysis that starts from
+/// Read a rules-49 to rules-153 saved state as a current (rules-154) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 152) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
@@ -437,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_153_saves_round_trip_and_a_version_152_save_is_refused() {
+    fn rules_154_saves_round_trip_and_a_version_153_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -603,7 +603,8 @@ mod tests {
         // `CityView::razing` (all omitted when false).
         // Rules 152: Each Call to Arms has its own reply. Save shape unchanged.
         // Rules 153: India city-network bonus reduced from +7% to +5% per nearby city (#1823). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 153);
+        // Rules 154: Rome Barbarian Frontier + global 50% Barbarian XP after Level 1 (#1849). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 154);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -626,7 +627,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":153"));
+        assert!(save.contains("\"save_version\":154"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

@@ -1156,11 +1156,13 @@ fn modern_camps_and_raids_spawn_the_selected_kinds() {
 }
 
 #[test]
-fn xp_from_barbarians_stops_at_the_first_promotion() {
-    assert_eq!(cap_barbarian_xp(0, 5, 30), 5);
-    assert_eq!(cap_barbarian_xp(28, 5, 30), 2);
-    assert_eq!(cap_barbarian_xp(30, 5, 30), 0);
-    assert_eq!(cap_barbarian_xp(45, 5, 30), 0);
+fn xp_from_barbarians_halves_after_the_first_promotion() {
+    assert_eq!(cap_barbarian_xp(0, 6, 30), 6);
+    assert_eq!(cap_barbarian_xp(28, 6, 30), 4);
+    assert_eq!(cap_barbarian_xp(30, 6, 30), 3);
+    assert_eq!(cap_barbarian_xp(45, 5, 30), 2);
+    assert_eq!(cap_barbarian_xp(45, 1, 30), 1);
+    assert_eq!(cap_barbarian_xp(45, 0, 30), 0);
 }
 
 #[test]
@@ -1219,9 +1221,10 @@ fn full_games_with_barbarians_are_deterministic_and_keep_invariants() {
 }
 
 #[test]
-fn fighting_barbarians_earns_xp_only_up_to_the_first_promotion() {
+fn fighting_barbarians_earns_half_xp_after_the_first_promotion() {
     let first = crate::rules::promotion::threshold(BARBARIAN_XP_MAX_LEVEL).unwrap();
-    for (xp_before, expect_gain) in [(0, true), (first, false)] {
+    let mut gains = Vec::new();
+    for xp_before in [0, first] {
         let mut s = peaceful();
         add_camp(&mut s, hex(10, 2));
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
@@ -1243,18 +1246,12 @@ fn fighting_barbarians_earns_xp_only_up_to_the_first_promotion() {
                 .iter()
                 .any(|e| matches!(e, Event::Battle { attacker, .. } if *attacker == spearman))
         );
-        let after = next.units[&spearman].xp;
-        if expect_gain {
-            assert!(
-                after > 0 && after <= first,
-                "capped at the first promotion: {after}"
-            );
-        } else {
-            assert_eq!(
-                after, xp_before,
-                "no XP from barbarians after the first promotion"
-            );
-        }
+        let gain = next.units[&spearman].xp - xp_before;
+        assert!(
+            gain > 0,
+            "expected positive XP gain at xp_before={xp_before}"
+        );
+        gains.push(gain);
         assert!(
             next.units
                 .values()
@@ -1262,6 +1259,13 @@ fn fighting_barbarians_earns_xp_only_up_to_the_first_promotion() {
                 .all(|u| u.xp == 0)
         );
     }
+    assert_eq!(
+        gains[1],
+        (gains[0] / 2).max(1),
+        "post-promotion barbarian XP should be halved: before={} after={}",
+        gains[0],
+        gains[1]
+    );
 }
 
 /// `peaceful()` with player 0 as the Celts.
