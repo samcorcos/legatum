@@ -162,14 +162,16 @@ async function drainPendingR2Deletes(env: Env): Promise<void> {
   }
 }
 
-async function deleteObjectOrQueue(env: Env, objectKey: string): Promise<void> {
+async function removeQueuedDelete(env: Env, key: string): Promise<void> {
+  await env.DB.prepare("DELETE FROM pending_r2_deletes WHERE prefix = ?").bind(key).run();
+}
+
+async function deleteObjectAndClearQueue(env: Env, objectKey: string): Promise<void> {
   try {
     await env.SAVES.delete(objectKey);
+    await removeQueuedDelete(env, objectKey);
   } catch {
-    await env.DB.prepare("INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at) VALUES (?, ?)")
-      .bind(objectKey, Date.now())
-      .run()
-      .catch(() => undefined);
+    // Durable obligation remains in pending_r2_deletes for automatic drain.
   }
 }
 
@@ -475,6 +477,8 @@ async function handlePutSave(
   // Extract player label exclusively from the UTF-8 JSON save body so non-Latin names work without header encoding errors.
   const factionHeader = (request.headers.get("X-Save-Faction") ?? "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 120);
   const isRewind = request.headers.get("X-Save-Rewind") === "1";
+  const rawBaseRev = request.headers.get("X-Save-Base-Revision");
+  const baseRevision = rawBaseRev && /^\d+$/.test(rawBaseRev.trim()) ? Number(rawBaseRev.trim()) : null;
   const faction = factionHeader || meta.faction;
   const label = meta.label;
   const now = Date.now();
@@ -498,7 +502,13 @@ async function handlePutSave(
       .bind(auth.account.id, campaignId)
       .first<CloudSaveRow>();
 
-    if (existing && !isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)) {
+    // If the client explicitly built on the exact current server revision, accept even across device clock skew.
+    const matchesBaseRevision = existing !== null && baseRevision !== null && baseRevision === existing.revision;
+    if (
+      existing &&
+      !matchesBaseRevision &&
+      !isIncomingNewer(existing, { turn: meta.turn, savedAt: meta.savedAt }, isRewind)
+    ) {
       await env.SAVES.delete(objectKey);
       return json({ error: "A newer save already exists.", reason: "stale", save: toSaveSummary(existing) }, 409);
     }
@@ -535,13 +545,20 @@ async function handlePutSave(
       }
     } else {
       const candidateRevision = existing.revision + 1;
-      const res = await env.DB.prepare(
-        `UPDATE cloud_saves
-         SET object_key = ?, revision = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
-         WHERE account_id = ? AND campaign_id = ? AND revision = ?
-           AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
-      )
-        .bind(
+      // Atomically record cleanup obligation for the superseded R2 key alongside the conditional revision update.
+      const batchResults = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at)
+           SELECT object_key, ? FROM cloud_saves
+           WHERE account_id = ? AND campaign_id = ? AND revision = ?
+             AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+        ).bind(now, auth.account.id, campaignId, existing.revision, auth.account.id),
+        env.DB.prepare(
+          `UPDATE cloud_saves
+           SET object_key = ?, revision = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
+           WHERE account_id = ? AND campaign_id = ? AND revision = ?
+             AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
+        ).bind(
           objectKey,
           candidateRevision,
           meta.turn,
@@ -555,9 +572,10 @@ async function handlePutSave(
           campaignId,
           existing.revision,
           auth.account.id,
-        )
-        .run();
-      if ((res.meta.changes ?? 0) > 0) {
+        ),
+      ]);
+      const updateRes = batchResults[1];
+      if ((updateRes?.meta.changes ?? 0) > 0) {
         nextRevision = candidateRevision;
         supersededKey = existing.object_key;
         committed = true;
@@ -590,30 +608,34 @@ async function handlePutSave(
     return json({ error: "Save conflicted with another update. Please retry.", reason: "retry" }, 503);
   }
 
-  // Delete the superseded R2 object after D1 points to the new revision (queueing on transient R2 error).
+  // Delete the superseded R2 object and clear its durably recorded cleanup obligation.
   if (supersededKey && supersededKey !== objectKey) {
-    await deleteObjectOrQueue(env, supersededKey);
+    await deleteObjectAndClearQueue(env, supersededKey);
   }
 
-  // Prune oldest campaigns beyond MAX_CLOUD_SAVES using conditional revision deletes.
+  // Prune oldest campaigns beyond MAX_CLOUD_SAVES: transactionally queue R2 cleanup + delete matching revision.
   const maxSaves = capFrom(env.MAX_CLOUD_SAVES, 10);
   const overflow = await env.DB.prepare(
-    `SELECT campaign_id, revision FROM cloud_saves
+    `SELECT campaign_id, revision, object_key FROM cloud_saves
      WHERE account_id = ?
      ORDER BY updated_at DESC, turn DESC
      LIMIT -1 OFFSET ?`,
   )
     .bind(auth.account.id, maxSaves)
-    .all<{ campaign_id: string; revision: number }>();
+    .all<{ campaign_id: string; revision: number; object_key: string }>();
 
   for (const row of overflow.results) {
-    const deleted = await env.DB.prepare(
-      "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ? RETURNING object_key",
-    )
-      .bind(auth.account.id, row.campaign_id, row.revision)
-      .first<{ object_key: string }>();
-    if (deleted?.object_key) {
-      await deleteObjectOrQueue(env, deleted.object_key);
+    const pruneBatch = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at)
+         SELECT object_key, ? FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?`,
+      ).bind(now, auth.account.id, row.campaign_id, row.revision),
+      env.DB.prepare(
+        "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?",
+      ).bind(auth.account.id, row.campaign_id, row.revision),
+    ]);
+    if ((pruneBatch[1]?.meta.changes ?? 0) > 0) {
+      await deleteObjectAndClearQueue(env, row.object_key);
     }
   }
 
@@ -652,14 +674,24 @@ async function handleGetSave(auth: { account: AccountRow }, campaignId: string, 
 
 async function handleDeleteSave(auth: { account: AccountRow }, campaignId: string, env: Env): Promise<Response> {
   if (!CAMPAIGN_ID_RE.test(campaignId)) return json({ error: "Invalid campaign id." }, 400);
-  // Atomically delete the row and return the exact object_key that was removed.
-  const deleted = await env.DB.prepare(
-    "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? RETURNING object_key",
+  // Transactionally record the R2 cleanup obligation alongside removing the row so a crash never leaks an R2 blob.
+  const current = await env.DB.prepare(
+    "SELECT revision, object_key FROM cloud_saves WHERE account_id = ? AND campaign_id = ?",
   )
     .bind(auth.account.id, campaignId)
-    .first<{ object_key: string }>();
-  if (deleted?.object_key) {
-    await deleteObjectOrQueue(env, deleted.object_key);
+    .first<{ revision: number; object_key: string }>();
+  if (!current) return json({ ok: true });
+  const delBatch = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at)
+       SELECT object_key, ? FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?`,
+    ).bind(Date.now(), auth.account.id, campaignId, current.revision),
+    env.DB.prepare(
+      "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?",
+    ).bind(auth.account.id, campaignId, current.revision),
+  ]);
+  if ((delBatch[1]?.meta.changes ?? 0) > 0) {
+    await deleteObjectAndClearQueue(env, current.object_key);
   }
   return json({ ok: true });
 }
@@ -685,7 +717,7 @@ export default {
           status: 204,
           headers: {
             "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, X-Save-Faction, X-Save-Rewind",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, X-Save-Faction, X-Save-Rewind, X-Save-Base-Revision",
             "Access-Control-Max-Age": "86400",
           },
         }),

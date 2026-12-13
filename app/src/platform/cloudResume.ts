@@ -1,4 +1,4 @@
-import { downloadCloudSave, getAccountSession, setCampaignOwner, type CloudSaveSummary } from './accounts';
+import { downloadCloudSave, getAccountSession, setCampaignOwner, setKnownCloudRevision, type CloudSaveSummary } from './accounts';
 import type { AutosaveRecord } from './autosaveStore';
 import { needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 
@@ -55,7 +55,10 @@ export async function resumeCloudSave(
   };
   // Claim ownership before continueAutosave so the post-load writeAutosave can sync updates cleanly;
   // if the load fails, no local autosave was written.
-  if (session) setCampaignOwner(summary.campaignId, session.account.id);
+  if (session) {
+    setCampaignOwner(summary.campaignId, session.account.id);
+    if (typeof summary.revision === 'number') setKnownCloudRevision(summary.campaignId, summary.revision);
+  }
   await useGame.getState().continueAutosave(record, save);
   const failure = useGame.getState().error;
   if (failure) {

@@ -481,4 +481,65 @@ describe('platform/accounts', () => {
       Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
     }
   });
+
+  it('retries ordinary autosaves after reload and clears marker once server catches up', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-ord', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () => new Response('offline', { status: 503 })) as unknown as typeof fetch;
+    const draft = { campaign: 'camp-ord', turn: 6, savedAt: '2026-12-13T12:06:00Z', label: 'A', text: '{"turn":6}' };
+    expect(await uploadCloudSave(draft)).toBe(false);
+
+    // Reload without IndexedDB draft: server still on turn 5 -> client must NOT report synced.
+    resetAccountStateForTest();
+    const methods: string[] = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(init?.method ?? 'GET');
+      return new Response(
+        JSON.stringify({ saves: [{ campaignId: 'camp-ord', turn: 5, savedAt: '2026-12-13T12:05:00Z' }] }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(methods.includes('PUT') || getAccountSnapshot().syncState !== 'synced').toBe(true);
+
+    // Once server has >= turn 6 (even if local draft was pruned), marker clears so it does not stay offline forever.
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ saves: [{ campaignId: 'camp-ord', turn: 6, savedAt: '2026-12-13T12:06:00Z' }] }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(getAccountSnapshot().syncState).toBe('synced');
+  });
+
+  it('keeps progress pending on device clock disagreement', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-clk', 'acc-A');
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ reason: 'stale', save: { campaignId: 'camp-clk', turn: 5, savedAt: '2026-12-13T12:05:00Z' } }),
+        { status: 409 },
+      ),
+    ) as unknown as typeof fetch;
+    const result = await uploadCloudSave({
+      campaign: 'camp-clk',
+      turn: 6,
+      savedAt: '2026-12-13T12:04:00Z',
+      label: 'A',
+      text: '{"turn":6}',
+    });
+    expect(result).toBe(false);
+    expect(getAccountSnapshot().pendingCount).toBe(1);
+    expect(getAccountSnapshot().syncState).not.toBe('synced');
+  });
 });

@@ -263,6 +263,20 @@ describe("legatum-accounts worker", () => {
     });
     expect(rDelayed.status).toBe(409);
     expect(((await rDelayed.json()) as { reason?: string }).reason).toBe("stale");
+
+    // A device whose clock is slightly behind still succeeds when it supplies the matching X-Save-Base-Revision.
+    const skewedTurn8 = makeSaveJson(8, "2026-12-13T12:10:00.000Z");
+    const rSkewed = await SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-ord", {
+      method: "PUT",
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${user.token}`,
+        "Content-Type": "application/json",
+        "X-Save-Base-Revision": "2",
+      },
+      body: skewedTurn8,
+    });
+    expect(rSkewed.status).toBe(200);
   });
 
   it("prunes oldest cloud saves past MAX_CLOUD_SAVES", async () => {

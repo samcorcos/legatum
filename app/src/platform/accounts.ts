@@ -13,7 +13,8 @@ import { localGet, localSet, safeRemoveItem } from './storage';
 
 const SESSION_KEY = 'legatum.account.v1';
 const CAMPAIGN_OWNERS_STORAGE = 'legatum.owners.v1';
-const PENDING_REWINDS_STORAGE = 'legatum.pendingRewinds.v1';
+const PENDING_SYNC_STORAGE = 'legatum.pendingSync.v1';
+const CLOUD_REVISIONS_STORAGE = 'legatum.revisions.v1';
 const MAX_TRACKED_OWNERS = 200;
 
 const ENV_ACCOUNTS_URL = String(import.meta.env.VITE_LEGATUM_ACCOUNTS_URL ?? '').replace(/\/+$/, '');
@@ -106,32 +107,86 @@ function readCampaignOwners(): Record<string, string> {
   }
 }
 
-function readPendingRewinds(): Set<string> {
+interface PersistedPendingSync {
+  accountId: string;
+  turn: number;
+  savedAt: string;
+  rewind: boolean;
+}
+
+function readPendingSyncMap(): Record<string, PersistedPendingSync> {
   try {
-    const raw = localGet(PENDING_REWINDS_STORAGE);
-    if (!raw) return new Set();
+    const raw = localGet(PENDING_SYNC_STORAGE);
+    if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
-    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, PersistedPendingSync> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const e = v as Partial<PersistedPendingSync> | null;
+      if (e && typeof e.accountId === 'string' && typeof e.turn === 'number' && typeof e.savedAt === 'string') {
+        out[k] = { accountId: e.accountId, turn: e.turn, savedAt: e.savedAt, rewind: !!e.rewind };
+      }
+    }
+    return out;
   } catch {
-    return new Set();
+    return {};
   }
 }
 
-function writePendingRewinds(set: Set<string>): void {
-  const arr = Array.from(set).slice(-MAX_TRACKED_OWNERS);
-  if (arr.length === 0) safeRemoveItem('local', PENDING_REWINDS_STORAGE);
-  else localSet(PENDING_REWINDS_STORAGE, JSON.stringify(arr));
+function writePendingSyncMap(map: Record<string, PersistedPendingSync>): void {
+  const entries = Object.entries(map).slice(-MAX_TRACKED_OWNERS);
+  if (entries.length === 0) safeRemoveItem('local', PENDING_SYNC_STORAGE);
+  else localSet(PENDING_SYNC_STORAGE, JSON.stringify(Object.fromEntries(entries)));
 }
 
-function markCampaignRewindPending(campaignId: string): void {
-  const set = readPendingRewinds();
-  set.add(campaignId);
-  writePendingRewinds(set);
+function setPendingSyncEntry(campaignId: string, entry: PersistedPendingSync): void {
+  const map = readPendingSyncMap();
+  map[campaignId] = entry;
+  writePendingSyncMap(map);
 }
 
-function clearCampaignRewindPending(campaignId: string): void {
-  const set = readPendingRewinds();
-  if (set.delete(campaignId)) writePendingRewinds(set);
+function clearPendingSyncEntry(campaignId: string): void {
+  const map = readPendingSyncMap();
+  if (campaignId in map) {
+    delete map[campaignId];
+    writePendingSyncMap(map);
+  }
+}
+
+function readCloudRevisions(): Record<string, number> {
+  try {
+    const raw = localGet(CLOUD_REVISIONS_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 1) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function getKnownCloudRevision(campaignId: string): number | null {
+  return readCloudRevisions()[campaignId] ?? null;
+}
+
+export function setKnownCloudRevision(campaignId: string, revision: number): void {
+  if (!Number.isInteger(revision) || revision < 1) return;
+  const map = readCloudRevisions();
+  delete map[campaignId];
+  map[campaignId] = revision;
+  localSet(CLOUD_REVISIONS_STORAGE, JSON.stringify(Object.fromEntries(Object.entries(map).slice(-MAX_TRACKED_OWNERS))));
+}
+
+export function clearKnownCloudRevision(campaignId: string): void {
+  const map = readCloudRevisions();
+  if (campaignId in map) {
+    delete map[campaignId];
+    localSet(CLOUD_REVISIONS_STORAGE, JSON.stringify(map));
+  }
 }
 
 export function getCampaignOwner(campaignId: string): string | null {
@@ -360,11 +415,13 @@ async function performUpload(
   try {
     const gz = await gzipText(draft.text);
     const faction = asciiHeader(draft.faction);
+    const baseRev = getKnownCloudRevision(draft.campaign);
     const headers: Record<string, string> = {
       Authorization: `Bearer ${current.token}`,
       'Content-Type': 'application/json',
       ...(faction ? { 'X-Save-Faction': faction } : {}),
       ...(rewind ? { 'X-Save-Rewind': '1' } : {}),
+      ...(baseRev !== null ? { 'X-Save-Base-Revision': String(baseRev) } : {}),
       ...(gz ? { 'Content-Encoding': 'gzip' } : {}),
     };
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(draft.campaign)}`, {
@@ -380,15 +437,14 @@ async function performUpload(
     if (resp.status === 409) {
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
       if (!isCurrentSession(gen, current.account.id)) return false;
-      if (data.reason === 'stale') {
-        // Server genuinely holds a newer turn/revision; only clear if no newer draft was queued while in flight.
+      // Only treat 409 as superseded when the server genuinely holds a strictly higher turn (not a clock-skew conflict).
+      if (!rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
         if (pendingUploads.get(draft.campaign)?.draft === draft) {
           pendingUploads.delete(draft.campaign);
-          clearCampaignRewindPending(draft.campaign);
+          clearPendingSyncEntry(draft.campaign);
         }
-        const nextSaves = data.save
-          ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
-          : snapshot.cloudSaves;
+        if (typeof data.save.revision === 'number') setKnownCloudRevision(draft.campaign, data.save.revision);
+        const nextSaves = [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10);
         updateSnapshot({
           cloudSaves: nextSaves,
           pendingCount: pendingUploads.size,
@@ -396,7 +452,7 @@ async function performUpload(
         });
         return true;
       }
-      // Unresolved conflict (not stale): keep pending for retry if still the latest draft.
+      // Unresolved conflict (e.g. device clock disagreement or rewind conflict): keep progress pending & visible.
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
       }
@@ -412,10 +468,11 @@ async function performUpload(
     }
     const data = (await resp.json().catch(() => ({}))) as { save?: CloudSaveSummary };
     if (!isCurrentSession(gen, current.account.id)) return false;
-    // Only clear the pending entry and persistent rewind marker if no newer draft replaced it while in flight.
+    if (typeof data.save?.revision === 'number') setKnownCloudRevision(draft.campaign, data.save.revision);
+    // Only clear the pending entry and persistent sync marker if no newer draft replaced it while in flight.
     if (pendingUploads.get(draft.campaign)?.draft === draft) {
       pendingUploads.delete(draft.campaign);
-      clearCampaignRewindPending(draft.campaign);
+      clearPendingSyncEntry(draft.campaign);
     }
     const nextSaves = data.save
       ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
@@ -460,9 +517,18 @@ export function uploadCloudSave(
 
   const gen = sessionGeneration;
   const prior = pendingUploads.get(draft.campaign);
+  const persistedPrior = readPendingSyncMap()[draft.campaign];
   // Preserve rewind intent across subsequent offline turns and reloads until the server acknowledges.
-  const rewind = !!options.rewind || !!prior?.rewind || readPendingRewinds().has(draft.campaign);
-  if (rewind) markCampaignRewindPending(draft.campaign);
+  const rewind =
+    !!options.rewind ||
+    !!prior?.rewind ||
+    (persistedPrior?.accountId === current.account.id && persistedPrior.rewind);
+  setPendingSyncEntry(draft.campaign, {
+    accountId: current.account.id,
+    turn: draft.turn,
+    savedAt: draft.savedAt,
+    rewind,
+  });
 
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
   pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
@@ -500,15 +566,17 @@ export function retryPendingUploads(): Promise<void> {
   return run;
 }
 
-async function restorePendingRewindsFromLocal(current: AccountSession, gen: number): Promise<void> {
-  const rewinds = readPendingRewinds();
-  if (rewinds.size === 0) return;
+async function restorePendingSyncFromLocal(current: AccountSession, gen: number): Promise<void> {
+  const persisted = readPendingSyncMap();
+  const ownedEntries = Object.entries(persisted).filter(
+    ([cid, entry]) => entry.accountId === current.account.id && getCampaignOwner(cid) === current.account.id,
+  );
+  if (ownedEntries.length === 0) return;
   try {
     const local = await listAutosaves();
     if (!isCurrentSession(gen, current.account.id)) return;
-    for (const campaignId of rewinds) {
+    for (const [campaignId, entry] of ownedEntries) {
       if (pendingUploads.has(campaignId)) continue;
-      if (getCampaignOwner(campaignId) !== current.account.id) continue;
       const match = local.find((r) => r.campaign === campaignId);
       if (match) {
         pendingUploads.set(campaignId, {
@@ -520,7 +588,7 @@ async function restorePendingRewindsFromLocal(current: AccountSession, gen: numb
             faction: match.faction,
             text: match.text,
           },
-          rewind: true,
+          rewind: entry.rewind,
           accountId: current.account.id,
         });
       }
@@ -529,7 +597,7 @@ async function restorePendingRewindsFromLocal(current: AccountSession, gen: numb
       updateSnapshot({ pendingCount: pendingUploads.size });
     }
   } catch {
-    // Ignore local IndexedDB errors; persistent rewind markers remain intact.
+    // Ignore local IndexedDB errors; persistent markers remain intact.
   }
 }
 
@@ -540,11 +608,11 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   const gen = sessionGeneration;
   updateSnapshot({ loadingSaves: true });
 
-  // Restore any persisted offline rewinds from local autosaves so a page reload never reports "synced" prematurely.
-  await restorePendingRewindsFromLocal(current, gen);
+  // Restore any persisted unacknowledged uploads (ordinary saves and rewinds) from local autosaves.
+  await restorePendingSyncFromLocal(current, gen);
   if (!isCurrentSession(gen, current.account.id)) return null;
 
-  // Retry any failed uploads first so a list refresh never masks an unsynced turn.
+  // Retry any pending uploads first so a list refresh never masks unsynced progress.
   if (pendingUploads.size > 0) {
     await retryPendingUploads();
     if (!isCurrentSession(gen, current.account.id)) return null;
@@ -567,13 +635,25 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
     const saves = Array.isArray(data.saves) ? data.saves : [];
-    const hasUnresolvedRewind = Array.from(readPendingRewinds()).some(
-      (cid) => getCampaignOwner(cid) === current.account.id,
-    );
+
+    // Reconcile persisted pending markers whose local draft was pruned from IndexedDB:
+    // clear if the server already has >= turn (for non-rewinds), otherwise keep offline so unresolved progress is visible.
+    const persisted = readPendingSyncMap();
+    let hasUnresolvedPersisted = false;
+    for (const [cid, entry] of Object.entries(persisted)) {
+      if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
+      const serverSave = saves.find((s) => s.campaignId === cid);
+      if (!pendingUploads.has(cid) && !entry.rewind && serverSave && serverSave.turn >= entry.turn) {
+        clearPendingSyncEntry(cid);
+      } else {
+        hasUnresolvedPersisted = true;
+      }
+    }
+
     updateSnapshot({
       cloudSaves: saves,
       loadingSaves: false,
-      syncState: pendingUploads.size > 0 || hasUnresolvedRewind ? 'offline' : 'synced',
+      syncState: pendingUploads.size > 0 || hasUnresolvedPersisted ? 'offline' : 'synced',
     });
     return saves;
   } catch {
@@ -627,9 +707,10 @@ export async function deleteCloudSave(campaignId: string): Promise<boolean> {
     }
     if (!resp.ok) return false;
     pendingUploads.delete(campaignId);
-    // Clear local ownership & pending rewind so signing out and back in never recreates a deleted cloud campaign.
+    // Clear local ownership, pending sync marker, and revision so re-login never recreates a deleted cloud campaign.
     clearCampaignOwner(campaignId);
-    clearCampaignRewindPending(campaignId);
+    clearPendingSyncEntry(campaignId);
+    clearKnownCloudRevision(campaignId);
     updateSnapshot({
       cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
       pendingCount: pendingUploads.size,
