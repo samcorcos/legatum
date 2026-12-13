@@ -6,12 +6,12 @@
 
 ## Campaign Summary (26 Candidates Screened on 6-Player All-13-Faction Hard FFA)
 
-Across 26 candidates tested against `origin/master`, Hard Switzerland already sits near the 6-player FFA fair share (`13.5%–16.7%` across untouched banks) and no candidate cleared the `p < 0.05` held-out bar:
+Across 26 candidates, no held-out result established a Swiss win-rate gain at `p < 0.05`:
 
 - **Early defense & garrison experiments (`v14`, `v15`, `v20`, `v21`):** Raising the early peacetime `army_banker` floor (`2 -> 3` while `<= 2` cities and unwalled) or disabling `army_banker` regressed `-1.4 pp` to `-1.8 pp` by slowing early expansion/economy; raising `SWISS_MASONRY_VALUE` was a near-no-op (`+3/-2` flips) because Masonry was already Hard Switzerland's first tech.
 - **War discipline & hoard-saving experiments (`v9`, `v12`, `v17`, `v18`, `v19`, `v22`, `v23`, `v24`):**
   - `campaign_contain_only = 1` (`v22`) screened `+1.8 pp` (`+30/-21`) on 512 games (`49085851908`) but regressed `-1.1 pp` (`171/1,024 -> 160/1,024`, `+53/-64`, `p = 0.355`, `VP Share Δ -0.20 pp`) on 1,024 untouched held-out games (`49087250360`).
-  - Raising `surplus_purchase_percent` (`100 -> 350`) with `currency_bias`/`banking_bias`/`swiss_market_priority` (`v24`) regressed `-0.6 pp` (`49091386396`), confirming Switzerland's 35% Gold-buying discount (`SWISS_BUY_PERCENT = 65`) is load-bearing.
+  - Raising `surplus_purchase_percent` (`100 -> 350`) with `currency_bias`/`banking_bias`/`swiss_market_priority` (`v24`) regressed `-0.6 pp` (`49091386396`).
   - Setting `swiss_hoard_any_war = 0` alone (`v23`) was flat (`+0.4 pp`, `+18/-16`, `VP Share Δ -0.01 pp`, `49089536159`).
   - Removing the `>= 1,200` Gold gate in `swiss_peace_save` (`v19`) screened `+1.8 pp` (`49078807693`) but came back flat (`+0.2 pp`, `+52/-50`, `VP Share Δ +0.01 pp`) on 1,024 held-out games (`49080123373`).
 - **Final candidate (`v26` — Hard-only `BUILTIN_HARD_SWITZERLAND_DECISIONS` replacement table):**
