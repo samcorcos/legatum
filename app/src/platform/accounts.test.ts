@@ -10,6 +10,7 @@ import {
   refreshCloudSaves,
   requestSignInCode,
   resetAccountStateForTest,
+  retryPendingUploads,
   setAccountsUrlForTest,
   setCampaignOwner,
   signOut,
@@ -304,7 +305,8 @@ describe('platform/accounts', () => {
       const [r5, r6] = await Promise.all([early, late]);
       expect(r5).toBe(olderStatus === 200);
       expect(r6).toBe(true);
-      expect(calls).toBe(2);
+      // When turn 5 returned 503 (uncertain), turn 6 reconciles turn 5 first (3 calls) before uploading turn 6.
+      expect(calls).toBe(olderStatus === 200 ? 2 : 3);
       expect(getAccountSnapshot().pendingCount).toBe(0);
       expect(getAccountSnapshot().syncState).toBe('synced');
     }
@@ -756,6 +758,99 @@ describe('platform/accounts', () => {
       { base: '2', turn: 12 },
     ]);
     expect(getAccountSnapshot().pendingCount).toBe(0);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+  });
+
+  it('reconciles uncertain predecessor after a second outage via retryPendingUploads and when turn 12 queues before turn 11 drops', async () => {
+    const decodeTurn = async (init?: RequestInit): Promise<number> => {
+      if (init?.body instanceof Uint8Array) {
+        const ds = new Blob([init.body as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return JSON.parse(await new Response(ds).text()).turn as number;
+      }
+      return JSON.parse(String(init?.body ?? '{}')).turn as number;
+    };
+
+    // Case A: Turn 11 lost ack -> Turn 12 queued while STILL offline (replay of 11 also fails) -> restore connectivity -> retryPendingUploads.
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-out2', 'acc-A');
+
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ save: { campaignId: 'camp-out2', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-out2', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    // Outage: both turn 11 and turn 12's replay of 11 drop.
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-out2', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' })).toBe(false);
+    expect(await uploadCloudSave({ campaign: 'camp-out2', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' })).toBe(false);
+
+    // Restore connectivity: retryPendingUploads MUST replay 11 on base 1 (recover rev 2), then 12 on base 2 (rev 3).
+    const seenA: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      const turn = await decodeTurn(init);
+      seenA.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-out2', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }), { status: 200 });
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-out2', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    await retryPendingUploads();
+    expect(seenA).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
+    expect(getAccountSnapshot().syncState).toBe('synced');
+
+    // Case B: Turn 12 queues BEFORE Turn 11's response is lost.
+    resetAccountStateForTest();
+    setCampaignOwner('camp-overlap-drop', 'acc-A');
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ save: { campaignId: 'camp-overlap-drop', revision: 1, turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1 } }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    expect(await uploadCloudSave({ campaign: 'camp-overlap-drop', turn: 10, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":10}' })).toBe(true);
+
+    let fail11!: () => void;
+    let firstStarted = false;
+    const seenB: Array<{ base: string | null; turn: number }> = [];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      const base = h['X-Save-Base-Revision'] ?? null;
+      const turn = await decodeTurn(init);
+      if (!firstStarted && turn === 11) {
+        firstStarted = true;
+        await new Promise<void>((_res, rej) => { fail11 = () => rej(new TypeError('dropped')); });
+      }
+      seenB.push({ base, turn });
+      if (turn === 11 && base === '1') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-overlap-drop', revision: 2, turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 2 } }), { status: 200 });
+      }
+      if (turn === 12 && base === '2') {
+        return new Response(JSON.stringify({ save: { campaignId: 'camp-overlap-drop', revision: 3, turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 3 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ reason: 'conflict' }), { status: 409 });
+    }) as unknown as typeof fetch;
+
+    const p11 = uploadCloudSave({ campaign: 'camp-overlap-drop', turn: 11, savedAt: '2026-12-13T12:11:00Z', label: 'A', text: '{"turn":11}' });
+    await vi.waitFor(() => expect(firstStarted).toBe(true));
+    // Queue turn 12 BEFORE turn 11 drops.
+    const p12 = uploadCloudSave({ campaign: 'camp-overlap-drop', turn: 12, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":12}' });
+    fail11();
+    expect(await p11).toBe(false);
+    expect(await p12).toBe(true);
+    expect(seenB).toEqual([
+      { base: '1', turn: 11 },
+      { base: '2', turn: 12 },
+    ]);
     expect(getAccountSnapshot().syncState).toBe('synced');
   });
 });

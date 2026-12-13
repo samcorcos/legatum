@@ -451,7 +451,7 @@ export interface State {
   startGame(setup: GameSetup, options?: { training?: boolean }): Promise<void>;
   loadSave(save: SaveFile, forkHistory?: boolean): Promise<void>;
   /** Continue from a stored autosave: the same game keeps its slots, and this turn's unsent orders come back. */
-  continueAutosave(record: AutosaveRecord, save: SaveFile): Promise<void>;
+  continueAutosave(record: AutosaveRecord, save: SaveFile, baseRevision?: number): Promise<void>;
   /**
    * "Load an earlier turn": open an earlier autosave of a local game, recorded as a rewind. Its later turns are
    * dropped once the earlier turn is saved again.
@@ -679,7 +679,7 @@ let pingSeq = 0;
  * there by its campaign (the same browser database); a chosen file is handed over through browser storage.
  * True once the other page is opening.
  */
-async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<boolean> {
+async function openInOwnBuild(save: SaveFile, campaign: string | null, explicitBaseRevision?: number): Promise<boolean> {
   // A page another build sent this save to never sends it on again (no back and forth if the list is wrong).
   const arrived = pageLaunch();
   if (arrived?.kind === 'continue' || arrived?.kind === 'open') return false;
@@ -692,7 +692,9 @@ async function openInOwnBuild(save: SaveFile, campaign: string | null): Promise<
     navigate(buildUrl(target.id, { continue: campaign }));
     return true;
   }
-  const baseRev = campaign ? (getTabLoadedRevision(campaign) ?? restoreTabRevisionForRecord(campaign, save.turn, save.savedAt)) : null;
+  const baseRev =
+    explicitBaseRevision ??
+    (campaign ? (getTabLoadedRevision(campaign) ?? restoreTabRevisionForRecord(campaign, save.turn, save.savedAt)) : null);
   if (!(await handOffSave(JSON.stringify(save), campaign ?? undefined, baseRev ?? undefined))) return false;
   navigate(buildUrl(target.id, { open: 'save' }));
   return true;
@@ -1008,9 +1010,9 @@ export const useGame = create<State>((set, get) => {
 
   const openSave = async (
     save: SaveFile,
-    opts: { forkHistory?: boolean; resume?: string | null; rewind?: { from: number; prior: Rewind[] } | null; restoreOrders?: boolean } = {},
+    opts: { forkHistory?: boolean; resume?: string | null; rewind?: { from: number; prior: Rewind[] } | null; restoreOrders?: boolean; baseRevision?: number } = {},
   ) => {
-    const { forkHistory = false, resume = null, rewind = null, restoreOrders = false } = opts;
+    const { forkHistory = false, resume = null, rewind = null, restoreOrders = false, baseRevision } = opts;
     turnSeq++;
     stopPlanningAhead();
     stopResolving();
@@ -1020,7 +1022,7 @@ export const useGame = create<State>((set, get) => {
       checkSaveText(save.game);
       if (!saveHasCurrentRules(save.game)) {
         // The site may still serve the build that made it: the game continues there, on its own rules.
-        if (await openInOwnBuild(save, resume)) {
+        if (await openInOwnBuild(save, resume, baseRevision)) {
           markGameStartEnded();
           set({ busy: 'Opening the version this game started on…' });
           return;
@@ -2367,9 +2369,9 @@ export const useGame = create<State>((set, get) => {
 
     loadSave: (save, forkHistory = false) => openSave(save, { forkHistory }),
 
-    continueAutosave: (record, save) => {
-      restoreTabRevisionForRecord(record.campaign, record.turn, record.savedAt);
-      return openSave(save, { resume: record.campaign, restoreOrders: true });
+    continueAutosave: (record, save, baseRevision) => {
+      if (baseRevision === undefined) restoreTabRevisionForRecord(record.campaign, record.turn, record.savedAt);
+      return openSave(save, { resume: record.campaign, restoreOrders: true, baseRevision });
     },
 
     rewindTo: async (target, save) => {
