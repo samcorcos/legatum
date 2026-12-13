@@ -53,57 +53,59 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
     <div className="vp-backdrop" aria-hidden="true" />
     <div className="vp-glow" aria-hidden="true" />
     <div className="vp-body">
-      <div className="vp-stage">
-        <div className="vp-hero">
-          <div className="vp-kicker">{points}{card.teammate ? ` · ${card.teammate}` : ''}</div>
-          <h2 className="vp-title">{card.name}</h2>
-          <div className="vp-rule" aria-hidden="true"><span>✦</span></div>
-          <div className="vp-count">
-            <span className="vp-seal" aria-hidden="true">
-              <span className="vp-rays" />
-              <i>+{card.amount}</i>
-            </span>
-            <div className="vp-told">
-              <b className="vp-total" data-testid="vp-total">{card.total} of {card.target}<span> to win</span></b>
-              <p className="vp-how" data-testid="vp-how">{card.how}</p>
-              {card.keep && <p className="vp-keep">{card.keep}</p>}
-              {card.hold && <p className="vp-hold" role="alert">{card.hold}</p>}
+      <div className="vp-content">
+        <div className="vp-stage">
+          <div className="vp-hero">
+            <div className="vp-kicker">{points}{card.teammate ? ` · ${card.teammate}` : ''}</div>
+            <h2 className="vp-title">{card.name}</h2>
+            <div className="vp-rule" aria-hidden="true"><span>✦</span></div>
+            <div className="vp-count">
+              <span className="vp-seal" aria-hidden="true">
+                <span className="vp-rays" />
+                <i>+{card.amount}</i>
+              </span>
+              <div className="vp-told">
+                <b className="vp-total" data-testid="vp-total">{card.total} of {card.target}<span> to win</span></b>
+                <p className="vp-how" data-testid="vp-how">{card.how}</p>
+                {card.keep && <p className="vp-keep">{card.keep}</p>}
+                {card.hold && <p className="vp-hold" role="alert">{card.hold}</p>}
+              </div>
             </div>
           </div>
-        </div>
-        {card.next && <aside className="vp-side">
-          <section className={`sc-panel vp-next${card.next.ready ? ' ready' : ''}`} aria-label="Next point" data-testid="vp-next">
-            <header className="vp-next-head">
-              <span>Next point</span>
-              <span className="vp-next-worth">{card.next.worth}</span>
-            </header>
-            <div className="vp-next-body">
-              <div className="vp-next-eyebrow">
-                <span>{card.next.eyebrow}</span>
-                {card.next.ready && <span className="vp-next-ready">Ready</span>}
+          {card.next && <aside className="vp-side">
+            <section className={`sc-panel vp-next${card.next.ready ? ' ready' : ''}`} aria-label="Next point" data-testid="vp-next">
+              <header className="vp-next-head">
+                <span>Next point</span>
+                <span className="vp-next-worth">{card.next.worth}</span>
+              </header>
+              <div className="vp-next-body">
+                <div className="vp-next-eyebrow">
+                  <span>{card.next.eyebrow}</span>
+                  {card.next.ready && <span className="vp-next-ready">Ready</span>}
+                </div>
+                <h3>{card.next.title}</h3>
+                {card.next.rule && <p>{card.next.rule}</p>}
+                {card.next.status && <small>{card.next.status}</small>}
               </div>
-              <h3>{card.next.title}</h3>
-              {card.next.rule && <p>{card.next.rule}</p>}
-              {card.next.status && <small>{card.next.status}</small>}
-            </div>
-            {card.also && <div className="vp-also">{card.also}</div>}
-          </section>
-        </aside>}
-      </div>
-      <section className="sc-panel vp-track-panel" aria-label="The victory race">
-        <div className="vp-track-head">
-          <span>Victory race</span>
+              {card.also && <div className="vp-also">{card.also}</div>}
+            </section>
+          </aside>}
         </div>
-        <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
-          {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
-            <span className="vp-pieces">
-              {s.pieces.map((p) => <span key={p.id} className={`vp-piece${p.isMine ? ' mine' : ''}${s.vp === card.total && card.ours.includes(p.id) ? ' ours' : ''}`} title={`${p.name}: ${s.vp} VP`}>
-                {p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>)}
-            </span>
-            <span className="vp-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
-          </li>)}
-        </ol>
-      </section>
+        <section className="sc-panel vp-track-panel" aria-label="The victory race">
+          <div className="vp-track-head">
+            <span>Victory race</span>
+          </div>
+          <ol className="vp-track" aria-label="The victory race" data-testid="vp-track" style={{ gridTemplateColumns: `repeat(${Math.max(1, card.track.length - 1)}, minmax(0, 1fr)) minmax(max-content, 1.4fr)` }}>
+            {card.track.map((s) => <li key={s.vp} className={`${s.vp === card.total ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
+              <span className="vp-pieces">
+                {s.pieces.map((p) => <span key={p.id} className={`vp-piece${p.isMine ? ' mine' : ''}${s.vp === card.total && card.ours.includes(p.id) ? ' ours' : ''}`} title={`${p.name}: ${s.vp} VP`}>
+                  {p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>)}
+              </span>
+              <span className="vp-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
+            </li>)}
+          </ol>
+        </section>
+      </div>
       <footer className="et-foot vp-foot">
         <button ref={primary} className="btn primary" data-primary-action onClick={() => { feel.select(); dismiss(); }}>Continue <span className="kbd">Return</span></button>
       </footer>
