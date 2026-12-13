@@ -310,6 +310,9 @@ impl Planner<'_> {
     }
 
     pub(crate) fn rome_second_declaration(&self) -> Option<Order> {
+        if !self.rome_second_on() {
+            return None;
+        }
         let city = self.rome_second_city()?;
         let v = self.view();
         let against = v.team_of(city.owner);

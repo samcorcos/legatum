@@ -71,7 +71,7 @@ impl Planner<'_> {
             .count();
         let staged_near = melee
             .iter()
-            .filter(|u| u.pos.distance(city.pos) <= 5)
+            .filter(|u| u.pos.distance(city.pos) <= 7)
             .count();
         if melee.len() < 3 || staged_close < 2 || staged_near < 3 {
             return false;
@@ -79,23 +79,6 @@ impl Planner<'_> {
         let v = self.view();
         if !v.at_war(v.me, city.owner) && city.walls {
             return false;
-        }
-        let ranged_garrison = v
-            .units
-            .iter()
-            .any(|u| u.owner == city.owner && u.pos == city.pos && u.military && u.ranged > 0);
-        if ranged_garrison {
-            if staged_close < 3 {
-                return false;
-            }
-            let has_legionary = melee
-                .iter()
-                .any(|u| u.pos.distance(city.pos) <= 3 && u.kind == UnitKind::Phalangite);
-            let staged_ranged =
-                self.ctx.own_units.iter().any(|u| {
-                    u.military && u.ranged > 0 && u.hp >= 50 && u.pos.distance(city.pos) <= 3
-                });
-            return staged_near >= 4 || has_legionary || staged_ranged;
         }
         true
     }
