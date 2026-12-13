@@ -46,7 +46,10 @@ export interface FactionSheet {
    * faction has to choose (issue #1589).
    */
   tier: 'starter' | 'paid';
-  /** In beta: flagged on the faction picker tile and sheet, selectable manually for any player or AI seat, excluded from Random rotation until out of beta. */
+  /**
+   * Marked Beta on the picker tile and sheet. Random skips beta factions for every seat.
+   * Manual picks require host ownership for human seats. AI seats can always use them.
+   */
   beta?: true;
   /** 2-3 sentence lore paragraph in the existing voice. */
   lore: string;

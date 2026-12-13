@@ -1,3 +1,4 @@
+import { OWN_EVERYTHING, STARTERS_ONLY } from './purchases';
 import { teamTarget } from './gameSetup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -292,17 +293,26 @@ describe('lobby', () => {
     expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
   });
 
-  it('beta factions (Russia, Inca) are excluded from Random rotation but remain selectable manually for human or AI seats', () => {
+  it('Random skips beta factions for human and AI seats even when the host owns them', () => {
     for (let seed = 1; seed <= 80; seed++) {
       let full = addSlot(addSlot(newLobby('solo', String(seed))));
       for (let i = 0; i < full.slots.length; i++) full = setSlot(full, i, { faction: 'Random' });
-      const picked = buildSetup(full).players.map((p) => p.faction);
+      const picked = buildSetup(full, OWN_EVERYTHING).players.map((p) => p.faction);
       expect(picked, `seed ${seed}`).not.toContain('Russia');
       expect(picked, `seed ${seed}`).not.toContain('Inca');
     }
+  });
+
+  it('requires host ownership for manual beta picks on human seats but allows them on AI seats', () => {
     let manual = setSlot(newLobby('solo', '7'), 0, { faction: 'Russia' });
     manual = setSlot(manual, 1, { faction: 'Inca' });
-    const setup = buildSetup(manual);
+    expect(problems(manual, STARTERS_ONLY)).toEqual(['Russia is a paid faction. Choose a starter faction or Random.']);
+    const free = setSlot(manual, 0, { faction: 'Random' });
+    expect(problems(free, STARTERS_ONLY)).toEqual([]);
+    expect(buildSetup(free, STARTERS_ONLY).players[1].faction).toBe('Inca');
+
+    expect(problems(manual, OWN_EVERYTHING)).toEqual([]);
+    const setup = buildSetup(manual, OWN_EVERYTHING);
     expect(setup.players[0].faction).toBe('Russia');
     expect(setup.players[1].faction).toBe('Inca');
     expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Russia');

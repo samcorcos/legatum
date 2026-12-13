@@ -605,10 +605,13 @@ mod tests {
 
     #[test]
     fn saved_auto_fire_uses_the_ai_target_and_holds_without_orders() {
-        let setup = GameSetup::standard(
-            51,
-            [legatum_core::Faction::Athens, legatum_core::Faction::India],
-        );
+        use legatum_core::{Faction, UnitKind};
+        check_saved_auto_fire(Faction::Athens, UnitKind::Archer);
+        check_saved_auto_fire(Faction::Mongols, UnitKind::Cataphract);
+    }
+
+    fn check_saved_auto_fire(faction: legatum_core::Faction, kind: legatum_core::UnitKind) {
+        let setup = GameSetup::standard(51, [faction, legatum_core::Faction::India]);
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         let me = PlayerId(0);
         let city_pos = session
@@ -618,12 +621,7 @@ mod tests {
             .find(|c| c.owner == me)
             .unwrap()
             .pos;
-        let bow = legatum_core::game::spawn_unit(
-            &mut session.state,
-            me,
-            legatum_core::UnitKind::Archer,
-            city_pos,
-        );
+        let bow = legatum_core::game::spawn_unit(&mut session.state, me, kind, city_pos);
         let mut session = Session::from_state(session.state, |_| BrainKind::Scripted);
         session.step(&OrderMap::from([(
             me,
@@ -662,7 +660,15 @@ mod tests {
         let before = state.clone();
         let mut session = Session::from_state(state, |_| BrainKind::Scripted);
         let events = session.step(&OrderMap::new());
-        assert!(events.iter().any(|e| matches!(e, Event::Battle { attacker, ranged: true, .. } if attacker.unit() == Some(bow))));
+        let shots = |events: &[Event]| {
+            events
+                .iter()
+                .filter(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: true, .. } if attacker.unit() == Some(bow))
+                })
+                .count()
+        };
+        assert_eq!(shots(&events), 1);
         assert!(
             session.last_orders()[&me]
                 .iter()
@@ -682,6 +688,17 @@ mod tests {
             Some(legatum_core::StandingOrder::AutoFire)
         );
         assert!(!session.state.units[&bow].needs_orders);
+
+        let events = session.step(&OrderMap::from([(
+            me,
+            vec![Order::SetAutoFire {
+                unit: bow,
+                enabled: false,
+                target: None,
+            }],
+        )]));
+        assert_eq!(shots(&events), 0);
+        assert_eq!(session.state.units[&bow].standing_order, None);
     }
 
     #[test]
