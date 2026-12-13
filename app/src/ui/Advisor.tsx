@@ -232,6 +232,9 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
 
 export function AdvisorRing({ target, still, placed, onTargetKind }: { target: AdvisorTarget; still: boolean; placed?: boolean; onTargetKind?: (kind: TargetAnchorKind) => void }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
+  // Switching wounded units can keep the same Heal target while replacing the keyed phone sheet.
+  const sheetUnit = useGame((s) => target?.kind === 'control' && UNIT_CARD_CONTROLS.has(target.name)
+    && s.selection?.kind === 'unit' ? s.selection.id : null);
   const onKindRef = useRef(onTargetKind);
   onKindRef.current = onTargetKind;
   useEffect(() => {
@@ -289,7 +292,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       scrolls.forEach((t) => window.clearTimeout(t));
       marked?.removeAttribute('data-advisor-target');
     };
-  }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
+  }, [sheetUnit, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>

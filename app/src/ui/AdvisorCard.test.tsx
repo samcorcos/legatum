@@ -509,3 +509,27 @@ it('opens the unit sheet only for a missing phone control and releases only its 
     vi.useRealTimers();
   }
 });
+
+it('reveals Heal again when Next selects another wounded unit for the same lesson', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') }));
+  vi.useFakeTimers();
+  function Selection() {
+    const selection = useGame((s) => s.selection);
+    return <PhoneSheet key={selection?.id} label="Hoplite" onClose={() => {}} peek={<button>Move</button>}>
+      <div className="unit-panel"><button>Heal</button></div>
+    </PhoneSheet>;
+  }
+  try {
+    useGame.setState({ selection: { kind: 'unit', id: 1 } });
+    render(<div className="game"><Selection /><AdvisorRing target={{ kind: 'control', name: 'heal' }} still /></div>);
+    await act(async () => { vi.advanceTimersByTime(700); });
+    const first = screen.getByRole('button', { name: 'Heal' });
+    act(() => useGame.setState({ selection: { kind: 'unit', id: 2 } }));
+    expect(first.isConnected).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(700); });
+    expect(screen.getByRole('button', { name: 'Heal' })).toBeInstanceOf(HTMLButtonElement);
+  } finally {
+    vi.useRealTimers();
+  }
+});
