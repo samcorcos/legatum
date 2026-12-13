@@ -156,3 +156,43 @@ test.describe('browser note on a phone', () => {
     expect(box.y).toBeGreaterThanOrEqual(last.y + last.height);
   });
 });
+
+// #1859: the portrait crop exposed bare parchment at the right on a wide phone.
+// Check the image itself once the opening zoom settles, before a tap can scroll the menu.
+for (const [width, height] of [[664, 390], [640, 320], [390, 844]]) test.describe(`phone title at ${width}×${height}`, () => {
+  test.use({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`painting covers the screen and How to Play fits (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/?client=wasm');
+    await expect(page.locator('.title-no-save')).toBeAttached();
+    const bounds = await page.locator('.title-art-drift img').evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      await document.fonts.ready;
+      await Promise.all(img.getAnimations().map(a => a.finished));
+      const pan = img.parentElement!.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'title-pan');
+      const measure = () => {
+        const { left, right, top, bottom } = img.getBoundingClientRect();
+        return { left, right, top, bottom };
+      };
+      if (!pan) return [measure()];
+      pan.pause();
+      return [0, Number(pan.effect!.getTiming().duration)].map(time => {
+        pan.currentTime = time;
+        return measure();
+      });
+    });
+    expect(bounds).toHaveLength(reducedMotion === 'reduce' ? 1 : 2);
+    if (height > width && reducedMotion === 'no-preference') expect(bounds[0].left).not.toBe(bounds[1].left);
+    for (const box of bounds) {
+      expect(box.left).toBeLessThanOrEqual(0.5);
+      expect(box.top).toBeLessThanOrEqual(0.5);
+      expect(box.right).toBeGreaterThanOrEqual(width - 0.5);
+      expect(box.bottom).toBeGreaterThanOrEqual(height - 0.5);
+    }
+    const help = page.getByRole('button', { name: 'How to Play', exact: true });
+    await expect(help).toBeInViewport({ ratio: 1 });
+    await help.tap();
+    await expect(page.getByRole('dialog', { name: 'How to Play', exact: true })).toBeVisible();
+  });
+});
