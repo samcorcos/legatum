@@ -69,7 +69,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       'Build a Market in any city: +3 Gold',
-      'Imperial Diwan (population 16+). Whoever holds its city scores 2 VP',
+      'Build the Imperial Diwan at population 16+: whoever holds its city scores 2 VP',
     ]);
     // A goal building says where it is built, never "in any city", and never chains two colons.
     expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital: stronger Walls, worth 2 VP while they stand');

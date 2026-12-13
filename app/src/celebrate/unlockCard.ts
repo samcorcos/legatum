@@ -92,7 +92,7 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
 
 /** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
 const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, () => string>> = {
-  ImperialDiwan: () => `Imperial Diwan (population ${RULES.imperialDiwanMinPop}+). Whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
+  ImperialDiwan: () => `Build the Imperial Diwan at population ${RULES.imperialDiwanMinPop}+: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
   WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: stronger Walls, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
 };
 

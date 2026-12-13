@@ -245,12 +245,12 @@ test(`${look}: the tech unlock card and city build list keep AA label contrast i
   const readings: ContrastReading[] = [...await auditContrast(page, 'unlock card')];
   await page.keyboard.press('Enter');
   await expect(page.locator('.city-panel')).toBeVisible();
-  const revenueOffice = page.locator('.city-panel [data-item="b:Market"] .prod');
-  await revenueOffice.scrollIntoViewIfNeeded();
-  await expect(revenueOffice).toBeInViewport();
+  const market = page.locator('.city-panel [data-item="b:Market"] .prod');
+  await market.scrollIntoViewIfNeeded();
+  await expect(market).toBeInViewport();
   readings.push(...await auditContrast(page, 'city panel'));
   await report(testInfo, `${look}-unlock`, readings);
   // The card and the ordinary city build row were measured.
-  for (const label of ['unlock card: button.btn.primary "SHOW REVENUE OFFICE IN', 'unlock card: button.btn.quiet "CHOOSE RESEARCH', 'city panel: button.prod ']) expect(readings.some((r) => r.where.startsWith(label)), label).toBe(true);
+  for (const label of ['unlock card: button.btn.primary "SHOW MARKET IN', 'unlock card: button.btn.quiet "CHOOSE RESEARCH', 'city panel: button.prod ']) expect(readings.some((r) => r.where.startsWith(label)), label).toBe(true);
   expect(failures(readings)).toEqual([]);
 });
