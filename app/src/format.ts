@@ -1,3 +1,4 @@
+import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, levyClause, levyUntil, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
@@ -222,9 +223,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
-    peaceContinuing: (a, b) => (after.diplomacy?.relations ?? [])
-      .filter((r) => r.state === 'War' && (r.a === a || r.b === a || r.a === b || r.b === b)
-        && !((r.a === a && r.b === b) || (r.a === b && r.b === a)))
+    peaceContinuing: (a, b) => continuingWars(after, a, b)
       .map((r): [number, number] => [r.a, r.b]),
     teamName: (team) => (team === after.team ? 'you' : unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     playerName: (id) => (id === null ? 'nobody' : isBarbarian(id) ? 'Barbarians' : unmetPlayer(after, id) ? UNKNOWN_EMPIRE : (players.get(id)?.name ?? `Empire ${id}`)),

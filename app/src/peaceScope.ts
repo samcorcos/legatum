@@ -1,5 +1,12 @@
-import { empireTitle } from './empires';
+import { empireTitle, isTeamAlive } from './empires';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from './types';
+
+/** Historical War relations can outlive either empire. */
+export function continuingWars(view: PlayerView, from: TeamId, to: TeamId) {
+  return (view.diplomacy?.relations ?? []).filter((r) => r.state === 'War'
+    && (r.a === from || r.a === to) !== (r.b === from || r.b === to)
+    && isTeamAlive(view, r.a) && isTeamAlive(view, r.b));
+}
 
 /** A Peace binds its two named teams; other wars continue, including wars with either ally. */
 export function peaceScope(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'required_teams'>) {
@@ -7,9 +14,7 @@ export function peaceScope(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to
   const name = empireTitle(view, other);
   const subject = `Peace with ${name}`;
   const title = `${subject}: ends only your war with ${name}`;
-  const wars = view.diplomacy.relations.filter((r) => r.state === 'War' &&
-    (r.a === p.from || r.b === p.from || r.a === p.to || r.b === p.to)
-    && !((r.a === p.from && r.b === p.to) || (r.a === p.to && r.b === p.from)));
+  const wars = continuingWars(view, p.from, p.to);
   const reason = wars.map((r) => {
     const owner: TeamId = r.a === view.team || r.b === view.team ? view.team
       : r.a === p.from || r.a === p.to ? r.a : r.b;
