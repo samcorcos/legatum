@@ -11,7 +11,7 @@ vi.mock('../wasmClient', async (orig) => ({ ...(await orig<typeof import('../was
 vi.mock('../automation', async (orig) => ({ ...(await orig<typeof import('../automation')>()),
   advisorOrders: () => [{ type: 'SetProduction', city: 7, item: { kind: 'Unit', unit: 'Warrior' } }] }));
 vi.mock('./Advisor', async (orig) => ({ ...(await orig<typeof import('./Advisor')>()),
-  AdvisorRing: ({ target }: { target: { value?: string } }) => <i data-testid="ring" data-value={target.value} />, targetElement: () => null }));
+  AdvisorRing: ({ target }: { target: { value?: string } }) => <i data-testid="ring" data-value={target.value} /> }));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -23,7 +23,7 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const ring = () => host.querySelector('[data-testid="ring"]');
 
@@ -45,4 +45,27 @@ it('shows no ring when the advisor is switched off or silent', () => {
   expect(ring()).toBeNull();
   act(() => useAdvisor.setState({ enabled: true, quiet: true }));
   expect(ring()).toBeNull();
+});
+
+it('places the full build card below the pinned head only for the selected city’s lesson (#1763)', () => {
+  vi.useFakeTimers();
+  useAdvisor.setState({ enabled: true, quiet: false, showing: 'city:8' });
+  act(() => root.render(<>
+    <PhoneNextBuildRing />
+    <div className="phone-sheet-body city-panel">
+      <div className="cp-head" style={{ position: 'sticky' }} />
+      <div className="production-choice" data-item="u:Warrior"><button className="prod">Build</button><button>Queue</button></div>
+    </div>
+  </>));
+  const sheet = host.querySelector<HTMLElement>('.phone-sheet-body')!;
+  const card = host.querySelector<HTMLElement>('.production-choice')!;
+  host.querySelector('.cp-head')!.getBoundingClientRect = () => new DOMRect(0, 324, 390, 39);
+  card.getBoundingClientRect = () => new DOMRect(0, 531 - sheet.scrollTop, 390, 162);
+  vi.advanceTimersByTime(700);
+  expect(sheet.scrollTop).toBe(0);
+  act(() => useAdvisor.setState({ showing: 'city:7' }));
+  vi.advanceTimersByTime(700);
+  expect(ring()).toBeNull();
+  expect(card.getBoundingClientRect().top).toBe(371);
+  expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(604);
 });

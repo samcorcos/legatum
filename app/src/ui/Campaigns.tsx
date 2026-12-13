@@ -13,7 +13,7 @@ import { distance } from '../hex';
 import { itemName, pluralUnit, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
-import { feel } from '../feel';
+import { feel, useCombatFx } from '../feel';
 import { OnOffRow } from './OnOffRow';
 import { usePhoneLayout } from './usePhoneLayout';
 import { centerOnWorld, mapViewport } from '../map/camera';
@@ -288,6 +288,7 @@ export function useCampaignDispatchUp(): boolean {
 export function CampaignDispatch() {
   const view = useGame((s) => s.views?.[s.seat]);
   const open = useOpenDispatch();
+  const animate = useCombatFx((s) => s.enabled);
   const card = useRef<HTMLDivElement>(null);
   useClearOf(card, (open && view?.cities.find((c) => c.id === open.e.city)?.pos) ?? null);
   if (!view || !open) return null;
@@ -310,7 +311,7 @@ export function CampaignDispatch() {
   const army = (e.army ?? []).flatMap((id) => view.units.filter((u) => u.id === id));
   const next = army.length ? nextTarget(view, army) : null;
   return <div ref={card} className="campaign-dispatch panel" role="dialog" aria-labelledby="campaign-dispatch-title" data-testid="campaign-fallen">
-    <Icon name="mark-campaign" size={30} className="campaign-seal" />
+    <Icon key={e.city} name="mark-campaign" size={30} className={animate ? "campaign-seal campaign-stamp" : "campaign-seal"} />
     <div className="campaign-kicker">Campaign · {e.turns} turn{e.turns === 1 ? '' : 's'}</div>
     <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} has fallen</h3>
     <div className="campaign-group">

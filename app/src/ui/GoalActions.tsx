@@ -7,7 +7,7 @@
 // wording of the goal from `FACTION_GOAL`.
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, factionGoalTerms, factionGoalVp, itemName } from '../data';
-import { empireOfPlayer } from '../empires';
+import { empireOfPlayer, unmetPlayer } from '../empires';
 import { answerDecision } from '../notice';
 import { clearAction, pendingAction, pendingRetire, retireEntry, retireProgress, sakokuDiffusion, setAction, swarmRows, swarmTotals, wildRows } from '../goalActions';
 import { clearUnitOrder } from '../orders';
@@ -366,7 +366,15 @@ export function GoalActionDialog() {
           </tr>)}</tbody>
         </table>}
         {kind === 'Broadcast' && <ul className="goal-receivers" aria-label="Empires that receive technologies">
-          {receivers.map(({ id, p }) => <li key={id}><PortraitRoundel faction={p.faction} size={30} color={playerColor(id)} /><span>{empireOfPlayer(view, id)}</span></li>)}
+          {receivers.map(({ id, p }) => {
+            const hidden = unmetPlayer(view, id);
+            return <li key={id} data-unmet={hidden ? 'true' : undefined}>
+              {hidden
+                ? <span className="goal-receiver-unknown" aria-hidden="true">?</span>
+                : <PortraitRoundel faction={p.faction} size={30} color={playerColor(id)} />}
+              <span>{hidden ? 'Unknown empire' : empireOfPlayer(view, id)}</span>
+            </li>;
+          })}
         </ul>}
         <div className="war-prompt-for-you"><span className="war-prompt-label">For you</span><ul className="for-you-list">
           {kind === 'Tomb'

@@ -293,8 +293,13 @@ says whether it is on.
     `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
     applies `loan_allowed` to any lump-Gold outlay exceeding valued inbound goods. Proactively (`plan_trade_offers`,
-    honoring `offer_slot_open` for human teams), the AI sends free spare supply to warring allies lacking it, buys 1
-    needed unit when short, and periodically (every 3 turns) offers to sell 1 spare unit to non-threats lacking it.
+    honoring `offer_slot_open` for human teams), the AI sends free spare supply to warring allies lacking it (skipping
+    any resource for which this donor already has an active paid or free lease in its own visible
+    `DiplomacyView::resource_deals` — `amount > 0`, `turns_left > 0` — to a living member of that ally team, so
+    import-only allies whose public `spare_supply` stays `0` under the no-re-export rule do not receive repeated free
+    leases every 5 turns; initial aid, gifts of other unleased resources, paid trades, and renewal once the active
+    lease expires are preserved; #1700 / PR #1746), buys 1 needed unit when short, and periodically (every 3 turns)
+    offers to sell 1 spare unit to non-threats lacking it.
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders, offers that ask
     them for Gold, and resource leases.
   - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`,

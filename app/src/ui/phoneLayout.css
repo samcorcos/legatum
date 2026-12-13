@@ -71,9 +71,12 @@
     box-shadow: 0 -6px 24px rgba(24, 18, 8, 0.25); overflow: hidden;
     animation: phoneSheetUp .22s cubic-bezier(.2, .7, .2, 1) both;
   }
-  /* Tall, it reaches up to the top bar, or to the advisor's card when one shows (Advisor.tsx publishes its bottom as
+  /* Tall, it reaches up to the race strip, or to the advisor's card when one shows (Advisor.tsx publishes its bottom as
      --hint-bottom), so the card never covers the city's pinned head. */
-  .phone-sheet[data-tall] { --tall-top: max(calc(var(--phone-top) + 8px), calc(var(--hint-bottom, 0px) + 8px)); max-height: calc(100dvh - var(--tall-top) - var(--phone-dock-h)); height: calc(100dvh - var(--tall-top) - var(--phone-dock-h)); }
+  .phone-sheet[data-tall] { --tall-top: max(var(--story-top), calc(var(--hint-bottom, 0px) + 8px)); max-height: calc(100dvh - var(--tall-top) - var(--phone-dock-h)); height: calc(100dvh - var(--tall-top) - var(--phone-dock-h)); }
+  /* A lesson can reveal a full unit card without taking the map away. The ring scrolls its button into view. */
+  .phone-sheet[data-advisor-expanded] { max-height: min(30dvh, calc(100dvh - var(--tall-top) - var(--phone-dock-h))); }
+  .phone-sheet[data-advisor-expanded] .phone-sheet-body { scroll-padding-block: 9px; }
   .right-sidebar > .phone-sheet { position: absolute; left: 0; right: 0; bottom: var(--phone-dock-h); z-index: 7; }
   @keyframes phoneSheetUp { from { transform: translateY(24px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .phone-sheet { animation: none; } }

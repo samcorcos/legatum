@@ -161,12 +161,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   if (!ctx.placingBuild && available('pillage')) {
-    const pillager = ctx.selection?.kind === 'unit'
-      ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)
-      : !ctx.selection
-        ? v.units.find((u) => u.owner === v.me && u.pillage != null && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id))
-        : undefined;
-    if (pillager?.pillage && !ctx.orders.some((o) => 'unit' in o && o.unit === pillager.id)) {
+    const { selection } = ctx;
+    const pillager = v.units.find((u) => u.owner === v.me && u.pillage != null
+      && (!selection || (selection.kind === 'unit' && selection.id === u.id))
+      && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id)
+      && !cityFireIsLethal(v, u));
+    if (pillager?.pillage) {
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
       const food = p.food;

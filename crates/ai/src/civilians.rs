@@ -1462,9 +1462,9 @@ impl Planner<'_> {
         )
     }
 
-    /// Minimum turns and movement cost for a visible foreign Settler `u` to reach `target`
-    /// through known passable terrain (bounded by `max_turns`), or `None` if known barriers make
-    /// `target` unreachable within `max_turns`.
+    /// Minimum turns for a visible foreign Settler `u` to reach `target` through known passable
+    /// terrain (bounded by `max_turns`), or `None` if known barriers make `target` unreachable
+    /// within `max_turns`.
     ///
     /// Explored impassable tiles (e.g. Mountains, unembarked Water) and closed borders block the
     /// path; unexplored tiles are treated optimistically as 1-cost land so fog never hides a
@@ -1474,9 +1474,9 @@ impl Planner<'_> {
         u: &UnitView,
         target: Hex,
         max_turns: i32,
-    ) -> Option<(i32, i32)> {
+    ) -> Option<i32> {
         if u.pos == target {
-            return Some((0, 0));
+            return Some(0);
         }
         if max_turns <= 0 {
             return None;
@@ -1494,7 +1494,7 @@ impl Planner<'_> {
         open.push(std::cmp::Reverse((0i32, u.pos)));
         while let Some(std::cmp::Reverse((d, pos))) = open.pop() {
             if pos == target {
-                return Some(((d + moves - 1) / moves, d));
+                return Some((d + moves - 1) / moves);
             }
             if d > dist[&pos] {
                 continue;
@@ -1532,18 +1532,19 @@ impl Planner<'_> {
     }
 
     /// Whether a visible foreign Settler can claim or contest `h` at least as fast as our Settler
-    /// `s` (arriving at `h` in `our_turns` turns).
+    /// (arriving at `h` in `our_turns` turns).
     ///
-    /// A foreign Settler within city-spacing distance that can legally found where it stands can
-    /// claim the zone this turn (`0` turns), beating any Settler still in transit. Otherwise it
-    /// must move first, so we compare its terrain-aware travel turns (and movement cost as a
-    /// tie-breaker) to `h` against ours: we do not abandon a site we will reach first or when
-    /// known impassable terrain slows/blocks the rival, while still backing off when a rival can
-    /// claim first or is closer/tied on the contested site.
-    fn foreign_settler_beats_us(&self, s: &UnitView, h: Hex, our_turns: i32) -> bool {
+    /// A Settler already on `h` (`our_turns == 0`) founds this turn, so no rival can beat it.
+    /// Otherwise, a foreign Settler within city-spacing distance that can legally found where it
+    /// stands can claim the zone this turn (`0` turns), beating any Settler still in transit;
+    /// if it must move first, we compare its terrain-aware arrival turns to `h` against ours
+    /// (`their_turns <= our_turns`).
+    fn foreign_settler_beats_us(&self, h: Hex, our_turns: i32) -> bool {
+        if our_turns <= 0 {
+            return false;
+        }
         let v = self.view();
         let our_gap = v.rule_experiments.min_city_gap(v.faction_of(self.ctx.me));
-        let our_dist = s.pos.distance(h);
         v.units.iter().any(|u| {
             if u.owner == self.ctx.me || u.kind != UnitKind::Settler {
                 return false;
@@ -1553,20 +1554,20 @@ impl Planner<'_> {
             if their_dist > our_gap.max(their_gap) {
                 return false;
             }
-            let (their_turns, their_cost) = if self.foreign_settler_can_found_here(u, their_gap) {
-                (0, their_dist)
+            let their_turns = if self.foreign_settler_can_found_here(u, their_gap) {
+                0
             } else {
-                let Some(eta) = self.foreign_settler_travel_turns(u, h, our_turns) else {
+                let Some(turns) = self.foreign_settler_travel_turns(u, h, our_turns) else {
                     return false;
                 };
-                eta
+                turns
             };
             let block_gap = if their_turns < our_turns {
                 our_gap
             } else {
                 our_gap.max(their_gap)
             };
-            their_dist <= block_gap && (their_turns, their_cost) <= (our_turns, our_dist)
+            their_dist <= block_gap && their_turns <= our_turns
         })
     }
 
@@ -1703,7 +1704,7 @@ impl Planner<'_> {
                 Some("site threats")
             } else if self.settle_targets.iter().any(|t| t.distance(h) <= gap) {
                 Some("another settler's target")
-            } else if self.foreign_settler_beats_us(s, h, turns) {
+            } else if self.foreign_settler_beats_us(h, turns) {
                 Some("foreign settler near")
             } else if !first_city && turns + 8 >= self.turns_remaining() {
                 Some("too late in the game")
@@ -3380,7 +3381,7 @@ mod foreign_settler_race_tests {
         let p = hard_planner(&view);
         let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert!(
-            !p.foreign_settler_beats_us(s, site, 1),
+            !p.foreign_settler_beats_us(site, 1),
             "our Settler 1 move away must beat a foreign Settler 3 tiles away that cannot found where it stands"
         );
 
@@ -3411,7 +3412,7 @@ mod foreign_settler_race_tests {
         let p = hard_planner(&view);
         let s = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert!(
-            p.foreign_settler_beats_us(s, site, 1),
+            p.foreign_settler_beats_us(site, 1),
             "foreign Settler able to found on turn 0 within min_city_gap beats our 1-turn trip"
         );
 
@@ -3441,10 +3442,24 @@ mod foreign_settler_race_tests {
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
         let p_tied = hard_planner(&tied_view);
-        let s_tied = tied_view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert!(
-            p_tied.foreign_settler_beats_us(s_tied, site, 1),
-            "tied distance/turns on a contested site should still back off"
+            p_tied.foreign_settler_beats_us(site, 1),
+            "tied turns on a contested site should still back off"
+        );
+
+        // Tied on unroaded Hills: both adjacent Settlers need 2 moves (1 turn).
+        let hills_view = peace_view(
+            ViewBuilder::new(24, 16)
+                .city(1, ME, off(17, 9), 3)
+                .terrain(site, Terrain::Hills)
+                .terrain(foreign_pos, Terrain::Coast)
+                .unit(1, ME, UnitKind::Settler, off(12, 8))
+                .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
+        );
+        let p_hills = hard_planner(&hills_view);
+        assert!(
+            p_hills.foreign_settler_beats_us(site, 1),
+            "tied adjacent Settlers on unroaded Hills (both 1 turn / 2 moves) must still back off"
         );
 
         // Closer: our Settler is 3 tiles away (2 turns) while foreign Settler is 1 tile away (1 turn).
@@ -3456,13 +3471,8 @@ mod foreign_settler_race_tests {
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
         let p_closer = hard_planner(&closer_view);
-        let s_closer = closer_view
-            .units
-            .iter()
-            .find(|u| u.id == UnitId(1))
-            .unwrap();
         assert!(
-            p_closer.foreign_settler_beats_us(s_closer, site, 2),
+            p_closer.foreign_settler_beats_us(site, 2),
             "closer foreign Settler must still reject the contested site"
         );
     }
@@ -3488,13 +3498,8 @@ mod foreign_settler_race_tests {
         }
         let unreachable_view = peace_view(unreachable_builder);
         let p_unreachable = hard_planner(&unreachable_view);
-        let s_unreachable = unreachable_view
-            .units
-            .iter()
-            .find(|u| u.id == UnitId(1))
-            .unwrap();
         assert!(
-            !p_unreachable.foreign_settler_beats_us(s_unreachable, site, 2),
+            !p_unreachable.foreign_settler_beats_us(site, 2),
             "unreachable rival behind Mountains must not beat our Settler"
         );
 
@@ -3512,13 +3517,8 @@ mod foreign_settler_race_tests {
                 .unit(2, ENEMY, UnitKind::Settler, foreign_pos),
         );
         let p_slower = hard_planner(&slower_view);
-        let s_slower = slower_view
-            .units
-            .iter()
-            .find(|u| u.id == UnitId(1))
-            .unwrap();
         assert!(
-            !p_slower.foreign_settler_beats_us(s_slower, site, 1),
+            !p_slower.foreign_settler_beats_us(site, 1),
             "rival slowed by a Mountain barrier must not beat our Settler 1 move away"
         );
     }

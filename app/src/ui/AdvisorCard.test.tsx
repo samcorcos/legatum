@@ -11,6 +11,7 @@ import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
+import { PhoneSheet } from './PhoneSheet';
 import { UnitPanel } from './UnitPanel';
 import { TechTree } from './TechTree';
 
@@ -463,28 +464,72 @@ it('hides discovery lessons during unrelated wonder placement', () => {
 });
 
 
-it("on a phone, a lesson about a control the short unit sheet lacks opens the full card once", async () => {
+it('opens the unit sheet only for a missing phone control and releases only its own expansion', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener: () => {}, removeEventListener: () => {} }));
-  // Like the real sheet: opening the full card drops the short (peek) state.
-  const grip = vi.fn((e: { currentTarget: HTMLElement }) => e.currentTarget.parentElement?.removeAttribute('data-peek'));
-  // A fresh key each time so every case starts from a short sheet.
-  const sheet = (peek: boolean, key: string) => <div className="game" key={key}><section className="phone-sheet" data-peek={peek || undefined}>
-    <button className="phone-sheet-grip" onClick={grip}>grip</button></section></div>;
-  const mounted = render(<>{sheet(true, 'a')}<AdvisorRing target={{ kind: 'control', name: 'ranged' }} still /></>);
-  await act(async () => { vi.advanceTimersByTime(700); });
-  expect(grip).toHaveBeenCalledTimes(1);
-  // A control the short sheet has, or one outside the unit's card, leaves the sheet as it is.
-  grip.mockClear();
-  mounted.rerender(<>{sheet(true, 'b')}<AdvisorRing target={{ kind: 'control', name: 'diplomacy' }} still /></>);
-  await act(async () => { vi.advanceTimersByTime(700); });
-  expect(grip).not.toHaveBeenCalled();
-  expect(document.querySelector('.phone-sheet[data-peek]')).not.toBeNull();
-  // Off a phone, never.
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
-  mounted.rerender(<>{sheet(true, 'c')}<AdvisorRing target={{ kind: 'control', name: 'heal' }} still /></>);
-  await act(async () => { vi.advanceTimersByTime(700); });
-  expect(grip).not.toHaveBeenCalled();
-  expect(document.querySelector('.phone-sheet[data-peek]')).not.toBeNull();
-  vi.useRealTimers();
+  const sheet = (name: 'heal' | 'diplomacy' | 'upgrade' | null) => <div className="game">
+    <PhoneSheet label="Hoplite" onClose={() => {}} peek={<div className="phone-primary-actions"><button>Upgrade to Pikeman</button></div>}>
+      <div className="unit-panel"><button>Heal</button></div>
+    </PhoneSheet>
+    {name && <AdvisorRing target={{ kind: 'control', name }} still />}
+  </div>;
+  const mounted = render(sheet('heal'));
+  const grip = document.querySelector<HTMLButtonElement>('.phone-sheet-grip')!;
+  const advance = (ms = 700) => act(async () => { vi.advanceTimersByTime(ms); });
+  try {
+    await advance();
+    expect(targetElement({ kind: 'control', name: 'heal' })).toBeInstanceOf(HTMLButtonElement);
+    mounted.rerender(sheet('diplomacy'));
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    // An Upgrade already present on the peek needs no expansion.
+    mounted.rerender(sheet('upgrade'));
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    mounted.rerender(sheet('heal'));
+    await advance();
+    mounted.rerender(sheet(null));
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    // A player shrinking the sheet before the second scroll check keeps it short.
+    mounted.rerender(sheet('heal'));
+    await advance(180);
+    fireEvent.click(grip);
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(grip);
+    mounted.rerender(sheet(null));
+    expect(grip.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(grip);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    mounted.rerender(sheet('heal'));
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reveals Heal again when Next selects another wounded unit for the same lesson', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') }));
+  vi.useFakeTimers();
+  function Selection() {
+    const selection = useGame((s) => s.selection);
+    return <PhoneSheet key={selection?.id} label="Hoplite" onClose={() => {}} peek={<button>Move</button>}>
+      <div className="unit-panel"><button>Heal</button></div>
+    </PhoneSheet>;
+  }
+  try {
+    useGame.setState({ selection: { kind: 'unit', id: 1 } });
+    render(<div className="game"><Selection /><AdvisorRing target={{ kind: 'control', name: 'heal' }} still /></div>);
+    await act(async () => { vi.advanceTimersByTime(700); });
+    const first = screen.getByRole('button', { name: 'Heal' });
+    act(() => useGame.setState({ selection: { kind: 'unit', id: 2 } }));
+    expect(first.isConnected).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(700); });
+    expect(screen.getByRole('button', { name: 'Heal' })).toBeInstanceOf(HTMLButtonElement);
+  } finally {
+    vi.useRealTimers();
+  }
 });

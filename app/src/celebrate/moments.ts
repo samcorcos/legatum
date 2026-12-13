@@ -8,7 +8,7 @@ import { yieldsText } from '../cityProgress';
 import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE, unmetTeam, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { blockedQueueHead, wonderLostLine } from '../wonderRace';
-import { distance, fromOffset, hexAt, hexEq } from '../hex';
+import { distance, fromOffset, hexAt, hexEq, tileIndex } from '../hex';
 import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
@@ -659,12 +659,25 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           break;
         }
         if (e.faction === 'Celts') {
-          // The clearing is in the same batch; the camp belongs to your nearest city. Fog may hide who did it.
-          const cleared = events.find((x): x is Extract<Event, { type: 'BarbarianCampCleared' }> => x.type === 'BarbarianCampCleared' && !team.has(x.by));
-          const near = cleared && [...cities.values()].filter((c) => c.owner === e.player).sort((a, b) => distance(a.pos, cleared.at) - distance(b.pos, cleared.at) || a.id - b.id)[0];
-          const clause = cleared ? `${Empire(cleared.by)} cleared the camp${near ? ` near ${near.name}` : ''}` : 'A rival cleared one of your camps';
-          push(i, e.player, { tier: 'major', at: cleared?.at ?? capital(e.player), title: 'A warband camp is cleared', kicker: 'A loss', effect: `−${e.vp} VP · ${clause}`,
-            lore: 'What you raised, another hand has ended.', details: ['Raise the Warbands again to raise a camp in every city.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'camp' });
+          // Only blame a rival when a visible non-team clearance happened on a tile already owned by
+          // this Celtic empire before the turn resolved (never on a tile claimed later by founding).
+          const ownedBefore = (at: Hex) => {
+            if (!before) return false;
+            const bi = tileIndex(at, before.width, before.height);
+            return bi >= 0 && before.tiles[bi]?.owner === e.player;
+          };
+          const cleared = events.find((x): x is Extract<Event, { type: 'BarbarianCampCleared' }> =>
+            x.type === 'BarbarianCampCleared' && !team.has(x.by) && ownedBefore(x.at));
+          if (cleared) {
+            const near = [...cities.values()].filter((c) => c.owner === e.player).sort((a, b) => distance(a.pos, cleared.at) - distance(b.pos, cleared.at) || a.id - b.id)[0];
+            push(i, e.player, { tier: 'major', at: cleared.at, title: 'A warband camp is cleared', kicker: 'A loss',
+              effect: `−${e.vp} VP · ${Empire(cleared.by)} cleared the camp${near ? ` near ${near.name}` : ''}`,
+              lore: 'What you raised, another hand has ended.', details: ['Raise the Warbands again to raise a camp in every city.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'camp' });
+          } else {
+            push(i, e.player, { tier: 'major', at: capital(e.player), title: 'Warbands coverage lost', kicker: 'A loss',
+              effect: `−${e.vp} VP · not every city has a warband camp`,
+              lore: 'Every city must hold a warband camp to keep the points.', details: ['Raise the Warbands again to raise a camp in every city.'], deltas: [{ counter: 'vp', amount: -e.vp }], loss: true, emblem: 'camp' });
+          }
           break;
         }
         if (e.faction === 'Mongols') {
