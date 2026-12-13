@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 153 (2026-12-13).** India's city-network Food and Production bonus (`INDIA_NETWORK_PERCENT_PER_CITY`) is reduced from `+7%` to `+5%` per other Indian city within 5 hexes (#1823, `factions.md`). The save format is unchanged.
+
 **Rules 152 (2026-12-13).** Each Call to Arms gets a separate answer, even when one ally calls against several enemies (#1814). Ordinary diplomacy still allows one order per other team. The save format is unchanged.
 
 **Rules 151 (2026-12-13).** Gradual voluntary raze toggle (#1708): `Order::Raze { city, razing }` sets a persistent on/off toggle (`City::razing`) on an eligible captured city (`owner != founder`, `resistance < CAPTURE_RESISTANCE_TURNS`). Combat and ownership changes resolve before each raze tick (`rules::cities::process_razing`), so any recapture or ownership transfer clears `City::razing` and cancels that turn's population loss and Gold payout. While active, growth is paused, 1 population is removed per turn, `RAZE_GOLD_PER_POP` (10 Gold; 0 for no-Gold empires like the Inca) is paid per population removed, intermediate ticks emit `Event::CityRazeTick` (visible to owner's team and anyone with sight of the city), and reaching 0 population destroys the city (`Event::CityRazed`, losing remaining aircraft and releasing tiles/landmarks). Turning raze off stops further losses without restoring lost population. Save shape gains `City::razing`, `CityMemory::razing`, and `CityView::razing` (all omitted when false).
