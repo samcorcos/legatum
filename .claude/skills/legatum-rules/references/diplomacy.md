@@ -119,7 +119,7 @@ eliminations, wars, armies at the border, momentum) well before VP or city-count
 formal coalition, and that target feeds the same Alliance-forming logic below
 (`ai::diplomacy::containment_target`).
 
-**AI** (`crates/ai/src/diplomacy.rs`): `peace_pair_scope` (default 1, all difficulties) prices the named enemy's danger rather than danger from every war, gives a small value to peeling one member off a hostile Alliance while the ally's war continues, and keeps `plan.rs::peace_would_be_broken` pair-specific (`peace_redeclare` default 2: vetoes Peace while holding a captured city, or when fought within `recent_fight_turns` while holding strictly greater team army strength, unless endangered). Alliances are value-based: score = −10 + 25 shared enemy +
+**AI** (`crates/ai/src/diplomacy.rs`): `peace_pair_scope` (default 1, all difficulties) prices the named enemy's danger rather than danger from every war, gives a small value to peeling one member off a hostile Alliance while the ally's war continues, and keeps `plan.rs::peace_would_be_broken` pair-specific (`peace_redeclare` default 2: qualifies while holding a captured city or when `idle_war_turns <= recent_fight_turns` — measured from war start before any attack, or from our last attack — with strictly greater team army strength, and vetoes Peace only when not endangered and redeclaration charges exceed expected retaliation loss, `again > stay`). Alliances are value-based: score = −10 + 25 shared enemy +
 25 shared coalition target + 15 when losing a war + the army it keeps off us (`alliance_security`:
 their public army against ours, ×reach by distance between nearest known cities or units: ≤6 hexes
 100%, ≤10 60%, ≤14 30%, beyond 0) − the wars it forecloses (`alliance_opportunity`: aggression and
