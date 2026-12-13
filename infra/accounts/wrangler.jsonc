@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "legatum-accounts",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "95fed3db-599f-419d-9a5e-7f4c51d0e55b",
       "migrations_dir": "migrations"
     }
   ],

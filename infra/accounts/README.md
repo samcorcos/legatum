@@ -36,4 +36,4 @@ npx wrangler secret put RESEND_API_KEY
 npx wrangler deploy
 ```
 
-Then set `LEGATUM_ACCOUNTS_URL=https://accounts.playlegatum.com` in the web build environment (`scripts/build-web.sh` / Cloudflare Pages deploy). Note: `.github/workflows/deploy-web.yml` does not pass `LEGATUM_ACCOUNTS_URL` yet so production rollout stays separate until the Cloudflare resources above are provisioned. Without `LEGATUM_ACCOUNTS_URL`, the web build hides the account UI and makes no requests to this Worker.
+Then set the `LEGATUM_ACCOUNTS_URL` repository variable (`https://accounts.playlegatum.com`) so `.github/workflows/deploy-web.yml` passes it into `scripts/build-web.sh`. Without `LEGATUM_ACCOUNTS_URL`, the web build hides the account UI and makes no requests to this Worker.

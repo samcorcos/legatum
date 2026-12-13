@@ -44,6 +44,8 @@ env:
   LEGATUM_SITE_URL: ${{ vars.LEGATUM_SITE_URL }}
   # Optional: the game-upload Worker (infra/games). Set, every game played on the site is saved there.
   LEGATUM_GAMES_URL: ${{ vars.LEGATUM_GAMES_URL }}
+  # Optional: the accounts & cloud-save Worker (infra/accounts). Set, players can sign in to sync campaigns.
+  LEGATUM_ACCOUNTS_URL: ${{ vars.LEGATUM_ACCOUNTS_URL }}
 
 jobs:
   deploy:
