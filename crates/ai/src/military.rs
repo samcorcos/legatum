@@ -119,10 +119,6 @@ impl Planner<'_> {
         self.rome_finish_assault(&army);
         self.pass("rome_second_assault");
         self.rome_second_assault(&army);
-        // Gene `rome_drill_rotation`: a siege's hits are shared out for first promotions
-        // before the assault passes commit the wing.
-        self.pass("rome_drill_sieges");
-        self.rome_drill_sieges(&army);
         // A Roman recruit adjacent to a favourable fight can earn its first
         // promotion now. Leave distant marches to the later field pass.
         if self.faction == Faction::Rome {

@@ -251,6 +251,11 @@ fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
     let at = Hex::new(rival.q - 1, rival.r);
     for (hp, city_hp, stays) in [(70, 100, true), (40, 100, false), (40, 0, true)] {
         let mut v = veteran(rome(3).city(50, ENEMY, rival, 3), 1, at, hp).build();
+        // Keep free_melee < 4 so the siege retains the wounded veteran until it drops below 50 HP.
+        v.units.retain(|u| u.id != UnitId(99));
+        if let Some(pos) = v.units.iter().position(|u| u.owner == ME && u.id != UnitId(1)) {
+            v.units.remove(pos);
+        }
         v.cities.iter_mut().find(|c| c.pos == rival).unwrap().hp = city_hp;
         let mut p = hard(&v, 1);
         p.decisions.rome_opening_march = 1;

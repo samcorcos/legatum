@@ -577,7 +577,7 @@ mod tests {
     #[test]
     fn a_fresh_war_requires_a_lightly_defended_city() {
         let mut v = view();
-        for (id, pos) in [(5, off(11, 8)), (6, off(12, 9))] {
+        for (id, pos) in [(5, off(11, 8)), (6, off(12, 9)), (7, off(12, 8))] {
             let mut unit = v.units[0].clone();
             unit.id = legatum_core::UnitId(id);
             unit.owner = PlayerId(2);
