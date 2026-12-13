@@ -892,7 +892,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 ];
 
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 55);
 /// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
