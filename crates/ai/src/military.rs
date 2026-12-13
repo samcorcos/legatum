@@ -119,10 +119,6 @@ impl Planner<'_> {
         self.rome_finish_assault(&army);
         self.pass("rome_second_assault");
         self.rome_second_assault(&army);
-        // Gene `rome_drill_rotation`: a siege's hits are shared out for first promotions
-        // before the assault passes commit the wing.
-        self.pass("rome_drill_sieges");
-        self.rome_drill_sieges(&army);
         // A Roman recruit adjacent to a favourable fight can earn its first
         // promotion now. Leave distant marches to the later field pass.
         if self.faction == Faction::Rome {
@@ -814,16 +810,56 @@ impl Planner<'_> {
     /// recruits take immediate favourable Barbarian kills (even during the opening) and farm
     /// nearby Barbarian units/camps while at peace with rivals so Rome earns early level-1
     /// founders instead of stalling at 1–2 cities.
+    /// Staging tile on `target.ring(1)` for a Roman melee unit hunting a Barbarian unit or
+    /// guarded camp: ignores the Barbarians' own exposure (since a Roman melee with +50%
+    /// Barbarian strength intends to close in and fight) while still avoiding at-war rival
+    /// empire units and cities.
+    pub(crate) fn rome_barbarian_staging_spot(&self, u: &UnitView, target: Hex) -> Option<Hex> {
+        let v = self.view();
+        let rival_safe = |h: Hex| {
+            let unit_threat = self.ctx.enemy_units.iter().any(|e| {
+                e.military
+                    && !e.owner.is_barbarian()
+                    && v.at_war(v.me, e.owner)
+                    && (e.pos.distance(h) <= forecast_moves(v, e.owner, e.kind)
+                        || (e.ranged > 0 && e.pos.distance(h) <= e.range))
+            });
+            let city_threat = self.ctx.enemy_cities.iter().any(|c| {
+                !c.owner.is_barbarian()
+                    && v.at_war(v.me, c.owner)
+                    && c.walls
+                    && c.pos.distance(h) <= 2
+            });
+            !unit_threat && !city_threat
+        };
+        target
+            .ring(1)
+            .into_iter()
+            .filter(|h| {
+                (*h == u.pos || self.free_tile_for(u, *h))
+                    && self.ctx.reachable(u.pos, *h)
+                    && rival_safe(*h)
+            })
+            .min_by_key(|h| {
+                let terrain = v.tile(*h).and_then(|t| t.terrain);
+                let cover = matches!(terrain, Some(Terrain::Hills | Terrain::Forest));
+                (!cover, h.distance(u.pos), *h)
+            })
+    }
+
     fn rome_barbarian_xp_hunt(&mut self, army: &[&UnitView]) {
+        let focus = self.decisions.rome_barbarian_focus > 0;
+        let wants_cities = self.rome_wants_more_cities();
         if self.faction != Faction::Rome
             || !self.hard_defense()
             || self.decisions.roman_founders == 0
-            || !self.rome_wants_more_cities()
+            || (!focus && !wants_cities)
         {
             return;
         }
         let v = self.view();
-        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
+        let colonia_done = v.faction_goal.as_ref().is_some_and(|g| g.done);
+        if !focus && colonia_done {
             return;
         }
         let at_war_rival = v
@@ -837,7 +873,7 @@ impl Planner<'_> {
             .into_iter()
             .filter(|u| {
                 crate::composition::is_melee_line(u.kind)
-                    && u.level == 0
+                    && (u.level == 0 || (focus && (!colonia_done && u.level < 3 || !wants_cities)))
                     && u.hp >= 60
                     && self.roman_unit_can_leave(u)
                     && !self.ctx.enemy_cities.iter().any(|c| {
@@ -853,7 +889,25 @@ impl Planner<'_> {
                     })
             })
             .collect();
-        candidates.sort_by_key(|u| (std::cmp::Reverse(u.xp.unwrap_or(0)), u.id));
+        if focus {
+            candidates.sort_by_key(|u| {
+                let tier = if wants_cities && u.level == 0 {
+                    0u8
+                } else if !colonia_done && u.level < 3 {
+                    1u8
+                } else {
+                    2u8
+                };
+                (
+                    tier,
+                    std::cmp::Reverse(u.level),
+                    std::cmp::Reverse(u.xp.unwrap_or(0)),
+                    u.id,
+                )
+            });
+        } else {
+            candidates.sort_by_key(|u| (std::cmp::Reverse(u.xp.unwrap_or(0)), u.id));
+        }
         let mut taken: Vec<Hex> = Vec::new();
         let mut hunters = 0usize;
         for u in candidates {
@@ -889,21 +943,41 @@ impl Planner<'_> {
                 taken.push(to);
                 continue;
             }
-            // Pass B: Barbarian hunt while below 6 cities (at peace: up to 3 recruits below 4
-            // cities with 12/14 walk/home limits, or 2 at 4–5 cities with 7/10; during war: 1
-            // home recruit on a 4/8 detour; from turn 45+ at peace, surplus melee beyond 1/city
-            // may range out to 18 hexes for distant camps).
-            let max_hunters = if at_war_rival {
-                1
-            } else if self.ctx.own_cities.len() < 4 {
-                3
+            // Pass B: Barbarian hunt. With `rome_barbarian_focus`, only dispatch multi-turn
+            // hunters when at peace, homeland is quiet, and no unwalled opening target is
+            // waiting for the march (so we never pull defenders or opening attackers away),
+            // sending at most 2 level-0 recruits within the 10-hex frontier. Idle midgame
+            // melee still clear frontier camps in `clear_barbarian_camps` after war/defense.
+            if focus {
+                let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
+                let quiet = self.ctx.threat.iter().all(|t| *t == 0);
+                if at_war_rival
+                    || has_open_target
+                    || !quiet
+                    || u.level > 0
+                    || !wants_cities
+                    || hunters >= 2
+                    || self.defending(u.pos)
+                {
+                    continue;
+                }
             } else {
-                2
-            };
-            if self.ctx.own_cities.len() >= 6 || hunters >= max_hunters || self.defending(u.pos) {
-                continue;
+                let max_hunters = if at_war_rival {
+                    1
+                } else if self.ctx.own_cities.len() < 4 {
+                    3
+                } else {
+                    2
+                };
+                if self.ctx.own_cities.len() >= 6
+                    || hunters >= max_hunters
+                    || self.defending(u.pos)
+                {
+                    continue;
+                }
             }
-            let surplus_midgame = !at_war_rival
+            let surplus_midgame = !focus
+                && !at_war_rival
                 && v.turn >= 45
                 && self
                     .ctx
@@ -914,7 +988,9 @@ impl Planner<'_> {
                     })
                     .count()
                     > self.ctx.own_cities.len();
-            let max_home = if at_war_rival {
+            let max_home = if focus {
+                10
+            } else if at_war_rival {
                 8
             } else if surplus_midgame {
                 18
@@ -923,7 +999,9 @@ impl Planner<'_> {
             } else {
                 10
             };
-            let max_walk = if at_war_rival {
+            let max_walk = if focus {
+                10
+            } else if at_war_rival {
                 4
             } else if surplus_midgame {
                 18
@@ -931,6 +1009,20 @@ impl Planner<'_> {
                 12
             } else {
                 7
+            };
+            let can_beat_at = |h: Hex| {
+                if !focus {
+                    return true;
+                }
+                self.ctx
+                    .enemy_units
+                    .iter()
+                    .find(|e| e.pos == h && e.military && e.owner.is_barbarian())
+                    .is_none_or(|e| {
+                        crate::analysis::offense_power(v, u) * 150
+                            / crate::analysis::defense_power(v, e).max(1)
+                            >= 100
+                    })
             };
             let prey = self
                 .ctx
@@ -944,12 +1036,18 @@ impl Planner<'_> {
                         && u.pos.distance(*h) <= max_walk
                         && home_distance(*h) <= max_home
                         && self.ctx.reachable(u.pos, *h)
+                        && can_beat_at(*h)
                 })
                 .min_by_key(|h| (u.pos.distance(*h), *h));
-            if let Some(h) = prey
-                && let Some(to) = self.campaign_staging_spot(u, h, 1)
-                && !self.mil_dest.contains(&to)
-            {
+            let staging = prey.and_then(|h| {
+                let to = if focus {
+                    self.rome_barbarian_staging_spot(u, h)
+                } else {
+                    self.campaign_staging_spot(u, h, 1)
+                }?;
+                (!self.mil_dest.contains(&to)).then_some((h, to))
+            });
+            if let Some((h, to)) = staging {
                 self.go_to(u, to);
                 taken.push(h);
                 hunters += 1;
