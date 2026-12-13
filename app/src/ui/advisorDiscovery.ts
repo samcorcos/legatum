@@ -413,7 +413,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
     // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
     && !cityFireIsLethal(v, unit)) {
-    return lesson('heal', 'Rest until healed', 'Heal rests this unit until full health, then asks for orders again. It also wakes early if closed borders stop healing or a new enemy arrives.', unitSteps('Heal', 'heal', 'H'), 1);
+    return lesson('heal', 'Rest until healed', 'This unit asks for orders at full health, when closed borders stop healing, or when a new enemy arrives.', unitSteps('Heal', 'heal', 'H'), 1);
   }
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',
