@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -233,6 +233,29 @@ it('rings the Buy button of the build the tip names, opening a folded unit line 
     <details className="unit-line"><summary>Also: Spearman</summary><div className="production-choice" data-item="u:Spearman"><button className="btn-buy">Buy</button></div></details></div>);
   expect(targetElement({ kind: 'control', name: 'buyItem', value: 'b:Granary' })?.textContent).toBe('Buy 120');
   expect(targetElement({ kind: 'control', name: 'buyItem', value: 'u:Spearman' })?.textContent).toBe('Also: Spearman');
+});
+
+it('follows the visible disclosure and then the requested production action', () => {
+  const { container } = render(<div className="city-panel">
+    <details className="unit-line"><summary>Also: Spearman</summary>
+      <details className="prod-picker-row"><summary className="prod-disclosure">Spearman</summary>
+        <div className="production-choice" data-item="u:Spearman">
+          <button className="prod">Build</button><button className="queue-add">Queue</button><button className="btn-buy">Buy</button>
+        </div>
+      </details>
+    </details>
+  </div>);
+  const [line, row] = container.querySelectorAll('details');
+  const build = { kind: 'control', name: 'build', value: 'u:Spearman' } as const;
+  expect(targetElement(build)?.textContent).toBe('Also: Spearman');
+  line.open = true;
+  expect(targetElement(build)?.textContent).toBe('Spearman');
+  row.open = true;
+  expect(targetElement(build)?.textContent).toBe('Build');
+  expect(targetElement({ ...build, name: 'queueBuild' })?.textContent).toBe('Queue');
+  expect(targetElement({ ...build, name: 'buyItem' })?.textContent).toBe('Buy');
+  row.open = false;
+  expect(stepInstruction({ instruction: 'Tap Build.', target: build }, targetElement(build))).toContain('Open the highlighted row');
 });
 
 it('targets desktop Diplomacy and leaves the phone lesson without a ring', () => {
