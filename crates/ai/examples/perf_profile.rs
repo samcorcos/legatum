@@ -70,7 +70,7 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::SkipUnit { unit } => [1, unit.0 as i32, 0, 0],
         Order::FoundCity { unit } => [2, unit.0 as i32, 0, 0],
         Order::DisbandUnit { unit } => [3, unit.0 as i32, 0, 0],
-        Order::Raze { city } => [92, city.0 as i32, 0, 0],
+        Order::Raze { city, razing } => [92, city.0 as i32, i32::from(razing), 0],
         Order::BuyCity { city } => [93, city.0 as i32, 0, 0],
         Order::Coalition { against, join } => [94, i32::from(against.0), i32::from(join), 0],
         Order::SetProduction { city, item } => match item {
@@ -152,7 +152,10 @@ fn decode(encoded: impl AsRef<[i32]>) -> Order {
     let unit = UnitId(a as u32);
     let city = CityId(a as u32);
     match kind {
-        92 => Order::Raze { city },
+        92 => Order::Raze {
+            city,
+            razing: b != 0,
+        },
         93 => Order::BuyCity { city },
         94 => Order::Coalition {
             against: legatum_core::TeamId(a as u8),

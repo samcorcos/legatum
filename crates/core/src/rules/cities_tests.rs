@@ -636,10 +636,14 @@ fn captured_city_raze_pays_loot_releases_land_and_preserves_celtic_sack() {
     s.cities.get_mut(&target).unwrap().population = 4;
     s.map.get_mut(tile).unwrap().improved = true;
     crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
-    let order = Order::Raze { city: target };
+    let order = Order::Raze {
+        city: target,
+        razing: true,
+    };
     assert!(raze_blocker(&s, P0, target).unwrap().contains("turn after"));
     s.cities.get_mut(&target).unwrap().resistance = 5;
-    let pop = s.cities[&target].population;
+    let pop = s.cities[&target].population; // 2 after capture halving
+    assert_eq!(pop, 2);
     assert!(validate_city_order(&s, P0, &order).is_ok());
     let view = crate::view::player_view(&s, P0);
     let detail = view
@@ -652,32 +656,28 @@ fn captured_city_raze_pays_loot_releases_land_and_preserves_celtic_sack() {
         .unwrap();
     assert!(detail.captured);
     assert!(detail.raze_blocker.is_none());
-    assert_eq!(
-        validate_city_orders(
-            &s,
-            P0,
-            &[
-                Order::SetProduction {
-                    city: target,
-                    item: spearman(),
-                },
-                order.clone()
-            ]
-        )
-        .iter()
-        .map(|e| e.index)
-        .collect::<Vec<_>>(),
-        vec![1]
-    );
-    let (next, events) = crate::resolve_turn(&s, &BTreeMap::from([(P0, vec![order])]));
-    let (control, _) = crate::resolve_turn(&s, &BTreeMap::new());
-    assert!(!next.cities.contains_key(&target));
-    assert_eq!(next.player(P0).gold, control.player(P0).gold + pop * 10);
-    assert_eq!(next.map.get(tile).unwrap().owner, None);
-    assert!(!next.map.get(tile).unwrap().improved);
-    assert!(events.iter().any(|e| matches!(e, Event::CityRazed {
-        city, sack_gold: Some(g), ordered: true, ..
-    } if *city == target && *g == pop * 10)));
+
+    // First active tick: population 2 -> 1, +10 Gold, city still stands with razing = true.
+    let (turn1, events1) = crate::resolve_turn(&s, &BTreeMap::from([(P0, vec![order])]));
+    let (control1, _) = crate::resolve_turn(&s, &BTreeMap::new());
+    assert!(turn1.cities.contains_key(&target));
+    assert_eq!(turn1.cities[&target].population, 1);
+    assert!(turn1.cities[&target].razing);
+    assert_eq!(turn1.player(P0).gold, control1.player(P0).gold + 10);
+    assert!(events1.iter().any(|e| matches!(
+        e,
+        Event::CityRazeTick { city, owner, population_left: 1, gold: 10, .. }
+            if *city == target && *owner == P0
+    )));
+
+    // Second active tick (no new order needed — toggle persists): 1 -> 0, destroyed, +10 Gold, land released.
+    let (turn2, events2) = crate::resolve_turn(&turn1, &BTreeMap::new());
+    assert!(!turn2.cities.contains_key(&target));
+    assert_eq!(turn2.map.get(tile).unwrap().owner, None);
+    assert!(!turn2.map.get(tile).unwrap().improved);
+    assert!(events2.iter().any(|e| matches!(e, Event::CityRazed {
+        city, sack_gold: Some(10), ordered: true, ..
+    } if *city == target)));
 }
 
 #[test]
@@ -713,7 +713,13 @@ fn raze_allows_original_capitals_and_goal_buildings() {
     assert_eq!(crate::scoring::capitals_held(&s, P0).len(), 1);
     let (next, events) = crate::resolve_turn(
         &s,
-        &BTreeMap::from([(P0, vec![Order::Raze { city: capital }])]),
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: capital,
+                razing: true,
+            }],
+        )]),
     );
     assert!(!next.cities.contains_key(&capital));
     assert!(crate::scoring::capitals_held(&next, P0).is_empty());
@@ -740,11 +746,247 @@ fn razing_a_great_work_city_destroys_its_site() {
     assert!(raze_blocker(&s, P0, target).is_none());
     let (next, _) = crate::resolve_turn(
         &s,
-        &BTreeMap::from([(P0, vec![Order::Raze { city: target }])]),
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
     );
     assert!(!next.cities.contains_key(&target));
     assert_eq!(next.map.get(site).unwrap().landmark, None);
     assert_eq!(next.map.get(site).unwrap().owner, None);
+}
+
+#[test]
+fn gradual_raze_size_four_progression_on_off_on_and_growth_pause() {
+    let mut s = two_players();
+    found(&mut s, P0, at(3, 3));
+    found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(10, 5));
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 4;
+        // Pack enough stored food to grow immediately if growth were NOT paused.
+        c.food_stored = 500;
+    }
+
+    // Turn 1: toggle ON -> 4 -> 3, +10 Gold, growth paused (food_stored stays 500, no CityGrew).
+    let (t1, ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    let (c1, _) = crate::resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(t1.cities[&target].population, 3);
+    assert!(t1.cities[&target].razing);
+    assert_eq!(t1.cities[&target].food_stored, 500);
+    assert!(
+        !ev1.iter()
+            .any(|e| matches!(e, Event::CityGrew { city, .. } if *city == target))
+    );
+    assert_eq!(t1.player(P0).gold, c1.player(P0).gold + 10);
+    // CityDetail reports turns_to_grow == None while razing.
+    let v1 = crate::view::player_view(&t1, P0);
+    let cv1 = v1.cities.iter().find(|c| c.id == target).unwrap();
+    assert!(cv1.razing);
+    assert_eq!(cv1.detail.as_ref().unwrap().turns_to_grow, None);
+
+    // Save/load JSON round-trip mid-raze preserves razing state.
+    let json = serde_json::to_string(&t1).unwrap();
+    let loaded: GameState = serde_json::from_str(&json).unwrap();
+    assert!(loaded.cities[&target].razing);
+    assert_eq!(loaded.cities[&target].population, 3);
+
+    // Turn 2: leave ON -> 3 -> 2, +10 Gold.
+    let (t2, _) = crate::resolve_turn(&loaded, &BTreeMap::new());
+    assert_eq!(t2.cities[&target].population, 2);
+    assert!(t2.cities[&target].razing);
+
+    // Turn 3: toggle OFF -> stops razing without restoring pop, 0 raze Gold, growth resumes!
+    let (t3, ev3) = crate::resolve_turn(
+        &t2,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: false,
+            }],
+        )]),
+    );
+    assert!(!t3.cities[&target].razing);
+    assert!(
+        !ev3.iter()
+            .any(|e| matches!(e, Event::CityRazeTick { city, .. } if *city == target))
+    );
+    assert!(
+        ev3.iter()
+            .any(|e| matches!(e, Event::CityGrew { city, .. } if *city == target)),
+        "growth should resume once razing is turned off"
+    );
+    assert_eq!(t3.cities[&target].population, 3);
+
+    // Turn 4..6: toggle ON again -> 3 -> 2 -> 1 -> gone.
+    let (mut cur, _) = crate::resolve_turn(
+        &t3,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    assert_eq!(cur.cities[&target].population, 2);
+    let (next, _) = crate::resolve_turn(&cur, &BTreeMap::new());
+    cur = next;
+    assert_eq!(cur.cities[&target].population, 1);
+    let (gone, ev_final) = crate::resolve_turn(&cur, &BTreeMap::new());
+    assert!(!gone.cities.contains_key(&target));
+    assert!(ev_final.iter().any(|e| matches!(
+        e,
+        Event::CityRazed { city, sack_gold: Some(10), ordered: true, .. } if *city == target
+    )));
+}
+
+#[test]
+fn recapture_before_raze_tick_cancels_pop_loss_and_gold_on_first_and_final_tick() {
+    for initial_pop in [1, 3] {
+        let mut s = two_players();
+        found(&mut s, P0, at(3, 3));
+        found(&mut s, P1, at(16, 16));
+        let target = found(&mut s, P1, at(10, 5));
+        let pos = s.cities[&target].pos;
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.population = initial_pop;
+            c.hp = 0; // Ready for immediate melee recapture by P1.
+            c.razing = initial_pop == 1; // Final tick already armed; first tick armed via order.
+        }
+        // P1 unit adjacent to city attacks/enters to recapture on the same turn.
+        let attacker = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, pos.neighbor(0));
+        let p0_gold_before = s.player(P0).gold;
+
+        let mut orders = BTreeMap::new();
+        if initial_pop > 1 {
+            orders.insert(
+                P0,
+                vec![Order::Raze {
+                    city: target,
+                    razing: true,
+                }],
+            );
+        }
+        orders.insert(
+            P1,
+            vec![Order::MoveUnit {
+                unit: attacker,
+                to: pos,
+            }],
+        );
+        let (next, events) = crate::resolve_turn(&s, &orders);
+        // City survived, belongs to P1 (its founder), razing cleared, full population preserved,
+        // and P0 received 0 raze Gold.
+        let c = next
+            .cities
+            .get(&target)
+            .expect("recaptured city must survive");
+        assert_eq!(c.owner, P1);
+        assert!(!c.razing, "recapture must clear razing toggle");
+        assert_eq!(
+            c.population, initial_pop,
+            "recapture must cancel that turn's raze pop loss"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::CityRazeTick { .. } | Event::CityRazed { .. })),
+            "no raze tick or destruction should fire after recapture: {events:?}"
+        );
+        // Compare against a control turn with no raze order to confirm 0 raze gold.
+        let mut control_orders = BTreeMap::new();
+        control_orders.insert(
+            P1,
+            vec![Order::MoveUnit {
+                unit: attacker,
+                to: pos,
+            }],
+        );
+        let mut s_ctrl = s.clone();
+        s_ctrl.cities.get_mut(&target).unwrap().razing = false;
+        let (ctrl, _) = crate::resolve_turn(&s_ctrl, &control_orders);
+        assert_eq!(next.player(P0).gold, ctrl.player(P0).gold);
+        assert!(next.player(P0).gold >= p0_gold_before);
+    }
+}
+
+#[test]
+fn razing_state_is_visible_to_rivals_with_sight_and_releases_occupation_lock_on_destruction() {
+    let mut s = two_players();
+    found(&mut s, P0, at(3, 3));
+    found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(10, 5));
+    let pos = s.cities[&target].pos;
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.occupied_from = Some(P1);
+    }
+    // Occupation-locked garrison inside `target`.
+    let garrison = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, pos);
+    assert!(crate::rules::occupation::lock(&s, &s.units[&garrison]).is_some());
+    // P1 scout within sight of `target`.
+    crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, pos.neighbor(0));
+    crate::visibility::update_explored(&mut s);
+
+    // Tick 1: pop 2 -> 1, rival with vision sees `razing: true`, pop 1, and receives CityRazeTick.
+    let before_p1 = crate::event_visibility::event_visibility_view(&s, P1);
+    let (t1, ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    let after_p1 = crate::event_visibility::event_visibility_view(&t1, P1);
+    let p1_view = crate::view::player_view(&t1, P1);
+    let seen = p1_view.cities.iter().find(|c| c.id == target).unwrap();
+    assert!(seen.visible);
+    assert!(seen.razing, "rival with sight must see razing state");
+    assert_eq!(seen.population, 1);
+    let p1_events = crate::event_visibility::visible_events(&ev1, &before_p1, &after_p1);
+    assert!(
+        p1_events.iter().any(|e| matches!(
+            e,
+            crate::event_visibility::VisibleEvent::Complete(Event::CityRazeTick {
+                city,
+                population_left: 1,
+                ..
+            }) if *city == target
+        )),
+        "rival with sight must receive CityRazeTick"
+    );
+
+    // Tick 2: pop 1 -> 0, city destroyed, garrison survives and is released from occupation lock.
+    let (t2, _) = crate::resolve_turn(&t1, &BTreeMap::new());
+    assert!(!t2.cities.contains_key(&target));
+    assert!(t2.units.contains_key(&garrison));
+    assert!(crate::rules::occupation::lock(&t2, &t2.units[&garrison]).is_none());
 }
 
 #[test]

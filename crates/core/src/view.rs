@@ -932,6 +932,10 @@ pub struct CityView {
     /// site): 1 footings, 2 half built, 3 nearly done; 0 when they are not being built.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub constantinople_walls_stage: u8,
+    /// Voluntary raze toggle is active on this city (last observed; cleared on ownership transfer).
+    /// Visible to everyone who can see the city so rivals see the countdown (`population` turns left).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub razing: bool,
     /// Currently in sight (otherwise only identity and ownership are current).
     pub visible: bool,
     pub detail: Option<Shared<CityDetail>>,
@@ -1005,6 +1009,7 @@ impl CityView {
             walls_building: false,
             constantinople_walls: city.constantinople_walls,
             constantinople_walls_stage: 0,
+            razing: city.razing,
             visible,
             detail: detail.map(Shared::from),
         }
@@ -3552,6 +3557,7 @@ fn city_detail(
         growth_threshold,
         growth_breakdown: economy::growth_threshold(state, c),
         turns_to_grow: if c.resistance > 0
+            || c.razing
             || state.player(c.owner).food_tribute.is_some()
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
@@ -3741,6 +3747,7 @@ pub(crate) mod tests {
                 walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
+                razing: false,
             },
         );
         for h in pos.within(1) {

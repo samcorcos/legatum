@@ -577,6 +577,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
     {
         let mut s = flat_game(Faction::Inca, Faction::Rome);
         let _own = add_city(&mut s, P0, Hex::new(3, 3), 2);
+        let _p1 = add_city(&mut s, P1, Hex::new(16, 10), 2);
         let captured = add_city(&mut s, P0, Hex::new(10, 6), 3);
         {
             let c = s.cities.get_mut(&captured).unwrap();
@@ -589,11 +590,38 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
         s.turn = 3;
         s.player_mut(P0).gold = 0;
         let mut orders = BTreeMap::new();
-        orders.insert(P0, vec![Order::Raze { city: captured }]);
-        let (next, events) = rules::resolve_turn(&s, &orders);
-        assert_eq!(next.player(P0).gold, 0);
+        orders.insert(
+            P0,
+            vec![Order::Raze {
+                city: captured,
+                razing: true,
+            }],
+        );
+        let (mut cur, events) = rules::resolve_turn(&s, &orders);
+        assert_eq!(cur.player(P0).gold, 0);
         assert!(
             events.iter().any(|e| matches!(
+                e,
+                legatum_core::Event::CityRazeTick {
+                    city,
+                    owner: P0,
+                    population_left: 2,
+                    gold: 0,
+                    ..
+                } if *city == captured
+            )),
+            "expected CityRazeTick with gold: 0 for Inca: {events:?}"
+        );
+        // Resolve remaining 2 ticks to complete destruction with 0 Gold.
+        let mut last_events = Vec::new();
+        for _ in 0..2 {
+            let (next, ev) = rules::resolve_turn(&cur, &BTreeMap::new());
+            cur = next;
+            last_events = ev;
+        }
+        assert_eq!(cur.player(P0).gold, 0);
+        assert!(
+            last_events.iter().any(|e| matches!(
                 e,
                 legatum_core::Event::CityRazed {
                     city,
@@ -603,7 +631,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
                     ..
                 } if *city == captured
             )),
-            "expected CityRazed with sack_gold: None for Inca: {events:?}"
+            "expected CityRazed with sack_gold: None for Inca: {last_events:?}"
         );
     }
 

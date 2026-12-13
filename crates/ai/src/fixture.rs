@@ -616,6 +616,7 @@ impl ViewBuilder {
             founder: Some(owner),
             walls: false,
             walls_breached: false,
+            razing: false,
             visible: true,
             detail: detail.map(Into::into),
         });
@@ -872,16 +873,18 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 let team = view.team_of(*to);
                 assert!(view.diplomacy.met.contains(&team) && !view.teams_at_war(view.team, team));
             }
-            Order::Raze { city } => {
+            Order::Raze { city, razing } => {
                 let c = own_city(*city);
-                assert!(
-                    c.detail
-                        .as_ref()
-                        .is_some_and(|d| d.captured && d.raze_blocker.is_none())
-                );
-                assert!(!orders.iter().any(|other| matches!(other,
-                    Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
-                    | Order::BuyItem { city: id, .. } if id == city)));
+                if *razing {
+                    assert!(
+                        c.detail
+                            .as_ref()
+                            .is_some_and(|d| d.captured && d.raze_blocker.is_none())
+                    );
+                    assert!(!orders.iter().any(|other| matches!(other,
+                        Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
+                        | Order::BuyItem { city: id, .. } if id == city)));
+                }
             }
             // Coalition pact (rules 97): only a pledge the view says is open to us.
             Order::Coalition { against, join } => {

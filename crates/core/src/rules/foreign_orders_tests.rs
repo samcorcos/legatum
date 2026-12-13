@@ -89,7 +89,7 @@ fn foreign_orders(s: &GameState, victim: PlayerId) -> Vec<Order> {
                 city,
                 tile: c.pos.neighbors()[0].neighbors()[0],
             },
-            Order::Raze { city },
+            Order::Raze { city, razing: true },
         ]);
         for u in s.units.values().filter(|u| u.owner != victim) {
             os.push(Order::Rebase {

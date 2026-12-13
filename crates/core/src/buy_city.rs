@@ -633,6 +633,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
     }
     let c = state.cities.get_mut(&city).expect("checked");
     c.owner = to;
+    c.razing = false;
     c.occupied_from = None;
     c.build_automation = None;
     c.last_auto_pick = None;

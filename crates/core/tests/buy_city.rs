@@ -54,6 +54,7 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
+            razing: false,
         },
     );
     for t in at.within(1) {

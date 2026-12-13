@@ -634,6 +634,8 @@ export interface CityView {
   constantinople_walls?: boolean;
   /** The Walls of Constantinople under construction here (public through fog): 1 footings, 2 half built, 3 nearly done. */
   constantinople_walls_stage?: number;
+  /** Voluntary raze toggle is active on this city (last observed; cleared on ownership transfer). */
+  razing?: boolean;
   visible: boolean;
   detail: CityDetail | null;
 }
@@ -1407,7 +1409,7 @@ export type Order =
   | { type: 'SkipUnit'; unit: UnitId }
   | { type: 'FoundCity'; unit: UnitId }
   | { type: 'DisbandUnit'; unit: UnitId }
-  | { type: 'Raze'; city: CityId }
+  | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }
@@ -1576,6 +1578,7 @@ export type Event =
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
   | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
+  | { type: 'CityRazeTick'; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }

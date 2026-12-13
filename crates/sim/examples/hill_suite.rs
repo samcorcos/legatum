@@ -730,7 +730,7 @@ fn scope(o: &Order) -> Scope {
         Order::Action {
             action: Action::RetireVeteran { unit },
         } => Scope::Unit(unit.0),
-        Order::Raze { city }
+        Order::Raze { city, .. }
         | Order::SetProduction { city, .. }
         | Order::SetCityAutomation { city, .. }
         | Order::SetProductionQueue { city, .. }

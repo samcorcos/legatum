@@ -952,6 +952,13 @@ describe('the Mongols’ Yam Relay Station in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 30, ordered: true };
     expect(formatEvent(event, ctx).text).toBe('You razed at this tile and gained 30 Gold');
   });
+  it('reports a gradual raze tick with remaining population, countdown, and Gold', () => {
+    const tick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
+    expect(formatEvent(tick, ctx).text).toContain('−1 population (2 left, 2 turns left) (+10 Gold)');
+    const noGoldTick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 1, gold: 0 };
+    expect(formatEvent(noGoldTick, ctx).text).toContain('−1 population (1 left, 1 turn left)');
+    expect(formatEvent(noGoldTick, ctx).text).not.toContain('Gold');
+  });
 
   it('adds the warband camp to a sack line, only when present, and names no technology', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 180, camp: { q: 3, r: 2 } };

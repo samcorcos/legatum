@@ -1667,6 +1667,15 @@ const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
 export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null): BannerMeter[] {
+  if (c.razing) {
+    return [{
+      kind: 'production',
+      fraction: 1,
+      text: `Raze ${c.population}t`,
+      bad: true,
+      icon: 'goal-new-fire',
+    }];
+  }
   const growth = growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb stops every city: growth is paused, and the production meter is the tomb's mark and count.
@@ -1746,10 +1755,15 @@ function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: n
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
       return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity }];
     }
-    // Own cities only (rivals' Food, borders and production are private): growth, border and
-    // production meters, readable from normal zoom in, so the player can watch them without
-    // opening the city.
-    const meters = mine && c.visible && hexPx >= 20 ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb) : [];
+    // Own cities get growth & production meters; any visible city being razed (own or rival)
+    // shows its razing countdown so everyone with sight sees it (Pillar 5).
+    const meters = c.visible && hexPx >= 20
+      ? (mine
+        ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb)
+        : c.razing
+          ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
+          : [])
+      : [];
     const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population))));
     return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null }];
   });

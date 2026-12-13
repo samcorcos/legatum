@@ -312,9 +312,18 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   // Egypt's Royal Tomb work: none of its cities builds or grows (core `economy`), and every panel says so.
   const tombStopped = city.owner === view.me && tombWorking(view);
   const fallLine = capitalFallLine(view, city);
+  const queuedRaze = city.owner === view.me
+    ? orders.find((o): o is Extract<Order, { type: 'Raze' }> => o.type === 'Raze' && o.city === city.id)
+    : undefined;
+  const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
+  const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
+  const razeTurns = Math.max(1, city.population);
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (
     <>
+      {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
+        <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
+      </div>}
       {capMark && !(capMark.own && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={view} mark={capMark} testId="city-capital" /></div>}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
@@ -369,33 +378,57 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   }
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
-  const razeOrdered = orders.some((o) => o.type === 'Raze' && o.city === city.id);
   const razeGold = city.population * 10;
   const losses = razeLosses(view, city, orders);
   const lossLines = razeLossLines(losses);
   const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
+  const turnLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;
+  const razeToggleRow = (() => {
+    if (city.razing) {
+      if (queuedRaze && queuedRaze.razing === false) {
+        return <div className="raze-row">
+          <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
+          <button className="btn" onClick={() => editOrders((list) => list.filter((o) => !(o.type === 'Raze' && o.city === city.id)))}>Stop ordered · Undo</button>
+        </div>;
+      }
+      return <div className="raze-row">
+        <p>Razing is on: loses 1 population each turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => [...list.filter((o) => !(o.type === 'Raze' && o.city === city.id)), { type: 'Raze', city: city.id, razing: false }], 'commit')}>Stop razing</button>
+      </div>;
+    }
+    if (queuedRaze && queuedRaze.razing !== false) {
+      return <div className="raze-row">
+        <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
+        <button className="btn" onClick={() => editOrders((list) => list.filter((o) => !(o.type === 'Raze' && o.city === city.id)))}>Raze ordered · Undo</button>
+      </div>;
+    }
+    return <div className="raze-row">
+      <p>Loses 1 population each turn while on ({turnLabel} to destroy){razeWorks.length ? ` and destroys ${razeWorks.join(' and ')} at 0 population` : ''}: growth paused{noGold ? '.' : ', +10 Gold per population.'}</p>
+      <button className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirm(true)}>Raze city</button>
+    </div>;
+  })();
   // One compact block: the confirm replaces the idle row in place, so a captured city's build list sits no lower than it must.
   const razeControl = d.captured && city.owner === view.me && <section className="cp-block cp-raze" data-testid="city-raze">
     <div className="cp-sub">Raze</div>
-    {d.raze_blocker && <p role="note" className="prod-blocked">{d.raze_blocker}</p>}
-    {razeConfirm && !razeOrdered ? <div role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
-      <p>Raze {city.name}? It destroys:</p>
+    {d.raze_blocker && !city.razing && <p role="note" className="prod-blocked">{d.raze_blocker}</p>}
+    {razeConfirm && !effectiveRazing ? <div role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">
+      <p>{city.population <= 1
+        ? `Raze ${city.name}? Destroys it at the end of this turn (unless retaken):`
+        : `Raze ${city.name}? Loses 1 population each turn (${turnLabel} to destroy, growth paused). At 0 population it destroys:`}</p>
       <ul className="raze-loses">
         {lossLines.length ? lossLines.map((line, i) => <li key={line} className={i < razeWorks.length ? 'raze-vp' : undefined}>{line}</li>) : <li>the city</li>}
       </ul>
-      {noGold ? <p>Its tiles are released.</p> : <p>Its tiles are released and you gain {razeGold} Gold.</p>}
+      {noGold
+        ? <p>Its tiles are released at 0 population. Turning Raze off or losing the city stops razing.</p>
+        : <p>You gain 10 Gold per population removed (+{razeGold} Gold total if completed). Turning Raze off or losing the city stops razing.</p>}
       <div className="raze-buttons">
         <button className="btn" onClick={() => setRazeConfirm(false)}>Cancel</button>
         <button className="btn danger confirm" autoFocus onClick={() => {
-          editOrders((list) => [...list.filter((o) => orderCity(o) !== city.id), { type: 'Raze', city: city.id }], 'commit');
+          editOrders((list) => [...list.filter((o) => !(o.type === 'Raze' && o.city === city.id)), { type: 'Raze', city: city.id, razing: true }], 'commit');
           setRazeConfirm(false);
         }}>Confirm Raze</button>
       </div>
-    </div> : <div className="raze-row">
-      <p>Burns the city{razeWorks.length ? ` and destroys ${razeWorks.join(' and ')}` : ''}: its tiles are released{noGold ? '.' : `; you gain ${razeGold} Gold.`}</p>
-      {razeOrdered ? <button className="btn" onClick={() => editOrders((list) => list.filter((o) => !(o.type === 'Raze' && o.city === city.id)))}>Raze ordered · Undo</button>
-        : <button className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirm(true)}>Raze city</button>}
-    </div>}
+    </div> : razeToggleRow}
   </section>;
   const pendingQueue = orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
   const producing = effectiveProduction(orders, city.id, d.producing);

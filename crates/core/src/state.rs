@@ -657,6 +657,12 @@ pub struct City {
     pub founded_turn: u32,
     /// Turns of post-capture resistance left (no output while > 0).
     pub resistance: i32,
+    /// Voluntary raze toggle (`Order::Raze`): while true, the city pauses growth and loses 1
+    /// population per turn after combat and ownership changes, paying `RAZE_GOLD_PER_POP` Gold
+    /// per population removed (0 for no-Gold empires) and destroying the city at 0 population.
+    /// Cleared on any ownership transfer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub razing: bool,
 }
 
 impl City {
@@ -865,6 +871,9 @@ pub struct CityMemory {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub constantinople_walls: bool,
     pub is_capital: bool,
+    /// Last observed voluntary raze state (`City::razing`). Cleared on ownership transfer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub razing: bool,
 }
 
 impl CityMemory {
@@ -898,6 +907,7 @@ impl From<&City> for CityMemory {
             walls_breached_by: city.walls_breached_by,
             constantinople_walls: city.has_constantinople_walls(),
             is_capital: city.is_capital,
+            razing: city.razing,
         }
     }
 }
@@ -926,11 +936,13 @@ impl CityMemory {
                 walls_breached_by: None,
                 constantinople_walls: false,
                 is_capital: false,
+                razing: false,
             });
         if memory.owner != current.owner {
             memory.walls_breached_by = None;
             // A capture destroys the Walls of Constantinople, and the new owner is public.
             memory.constantinople_walls = false;
+            memory.razing = false;
         }
         memory.owner = current.owner;
         memory.name.clone_from(&current.name);

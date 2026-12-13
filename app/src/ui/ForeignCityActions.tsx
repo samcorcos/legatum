@@ -74,7 +74,7 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
   const badge = <RelationBadge kind={declared ? 'War' : state} text={declared ? 'War declared' : state} />;
   // The phone sheet's peek: one line of facts and one row of buttons; More ↑ shows the full card.
   if (compact) return <div className="foreign-city compact" data-testid="foreign-city-actions">
-    <p className="foreign-city-relation">{badge} {name}{city.visible ? <> · Pop {city.population} · Strength {city.strength}{fire && <> · <span data-testid="city-fire">{fire.fires ? 'Fires: has Walls' : fire.text.replace('Cannot fire: ', '')}</span></>}</> : ' · out of sight'}</p>
+    <p className="foreign-city-relation">{badge} {name}{city.visible ? <> · Pop {city.population} · Strength {city.strength}{city.razing && <> · <span className="bad" data-testid="foreign-city-razing">Razing ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</span></>}{fire && <> · <span data-testid="city-fire">{fire.fires ? 'Fires: has Walls' : fire.text.replace('Cannot fire: ', '')}</span></>}</> : ' · out of sight'}</p>
     {city.greece_captive_tech && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
     <div className="foreign-city-buttons">
       {canAttack && <button className="btn primary" onClick={attack}>{attackLabel}</button>}
@@ -85,6 +85,7 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
   </div>;
   return <div className="foreign-city" data-testid="foreign-city-actions">
     <p className="foreign-city-relation">{badge} {standing}</p>
+    {city.visible && city.razing && <p className="prod-blocked" data-testid="foreign-city-razing">Being razed: loses 1 population each turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left). Retaking it stops razing.</p>}
     {city.greece_captive_tech && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
     {unit && !inRange && !compact && <p className="muted foreign-city-why">Your {unitName} is {tiles} tiles away ({ranged ? `range ${reach}` : `${reach} moves`}): move it closer to attack.</p>}
     {/* Byzantium's Buy a city, and any offer running on this city (core `buy_city`). */}

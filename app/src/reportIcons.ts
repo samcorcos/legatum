@@ -16,6 +16,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
   switch (e.type) {
     case 'CityCaptured': return 'emblem-captured';
     case 'CityRazed': return mine?.(e.by) ? 'emblem-captured' : 'ui-alert';
+    case 'CityRazeTick': return 'goal-new-fire';
     case 'Battle': return e.ranged ? 'unit-archer' : 'unit-spearman';
     case 'UnitDestroyed': return unitIconName(e.unit_kind, faction?.(e.owner));
     case 'UnitPromoted': return unitIconName(e.unit_kind, faction?.(e.owner));

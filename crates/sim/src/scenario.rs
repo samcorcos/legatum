@@ -486,7 +486,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
                 |focus| format!("build automatically: {focus:?}"),
             ),
         ),
-        Order::Raze { city: c } => (city(c), "raze".into()),
+        Order::Raze { city: c, razing } => {
+            (city(c), if *razing { "raze" } else { "stop raze" }.into())
+        }
         Order::SetProductionQueue { city: c, queue } => (
             city(c),
             format!(

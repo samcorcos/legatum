@@ -387,7 +387,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetCampaign':
       return `${unit(o.unit)}: ${o.city === null ? 'leave its campaign' : `join the campaign of ${city(o.city)}`}`;
     case 'Raze':
-      return `Raze ${city(o.city)}`;
+      return o.razing === false ? `Stop razing ${city(o.city)}` : `Raze ${city(o.city)}`;
     case 'Pillage': {
       const subject = view.units.find((u) => u.id === o.unit);
       const p = subject?.pillage;

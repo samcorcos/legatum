@@ -580,6 +580,18 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         walled: bool,
     },
+    /// A city with voluntary razing enabled lost 1 population this turn and still stands
+    /// (`rules::cities::process_razing`). Visible to the owner's team and anyone who can see
+    /// the city tile.
+    CityRazeTick {
+        city: CityId,
+        owner: PlayerId,
+        from: PlayerId,
+        at: Hex,
+        population_left: i32,
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold: i32,
+    },
     BuildingDismantled {
         city: CityId,
         owner: PlayerId,

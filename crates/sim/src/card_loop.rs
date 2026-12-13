@@ -135,7 +135,7 @@ pub fn actor_key(order: &Order) -> String {
         | Order::SetProductionQueue { city, .. }
         | Order::BuyItem { city, .. }
         | Order::BuyTile { city, .. }
-        | Order::Raze { city } => format!("city {}", city.0),
+        | Order::Raze { city, .. } => format!("city {}", city.0),
         Order::SetResearch { .. }
         | Order::SetResearchQueue { .. }
         | Order::SetResearchGoal { .. }

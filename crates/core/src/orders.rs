@@ -112,9 +112,13 @@ pub enum Order {
     DisbandUnit {
         unit: UnitId,
     },
-    /// Burn a captured city at the turn boundary for population × 10 Gold.
+    /// Toggle voluntary razing on or off for a captured city. While enabled, the city pauses
+    /// growth and loses 1 population each turn after combat and ownership changes, paying 10 Gold
+    /// per population removed (0 for no-Gold empires) and destroying the city at 0 population.
     Raze {
         city: CityId,
+        #[serde(default = "crate::orders::default_true")]
+        razing: bool,
     },
     SetProduction {
         city: CityId,
@@ -306,6 +310,10 @@ pub enum Action {
 
 pub(crate) fn is_zero(n: &i32) -> bool {
     *n == 0
+}
+
+pub(crate) fn default_true() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

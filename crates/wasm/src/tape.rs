@@ -522,7 +522,10 @@ mod tests {
             Order::SkipUnit { unit: UnitId(11) },
             Order::FoundCity { unit: UnitId(12) },
             Order::DisbandUnit { unit: UnitId(13) },
-            Order::Raze { city: CityId(14) },
+            Order::Raze {
+                city: CityId(14),
+                razing: true,
+            },
             Order::SetProduction {
                 city: CityId(15),
                 item: settler,

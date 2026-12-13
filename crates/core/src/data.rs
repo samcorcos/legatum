@@ -81,6 +81,8 @@ pub const FORTIFY_PER_TURN: i32 = 3;
 pub const FORTIFY_MAX: i32 = 6;
 /// A captured city produces nothing for this many turns.
 pub const CAPTURE_RESISTANCE_TURNS: i32 = 6;
+/// Gold paid per population removed by voluntary razing (`rules::cities::process_razing`).
+pub const RAZE_GOLD_PER_POP: i32 = 10;
 
 // Promotions (Civ 6's experience model, without promotion choices). See rules/promotion.rs.
 /// Cumulative XP for promotion levels 1..=5 (Civ 6's 15/45/90/150/225).

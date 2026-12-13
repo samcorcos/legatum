@@ -296,6 +296,12 @@ pub fn visible_events(
                 Event::CityRazed {
                     from, by, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(by) || at(*pos),
+                Event::CityRazeTick {
+                    city,
+                    owner,
+                    at: pos,
+                    ..
+                } => teammates.contains(owner) || cities.contains(city) || at(*pos),
                 Event::CityBombarded {
                     owner, by, at: pos, ..
                 } => teammates.contains(owner) || teammates.contains(by) || at(*pos),

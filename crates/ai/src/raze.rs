@@ -98,7 +98,8 @@ impl Planner<'_> {
             return false;
         };
         let v = self.view();
-        let loot = city.population.saturating_mul(10);
+        let no_gold =
+            legatum_core::data::no_gold_rules(v.rule_experiments.faction_rules_off, self.faction);
         let horizon = (self.turns_remaining().min(HORIZON) - detail.resistance.max(0)).max(0);
         // Yield per population in hundredths, from our cities past resistance.
         let (out, pop) = self
@@ -167,6 +168,26 @@ impl Planner<'_> {
         } else {
             0
         };
+        // Gradual razing removes 1 pop/turn after combat & ownership changes, paying
+        // RAZE_GOLD_PER_POP per pop removed (0 for no-Gold empires). Scale expected loot
+        // by how many active ticks the city is likely to complete before recapture.
+        let turns_to_raze = city.population.max(1);
+        let expected_ticks = if risk.falls {
+            1
+        } else if pressure > defense {
+            if risk.threatened {
+                turns_to_raze.min(2)
+            } else {
+                turns_to_raze.min(3)
+            }
+        } else {
+            turns_to_raze
+        };
+        let loot = if no_gold {
+            0
+        } else {
+            expected_ticks.saturating_mul(legatum_core::data::RAZE_GOLD_PER_POP)
+        };
         let regain = if detail.former_owner.is_some() {
             (output + site_vp) * RIVAL_WEIGHT / 100
         } else {
@@ -222,9 +243,8 @@ impl Planner<'_> {
     }
 
     /// Whether `garrison` is forecast to survive turn-T visible enemy attacks on the bare hex
-    /// `city.pos` after `Order::Raze` removes the city shield (core validation and
-    /// `drop_leaving_orders_of_locked_units` forbid an occupation-locked unit from leaving on
-    /// the raze turn, so it must survive turn T before retreating on turn T+1, #1706).
+    /// `city.pos` (conservative bound for `raze_save_veteran`, #1706: occupation lock forbids
+    /// leaving on turn T, so the veteran must survive turn T before retreating on turn T+1).
     fn survives_raze_turn(&self, city: &CityView, garrison: &UnitView) -> bool {
         let Some(attacks) = self.city_attacks.borrow().get(&city.id).cloned() else {
             return true;
@@ -379,7 +399,26 @@ mod tests {
         let mut p = crate::fixture::planner(view, 7);
         p.decisions.raze_value = gene;
         p.plan_raze();
-        p.orders.iter().any(|o| matches!(o, Order::Raze { .. }))
+        p.orders
+            .iter()
+            .any(|o| matches!(o, Order::Raze { razing: true, .. }))
+    }
+
+    #[test]
+    fn safe_city_already_razing_turns_raze_off() {
+        let mut v = view(&[]);
+        v.cities[0].razing = true;
+        let mut p = crate::fixture::planner(&v, 7);
+        p.decisions.raze_value = 1;
+        p.plan_raze();
+        assert!(
+            p.orders.contains(&Order::Raze {
+                city: v.cities[0].id,
+                razing: false,
+            }),
+            "safe city already razing should toggle razing off: {:?}",
+            p.orders
+        );
     }
 
     #[test]
@@ -481,7 +520,9 @@ mod tests {
         p.decisions.raze_value = 1;
         p.decisions.raze_save_veteran = save_gene;
         p.plan_raze();
-        p.orders.iter().any(|o| matches!(o, Order::Raze { .. }))
+        p.orders
+            .iter()
+            .any(|o| matches!(o, Order::Raze { razing: true, .. }))
     }
 
     fn doomed_veteran_view() -> PlayerView {

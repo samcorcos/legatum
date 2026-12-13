@@ -3291,6 +3291,7 @@ mod tests {
             walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
+            razing: false,
         };
         s.cities.insert(id, city);
         for h in centre.within(1) {

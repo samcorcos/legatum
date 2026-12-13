@@ -609,6 +609,9 @@ pub fn resolve_turn(
             s.player_mut(*player).failed_city_sites.insert(pos);
         }
     }
+    // 5.5. Gradual voluntary raze tick: resolves AFTER combat and ownership transfers so a
+    // recapture clears `city.razing` and cancels that turn's population loss and Gold payout.
+    cities::process_razing(&mut s, &mut events);
     units::check_elimination(&mut s, &mut events);
     units::heal_and_fortify(&mut s);
     units::wake_healed(&mut s, &mut events);
@@ -930,6 +933,7 @@ pub(crate) mod test_support {
                 walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
+                razing: false,
             },
         );
         for h in at.within(1) {

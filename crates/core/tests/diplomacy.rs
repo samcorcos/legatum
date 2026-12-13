@@ -114,6 +114,7 @@ fn city(s: &mut GameState, p: u8, at: Hex) -> CityId {
             walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
+            razing: false,
         },
     );
     s.map.get_mut(at).unwrap().owner = Some(PlayerId(p));

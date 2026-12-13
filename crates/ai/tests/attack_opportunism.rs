@@ -217,7 +217,10 @@ fn mongols_keep_the_population_one_capture_before_the_india_counterattacks_with_
     let orders = brain_orders(&state, MONGOLS);
     let hymnal = state.cities.values().find(|c| c.pos == HYMNAL).unwrap().id;
     assert!(
-        !orders.contains(&Order::Raze { city: hymnal }),
+        !orders.contains(&Order::Raze {
+            city: hymnal,
+            razing: true,
+        }),
         "{orders:?}"
     );
 }

@@ -323,6 +323,7 @@ pub(crate) fn determinize_with(
                     walls_breached_by: None,
                     founded_turn: 1,
                     resistance: 0,
+                    razing: false,
                 },
             );
         }
@@ -868,6 +869,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         walls_breached_by: live.and_then(|l| l.walls_breached_by),
         constantinople_walls: c.constantinople_walls,
         is_capital: c.is_capital,
+        razing: c.razing,
     }
 }
 
@@ -929,6 +931,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
+        razing: c.razing,
     };
     if let Some(d) = &c.detail {
         city.food_stored = d.food_stored;

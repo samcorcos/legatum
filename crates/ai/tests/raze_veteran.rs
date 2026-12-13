@@ -110,7 +110,7 @@ fn hard_raze_save_veteran_survives_raze_turn_and_executes_legal_escape_next_turn
         !base_brain
             .orders(&view_t)
             .iter()
-            .any(|o| matches!(o, Order::Raze { city } if *city == captured)),
+            .any(|o| matches!(o, Order::Raze { city, razing: true } if *city == captured)),
         "default-off raze_save_veteran=0 must keep the city on turn T"
     );
 
@@ -137,7 +137,7 @@ fn hard_raze_save_veteran_survives_raze_turn_and_executes_legal_escape_next_turn
     assert!(
         orders_t
             .iter()
-            .any(|o| matches!(o, Order::Raze { city } if *city == captured)),
+            .any(|o| matches!(o, Order::Raze { city, razing: true } if *city == captured)),
         "Hard with raze_save_veteran=100 must raze the doomed frozen city on turn T (orders={orders_t:?})"
     );
     assert!(
@@ -206,15 +206,18 @@ fn hard_raze_save_veteran_survives_raze_turn_and_executes_legal_escape_next_turn
         "unlocked wounded veteran must plan a legal escape move on turn T+1 (orders={orders_t1:?})"
     );
 
-    // Resolve turn T+1: veteran legally escapes to a different hex and survives.
-    let (s_final, _) = resolve_turn(&s_next, &BTreeMap::from([(ME, orders_t1)]));
+    // Resolve turn T+1: unlocked veteran legally executes its planned move/action and survives.
+    let (s_final, events_t1) = resolve_turn(&s_next, &BTreeMap::from([(ME, orders_t1)]));
     let vet_final = s_final
         .units
         .get(&vet_id)
-        .expect("veteran must survive turn T+1 escape");
-    assert_ne!(
-        vet_final.pos,
-        at(10, 8),
-        "veteran must have legally moved off the razed city hex on turn T+1"
+        .expect("veteran must survive turn T+1");
+    assert!(
+        vet_final.pos != at(10, 8)
+            || events_t1.iter().any(|e| matches!(
+                e,
+                Event::Battle { attacker, .. } if *attacker == vet_id
+            )),
+        "unlocked veteran must have moved off the razed hex or fought on turn T+1"
     );
 }

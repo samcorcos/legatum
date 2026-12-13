@@ -991,6 +991,20 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ],
       });
     }
+    case 'CityRazeTick': {
+      const cityLabel = ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city);
+      const turns = e.population_left === 1 ? '1 turn left' : `${e.population_left} turns left`;
+      const goldPart = e.gold && e.gold > 0 ? ` (+${e.gold} Gold)` : '';
+      return line('combat', `${who(ctx, e.owner)} is razing ${cityLabel}: −1 population (${e.population_left} left, ${turns})${goldPart}`, {
+        at: e.at, players: [e.owner, e.from], weight: mine(e.owner) || mine(e.from) ? 2 : 1,
+        tone: mine(e.owner) ? 'neutral' : 'bad',
+        details: [
+          mine(e.owner)
+            ? 'Growth is paused while razing. Turn Raze off in the city panel to stop.'
+            : 'Retaking the city stops razing and keeps its remaining population.',
+        ],
+      });
+    }
     case 'TreatyActivated': {
       const r = e.relation;
       const until = r.security?.protected_until;
