@@ -2026,13 +2026,15 @@ mod tests {
         // keeps those checkpoints and delays the elimination win to T213.
         // Hard Mongols Keshig Horsemanship push & survival fixes (#957, #1263) stop the T213
         // elimination win on this fixed tape (2/4/5 cities, 0 VP at T60, 2 VP at T100, no win).
+        // Retreating exposed scouts before sentry duty (#1724) keeps 2/4/5 cities, 0 VP at T60,
+        // 1 VP at T100, and no win on this fixed tape.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 4,
                 "cities_t62": 5,
-                "vp_t100": 2,
+                "vp_t100": 1,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
