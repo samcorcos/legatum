@@ -91,11 +91,27 @@ describe('postGame', () => {
     expect(text).toContain('Sparta was eliminated');
     expect(text).toContain('Mongols declared war on you');
     expect(text).toContain('You entered the Classical era first');
-    expect(text.at(-1)).toBe('You won. Player 1 held 10 of 10 VP for 10 turns.');
+    expect(text.at(-1)).toBe('You won by holding 10 of 10 VP for 10 turns.');
     const war = pg.timeline.find((t) => t.text === 'Mongols declared war on you')!;
     expect(war).toMatchObject({ tone: 'against', yours: true });
     expect(pg.timeline.find((t) => t.kind === 'Eliminated')).toMatchObject({ major: true, yours: false });
     expect(pg.timeline.find((t) => t.text === 'Mongols founded Karakorum')).toMatchObject({ major: false, yours: false });
+  });
+
+  it.each([
+    ['AI 2 held 10 of 10 VP for 10 turns', 'Mongols won by holding 10 of 10 VP for 10 turns.'],
+    ['AI 2 is the last team standing', 'Mongols won as the last team standing.'],
+    ["AI 2 holds the last capital: every rival's capital has fallen", 'Mongols won by holding the last capital.'],
+    ['AI 2 has the most VP (8) at the turn limit', 'Mongols won with the most VP (8) at the turn limit.'],
+    ['AI 2 won another way', 'Mongols won.'],
+  ])('records the victory without a second name for %s', (reason, text) => {
+    const pg = postGame(view({ ...history, chronicle: [{ kind: 'Won', turn: 6, team: 1, reason }] }, { winner: 1 }))!;
+    expect(pg.timeline[0]).toMatchObject({ text, tone: 'against' });
+  });
+
+  it('keeps the draw in the timeline', () => {
+    const pg = postGame(view({ ...history, chronicle: [{ kind: 'Drawn', turn: 6 }] }, { winner: null }))!;
+    expect(pg.timeline[0]).toMatchObject({ text: 'The game ended in a draw', tone: 'neutral' });
   });
 
   it('puts wars and captures on the VP chart\'s lanes', () => {
@@ -143,7 +159,7 @@ describe('postGame', () => {
     expect(text).toContain('Switzerland founded Bern');
     expect(text).toContain('Mongols declared war on Switzerland');
     expect(text).toContain('Switzerland entered the Classical era first');
-    expect(text.at(-1)).toBe('Switzerland won. Player 1 held 10 of 10 VP for 10 turns.');
+    expect(text.at(-1)).toBe('Switzerland won by holding 10 of 10 VP for 10 turns.');
     expect(pg.timeline.every((t) => !t.yours && t.tone === 'neutral')).toBe(true);
     expect(pg.markers.every((m) => !m.mine)).toBe(true);
   });

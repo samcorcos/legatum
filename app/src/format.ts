@@ -1,3 +1,4 @@
+import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, levyClause, levyUntil, withThe } from './resources';
@@ -1955,7 +1956,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'GameWon':
-      return line('victory', `${e.team === ctx.teamId ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team wins' : 'You win') : `${empire(e.team)} wins`}: ${e.reason}`, {
+      return line('victory', `${e.team === ctx.teamId ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team wins' : 'You win') : `${empire(e.team)} wins`}${victorySuffix(e.reason)}`, {
         weight: 2, tone: ctx.teamId === undefined ? 'neutral' : e.team === ctx.teamId ? 'good' : 'bad',
       });
     case 'GameDrawn':

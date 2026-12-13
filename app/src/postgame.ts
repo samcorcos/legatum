@@ -1,6 +1,7 @@
 // The post-game report's model: the core's recorded history (`PlayerView.history`, present only once a game is
 // finished) arranged for the charts, the timeline and the statistics table. Presentation only: every number is
 // one the core recorded; this file only picks, sums, ranks and words them.
+import { victorySuffix } from './victoryReason';
 import { ageName, ARMY_RULE, ERA_NAMES, FACTION_GOAL, itemName, theName } from './data';
 import { empireNameOf } from './empires';
 import { playerInk } from './theme';
@@ -257,7 +258,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
       return { ...base, icon: 'vp', text: `${name} dropped below the VP target: the hold was broken`, who: leaders(view, [c.team]), tone: !neutral && c.team === view.team ? 'against' : 'neutral', yours: !neutral && c.team === view.team };
     }
     case 'Won':
-      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won. ${c.reason.replace(/\.?$/, '.')}`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
+      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won${victorySuffix(c.reason)}.`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
     case 'Drawn':
       return { ...base, icon: 'emblem-milestone', text: 'The game ended in a draw', who: [], tone: 'neutral', yours: !neutral };
     default:

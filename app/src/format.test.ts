@@ -135,6 +135,33 @@ const battle: Event = {
   meeting: false,
 };
 
+describe('victory reports', () => {
+  const viewer: ReportContext = { ...ctx, teamId: 0, empireName: () => 'India' };
+
+  it.each([
+    ['AI 2 held 13 of 12 VP for 7 turns', 'India wins by holding 13 of 12 VP for 7 turns'],
+    ['AI 2 is the last team standing', 'India wins as the last team standing'],
+    ["AI 2 holds the last capital: every rival's capital has fallen", 'India wins by holding the last capital'],
+    ['AI 2 has the most VP (8) at the turn limit', 'India wins with the most VP (8) at the turn limit'],
+    ['AI 2 held 10 of 10 VP for 10 turns in another mode', 'India wins'],
+  ])('names the winning empire once for %s', (reason, text) => {
+    expect(formatEvent({ type: 'GameWon', team: 2, reason }, viewer)).toMatchObject({ text, tone: 'bad' });
+  });
+
+  it('addresses the viewer and their team without repeating seat names', () => {
+    expect(formatEvent({ type: 'GameWon', team: 0, reason: 'Player 1 held 10 of 10 VP for 10 turns' }, viewer).text)
+      .toBe('You win by holding 10 of 10 VP for 10 turns');
+    const team = { ...viewer, teamPlayers: () => [0, 1] };
+    expect(formatEvent({ type: 'GameWon', team: 0, reason: 'Ana B. & Ben is the last team standing' }, team).text)
+      .toBe('Your team wins as the last team standing');
+  });
+
+  it('keeps the reason for a draw', () => {
+    expect(formatEvent({ type: 'GameDrawn', reason: 'tied at the turn limit' }, viewer).text)
+      .toBe('The game ends in a draw: tied at the turn limit');
+  });
+});
+
 describe('Alliance reports', () => {
   // Team 0 is the viewer's (Ana & Ben); team 2 is Hollow Crown.
   const allianceCtx: ReportContext = { ...ctx, teamId: 0, treatyKind: () => 'Alliance',
