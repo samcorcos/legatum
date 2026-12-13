@@ -803,6 +803,48 @@ fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
             .iter()
             .any(|e| matches!(e, Event::PeaceEstablished { .. }))
     );
+
+    // Implicit DEFAULT_TURN_LIMIT (turn_limit = None) must also finish before diplomacy activates.
+    let mut implicit = s.clone();
+    implicit.setup.turn_limit = None;
+    implicit.turn = legatum_core::data::DEFAULT_TURN_LIMIT;
+    let (after_implicit, ev_implicit) = step(&implicit, &[(1, vec![response(1, true)])]);
+    assert!(after_implicit.finished);
+    assert!(
+        !ev_implicit
+            .iter()
+            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
+        "Peace must not activate on implicit DEFAULT_TURN_LIMIT winning turn"
+    );
+
+    // Non-limit victory (conquest: P0 captures P2's only city while P1 accepts Peace with P0):
+    // scoring finishes the game before diplomacy activates, so Peace must not activate.
+    let win_game = establish_war(&game(&[0, 1]));
+    let (mut win_game, _) = step(&win_game, &[(0, vec![offer(1)])]);
+    let p1_city = win_game.cities_of(PlayerId(1)).next().unwrap().id;
+    let p1_pos = win_game.cities[&p1_city].pos;
+    win_game.cities.get_mut(&p1_city).unwrap().hp = 1;
+    let killer = spawn_unit(&mut win_game, PlayerId(0), UnitKind::Spearman, h(5, 10));
+    let (after_win, ev_win) = step(
+        &win_game,
+        &[
+            (
+                0,
+                vec![Order::MoveUnit {
+                    unit: killer,
+                    to: p1_pos,
+                }],
+            ),
+            (1, vec![response(1, true)]),
+        ],
+    );
+    assert!(after_win.finished);
+    assert!(
+        !ev_win
+            .iter()
+            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
+        "Peace must not activate on a conquest winning turn"
+    );
 }
 
 #[test]

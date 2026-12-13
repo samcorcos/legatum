@@ -608,7 +608,9 @@ fn completes_pop_consuming_build_this_turn(
             .rule_experiments
             .faction_rules_off
             .contains(crate::experiments::FactionRule::EgyptNile);
-    if egypt && y.total.food <= data::FOOD_PER_POP * c.population {
+    // Egypt's Nile (`economy.rs`) already converts surplus Food into `y.total.production`
+    // (leaving `y.total.food` at subsistence), so `y.total.production > 0` is the exact Nile gate.
+    if egypt && y.total.production <= 0 {
         return false;
     }
     let cost = economy::city_production_cost(sim, c, item);
@@ -620,7 +622,7 @@ fn completes_pop_consuming_build_this_turn(
 /// queued). Only a city at population <= 1 (after purchases and completing population-consuming
 /// production) is destroyed on this turn's raze tick; larger cities survive the tick and lose no
 /// aircraft this turn. Runs the exact same pre-city unit-phase projection, city-order validation,
-/// and ranged-phase `Rebase` resolution as turn resolution.
+/// Phase 2 `Rebase` resolution (before production), and ordered city production as turn resolution.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
@@ -634,17 +636,36 @@ pub fn projected_raze_lost_aircraft(
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
-    let completing: Vec<CityId> = sim
+    // Phase 2 rebases resolve in deterministic aircraft-id order BEFORE ordinary city production
+    // (so a size-2 razing city completing a Settler still accepts an incoming rebase in Phase 2,
+    // then drops to pop 1 during production and is destroyed with the rebased plane in razing).
+    for (plane, (to, _)) in super::air::first_rebase_orders(&prospective) {
+        if super::air::validate_rebase(&sim, player, plane, to, &mut BTreeMap::new()).is_ok()
+            && let Some(a) = sim.aircraft.iter_mut().find(|a| a.id == plane)
+        {
+            a.city = to;
+        }
+    }
+    // Phase 6 production resolves in deterministic CityId order; an earlier Settler
+    // completion increments `settlers_trained`, raising the Settler cost for later cities.
+    let own_cids: Vec<CityId> = sim
         .cities
         .values()
-        .filter(|c| {
-            c.owner == player && completes_pop_consuming_build_this_turn(&sim, player, c.id)
-        })
+        .filter(|c| c.owner == player)
         .map(|c| c.id)
         .collect();
-    for cid in completing {
-        if let Some(c) = sim.cities.get_mut(&cid) {
-            c.population -= 1;
+    for cid in own_cids {
+        if completes_pop_consuming_build_this_turn(&sim, player, cid) {
+            let is_settler = sim.cities[&cid].producing
+                == Some(ProductionItem::Unit {
+                    unit: UnitKind::Settler,
+                });
+            if let Some(c) = sim.cities.get_mut(&cid) {
+                c.population -= 1;
+            }
+            if is_settler {
+                sim.player_mut(player).settlers_trained += 1;
+            }
         }
     }
     let Some(c) = sim.cities.get(&city) else {
@@ -652,14 +673,6 @@ pub fn projected_raze_lost_aircraft(
     };
     if !c.razing || c.population > 1 {
         return Vec::new();
-    }
-    // Phase 2 rebases resolve in deterministic aircraft-id order before combat and razing.
-    for (plane, (to, _)) in super::air::first_rebase_orders(&prospective) {
-        if super::air::validate_rebase(&sim, player, plane, to, &mut BTreeMap::new()).is_ok()
-            && let Some(a) = sim.aircraft.iter_mut().find(|a| a.id == plane)
-        {
-            a.city = to;
-        }
     }
     let mut lost: Vec<UnitId> = sim
         .aircraft
@@ -881,11 +894,9 @@ pub fn projected_raze_lost_aircraft_from_view(
             *spare_supply.entry(res).or_insert(0) += 1;
         }
     }
-    let initial_at_city: Vec<UnitId> = plane_city
-        .iter()
-        .filter_map(|(&id, &(c, _))| (c == city).then_some(id))
-        .collect();
-    if initial_at_city.is_empty() {
+    let has_plane_for_city = plane_city.values().any(|&(c, _)| c == city)
+        || first_rebase.values().any(|&(to, _)| to == city);
+    if !has_plane_for_city {
         return Vec::new();
     }
 
@@ -1015,13 +1026,34 @@ pub fn projected_raze_lost_aircraft_from_view(
         }
     }
 
+    // Phase 2 rebases resolve in deterministic aircraft-id order BEFORE ordinary city production:
+    // a size-2 razing city completing a Settler still accepts an incoming rebase in Phase 2.
+    let doomed_before_prod: BTreeSet<CityId> = razing
+        .iter()
+        .copied()
+        .filter(|c| city_pop.get(c).copied().unwrap_or(0) <= 1)
+        .collect();
+    for (plane, (to, _)) in first_rebase {
+        let Some(&(from, kind)) = plane_city.get(&plane) else {
+            continue;
+        };
+        let used = plane_city.values().filter(|&&(c, _)| c == to).count()
+            + purchased_hangar.get(&to).copied().unwrap_or(0);
+        if own_cities.contains(&to) && to != from && !doomed_before_prod.contains(&to) && used < cap
+        {
+            plane_city.insert(plane, (to, kind));
+        }
+    }
+
     // Account for ordinary population-consuming production (e.g. a Settler) completing this turn
-    // before `process_razing`, respecting queued `SetProduction` / `SetProductionQueue` orders.
+    // before `process_razing`, respecting queued `SetProduction` / `SetProductionQueue` orders
+    // and Settler cost escalation from earlier completions/purchases in the same turn.
     let tomb_working = view
         .players
         .iter()
         .any(|p| p.id == view.me && p.faction == Faction::Egypt && p.tomb_work);
     if !tomb_working {
+        let mut extra_settlers = settlers_bought;
         for (&cid, c) in &view_cities {
             let Some(detail) = &c.detail else {
                 continue;
@@ -1042,37 +1074,41 @@ pub fn projected_raze_lost_aircraft_from_view(
                 }
             }
             if let Some(item) = producing
-                && detail
+                && let Some(opt) = detail
                     .options
                     .iter()
-                    .any(|o| o.item == item && o.consumes_population && o.turns == 1)
-                && let Some(p) = city_pop.get_mut(&cid)
-                && *p >= data::SETTLER_MIN_POP
+                    .find(|o| o.item == item && o.consumes_population)
             {
-                *p -= 1;
+                let is_settler = item
+                    == ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    };
+                let completes = if is_settler && extra_settlers > 0 {
+                    let escalated_cost = opt
+                        .cost
+                        .saturating_add(extra_settlers.saturating_mul(data::SETTLER_COST_STEP));
+                    opt.production_stored
+                        .saturating_add(opt.yields.total.production)
+                        >= escalated_cost
+                        && opt.turns > 0
+                } else {
+                    opt.turns == 1
+                };
+                if completes
+                    && let Some(p) = city_pop.get_mut(&cid)
+                    && *p >= data::SETTLER_MIN_POP
+                {
+                    *p -= 1;
+                    if is_settler {
+                        extra_settlers += 1;
+                    }
+                }
             }
         }
     }
 
-    let doomed_this_turn: BTreeSet<CityId> = razing
-        .iter()
-        .copied()
-        .filter(|c| city_pop.get(c).copied().unwrap_or(0) <= 1)
-        .collect();
-    if !doomed_this_turn.contains(&city) {
+    if !razing.contains(&city) || city_pop.get(&city).copied().unwrap_or(0) > 1 {
         return Vec::new();
-    }
-
-    // Phase 2 rebases resolve in deterministic aircraft-id order before combat and razing.
-    for (plane, (to, _)) in first_rebase {
-        let Some(&(from, kind)) = plane_city.get(&plane) else {
-            continue;
-        };
-        let used = plane_city.values().filter(|&&(c, _)| c == to).count()
-            + purchased_hangar.get(&to).copied().unwrap_or(0);
-        if own_cities.contains(&to) && to != from && !doomed_this_turn.contains(&to) && used < cap {
-            plane_city.insert(plane, (to, kind));
-        }
     }
 
     let mut lost: Vec<UnitId> = plane_city

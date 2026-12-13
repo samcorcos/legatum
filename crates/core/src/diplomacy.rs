@@ -2054,6 +2054,32 @@ fn proposal_for_event(d: &DiplomacyState, mut p: PeaceProposal) -> PeaceProposal
 
 /// Called with the untouched planning state and the fully scored resolution state. Neither
 /// validation nor teammate priority depends on military outcomes; survival is rechecked here.
+/// Compute which team pairs will be at War after `resolve_boundary` runs on `(before, after, orders)`,
+/// without mutating `after` or emitting events. Used by `buy_city::settle_orders` so city purchases
+/// honor the exact authoritative diplomacy result (including `DeclareWar`, accepted Call to Arms via
+/// `RespondToProposal`, and superseded declarations) while `scoring` still precedes `resolve_boundary`.
+pub fn boundary_war_pairs(
+    before: &GameState,
+    after: &GameState,
+    orders: &BTreeMap<PlayerId, &[Order]>,
+) -> BTreeSet<(TeamId, TeamId)> {
+    if after.diplomacy.is_none() {
+        return BTreeSet::new();
+    }
+    let mut probe = after.clone();
+    resolve_boundary(before, &mut probe, orders, &mut Vec::new());
+    probe
+        .diplomacy
+        .map(|d| {
+            d.relations
+                .into_iter()
+                .filter(|r| r.state == RelationState::War)
+                .map(|r| pair(r.a, r.b))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn resolve_boundary(
     before: &GameState,
     after: &mut GameState,
@@ -2106,10 +2132,7 @@ pub fn resolve_boundary(
             // A vow taken this turn closes the country before a treaty could be signed.
             if let Some(reason) = closed_refusal(after, &d.proposals, player, team, other, &order) {
                 Err(reason)
-            } else if after.finished
-                || (!after.continued_after_victory
-                    && after.setup.turn_limit.is_some_and(|lim| after.turn >= lim))
-            {
+            } else if after.finished {
                 Err("The game ended before diplomacy could activate".into())
             } else if !after.team_alive(team) || !after.team_alive(other) {
                 Err("A team was eliminated before diplomacy could activate".into())

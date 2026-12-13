@@ -3271,4 +3271,53 @@ mod tests {
         assert!(!next.cities.contains_key(&target));
         assert!(next.aircraft.iter().all(|a| a.id != plane));
     }
+
+    #[test]
+    fn incoming_rebase_into_size_two_razing_city_completing_settler_matches_previews_and_resolution()
+     {
+        let mut s = game(&[0, 1]);
+        let home = city(&mut s, 0, hex(2, 2), 3);
+        let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+        let target = city(&mut s, 1, hex(7, 5), 2);
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            });
+            c.production_stored = 500;
+        }
+        // Fighter starts at `_home`, NOT at `target`, and queues a Phase 2 Rebase into `target`.
+        base_new(&mut s, home, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
+        let turn_orders = vec![
+            Order::Rebase { plane, to: target },
+            Order::Raze {
+                city: target,
+                razing: true,
+            },
+        ];
+
+        // Phase 2 Rebase runs BEFORE Phase 6 Settler production, so the Fighter lands in `target`,
+        // then the Settler drops pop 2 -> 1, then raze destroys `target` (1 -> 0) and the Fighter!
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &turn_orders),
+            vec![plane]
+        );
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                target,
+                &turn_orders,
+            ),
+            vec![plane]
+        );
+        let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, turn_orders)]));
+        assert!(!next.cities.contains_key(&target));
+        assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
 }

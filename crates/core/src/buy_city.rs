@@ -485,11 +485,16 @@ pub fn reserve_orders(
     reserved
 }
 
-/// Complete every reserved city purchase at the end of the turn (after diplomacy resolves, so a
-/// same-turn War declaration or accepted Call to Arms prevents the sale). Refunds the reserved
-/// Gold in full if end-of-turn legality fails (War, owner/team change, resistance, or game
-/// already finished).
-pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: &mut Vec<Event>) {
+/// Complete every reserved city purchase at the end of the turn (honoring the authoritative
+/// diplomacy boundary result in `boundary_wars`, so any same-turn War declaration or accepted
+/// Call to Arms prevents the sale). Refunds the reserved Gold in full if end-of-turn legality
+/// fails (War, owner/team change, resistance, or game already finished).
+pub fn settle_orders(
+    state: &mut GameState,
+    reserved: Vec<ReservedBuy>,
+    boundary_wars: &std::collections::BTreeSet<(TeamId, TeamId)>,
+    events: &mut Vec<Event>,
+) {
     if state.finished {
         for r in reserved {
             state.player_mut(r.player).gold =
@@ -498,6 +503,17 @@ pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: 
         return;
     }
     for r in reserved {
+        let buyer_team = state.team_of(r.player);
+        let seller_team = state.team_of(r.seller);
+        if boundary_wars.contains(&crate::diplomacy::pair(buyer_team, seller_team)) {
+            state.player_mut(r.player).gold =
+                crate::validation::credit_gold(state.player(r.player).gold, r.cost);
+            events.push(Event::OrderFailed {
+                player: r.player,
+                reason: "City not bought: War began this turn".into(),
+            });
+            continue;
+        }
         if let Some(reason) = city_blocker(state, r.player, r.city) {
             state.player_mut(r.player).gold =
                 crate::validation::credit_gold(state.player(r.player).gold, r.cost);

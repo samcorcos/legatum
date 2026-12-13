@@ -77,7 +77,9 @@ export function isRazingFinalTurn(
 
 /** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */
 export function projectedRazeLostAircraft(view: PlayerView, cityId: number, orders: readonly Order[] = []): number[] {
-  if (!(view.aircraft ?? []).some((a) => a.city === cityId)) return [];
+  const hasPlaneHere = (view.aircraft ?? []).some((a) => a.city === cityId)
+    || orders.some((o) => o.type === 'Rebase' && o.to === cityId);
+  if (!hasPlaneHere) return [];
   const ordersJson = JSON.stringify(orders);
   const live = liveEngineFor(view);
   return engineWork(() => JSON.parse(
