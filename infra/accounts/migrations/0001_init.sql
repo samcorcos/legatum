@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS cloud_saves (
   campaign_id TEXT NOT NULL,
   object_key TEXT NOT NULL,
   revision INTEGER NOT NULL DEFAULT 1,
+  content_hash TEXT NOT NULL DEFAULT '',
   turn INTEGER NOT NULL,
   saved_at TEXT NOT NULL,
   label TEXT NOT NULL,

@@ -48,6 +48,7 @@ interface CloudSaveRow {
   campaign_id: string;
   object_key: string;
   revision: number;
+  content_hash: string;
   turn: number;
   saved_at: string;
   label: string;
@@ -410,7 +411,7 @@ async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Pro
 async function handleListSaves(auth: { account: AccountRow }, env: Env): Promise<Response> {
   const maxSaves = capFrom(env.MAX_CLOUD_SAVES, 10);
   const rows = await env.DB.prepare(
-    `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+    `SELECT campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
      FROM cloud_saves
      WHERE account_id = ?
      ORDER BY updated_at DESC, turn DESC
@@ -483,6 +484,7 @@ async function handlePutSave(
   const label = meta.label;
   const now = Date.now();
 
+  const contentHash = await sha256Hex(saveText);
   const objectKey = newSaveObjectKey(auth.account.id, campaignId);
   await env.SAVES.put(objectKey, gzBytes, {
     httpMetadata: { contentType: "application/json", contentEncoding: "gzip" },
@@ -495,7 +497,7 @@ async function handlePutSave(
   // Retry optimistic-concurrency updates up to 3 times if another writer raced from the same revision.
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await env.DB.prepare(
-      `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+      `SELECT campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
        FROM cloud_saves
        WHERE account_id = ? AND campaign_id = ?`,
     )
@@ -503,6 +505,14 @@ async function handlePutSave(
       .first<CloudSaveRow>();
 
     if (existing) {
+      // Exact replay after a lost 200 acknowledgement: return the already-committed revision without a second write.
+      if (
+        existing.content_hash === contentHash &&
+        (baseRevision === null || baseRevision === existing.revision - 1 || baseRevision === existing.revision)
+      ) {
+        await env.SAVES.delete(objectKey);
+        return json({ ok: true, save: toSaveSummary(existing) });
+      }
       if (baseRevision !== null) {
         // Explicit base revision mismatch means divergent lineage (e.g., remote rewind): reject before timestamp fallback.
         if (baseRevision !== existing.revision) {
@@ -523,14 +533,15 @@ async function handlePutSave(
     if (!existing) {
       try {
         const res = await env.DB.prepare(
-          `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
-           SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?
+          `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
+           SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?
            WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
         )
           .bind(
             auth.account.id,
             campaignId,
             objectKey,
+            contentHash,
             meta.turn,
             meta.savedAt,
             label,
@@ -562,12 +573,13 @@ async function handlePutSave(
         ).bind(now, auth.account.id, campaignId, existing.revision, auth.account.id),
         env.DB.prepare(
           `UPDATE cloud_saves
-           SET object_key = ?, revision = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
+           SET object_key = ?, revision = ?, content_hash = ?, turn = ?, saved_at = ?, label = ?, faction = ?, rules_version = ?, size_bytes = ?, updated_at = ?
            WHERE account_id = ? AND campaign_id = ? AND revision = ?
              AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
         ).bind(
           objectKey,
           candidateRevision,
+          contentHash,
           meta.turn,
           meta.savedAt,
           label,
@@ -603,7 +615,7 @@ async function handlePutSave(
   if (!committed) {
     await env.SAVES.delete(objectKey);
     const latest = await env.DB.prepare(
-      `SELECT campaign_id, object_key, revision, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
+      `SELECT campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at
        FROM cloud_saves
        WHERE account_id = ? AND campaign_id = ?`,
     )

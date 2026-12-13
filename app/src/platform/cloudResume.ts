@@ -53,16 +53,15 @@ export async function resumeCloudSave(
     faction: summary.faction,
     text,
   };
-  // Claim ownership before continueAutosave so the post-load writeAutosave can sync updates cleanly;
-  // if the load fails, no local autosave was written.
-  if (session) {
-    setCampaignOwner(summary.campaignId, session.account.id);
-    if (typeof summary.revision === 'number') setKnownCloudRevision(summary.campaignId, summary.revision);
-  }
+  // Adopt downloaded revision and ownership ONLY after continueAutosave succeeds without error.
   await useGame.getState().continueAutosave(record, save);
   const failure = useGame.getState().error;
   if (failure) {
     return { ok: false, error: failure };
+  }
+  if (session) {
+    setCampaignOwner(summary.campaignId, session.account.id);
+    if (typeof summary.revision === 'number') setKnownCloudRevision(summary.campaignId, summary.revision);
   }
   return { ok: true };
 }

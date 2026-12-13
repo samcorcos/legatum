@@ -64,6 +64,7 @@ export interface AccountSnapshot {
 interface PendingUpload {
   draft: AutosaveDraft;
   rewind: boolean;
+  baseRevision: number | null;
   accountId: string;
 }
 
@@ -112,6 +113,7 @@ interface PersistedPendingSync {
   turn: number;
   savedAt: string;
   rewind: boolean;
+  baseRevision?: number;
 }
 
 function readPendingSyncMap(): Record<string, PersistedPendingSync> {
@@ -124,7 +126,15 @@ function readPendingSyncMap(): Record<string, PersistedPendingSync> {
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
       const e = v as Partial<PersistedPendingSync> | null;
       if (e && typeof e.accountId === 'string' && typeof e.turn === 'number' && typeof e.savedAt === 'string') {
-        out[k] = { accountId: e.accountId, turn: e.turn, savedAt: e.savedAt, rewind: !!e.rewind };
+        out[k] = {
+          accountId: e.accountId,
+          turn: e.turn,
+          savedAt: e.savedAt,
+          rewind: !!e.rewind,
+          ...(typeof e.baseRevision === 'number' && Number.isInteger(e.baseRevision) && e.baseRevision >= 1
+            ? { baseRevision: e.baseRevision }
+            : {}),
+        };
       }
     }
     return out;
@@ -169,12 +179,19 @@ function readCloudRevisions(): Record<string, number> {
   }
 }
 
+/**
+ * Per-tab in-memory base revision for each campaign actually loaded or acknowledged by THIS tab.
+ * Never reads another tab's revision from localStorage so a second tab cannot silently overwrite a rewind.
+ */
+const loadedTabRevisions = new Map<string, number>();
+
 export function getKnownCloudRevision(campaignId: string): number | null {
-  return readCloudRevisions()[campaignId] ?? null;
+  return loadedTabRevisions.get(campaignId) ?? readCloudRevisions()[campaignId] ?? null;
 }
 
 export function setKnownCloudRevision(campaignId: string, revision: number): void {
   if (!Number.isInteger(revision) || revision < 1) return;
+  loadedTabRevisions.set(campaignId, revision);
   const map = readCloudRevisions();
   delete map[campaignId];
   map[campaignId] = revision;
@@ -182,6 +199,7 @@ export function setKnownCloudRevision(campaignId: string, revision: number): voi
 }
 
 export function clearKnownCloudRevision(campaignId: string): void {
+  loadedTabRevisions.delete(campaignId);
   const map = readCloudRevisions();
   if (campaignId in map) {
     delete map[campaignId];
@@ -243,6 +261,7 @@ function isCurrentSession(gen: number, accountId: string): boolean {
 function setSession(next: AccountSession | null): void {
   sessionGeneration++;
   pendingUploads.clear();
+  loadedTabRevisions.clear();
   if (next) {
     localSet(SESSION_KEY, JSON.stringify(next));
   } else {
@@ -267,6 +286,7 @@ export function getAccountSession(): AccountSession | null {
 export function resetAccountStateForTest(): void {
   sessionGeneration++;
   pendingUploads.clear();
+  loadedTabRevisions.clear();
   uploadChain = Promise.resolve();
   updateSnapshot({
     session: readStoredSession(),
@@ -405,6 +425,7 @@ function asciiHeader(raw: string | undefined): string | null {
 async function performUpload(
   draft: AutosaveDraft,
   rewind: boolean,
+  baseRevision: number | null,
   current: AccountSession,
   gen: number,
 ): Promise<boolean> {
@@ -415,13 +436,13 @@ async function performUpload(
   try {
     const gz = await gzipText(draft.text);
     const faction = asciiHeader(draft.faction);
-    const baseRev = getKnownCloudRevision(draft.campaign);
+    const effectiveBase = baseRevision ?? loadedTabRevisions.get(draft.campaign) ?? null;
     const headers: Record<string, string> = {
       Authorization: `Bearer ${current.token}`,
       'Content-Type': 'application/json',
       ...(faction ? { 'X-Save-Faction': faction } : {}),
       ...(rewind ? { 'X-Save-Rewind': '1' } : {}),
-      ...(baseRev !== null ? { 'X-Save-Base-Revision': String(baseRev) } : {}),
+      ...(effectiveBase !== null ? { 'X-Save-Base-Revision': String(effectiveBase) } : {}),
       ...(gz ? { 'Content-Encoding': 'gzip' } : {}),
     };
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(draft.campaign)}`, {
@@ -454,14 +475,14 @@ async function performUpload(
       }
       // Unresolved conflict (e.g. device clock disagreement or rewind conflict): keep progress pending & visible.
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
     }
     if (!resp.ok) {
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
       return false;
@@ -485,8 +506,9 @@ async function performUpload(
     return true;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
+      const effectiveBase = baseRevision ?? loadedTabRevisions.get(draft.campaign) ?? null;
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
       updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
     }
@@ -523,15 +545,21 @@ export function uploadCloudSave(
     !!options.rewind ||
     !!prior?.rewind ||
     (persistedPrior?.accountId === current.account.id && persistedPrior.rewind);
+  // Bind baseRevision strictly to THIS tab's loaded/acknowledged revision (never another tab's localStorage value).
+  const baseRevision =
+    loadedTabRevisions.get(draft.campaign) ??
+    prior?.baseRevision ??
+    (persistedPrior?.accountId === current.account.id ? (persistedPrior.baseRevision ?? null) : null);
   setPendingSyncEntry(draft.campaign, {
     accountId: current.account.id,
     turn: draft.turn,
     savedAt: draft.savedAt,
     rewind,
+    ...(baseRevision !== null ? { baseRevision } : {}),
   });
 
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
-  pendingUploads.set(draft.campaign, { draft, rewind, accountId: current.account.id });
+  pendingUploads.set(draft.campaign, { draft, rewind, baseRevision, accountId: current.account.id });
   updateSnapshot({ pendingCount: pendingUploads.size });
 
   const run = uploadChain.then(async () => {
@@ -541,7 +569,9 @@ export function uploadCloudSave(
       // A newer turn for this campaign superseded this queued upload.
       return true;
     }
-    return performUpload(draft, latest.rewind, current, gen);
+    // Use this tab's latest acknowledged revision if an earlier queued turn succeeded while this turn waited.
+    const latestBase = loadedTabRevisions.get(draft.campaign) ?? latest.baseRevision;
+    return performUpload(draft, latest.rewind, latestBase, current, gen);
   });
   uploadChain = run.then(() => undefined, () => undefined);
   return run;
@@ -559,7 +589,8 @@ export function retryPendingUploads(): Promise<void> {
       if (!isCurrentSession(gen, current.account.id)) return;
       const latest = pendingUploads.get(entry.draft.campaign);
       if (!latest || latest.draft !== entry.draft) continue;
-      await performUpload(latest.draft, latest.rewind, current, gen);
+      const latestBase = loadedTabRevisions.get(latest.draft.campaign) ?? latest.baseRevision;
+      await performUpload(latest.draft, latest.rewind, latestBase, current, gen);
     }
   });
   uploadChain = run.then(() => undefined, () => undefined);
@@ -589,6 +620,7 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
             text: match.text,
           },
           rewind: entry.rewind,
+          baseRevision: entry.baseRevision ?? null,
           accountId: current.account.id,
         });
       }

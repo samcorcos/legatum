@@ -526,4 +526,51 @@ describe("legatum-accounts worker", () => {
     const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-dr/` });
     expect(objs.objects).toHaveLength(saves.length);
   });
+
+  it("reconciles exact replay after a lost acknowledgement and allows turn 12 on the recovered base", async () => {
+    const user = await signIn("replay@example.com");
+    const put = (body: string, baseRev?: number) =>
+      SELF.fetch("https://accounts.playlegatum.com/v1/saves/camp-rep", {
+        method: "PUT",
+        headers: {
+          Origin: ORIGIN,
+          Authorization: `Bearer ${user.token}`,
+          "Content-Type": "application/json",
+          ...(baseRev !== undefined ? { "X-Save-Base-Revision": String(baseRev) } : {}),
+        },
+        body,
+      });
+
+    const t10 = makeSaveJson(10, "2026-12-13T12:10:00.000Z");
+    const t11 = makeSaveJson(11, "2026-12-13T12:11:00.000Z");
+    const t11Divergent = makeSaveJson(11, "2026-12-13T12:11:30.000Z", 148, ["Other"]);
+    const t12 = makeSaveJson(12, "2026-12-13T12:12:00.000Z");
+
+    const r10 = await put(t10);
+    expect(r10.status).toBe(200);
+    expect(((await r10.json()) as { save: { revision: number } }).save.revision).toBe(1);
+
+    // Turn 11 commits as revision 2 (simulate client losing the 200 response).
+    const r11First = await put(t11, 1);
+    expect(r11First.status).toBe(200);
+    expect(((await r11First.json()) as { save: { revision: number } }).save.revision).toBe(2);
+
+    // Identical retry on base 1 returns 200 with committed revision 2 and leaves only 1 R2 blob.
+    const r11Retry = await put(t11, 1);
+    expect(r11Retry.status).toBe(200);
+    const recoveredRev = ((await r11Retry.json()) as { save: { revision: number } }).save.revision;
+    expect(recoveredRev).toBe(2);
+    const objs = await testEnv.SAVES.list({ prefix: `saves/${user.account.id}/camp-rep/` });
+    expect(objs.objects).toHaveLength(1);
+
+    // Divergent turn 11 on stale base 1 is still rejected with 409 conflict.
+    const r11Div = await put(t11Divergent, 1);
+    expect(r11Div.status).toBe(409);
+    expect(((await r11Div.json()) as { reason?: string }).reason).toBe("conflict");
+
+    // Turn 12 succeeds using the recovered revision 2.
+    const r12 = await put(t12, recoveredRev);
+    expect(r12.status).toBe(200);
+    expect(((await r12.json()) as { save: { revision: number } }).save.revision).toBe(3);
+  });
 });

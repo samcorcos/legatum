@@ -588,4 +588,54 @@ describe('platform/accounts', () => {
     await vi.waitFor(() => expect(listCalled).toBe(true));
     expect(getAccountSnapshot().cloudSaves[0]?.campaignId).toBe('camp-base');
   });
+
+  it('keeps base revision isolated per tab so a second tab cannot silently overwrite another tab rewind', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    vi.resetModules();
+    const tabB = await import('./accounts');
+    vi.resetModules();
+    const tabA = await import('./accounts');
+
+    tabB.setAccountsUrlForTest('https://accounts.playlegatum.com');
+    tabA.setAccountsUrlForTest('https://accounts.playlegatum.com');
+    tabB.resetAccountStateForTest();
+    tabA.resetAccountStateForTest();
+    tabB.setCampaignOwner('camp-tabs', 'acc-A');
+
+    const observedBases: Array<string | null> = [];
+    let rev = 0;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const h = (init?.headers ?? {}) as Record<string, string>;
+      observedBases.push(h['X-Save-Base-Revision'] ?? null);
+      rev++;
+      return new Response(
+        JSON.stringify({
+          save: {
+            campaignId: 'camp-tabs',
+            revision: rev,
+            turn: rev === 2 ? 5 : 20,
+            savedAt: '2026-12-13T12:10:00Z',
+            label: 'A',
+            rulesVersion: 148,
+            sizeBytes: 100,
+            updatedAt: rev,
+          },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    // Tab B uploads turn 20 -> rev 1.
+    await tabB.uploadCloudSave({ campaign: 'camp-tabs', turn: 20, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":20}' });
+    // Tab A loads/rewinds to turn 5 on rev 1 -> rev 2.
+    tabA.setKnownCloudRevision('camp-tabs', 1);
+    await tabA.uploadCloudSave({ campaign: 'camp-tabs', turn: 5, savedAt: '2026-12-13T12:12:00Z', label: 'A', text: '{"turn":5}' }, { rewind: true });
+    // Tab B never loaded Tab A's rewind; its turn 21 must still send base "1" (not Tab A's "2").
+    await tabB.uploadCloudSave({ campaign: 'camp-tabs', turn: 21, savedAt: '2026-12-13T12:13:00Z', label: 'A', text: '{"turn":21}' });
+
+    expect(observedBases).toEqual([null, '1', '1']);
+  });
 });
