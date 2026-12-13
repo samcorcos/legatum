@@ -268,33 +268,57 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const turnDamage = (hp: number) => modes.reduce((sum, m) => sum + hitOf(m, hp), 0);
   const first = turnDamage(city.hp);
   const garrison = view.units.find((u) => u.military && teamIds(view).has(u.owner) && hexEq(u.pos, city.pos)) ?? null;
-  const garrisonDefense = garrison ? unitDefenseStrength(garrison.kind, garrison.hp, view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains', garrison.fortify, factionOf(view, garrison.owner), garrison.level ?? 0).total : 0;
-  // Turn by turn: wear the city to 0 HP, then (if garrisoned) the garrison, then it is taken.
+  const garrisonTerrain = garrison ? (view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains') : 'Plains';
+  const garrisonFaction = garrison ? factionOf(view, garrison.owner) : undefined;
+  // Turn by turn, attacker by attacker (ranged before melee, matching core resolution):
+  // wear Walls, then city HP, then garrison; overflow from breaking Walls or dropping city HP
+  // to 0 carries into the next layer in the same strike (matching core `combat::carried_share`).
   let hp = city.hp, grHp = garrison?.hp ?? 0, zeroTurn: number | null = hp <= 0 ? 0 : null, fell: number | null = null;
-  // The Walls bar stands in front and never heals; the share of a hit that breaks it carries on into health at full rate.
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
+  const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
+    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total : 1;
+    return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
+  };
   for (let t = 1; t <= HORIZON && fell === null; t++) {
-    if (walls > 0) {
-      for (const m of at(t)) {
-        const d = hitOf(m, hp), pct = pctOf(m.u);
-        if (walls <= 0) { hp = Math.max(0, hp - d); continue; }
-        const toWalls = Math.floor((d * pct) / 100);
-        if (toWalls < walls) { walls -= toWalls; continue; }
-        const used = pct > 0 ? Math.ceil((walls * 100) / pct) : d;
-        walls = 0;
-        hp = Math.max(0, hp - Math.max(0, d - used));
+    const turn = at(t);
+    for (const stage of [turn.filter((m) => m.mode === 'ranged'), turn.filter((m) => m.mode === 'melee')]) {
+      // Simultaneous resolution within each stage: defense reads the stage-start HP snapshot
+      // (matching `rules/battle.rs`), while remaining Walls, city HP, and garrison HP are consumed per strike.
+      const stageHp = hp, stageGrHp = grHp;
+      for (const m of stage) {
+        const base = hitOf(m, stageHp);
+        let rem = base;
+        let hitCityLayer = false;
+        if (walls > 0) {
+          hitCityLayer = true;
+          const pct = pctOf(m.u);
+          const toWalls = Math.floor((rem * pct) / 100);
+          if (toWalls < walls) { walls -= toWalls; continue; }
+          const used = pct > 0 ? Math.ceil((walls * 100) / pct) : rem;
+          walls = 0;
+          rem = Math.max(0, rem - used);
+        }
+        if (hp > 0) {
+          hitCityLayer = true;
+          if (rem < hp) { hp -= rem; continue; }
+          rem -= hp;
+          hp = 0;
+          if (zeroTurn === null) zeroTurn = t;
+        }
+        if (grHp > 0) {
+          if (hitCityLayer) {
+            if (rem > 0 && base > 0) {
+              grHp = Math.max(0, grHp - Math.floor((hitGarrison(m, stageGrHp) * Math.min(rem, base)) / base));
+            }
+          } else {
+            grHp = Math.max(0, grHp - hitGarrison(m, stageGrHp));
+          }
+        }
+        if (hp <= 0 && grHp <= 0 && m.mode === 'melee') { fell = t; break; }
       }
-      if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && at(t).some((m) => m.mode === 'melee')) fell = t;
-    } else if (hp > 0) {
-      hp = Math.max(0, hp - at(t).reduce((sum, m) => sum + hitOf(m, hp), 0));
-      if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && at(t).some((m) => m.mode === 'melee')) fell = t;
-    } else if (garrison) {
-      grHp -= at(t).reduce((sum, m) => sum + damage(strikeStrength(view, m.u, m.mode, false), garrisonDefense, 100), 0);
-      if (grHp <= 0 && at(t).some((m) => m.mode === 'melee')) fell = t;
-    } else if (at(t).some((m) => m.mode === 'melee')) fell = t;
+      if (fell !== null) break;
+    }
   }
   const standing = (city.walls_hp ?? 0) > 0;
   const wallLoss = firstWallLoss;

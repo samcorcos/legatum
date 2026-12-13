@@ -104,6 +104,13 @@
     max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
+/* On wide desktops (e.g. 1440x900) with both a left panel and an open Turn report, size the docked
+   Settle legend to fit the gap between the shifted minimap and the report so neither clips the other. */
+@media (min-width: 1400px) {
+  .game:has(.report):has(.city-panel, .unit-panel) .map-lenses[data-docked='true'] .lens-legend {
+    max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--story-right, 352px) - 360px - 40px));
+  }
+}
 @media (min-width: 700px) and (max-width: 960px) {
   /* Narrow desktop with a selected city or unit + active Settle legend: flow the legend inside the
      bottom-left dock in place of the minimap canvas so Minimap's ResizeObserver updates

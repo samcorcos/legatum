@@ -116,6 +116,72 @@ describe('cities under attack', () => {
     expect(guard.forecast.detail).toContain('must fall before it is taken');
   });
 
+  it('carries overflow and follow-up strikes into the garrison on the same turn (#1726)', () => {
+    const { view: walled, own, attackers } = setup();
+    const ownCity = walled.cities.find((c) => c.id === own)!;
+    const howitzerStats = unitStatsFor('India', 'Howitzer');
+    const make = (hp: number, withGarrison: boolean, attackerKind: UnitKind) => {
+      const stats = unitStatsFor('Byzantium', attackerKind);
+      const two = new Set(attackers.slice(0, 2));
+      const base: PlayerView = {
+        ...walled,
+        cities: walled.cities.map((c) => c.id !== own ? c : { ...c, hp, walls_hp: 0 }),
+        units: walled.units
+          .filter((u) => u.owner === walled.me || !u.military || two.has(u.id))
+          .map((u) => two.has(u.id) ? { ...u, kind: attackerKind, strength: stats.strength, ranged: stats.ranged, range: stats.range } : u),
+      };
+      if (!withGarrison) return base;
+      const tmpl = base.units.find((u) => u.owner === base.me)!;
+      return { ...base, units: [...base.units, { ...tmpl, id: 801, kind: 'Howitzer' as const, military: true, strength: howitzerStats.strength, ranged: howitzerStats.ranged, range: howitzerStats.range, hp: 100, fortify: 0, pos: ownCity.pos }] };
+    };
+    // Two Early Tanks beside an unwalled city at 4 HP with a Howitzer garrison can drop it and take it on turn 1.
+    const at4 = make(4, true, 'EarlyTank');
+    const at0 = make(0, true, 'EarlyTank');
+    const open4 = make(4, false, 'EarlyTank');
+    expect(captureForecast(at4, own, citiesUnderAttack(at4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now', text: 'Falls next turn unless reinforced' });
+    expect(captureForecast(at0, own, citiesUnderAttack(at0, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
+    expect(captureForecast(open4, own, citiesUnderAttack(open4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
+    // Ranged-only attackers still cannot capture a city even when they empty both city HP and garrison.
+    const ranged4 = make(4, true, 'Artillery');
+    expect(captureForecast(ranged4, own, citiesUnderAttack(ranged4, null)[0].attackers).forecast.turns).toBeNull();
+    // Nonzero Walls: scaling carry-over by remainder / original hit prevents a false turn-1 loss when
+    // breaking Walls + city HP leaves too little remainder to kill the garrison.
+    const single = new Set(attackers.slice(0, 1));
+    const tankStats = unitStatsFor('Byzantium', 'EarlyTank');
+    const trenchStats = unitStatsFor('India', 'TrenchInfantry');
+    const walledBreak = (wallsHp: number, cityHp: number, garrisonHp: number): PlayerView => ({
+      ...walled,
+      cities: walled.cities.map((c) => c.id !== own ? c : { ...c, hp: cityHp, walls_hp: wallsHp }),
+      units: [
+        ...walled.units
+          .filter((u) => u.owner === walled.me || !u.military || single.has(u.id))
+          .map((u) => single.has(u.id) ? { ...u, kind: 'EarlyTank' as const, siege: true, strength: tankStats.strength, ranged: 0, range: 0 } : u),
+        { ...walled.units.find((u) => u.owner === walled.me)!, id: 802, kind: 'TrenchInfantry' as const, military: true, strength: trenchStats.strength, ranged: 0, range: 0, hp: garrisonHp, fortify: 0, pos: ownCity.pos },
+      ],
+    });
+    const probe = walledBreak(1, 15, 100);
+    const baseHit = captureForecast(probe, own, citiesUnderAttack(probe, null)[0].attackers).perTurn;
+    const directHit = damage(tankStats.strength, trenchStats.strength, 100);
+    // Spend half of baseHit on Walls and a quarter on city HP -> 25% carries over (core), vs 50% if dividing by post-wall remainder.
+    const wallCost = Math.floor(baseHit / 2);
+    const hpCost = Math.floor(baseHit / 4);
+    const carried = Math.floor((directHit * (baseHit - wallCost - hpCost)) / baseHit);
+    const midGarrisonHp = carried + 5;
+    expect(midGarrisonHp).toBeLessThan(Math.floor((directHit * (baseHit - wallCost - hpCost)) / (baseHit - wallCost)));
+    const holdsWalls = walledBreak(wallCost, hpCost, midGarrisonHp);
+    expect(captureForecast(holdsWalls, own, citiesUnderAttack(holdsWalls, null)[0].attackers).forecast.turns).toBe(2);
+    // Breaking Walls at 0 city HP with no remainder left deals 0 garrison damage on that strike.
+    const zeroHpWalls = walledBreak(baseHit, 0, 5);
+    expect(captureForecast(zeroHpWalls, own, citiesUnderAttack(zeroHpWalls, null)[0].attackers).forecast.turns).toBe(2);
+    // Simultaneous melee hits share the stage-start garrison defense snapshot (battle.rs): two Early Tanks
+    // against an 87-HP TrenchInfantry at 0 city HP cannot benefit from mid-stage wounds to finish on turn 1.
+    const simTwo: PlayerView = {
+      ...at0,
+      units: at0.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'TrenchInfantry' as const, strength: trenchStats.strength, ranged: 0, range: 0, hp: 87 }),
+    };
+    expect(captureForecast(simTwo, own, citiesUnderAttack(simTwo, null)[0].attackers).forecast.turns).toBe(2);
+  });
+
   it('folds the units still on their way into the forecast when they would take the city sooner', () => {
     const { view, own } = setup();
     const alone = variant(view, { keep: 1, hp: 200, wallsHp: 0 });

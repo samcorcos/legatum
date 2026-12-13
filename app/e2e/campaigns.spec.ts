@@ -111,6 +111,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       s.set({ report: { ...(s.report ?? { turn: v.turn, lines: [[]], events: [[]] }), events: [[
         { type: 'CampaignStalled', owner: v.me, city, city_name: name },
         { type: 'CampaignEnded', owner: v.me, city, city_name: name, reason: 'Taken', turns: 6, lost: 1, army: horses.slice(1) },
+        { type: 'CampaignEnded', owner: v.me, city: v.cities.find((c) => c.id !== city)!.id, city_name: 'Second city', reason: 'Taken', turns: 3, lost: 0, army: [] },
       ]] } as never });
     }, { city, horses });
     const stalled = page.getByTestId('campaign-stalled');
@@ -122,12 +123,25 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.locator('.turn-action-dock .cta .kbd')).toHaveCount(0);
     await settled(page);
     await shot('4-stalled');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      document.addEventListener('animationstart', (event) => {
+        if (event.animationName === 'campaign-stamp') document.body.dataset.stamps = String(Number(document.body.dataset.stamps ?? 0) + 1);
+      });
+    });
     await page.getByTestId('campaign-stalled').getByRole('button', { name: 'Keep attacking' }).click();
     const fallen = page.getByTestId('campaign-fallen');
     await expect(fallen).toContainText('has fallen');
     await expect(fallen.locator('.campaign-seal')).toBeVisible();
     await settled(page);
+    const seal = fallen.locator('.campaign-seal');
+    await expect(page.locator('body')).toHaveAttribute('data-stamps', '1');
     await shot('5-fallen');
+    await fallen.getByRole('button', { name: 'Give orders myself' }).click();
+    await expect(fallen).toContainText('Second city');
+    await expect(page.locator('body')).toHaveAttribute('data-stamps', '2');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(seal).toHaveCSS('animation-name', 'none');
   });
 }
 
@@ -238,6 +252,8 @@ test('campaign: joining, a member in its own city, a manual order and Call off',
 });
 
 test('campaign: a real city fall ends it, brings the dispatch and clears the army card', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => localStorage.setItem('legatum.combat-fx', JSON.stringify({ enabled: false })));
   // Three Horsemen beside the open city at 1 HP, the nearby Spearman gone: the city buys
   // defenders, the army cuts them down (never a stall), and the city falls within a few turns.
   const { horses, city } = await start(page, small, 100, (setup, ids) => {
@@ -254,6 +270,7 @@ test('campaign: a real city fall ends it, brings the dispatch and clears the arm
     await expect(page.getByTestId('campaign-stalled')).toHaveCount(0);
   }
   await expect(fallen).toContainText('has fallen');
+  await expect(fallen.locator('.campaign-seal')).toHaveCSS('animation-name', 'none');
   const taken = await page.evaluate((city) => { const s = S(); const v = s.views![s.seat]!; return v.cities.find((c) => c.id === city)?.owner === v.me && !(v.campaigns ?? []).length; }, city);
   expect(taken).toBe(true);
   await page.screenshot({ path: info.outputPath('real-fall-1000x600.png') });

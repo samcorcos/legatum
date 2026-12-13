@@ -532,6 +532,9 @@ export const swissInterestRule = (): string => `Every ${RULES.swissInterestThres
 /** Unique-piece prose where a faction has more than one piece. */
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
+  Celts: {
+    'u:Phalangite': `Celtic charge infantry of the Classical age. Built to attack, not hold ground. ${MELEE_NOTE}`,
+  },
   Inca: {
     'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
     'b:Roadworks': `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`,
@@ -553,6 +556,7 @@ const CARD_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
 const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Switzerland: { 'b:Walls': '+15 city strength and a Walls bar that takes hits first. Fires at enemies' },
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
+  Celts: { 'u:Phalangite': `+${RULES.specialUnitNumbers.gaesataeAttack} strength attacking, −${-RULES.specialUnitNumbers.gaesataeDefense} defending; takes cities` },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },
   Mongols: { 'u:Cataphract': 'Rides or shoots at range 2; a shot cannot take a city' },
   Athens: { 'b:Library': '+5 Science', 'b:Market': '+1 Gold' },

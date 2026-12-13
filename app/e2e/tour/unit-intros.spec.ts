@@ -15,16 +15,21 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         const view = store.getState().views![0];
         store.setState({ reportOpen: false, report: { turn: view.turn, lines: [[]], events: [[]], hash: 'unit-tour', moments: [[
           { id: 'keshig-tour', eventIndex: 0, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Keshig', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'keshig', kind: 'Cataphract', faction: 'Mongols' } },
+          { id: 'gaesatae-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Celts', partner: false, at: null, title: 'Gaesatae', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'gaesatae', kind: 'Phalangite', faction: 'Celts' } },
           { id: 'musket-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Musketman', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'musketman', kind: 'Musketman', faction: 'Mongols' } },
           { id: 'settler-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Settler', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'settler', kind: 'Settler', faction: 'Mongols' } },
           { id: 'archer-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Archer', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'archer', kind: 'Archer', faction: 'Rome' } },
           { id: 'bomber-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Bomber', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'bomber', kind: 'Bomber', faction: 'Mongols' } },
         ]] } });
       });
-      for (const name of ['Keshig', 'Musketman', 'Settler', 'Archer', 'Bomber']) {
+      for (const name of ['Keshig', 'Gaesatae', 'Musketman', 'Settler', 'Archer', 'Bomber']) {
         const card = page.getByTestId('unit-intro');
         await expect(card.getByRole('heading', { name, exact: true })).toBeVisible();
         await expect(card.locator('video')).toHaveCount(0);
+        if (name === 'Gaesatae') {
+          await expect(card).toContainText(/\+\d+ strength attacking, −\d+ defending/);
+          await expect(card).not.toContainText(/Holds ground|pike phalanx/i);
+        }
         if (name === 'Bomber') await expect(card).not.toContainText(/moves|Movement/);
         if (name === 'Archer') expect((await card.textContent())!.match(/can't hit back/g)).toHaveLength(1);
         if (name === 'Keshig') {

@@ -216,6 +216,34 @@ it('Athens see Share the Learning; nobody else sees an action row', () => {
   expect(host.querySelector('[data-goal-action="Swarm"]')).toBeNull();
 });
 
+it('Share the Learning hides unmet empires before contact and keeps met ones named (#1692)', () => {
+  seat(broadcastState());
+  const baseView = useGame.getState().views![0];
+  // Before contact: met contains only Athens' own team (0).
+  useGame.setState({ views: [{ ...baseView, diplomacy: { ...baseView.diplomacy, met: [0] } }], goalDialog: 'Broadcast' });
+  render(<GoalActionDialog />);
+  const items = [...host.querySelectorAll('.goal-receivers li')];
+  expect(items.length).toBeGreaterThan(0);
+  for (const li of items) {
+    expect(li.textContent).toContain('Unknown empire');
+    expect(li.querySelector('img')).toBeNull();
+    expect(li.querySelector('.goal-receiver-unknown')?.textContent).toBe('?');
+  }
+  const hiddenReceiver = baseView.actions!.broadcast!.receivers[0];
+  const hiddenTeam = baseView.players.find((p) => p.id === hiddenReceiver)!.team;
+  // With partial contact: met receiver shows its name and portrait; others stay anonymous.
+  act(() => root.render(<div />));
+  useGame.setState({ views: [{ ...baseView, diplomacy: { ...baseView.diplomacy, met: [0, hiddenTeam] } }], goalDialog: 'Broadcast' });
+  render(<GoalActionDialog />);
+  const partial = [...host.querySelectorAll('.goal-receivers li')];
+  expect(partial[0].textContent).not.toContain('Unknown empire');
+  expect(partial[0].querySelector('.goal-receiver-unknown')).toBeNull();
+  for (const li of partial.slice(1)) {
+    expect(li.textContent).toContain('Unknown empire');
+    expect(li.querySelector('img')).toBeNull();
+  }
+});
+
 it('a received broadcast: the prompt comes back each turn, the picker lights eligible techs and orders the choice', () => {
   seat(freeTechsState());
   render(<><FreeTechsPrompt /><FreeTechPicker /></>);

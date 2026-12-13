@@ -100,6 +100,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   /** Upgrade Walls adds +10% to the era-scaled Walls bar (up to +50%), or repairs at the cap. */
   const repairing = wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1);
   const isUpgradeWalls = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';
+  /** Walls work held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
+  const isWallsWork = (item: ProductionItem | null | undefined): boolean =>
+    item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople' || buildingFamily(item.building) === 'Walls');
   /** How many Upgrade Walls the queue may hold: every stack left to +50%, or one repair at the cap (core validates the same). */
   const wallsUpgradesLeft = repairing ? 1 : Math.max(0, MAX_WALL_UPGRADES - (city.walls_upgrades ?? 0));
   /** The name of the `nth` (1-based) Upgrade Walls in the plan: each queued copy adds the next +10%. */
@@ -838,7 +841,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         </> : null}
       </div>}
       {resourceBlocked && <div className="production-blocker prod-blocked"><Icon name="ui-alert" size={11} className="ui-mark" /><Amounts text={o.resource_blocker!} /></div>}
-      {d?.walls_blocked && o.item.kind === 'Building' && (o.item.building === 'UpgradeWalls' || buildingFamily(o.item.building) === 'Walls') &&
+      {d?.walls_blocked && isWallsWork(o.item) &&
         <div className="production-blocker prod-blocked" data-testid="walls-under-attack"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
       <EffectMore effect={cardLine}><Amounts text={moreText(detail, cardLine, summaryOf(o.item, owner?.faction))} />{vs && <PieceVsLine comparison={vs} />}</EffectMore>
       {!noGold && reason === "Walls must be built with Production; they can't be bought." && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls' &&
@@ -1094,10 +1097,11 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const phoneNowFirst = phone && !idleChoice && !observerActive && city.owner === view.me;
   // An idle phone city with nothing stored goes straight to its choice: an empty meter and "Queue: Empty" only repeat it.
   const phoneIdleQuiet = phone && idleChoice && storedProduction === 0;
+  const wallsBlocked = !!d.walls_blocked && isWallsWork(producing);
   const nowBlock = <>
       <div className={`cp-block${phoneIdleQuiet ? ' cp-idle-quiet' : ''}`}>
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        {!phoneIdleQuiet && <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production}
+        {!phoneIdleQuiet && <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped ? 'Waiting for the tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
@@ -1140,16 +1144,18 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
             {buildChanged
               ? !producing ? '—' : producing.kind === 'Project' ? projectRate(producing, yields) : option
-                ? <>{option.production_stored}/{option.cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {option.turns > 0 ? `${option.turns} turn${option.turns === 1 ? '' : 's'}` : '—'}</>
+                ? <>{option.production_stored}/{option.cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : option.turns > 0 ? `${option.turns} turn${option.turns === 1 ? '' : 's'}` : '—'}</>
                 : '—'
               : d.producing?.kind === 'Project' ? projectRate(d.producing, yields)
               : d.producing
-                ? <>{d.production_stored}/{d.production_cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {d.production_stall ? 'Stalled' : `${d.turns_to_complete ?? '—'} turn${d.turns_to_complete === 1 ? '' : 's'}`}</>
+                ? <>{d.production_stored}/{d.production_cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${d.turns_to_complete ?? '—'} turn${d.turns_to_complete === 1 ? '' : 's'}`}</>
                 : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} Production held for the next build` : 'Stopped · choose a new build')
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
+
+        {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}

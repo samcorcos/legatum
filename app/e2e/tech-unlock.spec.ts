@@ -72,7 +72,18 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(card(page)).toContainText('Imperial Diwan');
     await expect(card(page).getByRole('button', { name: /^Show Revenue Office in / })).toBeVisible();
     // Nothing is queued behind Currency: the card offers the idle decision as a button too.
-    await expect(card(page)).toContainText('No research is set.');
+    const nextLine = card(page).getByTestId('unlock-choose-next');
+    await expect(nextLine).toContainText('No research is set.');
+    // The "No research is set." line has breathing room under the last unlock, aligns with the card body, and fits without scrolling.
+    const [bodyBox, tilesBox, lastTileBox, nextBox] = await Promise.all([
+      card(page).locator('.unlock-body').boundingBox(),
+      card(page).locator('.unlock-tiles').boundingBox(),
+      card(page).locator('.unlock-tile').last().boundingBox(),
+      nextLine.boundingBox(),
+    ]);
+    expect(nextBox!.y - (lastTileBox!.y + lastTileBox!.height)).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(nextBox!.x - tilesBox!.x)).toBeLessThanOrEqual(1);
+    expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height + 1);
     await expect(card(page).getByRole('button', { name: /^Choose research/ })).toBeVisible();
     await expect(card(page).getByRole('button', { name: /^Later/ })).toBeVisible();
     // One live Return primary: the dock omits its badge while the card owns Return.
@@ -152,6 +163,11 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
       return points.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); return !!hit && !el.contains(hit); });
     });
     expect(covered).toEqual([]);
+    // At 1440x900 there is room beside the report, so the legend fits cleanly to its left without clipping.
+    if (size.width >= 1400) {
+      const [reportBox, legendBox] = await Promise.all([report.boundingBox(), legend.boundingBox()]);
+      expect(legendBox!.x + legendBox!.width).toBeLessThanOrEqual(reportBox!.x);
+    }
     await page.screenshot({ path: `test-results/report-over-settle-legend-${size.width}x${size.height}.png`, animations: 'disabled' });
     await page.getByRole('button', { name: 'Close report' }).click();
     await expect(report).toHaveCount(0);

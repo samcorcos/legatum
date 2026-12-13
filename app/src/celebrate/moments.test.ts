@@ -506,14 +506,43 @@ describe('reward emblems and gain lists', () => {
       expect(map([retired(1)]).map((m) => [m.tier, m.title, m.effect])).toEqual([['major', 'A veteran retires with honour', '1 of 3 retired']]);
       expect(map([retired(3), { type: 'FactionGoalCompleted', player: 0, faction: 'Sparta', vp: 2 }]).map((m) => [m.tier, m.title, m.building])).toEqual([['legendary', 'The veterans are honoured', 'Agoge']]);
     });
-    it('the Celts’ first call is legendary, a lost camp is a sober major card', () => {
+    it('the Celts’ first call is legendary, a lost camp names confirmed clearances and stays neutral otherwise', () => {
       expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Celts', vp: 2 }]).map((m) => [m.tier, m.title])).toEqual([['legendary', 'The warbands gather']]);
+      // Hidden or non-clearance coverage loss stays neutral and does not blame a rival.
       const lost = map([{ type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 }]);
-      expect(lost.map((m) => [m.tier, m.title, m.loss])).toEqual([['major', 'A warband camp is cleared', true]]);
-      // With the clearing in view, the card names the empire and the city, and wears the camp emblem.
-      const named = map([{ type: 'BarbarianCampCleared', camp: 1, at: { q: 1, r: 1 }, by: 2, unit: null, gold: 0 }, { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 }]);
-      expect(named[0].effect).toMatch(/^−2 VP · .+ cleared the camp near /);
-      expect(named[0].emblem).toBe('camp');
+      expect(lost.map((m) => [m.tier, m.title, m.effect, m.loss])).toEqual([['major', 'Warbands coverage lost', '−2 VP · not every city has a warband camp', true]]);
+      // Founding a new uncovered city stays neutral and does not blame a rival.
+      const ownCity = view.cities.find((c) => c.owner === 0)!;
+      const founded = map([
+        { type: 'CityFounded', city: 99, owner: 0, name: 'Emain Macha', at: { q: ownCity.pos.q + 4, r: ownCity.pos.r } },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ]).find((m) => m.loss)!;
+      expect([founded.title, founded.effect]).toEqual(['Warbands coverage lost', '−2 VP · not every city has a warband camp']);
+      // A neutral camp cleared before founding claims that tile is not blamed on a rival.
+      const foreignIdx = view.tiles.findIndex((t) => t.owner !== 0);
+      const foreignAt = { q: (foreignIdx % view.width) - Math.floor(Math.floor(foreignIdx / view.width) / 2), r: Math.floor(foreignIdx / view.width) };
+      const afterClaim = structuredClone(view);
+      afterClaim.tiles[foreignIdx] = { ...afterClaim.tiles[foreignIdx], owner: 0 };
+      const claimedAfter = momentsForTurn([
+        { type: 'BarbarianCampCleared', camp: 1, at: foreignAt, by: 2, unit: null, gold: 0 },
+        { type: 'CityFounded', city: 99, owner: 0, name: 'Emain Macha', at: { q: foreignAt.q + 1, r: foreignAt.r } },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ], 0, view, afterClaim).find((m) => m.loss)!;
+      expect([claimedAfter.title, claimedAfter.effect]).toEqual(['Warbands coverage lost', '−2 VP · not every city has a warband camp']);
+      // An unrelated camp clearance outside Celtic borders is ignored.
+      const unrelated = map([
+        { type: 'BarbarianCampCleared', camp: 1, at: foreignAt, by: 2, unit: null, gold: 0 },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ]).find((m) => m.loss)!;
+      expect([unrelated.title, unrelated.effect]).toEqual(['Warbands coverage lost', '−2 VP · not every city has a warband camp']);
+      // A confirmed rival clearance on a tile inside Celtic borders before the turn names the empire and nearest city.
+      const named = map([
+        { type: 'BarbarianCampCleared', camp: 1, at: ownCity.pos, by: 2, unit: null, gold: 0 },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ]).find((m) => m.loss)!;
+      expect(named.title).toBe('A warband camp is cleared');
+      expect(named.effect).toMatch(/^−2 VP · .+ cleared the camp near /);
+      expect(named.emblem).toBe('camp');
     });
   });
 
