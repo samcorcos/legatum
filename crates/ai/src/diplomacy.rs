@@ -742,7 +742,7 @@ impl Planner<'_> {
                 proposal: p.id,
                 accept: self.diplomatic_action_legal(&accept) && score.is_some_and(|s| s >= 0),
                 explanation: explanation
-                    .map(|details| self.explain_response(other, base, score, &accept, details)),
+                    .map(|details| self.explain_response(p, other, base, score, &accept, details)),
             };
             if self.diplomatic_action_legal(&order) {
                 if matches!(order, Order::RespondToProposal { accept: true, .. })
@@ -1284,6 +1284,7 @@ impl Planner<'_> {
 
     fn explain_response(
         &self,
+        proposal: &legatum_core::diplomacy::PeaceProposal,
         other: TeamId,
         base: Result<i32, crate::deals::TreatyVeto>,
         score: Option<i32>,
@@ -1317,8 +1318,16 @@ impl Planner<'_> {
                 .push("Our plans or treasury prevent this agreement".into()),
             Ok(_) => {}
         }
-        if let Some(score) = score {
-            let adjustment = score - base.unwrap_or(0);
+        // A forced refusal replaces the entire treaty score. An ordinary offer can
+        // also total -100, so check whether the deal would refuse a neutral treaty.
+        if score == Some(-100)
+            && v.diplomacy.deals
+            && self.deal_response_score(proposal, other, Some(0)) == Some(-100)
+        {
+            details.terms.clear();
+            details.terms.push(("Deal terms force refusal", -100));
+        } else if let (Ok(base), Some(score)) = (base, score) {
+            let adjustment = score - base;
             if adjustment != 0 {
                 details.terms.push(("Deal terms", adjustment));
             }

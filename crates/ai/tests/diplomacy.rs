@@ -758,6 +758,36 @@ fn two_city_alliance_explains_shared_vision() {
 }
 
 #[test]
+fn forced_alliance_refusal_is_not_a_deal_bonus() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    v.diplomacy.deals = true;
+    let city = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    // Twenty cities make the neutral offer worth -130, below the refusal score.
+    for i in 1..20 {
+        let mut extra = city.clone();
+        extra.id = CityId(3 + i);
+        extra.pos = h((i % 5) as i32 * 3, (i / 5) as i32 * 4);
+        v.cities.push(extra);
+    }
+    let reasons = alliance_reasons(&v);
+    assert!(
+        reasons.last().unwrap().starts_with("Final score -130;"),
+        "{reasons:?}"
+    );
+    v.diplomacy.proposals[0].gold = -10;
+    let forced = alliance_reasons(&v);
+    assert!(
+        forced.iter().any(|r| r == "Deal terms force refusal: -100"),
+        "{forced:?}"
+    );
+    // The same total can also be a genuine +30 payment.
+    v.diplomacy.proposals[0].gold = 300;
+    let paid = alliance_reasons(&v);
+    assert!(paid.iter().any(|r| r == "Deal terms: +30"), "{paid:?}");
+}
+
+#[test]
 fn nearby_alliance_explains_passage_and_discounted_security() {
     let mut v = alliance_view();
     v.players[0].faction = Faction::Russia;
