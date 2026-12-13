@@ -18,6 +18,7 @@ import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type A
 import { useCoarsePointer } from './useCoarsePointer';
 import { PHONE_LAYOUT_QUERY, usePhoneLayout } from './usePhoneLayout';
 import { OnOffRow } from './OnOffRow';
+import { expandForAdvisor } from './PhoneSheet';
 import './Advisor.css';
 
 function productionCard(value?: string): HTMLElement | null {
@@ -261,12 +262,17 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     // A build card or technology further down its list is brought into view inside its own panel; checked again
     // once a phone's sheet has slid up and has its height.
     const onPhone = !!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches;
+    let afterExpand = 0;
+    let releaseSheet: (() => void) | undefined;
     const bringIntoView = () => {
       if (target.kind !== 'control') return;
       const el = targetElement(target), r = el?.getBoundingClientRect();
       // A phone's unit sheet opens short, with only the unit's main buttons: a lesson about another of its controls
       // (Ranged attack, Heal, Upgrade...) opens the full card so the control it names is there to ring.
-      if (!el && onPhone && UNIT_CARD_CONTROLS.has(target.name)) document.querySelector<HTMLElement>('.phone-sheet[data-peek] .phone-sheet-grip')?.click();
+      if (!el && onPhone && !releaseSheet && UNIT_CARD_CONTROLS.has(target.name)) {
+        releaseSheet = expandForAdvisor();
+        if (releaseSheet) afterExpand = requestAnimationFrame(bringIntoView);
+      }
       // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
       const box = el?.closest('.tree-scroll, .phone-sheet-body')?.getBoundingClientRect();
       // A city's pinned head (phone sheet) covers the top of its own scroll area too.
@@ -276,7 +282,13 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
     const scrolls = (onPhone ? [150, 600] : [150]).map((delay) => window.setTimeout(bringIntoView, delay));
-    return () => { cancelAnimationFrame(frame); scrolls.forEach((t) => window.clearTimeout(t)); marked?.removeAttribute('data-advisor-target'); };
+    return () => {
+      releaseSheet?.();
+      cancelAnimationFrame(afterExpand);
+      cancelAnimationFrame(frame);
+      scrolls.forEach((t) => window.clearTimeout(t));
+      marked?.removeAttribute('data-advisor-target');
+    };
   }, [target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
