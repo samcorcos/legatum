@@ -459,6 +459,18 @@ fn occupation_refusal(state: &GameState, u: &crate::state::Unit, order: &Order) 
     }
 }
 
+fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> Result<(), String> {
+    if enabled
+        && (state.unit_stats_of(u).ranged <= 0
+            || state
+                .city_at(u.pos)
+                .is_none_or(|city| city.owner != u.owner))
+    {
+        return Err("automatic fire needs a ranged unit in one of your cities".into());
+    }
+    Ok(())
+}
+
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
 /// `gold` the treasury left after earlier upgrades in the list. `declared` holds the teams this
 /// list validly declares War on.
@@ -526,19 +538,7 @@ pub(crate) fn validate_unit_order(
             let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
             check_automation(view, id, *automation, path, *stop_reason)
         }
-        Order::SetAutoFire { enabled, .. } => {
-            if *enabled
-                && (data::unit_stats(u.kind).ranged <= 0
-                    || !state
-                        .cities
-                        .values()
-                        .any(|c| c.owner == player && c.pos == u.pos))
-            {
-                Err("automatic fire needs a ranged unit in one of your cities".into())
-            } else {
-                Ok(())
-            }
-        }
+        Order::SetAutoFire { enabled, .. } => check_auto_fire(state, u, *enabled),
         Order::MoveUnit { to, .. } => {
             let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
             check_known_move(view, u.kind, u.pos, *to).or_else(|err| {
@@ -1175,16 +1175,8 @@ pub fn apply_unit_orders(
                 Order::SetAutoFire {
                     enabled, target, ..
                 } => {
-                    if *enabled
-                        && (data::unit_stats(kind).ranged <= 0
-                            || !state
-                                .cities
-                                .values()
-                                .any(|c| c.owner == player && c.pos == pos))
-                    {
-                        events.push(fail(
-                            "automatic fire needs a ranged unit in one of your cities".into(),
-                        ));
+                    if let Err(reason) = check_auto_fire(state, &state.units[&id], *enabled) {
+                        events.push(fail(reason));
                         continue;
                     }
                     let u = state.units.get_mut(&id).expect("unit");
