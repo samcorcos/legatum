@@ -121,7 +121,7 @@ it.each([
   const v = client.view(0);
   show(v, { orders: [[order]] });
   const card = container.querySelector('.call-card')!;
-  expect(card.textContent).toContain('The call will lapse');
+  expect(card.textContent).toContain('You don’t need to reply');
   expect(card.querySelector('button[aria-label^="Join"]')).toBeNull();
   expect(pendingDecisions(v, [order]).some((d) => d.kind === 'diplomacy')).toBe(false);
   expect(pendingDecisions(v, [order], [{ index: 0, message: 'Invalid' }])).toContainEqual(expect.objectContaining({ kind: 'diplomacy', id: 5 }));
@@ -157,7 +157,7 @@ it('keeps the other call on the same target answerable and previews the first jo
   show(v, { orders: [[join]] });
   expect(pendingDecisions(v, [join]).filter((d) => d.kind === 'diplomacy')).toMatchObject([{ id: 5 }]);
   const first = container.querySelector('[aria-labelledby="offer-5"]')!;
-  expect(first.textContent).toContain('If you join both');
+  expect(first.textContent).toContain('You already plan to join');
   expect(first.querySelector('button[aria-label="Decline"]')).not.toBeNull();
   act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })); });
   expect(useGame.getState().orders[0]).toEqual([join, { ...join, proposal: 5 }]);

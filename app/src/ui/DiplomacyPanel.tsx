@@ -685,7 +685,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       {ending.type === 'DeclareWar' && ending.against === call.target
         ? `Your declaration starts the war with ${target} before you can join.`
         : `Your Alliance with ${ally} ends before you can join.`}{' '}
-      {queuedDecline ? 'Your decline takes effect first.' : 'The call will lapse. No reply needed.'}
+      {queuedDecline ? 'Your decline takes effect first.' : 'You don’t need to reply.'}
     </p>}
     {queuedJoin || queuedDecline ? <>
       <div className="offer-answered">
@@ -702,7 +702,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       {!ending && <span className="offer-deadline">Answer by turn {call.respond_by}</span>}
     </div>}
     {!ending && <>
-      {otherJoin && <p className="offer-meaning">You already plan to join {empireTitle(view, otherJoin.ally)}’s war on {target}. If you join both, the first call starts the war and the other lapses.</p>}
+      {otherJoin && <p className="offer-meaning">You already plan to join {empireTitle(view, otherJoin.ally)}’s war on {target}.</p>}
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
       <p className="offer-meaning">{ally} declared this war. You may join or decline; your Alliance stands either way. No answer counts as a decline.</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
