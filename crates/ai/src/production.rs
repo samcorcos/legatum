@@ -3290,8 +3290,29 @@ impl Planner<'_> {
         }
         if self.faction == Faction::Rome
             && self.hard_defense()
+            && !c.is_capital
+            && !c.walls
+            && self.ctx.own_cities.len() >= 2
+            && let Some(d) = c.detail.as_ref()
+            && !d.walls_blocked
+            && d.options.iter().any(|o| {
+                o.item
+                    == ProductionItem::Building {
+                        building: BuildingKind::Walls,
+                    }
+            })
+        {
+            return self.early_choice(
+                ProductionItem::Building {
+                    building: BuildingKind::Walls,
+                },
+                "hard rome: castrum first in provincial city",
+            );
+        }
+        if self.faction == Faction::Rome
+            && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && (c.is_capital || c.population >= 3)
+            && (c.is_capital || (c.walls && c.population >= 4))
             && self.ctx.own_cities.len() < 5
             && self.view().turn <= 90
             && {
@@ -4624,12 +4645,15 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
+                                | Faction::Rome
                         )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
                     _ => false,
                 };
-                let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
+                let core_weight = if rome_hard && c.walls { 400 } else { 250 };
+                let hard_core_infra =
+                    i32::from(!threatened && t.army >= cities && want_core) * core_weight;
                 let rome_market_pivot = i32::from(
                     rome_hard
                         && cities >= 3

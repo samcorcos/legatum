@@ -3,7 +3,7 @@ use crate::analysis::city_power;
 use crate::plan::{Plan, PlanKind};
 use crate::scripted::Planner;
 use legatum_core::view::CityView;
-use legatum_core::{AiDifficulty, Faction, Hex, ProductionItem, UnitClass, UnitKind, data};
+use legatum_core::{AiDifficulty, Faction, Hex, ProductionItem, UnitClass, data};
 
 impl Planner<'_> {
     /// Rome, or Sparta with gene `sparta_rome_opening`: the seat plays the committed

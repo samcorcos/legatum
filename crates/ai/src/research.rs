@@ -624,6 +624,13 @@ impl Planner<'_> {
                             } else {
                                 0
                             }
+                            + if self.faction == legatum_core::Faction::Rome
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                            {
+                                140
+                            } else {
+                                0
+                            }
                     }
                 }
                 TechId::Sailing => self.sailing_value(),
@@ -631,14 +638,31 @@ impl Planner<'_> {
                     30 + k.economy * 3 / 4
                         + self.decisions.currency_tech_bonus
                         + if broke { 160 } else { 0 }
+                        + if self.faction == legatum_core::Faction::Rome
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                        {
+                            120
+                        } else {
+                            0
+                        }
                 }
                 TechId::Writing => 30 + k.science * 3 / 4 + if slow_science { 100 } else { 0 },
                 TechId::Mathematics => {
-                    if self.has_reachable_enemy_city() {
-                        100 + k.aggression * 2 + k.military
+                    let rome_legion = if self.faction == legatum_core::Faction::Rome
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.view().research.known.contains(&TechId::Masonry)
+                        && self.view().research.known.contains(&TechId::Currency)
+                    {
+                        140
                     } else {
-                        20
-                    }
+                        0
+                    };
+                    rome_legion
+                        + if self.has_reachable_enemy_city() {
+                            100 + k.aggression * 2 + k.military
+                        } else {
+                            20
+                        }
                 }
                 TechId::Engineering => {
                     60 + k.military
