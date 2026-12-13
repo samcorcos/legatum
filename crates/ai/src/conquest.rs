@@ -114,12 +114,6 @@ impl Planner<'_> {
             {
                 continue;
             }
-            if self.decisions.early_walled_skip > 0
-                && v.turn <= legatum_core::data::FIRST_THIRD_TURNS
-                && c.walls
-            {
-                continue;
-            }
             let legal_war = v.diplomacy.actions.iter().any(|a| {
                 matches!(a.order, Order::DeclareWar { against, breach: false }
                     if against == v.team_of(c.owner))
@@ -195,8 +189,6 @@ impl Planner<'_> {
             };
             let value = 100
                 + softness
-                // Gene `celts_playbook` part 4: no Walls, no garrison, a weaker army.
-                + self.celtic_soft_target(c)
                 + (progress - 40).max(0) * 3
                 + c.capture_bounty.unwrap_or(0) / 4
                 + crate::opportunity::sack_gold_value(
@@ -454,11 +446,10 @@ mod tests {
     fn hard(v: &PlayerView) -> Planner<'_> {
         let mut p = crate::fixture::planner(v, 7);
         if v.faction_of(ME) == Faction::Sparta {
-            // These tests cover Sparta's one-city opening and its caution around early Walls.
+            // These tests cover Sparta's one-city opening.
             p.knobs = crate::Knobs::new(40, 80, 35, 40, 85);
             p.personality_aggression = 85;
             p.decisions.conquest_min_cities = 0;
-            p.decisions.early_walled_skip = 1;
         }
         p.difficulty = AiDifficulty::Hard;
         p
@@ -795,18 +786,6 @@ mod tests {
             v.tiles[i].terrain = None;
         }
         assert!(hard(&v).conquest_city().is_none());
-    }
-
-    #[test]
-    fn sparta_opening_skips_walls_even_in_funded_conquest() {
-        let mut v = cities()
-            .faction(Faction::Sparta)
-            .walled(3)
-            .walled(4)
-            .build();
-        assert!(hard(&v).conquest_city().is_none());
-        v.turn = legatum_core::data::FIRST_THIRD_TURNS + 1;
-        assert!(hard(&v).conquest_city().is_some());
     }
 
     /// Gene `roman_early_war`: Rome with one city and no veteran names a conquest city (its

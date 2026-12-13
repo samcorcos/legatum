@@ -35,6 +35,10 @@ async function open(page: Page, game: string, turn: number, names: [string, stri
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
   await expect(page.locator('.loading-screen')).toHaveCount(0);
+  // Leave the veteran unpromoted so the forecast uses its original strength.
+  const promotion = page.getByTestId('promotion-modal');
+  await promotion.getByRole('button', { name: /^Later/ }).click();
+  await expect(promotion).toBeHidden();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 

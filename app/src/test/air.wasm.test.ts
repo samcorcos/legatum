@@ -31,8 +31,8 @@ it.skipIf(!available)('a hangar shows in the view, forecasts a strike and strike
   const s = withBomber();
   const view = core.view(0);
   expect(view.aircraft).toEqual([
-    { id: 900, owner: 0, kind: 'Bomber', city: s.own, hp: 100, level: 0, xp: 0, xp_next: 16, unsupplied: null },
-    { id: 901, owner: 0, kind: 'Fighter', city: s.own, hp: 100, level: 0, xp: 0, xp_next: 16, unsupplied: null },
+    { id: 900, owner: 0, kind: 'Bomber', city: s.own, hp: 100, level: 0, xp: 0, xp_next: 16, unsupplied: null, resting_heal: { parts: [['Resting in its hangar', 20]], total: 20 } },
+    { id: 901, owner: 0, kind: 'Fighter', city: s.own, hp: 100, level: 0, xp: 0, xp_next: 16, unsupplied: null, resting_heal: { parts: [['Resting in its hangar', 20]], total: 20 } },
   ]);
   const target = view.units.find((u) => u.owner !== view.me && u.military)!;
   const forecast = core.forecast(0, 900, target.pos, 'Ranged');

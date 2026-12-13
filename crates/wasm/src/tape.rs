@@ -120,6 +120,9 @@ impl Tape {
                                     | "RangedAttack"
                                     | "UpgradeUnit"
                                     | "UpgradeSiege"
+                                    | "PromoteUnit"
+                                    | "RenameUnit"
+                                    | "SetCampaign"
                                     | "Pillage"
                                     | "AirStrike"
                                     | "Rebase"
@@ -481,6 +484,7 @@ mod tests {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             },
             Order::RespondToProposal {
                 proposal: ProposalId(4),
@@ -518,7 +522,10 @@ mod tests {
             Order::SkipUnit { unit: UnitId(11) },
             Order::FoundCity { unit: UnitId(12) },
             Order::DisbandUnit { unit: UnitId(13) },
-            Order::Raze { city: CityId(14) },
+            Order::Raze {
+                city: CityId(14),
+                razing: true,
+            },
             Order::SetProduction {
                 city: CityId(15),
                 item: settler,
@@ -558,6 +565,18 @@ mod tests {
             },
             Order::UpgradeUnit { unit: UnitId(21) },
             Order::UpgradeSiege { unit: UnitId(22) },
+            Order::PromoteUnit {
+                unit: UnitId(31),
+                perk: legatum_core::VeteranPerk::Bulwark,
+            },
+            Order::RenameUnit {
+                unit: UnitId(32),
+                name: "1st Legio".into(),
+            },
+            Order::SetCampaign {
+                unit: UnitId(33),
+                city: Some(CityId(25)),
+            },
             Order::Pillage { unit: UnitId(30) },
             Order::AirStrike {
                 plane: UnitId(23),
@@ -590,7 +609,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 35;
+    const ORDER_VARIANTS: usize = 38;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -629,6 +648,9 @@ mod tests {
             Order::BuyCity { .. } => 32,
             Order::Pillage { .. } => 33,
             Order::Coalition { .. } => 34,
+            Order::PromoteUnit { .. } => 35,
+            Order::RenameUnit { .. } => 36,
+            Order::SetCampaign { .. } => 37,
         }
     }
 

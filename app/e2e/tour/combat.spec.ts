@@ -2,6 +2,7 @@ import { revealSidebar } from '../sidebarAssertions';
 // Screen tour, walls, sieges, forecasts and unit promotion. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/combat`. Shots land in test-results/screen-tour/<size>/combat/.
 import { test, expect } from '../fixtures';
+import { openRivals } from '../rivalsDrawer';
 import { endPlanning } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
@@ -21,6 +22,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
 
   test('walls: city panels and attack forecasts against walled and unwalled cities', async ({ page }) => {
+    // The round-trip through Rivals and four screen captures share the nightly browser workers.
+    test.setTimeout(75_000);
     const setup = wallsFixture();
     await loadFixture(page, coreFixture(setup.fixture), 2);
     const fire = page.getByTestId('city-fire').first();
@@ -30,12 +33,18 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.getByRole('button', { name: /^Attack with/ })).toBeVisible();
     expect(await primaries(page)).toBe(1);
     // Rivals rows: the roundel keeps its own column, clear of the name, and the name clear of the VP.
-    const clash = await page.locator('.rivals .rv-row').evaluateAll((rows) => rows.some((r) => {
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    const rows = rivals.locator('.rivals .rv-row');
+    await expect(rows).toHaveCount(3);
+    const clash = await rows.evaluateAll((rows) => rows.some((r) => {
       const who = r.querySelector('.rv-crests')!.getBoundingClientRect(), name = r.querySelector('.rv-name-col')!.getBoundingClientRect(), vp = r.querySelector('.rv-vp')!.getBoundingClientRect();
       return who.width < 20 || who.right > name.left + 1 || name.right > vp.left + 1;
     }));
     expect(clash).toBe(false);
     await expectRaceWhole(page);
+    await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+    await expect(rivals).toBeHidden();
     await shot(page, size, '19-city-walled');
     await selectThing(page, 'city', setup.open);
     await expect(fire).toContainText('No Walls');

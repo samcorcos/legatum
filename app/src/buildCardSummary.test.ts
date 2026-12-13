@@ -37,3 +37,18 @@ it('moreText drops only a first sentence that restates the card line', () => {
   expect(moreText('+2 Food. Upgrades to the Mill.', '+3 Food')).toBe('+2 Food. Upgrades to the Mill.');
   expect(moreText('+1.5 Gold', '+1.5 Gold')).toBe('+1.5 Gold');
 });
+
+it('the Inca Tambos card gives Food, not Gold, and describes only the Tambos', () => {
+  const tambos: ProductionItem = { kind: 'Building', building: 'Roadworks' };
+  expect(itemSummary(tambos, 'Inca')).toMatch(/^\+1 Food; links cities within 10 tiles \(14 with Railways\)$/);
+  expect(itemDescription(tambos, 'Inca')).not.toMatch(/Gold|Warak/);
+  expect(itemDescription(tambos, 'Inca')).toBe('Friendly units resting here heal +10 health faster.');
+});
+
+it('the Inca Grand Canal card says Food, as core gives it, and other empires keep Gold', () => {
+  const canal: ProductionItem = { kind: 'Wonder', building: 'GrandCanal', tile: { q: 0, r: 0 } };
+  expect(itemSummary(canal, 'Inca')).toBe('World wonder: +2 Food and +1 VP (builder only)');
+  expect(itemDescription(canal, 'Inca')).toContain('+2 Food');
+  expect(itemDescription(canal, 'Inca')).not.toContain('Gold');
+  expect(itemSummary(canal, 'Rome')).toContain('+2 Gold');
+});

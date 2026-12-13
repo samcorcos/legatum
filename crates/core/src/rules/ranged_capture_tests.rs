@@ -22,7 +22,7 @@ fn move_to(unit: UnitId, to: Hex) -> Order {
 }
 
 /// P1's city at (5,4) at 0 HP with one badly hurt Spearman inside; P0 has two Archers next to
-/// it. Both empires keep a Settler far away so the full resolver does not eliminate anyone.
+/// it. Both empires keep a city far away so the full resolver does not eliminate anyone.
 struct Siege {
     s: GameState,
     city: CityId,
@@ -42,8 +42,8 @@ fn siege() -> Siege {
         unit(&mut s, 0, UnitKind::Archer, city_at.neighbor(2)),
         unit(&mut s, 0, UnitKind::Archer, city_at.neighbor(4)),
     ];
-    unit(&mut s, 0, UnitKind::Settler, hex(0, 0));
-    unit(&mut s, 1, UnitKind::Settler, hex(11, 9));
+    crate::rules::test_support::city(&mut s, 0, hex(0, 0), 1);
+    crate::rules::test_support::city(&mut s, 1, hex(11, 9), 1);
     Siege {
         s,
         city,
@@ -163,8 +163,8 @@ fn a_confirmed_path_or_a_long_goto_into_the_city_is_bounced() {
     let city_at = hex(5, 4);
     let city = city(&mut s, 1, city_at, 3);
     s.cities.get_mut(&city).unwrap().hp = 0;
-    unit(&mut s, 0, UnitKind::Settler, hex(0, 0));
-    unit(&mut s, 1, UnitKind::Settler, hex(11, 9));
+    crate::rules::test_support::city(&mut s, 0, hex(0, 0), 1);
+    crate::rules::test_support::city(&mut s, 1, hex(11, 9), 1);
     // The map's route preview sends a confirmed path; two tiles out, ending on the city.
     let near = city_at.neighbor(3);
     let start = near.neighbor(3);
@@ -229,4 +229,42 @@ fn a_melee_unit_moving_in_after_the_shots_does_take_it() {
     let (next, events) = resolve_turn(&s, &os);
     assert_eq!(owner(&next, city), PlayerId(0), "{events:#?}");
     assert_eq!(next.units[&spear].pos, city_at);
+}
+
+/// Shots that bring an empty city to 0 HP and a Spearman that walks in, all in one turn: the
+/// captor's own hits are not an attack on its new city (issue #1645).
+#[test]
+fn a_city_taken_this_turn_does_not_say_it_was_attacked() {
+    let Siege {
+        mut s,
+        city,
+        city_at,
+        archers,
+        last_defender,
+    } = siege();
+    s.units.remove(&last_defender);
+    s.cities.get_mut(&city).unwrap().hp = 10;
+    let spear = unit(&mut s, 0, UnitKind::Spearman, city_at.neighbor(0));
+    let os = two(
+        vec![
+            shoot(archers[0], city_at),
+            shoot(archers[1], city_at),
+            move_to(spear, city_at),
+        ],
+        vec![],
+    );
+    let (next, events) = resolve_turn(&s, &os);
+    assert_eq!(owner(&next, city), PlayerId(0), "{events:#?}");
+    assert_eq!(
+        next.cities[&city].last_attacked_turn,
+        Some(s.turn),
+        "the shots hit the city"
+    );
+    let taken = crate::view::player_view(&next, PlayerId(0))
+        .cities
+        .into_iter()
+        .find(|c| c.id == city)
+        .and_then(|c| c.detail)
+        .unwrap();
+    assert!(!taken.attacked_last_turn);
 }

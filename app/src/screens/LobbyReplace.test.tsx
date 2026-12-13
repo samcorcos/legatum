@@ -53,7 +53,9 @@ it('asks once before a new game replaces a saved one, with one primary action', 
   expect(startGame).not.toHaveBeenCalled();
   expect(dialog()).not.toBeNull();
   expect(dialog()!.querySelector('h2')!.textContent).toBe('Replace your saved game?');
-  expect(dialog()!.textContent).toContain('Athens, turn 42. Starting a new game replaces it.');
+  expect(dialog()!.textContent).toContain('You have a saved game: Athens, turn 42. Starting a new game replaces it.');
+  // The newest save may be a finished game, so the dialog never calls it "in progress".
+  expect(dialog()!.textContent).not.toContain('in progress');
   expect(dialog()!.textContent).toContain('To keep it, choose Go back, then Continue, then Menu → Save to file.');
   expect(dialog()!.querySelectorAll('.btn.primary')).toHaveLength(1);
   expect(dialogButton('Start new game').classList.contains('primary')).toBe(true);

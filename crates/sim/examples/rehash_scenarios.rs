@@ -3,13 +3,24 @@
 //! checks). The state is loaded without the hash check and written back with its new hash;
 //! baselines are left alone (re-record them with `legatum-sim scenario <file> --record`).
 //! Usage: cargo run --release -p legatum-sim --example rehash_scenarios -- scenarios/*.json
-use legatum_wasm::scenario::{ScenarioFile, decode_state_unchecked, encode_state};
+//! Recorded human games (`tools/sim/fixtures/human-games/*.json`, format `legatum-human-game`)
+//! carry the same encoded state and are re-encoded the same way.
+use legatum_wasm::scenario::{EncodedState, ScenarioFile, decode_state_unchecked, encode_state};
 use std::{env, fs};
 
 fn main() {
     for path in env::args().skip(1) {
         let raw = fs::read_to_string(&path).expect("read scenario");
         let mut value: serde_json::Value = serde_json::from_str(&raw).expect("parse scenario JSON");
+        if value["format"] == "legatum-human-game" {
+            let old: EncodedState = serde_json::from_value(value["state"].clone()).expect("state");
+            let state = decode_state_unchecked(&old).expect("decode state");
+            let new = encode_state(&state);
+            println!("{path}: hash {} -> {}", old.hash, new.hash);
+            value["state"] = serde_json::to_value(new).expect("state JSON");
+            fs::write(&path, format!("{value}\n")).expect("write recorded game");
+            continue;
+        }
         value
             .as_object_mut()
             .expect("scenario object")

@@ -53,6 +53,7 @@ describe('a victory point gained', () => {
     const before = ageView({ turn: 117, vp: [3, 5, 6] });
     const [m] = momentsForTurn([], 0, before, ageView({ vp: [4, 5, 6] }));
     expect(m.vp).toMatchObject({ amount: 1, total: 4, name: 'VP scored' });
+    expect(m.vp!.how).toContain('The Victory race lists every point you have.');
     expect(momentsForTurn([], 0, ageView({ vp: [3, 5, 6] }), ageView({ vp: [4, 5, 6] }))).toEqual([]);
     // A point the events explain is not told twice.
     expect(momentsForTurn([paid()], 0, before, after()).filter((x) => x.vp)).toHaveLength(1);
@@ -119,6 +120,7 @@ describe('the takeover on screen', () => {
     expect(el.querySelector('[data-testid="vp-next"]')!.textContent).toContain('Next point');
     expect(el.querySelector('[data-testid="vp-next"]')!.textContent).toContain('Triumph');
     expect(el.querySelector('.vp-track li.mine')!.getAttribute('data-vp')).toBe('4');
+    expect(el.textContent).not.toContain('First to');
     const buttons = el.querySelectorAll('button');
     expect(buttons).toHaveLength(1);
     expect(buttons[0].textContent).toContain('Continue');

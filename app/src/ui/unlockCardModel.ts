@@ -199,8 +199,8 @@ const UNIT_BY_WORD = (() => {
 /** "Spearmen can upgrade to Phalangites": both units named, so both can be drawn. */
 export function parseUpgradeEffect(text: string): { from: UnitKind; to: UnitKind } | null {
   const m = /^(.+?) can upgrade to (.+?)( and lose the bow)?$/.exec(text);
-  const from = m && UNIT_BY_WORD.get(m[1]);
-  const to = m && UNIT_BY_WORD.get(m[2]);
+  const from = m?.[1] ? UNIT_BY_WORD.get(m[1]) : undefined;
+  const to = m?.[2] ? UNIT_BY_WORD.get(m[2]) : undefined;
   return from && to ? { from, to } : null;
 }
 
@@ -208,9 +208,10 @@ export function parseUpgradeEffect(text: string): { from: UnitKind; to: UnitKind
  * (core `data::tech_card_effects`). `from` and `to` are the lines' words ("Fighters"), `unit` the unit that gets the clauses. */
 export function parseUpgradeDetail(text: string): { from: string; to: string; fromUnit: UnitKind; unit: UnitKind; clauses: string[] } | null {
   const m = /^(.+?) can upgrade to ([^:]+): (.+)$/.exec(text);
-  const fromUnit = m && UNIT_BY_WORD.get(m[1]);
-  const unit = m && UNIT_BY_WORD.get(m[2]);
-  return m && fromUnit && unit ? { from: m[1], to: m[2], fromUnit, unit, clauses: m[3].split('; ') } : null;
+  const fromWord = m?.[1], toWord = m?.[2], rest = m?.[3];
+  const fromUnit = fromWord ? UNIT_BY_WORD.get(fromWord) : undefined;
+  const unit = toWord ? UNIT_BY_WORD.get(toWord) : undefined;
+  return fromWord && toWord && rest !== undefined && fromUnit && unit ? { from: fromWord, to: toWord, fromUnit, unit, clauses: rest.split('; ') } : null;
 }
 
 const EFFECT_WHY: [RegExp, string][] = [
@@ -227,6 +228,16 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],
   [/^Factories \+2 Production$/, 'Each supplied Factory adds 2 Production.'],
+  [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels for these buildings: Factories no longer use Coal, and Stock Exchanges and Research Labs no longer use Oil, freeing that supply for units and aircraft. Earlier building tiers still keep their Iron and Niter.'],
+  [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],
+  [/free of upkeep$/, 'City upkeep starts one city later, so a growing empire keeps more Gold.'],
+  [/^Technologies others know cost/, 'Where tech diffusion applies, takes another 5% of the listed Science cost off (up to 55% combined with diffusion).'],
+  [/^Production Gold purchases cost/, 'Units, buildings and Walls upgrades cost a tenth less Gold to buy; tiles and buying a city are unchanged.'],
+  [/^Ranged land units earn 1 more experience/, 'Each shot at a unit gives 1 more experience, so ranged land units reach their next level sooner (excludes aircraft).'],
+  [/^Units heal 5 more outside/, 'When a unit can rest outside your territory, it heals an extra 5 health each turn.'],
+  [/^Units heal 10 more in your/, 'When a unit can rest in your territory, it heals an extra 10 health each turn.'],
+  [/^Cities see 1 tile farther$/, 'Your cities see one tile farther, so you can spot an approaching army earlier.'],
+  [/(?:per University family|for each University and Research Lab)/, 'Each {University} adds 1 Science.'],
   [/Oil Wells/, 'Your Oil Wells add Gold without being rebuilt.'],
   [/Roadworks link/, 'Your existing Roadworks reach more cities each turn.'],
 ];
@@ -235,10 +246,11 @@ function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
   const revealed = /^Reveals (\w+) on the map/.exec(text);
+  const upgradeWhere = faction === 'Inca' ? 'in an own city for free' : 'in your territory for Gold';
   const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
-    ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded in your territory for Gold, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
+    ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded ${upgradeWhere}, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length
-      ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded in your territory for Gold, keeping their experience.`
+      ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded ${upgradeWhere}, keeping their experience.`
       : (EFFECT_WHY.find(([re]) => re.test(text))?.[1] ?? 'A permanent bonus that applies from the turn after the research.').replace(/\{(\w+)\}/, (_, family: string) => familyNames(faction, family));
   return {
     type: 'effect', text, icon: entry.icon, why,

@@ -1,5 +1,6 @@
 import { localGet, localSet } from './storage';
 import type { PerfSummary } from '../perfTelemetry';
+import { priorLoadsFor } from '../loadTelemetry';
 
 /**
  * Game uploads (infra/games): the hosted web build sends each game's record to a private Cloudflare R2 bucket,
@@ -13,6 +14,12 @@ export const GAMES_URL: string = String(import.meta.env.VITE_LEGATUM_GAMES_URL ?
 export const PRIVACY_URL = 'https://github.com/samcorcos/legatum#privacy';
 
 export const uploadsGames = (): boolean => GAMES_URL !== '';
+
+export const ASTRA_PLAYTEST = 'astra';
+
+/** This page is marked for local agent playtesting. Existing games keep their saved setting. */
+export const isAstraPlaytestPage = (): boolean =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('playtest') === ASTRA_PLAYTEST;
 
 /**
  * Whether the record is captured after this many ended turns: at setup (0), after each of the first five turns,
@@ -33,15 +40,21 @@ export function historyToRecord(
   answers: readonly unknown[] = [],
   rewinds: readonly unknown[] = [],
   perf?: PerfSummary | null,
+  playtest?: typeof ASTRA_PLAYTEST,
 ): string {
+  if (playtest === ASTRA_PLAYTEST) return JSON.stringify({ ...JSON.parse(client.archive()), playtest });
   if (!uploadsGames()) return client.archive();
   const json = client.publicArchive ? client.publicArchive() : client.archive();
   if (!answers.length && !rewinds.length && !perf) return json;
+  const record = JSON.parse(json) as { metadata?: { game_id?: unknown } };
+  // Earlier visits on this device that never finished loading belong to one game, in all of its checkpoints.
+  const gameId = record.metadata?.game_id;
+  const prior = perf && typeof gameId === 'string' ? priorLoadsFor(gameId) : null;
   return JSON.stringify({
-    ...(JSON.parse(json) as object),
+    ...record,
     ...(answers.length ? { coach_answers: answers } : {}),
     ...(rewinds.length ? { rewinds } : {}),
-    ...(perf ? { perf } : {}),
+    ...(perf ? { perf: prior ? { ...perf, prior } : perf } : {}),
   });
 }
 
@@ -74,8 +87,11 @@ export function uploadKey(id: string): string | null {
  * queue moves on; false to keep it queued and retry later (offline, server down).
  */
 export async function uploadGameHistory(json: string): Promise<boolean> {
+  const record = JSON.parse(json) as { metadata: { game_id: string }; playtest?: string };
+  // The persisted record decides, even when retried from a different page.
+  if (record.playtest === ASTRA_PLAYTEST) return true;
   if (!uploadsGames()) return false;
-  const id = (JSON.parse(json) as { metadata: { game_id: string } }).metadata.game_id;
+  const id = record.metadata.game_id;
   if (!id.startsWith('web-')) return true;
   const key = uploadKey(id);
   let body: Blob = new Blob([json], { type: 'application/json' });

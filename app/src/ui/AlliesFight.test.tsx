@@ -11,8 +11,11 @@ import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { incomingOffers, proposalCounterparty } from '../diplomacy';
+import { contextFromViews, formatEvent } from '../format';
+import { describeOrder } from '../orders';
+import { empireTitle } from '../empires';
 import { pendingDecisions } from '../turnFlow';
-import type { PlayerView } from '../types';
+import type { Order, PlayerView } from '../types';
 
 let container: HTMLDivElement, root: Root, client: FixtureClient;
 // Players: 0 Ada and 1 Bo (team 0), 2 (team 1), 3 (team 2), 4 (team 3), ...
@@ -109,6 +112,59 @@ it('Join queues the answer; Decline queues a decline; either settles the decisio
   expect(useGame.getState().orders[0]).toEqual([{ type: 'RespondToProposal', proposal: 5, accept: false }]);
 });
 
+it.each([
+  { type: 'BreakTreaty', with: 1, agreement: 'Security' },
+  { type: 'DeclareWar', against: 1, breach: true },
+  { type: 'DeclareWar', against: 2, breach: false },
+] as Order[])('a queued %j makes Join lapse and leaves Decline optional', (order) => {
+  callToArms();
+  const v = client.view(0);
+  show(v, { orders: [[order]] });
+  const card = container.querySelector('.call-card')!;
+  expect(card.textContent).toContain('You don’t need to reply');
+  expect(card.querySelector('button[aria-label^="Join"]')).toBeNull();
+  expect(pendingDecisions(v, [order]).some((d) => d.kind === 'diplomacy')).toBe(false);
+  expect(pendingDecisions(v, [order], [{ index: 0, message: 'Invalid' }])).toContainEqual(expect.objectContaining({ kind: 'diplomacy', id: 5 }));
+  act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })); });
+  expect(useGame.getState().orders[0]).toEqual([order]);
+  act(() => card.querySelector<HTMLButtonElement>('button[aria-label="Decline"]')!.click());
+  expect(useGame.getState().orders[0]).toEqual([order, { type: 'RespondToProposal', proposal: 5, accept: false }]);
+});
+
+it('warns before leaving after Join, and canceling the exit restores Join', () => {
+  callToArms();
+  const join: Order = { type: 'RespondToProposal', proposal: 5, accept: true };
+  show(client.view(0), { diplomacyTeam: 1, orders: [[join]] });
+  const leave = container.querySelector<HTMLButtonElement>('button[aria-label="Leave the Alliance"]')!;
+  const row = leave.closest('.diplomacy-action')!;
+  expect(row.textContent).toMatch(/queued order to join .+ will lapse/);
+  act(() => leave.click());
+  expect(container.querySelector('.call-card .diplomacy-queued')!.textContent).toContain('this order will lapse');
+  act(() => row.querySelector<HTMLButtonElement>('.diplomacy-queued button')!.click());
+  expect(useGame.getState().orders[0]).toEqual([join]);
+  expect(container.querySelector('.call-card .diplomacy-queued')!.textContent).toContain('you join when you end the turn');
+});
+
+it('keeps the other call on the same target answerable and previews the first join by call ID', () => {
+  callToArms();
+  const d = client.debugState().diplomacy!;
+  Object.assign(relation(0, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 } });
+  Object.assign(relation(2, 3), { state: 'War', war_id: 2, declarers: [3] });
+  d.next_treaty_id = 2; d.next_war_id = 2; d.next_proposal_id = 6;
+  d.calls!.push({ ...d.calls![0], id: 6, ally: 3, alliance_version: relation(0, 3).version, war_version: relation(2, 3).version });
+  const join: Order = { type: 'RespondToProposal', proposal: 6, accept: true };
+  const v = client.view(0);
+  show(v, { orders: [[join]] });
+  expect(pendingDecisions(v, [join]).filter((d) => d.kind === 'diplomacy')).toMatchObject([{ id: 5 }]);
+  const first = container.querySelector('[aria-labelledby="offer-5"]')!;
+  expect(first.textContent).toContain('You already plan to join');
+  expect(first.querySelector('button[aria-label="Decline"]')).not.toBeNull();
+  act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })); });
+  expect(useGame.getState().orders[0]).toEqual([join, { ...join, proposal: 5 }]);
+  act(() => useGame.setState({ diplomacyOpen: true }));
+  expect(container.querySelector('[aria-labelledby="offer-6"] .diplomacy-queued')!.textContent).toContain('this order will lapse');
+});
+
 it('an incoming Peace ends one war and names the offerers allied war that continues', () => {
   Object.assign(relation(2, 3), { state: 'Alliance', security: { id: 1, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
   for (const [a, b] of [[0, 2], [0, 3]]) Object.assign(relation(a, b), { state: 'War', war_id: 1, declarers: [b], effective_turn: 2 });
@@ -133,6 +189,28 @@ it('an incoming Peace ends one war and names the offerers allied war that contin
   expect(accept.disabled).toBe(false);
   act(() => accept.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'RespondToProposal', proposal: 5, accept: true }]);
+});
+
+it.each([0, 2])('Peace omits eliminated enemies of signer %i from the offer, responses and report', (signer) => {
+  for (const [a, b] of [[0, 2], [signer, 1], [signer, 3]]) relation(a, b).state = 'War';
+  client.debugState().diplomacy!.proposals = [{ id: 5, kind: 'Peace', from: 2, to: 0, proposer: 3,
+    created_turn: 1, respond_by: 4, relation_version: relation(0, 2).version, consents: [2] }];
+  const v = client.view(0);
+  v.players.find((p) => p.team === 1)!.alive = false;
+  const proposal = v.diplomacy.proposals[0];
+  const enemy = empireTitle(v, 3);
+  const live = signer === 0 ? `Your war with ${enemy} continues.`
+    : `The war between ${empireTitle(v, 2)} and ${enemy} continues.`;
+  show(v);
+  const signed = formatEvent({ type: 'ProposalAccepted', proposal, effective_turn: 2 }, contextFromViews(null, v));
+  for (const text of [
+    container.querySelector('.offer-card')!.textContent!,
+    ...[true, false].map((accept) => describeOrder({ type: 'RespondToProposal', proposal: 5, accept }, v)),
+    signed.details.join(' '),
+  ]) {
+    expect(text).toContain(live);
+    expect(text).not.toContain(empireTitle(v, 1));
+  }
 });
 
 it('names the allied enemy on an outgoing Peace action', () => {

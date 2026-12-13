@@ -1,5 +1,19 @@
-Egypt first contact, 2026-11-28. Gemini Omni 1.2 Flash, AI Studio, 720p 16:9, 10 seconds. Full shot passed provisional visual review; automated speech screen returned no segments. Independent art/listening review pending. Inspired by the scribe and linen/faience visual identity of people-egypt; exact portrait identities not claimed.
+# First contact: Egypt (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/first-contact/egypt/07a54bcefea3a14735c99f1f8e116678e83600160902bd74271a7854ffb95960.mp4
+# SHA-256: 07a54bcefea3a14735c99f1f8e116678e83600160902bd74271a7854ffb95960
+# Bytes: 1919774
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Ten-second historical first-contact film: meeting two unnamed adult Egyptians in a shaded riverside courtyard in New Kingdom Egypt around 1300 BCE. Eye-level medium shot, a male scribe and a woman of his household, equally prominent with distinct natural faces. Both wear finely woven ivory linen and modest blue-green faience collars, dark neatly dressed hair, no royal crowns. He sets a closed papyrus roll on a low wooden table; she steps toward the arriving viewer and offers a small plain ceramic cup on her open palm. He looks up and gives a gentle greeting nod. Let the sequence breathe: two seconds of their quiet work, then their attentive welcome, and a settled final moment with both faces visible. A slight slow camera approach, consistent faces, anatomically natural hands and a rigid cup. The Nile, reeds and a simple moored wooden boat are softly focused behind them, architecture secondary. Refined painterly cinematic realism, diffuse shade and warm reflected sunlight, ivory linen, ochre earth, muted turquoise, dark wood and reed green. Exactly two adults, no named rulers, no national cross, coat of arms, flags, hieroglyphs, visible writing, captions, modern objects or fantasy. Sound: water, breeze, cloth and a quiet ceramic touch only, no speech, singing, narration or music.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Warm late-afternoon golden sunlight on a carved sandstone temple quay beside the Nile river around 1350 BCE, with tall fluted papyrus-capital limestone columns on the left, green riverbank reeds, and calm sparkling river water stretching toward golden desert bluffs. An ancient Egyptian noble envoy and noblewoman in fine pleated white linen robes, woven leather sandals, and turquoise-and-ochre beaded broad collars take two calm measured steps forward along the sunlit stone terrace and pause facing the camera. Both keep their hands completely bare and empty throughout, offering a composed open-palm diplomatic welcome gesture with serene, welcoming expressions. Realistic weathered sandstone, fine linen folds, steady natural posture. Gentle Nile river water lapping against stone steps, soft sandaled footsteps, warm desert breeze through reeds, and distant river birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Cut: ffmpeg -i egypt-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart first-contact-egypt.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart egypt.mp4

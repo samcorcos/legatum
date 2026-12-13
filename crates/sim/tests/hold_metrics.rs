@@ -43,14 +43,14 @@ fn run(args: &[&str]) -> (Value, String, TempDir) {
 
 #[test]
 fn standard_hard_duel_holds_are_consistent_and_never_stall() {
-    // 16 games starting at seed 17: Hard duels end by capitals in ~90% of games, so seeds
-    // 1..=16 held no VP hold win after the 2026-11-28 gold-hold/multi-buy AI changes; seeds
-    // 17..=32 contain 3 VP hold wins (seeds 17, 29, 31) at the same 16-game runtime.
+    // 16 games starting at seed 1: Hard duels end by capitals in most games; under rules 112
+    // (free-action veteran promotions), seeds 17..=32 shifted to conquest while seeds 1..=16
+    // include a VP hold win (seed 16) at the same 16-game runtime.
     let (report, md, _temp) = run(&[
         "--games",
         "16",
         "--seed",
-        "17",
+        "1",
         "--players",
         "2",
         "--difficulty",

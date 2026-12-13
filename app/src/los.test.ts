@@ -43,3 +43,14 @@ it('walled garrisons bypass Forest, while unwalled cities and field hills keep o
   expect(walledGarrisonAt(view, 0, field)).toBe(false);
   expect(shotBlockReason(view, field, to, 'Archer')).toContain("can't shoot past the");
 });
+
+it('embarked ground units on Coast cannot make ranged attacks (even Steel Artillery)', () => {
+  const tiles = Array.from({ length: 100 }, () => ({ terrain: 'Plains' }));
+  tiles[11].terrain = 'Coast';
+  const from = { q: 1, r: 1 }, to = { q: 2, r: 1 };
+  const view = { me: 0, width: 10, height: 10, tiles, cities: [], research: { known: ['Steel'] } } as unknown as PlayerView;
+  expect(rangedClear('Archer', from, to, viewTerrain(view))).toBe(false);
+  expect(rangedClear('Artillery', from, to, viewTerrain(view), true)).toBe(false);
+  expect(shotBlockReason(view, from, to, 'Archer')).toContain('Embarked units cannot make ranged attacks');
+  expect(shotBlockReason(view, from, to, 'Artillery')).toContain('Embarked units cannot make ranged attacks');
+});

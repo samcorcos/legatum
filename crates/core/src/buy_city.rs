@@ -485,10 +485,16 @@ pub fn reserve_orders(
     reserved
 }
 
-/// Complete every reserved city purchase at the end of the turn (after diplomacy resolves, so a
-/// same-turn War declaration prevents the sale). Refunds the reserved Gold in full if end-of-turn
-/// legality fails (War, owner/team change, resistance, or game already finished).
-pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: &mut Vec<Event>) {
+/// Complete every reserved city purchase at the end of the turn (honoring the authoritative
+/// diplomacy boundary result in `boundary_wars`, so any same-turn War declaration or accepted
+/// Call to Arms prevents the sale). Refunds the reserved Gold in full if end-of-turn legality
+/// fails (War, owner/team change, resistance, or game already finished).
+pub fn settle_orders(
+    state: &mut GameState,
+    reserved: Vec<ReservedBuy>,
+    boundary_wars: &std::collections::BTreeSet<(TeamId, TeamId)>,
+    events: &mut Vec<Event>,
+) {
     if state.finished {
         for r in reserved {
             state.player_mut(r.player).gold =
@@ -497,6 +503,17 @@ pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: 
         return;
     }
     for r in reserved {
+        let buyer_team = state.team_of(r.player);
+        let seller_team = state.team_of(r.seller);
+        if boundary_wars.contains(&crate::diplomacy::pair(buyer_team, seller_team)) {
+            state.player_mut(r.player).gold =
+                crate::validation::credit_gold(state.player(r.player).gold, r.cost);
+            events.push(Event::OrderFailed {
+                player: r.player,
+                reason: "City not bought: War began this turn".into(),
+            });
+            continue;
+        }
         if let Some(reason) = city_blocker(state, r.player, r.city) {
             state.player_mut(r.player).gold =
                 crate::validation::credit_gold(state.player(r.player).gold, r.cost);
@@ -520,8 +537,13 @@ pub fn settle_orders(state: &mut GameState, reserved: Vec<ReservedBuy>, events: 
         let seller = r.seller;
         let p = state.player_mut(r.player);
         p.cities_bought = p.cities_bought.saturating_add(1);
-        state.player_mut(seller).gold =
-            crate::validation::credit_gold(state.player(seller).gold, r.cost);
+        if !crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(seller).faction,
+        ) {
+            state.player_mut(seller).gold =
+                crate::validation::credit_gold(state.player(seller).gold, r.cost);
+        }
         transfer_city(state, r.city, r.player, events);
         events.push(Event::CityBought {
             city: r.city,
@@ -593,6 +615,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
             .filter(|d| {
                 d.owner == from
                     && d.id != city
+                    && (!d.razing || d.population > 1)
                     && crate::rules::air::hangar_blocker(state, d.id).is_none()
             })
             .min_by_key(|d| (d.pos.distance(pos), d.id))
@@ -621,12 +644,14 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
                     owner: from,
                     unit_kind: a.kind,
                     at: pos,
+                    unit_name: None,
                 });
             }
         }
     }
     let c = state.cities.get_mut(&city).expect("checked");
     c.owner = to;
+    c.razing = false;
     c.occupied_from = None;
     c.build_automation = None;
     c.last_auto_pick = None;

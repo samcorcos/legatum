@@ -1,0 +1,10 @@
+Mount Fuji (Natural Wonder discovery, v4), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+Review note: v2/v3 rejected (transmission towers/power poles visible along treeline). v4 framed strictly above an unbroken dawn cloud sea; inspected at 1s, 4s, 7s with zero human infrastructure.
+
+Prompt (v4):
+Single continuous unbroken one-take high-altitude aerial shot above the clouds, zero cuts, zero transitions, zero wipes, zero fades. Slow serene forward glide high above a thick unbroken ocean of luminous white and pale peach dawn clouds, with only the majestic symmetrical snow-capped volcanic summit and upper slopes of Mount Fuji rising cleanly above the cloud sea centered ahead from the very first frame, glowing in soft rose-gold sunrise light against a calm pastel dawn sky. Only snow, volcanic rock, billowing clouds, and open sky are visible in the entire frame. Refined painterly cinematic realism, serene rose-gold light, muted indigo cloud shadows, warm ivory snow. Native ambient sound only: gentle high-altitude wind; silence otherwise.
+
+Cut:
+ffmpeg -i wonder-mount-fuji-v4-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart mount-fuji-v4.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

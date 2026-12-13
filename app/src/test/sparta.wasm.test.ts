@@ -4,10 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Event, Order } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
-import { idxOf, productionCost, refreshVision } from './fixtureEngine';
+import { idxOf, productionCost, loadFixturePair, type FixtureClient } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -39,12 +37,7 @@ function city(s: MState, owner: number, col: number, row: number, pop = 3): MCit
   return c;
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const oathEvents = (events: Event[]) => events.filter((e) =>
   ['Battle', 'UnitDestroyed', 'UnitPromoted', 'SpartaKillHeal', 'CityCaptured', 'SpartaConquest'].includes(e.type));

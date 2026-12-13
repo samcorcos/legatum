@@ -1,0 +1,372 @@
+name: Sim example runner
+
+# Manual CPU runner for `crates/sim/examples/*` binaries (e.g. `rush_ladder`, `exploiter_pilot`)
+# fanned out across 1..16 parallel 4-vCPU `ubuntu-latest` runners so CPU-heavy sweeps never run
+# on a local workstation or consume GPU credits.
+#
+# Security & privacy notice:
+# - Dispatch builds and executes code from `inputs.ref`: operators MUST only dispatch trusted
+#   repository branches/commits (never untrusted fork code).
+# - All dispatched arguments, logs, and uploaded artifacts are PUBLIC on this repository; never
+#   pass secrets or private account data.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Trusted repository branch, tag, or commit SHA to build and run"
+        required: true
+        default: "master"
+        type: string
+      example:
+        description: "Example target name in crates/sim/examples/ (e.g. rush_ladder, exploiter_pilot)"
+        required: true
+        type: string
+      args_json:
+        description: "JSON array of CLI string args ({seed}, {games}, {out} substituted per shard; {seed} and {games} required when shards > 1)"
+        required: false
+        default: "[]"
+        type: string
+      shards:
+        description: "Number of parallel runners (1..16)"
+        required: false
+        default: "1"
+        type: string
+      seed_start:
+        description: "Starting seed for shard 0 (used by {seed} placeholder)"
+        required: false
+        default: "1"
+        type: string
+      games_per_shard:
+        description: "Games per shard (used by {games} placeholder and seed stride: seed_start + shard * games_per_shard)"
+        required: false
+        default: "50"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sim example
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      games_per_shard: ${{ steps.plan.outputs.games_per_shard }}
+      example: ${{ steps.plan.outputs.example }}
+      args_json: ${{ steps.plan.outputs.args_json }}
+      commit_sha: ${{ steps.build.outputs.sha }}
+    steps:
+      - name: Checkout target ref
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Validate inputs and build shard plan
+        id: plan
+        env:
+          IN_EXAMPLE: ${{ inputs.example }}
+          IN_ARGS_JSON: ${{ inputs.args_json }}
+          IN_SHARDS: ${{ inputs.shards }}
+          IN_SEED_START: ${{ inputs.seed_start }}
+          IN_GAMES: ${{ inputs.games_per_shard }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+
+          U64_MAX = (1 << 64) - 1
+          example = os.environ["IN_EXAMPLE"].strip()
+          if not re.fullmatch(r"[A-Za-z0-9_-]+", example):
+              sys.exit(f"Invalid example name: {example!r}")
+
+          example_rs = os.path.join("crates", "sim", "examples", f"{example}.rs")
+          example_dir = os.path.join("crates", "sim", "examples", example, "main.rs")
+          if not (os.path.isfile(example_rs) or os.path.isfile(example_dir)):
+              sys.exit(f"Example target not found under crates/sim/examples/: {example}")
+
+          raw_args = os.environ["IN_ARGS_JSON"].strip() or "[]"
+          try:
+              parsed_args = json.loads(raw_args)
+          except json.JSONDecodeError as e:
+              sys.exit(f"args_json is not valid JSON: {e}")
+          if not isinstance(parsed_args, list) or not all(isinstance(a, str) for a in parsed_args):
+              sys.exit("args_json must be a JSON array of strings")
+
+          shards = int(os.environ["IN_SHARDS"])
+          seed_start = int(os.environ["IN_SEED_START"])
+          games = int(os.environ["IN_GAMES"])
+          if not (1 <= shards <= 16):
+              sys.exit(f"shards must be in 1..16, got {shards}")
+          if games < 1:
+              sys.exit(f"games_per_shard must be >= 1, got {games}")
+          if seed_start < 0 or seed_start + shards * games - 1 > U64_MAX:
+              sys.exit("seed range overflows u64")
+
+          # Single source of truth for sharded seed/count ranges:
+          # when shards > 1, enforce that --seed and --games each appear exactly once and
+          # bind directly to {seed} and {games} (no literal or duplicate overrides).
+          if shards > 1:
+              seed_vals = []
+              games_vals = []
+              i = 0
+              while i < len(parsed_args):
+                  tok = parsed_args[i]
+                  if tok == "--seed":
+                      if i + 1 >= len(parsed_args):
+                          sys.exit("--seed requires a value")
+                      seed_vals.append(parsed_args[i + 1])
+                      i += 2
+                      continue
+                  if tok.startswith("--seed="):
+                      seed_vals.append(tok.split("=", 1)[1])
+                      i += 1
+                      continue
+                  if tok == "--games":
+                      if i + 1 >= len(parsed_args):
+                          sys.exit("--games requires a value")
+                      games_vals.append(parsed_args[i + 1])
+                      i += 2
+                      continue
+                  if tok.startswith("--games="):
+                      games_vals.append(tok.split("=", 1)[1])
+                      i += 1
+                      continue
+                  i += 1
+              if seed_vals != ["{seed}"] or games_vals != ["{games}"]:
+                  sys.exit(
+                      "When shards > 1, args_json must pass --seed {seed} and --games {games} "
+                      f"exactly once with no overrides (got seed={seed_vals}, games={games_vals})."
+                  )
+
+          plan = [
+              {
+                  "shard": s,
+                  "seed": str(seed_start + s * games),
+                  "seed_end": str(seed_start + (s + 1) * games - 1),
+                  "games": str(games),
+              }
+              for s in range(shards)
+          ]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"shards={json.dumps(plan)}\n")
+              out.write(f"shard_count={shards}\n")
+              out.write(f"games_per_shard={games}\n")
+              out.write(f"example={example}\n")
+              out.write(f"args_json={json.dumps(parsed_args)}\n")
+          PY
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: sim-example
+
+      - name: Build example binary
+        id: build
+        env:
+          EXAMPLE: ${{ steps.plan.outputs.example }}
+        run: |
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          cargo build --release -p legatum-sim --example "$EXAMPLE"
+          mkdir -p /tmp/sim-example-bin
+          cp "target/release/examples/$EXAMPLE" "/tmp/sim-example-bin/$EXAMPLE"
+
+      - name: Upload example binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sim-example-bin
+          path: /tmp/sim-example-bin/
+          retention-days: 1
+
+  run:
+    name: Shard ${{ matrix.item.shard }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - name: Checkout files matching the example binary
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.build.outputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Download example binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sim-example-bin
+          path: /tmp/sim-example-bin
+
+      - name: Run example shard ${{ matrix.item.shard }}
+        env:
+          EXAMPLE: ${{ needs.build.outputs.example }}
+          ARGS_JSON: ${{ needs.build.outputs.args_json }}
+          SHARD: ${{ matrix.item.shard }}
+          SEED: ${{ matrix.item.seed }}
+          GAMES: ${{ matrix.item.games }}
+        run: |
+          python3 - <<'PY'
+          import json, os, stat, subprocess, sys
+
+          example = os.environ["EXAMPLE"]
+          shard = int(os.environ["SHARD"])
+          seed = os.environ["SEED"]
+          games = os.environ["GAMES"]
+          raw_args = json.loads(os.environ["ARGS_JSON"])
+
+          bin_path = os.path.join("/tmp/sim-example-bin", example)
+          os.chmod(bin_path, os.stat(bin_path).st_mode | stat.S_IXUSR)
+
+          out_dir = "/tmp/sim-example-out"
+          os.makedirs(out_dir, exist_ok=True)
+          out_path = os.path.join(out_dir, f"shard_{shard:02d}.jsonl")
+          log_path = os.path.join(out_dir, f"shard_{shard:02d}.log")
+          meta_path = os.path.join(out_dir, f"shard_{shard:02d}.meta.json")
+
+          rendered_args = [
+              a.replace("{seed}", seed).replace("{games}", games).replace("{out}", out_path)
+              for a in raw_args
+          ]
+          cmd = [bin_path] + rendered_args
+          print("Running:", cmd, flush=True)
+          with open(log_path, "w") as logf:
+              proc = subprocess.Popen(
+                  cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+              )
+              assert proc.stdout is not None
+              for line in proc.stdout:
+                  sys.stdout.write(line)
+                  logf.write(line)
+              rc = proc.wait()
+
+          meta = {
+              "shard": shard,
+              "seed": seed,
+              "games": games,
+              "command": [example] + rendered_args,
+              "exit_code": rc,
+              "ok": rc == 0,
+          }
+          with open(meta_path, "w") as mf:
+              json.dump(meta, mf, indent=2)
+
+          if rc != 0:
+              sys.exit(rc)
+          PY
+
+      - name: Upload shard output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sim-example-shard-${{ matrix.item.shard }}
+          path: /tmp/sim-example-out/
+          retention-days: 7
+
+  summary:
+    name: Summary
+    needs: [build, run]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all shard outputs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: sim-example-shard-*
+          path: /tmp/all-shards
+          merge-multiple: true
+
+      - name: Verify shard completeness and write manifest
+        id: verify
+        env:
+          EXAMPLE: ${{ needs.build.outputs.example }}
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          SHARD_COUNT: ${{ needs.build.outputs.shard_count }}
+          ARGS_JSON: ${{ needs.build.outputs.args_json }}
+          RUN_RESULT: ${{ needs.run.result }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+
+          shard_count = int(os.environ["SHARD_COUNT"])
+          requested = list(range(shard_count))
+          completed = []
+          missing_or_failed = []
+          shard_meta = []
+
+          for s in requested:
+              mp = f"/tmp/all-shards/shard_{s:02d}.meta.json"
+              if not os.path.isfile(mp):
+                  missing_or_failed.append({"shard": s, "reason": "missing_artifact"})
+                  continue
+              meta = json.load(open(mp))
+              shard_meta.append(meta)
+              if meta.get("ok") is True and meta.get("exit_code") == 0:
+                  completed.append(s)
+              else:
+                  missing_or_failed.append(
+                      {"shard": s, "reason": f"exit_code={meta.get('exit_code')}"}
+                  )
+
+          complete = (
+              os.environ["RUN_RESULT"] == "success"
+              and len(completed) == shard_count
+              and len(missing_or_failed) == 0
+          )
+          manifest = {
+              "complete": complete,
+              "run_result": os.environ["RUN_RESULT"],
+              "commit_sha": os.environ["COMMIT_SHA"],
+              "example": os.environ["EXAMPLE"],
+              "args_json": json.loads(os.environ["ARGS_JSON"]),
+              "requested_shards": requested,
+              "completed_shards": completed,
+              "missing_or_failed_shards": missing_or_failed,
+              "shards": shard_meta,
+          }
+          os.makedirs("/tmp/all-shards", exist_ok=True)
+          with open("/tmp/all-shards/manifest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"complete={'true' if complete else 'false'}\n")
+
+          status_badge = "COMPLETE" if complete else "PARTIAL / FAILED (do not use as complete evidence)"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as sm:
+              sm.write(f"## Sim example: `{manifest['example']}` (`{manifest['commit_sha'][:9]}`) — {status_badge}\n\n")
+              sm.write(f"- Requested shards: `{requested}`\n")
+              sm.write(f"- Completed shards: `{completed}`\n")
+              if missing_or_failed:
+                  sm.write(f"- Missing/failed shards: `{missing_or_failed}`\n")
+              sm.write(f"- Args: `{os.environ['ARGS_JSON']}`\n\n")
+              for log in sorted(glob.glob("/tmp/all-shards/shard_*.log")):
+                  sm.write(f"### {os.path.basename(log)}\n```\n")
+                  lines = open(log).readlines()
+                  sm.writelines(lines[-40:])
+                  sm.write("```\n")
+          PY
+
+      - name: Upload complete results
+        if: steps.verify.outputs.complete == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sim-example-results
+          path: /tmp/all-shards/
+          retention-days: 7
+
+      - name: Upload partial debug logs
+        if: steps.verify.outputs.complete != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sim-example-partial-debug
+          path: /tmp/all-shards/
+          retention-days: 3
+
+      - name: Fail job when cohort is incomplete
+        if: steps.verify.outputs.complete != 'true'
+        run: |
+          echo "ERROR: one or more shards failed or are missing; see sim-example-partial-debug." >&2
+          exit 1

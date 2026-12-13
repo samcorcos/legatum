@@ -1,13 +1,19 @@
-Future era film — two shots assembled, 2026-11-28. Independent art and full listening review pending.
-Gemini Omni 1.2 Flash, 16:9, 720p, eight seconds per shot. Reference: app/src/assets/eras/future.prompt.txt. Near future only one or two generations ahead; no speculative fantasy technology.
+# Future era (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/future/351f087659f5548d94ecd6a87e3ff7fa72780974250ee065b504922709e651fb.mp4
+# SHA-256: 351f087659f5548d94ecd6a87e3ff7fa72780974250ee065b504922709e651fb
+# Bytes: 2249649
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Shot 1:
-Eight-second cinematic moving shot of a credible Mediterranean farming landscape around 2050. The camera glides slowly at low height along cultivated rows and orchards beside a modest working solar farm; the dark-blue photovoltaic panels are mounted on ordinary steel supports and stay perfectly rigid, while crops and leaves move in a soft breeze. Two adult farm workers in practical contemporary clothing inspect irrigation lines on foot. Beyond, conventional power lines connect the fields to a handsome mid-rise waterfront city and a practical railway viaduct carrying an electric passenger train. Technology is entirely plausible from today: solar power, irrigation, rail and a working electrical grid. Ivory, muted ochre, aged brass, terracotta, umber, mineral blue and subdued sage; luminous natural morning light. Prosperous human civic life, refined painterly natural light and real continuous motion. No robots, drones, flying vehicles, domes, fusion plants, holograms, beams, flags, logos, lettering or captions. Sound: breeze, leaves, birds and distant rail hum; no speech, narration or singing.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth elevated aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Clear luminous golden morning sunlight over a grounded near-future coastal city around 2085. The camera glides smoothly above calm sparkling turquoise water toward sweeping white ceramic-and-glass terraced arcology towers draped in lush green vertical gardens, curved skybridges, clean sun-catching photovoltaic roofs, and a vast tranquil circular offshore solar-and-fusion harbor ring gleaming gently on the horizon. Grounded architectural realism, crisp reflections on water and glass, zero flags, zero text or logos, zero flying cars. Soft high-altitude coastal breeze, distant gentle ocean swell, and faint clean turbine air hum. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Shot 2:
-Eight-second cinematic moving shot of a credible Mediterranean waterfront city around 2050. A clean practical electric passenger ferry pulls smoothly away from a stone quay, making a gentle wake, while ordinary adults in contemporary clothing walk toward a dignified civic hall and transit station. The camera tracks beside the ferry at water level then rises slightly to reveal restrained mid-rise masonry buildings, trees, a practical bridge with an electric passenger train, and cultivated hills with a modest solar farm. The ferry is an ordinary solid boat with plain unmarked hull and windows, no futuristic forms; all infrastructure stays consistent. Ivory, muted ochre, aged brass, terracotta, umber, mineral blue and subdued sage; luminous natural morning light. Peaceful, prosperous human life, refined painterly light with real continuous motion. No robots, drones, flying cars, fantasy skyline, glass domes, holograms, flags, logos, text, signage or captions. Sound: water lapping, a quiet electric motor, harbor breeze and gulls, no speech, narration or singing.
-
-Final cut: two eight-second shots, 0.6 s crossfade, H.264 CRF 27 and AAC 96k.
-ffmpeg -i shot1-solar-v1.mp4 -i shot2-ferry-v1.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.5:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.3:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 27 -preset slow -movflags +faststart -c:a aac -b:a 96k future.mp4
-
-Both shots inspected at two frames per second and passed same-family specialist visual review. The ferry includes small indistinct pennants, deviating from the blanket no-flags prompt, but no identifiable national flag was established. Preserve the scene; no confirmed lettering or structural blocker. Local speech screening detected no words. Full listening and independent approval remain pending. Masters archived outside git.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart future.mp4

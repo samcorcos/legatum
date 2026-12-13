@@ -39,8 +39,6 @@ fn planner(v: &PlayerView) -> Planner<'_> {
 fn hard(v: &PlayerView) -> Planner<'_> {
     let mut p = planner(v);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.peace_exposure_percent = 100;
-    p.decisions.threat_horizon_turns = 2;
     p
 }
 
@@ -637,32 +635,16 @@ fn an_army_staged_beside_the_hall_city_declares_war_and_strikes_the_same_turn() 
 }
 
 #[test]
-fn the_holder_counts_a_rival_army_at_its_border_as_a_threat() {
-    // The Mongols's side of the same staging: a rival army at its border at Peace could
-    // declare and walk into its Station city, so the city is threatened and defended. (The reach a
-    // declaration opens already covers the declarer's own land, Station or not.)
+fn the_holder_defends_its_station_city_with_a_wider_margin() {
     let mut v = ViewBuilder::new(40, 20)
         .faction(Faction::Mongols)
         .city(1, ME, off(18, 8), 4)
         .city(2, ME, off(24, 8), 4)
         .city(3, ENEMY, off(4, 8), 4)
-        .unit(1, ME, UnitKind::Spearman, off(18, 8))
-        .unit(2, ME, UnitKind::Spearman, off(24, 8))
-        .unit(3, ENEMY, UnitKind::Pikeman, off(14, 8))
-        .unit(4, ENEMY, UnitKind::Pikeman, off(14, 9))
         .build();
     v.turn = 60;
     v.players[0].faction_goal_done = false;
-    for h in off(18, 8).within(3).into_iter().chain(off(24, 8).within(3)) {
-        if let Some(i) = v.index(h) {
-            v.tiles[i].owner = Some(ME);
-        }
-    }
-    peace(&mut v);
     set_hall(&mut v, ME, ME, 1);
-    let mut p = hard(&v);
-    p.prepare_hard_defense();
-    assert!(p.ctx.threat[0] > 0, "{:?}", p.ctx.threat);
     assert!(
         planner(&v).hall_defense_percent(&v.cities[0])
             > planner(&v).hall_defense_percent(&v.cities[1])

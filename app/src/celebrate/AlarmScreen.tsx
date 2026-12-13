@@ -2,11 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Crest } from '../brand/ornaments';
 import { FACTION_INFO, factionName } from '../data';
 import { empireMembers, empireTitle, headNameIfMet, unmetTeam } from '../empires';
+import { hexEq } from '../hex';
 import { EmpireCrest } from '../ui/vpParts';
 import { pendingAlarms, useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
 import type { Hex, PlayerView, TeamId } from '../types';
-import { Kbd, ToneIcon } from '../ui/bits';
+import { Kbd } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { PortraitFrame } from '../ui/premium';
 import { Ribbon } from '../ui/premium';
@@ -20,7 +21,7 @@ import { useCombatFx } from '../feel';
 import { contextFromViews, formatEvent, victoryNearLine } from '../format';
 import { peaceScope } from '../peaceScope';
 import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
-import { HoldDetail, NearDetail } from './HoldDetail';
+import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../ui/RivalWin';
 import { joinButtonLabel, rivalWin } from '../rivalWin';
 import './alarm.css';
@@ -67,7 +68,11 @@ export function AlarmScreen() {
   const touch = useCoarsePointer();
   const primary = useRef<HTMLButtonElement>(null);
   const focusBefore = useRef<HTMLElement | null>(null);
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmedState] = useState(false);
+  // The key handler reads the ref: it is re-added only after a render's effects run, so a Return pressed between
+  // the render that shows the screen armed and that effect would otherwise meet the old, disarmed handler and be lost.
+  const armedNow = useRef(false);
+  const setArmed = (on: boolean) => { armedNow.current = on; setArmedState(on); };
   const [actionOpen, setActionOpen] = useState(false);
   const title = useId();
   // A turn may resolve while a player is still using a dialog or another decision screen.
@@ -91,7 +96,8 @@ export function AlarmScreen() {
       game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen: step >= total ? [...game.alarmSeen, seat] : game.alarmSeen, holdReopen: null });
     }
     else game.set({ holdReopen: null });
-    if (to) game.jumpTo(to);
+    // Show on map keeps the Turn report closed, so it can't open over the tile the map just centred on (L reopens it).
+    if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
   };
   // One Escape always returns the player to the turn, even if several stories queued up.
   const dismissAll = () => {
@@ -109,11 +115,13 @@ export function AlarmScreen() {
   const allies = useCoalitionAllies(view ?? null, topRival ?? null);
   const myOrders = useGame((s) => s.orders[s.seat] ?? []);
   const toArms = () => {
-    if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, alarms[0].team, allies); }
-    if (canDeclare && view) { close(); return openDeclareWar(view, alarms[0].team); }
-    if (alarms[0]?.kind === 'victoryHold' || alarms[0]?.kind === 'victoryNear') return seeRace();
-    if (pending.length > 1 || alarms[0]?.kind === 'warByYou') return close();
-    close(view ? alarmFocus(view, [alarms[0], ...(alarms[0]?.coalition ?? [])]) : null);
+    const first = alarms[0];
+    if (!first) return close();
+    if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, first.team, allies); }
+    if (canDeclare && view) { close(); return openDeclareWar(view, first.team); }
+    if (first.kind === 'victoryHold' || first.kind === 'victoryNear') return seeRace();
+    if (pending.length > 1 || first.kind === 'warByYou') return close();
+    close(view ? alarmFocus(view, [first, ...(first.coalition ?? [])]) : null);
   };
 
   useEffect(() => {
@@ -141,6 +149,7 @@ export function AlarmScreen() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       const onControl = e.key === 'Enter' && (e.target as HTMLElement | null)?.closest?.('button, a[href]');
+      const armed = armedNow.current;
       if (onControl && armed) return; // A focused control takes its own Return.
       e.preventDefault();
       e.stopPropagation();
@@ -153,10 +162,12 @@ export function AlarmScreen() {
     return () => window.removeEventListener('keydown', key, true);
   });
 
-  if (!up || !view) return null;
-  // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const top = alarms[0];
+  if (!up || !view || !top) return null;
+  // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const lead = [top, ...(top.coalition ?? [])];
+  // On phones the pinned map button replaces only its own destination. Queued alarms lead with Continue.
+  const footerFocus = phone && top.kind === 'war' && pending.length === 1 ? alarmFocus(view, lead) : null;
   const rest = alarms.filter((a) => !lead.includes(a));
   const isHold = top.kind === 'victoryHold';
   const isNear = top.kind === 'victoryNear';
@@ -208,6 +219,7 @@ export function AlarmScreen() {
         <button ref={primary} className={`btn primary alarm-primary${canDeclare ? ' hostile' : ''}`} onClick={toArms}>
           {primaryLabel}{!touch && <Kbd>Return</Kbd>}
         </button>
+        {canDeclare && <button className="btn alarm-diplomacy" onClick={() => close()}>Continue</button>}
         {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => close(nearCity.pos)}>Show on map</button>}
         {top.kind === 'warByYou' && <button className="btn alarm-diplomacy" onClick={() => close(alarmFocus(view, [top]))}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {
@@ -219,11 +231,11 @@ export function AlarmScreen() {
         {isNear ? <NearDetail alarm={top} view={view} />
           : isHold
           ? lead.map((a) => <HoldDetail key={a.team} alarm={a} view={view} named={lead.length > 1} />)
-          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={close} />)}
+          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} footerFocus={footerFocus} onShow={close} />)}
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
-            <Mark tone={a.line.tone} />{a.line.text}
+            <AlarmToneMark tone={a.line.tone} />{a.line.text}
             {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
               : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => close(a.city?.pos ?? a.line.at)}>Show on map</button>}
           </li>)}</ul>
@@ -233,14 +245,8 @@ export function AlarmScreen() {
   </div>;
 }
 
-function Mark({ tone }: { tone: 'good' | 'bad' | 'neutral' }) {
-  return <span className="alarm-mark" aria-label={tone === 'bad' ? 'Bad for you' : tone === 'good' ? 'Good for you' : undefined} role={tone === 'neutral' ? undefined : 'img'}>
-    <ToneIcon tone={tone} size={11} />
-  </span>;
-}
-
 /** What it means now, and where they are. `shared`: a coalition member after the first, whose War facts the first block already states. */
-function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; onShow: (to: Hex) => void }) {
+function AlarmDetail({ alarm: a, view, named, shared = false, footerFocus, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; footerFocus: Hex | null; onShow: (to: Hex) => void }) {
   const threat = threatFrom(view, a.team);
   const name = (t: TeamId) => empireTitle(view, t);
   const theirAllies = a.kind === 'war' ? (view.diplomacy?.relations ?? [])
@@ -278,7 +284,7 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
     <div className={`alarm-cols${showForces && facts.length ? '' : ' single'}`}>
       {facts.length > 0 && <div>
         <h3>What it means now</h3>
-        <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><Mark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span></li>)}</ul>
+        <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><AlarmToneMark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span></li>)}</ul>
       </div>}
       {showForces && <div>
         <h3>Where they are</h3>
@@ -287,10 +293,10 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
             <button className="link alarm-show" onClick={() => onShow(a.city!.pos)}>Show on map</button></dd></>}
           <dt>Forces in sight</dt>
           <dd>{threat.summary ? <span><b>{threat.summary}</b>{threat.nearest && <small>{threat.nearest.text}</small>}</span> : <span>None in sight</span>}
-            {threat.nearest && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
+            {threat.nearest && !hexEq(threat.nearest.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
           <dt>Nearest city</dt>
           <dd>{threat.city ? <span>{threat.city.text}</span> : <span>Not found yet</span>}
-            {threat.city && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
+            {threat.city && !hexEq(threat.city.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
         </dl>
       </div>}
     </div>

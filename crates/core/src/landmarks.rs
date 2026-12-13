@@ -253,7 +253,12 @@ mod tests {
                 .contains(&BuildingKind::GreatLibrary)
         );
         assert!(
-            crate::scoring::vp(&s, P1)
+            !crate::scoring::vp(&s, P0)
+                .iter()
+                .any(|(src, _)| matches!(src, VpSource::GreatWork { of: P0 }))
+        );
+        assert!(
+            !crate::scoring::vp(&s, P1)
                 .iter()
                 .any(|(src, _)| matches!(src, VpSource::GreatWork { of: P0 }))
         );

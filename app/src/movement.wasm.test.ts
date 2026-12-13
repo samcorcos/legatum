@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { previewPath } from './path';
+import { tileIndex } from './hex';
 import { addWaypointSelected, routeStops, moveSelected } from './commands';
 import { useGame } from './store';
 import type { Hex, Order } from './types';
@@ -29,16 +30,22 @@ async function fixture(city = false, holding = false) {
   s.units = {
     1: unit(1, 0, city ? 'Pikeman' : 'Archer', { q: 5, r: 4 }),
     2: unit(2, city ? 1 : 0, city ? 'Spearman' : 'Archer', holding ? middle : { q: 4, r: 5 }, city ? 10 : 100),
-    3: unit(3, 0, 'Settler', { q: 1, r: 1 }),
-    4: unit(4, 1, 'Settler', { q: 10, r: 10 }),
   };
-  s.next_unit_id = 5;
-  s.cities = city ? { 1: {
-    id: 1, owner: 1, founder: 1, name: 'Redoubt', pos: middle, population: 3,
-    food_stored: 0, production_stored: 0, producing: null, bought: null, buildings: [],
-    hp: 0, border_progress: 0, tiles_claimed: 0, is_capital: true, founded_turn: 1, resistance: 0,
-  } } : {};
-  s.next_city_id = 2;
+  s.next_unit_id = 2;
+  const city0 = (id: number, owner: number, name: string, pos: Hex, extra: object) => ({
+    id, owner, founder: owner, name, pos, population: 3, food_stored: 0, production_stored: 0, producing: null, bought: null,
+    buildings: [], hp: 0, border_progress: 0, tiles_claimed: 0, is_capital: false, founded_turn: 1, resistance: 0, ...extra,
+  });
+  // A far city each keeps both empires alive (an empire with no city is eliminated at turn end).
+  s.cities = {
+    ...(city ? { 1: city0(1, 1, 'Redoubt', middle, { is_capital: true }) } : {}),
+    2: city0(2, 0, 'Keep 0', { q: 1, r: 1 }, { population: 1, hp: 200, original_capital: true }),
+    3: city0(3, 1, 'Keep 1', { q: 10, r: 10 }, { population: 1, hp: 200, original_capital: true }),
+  };
+  for (const c of [s.cities[2], s.cities[3]] as { id: number; owner: number; pos: Hex }[]) {
+    Object.assign(s.map.tiles[tileIndex(c.pos, s.map.width, s.map.height)], { owner: c.owner, city: c.id });
+  }
+  s.next_city_id = 3;
   client.load(JSON.stringify(s));
   return client;
 }

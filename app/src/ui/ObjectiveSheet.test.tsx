@@ -3,7 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
+import { HoldStrips } from './VpHoldings';
 import { ObjectiveSheet } from './ObjectiveSheet';
+import { captureHoldLine, holdSources } from '../holdSources';
 import { useGame } from '../store';
 import { withV2 } from '../test/vpV2Fixture';
 import { buildVpModel } from '../vpModel';
@@ -127,4 +129,132 @@ it('hides an empire you have not met: only its rank and VP show, no name, crest,
   // A War names the enemy even before contact.
   const atWar = { ...unmet, diplomacy: { ...unmet.diplomacy, relations: [...unmet.diplomacy.relations, { a: view.team, b: rival.team, state: 'War' } as (typeof view.diplomacy.relations)[number]] } };
   expect(buildVpModel(atWar).empires.find((e) => e.id === rival.id)!.unmet).toBe(false);
+});
+
+it('in observer mode, suppresses personal Age-card status, mine class, gilt legend, and You headers while keeping public scorers', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  // Human mode keeps the gilt-column legend.
+  act(() => root.render(<ObjectiveSheet />));
+  expect(sheet().querySelector('.sl-corner-sub')!.textContent).toBe('The race, best first. Your column is gilt.');
+
+  // Configure Age 2 (Classical) as ready for seat 0 and Age 3 (Medieval) as already scored by seat 0.
+  const era2 = view.eras.find((ev) => ev.era === 2)!;
+  const era3 = view.eras.find((ev) => ev.era === 3)!;
+  expect(era2?.objectives[0]).toBeDefined();
+  expect(era3?.objectives[0]).toBeDefined();
+  era2.scored_by = era2.scored_by.filter((s) => s.player !== view.me);
+  view.objective_progress = [
+    ...(view.objective_progress ?? []).filter((p) => !(p.era === 2 && p.slot === era2.objectives[0].slot)),
+    { era: 2, slot: era2.objectives[0].slot, current: era2.objectives[0].target, target: era2.objectives[0].target, ready: true, entered: true, era_scored: false },
+  ];
+  if (!era3.scored_by.some((s) => s.player === view.me)) {
+    era3.scored_by.push({ player: view.me, slot: era3.objectives[0].slot, turn: view.turn });
+  }
+  act(() => useGame.setState({
+    views: [view],
+    observer: { ...useGame.getState().observer, active: true, perspective: 'god' },
+  }));
+  act(() => root.render(<ObjectiveSheet />));
+
+  // Legend omits "Your column is gilt." and no column header says "You" or gets .mine.
+  expect(sheet().querySelector('.sl-corner-sub')!.textContent).toBe('The race, best first.');
+  const colNames = [...sheet().querySelectorAll('.sl-col-name')].map((el) => el.textContent?.trim());
+  expect(colNames.length).toBeGreaterThan(0);
+  expect(colNames).not.toContain('You');
+  expect(sheet().querySelector('.sl-col.mine')).toBeNull();
+
+  // Open Age 2 (ready for seat 0): personal status and pay button stay hidden.
+  const btn2 = row('era-2')!.querySelector<HTMLButtonElement>('.sl-row-btn')!;
+  if (btn2.getAttribute('aria-expanded') !== 'true') act(() => btn2.click());
+  const detail2 = sheet().querySelector('#sl-detail-era-2')!;
+  expect(detail2).not.toBeNull();
+  expect(detail2.textContent).not.toContain('You can pay this now');
+  expect(detail2.querySelector('.vh-obj.mine')).toBeNull();
+  expect(detail2.querySelector('.vh-obj-pay')).toBeNull();
+
+  // Open Age 3 (scored by seat 0): no .mine class, but public scorer text renders.
+  const btn3 = row('era-3')!.querySelector<HTMLButtonElement>('.sl-row-btn')!;
+  if (btn3.getAttribute('aria-expanded') !== 'true') act(() => btn3.click());
+  const detail3 = sheet().querySelector('#sl-detail-era-3')!;
+  expect(detail3).not.toBeNull();
+  expect(detail3.querySelector('.vh-obj.mine')).toBeNull();
+  expect(detail3.textContent).toContain('Scored with this');
+});
+
+function rivalHold() {
+  const view = useGame.getState().views![0];
+  const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
+  const standing = view.standings.find((s) => s.team === rival.team)!;
+  Object.assign(standing, { vp: 10, target: 10, victory_hold: { turns_held: 5, turns_needed: 10 } });
+  const city = { ...view.cities[0]!, id: 999, name: 'Sparta', owner: rival.id };
+  view.cities = [city];
+  rival.vp_sources = [[{ kind: 'CapitalTaken', capital: city.id }, 1],
+    [{ kind: 'CapitalSacked', capital: 1000 }, 1], [{ kind: 'EraObjective', era: 2 }, 8]];
+  rival.capitals_taken = [[city.id, city.name]];
+  return { view, rival, city, standing };
+}
+
+it('links only scored, known locations and closes the ledger before centering the map', () => {
+  const { city } = rivalHold();
+  const jumpTo = vi.fn();
+  useGame.setState({ jumpTo });
+  act(() => root.render(<ObjectiveSheet />));
+  const panel = sheet().querySelector('.sl-countdown')!;
+  expect(panel.textContent).toContain('9 permanent · 1 at risk');
+  expect(panel.textContent).toContain('net loss of 1 VP');
+  expect(panel.querySelectorAll('button')).toHaveLength(1);
+  act(() => panel.querySelector('button')!.click());
+  expect(jumpTo).toHaveBeenCalledWith(city.pos, true);
+  expect(useGame.getState().vpExpanded).toBe(false);
+});
+
+it('distinguishes taking the last point from reducing a margin and hides unknown locations', () => {
+  const { view, rival, city, standing } = rivalHold();
+  expect(captureHoldLine(view, city)).toContain('9/10). The count would reset');
+  standing.vp++;
+  rival.vp_sources.push([{ kind: 'CapitalSacked', capital: 1001 }, 1]);
+  expect(captureHoldLine(view, city)).toContain('10/10). The count would continue');
+  view.cities = [];
+  expect(holdSources(view, rival.team)?.stakes[0]).toEqual({ name: 'Captured capital', vp: 1, at: undefined });
+  expect(captureHoldLine(view, city)).toBeNull();
+  view.diplomacy = { ...view.diplomacy, met: [], relations: [] };
+  expect(holdSources(view, rival.team)).toBeNull();
+});
+
+it('shows the phone countdown and hides it after continuing a finished game', () => {
+  const { view } = rivalHold();
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
+  act(() => root.render(<ObjectiveSheet />));
+  expect(sheet().querySelector('.slp-body .sl-countdown')?.textContent).toContain('wins in 5 turns');
+  act(() => useGame.setState({ views: [{ ...view, continued_after_victory: true }] }));
+  expect(sheet().querySelector('.sl-countdown')).toBeNull();
+  expect(sheet().querySelector('.rv-coalition')).toBeNull();
+});
+
+it('counts earned points from eliminated teammates and combines two stakes at one city', () => {
+  const { view, rival, standing, city } = rivalHold();
+  view.players.push({ ...rival, id: 88, alive: false, vp_sources: [[{ kind: 'EraObjective', era: 3 }, 1]] });
+  standing.members.push(88);
+  rival.vp_sources.push([{ kind: 'GreatWork', of: rival.id }, 1]);
+  view.tiles = [{ ...view.tiles[0]!, owner: rival.id, landmark: { of: rival.id, building: 'GreatLibrary', city: city.id } }];
+  standing.vp = 12;
+  expect(holdSources(view, rival.team)?.secured).toBe(10);
+  expect(captureHoldLine(view, city)).toContain('2 VP (down to 10/10). The count would continue');
+  act(() => root.render(<ObjectiveSheet />));
+  expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('Enough VP are permanent');
+});
+
+it('agrees with the ledger on whether a hold can be reset', () => {
+  const { view, rival } = rivalHold();
+  const render = () => act(() => root.render(<><HoldStrips view={view} model={buildVpModel(view)} /><ObjectiveSheet /></>));
+  render();
+  expect(host.querySelector('.vhc-reset')?.textContent).toContain('1 VP loss to reset');
+  expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('net loss of 1 VP');
+  rival.vp_sources = [[{ kind: 'EraObjective', era: 2 }, 10]];
+  render();
+  expect(host.querySelector('.vhc-reset')?.textContent).toContain('10 VP kept for good');
+  expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('Enough VP are permanent');
+  rival.vp_sources = [];
+  render();
+  expect(host.querySelector('.vhc-reset')?.textContent).toContain('Below 10 VP to reset');
 });

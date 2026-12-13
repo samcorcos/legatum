@@ -86,43 +86,6 @@ fn garrison_at(v: &PlayerView, at: Hex) -> Option<UnitId> {
         .map(|u| u.id)
 }
 
-/// Gene `relief_forecast`: the city owner's visible melee units that can step into the city at
-/// `at` this turn, healthiest first (core `rules/movement.rs::reserves`: an owner's plain move
-/// into its own attacked city goes first, and each relief unit is fought in turn).
-pub(crate) fn relief_units(v: &PlayerView, at: Hex) -> Vec<UnitId> {
-    let Some(owner) = v.cities.iter().find(|c| c.pos == at).map(|c| c.owner) else {
-        return Vec::new();
-    };
-    let mut relief: Vec<(i32, UnitId)> = v
-        .units
-        .iter()
-        .filter(|e| {
-            e.military
-                && e.owner == owner
-                && e.pos != at
-                && e.ranged == 0
-                && e.pos.distance(at) <= e.max_moves.max(1)
-        })
-        .map(|e| (-e.hp, e.id))
-        .collect();
-    relief.sort();
-    relief.into_iter().map(|(_, id)| id).collect()
-}
-
-/// Gene `relief_forecast`: the next relief unit still alive steps into the cleared city at
-/// `at`; false when none is left.
-pub(crate) fn relieve(v: &mut PlayerView, relief: &mut Vec<UnitId>, at: Hex) -> bool {
-    while !relief.is_empty() {
-        let id = relief.remove(0);
-        if let Some(u) = v.units.iter_mut().find(|u| u.id == id) {
-            u.pos = at;
-            u.fortify = 0;
-            return true;
-        }
-    }
-    false
-}
-
 /// Turns for `u` to walk `path` (excluding its start), with moves refreshed each turn.
 fn walk_turns(v: &PlayerView, u: &UnitView, path: &[Hex]) -> Option<i32> {
     let mut turns = if path.is_empty() { 0 } else { 1 };
@@ -457,11 +420,7 @@ impl Planner<'_> {
         u.military
             && u.kind != UnitKind::Scout
             && u.hp >= min_hp
-            && !self
-                .ctx
-                .own_cities
-                .iter()
-                .any(|c| c.pos == u.pos && !self.garrison_spared(c))
+            && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
             && u.pos.distance(target) <= approach * u.max_moves.max(1) + 2
     }
 
@@ -508,15 +467,27 @@ impl Planner<'_> {
         city: &CityView,
         approach: i32,
     ) -> Vec<(&'u UnitView, Hex, i32)> {
-        let v = self.view();
-        let mut taken: BTreeSet<Hex> = BTreeSet::new();
-        let mut units: Vec<&UnitView> = self
+        let units: Vec<&UnitView> = self
             .ctx
             .own_units
             .iter()
             .copied()
             .filter(|u| self.could_strike(u, city.pos, approach))
             .collect();
+        self.assault_tiles(prospective, city, approach, units)
+    }
+
+    /// Each of `units`' assault tile on `city` and its turns to get there (within `approach`
+    /// turns), nearest units first, one unit to a tile.
+    pub(crate) fn assault_tiles<'u>(
+        &self,
+        prospective: &PlayerView,
+        city: &CityView,
+        approach: i32,
+        mut units: Vec<&'u UnitView>,
+    ) -> Vec<(&'u UnitView, Hex, i32)> {
+        let v = self.view();
+        let mut taken: BTreeSet<Hex> = BTreeSet::new();
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
         // Own units (one owner) on one view: one entry rule for every route.
         let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
@@ -697,14 +668,6 @@ impl Planner<'_> {
             (city.walls_hp.max(0) / 50).min(6)
         } else {
             0
-        };
-        // Gene `relief_forecast`: the owner's melee units that can step in relieve the city. They
-        // still count as attackers in the fire step: the defender's orders are unknown, and
-        // sparing our units their blows made the storm charge too early (2026-11-13).
-        let mut relief = if self.decisions.relief_forecast > 0 {
-            relief_units(&sim, city.pos)
-        } else {
-            Vec::new()
         };
         for round in 1..=approach + window {
             // Enemy fire first: the city's strike (walls only) and any ranged defender.
@@ -892,7 +855,7 @@ impl Planner<'_> {
             for (_, id) in melee {
                 let open = garrison_at(&sim, city.pos).is_none()
                     && sim.cities.iter().any(|c| c.pos == city.pos && c.hp == 0);
-                if open && !relieve(&mut sim, &mut relief, city.pos) {
+                if open {
                     return Some(self.siege_result(
                         &sim,
                         &start_hp,
@@ -951,7 +914,6 @@ impl Planner<'_> {
                 }
                 if garrison_at(&sim, city.pos).is_none()
                     && sim.cities.iter().any(|c| c.pos == city.pos && c.hp == 0)
-                    && !relieve(&mut sim, &mut relief, city.pos)
                 {
                     return Some(self.siege_result(
                         &sim,

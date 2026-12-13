@@ -10,72 +10,6 @@ use legatum_core::{
 };
 use std::collections::BTreeMap;
 
-#[test]
-fn hard_strikes_a_massing_field_army_before_it_declares() {
-    use legatum_core::TeamId;
-    use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
-    let mut view = ViewBuilder::new(30, 18)
-        .city(1, ME, Hex::new(5, 8), 3)
-        .city(2, ENEMY, Hex::new(20, 8), 3)
-        .unit(1, ME, UnitKind::Spearman, Hex::new(7, 8))
-        .unit(2, ME, UnitKind::Spearman, Hex::new(7, 9))
-        .unit(3, ME, UnitKind::Spearman, Hex::new(7, 7))
-        .unit(50, ENEMY, UnitKind::Archer, Hex::new(8, 8))
-        .unit(51, ENEMY, UnitKind::Archer, Hex::new(8, 9))
-        .build();
-    view.players[ME.0 as usize].cities = 1;
-    view.players[ENEMY.0 as usize].cities = 1;
-    view.diplomacy.legacy = false;
-    view.diplomacy.relations.push(Relation {
-        a: TeamId(0),
-        b: TeamId(2),
-        state: RelationState::Peace,
-        effective_turn: 1,
-        guarantee_until: 0,
-        version: 1,
-        security: None,
-        war_id: None,
-        declarers: vec![],
-    });
-    view.diplomacy.actions.push(DiplomaticAction {
-        new_wars: vec![],
-        calls: vec![],
-        also_agree: vec![],
-        order: Order::DeclareWar {
-            against: TeamId(2),
-            breach: false,
-        },
-        effective_turn: view.turn,
-        cost: 0,
-        blocked_reason: None,
-        upkeep: 0,
-        betrayal: false,
-    });
-    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
-    let orders = brain.plan(&view);
-    assert!(
-        orders.contains(&Order::DeclareWar {
-            against: TeamId(2),
-            breach: false
-        }),
-        "a locally superior army should preempt a massing force: {orders:?}"
-    );
-    assert!(
-        orders.iter().any(|o| matches!(o, Order::MoveUnit { to, .. }
-        if *to == Hex::new(8, 8) || *to == Hex::new(8, 9))),
-        "the declaration must include a field attack: {orders:?}"
-    );
-    let mut legacy = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
-    legacy.decisions.field_strike = 0;
-    let old = legacy.plan(&view);
-    assert!(
-        !old.iter()
-            .any(|o| matches!(o, Order::DeclareWar { against, .. }
-        if *against == TeamId(2))),
-        "zero gene restores city-only plans: {old:?}"
-    );
-}
-
 const RIVAL: PlayerId = PlayerId(1);
 
 /// A few turns of an all-AI game, so capitals stand.
@@ -383,122 +317,6 @@ fn settler_trip_risk_prices_who_can_reach_the_route() {
     assert_eq!(p.settler_trip_risk(from, to), 0);
 }
 
-#[test]
-fn settler_trip_risk_counts_a_distant_army_that_can_intercept_before_founding() {
-    let from = Hex::new(4, 6);
-    let to = Hex::new(16, 6);
-    let view = ViewBuilder::new(30, 20)
-        .city_with_detail(1, ME, Hex::new(2, 6), 3)
-        .unit(1, ME, UnitKind::Settler, from)
-        .unit(50, ENEMY, UnitKind::Spearman, Hex::new(16, 13))
-        .build();
-    let mut p = crate::scripted::Planner::new(
-        &view,
-        Knobs::for_faction(view.faction_of(ME)),
-        view.faction_of(ME),
-        7,
-    );
-    p.difficulty = AiDifficulty::Hard;
-    p.decisions.settler_safety = 1;
-    assert!(p.settler_trip_risk(from, to) > 0);
-    assert_eq!(p.settler_trip_risk(from, from), 0);
-}
-
-#[test]
-fn remote_peaceful_scout_makes_an_unescorted_settler_detour() {
-    use legatum_core::diplomacy::DiplomaticAction;
-
-    let from = Hex::new(4, 12);
-    let to = Hex::new(10, 12);
-    let raider = Hex::new(9, 12);
-    let mut view = ViewBuilder::new(32, 24)
-        .city(1, ME, Hex::new(2, 8), 3)
-        .city(2, ENEMY, Hex::new(26, 18), 3)
-        .unit(1, ME, UnitKind::Settler, from)
-        .unit(50, ENEMY, UnitKind::Scout, raider)
-        .build();
-    view.diplomacy.legacy = false;
-    view.players
-        .iter_mut()
-        .find(|p| p.id == ENEMY)
-        .unwrap()
-        .is_human = true;
-    let rival_team = view.team_of(ENEMY);
-    view.diplomacy.actions.push(DiplomaticAction {
-        new_wars: Vec::new(),
-        calls: Vec::new(),
-        also_agree: Vec::new(),
-        order: Order::DeclareWar {
-            against: rival_team,
-            breach: false,
-        },
-        effective_turn: view.turn,
-        cost: 0,
-        blocked_reason: None,
-        upkeep: 0,
-        betrayal: false,
-    });
-    let mut planner = crate::scripted::Planner::new(
-        &view,
-        Knobs::for_faction(view.faction_of(ME)),
-        view.faction_of(ME),
-        7,
-    );
-    planner.difficulty = AiDifficulty::Hard;
-    planner.decisions.peace_settler_capture = 100;
-    assert!(planner.settler_safety());
-    let remote_chance = planner.peace_settler_capture_chance(ENEMY);
-    assert!(remote_chance >= planner.decisions.settler_risk_escort);
-    assert!(planner.settler_trip_risk(from, to) >= planner.decisions.settler_risk_escort);
-    planner.prepare_hard_defense();
-    planner.move_settler(&view.units[0], to);
-    let arrival = planner.settler_arrival(&view.units[0]).unwrap_or(from);
-    assert!(
-        !planner.settler_capturable_this_turn(arrival),
-        "unescorted arrival {arrival:?} in capture reach: {:?}",
-        planner.orders
-    );
-
-    planner.decisions.peace_settler_capture = 0;
-    assert!(!planner.settler_safety());
-    assert_eq!(planner.settler_trip_risk(from, to), 50);
-
-    let mut neighbor = view.clone();
-    neighbor
-        .cities
-        .iter_mut()
-        .find(|c| c.owner == ENEMY)
-        .unwrap()
-        .pos = Hex::new(8, 8);
-    let neighbor_planner = crate::scripted::Planner::new(
-        &neighbor,
-        Knobs::for_faction(neighbor.faction_of(ME)),
-        neighbor.faction_of(ME),
-        7,
-    );
-    assert!(neighbor_planner.peace_settler_capture_chance(ENEMY) < remote_chance);
-}
-
-#[test]
-fn settler_trip_risk_reads_known_rival_border_without_a_visible_unit() {
-    let from = Hex::new(4, 6);
-    let view = ViewBuilder::new(30, 20)
-        .city_with_detail(1, ME, Hex::new(2, 6), 3)
-        .owner(Hex::new(10, 8), ENEMY)
-        .unit(1, ME, UnitKind::Settler, from)
-        .build();
-    let mut p = crate::scripted::Planner::new(
-        &view,
-        Knobs::for_faction(view.faction_of(ME)),
-        view.faction_of(ME),
-        7,
-    );
-    p.difficulty = AiDifficulty::Hard;
-    p.decisions.settler_safety = 1;
-    assert_eq!(p.settler_trip_risk(from, Hex::new(12, 6)), 4);
-    assert_eq!(p.settler_trip_risk(from, Hex::new(4, 2)), 0);
-}
-
 /// A Hold plan (Hard+Search) on an empty, threatened city: the nearest unit that can arrive
 /// this turn moves in; with none in reach, a defender is bought.
 #[test]
@@ -594,10 +412,10 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
         })
     };
     assert!(!declares(&state), "no reason for war at turn 5");
-    // Six Age card points (four 1 VP cards and the Machine Age's 2 VP card), the Great Work
-    // and its goal reach the current target.
-    give_current_vp(&mut state, RIVAL, 5);
-    assert_eq!(legatum_core::scoring::team_vp(&state, rival), 10);
+    // Eight Age card points (six 1 VP cards and the Modern Era's 2 VP card), the 1 VP Great Work
+    // and its 2 VP goal reach the current 10-VP target (11 VP total).
+    give_current_vp(&mut state, RIVAL, 7);
+    assert_eq!(legatum_core::scoring::team_vp(&state, rival), 11);
     state.vp_holds.insert(rival, 2);
     assert!(
         declares(&state),
@@ -636,8 +454,8 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
         spawn_unit(&mut state, ME, UnitKind::Spearman, *h);
     }
     state = resolve_turn(&state, &BTreeMap::new()).0;
-    // The rival leads on 7 of 10: three Age card points, Great Work and its goal.
-    give_current_vp(&mut state, RIVAL, 3);
+    // The rival leads on 7 of 10: four 1-VP Age cards, 1-VP Great Work and its 2-VP goal.
+    give_current_vp(&mut state, RIVAL, 4);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 7);
     // A treasury that funds the war.
     state.player_mut(ME).gold = 400;
@@ -1048,410 +866,7 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
 }
 
 #[test]
-fn capture_horizon_slows_only_a_walled_siege_without_siege() {
-    // Gene `capture_horizon` (Lab Ride to Dyrrachium): a walled city's siege rounds count at
-    // the gene's percent when the force has no Siege; an open city's forecast stands.
-    let view = ViewBuilder::new(20, 12)
-        .city(1, ME, Hex::new(2, 5), 3)
-        .city(2, ENEMY, Hex::new(10, 5), 3)
-        .city(3, ENEMY, Hex::new(14, 5), 3)
-        .walled(3)
-        .unit(10, ME, UnitKind::Horseman, Hex::new(9, 5))
-        .build();
-    let f = crate::plan::Forecast {
-        turns: 5,
-        losses: 0,
-        force: vec![legatum_core::UnitId(10)],
-        march: 1,
-    };
-    let open = view.cities.iter().find(|c| c.id == CityId(2)).unwrap();
-    let walled = view.cities.iter().find(|c| c.id == CityId(3)).unwrap();
-    let mut p = crate::fixture::planner(&view, 1);
-    p.decisions.siege_for_walls = 0;
-    assert_eq!(
-        p.capture_turns(walled, &f),
-        5,
-        "gene off: the forecast's turns"
-    );
-    p.decisions.capture_horizon = 200;
-    assert_eq!(
-        p.capture_turns(open, &f),
-        5,
-        "an open city keeps its forecast"
-    );
-    assert_eq!(
-        p.capture_turns(walled, &f),
-        1 + 4 * 2,
-        "the march stands, the four siege rounds count double"
-    );
-}
-
-#[test]
-fn science_pressure_distinguishes_wide_tall_weak_athens_and_sparta() {
-    use crate::fixture::off;
-    use crate::threat::science_pressure;
-    use legatum_core::Faction;
-    use legatum_core::experiments::FactionRule;
-
-    let mut view = ViewBuilder::new(24, 12)
-        .city(1, ME, off(4, 6), 3)
-        .city(2, ENEMY, off(16, 6), 3)
-        .build();
-    let enemy_team = view.team_of(ENEMY);
-
-    let set_player = |v: &mut legatum_core::PlayerView,
-                      id: legatum_core::PlayerId,
-                      faction: Faction,
-                      cities: u32,
-                      science: i32,
-                      economy: i32,
-                      decadence: i32| {
-        let p = v.players.iter_mut().find(|p| p.id == id).unwrap();
-        p.faction = faction;
-        p.cities = cities;
-        p.science = science;
-        p.economy = economy;
-        p.decadence_percent = decadence;
-    };
-
-    // Baseline own empire: 3 cities, 10 Science.
-    set_player(&mut view, ME, Faction::Germany, 3, 10, 25, 0);
-
-    // 1. Wide low-current-science Athens (6 cities, 10 Science, healthy economy):
-    // anticipates future Lyceum capacity even before Science rises.
-    set_player(&mut view, ENEMY, Faction::Athens, 6, 10, 40, 0);
-    let wide_low = science_pressure(&view, enemy_team);
-    assert_eq!(wide_low.realized, 0);
-    assert!(
-        wide_low.capacity >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR,
-        "wide Athens should register discounted Lyceum capacity: {wide_low:?}"
-    );
-
-    // 2. Wide high-science Athens (8 cities, 20 Science, 0 VP):
-    // registers both realized lead and remaining discounted city-base proxy.
-    set_player(&mut view, ENEMY, Faction::Athens, 8, 20, 50, 0);
-    let wide_high = science_pressure(&view, enemy_team);
-    assert!(wide_high.realized > 0 && wide_high.capacity > 0);
-    assert!(wide_high.total() > wide_low.total());
-
-    // 3. Tall high-science Athens (2 cities, 22 Science): realized lead, no wide capacity bonus.
-    set_player(&mut view, ENEMY, Faction::Athens, 2, 22, 25, 0);
-    let tall_high = science_pressure(&view, enemy_team);
-    assert!(tall_high.realized >= crate::threat::SCIENCE_PRESSURE_CONTAIN_FLOOR);
-    assert_eq!(tall_high.capacity, 0);
-
-    // 4. Weak/contained Athens (2 cities, 8 Science): zero false-positive pressure.
-    set_player(&mut view, ENEMY, Faction::Athens, 2, 8, 12, 0);
-    assert_eq!(science_pressure(&view, enemy_team).total(), 0);
-
-    // 5. Crippled/decadent Athens loses future capacity cleanly.
-    set_player(&mut view, ENEMY, Faction::Athens, 5, 8, 6, 50);
-    assert_eq!(science_pressure(&view, enemy_team).total(), 0);
-
-    // 6. Ablated AthensLyceum removes city-base capacity.
-    set_player(&mut view, ENEMY, Faction::Athens, 6, 10, 40, 0);
-    view.rule_experiments
-        .faction_rules_off
-        .insert(FactionRule::AthensLyceum);
-    assert_eq!(science_pressure(&view, enemy_team).capacity, 0);
-    view.rule_experiments
-        .faction_rules_off
-        .remove(FactionRule::AthensLyceum);
-
-    // 7. Wide Sparta with equal Science stays at 0 (military threat is separate).
-    set_player(&mut view, ENEMY, Faction::Sparta, 6, 10, 40, 0);
-    assert_eq!(science_pressure(&view, enemy_team).total(), 0);
-
-    // 8. Peer-competitive wide Athens (9 cities, 36 Science vs baseline 25, economy >= 35):
-    // public Science totals cannot distinguish built vs. unbuilt Lyceums, so the proxy discounts
-    // nominal Lyceum edge (9 * 2 = 18) only by Science above baseline (36 - 25 = 11), leaving
-    // residual proxy capacity = 7, realized = 17, total = 24 (crossing SITE_FLOOR = 20).
-    set_player(&mut view, ME, Faction::Germany, 5, 25, 40, 0);
-    set_player(&mut view, ENEMY, Faction::Athens, 9, 36, 40, 0);
-    let peer_competitive = science_pressure(&view, enemy_team);
-    assert_eq!(peer_competitive.realized, 17);
-    assert_eq!(peer_competitive.capacity, 7);
-    assert_eq!(peer_competitive.total(), 24);
-}
-
-#[test]
-fn science_land_contest_prioritizes_safe_sites_near_scaling_athens_only() {
-    use crate::fixture::off;
-    use legatum_core::Faction;
-
-    let mut view = ViewBuilder::new(30, 12)
-        .city(1, ME, off(4, 6), 3)
-        .city(2, ENEMY, off(16, 6), 3)
-        .build();
-    let me = view.players.iter_mut().find(|p| p.id == ME).unwrap();
-    me.faction = Faction::Germany;
-    me.cities = 3;
-    me.science = 10;
-    me.economy = 25;
-
-    let athens = view.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
-    athens.faction = Faction::Athens;
-    athens.cities = 6;
-    athens.science = 18;
-    athens.economy = 45;
-
-    let mut hard = crate::scripted::Planner::new(
-        &view,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        3,
-    );
-    hard.difficulty = AiDifficulty::Hard;
-    hard.decisions.land_contest = 0;
-
-    // Default (science_containment == 0) preserves shipped behavior.
-    assert_eq!(hard.decisions.science_containment, 0);
-    assert_eq!(hard.science_land_contest_value(off(13, 6), 200), 0);
-
-    hard.decisions.science_containment = 1;
-    let near = hard.science_land_contest_value(off(13, 6), 200);
-    let mid = hard.science_land_contest_value(off(10, 6), 200);
-    let far = hard.science_land_contest_value(off(6, 6), 200);
-    assert!(
-        near > mid && mid > 0,
-        "closer safe site should score higher: near={near}, mid={mid}"
-    );
-    assert!(
-        near <= 70,
-        "bonus must stay bounded at <= 35% of site value: near={near}"
-    );
-    assert_eq!(far, 0, "out of Athens's Settler reach");
-
-    // Normal difficulty stays untouched even with the gene enabled.
-    let mut normal = crate::scripted::Planner::new(
-        &view,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        3,
-    );
-    normal.difficulty = AiDifficulty::Normal;
-    normal.decisions.science_containment = 1;
-    assert_eq!(normal.science_land_contest_value(off(13, 6), 200), 0);
-
-    // Weak/contained Athens triggers zero false-positive site denial.
-    let athens = view.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
-    athens.cities = 2;
-    athens.science = 8;
-    athens.economy = 10;
-    let mut weak_hard = crate::scripted::Planner::new(
-        &view,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        3,
-    );
-    weak_hard.difficulty = AiDifficulty::Hard;
-    weak_hard.decisions.science_containment = 1;
-    assert_eq!(weak_hard.science_land_contest_value(off(13, 6), 200), 0);
-}
-
-#[test]
-fn early_science_containment_is_proportionate_and_never_suicidal() {
-    use crate::fixture::off;
-    use legatum_core::Faction;
-
-    let build_scene = |athens_cities: u32,
-                       athens_science: i32,
-                       athens_economy: i32,
-                       own_army: i32,
-                       athens_army: i32,
-                       sparta_at_door: bool| {
-        let mut b = ViewBuilder::new(28, 12)
-            .city(1, ME, off(4, 6), 4)
-            .city(2, ENEMY, off(12, 6), 2)
-            .unit(10, ME, UnitKind::Spearman, off(11, 6))
-            .unit(11, ME, UnitKind::Spearman, off(11, 7))
-            .unit(12, ME, UnitKind::Horseman, off(11, 5))
-            .unit(13, ME, UnitKind::Horseman, off(10, 6))
-            .unit(14, ME, UnitKind::Horseman, off(10, 7));
-        if sparta_at_door {
-            b = b.unit(40, legatum_core::PlayerId(3), UnitKind::Spearman, off(5, 6));
-        }
-        let mut view = declarable(b.build());
-        let enemy_team = view.team_of(ENEMY);
-        view.diplomacy
-            .relations
-            .push(legatum_core::diplomacy::Relation {
-                a: view.team,
-                b: enemy_team,
-                state: legatum_core::diplomacy::RelationState::Peace,
-                effective_turn: 0,
-                guarantee_until: 0,
-                version: 1,
-                security: None,
-                war_id: None,
-                declarers: Vec::new(),
-            });
-        view.standings = [
-            (view.team, ME),
-            (view.team_of(ENEMY), ENEMY),
-            (legatum_core::TeamId(3), legatum_core::PlayerId(3)),
-        ]
-        .map(|(team, member)| legatum_core::view::TeamStanding {
-            team,
-            members: vec![member],
-            vp: 0,
-            target: 10,
-            victory_hold: None,
-        })
-        .to_vec()
-        .into();
-        view.economy.gold = 200;
-        view.economy.gold_per_turn.total = 15;
-        let me = view.players.iter_mut().find(|p| p.id == ME).unwrap();
-        me.faction = Faction::Germany;
-        me.cities = 3;
-        me.science = 10;
-        me.economy = 30;
-        me.army = own_army;
-
-        let athens = view.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
-        athens.faction = Faction::Athens;
-        athens.cities = athens_cities;
-        athens.science = athens_science;
-        athens.economy = athens_economy;
-        athens.army = athens_army;
-        athens.vp = 0;
-
-        if sparta_at_door {
-            let sparta = view
-                .players
-                .iter_mut()
-                .find(|p| p.id == legatum_core::PlayerId(3))
-                .unwrap();
-            sparta.faction = Faction::Sparta;
-            sparta.cities = 3;
-            sparta.army = 250;
-            view.diplomacy
-                .relations
-                .push(legatum_core::diplomacy::Relation {
-                    a: view.team,
-                    b: sparta.team,
-                    state: legatum_core::diplomacy::RelationState::War,
-                    effective_turn: view.turn,
-                    guarantee_until: 0,
-                    version: 1,
-                    security: None,
-                    war_id: Some(1),
-                    declarers: vec![sparta.team],
-                });
-        }
-        view
-    };
-
-    // 1. Wide fast-scaling Athens at 0 VP with strong, safe, nearby German army:
-    // enters science containment earlier than VP-only gate.
-    let scaling = build_scene(7, 20, 50, 260, 120, false);
-    let mut p = crate::scripted::Planner::new(
-        &scaling,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p.difficulty = AiDifficulty::Hard;
-    assert_eq!(p.contain_leader(), None, "0 VP is below VP-only gate");
-    assert_eq!(p.decisions.science_containment, 0);
-    assert_eq!(
-        p.science_containment_target(),
-        None,
-        "default science_containment=0 must preserve shipped behavior"
-    );
-    assert!(
-        !p.plan_candidates().iter().any(
-            |c| matches!(c.kind, PlanKind::Contain { against } if against == scaling.team_of(ENEMY))
-        ),
-        "default science_containment=0 must not generate early science Contain candidate"
-    );
-
-    p.decisions.science_containment = 1;
-    assert_eq!(
-        p.science_containment_target(),
-        Some(scaling.team_of(ENEMY)),
-        "scaling Athens should be nominated for early science containment"
-    );
-    let candidates = p.plan_candidates();
-    let contain = candidates.iter().find(
-        |c| matches!(c.kind, PlanKind::Contain { against } if against == scaling.team_of(ENEMY)),
-    );
-    assert!(
-        contain.is_some(),
-        "strong, safe AI with winnable siege route should price a Contain candidate; outlook={:?}, candidates={:?}",
-        p.campaign_against(scaling.team_of(ENEMY)),
-        candidates
-            .iter()
-            .map(|c| (&c.kind, c.value))
-            .collect::<Vec<_>>()
-    );
-    assert!(
-        contain
-            .unwrap()
-            .terms
-            .iter()
-            .any(|(name, value)| name == "science containment" && *value > 0),
-        "Contain candidate should include positive science containment term"
-    );
-
-    // 2. Weak/contained Athens: no false-positive science containment nomination or candidate.
-    let weak = build_scene(2, 8, 12, 260, 120, false);
-    let mut p_weak = crate::scripted::Planner::new(
-        &weak,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_weak.difficulty = AiDifficulty::Hard;
-    p_weak.decisions.science_containment = 1;
-    assert_eq!(p_weak.science_containment_target(), None);
-    assert!(
-        !p_weak.plan_candidates().iter().any(
-            |c| matches!(c.kind, PlanKind::Contain { against } if against == weak.team_of(ENEMY))
-        ),
-        "weak Athens must not trigger false-positive containment"
-    );
-
-    // 3. Outmatched AI: must NOT launch a suicidal containment war against overwhelming Athens.
-    let outmatched = build_scene(7, 20, 50, 100, 500, false);
-    let mut p_out = crate::scripted::Planner::new(
-        &outmatched,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_out.difficulty = AiDifficulty::Hard;
-    p_out.decisions.science_containment = 1;
-    assert!(
-        !p_out
-            .plan_candidates()
-            .iter()
-            .any(|c| matches!(c.kind, PlanKind::Contain { against } if against == outmatched.team_of(ENEMY))),
-        "outmatched AI must not generate suicidal science containment war"
-    );
-
-    // 4. Endangered AI (Sparta threatening our city / already at war): must NOT open a second front.
-    let endangered = build_scene(7, 20, 50, 260, 120, true);
-    let mut p_end = crate::scripted::Planner::new(
-        &endangered,
-        Knobs::for_faction(Faction::Germany),
-        Faction::Germany,
-        7,
-    );
-    p_end.difficulty = AiDifficulty::Hard;
-    p_end.decisions.science_containment = 1;
-    assert!(
-        !p_end
-            .plan_candidates()
-            .iter()
-            .any(|c| matches!(c.kind, PlanKind::Contain { against } if against == endangered.team_of(ENEMY))),
-        "endangered AI must not launch a speculative science containment war"
-    );
-}
-
-#[test]
-fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
+fn economy_plan_lock_holds_during_rival_vp_hold() {
     let mut view = ViewBuilder::new(28, 16)
         .faction(legatum_core::Faction::Celts)
         .city(1, ME, Hex::new(3, 6), 6)
@@ -1499,7 +914,7 @@ fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
         });
     crate::fixture::set_armies(&mut view, &[(ME, 870), (ENEMY, 700)]);
 
-    let choose = |with_hold: bool, gene: i32| {
+    let choose = |with_hold: bool| {
         let mut v = view.clone();
         v.standings = [
             (v.team, ME, 4, None),
@@ -1532,7 +947,6 @@ fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
         );
         p.difficulty = AiDifficulty::Hard;
         p.plan_routing = true;
-        p.decisions.vp_hold_contain_coalition = gene;
         p.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Economy,
             start_turn: 79,
@@ -1548,18 +962,13 @@ fn economy_plan_lock_breaks_to_contain_during_rival_vp_hold() {
     };
 
     assert_eq!(
-        choose(true, 0),
+        choose(true),
         PlanKind::Economy,
-        "default vp_hold_contain_coalition=0 preserves shipped Economy review_turn lock"
+        "an active rival VP hold keeps the Economy review_turn lock"
     );
     assert_eq!(
-        choose(false, 1),
+        choose(false),
         PlanKind::Economy,
-        "without a rival VP hold, Economy keeps its review_turn lock even with gene enabled"
-    );
-    assert_eq!(
-        choose(true, 1),
-        PlanKind::Contain { against: rival },
-        "with vp_hold_contain_coalition=1, an active rival VP hold breaks the Economy review_turn lock immediately to Contain"
+        "without a rival VP hold, Economy keeps its review_turn lock"
     );
 }

@@ -47,7 +47,7 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 1100 }]) {
           stopped = true;
           await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('stopped auto-explore: nothing reachable left to explore. Needs orders.');
           await page.getByRole('button', { name: 'Close report', exact: true }).click();
-          await expect(page.getByRole('button', { name: /^2 units need orders/ })).toBeVisible();
+          await expect(page.getByRole('button', { name: /^1 unit needs orders/ })).toBeVisible();
           await expect(actions.getByRole('button', { name: /^Auto-explore/ })).toBeVisible();
           break;
         }

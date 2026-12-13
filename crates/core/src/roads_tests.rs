@@ -113,8 +113,8 @@ fn hills_row(road: bool, from_road: bool) -> (GameState, UnitId, Hex) {
         }
     }
     let u = spawn_unit(&mut s, P0, UnitKind::Spearman, a);
-    spawn_unit(&mut s, P1, UnitKind::Settler, at(18, 18));
-    spawn_unit(&mut s, P0, UnitKind::Settler, at(1, 18));
+    crate::view::tests::add_city(&mut s, P1, at(18, 18), 1);
+    crate::view::tests::add_city(&mut s, P0, at(1, 18), 1);
     (s, u, b)
 }
 
@@ -151,8 +151,8 @@ fn roads_do_not_open_a_foreign_border() {
     }
     s.map.roaded = true;
     let u = spawn_unit(&mut s, P0, UnitKind::Spearman, at(2, 5));
-    spawn_unit(&mut s, P1, UnitKind::Settler, at(18, 18));
-    spawn_unit(&mut s, P0, UnitKind::Settler, at(1, 18));
+    crate::view::tests::add_city(&mut s, P1, at(18, 18), 1);
+    crate::view::tests::add_city(&mut s, P0, at(1, 18), 1);
     assert!(!s.passage_allowed(P0, UnitKind::Spearman, Some(P1)));
     let end = walk(&s, u, at(10, 5));
     assert!(end.to_offset().0 <= 5, "stopped at the border, got {end:?}");

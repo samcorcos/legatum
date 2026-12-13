@@ -1,25 +1,19 @@
-Barbarian raid — approved deserted-village cut (issue #922)
-Generated and approved by the maintainer: 2026-12-05.
-Model: Google Gemini Omni 1.2 Flash through AI Studio.
-Settings: 10 seconds requested, 16:9, 720p, native audio.
-Session: https://aistudio.google.com/prompts/1Vr-ZtCo1F5UdMdBKUeIQOhMs5mpIsqJh
+# Barbarian raid (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/barbarian-raid/96270c5d957aacd9b2f7197756b799e5077875aaad1b7bc29cc0d809224ca674.mp4
+# SHA-256: 96270c5d957aacd9b2f7197756b799e5077875aaad1b7bc29cc0d809224ca674
+# Bytes: 2504986
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Exact generation prompt:
-A 10-second cinematic historical pillaging scene, one continuous lateral tracking shot, 16:9. An abandoned early-medieval village at blue-hour dusk, almost night. Every resident has already escaped. Exactly THREE adult raiders are the only people in the entire scene, each visually distinct and unchanged throughout: foreground raider with dark braided hair, charcoal wool tunic and brown leather vest; middle raider with a plain conical iron helmet and dark red tunic; background raider with a shaved head and heavy brown cloak. These same three men remain raiders for the whole shot, with the same faces, clothing and equipment. Start close enough to feel the physical action: the charcoal-clad raider plants his feet and delivers two forceful axe blows into the lid of a wooden strongbox on the ground, splintering the lid. He crouches and snatches a handful of bronze valuables from the broken box. The helmeted raider, a few paces behind, drags a heavy bulging grain sack out of an already open storehouse doorway, hoists it over his shoulder and strides out of frame. The cloaked raider in the background stands with a burning torch, surveying the empty village. Camera tracks sideways slowly past the foreground looter, revealing thatched roofs already burning fiercely behind all three men. Wind drives orange sparks and rolling smoke across the deserted muddy lane. Deep indigo sky, black timber silhouettes, faces and rough wool lit by flickering orange fire; sinister, ominous and historically grounded, high-budget live-action cinema with tactile weathered materials. Keep the action clear and physically weighty. The scene is theft and destruction of abandoned property: empty doorways, abandoned homes, no residents or other figures anywhere. Nobody flees or changes clothing. Finish on the same raider lifting the stolen goods with burning roofs behind him, not a parade toward the camera. Sound: two heavy axe impacts and cracking wood, bronze clatter, sack scraping mud, roaring thatch fire, wind and low wordless calls between the three raiders. No intelligible dialogue, narration, music, on-screen writing, modern objects or fantasy costume.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take low tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Deep twilight dusk in a deserted ancient frontier village of timber-and-thatch huts around 300 BCE. Seen from a front-three-quarter angle, three rugged raiders in rough dark wool cloaks, leather vests, and hide boots stride purposefully along the empty dirt village lane past closed wooden doors and overturned wicker baskets. The lead raider holds a single burning wooden pitch torch steadily upright in his right hand, casting warm flickering orange firelight across the timber walls and dusty ground, while the two raiders immediately behind him carry a single closed iron-bound wooden strongbox steadily between them by its side handles as they advance toward the dark forest edge. Consistent flame, solid unchanging strongbox, natural walking strides, zero gore or destruction. Crackling torch fire, heavy boots crunching on dirt and gravel, creaking leather, and cool evening wind. Pure natural environmental audio only, zero voices, zero grunts, zero speech, zero music.
 
-Delivery:
-The exact approved source bytes are published without trimming, grading or re-encoding.
-H.264/AAC, 1280x720, measured duration 10.026667 seconds, 6,772,252 bytes.
-SHA-256: c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd
-Immutable URL: https://cinematics.playlegatum.com/barbarian-raid/c79f7a371fadd518162b465c37b2aa2857336793aa6ae8f766135a89188426cd.mp4
-Full remote GET matches bytes/SHA-256; video/mp4 and immutable caching verified.
-Range bytes=0-1023 returns 206, 1024 bytes and Access-Control-Allow-Origin: *.
-Masters remain outside Git. Earlier objects are preserved for existing builds.
-
-Review and integration:
-Maintainer accepted this cut after viewing it. Frame review at 4fps found three
-consistent raiders and no civilians. The latter half settles into inspecting loot.
-Earlier combat/civilian cuts were rejected, including a character-role morph.
-Independent listening/art review and actual game-trigger verification are not
-claimed here. This manifest addition alone does not add the first-raid trigger;
-that remains in #922, along with the original map loot effect.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart barbarian-raid.mp4

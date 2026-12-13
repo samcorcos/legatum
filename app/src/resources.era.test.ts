@@ -3,11 +3,12 @@ import { expect, it } from 'vitest';
 import { RULES } from './data';
 import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, SUPPLY_TIERS, eraResource, isStrategic, unitNeed, resourceBenefitLines, supplyRuleText, supplyPerMine, fixClause } from './resources';
 
-it('the nine resources split into four bonus ones and five strategic ones in era order', () => {
-  expect(RESOURCES).toHaveLength(9);
+it('the ten resources split into five bonus ones and five strategic ones in era order', () => {
+  expect(RESOURCES).toHaveLength(10);
   expect(RESOURCES.filter(isStrategic).sort()).toEqual([...STRATEGIC_RESOURCES].sort());
   expect(STRATEGIC_RESOURCES).toEqual(['Iron', 'Niter', 'Coal', 'Oil', eraResource(8)]);
   expect(RESOURCE_INFO.Copper.class).toBe('Bonus');
+  expect(RESOURCE_INFO.Fish.class).toBe('Bonus');
 });
 
 it('every era resource is strategic and every strategic resource is some era’s', () => {
@@ -34,6 +35,8 @@ it('turn-1 units and civilians are free, a Classical unit uses Iron, and an upgr
 it('German deposit, tile, and improvement copy uses doubled supply', () => {
   expect(supplyRuleText('Iron', 'Germany')).toContain('supplies 4 Iron, 6 with a Mine');
   expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('Supplies 4 Iron inside your borders, 6 with a Mine');
+  expect(resourceBenefitLines('Niter', ['Gunpowder'], 'Germany')).toContain('Used by your gunpowder units and Banks');
+  for (const r of STRATEGIC_RESOURCES) expect(resourceBenefitLines(r, [], 'Rome').some((l) => l.startsWith('Used by your ')), r).toBe(true);
   expect(supplyPerMine('Germany')).toBe(2);
   expect(fixClause('Iron', true, 'Germany')).toContain('+2 Iron');
   expect(supplyRuleText('Iron', 'India')).toContain('supplies 2 Iron, 3 with a Mine');

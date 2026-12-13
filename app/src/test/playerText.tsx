@@ -21,7 +21,6 @@ import { hallCardText } from '../ui/goalText';
 import { FactionSheetView } from '../ui/FactionPicker';
 import { GUIDE_SECTIONS, GuideContent } from '../ui/GuideContent';
 import { tileDefenceText } from '../ui/TileCard';
-import { siegeCityHint } from '../ui/UnitPanel';
 import { POSTGAME_ARMY_TEXT } from '../ui/PostGameReport';
 import { TILE_RELEASE_RULE } from '../ui/cityTerritoryText';
 import { tileFocusNoteText } from '../ui/bits';
@@ -36,7 +35,6 @@ export function interfaceText(): TextGroup[] {
     { label: 'city territory', blocks: [TILE_RELEASE_RULE] },
     { label: 'city tile focus', blocks: [tileFocusNoteText('Balanced', 'no active build')] },
     { label: 'Hills tile card', blocks: [tileDefenceText(3)] },
-    { label: 'unit siege hint', blocks: [siegeCityHint(4)] },
     { label: 'post-game army column', blocks: [POSTGAME_ARMY_TEXT] },
   ];
 }

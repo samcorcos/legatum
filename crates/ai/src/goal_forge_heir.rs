@@ -59,18 +59,9 @@ impl Planner<'_> {
         !goals::rule_switched_off(self.view().rule_experiments, goals::GoalRule::Factories)
     }
 
-    fn forge_planning(&self) -> bool {
+    pub(crate) fn forge_open(&self) -> bool {
         self.faction == Faction::Germany
             && self.germany_goal_on()
-            && self
-                .view()
-                .research
-                .known
-                .contains(&legatum_core::TechId::IronWorking)
-    }
-
-    pub(crate) fn forge_open(&self) -> bool {
-        self.forge_planning()
             && self
                 .view()
                 .research
@@ -99,28 +90,25 @@ impl Planner<'_> {
         building: BuildingKind,
         turns: i32,
     ) -> i32 {
-        if !self.forge_planning()
-            || self.foundries_to_goal() == 0
-            || self.city_has_factory(c)
-            || turns < 0
-            || turns + 10 > self.turns_remaining()
-        {
+        let share = self.factory_goal_value(c, turns);
+        if share == 0 {
             return 0;
         }
         let d = c.detail.as_ref().expect("own city detail");
         let percent = match building {
+            BuildingKind::Granary
+                if self.difficulty == legatum_core::AiDifficulty::Hard
+                    && c.population < 4
+                    && data::has_building(&d.buildings, BuildingKind::Workshop)
+                    && !data::has_building(&d.buildings, BuildingKind::Granary) =>
+            {
+                25
+            }
             BuildingKind::Workshop if !data::has_building(&d.buildings, BuildingKind::Workshop) => {
                 35
             }
-            BuildingKind::Forge if self.forge_open() => 100,
+            BuildingKind::Forge => 100,
             _ => 0,
-        };
-        let share = if self.forge_open() {
-            self.factory_goal_value(c, turns)
-        } else {
-            LAST_FACTORY_VALUE_PER_VP
-                * goals::spec_in(self.view().rule_experiments, self.faction).vp as i32
-                / self.foundries_to_goal()
         };
         share * percent / 100
     }
@@ -146,16 +134,10 @@ impl Planner<'_> {
         resource: legatum_core::resources::Resource,
     ) -> i32 {
         use legatum_core::resources::Resource::Iron;
-        if !self.forge_planning() || self.foundries_to_goal() == 0 || resource != Iron {
+        if !self.forge_open() || self.foundries_to_goal() == 0 || resource != Iron {
             return 0;
         }
-        let need = self
-            .ctx
-            .own_cities
-            .iter()
-            .filter(|c| !self.city_has_factory(c))
-            .count() as i32;
-        let need = need.min(self.foundries_to_goal());
+        let need = (self.factories_missing() as i32).min(self.foundries_to_goal());
         let spare = self
             .view()
             .supply
@@ -194,21 +176,14 @@ impl Planner<'_> {
         {
             return 0;
         }
-        let holds = self.view().players.iter().any(|p| {
+        let Some(owner) = self.view().players.iter().find(|p| {
             p.id == city.owner
                 && p.faction == Faction::Germany
                 && holds_goal(p.vp_sources.as_slice(), city.owner)
-        });
-        if !holds {
+        }) else {
             return 0;
-        }
-        let cities = self
-            .view()
-            .players
-            .iter()
-            .find(|p| p.id == city.owner)
-            .unwrap()
-            .cities as i32;
+        };
+        let cities = owner.cities as i32;
         let target = data::GERMANY_GOAL_CITIES;
         50 * goals::spec_in(self.view().rule_experiments, Faction::Germany).vp as i32
             * target
@@ -230,7 +205,27 @@ impl Planner<'_> {
         {
             return 0;
         }
-        goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP
+        let base = goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP;
+        // Hard Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
+        // can finish it in <= 24 turns (or turn >= 95) so a 40-turn build at T50-T90 does not
+        // freeze early expansion, Science, and Gold infrastructure; once ready or started, scale
+        // by build duration so short Farms/routine builds do not interrupt it.
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
+            let already_started = c.detail.as_ref().is_some_and(|d| {
+                d.producing
+                    == Some(legatum_core::ProductionItem::Building {
+                        building: BuildingKind::WallsOfConstantinople,
+                    })
+            });
+            if already_started {
+                return base.max(450 * turns.clamp(1, 28));
+            }
+            if turns > 24 && self.view().turn < 95 {
+                return 0;
+            }
+            return base.max(375 * turns.clamp(1, 24));
+        }
+        base
     }
 
     /// What taking `city` denies through the Walls of Constantinople: their goal VP, which the

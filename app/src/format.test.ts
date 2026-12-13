@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { tileIndex } from './hex';
-import type { Event, Faction, PlayerView, ProductionItem } from './types';
-import { BUILDING_KINDS, TECHS, UNIT_KINDS } from './data';
+import type { Event, Faction, PlayerView, ProductionItem, UnitKind } from './types';
+import { BUILDING_KINDS, itemName, TECHS, UNIT_KINDS } from './data';
 import { withWorldAges } from './test/vpV2Fixture';
 import {
   cityStrengthRule,
@@ -11,6 +11,7 @@ import {
   formatBreakdown,
   formatEvent,
   formatEvents,
+  lineSegments,
   MOVE_STOPPED_PREFIX,
   PEACE_BLOCK_PREFIX,
   OUTMATCHED_PREFIX,
@@ -36,6 +37,8 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
   const empireOf = (id: number) => (id === 2 ? 'Aztecs' : 'Rome');
   expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated');
   expect(formatEvent({ type: 'PlayerEliminated', player: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 3, rebels: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated and 3 of its units became barbarian rebels');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
 it('reports the capture resistance', () => {
@@ -92,6 +95,28 @@ it('names the tile an improvement was built on, by bearing, never coordinates', 
   expect(formatEvent({ type: 'ItemBought', city: 1, owner: 0, item, gold: 80 }, ctx).text).toMatch(/bought Mine, 1\u00a0tile\u00a0.* for 80 Gold/);
 });
 
+it('reports Walls fortification upgrades by upgrade count and distinguishes repair at the cap', () => {
+  const item: ProductionItem = { kind: 'Building', building: 'UpgradeWalls' };
+  const firstUpgradeCtx: ReportContext = {
+    ...ctx,
+    cityWallsLevel: () => 5,
+    cityWallsUpgrades: (_id, when) => (when === 'before' ? 0 : 1),
+  };
+  expect(formatEvent({ type: 'ProductionCompleted', city: 1, owner: 0, item }, firstUpgradeCtx).text)
+    .toBe('Tithe Station fortified its Walls (+10%)');
+  expect(formatEvent({ type: 'ItemBought', city: 1, owner: 0, item, gold: 480 }, firstUpgradeCtx).text)
+    .toBe('Tithe Station bought Upgrade Walls (+10%) for 480 Gold');
+  const repairCtx: ReportContext = {
+    ...ctx,
+    cityWallsLevel: () => 5,
+    cityWallsUpgrades: () => 5,
+  };
+  expect(formatEvent({ type: 'ProductionCompleted', city: 1, owner: 0, item }, repairCtx).text)
+    .toBe('Tithe Station repaired its Walls');
+  const wonder = formatEvent({ type: 'MegaprojectStarted', city: 1, owner: 0, building: 'MaribDam' }, ctx);
+  expect(wonder.details).toEqual(['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.']);
+});
+
 const battle: Event = {
   type: 'Battle',
   attacker: 7,
@@ -109,6 +134,33 @@ const battle: Event = {
   ranged: false,
   meeting: false,
 };
+
+describe('victory reports', () => {
+  const viewer: ReportContext = { ...ctx, teamId: 0, empireName: () => 'India' };
+
+  it.each([
+    ['AI 2 held 13 of 12 VP for 7 turns', 'India wins by holding 13 of 12 VP for 7 turns'],
+    ['AI 2 is the last team standing', 'India wins as the last team standing'],
+    ["AI 2 holds the last capital: every rival's capital has fallen", 'India wins by holding the last capital'],
+    ['AI 2 has the most VP (8) at the turn limit', 'India wins with the most VP (8) at the turn limit'],
+    ['AI 2 held 10 of 10 VP for 10 turns in another mode', 'India wins'],
+  ])('names the winning empire once for %s', (reason, text) => {
+    expect(formatEvent({ type: 'GameWon', team: 2, reason }, viewer)).toMatchObject({ text, tone: 'bad' });
+  });
+
+  it('addresses the viewer and their team without repeating seat names', () => {
+    expect(formatEvent({ type: 'GameWon', team: 0, reason: 'Player 1 held 10 of 10 VP for 10 turns' }, viewer).text)
+      .toBe('You win by holding 10 of 10 VP for 10 turns');
+    const team = { ...viewer, teamPlayers: () => [0, 1] };
+    expect(formatEvent({ type: 'GameWon', team: 0, reason: 'Ana B. & Ben is the last team standing' }, team).text)
+      .toBe('Your team wins as the last team standing');
+  });
+
+  it('keeps the reason for a draw', () => {
+    expect(formatEvent({ type: 'GameDrawn', reason: 'tied at the turn limit' }, viewer).text)
+      .toBe('The game ends in a draw: tied at the turn limit');
+  });
+});
 
 describe('Alliance reports', () => {
   // Team 0 is the viewer's (Ana & Ben); team 2 is Hollow Crown.
@@ -171,7 +223,7 @@ describe('Alliance reports', () => {
     const onYou = formatEvent(betrayed(2, 0), allianceCtx);
     expect(onYou.text).toBe("Team 2 betrayed you: you won't ally with them until turn 72");
     expect(onYou).toMatchObject({ category: 'diplomacy', tone: 'bad', empire: 2, weight: 2 });
-    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing, or declaring war on an ally, is a betrayal: the betrayed team won't ally with the betrayer for 20 turns."]);
+    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing, declaring war on an ally, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for 20 turns."]);
     const byYou = formatEvent(betrayed(0, 2), allianceCtx);
     expect(byYou.text).toBe("You betrayed Team 2: Team 2 won't ally with you until turn 72");
     expect(byYou.tone).toBe('bad');
@@ -256,7 +308,7 @@ describe('event formatting', () => {
         { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Unit', unit } },
         { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: unit, at },
         { type: 'UnitUpgraded', unit: 7, owner: 0, to: unit, gold: 40 },
-        { type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: unit, level: 2, at },
+        { type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: unit, level: 2, healed: 0, at },
       ]),
       ...BUILDING_KINDS.map((building): Event => ({ type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building } })),
       ...TECHS.map((tech): Event => ({ type: 'TechResearched', player: 0, tech })),
@@ -267,9 +319,11 @@ describe('event formatting', () => {
     }
   });
   it('reports a promotion with its level and strength bonus, on the map', () => {
-    const line = formatEvent({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Musketman', level: 3, at: { q: 4, r: 2 } }, { ...ctx, playerFaction: () => 'Sparta' });
+    const line = formatEvent({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Musketman', level: 3, healed: 0, at: { q: 4, r: 2 } }, { ...ctx, playerFaction: () => 'Sparta' });
     expect(line.text).toBe('Your Musketman was promoted to level 3 (+30% strength)');
     expect(line).toMatchObject({ category: 'combat', tone: 'good', at: { q: 4, r: 2 }, promotion: { level: 3, faction: 'Sparta' } });
+    const healed = formatEvent({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Musketman', level: 3, healed: 11, at: { q: 4, r: 2 } }, { ...ctx, playerFaction: () => 'Sparta' });
+    expect(healed.text).toBe('Your Musketman was promoted to level 3 (+30% strength, +11 health)');
   });
   it('reports bankruptcy disbands with the treasury shortfall', () => {
     const line = formatEvent({ type: 'UnitDisbanded', unit: 7, owner: 0,
@@ -405,7 +459,7 @@ describe('event formatting', () => {
     expect(mine.category).toBe('combat');
     expect(mine.text).toBe("Tithe Station fired on Hollow Crown's Scout: −14 health (66 left)");
     expect(mine.details[0]).toBe('Strength 16 (City 10, Population +6) vs 8 (Scout 5, Hills terrain +5, Wounded −2)');
-    expect(mine.details.join(' ')).toContain('weakest (least health) visible enemy military unit within 2 tiles');
+    expect(mine.details.join(' ')).toContain('fires at the enemy military unit with the least health within 2 tiles');
     expect(mine.tone).toBe('good');
     const theirs = formatEvent({ ...shot, attacker_owner: 2, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Spearman' } } as Event, ctx);
     expect(theirs.text).toBe("Hollow Crown's city Tithe Station fired on your Spearman: −14 health (66 left)");
@@ -558,6 +612,15 @@ describe('event formatting', () => {
       at: { q: 2, r: 2 },
     });
     expect(formatEvent({ type: 'TechResearched', player: 0, tech: 'Philosophy' }, ctx).text).toBe('You researched Philosophy');
+  });
+
+  it('calls out fallen named veterans in the turn report', () => {
+    const fallen = formatEvent(
+      { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 2, r: 2 }, unit_name: '1st Legio' },
+      ctx,
+    );
+    expect(fallen.text).toBe('1st Legio (your Spearman) fell at this tile');
+    expect(fallen.tone).toBe('bad');
   });
 
   it('collapses single-step moves into one line per unit and keeps paths for animation', () => {
@@ -774,7 +837,12 @@ it('reads the supply events: found, short and restored', () => {
   expect(short).toMatchObject({ text: 'Short of Iron: 2 buildings or units are idle. You have 6 Iron and need 8. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', tone: 'bad', category: 'economy', icon: 'resource-iron', at: here });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 2, used: 3 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have 2 Coal and need 3. Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toContain('You have no Coal and need 1. Bring a Coal deposit inside your borders');
+  // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2 }, { ...ctx, levyUntil: () => 170 }).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored: every building and unit works again', tone: 'good' });
+  // The last user was lost: nothing came back, so no restoration claim (with or without a Levy).
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 0, used: 0 }, { ...ctx, levyUntil: () => 162 }).text).toBe('No building or unit uses Coal any more');
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 2, used: 0 }, ctx).text).not.toContain('restored');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 1, supplied: 1, used: 2 }, { ...ctx, idleSupplyNames: () => ['Bomber'] }).text).toContain('Short of Oil: 1 building or unit is idle. Idle: Bomber.');
 });
 
@@ -911,6 +979,30 @@ describe('the Mongols’ Yam Relay Station in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 30, ordered: true };
     expect(formatEvent(event, ctx).text).toBe('You razed at this tile and gained 30 Gold');
   });
+  it('reports a gradual raze tick with remaining population, countdown, Gold, and owner-only stop guidance', () => {
+    const tick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
+    const ownLine = formatEvent(tick, ctx);
+    expect(ownLine.text).toContain('You are razing');
+    expect(ownLine.text).toContain('−1 population (2 left, 2 turns left) (+10 Gold)');
+    expect(ownLine.details[0]).toContain('Turn Raze off in the city panel');
+
+    const noGoldTick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 1, gold: 0 };
+    expect(formatEvent(noGoldTick, ctx).text).toContain('−1 population (1 left, 1 turn left)');
+    expect(formatEvent(noGoldTick, ctx).text).not.toContain('Gold');
+
+    // Teammate (player 1 is on player 0's team in ctx) must not receive owner-only stop instructions.
+    const allyTick: Event = { type: 'CityRazeTick', city: 1, owner: 1, from: 2, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
+    const allyLine = formatEvent(allyTick, ctx);
+    expect(allyLine.text).toContain('Ben is razing');
+    expect(allyLine.details[0]).not.toContain('Turn Raze off');
+    expect(allyLine.details[0]).toContain('Capturing the city clears razing');
+
+    // Rival sees accurate capture wording without promising full remaining population after capture.
+    const rivalTick: Event = { type: 'CityRazeTick', city: 1, owner: 2, from: 0, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
+    const rivalLine = formatEvent(rivalTick, ctx);
+    expect(rivalLine.text).toContain('Hollow Crown is razing');
+    expect(rivalLine.details[0]).toBe('Capturing the city clears razing and cancels that turn’s raze loss.');
+  });
 
   it('adds the warband camp to a sack line, only when present, and names no technology', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 180, camp: { q: 3, r: 2 } };
@@ -957,3 +1049,223 @@ it('city strength counts City, Population and Walls only: Walls upgrades add to 
   expect(rule).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Walls, less damage\./);
   expect(rule).not.toMatch(/upgrade/);
 });
+
+it('isolates a fallen veteran unit name as a literal segment so Names like "1 Gold" are not rewritten by Amounts', () => {
+  const line = formatEvent(
+    { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 2, r: 2 }, unit_name: '1 Gold' },
+    ctx,
+  )!;
+  expect(line.literalPrefix).toBe('1 Gold');
+  const segs = lineSegments(line);
+  expect(segs[0]).toEqual({ text: '1 Gold', literal: true });
+  expect(segs.map((s) => s.text).join('')).toBe(line.text);
+  expect(segs.slice(1).every((s) => !s.literal)).toBe(true);
+});
+
+it('preserves a fallen veteran name as a single literal loss line during a combined assault and never mutates player-authored casing', () => {
+  const atHex = { q: 2, r: 2 };
+  const battleBase = {
+    type: 'Battle' as const,
+    attacker_owner: 1,
+    attacker_at: { q: 2, r: 1 },
+    defender: { kind: 'Unit' as const, unit: 7, owner: 0, unit_kind: 'Spearman' as const },
+    at: atHex,
+    ranged: false,
+    meeting: false,
+    damage_to_defender: 60,
+    damage_to_attacker: 15,
+    defender_hp_after: 0,
+    attacker_hp_after: 85,
+    attacker_strength: { total: 10, parts: [] },
+    defender_strength: { total: 10, parts: [] },
+    attacker_roll: 0,
+    defender_roll: 0,
+  };
+  const lines = formatEvents([
+    { ...battleBase, attacker: 21, defender_hp_after: 40 },
+    { ...battleBase, attacker: 22, attacker_at: { q: 3, r: 2 }, defender_hp_after: 0 },
+    { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: atHex, unit_name: '1 Gold' },
+  ], ctx);
+  const combat = lines.filter((l) => l.category === 'combat');
+  expect(combat).toHaveLength(1);
+  expect(combat[0].literalPrefix).toBe('1 Gold');
+  expect(combat[0].text).toContain('1 Gold (your Spearman) fell');
+  expect(combat[0].text).toContain('combined assault');
+  expect(lineSegments(combat[0])[0]).toEqual({ text: '1 Gold', literal: true });
+
+  // A player-authored name starting with "an unknown empire" must not be capitalized by line().
+  const literalLine = formatEvent(
+    { type: 'UnitDestroyed', unit: 8, owner: 0, unit_kind: 'Spearman', at: atHex, unit_name: 'an unknown empire guard' },
+    ctx,
+  )!;
+  expect(literalLine.text.startsWith('an unknown empire guard (')).toBe(true);
+  expect(literalLine.literalPrefix).toBe('an unknown empire guard');
+});
+
+describe('upgrade report', () => {
+  const player = (id: number, faction: Faction) => ({ id, name: `P${id}`, faction, team: id, is_human: id === 0, alive: true, vp: 0, vp_sources: [], cities: 1, faction_goal_done: false });
+  const viewWith = (faction: Faction, units: { id: number; kind: string }[], aircraft: { id: number; kind: string }[] = []) => ({
+    me: 0, team: 0, cities: [], diplomacy: { relations: [] }, players: [player(0, faction)],
+    units: units.map((u) => ({ ...u, owner: 0, pos: { q: 1, r: 1 } })),
+    aircraft: aircraft.map((a) => ({ ...a, owner: 0 })),
+  } as unknown as PlayerView);
+  const upgrade = (to: UnitKind, unit = 7): Event => ({ type: 'UnitUpgraded', unit, owner: 0, to, gold: 210 });
+
+  it('names the unit it was before the upgrade, never the new kind twice', () => {
+    const ctx = contextFromViews(viewWith('Switzerland', [{ id: 7, kind: 'Spearman' }]), viewWith('Switzerland', [{ id: 7, kind: 'Rifleman' }]));
+    expect(formatEvent(upgrade('Rifleman'), ctx).text).toBe('Your Spearman upgraded to Rifleman for 210 Gold');
+  });
+  it("uses the faction's own unit names on both sides", () => {
+    const ctx = contextFromViews(viewWith('Sparta', [{ id: 7, kind: 'Spearman' }]), viewWith('Sparta', [{ id: 7, kind: 'Pikeman' }]));
+    const from = itemName({ kind: 'Unit', unit: 'Spearman' }, 'Sparta');
+    const to = itemName({ kind: 'Unit', unit: 'Pikeman' }, 'Sparta');
+    expect(formatEvent(upgrade('Pikeman'), ctx).text).toBe(`Your ${from} upgraded to ${to} for 210 Gold`);
+  });
+  it('names no source when the earlier view is unknown', () => {
+    const ctx = contextFromViews(null, viewWith('Switzerland', [{ id: 7, kind: 'Rifleman' }]));
+    expect(formatEvent(upgrade('Rifleman'), ctx).text).toBe('Your unit upgraded to Rifleman for 210 Gold');
+  });
+  it('names an upgraded aircraft by its old kind', () => {
+    const ctx = contextFromViews(viewWith('Germany', [], [{ id: 40, kind: 'Biplane' }]), viewWith('Germany', [], [{ id: 40, kind: 'Fighter' }]));
+    expect(formatEvent(upgrade('Fighter', 40), ctx).text).toBe('Your Biplane upgraded to Fighter for 210 Gold');
+  });
+});
+
+describe('air strike volleys and bombardment city destruction (#1719)', () => {
+  const b = (total: number) => ({ total, parts: [] });
+  const strike = (attacker: number, damage: number, hpAfter: number): Event => ({
+    type: 'Battle',
+    attacker,
+    attacker_owner: 0,
+    defender: { kind: 'Unit', unit: 90, owner: 2, unit_kind: 'Tank' },
+    at: { q: 2, r: 2 },
+    attacker_at: { q: 0, r: 0 },
+    attacker_strength: b(90),
+    defender_strength: b(50),
+    attacker_roll: 0,
+    defender_roll: 0,
+    meeting: false,
+    damage_to_attacker: 0,
+    damage_to_defender: damage,
+    attacker_hp_after: 100,
+    defender_hp_after: hpAfter,
+    ranged: true,
+    air_strike: true,
+  });
+
+  it('groups six air strikes against a 32-HP garrison into one line capped at 32 health and one destruction', () => {
+    const bomberCtx: ReportContext = {
+      ...ctx,
+      unitKind: (id) => (id >= 10 && id <= 15 ? 'Bomber' : ctx.unitKind(id)),
+      unitHpBefore: (id) => (id === 90 ? 32 : null),
+    };
+    const damages = [222, 155, 108, 95, 88, 74];
+    const events: Event[] = [
+      ...damages.map((d, i) => strike(10 + i, d, 0)),
+      { type: 'UnitDestroyed', unit: 90, owner: 2, unit_kind: 'Tank', at: { q: 2, r: 2 } },
+    ];
+    const lines = formatEvents(events, bomberCtx).filter((l) => l.category === 'combat');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toBe("Your 6 Bombers struck Hollow Crown's Tank at this tile: −32 health, destroyed");
+    expect(lines[0].details).toHaveLength(6);
+    expect(lines[0].details[0]).toContain('222 damage');
+    expect(lines[0].details[0]).not.toContain('raw damage');
+  });
+
+  it('omits raw overkill damage on a volley kill when starting HP is unknown or a same-turn upgrade intervened', () => {
+    const bomberCtx: ReportContext = {
+      ...ctx,
+      unitKind: (id) => (id >= 10 && id <= 11 ? 'Bomber' : ctx.unitKind(id)),
+      unitHpBefore: () => null,
+    };
+    const lines = formatEvents([strike(10, 222, 0), strike(11, 155, 0)], bomberCtx).filter((l) => l.category === 'combat');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toBe("Your 2 Bombers struck Hollow Crown's Tank at this tile: destroyed");
+
+    // If a Castrum upgrade intervened on the same turn, turn-start HP (32) is stale and must not be printed as the loss.
+    const upgradedCtx: ReportContext = { ...bomberCtx, unitHpBefore: (id) => (id === 90 ? 32 : null) };
+    const upgradedLines = formatEvents([
+      { type: 'UnitUpgraded', unit: 90, owner: 2, to: 'Tank', gold: 100 },
+      strike(10, 222, 0),
+      strike(11, 155, 0),
+    ], upgradedCtx).filter((l) => l.category === 'combat');
+    expect(upgradedLines).toHaveLength(1);
+    expect(upgradedLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's Tank at this tile: destroyed");
+
+    // A single lethal ranged hit after a same-turn UnitUpgraded also omits the HP debit and keeps damage in details.
+    const singleUpgraded = formatEvents([
+      { type: 'UnitUpgraded', unit: 90, owner: 2, to: 'Tank', gold: 100 },
+      strike(10, 222, 0),
+    ], upgradedCtx).filter((l) => l.category === 'combat');
+    expect(singleUpgraded).toHaveLength(1);
+    expect(singleUpgraded[0].text).toBe("Your Bomber bombarded Hollow Crown's Tank at this tile, from 4 tiles NW: destroyed");
+    expect(singleUpgraded[0].details.join(' ')).toContain('Dealt 222 damage');
+  });
+
+  it('reports city volley total damage separately from remaining city health, including already-fallen cities', () => {
+    const cityStrike = (attacker: number, damage: number, hpAfter: number): Event => ({
+      type: 'Battle',
+      attacker,
+      attacker_owner: 0,
+      defender: { kind: 'City', city: 1, owner: 2 },
+      at: { q: 2, r: 2 },
+      attacker_at: { q: 0, r: 0 },
+      attacker_strength: b(90),
+      defender_strength: b(40),
+      attacker_roll: 0,
+      defender_roll: 0,
+      meeting: false,
+      damage_to_attacker: 0,
+      damage_to_defender: damage,
+      attacker_hp_after: 100,
+      defender_hp_after: hpAfter,
+      ranged: true,
+      air_strike: true,
+    });
+    const bomberCtx: ReportContext = {
+      ...ctx,
+      unitKind: (id) => (id >= 10 && id <= 11 ? 'Bomber' : ctx.unitKind(id)),
+      cityHpBefore: (id) => (id === 1 ? 5 : null),
+    };
+    const fellLines = formatEvents([cityStrike(10, 60, 0), cityStrike(11, 50, 0)], bomberCtx).filter((l) => l.category === 'combat');
+    expect(fellLines).toHaveLength(1);
+    expect(fellLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 110 total damage, the city fell to 0 health");
+
+    const alreadyZeroCtx: ReportContext = { ...bomberCtx, cityHpBefore: (id) => (id === 1 ? 0 : null) };
+    const alreadyZeroLines = formatEvents([cityStrike(10, 40, 0), cityStrike(11, 35, 0)], alreadyZeroCtx).filter((l) => l.category === 'combat');
+    expect(alreadyZeroLines).toHaveLength(1);
+    expect(alreadyZeroLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
+
+    const unknownCityCtx: ReportContext = { ...bomberCtx, cityHpBefore: () => null };
+    const unknownCityLines = formatEvents([cityStrike(10, 40, 0), cityStrike(11, 35, 0)], unknownCityCtx).filter((l) => l.category === 'combat');
+    expect(unknownCityLines).toHaveLength(1);
+    expect(unknownCityLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
+  });
+
+  it('keeps surviving-city bombardment loss and folds last-population bombardment with bombed CityRazed, covering killing-strike overkill', () => {
+    const surviving: Event[] = [
+      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 2, overkill: 1 },
+    ];
+    const survivingLines = formatEvents(surviving, ctx);
+    expect(survivingLines).toHaveLength(1);
+    expect(survivingLines[0].text).toBe("Hollow Crown's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left");
+    expect(survivingLines[0].details[0]).toContain('damage to spare');
+
+    const fatal: Event[] = [
+      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 0, overkill: 1 },
+      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, bombed: true },
+    ];
+    const fatalLines = formatEvents(fatal, ctx);
+    expect(fatalLines).toHaveLength(1);
+    expect(fatalLines[0].text).toBe("You destroyed Hollow Crown's city Tithe Station: its last population killed by air strikes spilling past its garrison");
+    expect(fatalLines[0].details[0]).toContain('damage to spare');
+
+    // Non-bombardment raze stays separate from CityBombarded.
+    const sack: Event[] = [
+      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 1 },
+      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 100 },
+    ];
+    expect(formatEvents(sack, ctx)).toHaveLength(2);
+  });
+});
+

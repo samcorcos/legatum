@@ -76,6 +76,10 @@ export function landmarkCore(b: { x: number; y: number; s: number }) {
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
+const overlapArea = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+  * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
 /** Where a wonder may stand on its tile, as offsets from the centred footprint in hex radii (the first is the centred one). */
 // The last two step a little further aside: they clear a walled town's full ring beside the wonder's tile.
 const SPOTS: readonly (readonly [number, number])[] = [[0, 0], [-0.7, 0], [-0.7, 0.55], [0.7, 0], [0.7, 0.55], [0, 0.8], [-0.75, 0], [0.75, 0]];
@@ -139,15 +143,13 @@ const estimateLabelW = (text: string, hexPx: number) => text.length * markLabelS
  * improvement rings, improvements, other landmarks and their seals), else the least covered; and the first clear place
  * for its label (null: every place is covered, so the tile card names it).
  */
-function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[], labelW: number, banners: readonly Rect[] = covers): { spot: number; label: number | null; lift: number } {
-  const overlap = (a: Rect, r: Rect) =>
-    Math.max(0, Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x)) * Math.max(0, Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y));
+function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[], labelW: number, banners: readonly Rect[]): { spot: number; label: number | null; lift: number } {
   const pad = hexPx * 0.15;
   const grow = (r: Rect) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad });
   const padded = covers.map(grow), hard = banners.map(grow);
   // A banner or a town hides the seal (they draw over it), so in a crowd any overlap with one outweighs all the rest:
   // the seal then sits over a neighbour's farm or medallion instead, and is drawn above them (`drawLandmarkSeals`).
-  const hit = (rect: Rect) => padded.reduce((sum, r) => sum + overlap(rect, r), 0) + 1e6 * hard.reduce((sum, r) => sum + overlap(rect, r), 0);
+  const hit = (rect: Rect) => padded.reduce((sum, r) => sum + overlapArea(rect, r), 0) + 1e6 * hard.reduce((sum, r) => sum + overlapArea(rect, r), 0);
   // As bannerLift (render.ts): a counter whose head a banner would cover rises to the banner's top, at most half a hex.
   const t = tokenHalf(hexPx);
   let raise = 0;
@@ -159,7 +161,7 @@ function markSpot(c: { x: number; y: number }, hexPx: number, covers: readonly R
   let best = 0, least = Infinity;
   for (let i = 0; i < MARK_SPOT_COUNT; i++) {
     const n = hit(markRects(c, hexPx, i, 0, 0, lift).ring);
-    if (n === 0) { best = i; least = 0; break; }
+    if (n === 0) { best = i; break; }
     if (n < least) { best = i; least = n; }
   }
   for (let at = 0; at < MARK_LABEL_PLACES; at++) if (hit(markRects(c, hexPx, best, at, labelW, lift).label) === 0) return { spot: best, label: at, lift };
@@ -220,7 +222,7 @@ const OLD_BOX = 3;
 const GROUND_DROP = 0.1;
 
 /** A wonder's box at the towns' world scale (`k` from worldScale.json): its painting's centre near its hex centre, nudged by `spot`. */
-function boxAt(c: { x: number; y: number }, hexPx: number, spot: readonly [number, number], k = landmarkWorldScale(null)) {
+function boxAt(c: { x: number; y: number }, hexPx: number, spot: readonly [number, number], k: number) {
   const s = hexPx * OLD_BOX * k;
   // The nudge scales with the painting, so a nudged wonder still stands in its own hex.
   return { x: c.x - s / 2 + spot[0] * hexPx * k, y: c.y + GROUND_DROP * hexPx - s / 2 + spot[1] * hexPx * k, s };
@@ -239,10 +241,8 @@ export function townCover(c: { x: number; y: number }, hexPx: number, scale = 1)
 
 /** Which of SPOTS keeps the painting clearest of `covers` (banners and earlier landmarks, never moving units). */
 function landmarkSpot(c: { x: number; y: number }, hexPx: number, covers: readonly Rect[], k: number) {
-  const overlap = (a: Rect, r: Rect) =>
-    Math.max(0, Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x)) * Math.max(0, Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y));
   // Whole-box overlap keeps clear of banners; the solid core counts twice more so the facade stays clear.
-  const covered = (b: ReturnType<typeof boxAt>) => covers.reduce((sum, r) => sum + overlap({ x: b.x, y: b.y, w: b.s, h: b.s }, r) + 2 * overlap(landmarkCore(b), r), 0);
+  const covered = (b: ReturnType<typeof boxAt>) => covers.reduce((sum, r) => sum + overlapArea({ x: b.x, y: b.y, w: b.s, h: b.s }, r) + 2 * overlapArea(landmarkCore(b), r), 0);
   let best = SPOTS[0], least = covered(boxAt(c, hexPx, best, k));
   for (const spot of SPOTS.slice(1)) { const n = covered(boxAt(c, hexPx, spot, k)); if (n < least) { best = spot; least = n; } }
   return best;

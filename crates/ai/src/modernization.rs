@@ -3,8 +3,8 @@ use crate::{composition, scripted::Planner};
 use legatum_core::view::UnitView;
 use legatum_core::{Faction, Hex, Order, UnitKind, army, combat, data, resources};
 
-/// Gene `strike_upgrade_wait`: a unit this close to a home city with an at-war enemy unit this
-/// close to it is defending, so it may still upgrade.
+/// A unit this close to a home city with an at-war enemy unit this close to it is defending,
+/// not part of a strike.
 const HOME_DOOR: i32 = 4;
 
 impl Planner<'_> {
@@ -188,17 +188,86 @@ impl Planner<'_> {
         self.decisions.modern_army > 0 && self.era_lag(kind) >= 2
     }
 
+    /// Whether `no_obsolete_supply_fallback` is active for this planner.
+    pub(crate) fn no_obsolete_supply_fallback(&self) -> bool {
+        self.decisions.no_obsolete_supply_fallback > 0
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+    }
+
+    /// Whether a below-floor unit training option (`turns` to complete) is preserved because
+    /// the city survives all combat phases before completion (`strike_turns < turns`, since
+    /// combat precedes production in the resolver), and adding `unit` prevents capture from
+    /// a later approaching front (`turns <= strike_turns <= DOOR_TURNS`). Same-turn and
+    /// pre-completion falls cannot be saved by `SetProduction` and stay on the purchase path.
+    pub(crate) fn obsolete_defender_saves_city(
+        &self,
+        city: &legatum_core::view::CityView,
+        unit: UnitKind,
+        turns: i32,
+    ) -> bool {
+        if !self.no_obsolete_supply_fallback() || turns <= 0 {
+            return false;
+        }
+        let v = self.view();
+        if self.defense_risk(city, None).falls {
+            return false;
+        }
+        let earlier = crate::purchase_defense::city_attacks(v, city, &|e, h| {
+            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) < turns
+        });
+        if crate::purchase_defense::city_risk_with(v, city, None, &earlier).falls {
+            return false;
+        }
+        let Some(arrival) = self
+            .ctx
+            .enemy_units
+            .iter()
+            .filter(|e| {
+                e.military
+                    && !e.owner.is_barbarian()
+                    && v.at_war(v.me, e.owner)
+                    && self.ctx.reachable(e.pos, city.pos)
+            })
+            .map(|e| crate::door::strike_turns(e, city.pos))
+            .filter(|&arrival| arrival >= turns && arrival <= crate::door::DOOR_TURNS)
+            .min()
+        else {
+            return false;
+        };
+        let approaching = crate::purchase_defense::city_attacks(v, city, &|e, h| {
+            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) <= arrival
+        });
+        let before = crate::purchase_defense::city_risk_with(v, city, None, &approaching);
+        if !before.falls {
+            return false;
+        }
+        !crate::purchase_defense::city_risk_with(
+            v,
+            city,
+            Some(crate::purchase_defense::purchased_defender(v, city, unit)),
+            &approaching,
+        )
+        .falls
+    }
+
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
     /// the newest of `units` is from `newest`: one era older still serves, two do not.
+    /// Gene `no_obsolete_supply_fallback`: on Hard, also floor at `empire_era - 1` so a
+    /// strategic-supply shortage never collapses the floor back to Era I fodder.
     pub(crate) fn modern_floor(&self, units: impl Iterator<Item = UnitKind>) -> u8 {
         if self.decisions.modern_army == 0 {
             return 0;
         }
-        units
+        let floor = units
             .map(data::unit_era_tier)
             .max()
             .unwrap_or(0)
-            .saturating_sub(1)
+            .saturating_sub(1);
+        if self.no_obsolete_supply_fallback() {
+            floor.max(self.view().era_of(self.view().me).saturating_sub(1))
+        } else {
+            floor
+        }
     }
 
     /// Gold a refit of `kind` leaves in the treasury. Gene `modern_army`: an obsolete unit's
@@ -272,28 +341,9 @@ impl Planner<'_> {
             })
     }
 
-    /// Gene `upgrade_wait`: an upgrade takes all the unit's moves, so a unit that has an
-    /// attack the military passes would take this turn (a profitable shot, strike or
-    /// counterattack on a visible enemy) attacks first and upgrades on a later turn.
-    pub(crate) fn upgrade_waits_for_attack(&self, u: &UnitView) -> bool {
-        // Gene `strike_upgrade_wait`: a unit the running strike counts on keeps its moves.
-        if self.decisions.strike_upgrade_wait > 0 && u.military && self.in_strike(u) {
-            return true;
-        }
-        if self.decisions.upgrade_wait == 0 || !u.military {
-            return false;
-        }
-        // Both read only hostile units and cities (`ctx.enemy_units`, `ctx.enemy_cities`).
-        if u.ranged > 0 {
-            return self.best_shot(u, &Default::default()).is_some();
-        }
-        self.best_strike(u).is_some() || self.counterattack_target(u, None).is_some()
-    }
-
-    /// Gene `strike_upgrade_wait`: whether `u` is part of the strike the plan runs: the active
-    /// campaign's committed force, a running operation's roster, or a unit that reaches an
-    /// assault tile of the routed Campaign's city within the march window (the force its
-    /// forecast priced). An upgrade takes all the unit's moves, so it would arrive a turn late.
+    /// Whether `u` is part of the strike the plan runs: the active campaign's committed force,
+    /// a running operation's roster, or a unit that reaches an assault tile of the routed
+    /// Campaign's city within the march window (the force its forecast priced).
     pub(crate) fn in_strike(&self, u: &UnitView) -> bool {
         if self
             .campaigns
@@ -305,8 +355,7 @@ impl Planner<'_> {
             return true;
         }
         let v = self.view();
-        // A unit near a home city with an enemy army at its door defends, not strikes: its
-        // upgrade is a better defender, not a late arrival.
+        // A unit near a home city with an enemy army at its door defends, not strikes.
         if self.ctx.own_cities.iter().any(|c| {
             c.pos.distance(u.pos) <= HOME_DOOR
                 && self.ctx.enemy_units.iter().any(|e| {
@@ -350,41 +399,15 @@ impl Planner<'_> {
             .any(|(f, _, _)| f.id == u.id)
     }
 
-    /// Gene `capturer_upgrade`: a melee unit that can take a city (it charges) within the strike
-    /// radius of a visible enemy city we are at war with: the unit a capture rests on.
-    fn capturer(&self, u: &UnitView) -> bool {
-        let v = self.view();
-        self.decisions.capturer_upgrade > 0
-            && u.military
-            && composition::charges(u.kind)
-            && self
-                .ctx
-                .enemy_cities
-                .iter()
-                .any(|c| c.visible && v.at_war(v.me, c.owner) && c.pos.distance(u.pos) <= 4)
-    }
-
     /// Spend before optional buildings only when the upgrade's combat gain per Gold wins.
     /// Keep the ordinary solvency reserve, account for supply in the emitted order list.
     pub(crate) fn plan_modernization(&mut self) {
         if self.decisions.modernization_upgrade == 0 {
             return;
         }
-        let wave = if let Some(fund) = self.named_fund() {
-            match fund.kind {
-                crate::gold_hold::FundKind::Upgrade(tech)
-                    if fund.ready && self.gold_left >= fund.cost =>
-                {
-                    Some(tech)
-                }
-                _ => return,
-            }
-        } else {
-            None
-        };
         // The mounted veteran is already paid for and keeps its promotions. Iron that can
         // equip it takes precedence over an idle Forge's future production.
-        if wave.is_none() && self.mongol_horde() && self.decisions.mongol_horde >= 2 {
+        if self.mongol_horde() && self.decisions.mongol_horde >= 2 {
             let veterans: Vec<_> = self
                 .ctx
                 .own_units
@@ -394,8 +417,7 @@ impl Planner<'_> {
                 .collect();
             for u in veterans {
                 let Some(cost) = u.upgrade_cost else { continue };
-                if self.has_acted(u.id) || self.gold_left < cost || self.upgrade_waits_for_attack(u)
-                {
+                if self.has_acted(u.id) || self.gold_left < cost {
                     continue;
                 }
                 let order = Order::UpgradeUnit { unit: u.id };
@@ -417,66 +439,46 @@ impl Planner<'_> {
             .copied()
             .filter_map(|u| {
                 let (gain, cost, _) = self.refit(u)?;
-                if wave.is_some_and(|tech| {
-                    data::unit_stats(u.kind)
-                        .upgrades_to
-                        .and_then(|to| data::unit_stats(to).requires)
-                        != Some(tech)
-                }) {
-                    return None;
-                }
-                // The view prices only an upgrade affordable now; the captor's is saved for.
-                let immediate = u.upgrade_cost.or(self.capturer(u).then_some(cost))?;
+                // The view prices only an upgrade affordable now.
+                let immediate = u.upgrade_cost?;
                 let byz_cap = self.byz_capital_defender_upgrade(u);
+                let rome_castrum_heal = self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && !self
+                        .view()
+                        .rule_experiments
+                        .rule_off(legatum_core::experiments::FactionRule::RomeCastrum)
+                    && u.hp < data::UNIT_HP
+                    && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee)
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos == u.pos && c.walls);
                 let score =
                     i64::from(gain) * 1000 * i64::from(self.decisions.modernization_upgrade)
                         / (i64::from(cost.max(1)) * 100);
                 let score = if byz_cap {
                     score * 4
-                } else if self.capturer(u) {
-                    score * i64::from(100 + self.decisions.capturer_upgrade) / 100
+                } else if rome_castrum_heal && u.hp <= 75 {
+                    score * 3
+                } else if rome_castrum_heal {
+                    score * 2
                 } else {
                     score
                 };
-                (wave.is_some() || byz_cap || score > alternative)
+                (byz_cap || (rome_castrum_heal && u.hp <= 75) || score > alternative)
                     .then_some((score, u, immediate, cost))
             })
             .collect();
         candidates.sort_by_key(|(score, u, _, _)| (std::cmp::Reverse(*score), u.id));
-        // Gene `capturer_upgrade`: the best refit that can be ordered is the captor's and Gold
-        // comes in within the march window: keep its cost in hand rather than spend it on a
-        // lesser refit or a later purchase (they respect `gold_reserve`).
-        if wave.is_none() && self.decisions.capturer_upgrade > 0 {
-            let income = self.view().economy.gold_per_turn.total.max(0);
-            let orderable = |u: &UnitView| {
-                let order = Order::UpgradeUnit { unit: u.id };
-                let mut orders = self.orders.clone();
-                orders.push(order.clone());
-                !self.has_acted(u.id)
-                    && !self.upgrade_waits_for_attack(u)
-                    && crate::supply::within_budget(self.view(), orders).contains(&order)
-            };
-            if let Some((_, u, _, total)) = candidates.iter().find(|(_, u, _, _)| orderable(u))
-                && self.capturer(u)
-                && self.gold_left - total < self.gold_reserve()
-                && self.gold_left + income * self.decisions.march_turns - total
-                    >= self.gold_reserve()
-            {
-                self.modernization_savings += *total;
-                return;
-            }
-        }
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
-                || (wave.is_some()
-                    && (self.gold_left < total || !self.affordable_beyond_runway(total)))
                 || (byz_cap && self.gold_left < immediate)
-                || (wave.is_none()
-                    && !byz_cap
+                || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
-                || self.upgrade_waits_for_attack(u)
             {
                 continue;
             }
@@ -561,25 +563,14 @@ impl Planner<'_> {
             })
             .collect::<Vec<_>>()
         {
-            if self
-                .view()
-                .tile(u.pos)
-                .is_some_and(|t| t.owner == Some(self.view().me))
-            {
-                continue;
-            }
-            // The Colonia's founder rests to heal for its founding (`plan_colonia`): a refit
-            // walk would undo that rest (seed 9000 game 118 lost two turns of healing to it).
-            if self.colonia_founder == Some(u.id) {
-                if self.decision_trace.is_some() {
-                    let mut row = crate::DecisionOption::new(
-                        "colonia",
-                        format!("unit={:?} modernization return", u.id),
-                        "gated_out",
-                    );
-                    row.gate = Some("Colonia founder keeps its rest".into());
-                    self.note_option(row);
-                }
+            let in_upgrade_spot = if self.no_gold() {
+                self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+            } else {
+                self.view()
+                    .tile(u.pos)
+                    .is_some_and(|t| t.owner == Some(self.view().me))
+            };
+            if in_upgrade_spot {
                 continue;
             }
             let Some((gain, cost, steps)) = self.refit(u) else {
@@ -592,17 +583,25 @@ impl Planner<'_> {
             }
             let before =
                 self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
-            let mut destinations: Vec<_> = self
-                .view()
-                .tiles
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| t.owner == Some(self.view().me))
-                .map(|(i, _)| {
-                    Hex::from_offset(i as i32 % self.view().width, i as i32 / self.view().width)
-                })
-                .filter(|to| self.free_tile_for(u, *to))
-                .collect();
+            let mut destinations: Vec<_> = if self.no_gold() {
+                self.ctx
+                    .own_cities
+                    .iter()
+                    .map(|c| c.pos)
+                    .filter(|to| self.free_tile_for(u, *to))
+                    .collect()
+            } else {
+                self.view()
+                    .tiles
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.owner == Some(self.view().me))
+                    .map(|(i, _)| {
+                        Hex::from_offset(i as i32 % self.view().width, i as i32 / self.view().width)
+                    })
+                    .filter(|to| self.free_tile_for(u, *to))
+                    .collect()
+            };
             destinations.sort_by_key(|to| (u.pos.distance(*to), *to));
             let target = destinations
                 .into_iter()
@@ -886,50 +885,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn modernization_return_leaves_the_resting_colonia_founder_alone() {
-        // The same staging hold as above, but the unit is Rome's Colonia founder resting to
-        // heal (`plan_colonia`): the refit walk would cost it that rest.
-        let mut v = saved(3);
-        v.economy.gold = 1500;
-        let id = v
-            .units
-            .iter()
-            .find(|u| u.owner == v.me && u.kind == UnitKind::Pikeman)
-            .unwrap()
-            .id;
-        let home = v.units.iter().find(|u| u.id == id).unwrap().pos;
-        let away = home
-            .neighbors()
-            .into_iter()
-            .find(|h| v.index(*h).is_some() && !v.units.iter().any(|u| u.pos == *h))
-            .unwrap();
-        let index = v.index(away).unwrap();
-        v.tiles[index].owner = None;
-        v.units.iter_mut().find(|u| u.id == id).unwrap().pos = away;
-        v.units.retain(|u| u.owner == v.me);
-        let mut p = fixture::planner(&v, 1);
-        p.decisions.modernization_return = 100;
-        p.unit_order(id, Order::SkipUnit { unit: id });
-        p.colonia_founder = Some(id);
-        let u = p
-            .ctx
-            .own_units
-            .iter()
-            .find(|u| u.id == id)
-            .copied()
-            .unwrap();
-        p.return_for_modernization(&[u]);
-        assert!(
-            p.orders.contains(&Order::SkipUnit { unit: id })
-                && !p.orders.iter().any(
-                    |o| matches!(o,Order::MoveUnit{unit,..}|Order::MoveUnitPath{unit,..} if *unit==id)
-                ),
-            "the rest stands: {:?}",
-            p.orders
-        );
-    }
-
-    #[test]
     fn modernization_save_full_brains_emit_legal_orders_at_both_difficulties() {
         use crate::Brain;
         let state = saved_state();
@@ -958,59 +913,5 @@ pub(crate) mod tests {
                 }
             }
         }
-    }
-
-    /// Gene `upgrade_wait`: a unit with a strike this turn attacks first and upgrades later.
-    #[test]
-    fn upgrade_wait_leaves_a_unit_with_a_strike_to_the_attack() {
-        let upgraded = |v: &legatum_core::PlayerView, gene: i32| -> Vec<legatum_core::UnitId> {
-            let mut p = fixture::planner(v, 1);
-            p.decisions.modernization_upgrade = 100;
-            p.decisions.upgrade_wait = gene;
-            p.plan_modernization();
-            p.orders
-                .iter()
-                .filter_map(|o| match o {
-                    Order::UpgradeUnit { unit } => Some(*unit),
-                    _ => None,
-                })
-                .collect()
-        };
-        let mut v = byzantium_refit_fixture();
-        let first = upgraded(&v, 0);
-        let p = fixture::planner(&v, 1);
-        let (unit, pos) = first
-            .iter()
-            .find_map(|id| {
-                let u = p
-                    .ctx
-                    .own_units
-                    .iter()
-                    .find(|u| u.id == *id && u.ranged == 0)?;
-                Some((u.id, u.pos))
-            })
-            .expect("a melee upgrade");
-        let enemy = p.ctx.enemy_units.first().expect("a hostile unit").id;
-        let spot = pos
-            .neighbors()
-            .into_iter()
-            .find(|h| {
-                v.tile(*h).is_some_and(|t| t.move_cost().is_some())
-                    && !v.units.iter().any(|u| u.pos == *h)
-                    && !v.cities.iter().any(|c| c.pos == *h)
-            })
-            .expect("a free land tile beside it");
-        drop(p);
-        let e = v.units.iter_mut().find(|u| u.id == enemy).unwrap();
-        e.pos = spot;
-        e.hp = 5;
-        assert!(
-            upgraded(&v, 0).contains(&unit),
-            "gene off: upgrades as before"
-        );
-        assert!(
-            !upgraded(&v, 1).contains(&unit),
-            "gene on: the strike comes first"
-        );
     }
 }

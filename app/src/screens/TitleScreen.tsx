@@ -15,13 +15,16 @@ import { TitleArt } from './TitleArt';
 import { buildLabel } from '../buildLabel';
 import { buildTime } from '../buildTime';
 import { browserNote } from '../platform/browser';
-import { PRIVACY_URL, uploadsGames } from '../platform/gameUpload';
+import { isAstraPlaytestPage, PRIVACY_URL, uploadsGames } from '../platform/gameUpload';
 import { isOlderVersionMessage, loadErrorMessage, olderAutosaveMessage, parseSaveFile, saveHasCurrentRules, saveRulesVersion } from '../saveErrors';
 import { buildForSave, isBehind, navigate, newestUrl, pageLaunch, takeHandedOffSave } from '../platform/versions';
 import { useSiteBuilds } from '../ui/useSiteBuilds';
 import { OpenGamesList } from '../ui/OpenGamesList';
 import { MIN_SEATS } from '../lobby';
 import { MAX_PLAYERS } from '../gameSetup';
+import { usePhoneLayout } from '../ui/usePhoneLayout';
+import { touchHaptic } from '../feel/haptics';
+import { slowEngineNotice, useEngineRunsSlow } from '../platform/slowEngine';
 
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
@@ -31,6 +34,8 @@ const OTHER_PLAYERS_OFFLINE = 'This game has other players. Online play is unava
 
 /** The launch another build opened this page with (platform/versions.ts) is acted on once. */
 let launchHandled = false;
+/** The title's arrival plays once per launch; coming back to it from another screen is a plain fade. */
+let titleArrived = false;
 
 /** Main menu: Single Player, online Multiplayer, Continue, Load Game. */
 export function TitleScreen() {
@@ -42,8 +47,23 @@ export function TitleScreen() {
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
   const note = browserNote();
+  // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
+  // gear in the corner, as in a native game.
+  const phone = usePhoneLayout();
+  const [first] = useState(() => !titleArrived);
+  useEffect(() => { titleArrived = true; }, []);
+  // On a phone the menu reaches the foot, so a browser note follows it in the scroll, never over a row.
+  const footInFlow = phone;
+  const foot = phone && !note ? null : <div className={`title-foot${footInFlow ? ' in-flow' : ''}`}>
+    {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
+    {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
+  </div>;
   return (
-    <div className="title-screen">
+    // One haptic per menu press, haptic only (menu taps make no sound): the primary action lands firmer than a row.
+    <div className={`title-screen${menu === 'main' ? ' title-main' : ''}${first ? ' title-first' : ''}`} onClickCapture={(e) => {
+      const button = (e.target as Element).closest?.('button');
+      if (button && !button.disabled && !button.closest('dialog')) touchHaptic(button.classList.contains('primary') ? 'commit' : 'select');
+    }}>
       <TitleArt />
       <div className="title-frame" aria-hidden>
         <i />
@@ -61,20 +81,20 @@ export function TitleScreen() {
             ? <MainMenu onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
             : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
+        {footInFlow && foot}
       </div>
-      <div className="title-foot">
-        <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>
-        {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
-      </div>
+      {!footInFlow && foot}
+      {phone && menu === 'main' && <Settings gear />}
     </div>
   );
 }
 
 /** A message about the last action (an older save that won't open, a failed load), in the menu's
  * flow above the buttons so nothing overlaps it, in plain body text. */
-function TitleNotice({ error }: { error: string | null }) {
-  if (!error) return null;
-  return <p className="title-notice" role="alert">{error}</p>;
+function TitleNotice({ error, info }: { error: string | null; info?: string | null }) {
+  if (error) return <p className="title-notice" role="alert">{error}</p>;
+  if (info) return <p className="title-notice info" role="status">{info}</p>;
+  return null;
 }
 
 /** The human players' peoples, e.g. "Rome & Egypt": what a game is called on the menu. Names are a fallback for
@@ -84,6 +104,9 @@ function peoplesLabel(faction: string | undefined, names: string[]): string {
   return shortList(peoples.length ? peoples.map(factionName) : names);
 }
 
+/** A year such as "4000 BC" never breaks across lines. */
+const noBreak = (text: string) => text.replace(/ /g, '\u00a0');
+
 /** At most two names, then "+N", so an eight-seat game still fits the menu on one line. */
 function shortList(names: string[]): string {
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(' & ');
@@ -92,22 +115,25 @@ function shortList(names: string[]): string {
 function ResumeButton() {
   const goto = useGame((s) => s.goto);
   const views = useGame((s) => s.views);
-  if (!views) return null;
-  const peoples = shortList([...new Set(views[0].players.filter((p) => p.is_human).map((p) => p.faction))].map(factionName));
+  const firstView = views?.[0];
+  if (!firstView) return null;
+  const peoples = shortList([...new Set(firstView.players.filter((p) => p.is_human).map((p) => p.faction))].map(factionName));
   return (
     <button className="btn big primary title-resume" onClick={() => goto('game')}>
       Resume
-      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {views[0].turn} · {calendarLabel(views[0].turn)}</span>
+      <span className="btn-sub" title={CALENDAR_NOTE}>{peoples ? `${peoples} · ` : ''}Turn {firstView.turn} · {noBreak(calendarLabel(firstView.turn))}</span>
     </button>
   );
 }
 
 function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
+  const phone = usePhoneLayout();
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
   const set = useGame((s) => s.set);
   const error = useGame((s) => s.error);
+  const slow = useEngineRunsSlow();
   const busy = useGame((s) => s.busy);
   const views = useGame((s) => s.views);
   const continueAutosave = useGame((s) => s.continueAutosave);
@@ -121,8 +147,10 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   // Newest first. A turn that will not open is skipped, so Continue offers the turn before it, never a dead end.
   const slots = (records ?? []).map((record) => ({ record, save: parseAutosave(record.text) }));
   const usable = slots.filter((slot) => slot.save && !unreadableAutosaves.has(slot.record.id));
-  const auto = usable[0]?.save ?? null;
-  const skipped = auto && slots[0].record !== usable[0].record ? slots[0].record.turn : null;
+  const firstSlot = slots[0];
+  const firstUsable = usable[0];
+  const auto = firstUsable?.save ?? null;
+  const skipped = auto && firstSlot && firstUsable && firstSlot.record !== firstUsable.record ? firstSlot.record.turn : null;
   const builds = useSiteBuilds();
   // An autosave made with other rules continues in the build that made it, while the site still serves it.
   const elsewhere = auto && !saveHasCurrentRules(auto.game) ? buildForSave(builds, saveRulesVersion(auto.game), auto.build) : null;
@@ -134,7 +162,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const unreadableAuto = slots.length > 0 && !auto;
   // While a game is open, Resume returns to it. Continue shows beside it only for a different saved game.
   const client = useGame((s) => s.client);
-  const autoIsOpen = !!views && (!slots.length || client?.kind !== 'remote' && slots[0].record.campaign === currentCampaign());
+  const autoIsOpen = !!views && (!firstSlot || client?.kind !== 'remote' && firstSlot.record.campaign === currentCampaign());
   // A game with other players carries on only as an online host: Continue takes it there.
   const autoNeedsHost = !!auto && needsOnlineHost(auto);
   const autoBlocked = autoNeedsHost && !online?.relay;
@@ -178,7 +206,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
       openSetup('solo');
     }
   });
-  // A file chosen with Load Game replaces the saved game in progress, so it asks first, like a new game does.
+  // A file chosen with Load Game replaces the saved game, so it asks first, like a new game does.
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number } } | null>(null);
   const askThenLoad = async (save: SaveFile) => {
     if (needsOnlineHost(save)) {
@@ -194,16 +222,18 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   const newGamePrimary = !views && records !== null && (!auto || !!error || olderAuto || unreadableAuto || autoBlocked);
   const continuePrimary = !views && !!auto && !error && !olderAuto && !unreadableAuto && !autoBlocked;
   // Carrying on a game has one place: the top of the menu, as Resume or as the primary Continue.
+  // With no saved game at all, Continue is a dead row: a phone leaves it out.
+  const noSave = records !== null && slots.length === 0;
   const continueButton = autoIsOpen ? null : (
-    <button className={`btn big ${continuePrimary ? 'primary' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
+    <button className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
       {olderAuto ? 'Saved game (older version)' : unreadableAuto ? 'Saved game (unreadable)' : 'Continue'}
       <span className="btn-sub">
         {olderAuto ? 'Cannot continue with these rules' : unreadableAuto ? "This save file is damaged"
           // The reason (online play is unavailable) is said once, under Multiplayer.
           : autoBlocked ? 'This game has other players'
-          : auto && autoNeedsHost ? `${peoplesLabel(usable[0].record.faction, auto.names)} · Turn ${auto.turn} · host this save online, then others join it`
-          : auto && elsewhere ? `${peoplesLabel(usable[0].record.faction, auto.names)} · Turn ${auto.turn} · opens in the version it started on`
-          : auto ? `${peoplesLabel(usable[0].record.faction, auto.names)} · Turn ${auto.turn} · ${calendarLabel(auto.turn)} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
+          : auto && firstUsable && autoNeedsHost ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · host this save online, then others join it`
+          : auto && firstUsable && elsewhere ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · opens in the version it started on`
+          : auto && firstUsable ? `${peoplesLabel(firstUsable.record.faction, auto.names)} · Turn ${auto.turn} · ${noBreak(calendarLabel(auto.turn))} · ${new Date(auto.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}` : records === null ? 'Looking for your game…' : 'No autosave yet'}
       </span>
     </button>
   );
@@ -211,7 +241,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
     <>
       {chosen && <ReplaceGameDialog file saved={chosen.saved} onCancel={() => setChosen(null)}
         onStart={() => { const { save } = chosen; setChosen(null); void loadSave(save, true); }} />}
-      <TitleNotice error={error ?? (olderAuto ? olderAutosaveMessage(auto?.playtest) : skipped !== null ? `Your latest save (turn ${skipped}) could not be opened. Continue opens turn ${auto?.turn} instead.` : null)} />
+      <TitleNotice error={error ?? (olderAuto ? olderAutosaveMessage(auto?.playtest) : skipped !== null ? `Your latest save (turn ${skipped}) could not be opened. Continue opens turn ${auto?.turn} instead.` : null)} info={slow ? slowEngineNotice() : null} />
       <div className="title-actions">
         <ResumeButton />
         {continuePrimary && continueButton}
@@ -229,9 +259,9 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
           Load Game…
         </button>
         <button className="btn big quiet" onClick={openGuide}>How to Play</button>
-        <Settings />
+        {!phone && <Settings />}
       </div>
-      {uploadsGames() && (
+      {uploadsGames() && !isAstraPlaytestPage() && (
         <p className="title-hosted-note title-upload-note">
           Games you play here are uploaded, without player names, to help improve the AI.{' '}
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a>
@@ -259,6 +289,8 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   const codeNote = joinCodeProblem(code);
   // How many games the Join door's list found, so its button can say how many more there are.
   const [openGames, setOpenGames] = useState<number | null>(null);
+  // How many of the games it shows can be joined from here (not full, same version).
+  const [joinable, setJoinable] = useState(0);
   // After a refusal that pressing Host Game again cannot fix, Host Game is not the next action: Join Game is.
   const hostCannotRetry = hosting === 'failed' && !!refusal && retryWouldFail(refusal.kind);
   const hostPrimary = hosting === 'failed' && !views && !hostCannotRetry;
@@ -266,7 +298,14 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
   // The doors are equal until the game knows which one this player needs: after a refusal Host Game cannot fix,
   // Join is the way on.
+  // A phone shows one door above the other, so it always marks one: the first listed game's own Join when one can be
+  // joined, else Host. With games listed, the door's own button is a quiet "See all hosted games" link.
+  const phone = usePhoneLayout();
+  const phoneDefault = phone && !views && !busy && !savePrimary && !hostPrimary && !hostCannotRetry && !hostSave;
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
+  const leadJoin = phoneDefault && joinable > 0;
+  const hostDefault = phoneDefault && !leadJoin;
+  const seeAllLink = phone && !joinPrimary && !!openGames;
   const hostOnline = async () => {
     if (codeNote) return;
     const who = name.trim().slice(0, MAX_PLAYER_NAME) || DEFAULT_PLAYER_NAME;
@@ -360,7 +399,7 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
                     </span>
                   </button>
                 ) : (
-                  <button className={`btn big mp-door-main ${hostPrimary ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
+                  <button className={`btn big mp-door-main ${hostPrimary || hostDefault ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
                     Host Game
                     <span className="btn-sub">
                       {hosting === 'starting' ? <><span className="spinner" /> Opening your game…</>
@@ -384,13 +423,19 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
                 <DoorHead id="mp-join-head" kind="join" title="Join" lede="Take a seat in a friend's game." />
                 <div className="mp-field">
                   <span className="mp-label">Hosted games</span>
-                  <OpenGamesList limit={JOIN_DOOR_GAMES} onCount={setOpenGames} />
+                  <OpenGamesList limit={JOIN_DOOR_GAMES} onCount={setOpenGames} onJoinable={setJoinable} leadJoin={leadJoin} />
                 </div>
                 <div className="mp-door-fill" />
-                <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
-                  Join Game
-                  <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'See the hosted games'}</span>
-                </button>
+                {seeAllLink ? (
+                  <button className="mp-door-link mp-see-all" disabled={busy} onClick={() => goto('online')}>
+                    {openGames! > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'See all hosted games'} <span aria-hidden="true">›</span>
+                  </button>
+                ) : (
+                  <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
+                    Join Game
+                    <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'Pick a game and a seat'}</span>
+                  </button>
+                )}
                 <p className="mp-door-foot">Got an invite link? Just open it.</p>
               </section>
             </div>
@@ -426,14 +471,25 @@ function DoorHead({ id, kind, title, lede }: { id: string; kind: 'host' | 'join'
   );
 }
 
-/** Settings open in a modal over the title, so the menu never changes size. */
-function Settings() {
+/** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
+ * top corner, clear of the menu. */
+function Settings({ gear = false }: { gear?: boolean }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   };
+  if (gear) {
+    return (
+      <>
+        <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
+          <GearIcon />
+        </button>
+        {open && <SettingsDialog onClose={close} />}
+      </>
+    );
+  }
   return (
     <div className="title-settings">
       <button ref={trigger} className="btn big quiet title-divided" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
@@ -441,5 +497,15 @@ function Settings() {
       </button>
       {open && <SettingsDialog onClose={close} />}
     </div>
+  );
+}
+
+/** A fine-lined gear in the house ink: eight square teeth round a ring. */
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden focusable="false">
+      <path d="M10.3 2.5h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.6.5v3.4l-2.6.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.5 2.6h-3.4l-.5-2.6-1.6-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.6-2.6-.5v-3.4l2.6-.5.7-1.6-1.5-2.2 2.4-2.4 2.2 1.5 1.6-.7z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
   );
 }

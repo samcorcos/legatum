@@ -92,6 +92,7 @@ fn unit_defense_on(
     state: &GameState,
     u: &crate::state::Unit,
     terrain: Terrain,
+    in_city: bool,
     fortify: i32,
 ) -> Breakdown {
     let off = state.setup.rule_experiments.faction_rules_off;
@@ -107,12 +108,30 @@ fn unit_defense_on(
         fortify,
         promotion::level_for_rules(off, faction, u.xp),
     );
+    combat::add_defense_perk_bonuses(
+        &mut strength,
+        off,
+        faction,
+        made_by,
+        u.kind,
+        &u.promotions,
+        terrain,
+        in_city,
+    );
     combat::add_phalanx_rules(
         &mut strength,
         off,
         made_by,
         u.kind,
         has_phalanx_neighbour(state, u),
+    );
+    combat::add_cossack_homeland_bonus_rules(
+        &mut strength,
+        off,
+        faction,
+        made_by,
+        u.kind,
+        combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
     );
     crate::resources::add_unsupplied(
         &mut strength,
@@ -157,7 +176,7 @@ fn plan_fight_inner(
     target: Target,
     kind: FightKind,
     defender_leaving: bool,
-    defend_on: Option<Terrain>,
+    defend_on: Option<(Terrain, bool)>,
 ) -> Fight {
     let level = |u: &crate::state::Unit| {
         promotion::level_for_rules(
@@ -167,6 +186,10 @@ fn plan_fight_inner(
         )
     };
     let a = &state.units[&attacker];
+    let target_wounded = match target {
+        Target::Unit(d) => state.units[&d].hp < data::UNIT_HP,
+        Target::City(_) => false,
+    };
     let mut attacker_strength = combat::attack_strength_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(a.owner).faction,
@@ -180,17 +203,64 @@ fn plan_fight_inner(
         crate::resources::unit_unsupplied(state, a),
         matches!(target, Target::City(_)),
     );
+    combat::add_attack_perk_bonuses(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        &a.promotions,
+        kind == FightKind::Ranged,
+        matches!(target, Target::City(_)),
+        target_wounded,
+    );
+    let attacker_terrain = state.map.get(a.pos).map_or(Terrain::Plains, |t| t.terrain);
+    combat::add_warakaq_hills_bonus_rules(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.made_by(a),
+        a.kind,
+        kind == FightKind::Ranged,
+        attacker_terrain,
+    );
     let rules = state.setup.rule_experiments;
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_strength,
+        rules.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        combat::in_or_adjacent_own_territory(state, a.owner, a.pos),
+    );
     let covered = siege_cover(state, a);
+    crate::campaigns::add_prepared_bonus(
+        &mut attacker_strength,
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(a.owner).faction,
+        state.made_by(a),
+        a.kind,
+        kind == FightKind::Ranged,
+        a.prepared,
+    );
     if let Target::Unit(d) = target {
+        let d_unit = &state.units[&d];
         combat::add_fight_class_bonus_rules(
             &mut attacker_strength,
             state.setup.rule_experiments.faction_rules_off,
             state.made_by(a),
             a.kind,
-            state.units[&d].kind,
+            d_unit.kind,
             true,
             kind == FightKind::Ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut attacker_strength,
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(a.owner).faction,
+            state.made_by(a),
+            a.kind,
+            kind == FightKind::Ranged,
+            d_unit.owner.is_barbarian(),
         );
     }
     let (at, mut defender_strength) = match target {
@@ -206,13 +276,17 @@ fn plan_fight_inner(
                     level(d),
                 ),
                 _ => {
-                    let terrain = defend_on.unwrap_or_else(|| {
-                        state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain)
+                    let (terrain, in_city) = defend_on.unwrap_or_else(|| {
+                        (
+                            state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain),
+                            state.city_at(d.pos).is_some(),
+                        )
                     });
                     unit_defense_on(
                         state,
                         d,
                         terrain,
+                        in_city,
                         if defender_leaving || defend_on.is_some() {
                             0
                         } else {
@@ -223,12 +297,31 @@ fn plan_fight_inner(
             };
             let mut strength = strength;
             if kind == FightKind::Meeting {
+                combat::add_attack_perk_bonuses(
+                    &mut strength,
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(d.owner).faction,
+                    state.made_by(d),
+                    d.kind,
+                    &d.promotions,
+                    false,
+                    false,
+                    a.hp < data::UNIT_HP,
+                );
                 combat::add_phalanx_rules(
                     &mut strength,
                     state.setup.rule_experiments.faction_rules_off,
                     state.made_by(d),
                     d.kind,
                     has_phalanx_neighbour(state, d),
+                );
+                combat::add_cossack_homeland_bonus_rules(
+                    &mut strength,
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(d.owner).faction,
+                    state.made_by(d),
+                    d.kind,
+                    combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
                 );
                 crate::resources::add_unsupplied(
                     &mut strength,
@@ -256,15 +349,35 @@ fn plan_fight_inner(
             )
         }
     };
+    if kind == FightKind::Melee {
+        combat::add_river_crossing_penalty_rules(
+            &mut attacker_strength,
+            state.setup.rule_experiments.faction_rules_off,
+            state.made_by(a),
+            a.kind,
+            false,
+            state.map.has_river_between(a.pos, at),
+        );
+    }
     if let Target::Unit(d) = target {
+        let d_unit = &state.units[&d];
         combat::add_fight_class_bonus_rules(
             &mut defender_strength,
             state.setup.rule_experiments.faction_rules_off,
-            state.made_by(&state.units[&d]),
-            state.units[&d].kind,
+            state.made_by(d_unit),
+            d_unit.kind,
             a.kind,
             false,
             kind == FightKind::Ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut defender_strength,
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(d_unit.owner).faction,
+            state.made_by(d_unit),
+            d_unit.kind,
+            false,
+            a.owner.is_barbarian(),
         );
     }
     let (attacker_roll, mut defender_roll) = rolls();
@@ -349,6 +462,11 @@ pub struct Carry {
     /// when it has one), with the city's terrain they defend on: each adds its own
     /// counterattack to the side's reply (`split_counterattacks`).
     pub support: BTreeMap<Target, (Terrain, Vec<UnitId>)>,
+    /// Air strikes on a city at 0 HP whose damage outlasts the city's last defender (rules 147,
+    /// `bombard`): the strike that kills the last of them with damage to spare, and every later
+    /// strike that finds them all dead, by index into the stage's fights. Each kills one
+    /// population once the stage is over, if no defender is left standing on the tile.
+    pub spill: BTreeSet<usize>,
 }
 
 /// One defender sharing what gets past a city's HP: the garrison or a supporter.
@@ -384,7 +502,22 @@ pub fn carried_damage(
         Target::City(c) => Some(c),
         Target::Unit(_) => None,
     }));
+    // Cities whose garrison is struck from the air while the city is at 0 HP are walked too, but
+    // only to find the strikes that spill over (rules 147): nothing else they plan is kept, so
+    // the damage those hits deal is exactly what it was before.
+    let spill_only: BTreeSet<CityId> = fights
+        .iter()
+        .filter(|f| f.kind == FightKind::Ranged && is_air_strike(state, f))
+        .filter_map(|f| match f.target {
+            Target::Unit(u) => state.units.get(&u).and_then(|u| state.city_at(u.pos)),
+            Target::City(_) => None,
+        })
+        .filter(|c| !cities.contains(&c.id) && c.hp <= 0)
+        .map(|c| c.id)
+        .collect();
+    cities.extend(spill_only.iter().copied());
     for id in cities {
+        let keep = !spill_only.contains(&id);
         let city = &state.cities[&id];
         let terrain = state
             .map
@@ -427,7 +560,7 @@ pub fn carried_damage(
                 relief: true,
             });
         }
-        if !supporters.is_empty() {
+        if keep && !supporters.is_empty() {
             out.support
                 .insert(Target::City(id), (terrain, supporters.clone()));
             if let Some(g) = garrison {
@@ -462,6 +595,16 @@ pub fn carried_damage(
             }
             let living: Vec<usize> = (0..pool.len()).filter(|&k| pool[k].hp > 0).collect();
             let n = living.len() as i32;
+            // Rules 147: an air strike on a city at 0 HP spills onto its population when it finds
+            // every defender already dead, or kills the last of them with damage to spare. The
+            // city must have fallen before the stage: the hit that empties its health bar never
+            // reaches its people.
+            let spills = f.kind == FightKind::Ranged
+                && city.hp <= 0
+                && front_hp <= 0
+                && front_walls <= 0
+                && is_air_strike(state, f);
+            let mut overkill = living.is_empty();
             for (k, &m) in living.iter().enumerate() {
                 let part = past / n + if k == 0 { past % n } else { 0 };
                 let aimed = f.target == Target::Unit(pool[m].unit);
@@ -471,7 +614,11 @@ pub fn carried_damage(
                     direct_damage(state, f, pool[m].unit, pool[m].relief, leaving, terrain)
                 };
                 let share = combat::carried_share(direct, part, base);
+                overkill |= share > pool[m].hp;
                 pool[m].hp -= share;
+                if !keep {
+                    continue;
+                }
                 if aimed {
                     out.hit.insert(index, share);
                 } else {
@@ -481,9 +628,20 @@ pub fn carried_damage(
                     }
                 }
             }
+            if spills && overkill && pool.iter().all(|m| m.hp <= 0) {
+                out.spill.insert(index);
+            }
         }
     }
     out
+}
+
+/// `f` is an aircraft's strike.
+fn is_air_strike(state: &GameState, f: &Fight) -> bool {
+    state
+        .units
+        .get(&f.attacker)
+        .is_some_and(|u| data::is_aircraft(u.kind))
 }
 
 /// What `f`'s attacker (same roll) deals to `unit` directly: its defence on the city's terrain
@@ -507,7 +665,7 @@ fn direct_damage(
             FightKind::Melee
         },
         leaving.contains(&unit),
-        supporter.then_some(terrain),
+        supporter.then_some((terrain, true)),
     );
     combat::damage(
         planned.attacker_strength.total,
@@ -536,13 +694,13 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
                 Target::Unit(unit),
                 FightKind::Melee,
                 true,
-                Some(terrain),
+                Some((terrain, true)),
             );
             let hit = combat::damage(f.attacker_strength.total, f.defender_strength.total, 100);
             hp * 1000 / i64::from(hit.max(1))
         })
         .min()
-        .unwrap_or_else(|| hp * i64::from(unit_defense_on(state, u, terrain, 0).total))
+        .unwrap_or_else(|| hp * i64::from(unit_defense_on(state, u, terrain, true, 0).total))
 }
 
 /// Take a city's Walls down: every building of the Walls line goes, the level is 0 and the bar's
@@ -551,6 +709,7 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
 pub fn destroy_walls(city: &mut crate::state::City) {
     city.buildings.retain(|b| !data::is_walls_line(*b));
     city.walls_level = 0;
+    city.walls_upgrades = 0;
     city.walls_damage = 0;
     city.walls_breached_by = None;
 }
@@ -670,7 +829,7 @@ fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event
                     Target::Unit(*s),
                     FightKind::Melee,
                     true,
-                    Some(*terrain),
+                    Some((*terrain, true)),
                 );
                 total += combat::damage(
                     reply.defender_strength.total,
@@ -703,12 +862,17 @@ fn apply_stage(
     }
     let fights = fights.as_slice();
     let extra: Vec<_> = shots.iter().map(|s| (s.unit, s.damage)).collect();
-    let xp = promotion::combat_xp(state, fights, &extra);
     let mut unit_damage: BTreeMap<UnitId, i32> = BTreeMap::new();
     // Per city: (Walls bar, HP) as the stage's hits land in order (`combat::city_hit`), the
     // same order `carried_damage` planned them in.
     let mut city_front: BTreeMap<CityId, (i32, i32)> = BTreeMap::new();
     let mut city_hits: Vec<Option<combat::CityHit>> = vec![None; fights.len()];
+    // Rules 141: a shot or strike that finds the city already at 0 HP with nobody in it kills
+    // population instead (`bombard`).
+    let mut bombarded = super::bombard::Hits::new();
+    // Fights that bombard earn no XP, even when an earlier shot of the same volley emptied the
+    // city (the XP plan reads the stage-start HP).
+    let mut bombarding: BTreeSet<usize> = BTreeSet::new();
     for s in shots {
         *unit_damage.entry(s.unit).or_default() += s.damage;
     }
@@ -721,6 +885,13 @@ fn apply_stage(
                     let city = &state.cities[&c];
                     (city.walls_hp(), city.hp.max(0))
                 });
+                if f.kind == FightKind::Ranged && front.1 <= 0 {
+                    let by = state.units[&f.attacker].owner;
+                    if !super::bombard::garrisoned(state, c, by) {
+                        bombarded.entry(c).or_insert((0, by)).0 += 1;
+                        bombarding.insert(index);
+                    }
+                }
                 let hit = combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
                 front.0 -= hit.walls;
                 front.1 -= hit.hp;
@@ -731,6 +902,35 @@ fn apply_stage(
     for (unit, damage) in &carry.damage {
         *unit_damage.entry(*unit).or_default() += damage;
     }
+    // Rules 147: air strikes whose damage outlasted a fallen city's defenders. Judged once the
+    // stage's dead are gone (`bombard::apply`), so a defender still standing shields it.
+    let mut spilled = super::bombard::Hits::new();
+    for &index in carry.spill.iter().filter(|i| !bombarding.contains(i)) {
+        let f = &fights[index];
+        let city = match f.target {
+            Target::City(c) => Some(c),
+            Target::Unit(u) => state
+                .units
+                .get(&u)
+                .and_then(|u| state.city_at(u.pos))
+                .map(|c| c.id),
+        };
+        if let Some(c) = city {
+            let by = state.units[&f.attacker].owner;
+            spilled.entry(c).or_insert((0, by)).0 += 1;
+        }
+    }
+    let xp = if bombarding.is_empty() {
+        promotion::combat_xp(state, fights, &extra)
+    } else {
+        let earning: Vec<Fight> = fights
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !bombarding.contains(i))
+            .map(|(_, f)| f.clone())
+            .collect();
+        promotion::combat_xp(state, &earning, &extra)
+    };
     record_attack_reveals(state, fights);
     for (id, dmg) in &unit_damage {
         if let Some(u) = state.units.get_mut(id) {
@@ -870,6 +1070,7 @@ fn apply_stage(
         flower_wars(state, events, id, owner, kind, pos, stage_start, chained);
     }
     promotion::grant_xp(state, &xp, events);
+    super::bombard::apply(state, &bombarded, &spilled, events);
     dead
 }
 
@@ -1080,6 +1281,7 @@ pub fn destroy_unit(state: &mut GameState, id: UnitId, events: &mut Vec<Event>) 
             owner: u.owner,
             unit_kind: u.kind,
             at: u.pos,
+            unit_name: u.name,
         });
     }
 }
@@ -1095,6 +1297,34 @@ pub fn ranged_target(
     target: Hex,
     vision: &mut Option<BitSet>,
 ) -> Result<Target, String> {
+    ranged_reach(state, player, unit, target, vision)?;
+    target_at(state, player, target)
+}
+
+/// A shot by `unit` at an empty barbarian camp on `target` (rules 141, `bombard`): the camp it
+/// would destroy, when the shot is in range, in sight and clear.
+pub fn ranged_camp(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    target: Hex,
+    vision: &mut Option<BitSet>,
+) -> Option<u32> {
+    let camp = super::bombard::empty_camp_at(state, player, target)?;
+    ranged_reach(state, player, unit, target, vision)
+        .is_ok()
+        .then_some(camp)
+}
+
+/// Whether `unit` can shoot at `target` at all (whose unit, range, sight, line of sight),
+/// whatever stands there.
+fn ranged_reach(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    target: Hex,
+    vision: &mut Option<BitSet>,
+) -> Result<(), String> {
     let u = state
         .units
         .get(&unit)
@@ -1105,6 +1335,13 @@ pub fn ranged_target(
     }
     if !state.unit_in_open_land(u) {
         return Err("Cannot attack from closed foreign territory".into());
+    }
+    if state
+        .map
+        .get(u.pos)
+        .is_some_and(|t| t.terrain == Terrain::Coast)
+    {
+        return Err("Embarked units cannot make ranged attacks".into());
     }
     let stats = state.unit_stats_of(u);
     if stats.ranged <= 0 {
@@ -1163,7 +1400,7 @@ pub fn ranged_target(
             at.r
         ));
     }
-    target_at(state, player, target)
+    Ok(())
 }
 
 /// Why `player` cannot see `target` (a ranged or air target must be in sight).
@@ -1283,6 +1520,7 @@ pub fn resolve_ranged(
     let mut vision: BTreeMap<TeamId, Option<BitSet>> = BTreeMap::new();
     let mut fights = Vec::new();
     let mut held = Vec::new();
+    let mut camps = Vec::new();
     for (player, unit, target) in orders {
         let ready = state
             .units
@@ -1290,7 +1528,14 @@ pub fn resolve_ranged(
             .is_some_and(|u| u.moves_left > 0 && !u.acted);
         let result = if ready {
             let v = vision.entry(state.team_of(*player)).or_default();
-            ranged_target(state, *player, *unit, *target, v)
+            let result = ranged_target(state, *player, *unit, *target, v);
+            if result.is_err()
+                && let Some(camp) = ranged_camp(state, *player, *unit, *target, v)
+            {
+                camps.push((*unit, *player, camp));
+                continue;
+            }
+            result
         } else {
             Err("the unit cannot act this turn".into())
         };
@@ -1355,12 +1600,30 @@ pub fn resolve_ranged(
                     u.xp,
                 ),
             );
+            combat::add_defense_perk_bonuses(
+                &mut defense,
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(u.owner).faction,
+                state.made_by(u),
+                u.kind,
+                &u.promotions,
+                state.map.get(u.pos).map_or(Terrain::Plains, |t| t.terrain),
+                state.city_at(u.pos).is_some(),
+            );
             combat::add_phalanx_rules(
                 &mut defense,
                 state.setup.rule_experiments.faction_rules_off,
                 state.made_by(u),
                 u.kind,
                 has_phalanx_neighbour(state, u),
+            );
+            combat::add_cossack_homeland_bonus_rules(
+                &mut defense,
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(u.owner).faction,
+                state.made_by(u),
+                u.kind,
+                combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
             );
             crate::resources::add_unsupplied(
                 &mut defense,
@@ -1383,9 +1646,11 @@ pub fn resolve_ranged(
     }
     let carry = carried_damage(state, &fights, &BTreeSet::new(), &BTreeMap::new());
     apply_stage(state, &fights, &shots, &carry, events);
+    super::bombard::destroy_camps(state, &camps, events);
     let shooters = fights.iter().map(|f| f.attacker);
     for id in shooters
         .chain(held.iter().map(|h| h.attacker))
+        .chain(camps.iter().map(|(unit, _, _)| *unit))
         .collect::<Vec<_>>()
     {
         if let Some(u) = state.units.get_mut(&id) {
@@ -1558,6 +1823,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             sack_gold: Some(sack_gold),
             camp,
             ordered: false,
+            bombed: false,
             prize,
             walled,
         });
@@ -1581,10 +1847,18 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         }
         return;
     }
-    let bounty = state
-        .cities
-        .get(&city)
-        .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c));
+    let captor_no_gold = data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(captor).faction,
+    );
+    let bounty = if captor_no_gold {
+        0
+    } else {
+        state
+            .cities
+            .get(&city)
+            .map_or(0, |c| crate::economy::swiss_capture_bounty(state, c))
+    };
     let sparta = state.player(captor).faction == Faction::Sparta
         && !state
             .setup
@@ -1641,6 +1915,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.walls_breached_by = None;
     c.occupied_from = occupied_from;
     c.owner = captor;
+    c.razing = false;
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;
@@ -1718,6 +1993,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         });
     }
     for (building, gold) in plundered {
+        let gold = if captor_no_gold { 0 } else { gold };
         state.player_mut(captor).gold =
             crate::validation::credit_gold(state.player(captor).gold, gold);
         events.push(Event::BuildingDismantled {

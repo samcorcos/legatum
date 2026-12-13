@@ -5,12 +5,15 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Faction,
   GameSetup,
   Hex,
   Order,
   OrderError,
+  PendingPromotion,
   PlayerView,
   TreatyKind,
   TurnResult,
@@ -31,7 +34,7 @@ export interface EndTurnAsyncOptions {
     asked: { keys: string[]; last: [number, WhyCategory] | null; skipped?: WhyCategory[] };
   };
   /** Optional play-time telemetry recorded on the engine before saving. */
-  turnTime?: { turn: number; endedAt: string; activeSeconds: number; era: number; sessionId: string };
+  turnTime?: { turn: number; endedAt: string; activeSeconds: number; era: number; sessionId: string; workloadJson?: string };
   /** Optional frame telemetry recorded on the engine before saving. */
   frameTime?: TurnFrameTime;
   /** Pre-serialize the owner archive in the Worker (e.g. at a history checkpoint). */
@@ -68,14 +71,21 @@ export interface GameClient {
   /** Why a hex is not a legal city site (core `site_blocker`), or null when it is one. */
   siteBlocker?(view: PlayerView, pos: Hex): SiteBlocker | null;
   validate(player: number, orders: Order[]): OrderError[];
-  forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null;
+  forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[]): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
-  assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null;
+  assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[]): CityAssaultForecast | null;
+  /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
+  combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[]): CombinedUnitForecast | null;
   /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
-   * already carries `goldPerTurn` (10 turns; positive: `from` pays it; default none).
+   * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
    */
   suggestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): DealSuggestion;
+  /**
+   * Ask an AI player the exact Gold threshold at which it accepts a treaty or standalone Trade
+   * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
+   */
+  suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[]): DealSuggestion;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
   requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): Promise<DealSuggestion>;
   /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */
@@ -112,7 +122,7 @@ export interface GameClient {
   archive?(): string;
   /** The same history with every seat under its default name, for upload. */
   publicArchive?(): string;
-  recordTurnTime?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string): void;
+  recordTurnTime?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   /** Attach a turn's browser frame and input timing (frameTelemetry.ts) to the archive. */
   recordFrameTime?(time: TurnFrameTime): void;
   forkArchive?(): void;
@@ -122,13 +132,8 @@ export interface GameClient {
 
 export type ClientKind = 'wasm';
 
-export function requestedClientKind(search: string = globalThis.location?.search ?? ''): ClientKind | null {
-  const v = new URLSearchParams(search).get('client');
-  return v === 'wasm' ? v : null;
-}
-
 /** Create the local engine client. */
-export async function createClient(_kind: ClientKind | null = requestedClientKind()): Promise<GameClient> {
+export async function createClient(): Promise<GameClient> {
   const { createWasmClient, wasmAvailable } = await import('./wasmClient');
   if (!wasmAvailable()) throw new Error('The game engine (WASM) is missing from this build. Run scripts/build-wasm.sh.');
   return createWasmClient();

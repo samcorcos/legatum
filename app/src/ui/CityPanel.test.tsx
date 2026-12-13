@@ -9,7 +9,8 @@ import { ForecastCard } from './ForecastCard';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
-import { FIRST_GROWTH, TECHS, greatWorkRules } from '../data';
+import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
+import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
 import type { BattleForecast, CityView, Faction, PlayerView } from '../types';
@@ -47,7 +48,7 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
-it('shows Raze loot, confirms the order, and explains protected cities', async () => {
+it('shows Raze toggle countdown, confirms turning it on, allows stopping, and explains protected cities', async () => {
   const { city, view } = await renderCity();
   const edit = vi.fn((change: (orders: any[]) => any[]) => {
     useGame.setState({ orders: [change(useGame.getState().orders[0])] });
@@ -58,17 +59,116 @@ it('shows Raze loot, confirms the order, and explains protected cities', async (
   city.detail!.raze_blocker = undefined;
   act(() => root.render(<CityPanel city={city} view={view} />));
   const raze = container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!;
-  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('30 Gold');
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('3 turns');
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('+10 Gold per population');
   act(() => raze.click());
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(container.querySelector('[data-testid="raze-confirm"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold total');
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!.click());
-  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id }]);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Undo'))!.click());
+  // When already actively razing, Stop razing queues { razing: false } and shows countdown status.
+  city.razing = true;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-razing-status"]')!.textContent).toContain('3 turns left');
+  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop razing')!.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
+  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Undo'))!.click());
+  city.razing = false;
   city.detail!.raze_blocker = 'Berea can be razed from the turn after its capture';
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.textContent).toContain('can be razed from the turn after its capture');
   expect(container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.disabled).toBe(true);
+
+  // Food deficit while razing: growth & starvation are paused while effectiveRazing is true,
+  // and queueing Stop razing restores the starvation forecast immediately.
+  city.population = 3;
+  city.razing = true;
+  city.detail!.raze_blocker = undefined;
+  city.detail!.resistance = 0;
+  city.detail!.food_stored = 0;
+  city.detail!.yields.total.food = 2; // deficit: 2 - 2*3 = -4
+  city.detail!.turns_to_grow = null;
+  city.detail!.turns_to_starve = null;
+  useGame.setState({ orders: [[]] });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.textContent).toContain('Paused');
+  expect(container.textContent).not.toContain('Starving');
+  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop razing')!.click());
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.textContent).toContain('Starving');
+  expect(container.textContent).toContain('−1 population in 1');
+
+  // Size-2 city with a queued Settler purchase or 1-turn Settler production projects 1 turn
+  // left and +10 Gold total (final turn this turn).
+  city.population = 2;
+  city.razing = false;
+  city.detail!.producing = { kind: 'Unit', unit: 'Settler' };
+  const settlerOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Settler');
+  if (settlerOpt) {
+    settlerOpt.consumes_population = true;
+    settlerOpt.turns = 1;
+  } else {
+    city.detail!.options.push({
+      item: { kind: 'Unit', unit: 'Settler' },
+      cost: 40,
+      turns: 1,
+      buy_cost: 160,
+      production_stored: 39,
+      production_banked: 0,
+      consumes_population: true,
+      yields: city.detail!.yields,
+    });
+  }
+  useGame.setState({ orders: [[]] });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('1 turn to destroy');
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('Destroys it at the end of this turn');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold total');
+});
+
+it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit’a', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { city, view } = await renderCity();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
+  city.population = 3;
+  city.detail!.captured = true;
+  city.detail!.raze_blocker = undefined;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('Gold');
+
+  // Moneyless Inca production cards omit the empty Buy column (.production-secondary) and Gold upkeep lines.
+  expect(container.querySelectorAll('.production-choice')).not.toHaveLength(0);
+  expect(container.querySelectorAll('.production-secondary')).toHaveLength(0);
+  expect(container.querySelectorAll('.production-choice.no-secondary').length).toBeGreaterThan(0);
+  expect(container.querySelectorAll('.prod-upkeep')).toHaveLength(0);
+  expect(container.textContent).not.toContain('Upkeep:');
+  expect(container.textContent).not.toContain('No upkeep');
+
+  // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
+  const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
+  view.cities = [city, swissCity];
+  act(() => root.render(<CityPanel city={swissCity} view={view} />));
+  expect(container.textContent).not.toContain('Capture bounty');
+  act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
+  expect(container.textContent).not.toContain('Capture bounty');
+});
+
+it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {
+  const { city, view } = await renderCity();
+  const campPos = neighbors(city.pos)[0];
+  view.barbarian_camps = [{ pos: campPos, visible: true }];
+  const text = () => { act(() => root.render(<TileCard view={view} hex={campPos} />)); return container.querySelector('.barbarian-camp')!.textContent!; };
+  expect(text()).toMatch(/50\s*Gold/);
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));
+  expect(text()).toMatch(/50\s*Food in your nearest city/);
+  expect(text()).not.toContain('Gold');
+  view.rule_experiments = { ...view.rule_experiments, faction_rules_off: ['inca_mita'] } as typeof view.rule_experiments;
+  expect(text()).toMatch(/50\s*Gold/);
 });
 
 it('shows public identity but no remembered city health or population under fog', async () => {
@@ -82,8 +182,9 @@ it('shows public identity but no remembered city health or population under fog'
   expect(container.textContent).toContain('Waypost Seven');
   expect(container.querySelector('.cp-meta')).toBeNull();
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
+  expect(container.querySelector('[data-testid="city-fog-walls"]')?.textContent).toBe('Walls I. ');
   act(() => root.render(<TileCard view={view} hex={city.pos} />));
-  expect(container.textContent).toContain('Waypost Seven · out of sight');
+  expect(container.textContent).toContain('Waypost Seven · Walls I · out of sight');
   expect(container.textContent).not.toContain('pop 7');
   expect(container.textContent).not.toContain('strength 99');
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
@@ -101,6 +202,113 @@ it('queues a nested building upgrade after its prerequisite', async () => {
   expect(queueUpgrade.getAttribute('aria-label')).toMatch(/^Queue Mill after /);
   act(() => queueUpgrade.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [granary, mill] }]);
+});
+
+/** The player's capital with Masonry known and, given `upgrades`, standing Walls with that many upgrades. */
+async function renderWalledCity(upgrades: number | null) {
+  const { client, city } = await renderCity('India');
+  const state = client.debugState();
+  if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+  if (upgrades !== null) state.cities.find((x) => x.id === city.id)!.buildings.push('Walls');
+  const view = client.view(0);
+  const walled = view.cities.find((x) => x.id === city.id)!;
+  // The test fixture has no upgrade count: set the one the panel reads.
+  if (upgrades !== null) walled.walls_upgrades = upgrades;
+  act(() => root.render(<CityPanel city={walled} view={view} />));
+  return walled;
+}
+
+it('queues one Upgrade Walls per stack left, naming each queued copy by its stack', async () => {
+  const city = await renderWalledCity(3);
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const button = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue Upgrade Walls (+40%)"]')!;
+  act(() => button().click());
+  act(() => button().click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [upgrade, upgrade] }]);
+  expect(button().disabled).toBe(true);
+  expect(button().title).toBe('Every upgrade left is in the queue');
+  expect(container.querySelector('[data-testid="production-queue"] li .queue-name')!.textContent).toBe('Upgrade Walls (+50%)');
+  // The +50% copy is timed at its own price (560), not the next copy's.
+  const rate = city.detail!.building_rate!;
+  expect(rate).toBeGreaterThan(0);
+  const turns = Math.ceil(upgradeWallsCost(4) / rate);
+  expect(container.querySelector('[data-testid="production-queue"] li .queue-turns')!.textContent).toBe(`${turns} turn${turns === 1 ? '' : 's'}`);
+});
+
+it('prices Upgrade Walls like the core', async () => {
+  const city = await renderWalledCity(0);
+  const option = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'UpgradeWalls')!;
+  expect(option.cost).toBe(upgradeWallsCost(0));
+  expect([0, 1, 2, 3, 4, 5].map(upgradeWallsCost)).toEqual([240, 320, 400, 480, 560, 560]);
+});
+
+it('queues Walls and then every Walls upgrade from the Walls card', async () => {
+  const city = await renderWalledCity(null);
+  const walls = { kind: 'Building', building: 'Walls' } as const;
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const button = () => container.querySelector<HTMLButtonElement>('.upgrade-queue[aria-label^="Queue Upgrade Walls"]')!;
+  for (let i = 0; i < 6; i++) act(() => button().click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [walls, upgrade, upgrade, upgrade, upgrade, upgrade] }]);
+  expect(button().disabled).toBe(true);
+});
+
+it('Queue all adds every Walls stack left in one click, on desktop too', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const city = await renderWalledCity(1);
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const all = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
+  expect(all.textContent).toBe('Queue 4 upgrades');
+  act(() => all.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [upgrade, upgrade, upgrade, upgrade] }]);
+  // Nothing left to add: the link stays only to confirm, greyed out, then goes.
+  const spent = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
+  expect(spent.textContent).toContain('Queued 4');
+  expect(spent.disabled).toBe(true);
+});
+
+it('Queue all on unbuilt Walls adds the Walls and every upgrade', async () => {
+  const city = await renderWalledCity(null);
+  const walls = { kind: 'Building', building: 'Walls' } as const;
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const all = container.querySelector<HTMLButtonElement>('[data-item="b:Walls"] [data-testid="queue-all"]')!;
+  expect(all.textContent).toBe('Queue Walls + 5 upgrades');
+  expect(all.getAttribute('aria-label')).toBe('Queue all: Walls and 5 upgrades');
+  act(() => all.click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [walls, upgrade, upgrade, upgrade, upgrade, upgrade] }]);
+});
+
+it('Queue all on a terrain improvement adds every free tile, nearest first, and stops at a full queue', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  state.players[0].techs = [...new Set([...state.players[0].techs, 'Irrigation' as const])];
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  const farms = c.detail!.options.filter((o) => o.item.kind === 'Improvement' && o.item.improvement === 'Farm' && !o.improvement?.resource && !o.improvement?.repair);
+  expect(farms.length).toBeGreaterThan(1);
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  const all = container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] [data-testid="queue-all"]')!;
+  expect(all.textContent).toBe(`Queue all ${farms.length}`);
+  act(() => all.click());
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued).toHaveLength(farms.length);
+  expect(new Set(queued.map((i) => JSON.stringify(i))).size).toBe(farms.length);
+  expect(queued.every((i) => i.kind === 'Improvement' && i.improvement === 'Farm')).toBe(true);
+  const dist = (i: (typeof queued)[number]) => i.kind === 'Improvement' ? Math.max(Math.abs(i.tile.q - c.pos.q), Math.abs(i.tile.r - c.pos.r), Math.abs(i.tile.q + i.tile.r - c.pos.q - c.pos.r)) : 0;
+  expect(queued.map(dist)).toEqual([...queued.map(dist)].sort((a, b) => a - b));
+  // Every Farm tile is claimed: the card stays only to confirm, with Build disabled, then goes.
+  const spentCard = container.querySelector<HTMLElement>('[data-terrain-place="Farm"]')!;
+  expect(spentCard.querySelector('[data-testid="queue-all"]')!.textContent).toContain(`Queued ${farms.length}`);
+  expect(spentCard.querySelector<HTMLButtonElement>('button.prod')!.disabled).toBe(true);
+
+  // With room for only two, it adds two.
+  const full = Array.from({ length: 48 }, () => ({ kind: 'Unit' as const, unit: 'Scout' as const }));
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: full }]] }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-terrain-place="Farm"] [data-testid="queue-all"]')!.click());
+  const after = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  expect(after && after.type === 'SetProductionQueue' ? after.queue.length : 0).toBe(50);
 });
 
 /** The claim phrase's tooltip text ("Ring N. ... Claims the nearest ring first ..."): pinned open by a click. */
@@ -235,7 +443,7 @@ it('has a Buy a tile button that opens placement, then shows the queued tile wit
   expect(useGame.getState().place).toBeNull();
   act(() => button.click());
   expect(useGame.getState().place).toMatchObject({ city: city.id, building: null, intent: 'tile' });
-  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain(`Click a highlighted tile to buy it for ${city.name}`);
+  expect(container.querySelector('[data-testid="city-placement"]')!.textContent).toContain(`Tap a highlighted tile to buy it for ${city.name}`);
   act(() => useGame.getState().set({ place: null }));
   act(() => useGame.setState({ orders: [[{ type: 'BuyTile', city: city.id, tile: first.tile }]] }));
   expect(control().textContent).toContain('Buying ');
@@ -549,7 +757,7 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   expect(container.querySelector('.queue-name')).toBeNull();
   const warning = container.querySelector('.production-warning')!.textContent!;
   expect(warning).toContain(`Spearman is waiting: no free tile in or beside ${city.name} for the new unit`);
-  expect(warning).toContain(`Production is held for it meanwhile (28/${cost})`);
+  expect(warning).toContain('28 Production is saved for it. Start something else to use it now.');
   expect(warning).not.toContain('Queued items are blocked');
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
@@ -566,7 +774,7 @@ it('a waiting item short of a strategic resource says how long, and that it star
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for Iron');
   expect(container.querySelector('.production-warning')!.textContent).toBe(
-    `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. Production is held for it meanwhile (12/${archer.cost}); a different build started now would use it instead.`);
+    `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. 12 Production is saved for it. Start something else to use it now.`);
 });
 
 it('greys out an unavailable Settler: clicking Build or + Queue adds no order and says why on the card', async () => {
@@ -641,7 +849,44 @@ it('shows banked progress on cards and in the city, and what stays banked when s
   // The resumed item leaves the Banked line while it is the pending build.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
   // The rule is one hover away on the picker title.
-  expect(document.body.textContent).toContain('its progress stays banked.');
+  expect(document.body.textContent).toContain('Build replaces the current item. Shift+click Build to queue it, or tap + Queue.');
+});
+
+it('shows a newer queued unit using its own bank, then carries progress only when it becomes the head', async () => {
+  const { city, view } = await renderCity('India');
+  const d = city.detail!;
+  const spear = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const pike = { ...spear, item: { kind: 'Unit', unit: 'Pikeman' } as const, cost: 100,
+    production_banked: 5, production_stored: 45, turns: 6,
+    yields: { ...spear.yields, total: { ...spear.yields.total, production: 10 } } };
+  d.options.push(pike);
+  Object.assign(d, { producing: spear.item, production_stored: 40, production_cost: spear.cost,
+    production_queue: [pike.item], production_banked: [{ item: pike.item, progress: 5 }] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('10 turns');
+  expect(container.querySelector('.queue-note')!.textContent).toBe('5/100 banked');
+  expect(document.body.textContent).toContain('Pikeman starts with 40 Production from this build');
+
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [pike.item] }]] }));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent)
+    .toBe('40 Production from the Spearman carries to the Pikeman; Pikeman resumes at 45/100.');
+  expect(container.querySelector('[data-testid="city-production"]')!.textContent).toContain('45/100 stored');
+  expect(container.querySelector('[data-testid="production-stop"]')!.getAttribute('aria-label')).toBe('Cancel pending build of Pikeman');
+  expect(container.querySelector('[data-item="u:Spearman"] .prod-cost')!.textContent).not.toContain('banked');
+  expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
+});
+
+it('does not fund a waiting newer unit with active progress when its own production rate is zero', async () => {
+  const { city, view } = await renderCity('India');
+  const d = city.detail!;
+  const spear = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const pike = { ...spear, item: { kind: 'Unit', unit: 'Pikeman' } as const, cost: 100,
+    production_banked: 0, production_stored: 100, turns: 1,
+    yields: { ...spear.yields, total: { ...spear.yields.total, production: 0 } } };
+  d.options.push(pike);
+  Object.assign(d, { producing: spear.item, production_stored: 100, production_queue: [pike.item] });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('—');
 });
 
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {
@@ -815,7 +1060,7 @@ it('keeps the city selected after placing a world wonder so Great Works stays vi
   expect(container.querySelector('.cp-great-works')).not.toBeNull();
 });
 
-async function greatWorkCity(faction: 'Switzerland' | 'India') {
+async function greatWorkCity(faction: 'Switzerland' | 'India' | 'Egypt') {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', faction, 'Byzantium', 'Ada', 'Bo'));
   client.endTurn({});
@@ -832,7 +1077,11 @@ async function greatWorkCity(faction: 'Switzerland' | 'India') {
   return { client, city: c };
 }
 
-it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production only', async (faction) => {
+it.each([
+  ['Switzerland', 'Production'],
+  ['India', 'Production'],
+  ['Egypt', 'Food'],
+] as const)('%s sees world wonders as %s only', async (faction, buildYield) => {
   await greatWorkCity(faction);
   const section = container.querySelector('.cp-great-works')!;
   expect(section.querySelector(':scope > summary')).toBeNull();
@@ -847,7 +1096,9 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(toggle.textContent).toBe(`Unavailable wonders (${9 - buildableCount})`);
   expect(section.querySelectorAll('.hint')).toHaveLength(1);
   expect(greatWorkRules(faction)).not.toContain('World wonders must be built with Production');
-  expect(section.textContent).toContain('Wonders are built with Production only');
+  expect(greatWorkRules(faction)).toContain(`banked ${buildYield} on that wonder returns as Gold at 50%`);
+  expect(greatWorkRules(faction)).toContain(`Switching builds banks ${buildYield}`);
+  expect(section.textContent).toContain(`Wonders are built with ${buildYield} only`);
   expect(section.querySelectorAll('.btn-buy')).toHaveLength(0);
   expect(section.querySelectorAll('.prod-buy-why')).toHaveLength(0);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
@@ -856,6 +1107,11 @@ it.each(['Switzerland', 'India'] as const)('%s sees world wonders as Production 
   expect(section.querySelectorAll('.production-choice')).toHaveLength(9);
   expect(section.querySelectorAll('.wonder-locked')).toHaveLength(9 - buildableCount);
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
+});
+
+it('greatWorkRules reflects no-Gold refund loss for Inca', () => {
+  expect(greatWorkRules('Inca')).toContain('banked Production on that wonder is lost');
+  expect(greatWorkRules('Inca')).not.toContain('returns as Gold');
 });
 
 it('collapses unavailable wonders by default and reveals their blockers when expanded while keeping Settler inline', async () => {
@@ -952,7 +1208,7 @@ it('summarizes when another city is building a wonder, and hides every wonder on
   expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(0);
   expect(completedSection.querySelector('.prod-unavailable-toggle')).toBeNull();
   expect(completedSection.querySelector('[data-testid="wonder-limit-used"]')?.textContent)
-    .toBe("You built your world wonder: Marib Dam. Capture a wonder's city to hold more.");
+    .toBe("You built your world wonder: Marib Dam. Each empire builds only one.");
 });
 
 it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {
@@ -983,10 +1239,10 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   view.tiles[site] = { ...view.tiles[site], landmark: { building: 'MaribDam', city: city.id, of: 0 } };
   act(() => root.render(<CityPanel city={city} view={view} />));
   const idle = container.querySelector('[data-testid="city-raze"]')!.textContent!;
-  expect(idle).toContain('destroys the Marib Dam (−2 VP)');
+  expect(idle).toContain('destroys the Marib Dam (−1 VP)');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
-  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−2 VP)', '2 buildings: Granary, Workshop']);
+  expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−1 VP)', '2 buildings: Granary, Workshop']);
   const confirmButton = [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!;
   expect(confirmButton.className).toContain('danger');
   expect(confirmButton.className).not.toBe([...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.className);
@@ -1031,4 +1287,94 @@ it('labels each military unit in the production list with its class, and Scouts 
   expect(label('Spearman')).toBe('Melee line');
   expect(label('Archer')).toBe('Ranged');
   expect(label('Scout')).toBeNull();
+});
+
+it('while the Inca Food Tribute runs, a city at zero surplus names the Tribute and never says it grows', async () => {
+  const { city, view } = await renderCity('Inca');
+  const d = city.detail!;
+  // Food exactly at upkeep, with more banked than the next growth needs.
+  d.yields = { ...d.yields, total: { ...d.yields.total, food: 2 * city.population } };
+  d.food_stored = d.growth_threshold + 5;
+  d.turns_to_grow = null;
+  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 40 };
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="city-growth"] .pbar-foot-right')!.textContent).toContain('Tribute');
+  const growth = [...container.querySelectorAll<HTMLElement>('.tip-trigger')].find((el) => el.querySelector('[data-testid="city-growth"]'))!;
+  act(() => growth.click());
+  const tip = document.querySelector('[aria-label="Breakdown"]')!.textContent!;
+  expect(tip).toContain("Until the Tribute is paid");
+  expect(tip).not.toContain('Grows at');
+  // No surplus this turn: nothing is shown going to the Tribute.
+  expect(tip).not.toContain('Goes to the Tribute');
+});
+
+it('replaces the Now producing turn count with a blocked state when Walls, Walls upgrades or Alpine Redoubt are under attack, and restores it once clear', async () => {
+  const cases: { faction: Faction; building: 'Walls' | 'UpgradeWalls'; stored: number; cost: number; label: string }[] = [
+    { faction: 'India', building: 'Walls', stored: 108, cost: 100, label: 'Walls' },
+    { faction: 'India', building: 'UpgradeWalls', stored: 250, cost: 240, label: 'Upgrade Walls (+10%)' },
+    { faction: 'Switzerland', building: 'Walls', stored: 128, cost: 120, label: 'Alpine Redoubt' },
+  ];
+  for (const c of cases) {
+    const { client, city } = await renderCity(c.faction);
+    const state = client.debugState();
+    if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+    if (c.building === 'UpgradeWalls') state.cities.find((x) => x.id === city.id)!.buildings.push('Walls');
+    const view = client.view(0);
+    const active = view.cities.find((x) => x.id === city.id)!;
+    const item = { kind: 'Building' as const, building: c.building };
+    Object.assign(active.detail!, {
+      producing: item,
+      production_stored: c.stored,
+      production_cost: c.cost,
+      turns_to_complete: 1,
+      walls_blocked: true,
+    });
+    act(() => root.render(<CityPanel city={active} view={view} />));
+    expect(container.querySelector('.cp-now-name')!.textContent).toBe(c.label);
+    const turns = container.querySelector('.cp-now-turns')!.textContent!;
+    expect(turns).toContain(`${c.stored}/${c.cost} stored`);
+    expect(turns).toContain('Blocked');
+    expect(turns).not.toContain('1 turn');
+    expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(true);
+    expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
+
+    // Once clear of attack, the forecast returns to normal.
+    active.detail!.walls_blocked = false;
+    act(() => root.render(<CityPanel city={active} view={view} />));
+    const cleared = container.querySelector('.cp-now-turns')!.textContent!;
+    expect(cleared).toContain(`${c.stored}/${c.cost} stored`);
+    expect(cleared).toContain('1 turn');
+    expect(cleared).not.toContain('Blocked');
+    expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(false);
+    expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
+  }
+});
+
+it('also blocks pending Walls picks while under attack, without blocking non-Walls builds', async () => {
+  const { client, city } = await renderCity('Switzerland');
+  const state = client.debugState();
+  if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+  const view = client.view(0);
+  const besieged = view.cities.find((x) => x.id === city.id)!;
+  besieged.detail!.walls_blocked = true;
+  const walls = { kind: 'Building' as const, building: 'Walls' as const };
+  const spear = { kind: 'Unit' as const, unit: 'Spearman' as const };
+
+  // Pending switch to Alpine Redoubt while besieged.
+  useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [walls] }]] });
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  const pendingTurns = container.querySelector('.cp-now-turns')!.textContent!;
+  expect(pendingTurns).toContain('Blocked');
+  expect(pendingTurns).not.toMatch(/\d+ turns?/);
+  expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
+
+  // Active non-Walls build while besieged still shows its turn forecast.
+  useGame.setState({ orders: [[]] });
+  Object.assign(besieged.detail!, { producing: spear, production_stored: 10, production_cost: 40, turns_to_complete: 3 });
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  const unitTurns = container.querySelector('.cp-now-turns')!.textContent!;
+  expect(unitTurns).toContain('10/40 stored');
+  expect(unitTurns).toContain('3 turns');
+  expect(unitTurns).not.toContain('Blocked');
+  expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 });

@@ -2,9 +2,8 @@
 // grass, at normal and far zoom, at 1000x600 and 1440x900. Two jobs:
 //  - review shots (UNIT_SHOTS=<dir>, UNIT_PREFIX=before|after, optional UNIT_QUERY=terrain=s2&organic=1): a clip around
 //    one Spearman on each terrain, plus a forest cluster of four seats, a Scout and a Settler, at both zooms;
-//  - a contrast check: a Spearman alone in a deep wood must differ in luminance from the art around it (its base, and the
-//    pool of vellum either side of the figure, against the bare terrain just outside its halo), by at least the thresholds
-//    calibrated on the shots.
+//  - a contrast check: the static Spearman's stone base or the default painterly Spearman's ground ring, and its vellum
+//    halo, must each differ in luminance from the bare terrain just outside the halo.
 import { test as base, expect, type Page } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -20,6 +19,7 @@ import type { UnitKind } from '../src/types';
 import { lensRadio, setOverlay, showMapOptions } from './overlayHelpers';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void; toScreen(h: Hex): { x: number; y: number } } };
+type SpriteWindow = Window & { __legatumUnitAnimStats?: () => { drawnBySlug: Record<string, { idle: number }> } };
 const shots = process.env.UNIT_SHOTS ? path.resolve(process.env.UNIT_SHOTS) : null;
 const prefix = process.env.UNIT_PREFIX ?? 'after';
 const query = (process.env.UNIT_QUERY ?? '').replace(/,/g, '&');
@@ -184,12 +184,20 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await lens('Default');
     }); });
 
-    test('a unit in a wood stands out from the art around it', async ({ page }) => {
+    for (const mode of ['painterly', 'static'] as const) test(`a unit in a wood stands out from the art around it (${mode})`, async ({ page }) => {
       test.setTimeout(120_000);
-      await open(page, query);
+      const painterly = mode === 'painterly';
+      const params = new URLSearchParams(query);
+      params.delete('sprites');
+      params.delete('spritesIdle');
+      if (!painterly) params.set('sprites', 'off');
+      await open(page, params.toString());
       await frame(page, sc.lone, 0.9);
+      if (painterly) {
+        await expect.poll(() => page.evaluate(() => (window as SpriteWindow).__legatumUnitAnimStats?.().drawnBySlug.spearman?.idle ?? 0)).toBeGreaterThan(0);
+      }
       const c = await centreOf(page, sc.lone);
-      const res = await page.evaluate(async ({ cx, cy }) => {
+      const res = await page.evaluate(async ({ cx, cy, painterly }) => {
         const spritesPath = '/src/map/sprites.ts', gridPath = '/src/map/grid.ts';
         const m = await import(/* @vite-ignore */ spritesPath) as typeof import('../src/map/sprites');
         const grid = await import(/* @vite-ignore */ gridPath) as typeof import('../src/map/grid');
@@ -199,8 +207,9 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         const b = canvas.getBoundingClientRect();
         const k = canvas.width / b.width;
         const g = canvas.getContext('2d')!;
+        const pixel = (x: number, y: number) => g.getImageData(Math.round((x - b.left) * k), Math.round((y - b.top) * k), 1, 1).data;
         const lum = (x: number, y: number) => {
-          const d = g.getImageData(Math.round((x - b.left) * k), Math.round((y - b.top) * k), 1, 1).data;
+          const d = pixel(x, y);
           const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
           return 0.2126 * f(d[0]) + 0.7152 * f(d[1]) + 0.0722 * f(d[2]);
         };
@@ -217,15 +226,31 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         // The art around the unit: a ring of bare terrain beyond the halo.
         const R = geo.halo + 3;
         const ring = disc(cx, cy + geo.baseDy * 0.4, R + 14, R + 14, ((R) / (R + 14)) ** 2);
-        const base = disc(cx, cy + geo.baseDy, geo.baseRx, geo.baseRy);
+        let footprint = disc(cx, cy + geo.baseDy, geo.baseRx, geo.baseRy);
+        let ringInk = false;
+        if (painterly) {
+          // Trace the centreline of the owner-colour ground ring in animatedTokenBase. The side arcs avoid the feet and era plaque.
+          const contact = m.miniatureGeometry(Math.round(w * 2) / 2);
+          const arcs = [-1, 1].map((side) => Array.from({ length: 9 }, (_, i): [number, number] => {
+            const angle = (i - 4) * 0.1;
+            return [cx + side * (contact.baseRx + 3.3) * Math.cos(angle), cy + contact.baseDy + 0.5 + (contact.baseRy + 2.15) * Math.sin(angle)];
+          }));
+          // Seat zero's ring is magenta. Require that hue on both sides so bare halo pixels cannot satisfy the check.
+          ringInk = arcs.every((arc) => arc.filter(([x, y]) => {
+            const [red, green, blue] = pixel(x, y);
+            return red > green && blue > green;
+          }).length > arc.length / 2);
+          footprint = arcs.flat();
+        }
         // The pool either side of the figure, where the painting is bare and only the unit's own halo shows.
         const flank = [...disc(cx - geo.flankDx, cy, geo.flankR, geo.flankR), ...disc(cx + geo.flankDx, cy, geo.flankR, geo.flankR)];
-        return { ring: mean(ring), base: mean(base), flank: mean(flank) };
-      }, { cx: c.x, cy: c.y });
+        return { ring: mean(ring), footprint: mean(footprint), flank: mean(flank), ringInk };
+      }, { cx: c.x, cy: c.y, painterly });
       const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      const out = { ring: res.ring, base: contrast(res.base, res.ring), flank: contrast(res.flank, res.ring) };
-      console.log(`UNIT-CONTRAST ${width}x${height} ${JSON.stringify(out)}`);
-      expect(out.base).toBeGreaterThanOrEqual(UNIT_BASE_CONTRAST);
+      const out = { terrain: res.ring, footprint: contrast(res.footprint, res.ring), flank: contrast(res.flank, res.ring) };
+      console.log(`UNIT-CONTRAST ${mode} ${width}x${height} ${JSON.stringify(out)}`);
+      if (painterly) expect(res.ringInk, 'the ground ring shows the owner colour on both sides').toBe(true);
+      expect(out.footprint).toBeGreaterThanOrEqual(UNIT_FOOTPRINT_CONTRAST);
       expect(out.flank).toBeGreaterThanOrEqual(UNIT_HALO_CONTRAST);
     });
 
@@ -247,5 +272,5 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
 }
 
 /** Calibrated on the deep-wood shots before and after the fix (see the console line `UNIT-CONTRAST`). */
-const UNIT_BASE_CONTRAST = 1.3;
+const UNIT_FOOTPRINT_CONTRAST = 1.3;
 const UNIT_HALO_CONTRAST = 1.8;

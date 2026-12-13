@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { researchFixture } from '../test/researchFixture';
 import { useGame } from '../store';
-import { TopBar } from './TopBar';
+import { TopBar, tinyGold } from './TopBar';
 import { SHOW_DELAY } from './Tip';
 import { withV2, withWorldAges } from '../test/vpV2Fixture';
 import { payAgeCard } from '../ageCards';
@@ -200,4 +200,8 @@ it('says "2 points ready" for a later Age\'s card', () => {
   act(() => useGame.setState({ views: [view] }));
   act(() => root.render(<TopBar />));
   expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('2 points ready');
+});
+
+it('shortens the narrowest phone Gold figure from 1,000 and never rounds up past the next unit', () => {
+  expect([999, 1000, 1234, 9999, 10_000, 12_345, 123_456].map(tinyGold)).toEqual(['999', '1k', '1.2k', '9.9k', '10k', '12k', '123k']);
 });

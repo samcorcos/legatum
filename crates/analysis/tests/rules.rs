@@ -185,7 +185,8 @@ fn repeated_engine_bounces_not_just_stationary_units() {
     ally.name = "Ally".into();
     s.players.push(ally);
     s.setup.players.push(s.setup.players[0].clone());
-    spawn_unit(&mut s, PlayerId(2), UnitKind::Settler, h(17, 1));
+    let keep = spawn_unit(&mut s, PlayerId(2), UnitKind::Settler, h(17, 1));
+    legatum_core::rules::cities::found_city(&mut s, keep, &mut Vec::new()).unwrap();
     let a = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, 4));
     let b = spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(10, 4));
     let orders = OrderMap::from([

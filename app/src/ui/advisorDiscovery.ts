@@ -1,21 +1,22 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
-import { improvementName, isGrow, isHorseMounted, itemKey, itemName, siegeExplained, SIEGE_USES_IRON } from '../data';
+import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
 import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
-import { reconBlocker } from '../airWing';
+import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
-import type { Order } from '../types';
+import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
+import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -34,6 +35,8 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetAutoFire' && order.enabled) used.add('autoFire');
     if (order.type === 'SleepUnit' && order.until_healed) used.add('heal');
     if (order.type === 'Pillage') used.add('pillage');
+    if (order.type === 'PromoteUnit') used.add('promotion');
+    if (order.type === 'RenameUnit') used.add('renameVeteran');
     if (order.type === 'MoveUnitPath' && order.stop_on_block) used.add('waypoints');
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
@@ -121,21 +124,63 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }
-  if (!ctx.placingBuild && available('pillage')) {
-    const pillager = ctx.selection?.kind === 'unit'
-      ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.pillage != null)
+  if (!ctx.placingBuild && available('promotion')) {
+    const promotable = ctx.selection?.kind === 'unit'
+      ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.promotion_choices != null)
       : !ctx.selection
-        ? v.units.find((u) => u.owner === v.me && u.pillage != null && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id))
+        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
         : undefined;
-    if (pillager?.pillage && !ctx.orders.some((o) => 'unit' in o && o.unit === pillager.id)) {
+    if (promotable?.promotion_choices && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === promotable.id)) {
+      const selectedPromotable = ctx.selection?.kind === 'unit' && ctx.selection.id === promotable.id;
+      const unitLabel = itemName({ kind: 'Unit', unit: promotable.kind }, faction);
+      return lesson(
+        'promotion',
+        `Promote your ${unitLabel}`,
+        `Choose one of two veteran perks for your ${unitLabel}. Promoting is a free action — this unit still acts this turn.`,
+        [
+          { instruction: `${click} your ${unitLabel}.`, target: { kind: 'tile', hex: promotable.pos } },
+          { instruction: `${click} a perk in the promotion picker.`, target: control('promote') },
+        ],
+        selectedPromotable ? 1 : 0,
+      );
+    }
+  }
+  // The third perk earns the name (the naming ceremony shows it), so the lesson is only for a level 3+ veteran with no name
+  // yet (its third perk not taken) that is not being promoted this turn.
+  if (!ctx.placingBuild && available('renameVeteran') && ctx.selection?.kind === 'unit') {
+    const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3 && !u.name);
+    if (veteran && !ctx.orders.some((o) => (o.type === 'RenameUnit' || o.type === 'PromoteUnit') && o.unit === veteran.id)) {
+      const unitLabel = itemName({ kind: 'Unit', unit: veteran.kind }, faction);
+      return lesson(
+        'renameVeteran',
+        `Name your veteran ${unitLabel}`,
+        'Its third perk earns it a name from its battles. You can also name it yourself now, for free.',
+        [{ instruction: `${click} Name unit.`, target: control('renameVeteran') }],
+        0,
+      );
+    }
+  }
+  if (!ctx.placingBuild && available('pillage')) {
+    const { selection } = ctx;
+    const pillager = v.units.find((u) => u.owner === v.me && u.pillage != null
+      && (!selection || (selection.kind === 'unit' && selection.id === u.id))
+      && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id)
+      && !cityFireIsLethal(v, u));
+    if (pillager?.pillage) {
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
+      const food = p.food;
+      const foodCity = food ? v.cities.find((c) => c.id === food.city)?.name ?? 'your nearest city' : '';
       const payout = p.gold
-        ? `pays ${p.gold} Gold`
-        : `restores up to ${p.heal} health`;
+        ? `pays ${p.gold} Gold and stops`
+        : food
+          ? `pays ${food.food} Food in ${foodCity} and stops`
+        : p.heal
+          ? `restores up to ${p.heal} health and stops`
+          : 'stops';
       const selectedPillager = ctx.selection?.kind === 'unit' && ctx.selection.id === pillager.id;
       return lesson('pillage', `Pillage the enemy ${imp}`,
-        `Pillaging an enemy ${imp} ${payout} and stops its tile bonus until repaired.`,
+        `Pillaging an enemy ${imp} ${payout} its tile bonus until repaired.`,
         [
           { instruction: `${click} your ${itemName({ kind: 'Unit', unit: pillager.kind }, faction)}.`, target: { kind: 'tile', hex: pillager.pos } },
           { instruction: `${click} Pillage.`, key: ctx.touch ? undefined : 'Shift+P', target: control('pillage') },
@@ -208,20 +253,26 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     [{ instruction: 'Click Cities at the top.', key: 'C', target: control('cities') }], 0);
   if (!ctx.selection && ctx.canPing && v.turn >= 3 && available('teamPing')) return lesson('teamPing', 'Mark a place for your teammate',
     'Ping marks a tile for your human teammates until the turn ends.',
-    [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') }], 0);
+    // Once Ping is armed its button reads Cancel ping: the ring leaves it, and the step names the map tap.
+    [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') },
+      { instruction: `${click} a tile on the map.`, target: null }], ctx.pingArmed ? 1 : 0);
+  const teamHasNoGold = (team: number) => v.players.some((p) => p.team === team && p.alive && isNoGoldPlayer(v, p.id));
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
-  if (!ctx.selection && metRival != null && available('diplomacy')) {
+  if (!ctx.phone && !ctx.selection && metRival != null && available('diplomacy')) {
     const rivalName = empireTitle(v, metRival);
+    const noGold = isNoGoldPlayer(v) || teamHasNoGold(metRival);
     const why = dealsOn(v)
-      ? 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.'
+      ? (noGold
+          ? 'Open Diplomacy to check relations, offer Peace, Open Borders or an Alliance, or declare War.'
+          : 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.')
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
     const instruction = ctx.touch
-      ? `Tap ${rivalName} in the rivals list, or open Diplomacy from the menu.`
-      : `Click ${rivalName} in the right sidebar to open Diplomacy.`;
+      ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
+      : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
-  if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
+  if (!ctx.phone && !ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
     const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
       .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
@@ -234,10 +285,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
+      const noGold = isNoGoldPlayer(v) || teamHasNoGold(dealRival);
       const instruction = ctx.touch
-        ? `Tap ${rivalName} in the rivals list, then Make a deal.`
-        : `Click ${rivalName} in the right sidebar, then Make a deal.`;
-      const why = canQuote
+        ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
+        : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
+      const why = noGold
+        ? (peaceOnly
+            ? 'Offer Peace or trade strategic resources in Diplomacy.'
+            : 'Offer Open Borders, an Alliance, or strategic resources in Diplomacy.')
+        : canQuote
         ? (peaceOnly
             ? 'Offer Peace with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.'
             : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. Press What would it take? to see the price they accept.')
@@ -245,7 +301,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
-  if (!ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
+  if (!ctx.phone && !ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
     const aiDealRivals = (v.diplomacy?.met ?? []).filter((team) => {
       if (team === v.team) return false;
       const members = v.players.filter((p) => p.team === team && p.alive);
@@ -255,15 +311,29 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     });
     if (aiDealRivals.length >= 2) {
       const instruction = ctx.touch
-        ? 'Open Diplomacy from the menu, then tap Quick deals.'
-        : 'Click Diplomacy in the right sidebar, then open Quick deals.';
+        ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
+        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',
-        'Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. Click a price to open that deal.',
+        `Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );
+    }
+  }
+  // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.
+  if (ctx.selection?.kind === 'air' && available('airHeal')) {
+    const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);
+    const base = plane && cities.find((c) => c.id === plane.city);
+    const heal = plane ? airRestingHeal(plane, ctx.orders)?.total ?? 0 : 0;
+    const turns = plane ? airTurnsToHeal(plane, ctx.orders) : null;
+    const state = plane && base ? airState(v, base, plane, ctx.orders, ctx.local?.airHeld?.[v.me]) : null;
+    if (plane && turns && heal > 0 && state && (state.kind === 'guard' || state.kind === 'idle') && !state.healing && state.targets === 0
+      && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id)) {
+      return lesson('airHeal', 'Rest a damaged aircraft',
+        `It heals ${heal} health a turn while it rests in its hangar: full in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
+        [{ instruction: `${click} Heal to rest it until full.`, key: ctx.touch ? undefined : 'H', target: control('heal') }], 0);
     }
   }
   if (ctx.selection?.kind === 'air' && available('airOperations')) {
@@ -277,20 +347,33 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   const unit = ctx.selection?.kind === 'unit' ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id)
     : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
-  if (!unit || ctx.orders.some((o) => 'unit' in o && o.unit === unit.id)) return null;
+  if (!unit) return null;
   const selected = ctx.selection?.kind === 'unit' && ctx.selection.id === unit.id;
+  const openingScout = v.turn === 1 && unit.kind === 'Scout';
+  const riversAvailable = selected && available('rivers');
+  if (ctx.orders.some((o) => 'unit' in o && o.unit === unit.id)) {
+    // The opening Scout gets its move instruction first. Only its accepted move opens the river lesson this turn.
+    const moveQueued = openingScout && ctx.orders.some((o) =>
+      (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id);
+    return moveQueued && riversAvailable ? riversLesson(v, unit, ctx.touch) : null;
+  }
   const unitSteps = (instruction: string, name: 'explore' | 'heal' | 'autoFire', key: string): AdvisorStep[] => [
     { instruction: `${click} your ${itemName({ kind: 'Unit', unit: unit.kind }, faction)}.`, target: { kind: 'tile', hex: unit.pos } },
     { instruction: `${click} ${instruction}.`, key: ctx.touch ? undefined : key, target: control(name) },
   ];
-  if (selected && available('modernize')) {
+  // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632),
+  // unless the upgrade itself saves it (it lands before the shot).
+  if (selected && available('modernize') && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit))) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
-    if (upgrade && !upgrade.blocker && upgrade.cost != null) return lesson('modernize', 'Upgrade your experienced units',
-      `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} for ${upgrade.cost} Gold. It keeps its promotions.`,
-      [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
+    if (upgrade && !upgrade.blocker && upgrade.cost != null) {
+      const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${upgrade.cost} Gold`;
+      return lesson('modernize', 'Upgrade your experienced units',
+        `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,
+        [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
+    }
   }
-  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker) {
+  if (selected && available('siege') && unit.siege_offer && !unit.siege_offer.blocker && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
     if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip Siege',
@@ -301,9 +384,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const reach = reachTiles(v, unit);
     const target = v.units.find((e) => {
       if (e.hp <= 0 || !isThreat(v, e.owner)) return false;
+      // Skip melee-line targets (anti-mounted counter bonus) so Harrying never advises charging spearmen (#1542).
+      if (unitClass(e.kind) === 'Melee') return false;
       const idx = tileIndex(e.pos, v.width, v.height);
       if (idx < 0 || !v.tiles[idx]?.visible || !reach.has(idx)) return false;
-      return !v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0);
+      if (v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0)) return false;
+      const f = ctx.forecast?.(unit.id, e.pos, 'Melee');
+      // When the forecast is available, only advise favourable or even trades (never a losing charge).
+      if (f && f.expected_damage_to_defender < f.expected_damage_to_attacker) return false;
+      return true;
     });
     if (target) {
       const targetName = itemName({ kind: 'Unit', unit: target.kind }, v.players.find((p) => p.id === target.owner)?.faction);
@@ -321,8 +410,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && safe(unit.pos)) {
-    return lesson('heal', 'Rest until healed', 'Heal rests this unit until it reaches full health, then asks for orders again.', unitSteps('Heal', 'heal', 'H'), 1);
+  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
+    // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
+    && !cityFireIsLethal(v, unit)) {
+    return lesson('heal', 'Rest until healed', 'This unit asks for orders at full health, when closed borders stop healing, or when a new enemy arrives.', unitSteps('Heal', 'heal', 'H'), 1);
   }
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',
@@ -339,5 +430,48 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',
     'Auto-explore finds reachable land and ruins while avoiding known threats. Give a manual order to take control.', unitSteps('Auto-explore', 'explore', 'E'), selected ? 1 : 0);
-  return null;
+  return riversAvailable && !openingScout ? riversLesson(v, unit, ctx.touch) : null;
+}
+
+function riversLesson(v: PlayerView, unit: PlayerView['units'][number], touch: boolean): Suggestion | null {
+  const isPassableRiverLand = (t: PlayerView['tiles'][number] | undefined) =>
+    !!t && t.explored && (t.river ?? 0) !== 0 && t.terrain != null
+    && t.terrain !== 'Ocean' && t.terrain !== 'Coast' && t.terrain !== 'Mountains' && !t.landmark;
+  let riverHex: { q: number; r: number } | null = null;
+  if (unit.kind === 'Settler') {
+    let bestDist = Infinity;
+    for (let dr = -5; dr <= 5; dr++) {
+      for (let dq = -5; dq <= 5; dq++) {
+        const h = { q: unit.pos.q + dq, r: unit.pos.r + dr };
+        const d = distance(unit.pos, h);
+        if (d > 5 || d >= bestDist) continue;
+        const idx = tileIndex(h, v.width, v.height);
+        if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
+          bestDist = d;
+          riverHex = h;
+        }
+      }
+    }
+  } else if (unit.military) {
+    const idx = tileIndex(unit.pos, v.width, v.height);
+    if (idx >= 0 && isPassableRiverLand(v.tiles[idx])) {
+      riverHex = unit.pos;
+    }
+  }
+  if (!riverHex) return null;
+  const inspect = unit.kind === 'Settler'
+    ? (touch
+        ? 'Tap the highlighted river tile to compare its settlement yields.'
+        : 'Hover over the highlighted river tile to compare its settlement yields.')
+    : (touch
+        ? 'Press and hold the river tile to see its yields and crossing rules.'
+        : 'Hover over the river tile to inspect its yields and crossing rules.');
+  return {
+    id: 'rivers',
+    title: 'Use rivers to your advantage',
+    why: 'River land gives +1 Food (+2 for a city). Crossing costs +1 move (roads on both sides remove it) and weakens melee attacks.',
+    steps: [{ instruction: inspect, target: { kind: 'tile', hex: riverHex } }],
+    current: 0,
+    acknowledge: true,
+  };
 }

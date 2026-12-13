@@ -4,7 +4,7 @@ import type { Event, PlayerView, UnitKind } from '../types';
 import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId } from './unitIntroModel';
 import { isAircraft, strikeRange } from '../airText';
 import { heldMoment, planMoments } from './moments';
-import { FACTIONS, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
+import { FACTIONS, RULES, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
 let base: PlayerView;
 beforeAll(async () => {
   const client = new FixtureClient();
@@ -82,7 +82,7 @@ it('covers every current base and faction identity, including films not yet deli
     const saved = baselineUnitIntros([], [`0:${card.id}`]);
     expect(unitIntroMoments([event], base, after, saved)).toEqual([]);
   }
-  expect(identities.size).toBe(47);
+  expect(identities.size).toBe(49);
   expect(identities).toContain('panzer');
   expect(identities).toContain('drone-swarm');
   expect(baselineUnitIntros([], ['0:byzantine-heir', '0:invented', 'bad', '0:panzer'])).toEqual(['0:panzer']);
@@ -100,12 +100,43 @@ it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and
 });
 
 describe('unit intro copy agrees with its stat row', () => {
+  it('describes the Warak’aq as a slinger and the Composite Archer as a bow unit', () => {
+    const warakaq = unitIntroCopy({ id: 'warakaq', kind: 'Archer', faction: 'Inca' });
+    const archer = unitIntroCopy({ id: 'composite-archer', kind: 'CompositeArcher', faction: 'India' });
+    expect(warakaq.description).toContain('Inca slinger');
+    expect(archer.description).toContain('Classical composite bow');
+  });
   it("a faction's extra move replaces the standard count, and the stats are not repeated in the text", () => {
     const copy = unitIntroCopy({ id: 'panzer', kind: 'Tank', faction: 'Germany' });
     const shown = `${copy.summary} ${copy.description}`;
     expect(shown).not.toMatch(new RegExp(`\\b${UNIT_STATS.Tank.moves} moves`));
     if (copy.stats.moves !== UNIT_STATS.Tank.moves) expect(shown).toContain(`${copy.stats.moves} moves`);
     expect(copy.description).not.toContain(`${copy.stats.strength} strength`);
+  });
+  it('no card repeats its lead line below the stats', () => {
+    for (const faction of FACTIONS) for (const kind of UNIT_KINDS) {
+      const id = unitIntroId(kind, faction);
+      if (!id) continue;
+      const copy = unitIntroCopy({ id, kind, faction });
+      const lead = copy.summary.replace(/\.$/, '');
+      expect(copy.description.split(/(?<=\.)\s+/).map(s => s.replace(/\.$/, ''))).not.toContain(lead);
+    }
+    expect(unitIntroCopy({ id: 'archer', kind: 'Archer', faction: 'Rome' }).description).toBe('');
+    expect(unitIntroCopy({ id: 'composite-archer', kind: 'CompositeArcher', faction: 'Rome' }).description).toBe('Classical composite bow.');
+  });
+  it('describes the Gaesatae charge bonus and defensive penalty while keeping generic Phalangite copy', () => {
+    const gaesatae = unitIntroCopy({ id: 'gaesatae', kind: 'Phalangite', faction: 'Celts' });
+    const phalangite = unitIntroCopy({ id: 'phalangite', kind: 'Phalangite', faction: 'India' });
+    expect(gaesatae.name).toBe('Gaesatae');
+    expect(gaesatae.summary).toContain(`+${RULES.specialUnitNumbers.gaesataeAttack} strength attacking`);
+    expect(gaesatae.summary).toContain(`−${-RULES.specialUnitNumbers.gaesataeDefense} defending`);
+    expect(gaesatae.summary).not.toMatch(/holds ground/i);
+    expect(gaesatae.description).toContain('Celtic charge infantry');
+    expect(gaesatae.description).toContain('not hold ground');
+    expect(gaesatae.description).not.toMatch(/pike phalanx/i);
+    expect(phalangite.name).toBe('Phalangite');
+    expect(phalangite.summary).toBe(UNIT_STATS.Phalangite.summary);
+    expect(phalangite.description).toBe(UNIT_STATS.Phalangite.blurb);
   });
   it('the Keshig card states the shot limit once', () => {
     const copy = unitIntroCopy({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });

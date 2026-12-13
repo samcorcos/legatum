@@ -107,7 +107,7 @@ export function StagingScreen() {
           <button className="btn quiet" disabled={!!leaveReason} aria-describedby={leaveReason ? 'leave-seat-reason' : undefined} onClick={() => g().leaveStagingSeat()}>
             Leave seat
           </button>
-          <button className={`btn big lobby-go ${me.ready ? '' : 'primary'}`} onClick={() => g().setStagingReady(!me.ready)}>
+          <button className={`btn big lobby-go ${me.ready ? '' : 'primary needs-ready'}`} onClick={() => g().setStagingReady(!me.ready)}>
             {me.ready ? <><Icon name="ui-check" size={14} className="ui-mark" /> Ready</> : 'Ready'}
             <span className="btn-sub">{me.ready ? 'Click to change your mind' : 'Lock in your seat and faction'}</span>
           </button>

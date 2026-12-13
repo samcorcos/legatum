@@ -1,4 +1,6 @@
 .moment-lane { position: absolute; z-index: 4; top: var(--story-top); left: var(--story-left); right: var(--story-right); pointer-events: none; display: grid; justify-items: center; gap: 6px; }
+/* Where the leader ribbon shares this row, keep card controls above the sidebar (4). */
+@media (min-width: 961px) { .moment-lane:where(:has(.moment-card)) { z-index: 5; } }
 .moment-card { isolation: isolate; position: relative; width: 100%; max-width: 440px; max-height: calc(100dvh - var(--story-top) - 180px); display: flex; flex-direction: column; overflow: hidden; padding: 18px 22px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--frame); box-shadow: 0 5px 22px #0003; pointer-events: auto; animation: moment-arrive 240ms ease-out both; text-align: center; }
 .moment-card.major, .moment-card.legendary { border: 6px solid transparent; border-image: var(--frame-image); padding: 22px 26px 12px; }
 .moment-card.major { background: radial-gradient(ellipse at 50% 18%, #d4ad4930, transparent 65%), var(--panel); }
@@ -143,8 +145,6 @@
 .unlock-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .unlock-name { min-width: 0; color: var(--ink); font: 600 21px/1.1 var(--display); overflow-wrap: break-word; text-wrap: pretty; }
 .unlock-cost { display: block; min-width: 0; font: 500 12px/1.3 var(--sans); overflow-wrap: break-word; text-wrap: pretty; }
-/* A rule's name is a sentence, not a title: it wraps whole at a reading size, never an ellipsis (8.9.23 review: "Fighters can upgrade to Stealth Fighters: range 7, guard …"). */
-.unlock-tile.effect .unlock-name { font: 600 16px/1.25 var(--display); }
 .unlock-cost { color: var(--ink-2); }
 .unlock-sentence { color: var(--ink); font: 500 12px/1.3 var(--sans); }
 .unlock-tiles[data-count='1'] .unlock-tile { grid-template-columns: minmax(0, 1fr); }
@@ -153,7 +153,8 @@
 .unlock-tiles[data-count='1'] .unlock-frame { justify-self: center; }
 .unlock-tiles[data-count='1'] .unlock-text { align-items: center; text-align: center; }
 .unlock-tiles[data-count='1'] .unlock-name { font-size: 26px; }
-.unlock-next { margin: 0; font: 400 12px/1.35 var(--sans); color: var(--muted); }
+.unlock-next { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font: 400 12px/1.35 var(--sans); color: var(--muted); text-align: left; }
+.unlock-tiles[data-count='1'] + .unlock-next { text-align: center; }
 .unlock-next b { color: var(--ink-2); font-weight: 600; }
 /* The body is the scroller; the footer's primary button is pinned and always in view (legatum-ui, 8.9.14 review). */
 .unlock-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
@@ -161,16 +162,18 @@
 .unlock-foot .btn { min-height: 40px; }
 @media (max-height: 700px), (max-width: 1200px) {
   .moment-card.unlock { padding: 10px 26px 10px; }
-  .unlock-crest, .unlock-seal { width: 52px; height: 52px; }
-  .unlock-seal .mask-icon { width: 26px !important; height: 26px !important; }
-  .unlock-kicker { margin-top: 8px; }
-  .unlock-title { font-size: 38px; }
-  .unlock-quote { font-size: 18px; }
-  .unlock-rule { margin: 8px 0; }
+  .unlock-crest, .unlock-seal { width: 44px; height: 44px; }
+  .unlock-seal .mask-icon { width: 22px !important; height: 22px !important; }
+  .unlock-kicker { margin-top: 6px; }
+  .unlock-title { font-size: 34px; }
+  .unlock-quote { font-size: 16px; }
+  .unlock-rule { margin: 6px 0; }
+  .unlock-label { margin-bottom: 4px; }
   .unlock-frame { width: 56px; height: 56px; }
   .unlock-tiles[data-count='1'] .unlock-frame .mask-icon { width: 34px !important; height: 34px !important; }
-  .unlock-name { font-size: 23px; }
-  .unlock-foot { margin-top: 10px; }
+  .unlock-name { font-size: 22px; }
+  .unlock-next { margin-top: 8px; padding-top: 6px; }
+  .unlock-foot { margin-top: 8px; }
   .unlock-foot .btn { min-height: 36px; }
 }
 /* One item plus resource reveals (Combustion: Tank and Oil) keeps the large painting on a tall window. On a short one
@@ -203,18 +206,20 @@
   .moment-card.unlock[data-dense] .unlock-tile.effect .unlock-name { font-size: 14px; }
   /* A rule row has a small vignette and one line of text, so it needs less height than a unit or a wonder (Machinery: five rows). */
   .moment-card.unlock[data-dense] .unlock-tile.effect > :is(.unlock-art, .unlock-art-pair, .unlock-frame) { width: 38px; height: 38px; justify-self: center; }
+  .moment-card.unlock[data-dense] .unlock-next { margin-top: 6px; padding-top: 6px; }
 }
 @media (max-width: 960px) {
   .moment-card.unlock { max-height: calc(100dvh - 54px - 16px); border-image: var(--frame-image); }
   .moment-card.unlock .unlock-kicker, .moment-card.unlock .unlock-quote { display: block; }
 }
-/* Above every dock and panel (they top out at 9), below menus and tooltips. */
+/* Above every dock and panel (they top out at 9), below menus and tooltips. The Settle legend and lens sheet
+   rise to 67 to clear the advisor card (65); the advisor hides while a card shows, so drop them back under it. */
 .moment-lane:has(.moment-card.unlock) { z-index: 12; }
+.game:has(.moment-card.unlock) :is(.minimap:has(.lens-legend), .map-lenses:has(.lens-legend), .map-lenses[data-open='true']) { z-index: 4; }
 /* An effect (no item behind it) is a plain statement beside its glyph, not a named thing. */
 .unlock-tile.effect .unlock-name { font: 600 15px/1.3 var(--sans); }
 .unlock-tile.effect .unlock-frame { width: 52px; height: 52px; }
-.unlock-foot { flex-wrap: wrap; }
-.unlock-foot { gap: 8px; }
+.unlock-foot { flex-wrap: wrap; gap: 8px; }
 .unlock-foot .btn { padding-inline: 12px; }
 /* Three buttons (show, choose research, later) share one row: the card is a little wider then. */
 .moment-card.unlock:has(.unlock-foot .btn:nth-child(3)) { width: min(640px, calc(100vw - 32px)); }

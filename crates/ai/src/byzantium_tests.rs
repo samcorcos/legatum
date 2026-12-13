@@ -67,19 +67,22 @@ fn buyer_view(price: i32, gold: i32) -> PlayerView {
     v
 }
 
-fn rival_unit(v: &mut PlayerView, id: u32, col: i32) {
-    v.units.push(
-        ViewBuilder::new(40, 24)
-            .unit(id, ENEMY, UnitKind::Spearman, off(col, 4))
-            .build()
-            .units[0]
-            .clone(),
-    );
-}
-
 fn planner(v: &PlayerView) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
     p.difficulty = legatum_core::AiDifficulty::Hard;
+    p
+}
+
+fn hard_byz_planner(v: &PlayerView) -> Planner<'_> {
+    let mut p = planner(v);
+    p.knobs = crate::knobs::Knobs::for_faction_difficulty(
+        Faction::Byzantium,
+        legatum_core::AiDifficulty::Hard,
+    );
+    p.decisions = crate::params::DecisionParams::builtin_for_difficulty(
+        Faction::Byzantium,
+        legatum_core::AiDifficulty::Hard,
+    );
     p
 }
 
@@ -273,60 +276,323 @@ fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
     assert_eq!(p.byz_collapse_value(&v.cities[1]), 0);
 }
 
-fn existential_planner(v: &PlayerView) -> Planner<'_> {
-    let mut p = planner(v);
-    p.decisions.byz_capital_existential = 1;
-    p
+#[test]
+fn hard_byzantium_buys_affordable_city_before_banking_and_skips_savings_at_war() {
+    // Two profitable buyable cities: city 11 is affordable now (350g, pop 4), city 12 is
+    // larger/higher gain (pop 9) but unaffordable now (550g, reachable within bank turns).
+    // Hard Byzantium should buy city 11 immediately rather than banking for city 12.
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(2, 2), 6)
+        .city(11, ENEMY, off(8, 2), 4)
+        .city(12, ENEMY, off(14, 2), 9)
+        .build();
+    v.turn = 60;
+    peace(&mut v, ME, ENEMY);
+    v.economy.gold = 400;
+    v.economy.gold_per_turn = breakdown(40);
+    let mut expensive = buy(12, ME, 550, Some("Needs 550 Gold: you have 400"));
+    expensive.short_of_gold = 150;
+    v.city_buys = vec![buy(11, ME, 350, None), expensive.clone()];
+    let mut p = planner(&v);
+    p.plan_city_purchase();
+    assert_eq!(buys(&p), vec![CityId(11)]);
+
+    // When only unaffordable city 12 is available and Hard Byzantium is at war, it must NOT
+    // freeze Gold in `city_buy_savings` (so modernization upgrades stay unlocked).
+    let mut v_war = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(2, 2), 6)
+        .city(12, ENEMY, off(14, 2), 9)
+        .build();
+    v_war.turn = 60;
+    v_war.economy.gold = 400;
+    v_war.economy.gold_per_turn = breakdown(40);
+    v_war.city_buys = vec![expensive];
+    let mut p_war = planner(&v_war);
+    p_war.plan_city_purchase();
+    assert!(buys(&p_war).is_empty());
+    assert_eq!(
+        p_war.city_buy_savings, 0,
+        "Hard Byzantium must not lock Gold in city_buy_savings while at war"
+    );
 }
 
 #[test]
-fn existential_defense_flags_obsolete_two_unit_garrison_against_higher_era_siege_approach() {
-    // 5-city Byzantine empire (Renaissance, era 4) at war with an Industrial rival (era 5)
-    // approaching Constantinople from 8 hexes away with a Siege-equipped Rifleman.
-    // Two obsolete/wounded Renaissance-or-earlier units stand beside Constantinople.
-    let mut b = ViewBuilder::new(48, 24).faction(Faction::Byzantium);
-    for i in 0..5 {
-        b = b.city(i + 1, ME, off(4 + 5 * i as i32, 4), 4);
-    }
-    let mut v = b
-        .unit(1, ME, UnitKind::Spearman, off(4, 4))
-        .unit(2, ME, UnitKind::Spearman, off(5, 4))
-        .unit(3, ME, UnitKind::Musketman, off(10, 4)) // nearby reinforcement (not sole garrison)
-        .unit(4, ME, UnitKind::Spearman, off(9, 4)) // garrison of city 2
-        .unit(90, ENEMY, UnitKind::Rifleman, off(4, 12)) // 8 hexes south of Constantinople
-        .city(20, ENEMY, off(30, 20), 5)
+fn hard_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_ready() {
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(2, 2), 5)
         .build();
-    v.players[ME.0 as usize].era = 4;
-    v.players[ENEMY.0 as usize].era = 5;
-    v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap().hp = 50;
-    v.units
-        .iter_mut()
-        .find(|u| u.id == UnitId(90))
-        .unwrap()
-        .siege = true;
+    v.turn = 60;
+    let p_early = planner(&v);
+    // 35 turns at T60 (> 24 turns and < T95): defer so Constantinople snowballs first.
+    assert_eq!(p_early.constantinople_walls_value(&v.cities[0], 35), 0);
+    // Once build time drops to <= 24 turns, it scores strongly with duration scaling.
+    assert_eq!(
+        p_early.constantinople_walls_value(&v.cities[0], 20),
+        375 * 20
+    );
+
+    // At T95+, even a >24-turn build is no longer deferred.
+    let mut v_late = v.clone();
+    v_late.turn = 95;
+    let p_late = planner(&v_late);
+    assert!(p_late.constantinople_walls_value(&v_late.cities[0], 28) > 0);
+}
+
+#[test]
+fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_started_build() {
+    use legatum_core::BuildingKind;
+    use legatum_core::economy::CityYields;
+    use legatum_core::view::ProductionOption;
+
+    let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
+        item,
+        cost,
+        production_stored: 0,
+        production_banked: 0,
+        buy_cost: None,
+        buy_blocker: None,
+        buy_block: None,
+        buy_quote: Default::default(),
+        yields: CityYields::empty(),
+        turns,
+        supply_need: None,
+        resource_blocker: None,
+        improvement: None,
+        upkeep: None,
+        wonder: None,
+        consumes_population: false,
+    };
+
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(2, 2), 5)
+        .unit(1, ME, UnitKind::Spearman, off(2, 2))
+        .build();
+    v.turn = 60;
+    let d = v.cities[0].detail.as_mut().unwrap();
+    // Sole option: deferred unstarted >24-turn WallsOfConstantinople before T95 must score 0
+    // on Hard and NOT be selected even with no competing option.
+    d.options = vec![opt(
+        ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        },
+        600,
+        35,
+    )];
+    let mut p = hard_byz_planner(&v);
+    p.plan_cities();
+    let chosen = p.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen, None,
+        "Hard Byzantium must not select unstarted >24-turn WallsOfConstantinople before T95 even as sole option"
+    );
+
+    // Easy/Normal preserve the original fallback (`+ k.military * 2`) when helper returns 0.
+    let mut v_late_normal = v.clone();
+    v_late_normal.turn = 295;
+    let mut p_normal = crate::fixture::planner(&v_late_normal, 7);
+    p_normal.difficulty = legatum_core::AiDifficulty::Normal;
+    p_normal.plan_cities();
+    let chosen_normal = p_normal.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen_normal,
+        Some(ProductionItem::Building {
+            building: BuildingKind::WallsOfConstantinople,
+        }),
+        "Normal Byzantium must preserve legacy fallback when constantinople_walls_value returns 0"
+    );
+
+    // Once WallsOfConstantinople is already underway on Hard, the chooser keeps it even if >24 turns remain.
+    let mut v_started = v.clone();
+    v_started.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
+    });
+    let mut p_started = hard_byz_planner(&v_started);
+    p_started.plan_cities();
+    let chosen_started = p_started.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert!(
+        chosen_started.is_none()
+            || chosen_started
+                == Some(ProductionItem::Building {
+                    building: BuildingKind::WallsOfConstantinople,
+                }),
+        "already-started WallsOfConstantinople must not be interrupted, got {chosen_started:?}"
+    );
+}
+
+#[test]
+fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() {
+    use legatum_core::TechId;
+    use legatum_core::economy::CityYields;
+    use legatum_core::view::{AircraftView, ProductionOption};
+
+    let opt = |item: ProductionItem, cost: i32, turns: i32| ProductionOption {
+        item,
+        cost,
+        production_stored: 0,
+        production_banked: 0,
+        buy_cost: None,
+        buy_blocker: None,
+        buy_block: None,
+        buy_quote: Default::default(),
+        yields: CityYields::empty(),
+        turns,
+        supply_need: None,
+        resource_blocker: None,
+        improvement: None,
+        upkeep: None,
+        wonder: None,
+        consumes_population: false,
+    };
+
+    // Part 1: Two modern defenders (both >= 70% of reference value) with different build times,
+    // plus an obsolete Spearman (< 70%). The faster modern defender must win (no delay reward),
+    // and the obsolete defender must not receive the capital guard bonus.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(4, 4), 8)
+        .city(2, ME, off(10, 4), 5)
+        .city(3, ME, off(16, 4), 5)
+        .unit(90, ENEMY, UnitKind::Infantry, off(4, 8))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.turn = 140;
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
     }];
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.options = vec![
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+            40,
+            1,
+        ),
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Infantry,
+            },
+            120,
+            2,
+        ),
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Tank,
+            },
+            600,
+            12,
+        ),
+    ];
+    let mut p = planner(&v);
+    p.plan_cities();
+    let chosen = p.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen,
+        Some(ProductionItem::Unit {
+            unit: UnitKind::Infantry,
+        }),
+        "capital guard must prefer faster modern Infantry over 12-turn FieldGun and obsolete Spearman"
+    );
 
-    // Legacy byz_capital_guard (gene 0): 8 hexes is outside CAPITAL_REACH (6), and 2 bodies
-    // would satisfy byz_capital_wanted_guards (= 2 for 5 cities).
-    let legacy = planner(&v);
-    assert!(!legacy.byz_capital_pressed(&v.cities[0]));
-    assert_eq!(legacy.byz_capital_garrison_value(&v.cities[0]), 0);
+    // Part 2: Full capital hangar (3 Bombers) must NOT pick a Fighter even when rival has Flight.
+    let mut v_air = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city_with_detail(1, ME, off(4, 4), 8)
+        .unit(1, ME, UnitKind::Infantry, off(4, 4))
+        .city(20, ENEMY, off(14, 4), 5)
+        .build();
+    v_air.turn = 160;
+    v_air.players[ENEMY.0 as usize].era = legatum_core::eras::era_of_tech(TechId::Flight);
+    v_air.aircraft = (101..=100 + legatum_core::data::AIR_BASE_CAP as u32)
+        .map(|i| AircraftView {
+            id: UnitId(i),
+            owner: ME,
+            kind: UnitKind::Bomber,
+            city: CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
+            upgrade_cost: None,
+            upgrade_options: Vec::new(),
+            unsupplied: None,
+            resting_heal: Default::default(),
+        })
+        .collect();
+    let d_air = v_air.cities[0].detail.as_mut().unwrap();
+    d_air.options = vec![
+        opt(
+            ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+            160,
+            4,
+        ),
+        opt(
+            ProductionItem::Building {
+                building: legatum_core::BuildingKind::Granary,
+            },
+            60,
+            2,
+        ),
+    ];
+    let mut p_air = planner(&v_air);
+    p_air.plan_cities();
+    let chosen_air = p_air.orders.iter().find_map(|o| match o {
+        Order::SetProduction { item, .. } => Some(*item),
+        _ => None,
+    });
+    assert_eq!(
+        chosen_air,
+        Some(ProductionItem::Building {
+            building: legatum_core::BuildingKind::Granary,
+        }),
+        "full capital hangar must not choose Fighter over Granary"
+    );
+}
 
-    // Existential defense (gene 1): detects the approaching higher-era Siege threat at dist 8,
-    // recognizes that 2 obsolete/wounded Spearmen are outgunned, and prioritizes capital &
-    // nearby-city reinforcement production plus recalling unit 3.
-    let mut p = existential_planner(&v);
-    let threat = p.byz_capital_threat(&v.cities[0]);
-    assert!(threat.threatened, "{threat:?}");
-    assert!(threat.defense_shortfall > 0, "{threat:?}");
-    assert!(p.byz_capital_pressed(&v.cities[0]));
-    assert!(p.byz_capital_garrison_value(&v.cities[0]) > 0);
-    assert!(p.byz_capital_walls_value(&v.cities[0]) > 0);
-    assert!(p.byz_capital_reinforce_value(&v.cities[1]) > 0);
-
+#[test]
+fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replaces_upgrade() {
+    // Case 1: Occupied capital with 1 defender inside (dist 0), 1 defender on ring 2 (dist 2),
+    // 2 close enemies (target_defenders = 3, local_defenders = 2, need = 1), and 1 spare at dist 4.
+    // The ring-2 unit is already counted in local_defenders, so the dist-4 spare MUST be recalled.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(14, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(4, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(6, 4)) // ring 2
+        .unit(3, ME, UnitKind::Pikeman, off(8, 4)) // dist 4 spare
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .unit(91, ENEMY, UnitKind::Musketman, off(5, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+    }];
+    let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
         .ctx
         .own_units
@@ -341,217 +607,100 @@ fn existential_defense_flags_obsolete_two_unit_garrison_against_higher_era_siege
             Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
                 if *unit == UnitId(3) && to.distance(off(4, 4)) <= 1
         )),
-        "expected nearby reinforcement unit 3 to move toward Constantinople, got {:?}",
+        "expected dist-4 spare unit 3 to be recalled rather than ring-2 unit 2 consuming the slot, got {:?}",
         p.orders
+    );
+
+    // Case 2: Empty threatened capital with a nearby upgradable unit (dist 1) that already
+    // received Order::UpgradeUnit. guard_capital must replace UpgradeUnit with MoveUnit so the
+    // unit has only a single order (no duplicate rejected by core).
+    let mut v2 = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .unit(1, ME, UnitKind::Spearman, off(5, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v2.economy.gold = 200;
+    let u = v2.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u.upgrade_cost = Some(100);
+    u.upgrade_to = Some(UnitKind::Phalangite);
+    u.upgrade_breakdown = Some(breakdown(100));
+    let mut p2 = hard_byz_planner(&v2);
+    p2.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
+    p2.guard_capital();
+    let unit1_orders: Vec<_> = p2
+        .orders
+        .iter()
+        .filter(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(1)))
+        .collect();
+    assert_eq!(
+        unit1_orders,
+        vec![&Order::MoveUnit {
+            unit: UnitId(1),
+            to: off(4, 4),
+        }],
+        "guard_capital must replace UpgradeUnit so unit 1 has exactly one order"
     );
 }
 
 #[test]
-fn existential_defense_prioritizes_capital_defender_upgrade_and_emergency_buy() {
-    let mut v = ViewBuilder::new(40, 24)
+fn hard_byzantium_guard_capital_skips_water_blocked_unit_and_picks_reachable_defender() {
+    use legatum_core::Terrain;
+
+    // Empty threatened capital at (4, 4); impassable Ocean at (5, 4) and surrounding (6, 4) so
+    // closer unit 1 at (6, 4) (dist 2, with existing UpgradeUnit) cannot reach (4, 4), while
+    // farther unit 2 at (1, 4) (dist 3) has a clear land route into (4, 4).
+    let mut b = ViewBuilder::new(16, 12)
         .faction(Faction::Byzantium)
-        .city_with_detail(1, ME, off(4, 4), 5)
-        .city(2, ME, off(12, 4), 4)
-        .city(3, ME, off(18, 4), 4)
-        .unit(1, ME, UnitKind::Spearman, off(4, 4))
-        .unit(90, ENEMY, UnitKind::Rifleman, off(4, 11))
-        .city(20, ENEMY, off(30, 18), 5)
-        .build();
-    v.turn = 80;
-    v.economy.gold = 300;
-    v.economy.gold_per_turn = breakdown(20);
-    v.players[ME.0 as usize].era = 4;
-    v.players[ENEMY.0 as usize].era = 5;
-    v.units
-        .iter_mut()
-        .find(|u| u.id == UnitId(90))
-        .unwrap()
-        .siege = true;
-    // Make the capital's Spearman upgradeable to Phalangite (resource-free) for 100 Gold.
-    let guard = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
-    guard.upgrade_cost = Some(100);
-    guard.upgrade_to = Some(UnitKind::Phalangite);
-    guard.upgrade_breakdown = Some(breakdown(100));
-    v.byzantine_capitals = vec![CapitalFallView {
-        player: ME,
-        capital: Some(CityId(1)),
-    }];
-    // Also add a tempting buyable rival city to verify city purchase is deferred.
-    v.city_buys = vec![buy(20, ME, 200, None)];
-
-    let mut p = existential_planner(&v);
-    p.decisions.modernization_upgrade = 100;
-    assert!(p.byz_capital_defender_upgrade(&v.units[0]));
-    p.plan_city_purchase();
-    assert!(
-        buys(&p).is_empty(),
-        "must not spend Gold buying a rival city while Constantinople is existentially threatened"
-    );
-
-    p.plan_modernization();
+        .city(1, ME, off(4, 4), 6)
+        .unit(1, ME, UnitKind::Spearman, off(6, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(1, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .city(20, ENEMY, off(12, 9), 5);
+    for h in off(6, 4).ring(1) {
+        b = b.terrain(h, Terrain::Ocean);
+    }
+    let v = b.build();
+    let mut p = hard_byz_planner(&v);
+    p.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
+    p.guard_capital();
     assert!(
         p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
-        "expected capital defender upgrade, got {:?}",
+        "water-blocked unit 1 must keep its UpgradeUnit order, got {:?}",
         p.orders
     );
-
-    // After upgrade, remaining Gold (200) buys emergency defense in Constantinople.
-    let mut v2 = v.clone();
-    v2.economy.gold = 250;
-    if let Some(d) = v2.cities[0].detail.as_mut() {
-        for o in &mut d.options {
-            if matches!(
-                o.item,
-                ProductionItem::Unit {
-                    unit: UnitKind::Spearman
-                }
-            ) {
-                o.buy_cost = Some(120);
-                o.buy_blocker = None;
-            }
-        }
-    }
-    let mut p2 = existential_planner(&v2);
-    p2.buy_byz_capital_defense();
     assert!(
-        p2.orders
-            .iter()
-            .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == CityId(1))),
-        "expected emergency defense purchase in Constantinople, got {:?}",
-        p2.orders
+        p.orders.contains(&Order::MoveUnit {
+            unit: UnitId(2),
+            to: off(4, 4),
+        }),
+        "reachable land unit 2 must be chosen to guard the empty capital, got {:?}",
+        p.orders
     );
 }
 
 #[test]
-fn existential_stake_scales_with_dependent_empire_cities_and_population() {
-    let small = empire(2);
-    let big = empire(6);
-    let mut rich_small = empire(2);
-    rich_small.cities[1].population = 10;
-
-    let ps = existential_planner(&small);
-    let pb = existential_planner(&big);
-    let pr = existential_planner(&rich_small);
-
-    let s_small = ps.byz_capital_existential_stake(&small.cities[0]);
-    let s_big = pb.byz_capital_existential_stake(&big.cities[0]);
-    let s_rich = pr.byz_capital_existential_stake(&rich_small.cities[0]);
-
-    assert!(s_small > 0);
-    assert!(
-        s_big > s_small,
-        "more dependent cities must raise existential stake: {s_big} > {s_small}"
-    );
-    assert!(
-        s_rich > s_small,
-        "larger dependent city population must raise existential stake: {s_rich} > {s_small}"
-    );
-}
-
-#[test]
-fn safe_capital_with_no_approaching_threat_preserves_normal_expansion_and_city_buys() {
-    let mut v = buyer_view(390, 600);
-    v.byzantine_capitals = vec![CapitalFallView {
-        player: ME,
-        capital: Some(CityId(1)),
-    }];
-    // Place a distant enemy unit far away (not approaching Constantinople).
-    rival_unit(&mut v, 95, 35);
-
-    let mut p = existential_planner(&v);
-    let threat = p.byz_capital_threat(&v.cities[0]);
-    assert!(!threat.threatened, "{threat:?}");
-    assert_eq!(p.byz_capital_garrison_value(&v.cities[0]), 0);
-    assert_eq!(p.byz_capital_walls_value(&v.cities[0]), 0);
-    assert_eq!(p.byz_capital_reinforce_value(&v.cities[1]), 0);
-    assert!(p.byz_capital_under_existential_threat().is_none());
-
-    // Normal city purchase still runs when Constantinople is secure.
-    p.plan_city_purchase();
-    assert_eq!(buys(&p), vec![CityId(11)]);
-}
-
-#[test]
-fn pillar_six_unseen_enemies_behind_fog_do_not_trigger_existential_defense() {
-    let mut v = ViewBuilder::new(40, 24)
+fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
+    // Constantinople under real siege (2 close enemies, allow_outer = true), outer city 2 at
+    // (10, 4) has a lone garrison (unit 2) with a visible barbarian raider adjacent at (11, 4).
+    // Unit 2 must NOT be pulled away to leave city 2 undefended against the raider.
+    let mut v = ViewBuilder::new(24, 16)
         .faction(Faction::Byzantium)
-        .city(1, ME, off(4, 4), 5)
+        .city(1, ME, off(4, 4), 6)
         .city(2, ME, off(10, 4), 4)
-        .city(3, ME, off(16, 4), 4)
-        .unit(1, ME, UnitKind::Spearman, off(4, 4))
-        .city(20, ENEMY, off(30, 18), 5)
+        .unit(1, ME, UnitKind::Pikeman, off(4, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(10, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .unit(91, ENEMY, UnitKind::Musketman, off(5, 7))
+        .unit(92, PlayerId::BARBARIAN, UnitKind::Spearman, off(11, 4))
+        .city(20, ENEMY, off(20, 12), 5)
         .build();
-    // Huge public era/army gap, but NO enemy units in PlayerView::units or threat_observations.
-    v.players[ME.0 as usize].era = 4;
-    v.players[ENEMY.0 as usize].era = 6;
-    v.players[ENEMY.0 as usize].army = 2000;
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
     }];
-
-    let p = existential_planner(&v);
-    assert!(
-        !p.byz_capital_threat(&v.cities[0]).threatened,
-        "unseen enemies behind fog must never trigger existential defense"
-    );
-    assert!(p.byz_capital_under_existential_threat().is_none());
-
-    // Once an enemy unit is legitimately remembered in observed_threats (on a fogged tile)
-    // within approach range, existential defense reacts using only that remembered observation.
-    let mut remembered = v.clone();
-    remembered.turn = 80;
-    let obs_pos = off(4, 11);
-    if let Some(i) = remembered.index(obs_pos) {
-        remembered.tiles[i].visible = false;
-    }
-    remembered
-        .observed_threats
-        .push(legatum_core::state::ThreatObservation {
-            unit: UnitId(99),
-            owner: ENEMY,
-            kind: UnitKind::Rifleman,
-            pos: obs_pos,
-            seen_turn: 79,
-        });
-    let pr = existential_planner(&remembered);
-    let threat = pr.byz_capital_threat(&remembered.cities[0]);
-    assert!(
-        threat.threatened && threat.defense_shortfall > 0,
-        "legitimately remembered approaching threat should trigger defense: {threat:?}"
-    );
-}
-
-#[test]
-fn existential_recall_counts_distance_two_incrementally_and_calls_farther_spare() {
-    let mut v = ViewBuilder::new(40, 24)
-        .faction(Faction::Byzantium)
-        .city(1, ME, off(4, 4), 5)
-        .city(2, ME, off(12, 4), 4)
-        .unit(1, ME, UnitKind::Spearman, off(4, 4))
-        .unit(2, ME, UnitKind::Spearman, off(6, 4)) // distance 2: value 80, credited 60
-        .unit(3, ME, UnitKind::Spearman, off(8, 4)) // distance 4: spare reinforcement
-        .unit(90, ENEMY, UnitKind::Spearman, off(4, 9)) // distance 5 enemy
-        .city(20, ENEMY, off(30, 18), 5)
-        .build();
-    for (id, strength) in [(1, 20), (2, 40), (3, 40), (90, 40)] {
-        let u = v.units.iter_mut().find(|u| u.id == UnitId(id)).unwrap();
-        u.strength = strength;
-        u.hp = 100;
-        u.max_moves = 2;
-    }
-    v.byzantine_capitals = vec![CapitalFallView {
-        player: ME,
-        capital: Some(CityId(1)),
-    }];
-
-    let mut p = existential_planner(&v);
-    let threat = p.byz_capital_threat(&v.cities[0]);
-    assert!(threat.threatened, "{threat:?}");
-    assert_eq!(threat.local_defense, 80, "{threat:?}");
-    assert_eq!(threat.required_defense, 130, "{threat:?}");
-    assert_eq!(threat.defense_shortfall, 50, "{threat:?}");
-
+    let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
         .ctx
         .own_units
@@ -560,24 +709,428 @@ fn existential_recall_counts_distance_two_incrementally_and_calls_farther_spare(
         .filter(|u| u.military && u.kind != UnitKind::Scout)
         .collect();
     p.secure_capital(&army);
-
-    let moved_to_ring = |id: u32| {
-        p.orders.iter().any(|o| {
-            matches!(
-                o,
-                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                    if *unit == UnitId(id) && to.distance(off(4, 4)) <= 1
-            )
-        })
-    };
     assert!(
-        moved_to_ring(2),
-        "expected distance-2 defender unit 2 to move into the capital ring, got {:?}",
+        !p.orders
+            .iter()
+            .any(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(2))),
+        "lone outer-city garrison unit 2 must not be recalled while a barbarian raider threatens city 2, got {:?}",
+        p.orders
+    );
+}
+
+#[test]
+fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders() {
+    use crate::Brain;
+    use legatum_core::AiDifficulty;
+
+    // Case 1 (rally): Constantinople at (4, 4) under siege by 2 close enemies (target = 3,
+    // local_defenders = 2 from unit 1 inside + unit 2 on ring 2, need = 1). Unit 3 at (7, 4)
+    // (dist 3) is occupation-locked in captured city 2; legal unit 4 at (9, 4) (dist 5) is free.
+    // Full filtered order list must skip locked unit 3 and recall legal unit 4.
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(7, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(4, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(6, 4))
+        .unit(3, ME, UnitKind::Pikeman, off(7, 4))
+        .unit(4, ME, UnitKind::Pikeman, off(9, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .unit(91, ENEMY, UnitKind::Musketman, off(5, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: ME,
+        capital: Some(CityId(1)),
+    }];
+    v.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(3))
+        .unwrap()
+        .occupation_lock = Some(ENEMY);
+
+    let mut p = hard_byz_planner(&v);
+    let army: Vec<_> = p
+        .ctx
+        .own_units
+        .iter()
+        .copied()
+        .filter(|u| u.military && u.kind != UnitKind::Scout)
+        .collect();
+    p.secure_capital(&army);
+    crate::drop_leaving_orders_of_locked_units(&v, &mut p.orders);
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| legatum_core::rules::units::order_unit(o) == Some(UnitId(3))),
+        "occupation-locked unit 3 must not be ordered to leave city 2, got {:?}",
         p.orders
     );
     assert!(
-        moved_to_ring(3),
-        "expected farther spare unit 3 to also be recalled since unit 2 only adds +20 incremental defense, got {:?}",
+        p.orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(4) && to.distance(off(4, 4)) <= 1
+        )),
+        "legal spare unit 4 must be recalled when nearer unit 3 is occupation-locked, got {:?}",
         p.orders
+    );
+
+    // Case 2 (guard_capital via full Brain::orders): empty threatened capital at (4, 4),
+    // closer unit 1 at (5, 4) (dist 1) is occupation-locked, farther unit 2 at (2, 4) (dist 2)
+    // is free. Full Brain::orders must NOT select locked unit 1 and MUST move legal unit 2 into
+    // Constantinople.
+    let mut v2 = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 4), 6)
+        .city(2, ME, off(5, 4), 4)
+        .unit(1, ME, UnitKind::Pikeman, off(5, 4))
+        .unit(2, ME, UnitKind::Pikeman, off(2, 4))
+        .unit(90, ENEMY, UnitKind::Musketman, off(4, 7))
+        .city(20, ENEMY, off(20, 12), 5)
+        .build();
+    v2.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .occupation_lock = Some(ENEMY);
+    let mut brain = crate::scripted::ScriptedBrain::with_difficulty(
+        Faction::Byzantium,
+        7,
+        ME,
+        AiDifficulty::Hard,
+    );
+    let full_orders = brain.orders(&v2);
+    assert!(
+        !full_orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(1) && *to != off(5, 4)
+        )),
+        "full Brain::orders must not move occupation-locked unit 1, got {full_orders:?}"
+    );
+    assert!(
+        full_orders.iter().any(|o| matches!(
+            o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(2) && *to == off(4, 4)
+        )),
+        "full Brain::orders must move legal unit 2 into the empty capital, got {full_orders:?}"
+    );
+}
+
+#[test]
+fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_hard_byz() {
+    let mut v = ViewBuilder::new(32, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 5)
+        .city(10, ENEMY, off(14, 6), 8)
+        .build();
+    v.players.iter_mut().find(|p| p.id == ME).unwrap().army = 200;
+    v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().army = 350;
+    let hard = hard_byz_planner(&v);
+    let loss = hard.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]);
+    assert!(
+        loss > 0,
+        "stronger nearby neighbor must register collapse risk: {loss}"
+    );
+
+    // Normal difficulty control: returns 0.
+    let mut normal = Planner::new(
+        &v,
+        crate::Knobs::for_faction(Faction::Byzantium),
+        Faction::Byzantium,
+        7,
+    );
+    normal.difficulty = legatum_core::AiDifficulty::Normal;
+    assert_eq!(
+        normal.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]),
+        0
+    );
+
+    // Rival victory hold control: strategic neighbor check never blocks contesting a hold.
+    let mut hold_v = v.clone();
+    let enemy_team = hold_v.team_of(ENEMY);
+    let hold = Some(legatum_core::view::VictoryHold {
+        turns_held: 1,
+        turns_needed: 5,
+    });
+    if let Some(s) = hold_v.standings.iter_mut().find(|s| s.team == enemy_team) {
+        s.victory_hold = hold;
+    } else {
+        hold_v.standings.push(legatum_core::view::TeamStanding {
+            team: enemy_team,
+            members: vec![ENEMY],
+            vp: 10,
+            target: 10,
+            victory_hold: hold,
+        });
+    }
+    assert_eq!(
+        hard_byz_planner(&hold_v).byz_collapse_retaliation_loss(2000, hold_v.team_of(ENEMY), &[]),
+        0
+    );
+}
+
+#[test]
+fn hard_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defence() {
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .known_techs(&[
+            legatum_core::TechId::Masonry,
+            legatum_core::TechId::BronzeWorking,
+            legatum_core::TechId::Gunpowder,
+            legatum_core::TechId::Rifling,
+            legatum_core::TechId::Flight,
+            legatum_core::TechId::AirPower,
+        ])
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 4)
+        .walled(1)
+        .unit(90, ENEMY, UnitKind::Artillery, off(7, 6))
+        .gold(140)
+        .build();
+    v.research.era = legatum_core::eras::era_of_tech(legatum_core::TechId::AirPower);
+    v.players.iter_mut().find(|p| p.id == ME).unwrap().era = v.research.era;
+    v.cities[0].walls_max_hp = 100;
+    v.cities[0].walls_hp = 60;
+    let mut p = hard_byz_planner(&v);
+    p.plan_cities();
+    assert!(
+        !p.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem { item: ProductionItem::Unit { unit }, .. }
+                if legatum_core::data::unit_era_tier(*unit) + 1 < v.era_of(ME)
+        )),
+        "Hard Byzantium must not blow siege Gold on ancient/medieval units: {:?}",
+        p.orders
+    );
+}
+
+#[test]
+fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() {
+    let mut v = ViewBuilder::new(28, 16)
+        .faction(Faction::Byzantium)
+        .known_techs(&[
+            legatum_core::TechId::Masonry,
+            legatum_core::TechId::MassMobilisation,
+            legatum_core::TechId::Flight,
+            legatum_core::TechId::AirPower,
+        ])
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 4)
+        .walled(1)
+        .unit(1, ME, UnitKind::Infantry, off(3, 6))
+        .unit(2, ME, UnitKind::Infantry, off(5, 6))
+        .unit(3, ME, UnitKind::Infantry, off(4, 7))
+        .city(10, ENEMY, off(10, 6), 6)
+        .gold(2000)
+        .build();
+    let air_era = legatum_core::eras::era_of_tech(legatum_core::TechId::AirPower);
+    v.research.era = air_era;
+    for pl in &mut v.players {
+        pl.era = air_era;
+    }
+    // Constantinople has healthy Walls, 3 adjacent defenders (capital center free to buy),
+    // no land enemy, a genuinely buyable era-current Infantry, and AirDefence already built.
+    v.cities[0].walls_max_hp = 100;
+    v.cities[0].walls_hp = 100;
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.buildings.push(legatum_core::BuildingKind::AirDefence);
+    d.options.retain(|o| {
+        o.item
+            != ProductionItem::Building {
+                building: legatum_core::BuildingKind::AirDefence,
+            }
+    });
+    for opt in &mut d.options {
+        if opt.item
+            == (ProductionItem::Unit {
+                unit: UnitKind::Infantry,
+            })
+        {
+            opt.buy_blocker = None;
+            opt.buy_cost = Some(400);
+        }
+    }
+    assert!(
+        d.options.iter().any(|o| o.item
+            == ProductionItem::Unit {
+                unit: UnitKind::Infantry,
+            }
+            && o.buy_blocker.is_none()),
+        "test fixture must expose a buyable era-current Infantry"
+    );
+    let mut p = hard_byz_planner(&v);
+    p.buy_byz_capital_defense();
+    assert!(
+        p.orders.is_empty(),
+        "air-only threat with AirDefence already built and healthy Walls must not buy a ground unit: {:?}",
+        p.orders
+    );
+    // Damaged-Walls control: when Walls drop below 75% and neither Walls repair nor AirDefence
+    // is buyable, the defender fallback remains active even with 3 nearby units.
+    v.cities[0].walls_hp = 60;
+    let d_dmg = v.cities[0].detail.as_mut().unwrap();
+    d_dmg.options.retain(|o| {
+        !matches!(
+            o.item,
+            ProductionItem::Building { building }
+                if legatum_core::data::building_family(building) == legatum_core::BuildingKind::Walls
+                    || building == legatum_core::BuildingKind::UpgradeWalls
+        )
+    });
+    let mut p_dmg = hard_byz_planner(&v);
+    p_dmg.buy_byz_capital_defense();
+    assert!(
+        p_dmg.orders.iter().any(|o| matches!(
+            o,
+            Order::BuyItem {
+                item: ProductionItem::Unit {
+                    unit: UnitKind::Infantry,
+                },
+                ..
+            }
+        )),
+        "damaged Walls with no repair/AirDefence available must preserve the unit fallback: {:?}",
+        p_dmg.orders
+    );
+}
+
+#[test]
+fn hard_byzantium_win_plan_preserves_12_turn_city_buy_reserve() {
+    let mut v = buyer_view(1000, 600);
+    v.economy.gold_per_turn = breakdown(35);
+    v.city_buys[0].short_of_gold = 400;
+    // Make city 11 clearly profitable (pop 4 + buildings) and give capital a buyable Library.
+    v.city_buys[0].buildings_gold = 400;
+    if let Some(d) = v.cities[0].detail.as_mut() {
+        for opt in &mut d.options {
+            if matches!(
+                opt.item,
+                ProductionItem::Building {
+                    building: legatum_core::BuildingKind::Library
+                }
+            ) {
+                opt.buy_cost = Some(160);
+                opt.buy_blocker = None;
+            }
+        }
+    }
+    let mut p = hard_byz_planner(&v);
+    p.plan_city_purchase();
+    assert_eq!(
+        p.city_buy_savings, 1000,
+        "12-turn target (need 400 at +35/t) must be banked by planner"
+    );
+    let mut mem = crate::search::win_plan::WinPlanMemory::default();
+    mem.byz_city_buy_reserve = p.city_buy_savings;
+    let orders = crate::search::win_plan::refine_turn(&mut mem, &v, Vec::new());
+    assert!(
+        !orders.iter().any(|o| matches!(o, Order::BuyItem { .. })),
+        "win_plan must honor 12-turn planner BuyCity reserve instead of buying a building: {:?}",
+        orders
+    );
+}
+
+#[test]
+fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
+    let mut v = ViewBuilder::new(24, 16)
+        .faction(Faction::Byzantium)
+        .city(1, ME, off(4, 6), 8)
+        .city(2, ME, off(4, 11), 4)
+        .walled(1)
+        .city(10, ENEMY, off(14, 6), 6)
+        .build();
+    v.turn = 80;
+    v.players[ME.0 as usize].cities = 2;
+    // Chipped Constantinople Walls (<80%) -> byz_cap_threatened is true.
+    v.cities[0].is_capital = true;
+    v.cities[0].walls_max_hp = 100;
+    v.cities[0].walls_hp = 70;
+    let enemy_team = v.team_of(ENEMY);
+    let my_team = v.team;
+    *v.standings = vec![
+        legatum_core::view::TeamStanding {
+            team: my_team,
+            members: vec![ME],
+            vp: 3,
+            target: 10,
+            victory_hold: None,
+        },
+        legatum_core::view::TeamStanding {
+            team: enemy_team,
+            members: vec![ENEMY],
+            vp: 2,
+            target: 10,
+            victory_hold: None,
+        },
+    ];
+    let prop_id = legatum_core::diplomacy::ProposalId(42);
+    v.diplomacy
+        .proposals
+        .push(legatum_core::diplomacy::PeaceProposal {
+            explanation: None,
+            id: prop_id,
+            kind: legatum_core::diplomacy::TreatyKind::Peace,
+            from: enemy_team,
+            to: my_team,
+            proposer: ENEMY,
+            created_turn: 80,
+            respond_by: 85,
+            relation_version: 1,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![enemy_team],
+            needs: vec![my_team],
+            required_teams: vec![enemy_team, my_team],
+        });
+    let prior_decline = vec![Order::RespondToProposal {
+        proposal: prop_id,
+        accept: false,
+        explanation: None,
+    }];
+    let mut mem = crate::search::win_plan::WinPlanMemory::default();
+    let refined = crate::search::win_plan::refine_turn(&mut mem, &v, prior_decline.clone());
+    assert!(
+        refined.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } if *proposal == prop_id
+        )),
+        "threatened Constantinople must override a prior decline on free non-VP-threat Peace: {:?}",
+        refined
+    );
+
+    // Control: when proposer is a VP-hold threat, keep the prior decline.
+    let mut v_hold = v.clone();
+    let es = v_hold
+        .standings
+        .iter_mut()
+        .find(|s| s.team == enemy_team)
+        .unwrap();
+    es.vp = 10;
+    es.victory_hold = Some(legatum_core::view::VictoryHold {
+        turns_held: 1,
+        turns_needed: 5,
+    });
+    let mut mem2 = crate::search::win_plan::WinPlanMemory::default();
+    let refined_hold = crate::search::win_plan::refine_turn(&mut mem2, &v_hold, prior_decline);
+    assert!(
+        refined_hold.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal {
+                proposal,
+                accept: false,
+                ..
+            } if *proposal == prop_id
+        )),
+        "VP-hold rival Peace must remain declined even when Constantinople is threatened: {:?}",
+        refined_hold
     );
 }

@@ -12,7 +12,7 @@ describe('online order reconciliation in the store', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    const storage = new Map([['legatum.lan.seat', JSON.stringify({ seat: 1, name: 'Ben', gameId: 'g1', token: 'seat-token' })]]);
+    const storage = new Map([['legatum.lan.seat', JSON.stringify({ seat: 1, name: 'Ben', gameId: 'g1', token: 'seat-token', room: '' })]]);
     vi.stubGlobal('sessionStorage', {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),

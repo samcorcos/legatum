@@ -80,7 +80,8 @@ it('renders bankruptcy in the gold readout and review list, and waste in both pr
   const city = await renderForecasts();
   const warning = useGame.getState().views![0].economy.bankruptcy!;
   expect(container.querySelector('.gold-warning')?.textContent).toContain(`Treasury −${-warning.gold.total} Gold next turn Reisläufer will be disbanded`);
-  expect(container.querySelector('.turn-review')?.textContent).toContain(`Next turn −${-warning.gold.total} Gold: Reisläufer #${warning.disband!.unit} will be disbanded`);
+  expect(container.querySelector('.turn-review')?.textContent).toContain(`Next turn −${-warning.gold.total} Gold: Reisläufer in ${city.name} will be disbanded`);
+  expect(container.querySelector('.turn-review')?.textContent).not.toMatch(/#\d+/);
   // The coming disband is the first decision; disbanding a unit deals with it.
   expect(container.querySelector('.cta')?.textContent).toContain(`Treasury runs dryLose Reisläufer next turn`);
   await act(async () => useGame.getState().editOrders((orders) => [...orders.filter((o) => !('unit' in o && o.unit === warning.disband!.unit)), { type: 'DisbandUnit', unit: warning.disband!.unit! }]));

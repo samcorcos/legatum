@@ -63,6 +63,32 @@ class CardLoopNightlyTest(unittest.TestCase):
             self.assertEqual(task.name, "card-a-t5.md")
             self.assertEqual(nightly.latest_search(out, "card-b"), (None, None))
 
+    def test_task_prompt_uses_public_human_checkpoints(self):
+        result = {
+            "card": {"revision": 1},
+            "hard": {"wins": 5, "n": 50, "score_sum": 100.0},
+            "line_fresh": {"wins": 30, "n": 50, "score_sum": 400.0},
+            "divergences": [{
+                "turn": 12,
+                "actor_text": "Warrior",
+                "hard_order": "Hold",
+                "line_order": "Attack",
+                "choice": "Attack",
+                "line_train_mean": 8.0,
+                "without_train_mean": 4.0,
+                "hard_passes": ["military"],
+            }],
+        }
+        prompt = nightly.task_text(
+            "mongols-ride-to-dyrrachium",
+            result,
+            "2026-12-08",
+            nightly.ROOT / "docs/sim-results/card-loop/runs/2026-12-08/mongols-ride-to-dyrrachium/report.md",
+        )
+        self.assertIn("tools/sim/human_bench.py", prompt)
+        self.assertNotIn("designer-seat", prompt)
+
+
 
 class BinaryPathTest(unittest.TestCase):
     """The simulator is run from where cargo built it: CARGO_TARGET_DIR when set (relative to the repo root)."""

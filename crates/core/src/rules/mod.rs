@@ -17,8 +17,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod actions;
 pub mod air;
+#[cfg(test)]
+mod air_promotion_tests;
 pub mod barbarians;
 pub mod battle;
+pub mod battle_record;
+pub mod bombard;
 pub mod cities;
 pub mod city_names;
 #[cfg(test)]
@@ -52,6 +56,39 @@ pub fn is_military(kind: UnitKind) -> bool {
     data::unit_stats(kind).military && !data::is_aircraft(kind)
 }
 
+/// Where a one-off Gold reward goes for an empire that uses no Gold (the Inca, rules 144): the
+/// same amount as Food, one Food per Gold (the Inca Tribute's rate), into its city nearest
+/// `at` (ties to the lowest city id). `None` for any other empire, a zero reward, or no city.
+pub fn gold_as_food_target(
+    state: &GameState,
+    player: PlayerId,
+    at: Hex,
+    gold: i32,
+) -> Option<crate::events::FoodReward> {
+    if gold <= 0
+        || !data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(player).faction,
+        )
+    {
+        return None;
+    }
+    let city = state
+        .cities_of(player)
+        .min_by_key(|c| (c.pos.distance(at), c.id))?;
+    Some(crate::events::FoodReward {
+        city: Some(city.id),
+        food: gold,
+    })
+}
+
+/// Pay a `gold_as_food_target` reward into its city's Food store.
+pub fn credit_food_reward(state: &mut GameState, reward: crate::events::FoodReward) {
+    if let Some(c) = reward.city.and_then(|id| state.cities.get_mut(&id)) {
+        c.food_stored = crate::validation::add_stored(c.food_stored, reward.food);
+    }
+}
+
 pub(crate) struct PreCityUnitProjection {
     pub(crate) errors: Vec<OrderError>,
     pub(crate) diplomacy_errors: Vec<OrderError>,
@@ -68,8 +105,48 @@ pub(crate) fn project_unit_orders_before_cities(
     orders: &[Order],
 ) -> PreCityUnitProjection {
     let mut errors = Vec::new();
+    let mut promoted = BTreeSet::new();
+    let mut promoted_state: Option<GameState> = None;
+    // Veteran promotions are free actions that resolve first in `apply_unit_orders`; validate
+    // and project them before other unit orders so e.g. `SleepUnit { until_healed: true }` and
+    // movement checks see the post-promotion perks (promotion healing already applied on level-up).
+    for (index, order) in orders.iter().enumerate() {
+        let Order::PromoteUnit { unit, perk } = order else {
+            continue;
+        };
+        if let Err(message) = promotion::check_promote(state, player, *unit, *perk) {
+            errors.push(OrderError { index, message });
+        } else if !promoted.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a promotion order this turn", unit.0),
+            });
+        } else {
+            let proj = promoted_state.get_or_insert_with(|| state.clone());
+            if let Some(u) = proj.units.get_mut(unit) {
+                u.promotions.push(*perk);
+            } else if let Some(a) = proj.aircraft.iter_mut().find(|a| a.id == *unit) {
+                a.promotions.push(*perk);
+            }
+        }
+    }
+    let unit_state = promoted_state.as_ref().unwrap_or(state);
+    let mut renamed = BTreeSet::new();
+    for (index, order) in orders.iter().enumerate() {
+        let Order::RenameUnit { unit, name } = order else {
+            continue;
+        };
+        if let Err(message) = promotion::check_rename(unit_state, player, *unit, name) {
+            errors.push(OrderError { index, message });
+        } else if !renamed.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a rename order this turn", unit.0),
+            });
+        }
+    }
     let mut acted = BTreeSet::new();
-    let start_gold = state.player(player).gold;
+    let start_gold = unit_state.player(player).gold;
     let mut vision = None;
     let mut view = None;
     let diplomacy_errors = crate::diplomacy::validate_orders(state, player, orders);
@@ -80,6 +157,21 @@ pub(crate) fn project_unit_orders_before_cities(
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
+    // Campaign membership is a free action: at most one per unit, checked on its own.
+    let mut joined = BTreeSet::new();
+    for (index, order) in orders.iter().enumerate() {
+        let Order::SetCampaign { unit, city } = order else {
+            continue;
+        };
+        if let Err(message) = crate::campaigns::check(unit_state, player, *unit, *city, &declared) {
+            errors.push(OrderError { index, message });
+        } else if !joined.insert(*unit) {
+            errors.push(OrderError {
+                index,
+                message: format!("Unit {} already has a campaign order this turn", unit.0),
+            });
+        }
+    }
     // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
     // that same relationship snapshot, without changing the state used by other orders.
     let mut ranged_state = None;
@@ -97,7 +189,7 @@ pub(crate) fn project_unit_orders_before_cities(
             })
             .collect();
         if !surprise.is_empty() {
-            let mut projected = state.clone();
+            let mut projected = unit_state.clone();
             if let Some(d) = &mut projected.diplomacy {
                 for relation in &mut d.relations {
                     if (relation.a == team && surprise.contains(&relation.b))
@@ -112,13 +204,18 @@ pub(crate) fn project_unit_orders_before_cities(
     }
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
+            if let Some(plane) = air::mission_plane(order)
+                && air::own_plane(unit_state, player, plane).is_ok()
+            {
+                acted.insert(plane);
+            }
             continue;
         }
         let result = units::validate_unit_order(
             if matches!(order, Order::RangedAttack { .. } | Order::Pillage { .. }) {
-                ranged_state.as_ref().unwrap_or(state)
+                ranged_state.as_ref().unwrap_or(unit_state)
             } else {
-                state
+                unit_state
             },
             player,
             order,
@@ -225,7 +322,7 @@ pub(crate) fn project_unit_orders_before_cities(
             }
         }
         for unit in disbanded {
-            after.units.remove(&unit);
+            units::remove_disbanded(&mut after, unit);
         }
         Some(after)
     };
@@ -290,7 +387,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             continue;
         }
         if let Some((_, crate::objectives::Price::Gold { amount })) =
-            crate::objectives::price_now(&after_cities, *era)
+            crate::objectives::price_for(&after_cities, player, *era)
         {
             after_cities.player_mut(player).gold -= amount as i32;
         }
@@ -405,7 +502,11 @@ pub fn resolve_turn(
     visibility::remember_threats(&mut s);
     let resource_sources = crate::resources::source_counts(&s);
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
+    let resource_deals_before = s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len());
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
+    if s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len()) != resource_deals_before {
+        crate::resources::update_supply(&mut s, &mut events);
+    }
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
     let barbarian = barbarians::plan_turn(&mut s, &mut events);
     let mut plan = unit_phases_before_cities(&mut s, &orders, &mut events);
@@ -526,12 +627,51 @@ pub fn resolve_turn(
     visibility::update_explored(&mut s);
     crate::wonders::discover(&mut s, &mut events);
     units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
-    // 11. Scoring, then the next turn.
+    // 10.5. Byzantine city purchases and gradual razing settle before scoring:
+    // - `boundary_war_pairs` evaluates the authoritative diplomacy boundary result so any
+    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases while
+    //   keeping `scoring` strictly before `diplomacy::resolve_boundary`.
+    // - Legal purchases transfer ownership and clear `city.razing`, cancelling that turn's tick.
+    // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
+    //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.
+    // Snapshot pre-sale state only when a city purchase is pending, so diplomacy funding gates
+    // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
+    // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
+    // that should veto it).
+    let pre_sale = (!reserved_city_buys.is_empty()).then(|| s.clone());
+    let boundary_wars = match &pre_sale {
+        Some(snap) => crate::diplomacy::boundary_war_pairs(state, snap, &orders),
+        None => BTreeSet::new(),
+    };
+    crate::buy_city::settle_orders(&mut s, reserved_city_buys, &boundary_wars, &mut events);
+    let raze_outcome = cities::process_razing(&mut s, &mut events);
+    if raze_outcome.destroyed {
+        units::check_elimination(&mut s, &mut events);
+    }
+    if raze_outcome.ticked {
+        crate::resources::update_supply(&mut s, &mut events);
+    }
+    // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
+    // and coalition dissolution sees final VP standings).
     scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
-    crate::diplomacy::resolve_boundary(state, &mut s, &orders, &mut events);
-    // City purchases settle after diplomacy, so a War declared this turn prevents the sale
-    // (refunding the Gold reserved in step 1 in full).
-    crate::buy_city::settle_orders(&mut s, reserved_city_buys, &mut events);
+    let had_resource_deals = s
+        .diplomacy
+        .as_ref()
+        .is_some_and(|d| !d.resource_deals.is_empty());
+    crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
+    if had_resource_deals
+        || s.diplomacy
+            .as_ref()
+            .is_some_and(|d| !d.resource_deals.is_empty())
+    {
+        crate::resources::update_supply(&mut s, &mut events);
+    }
+    // Sync standing regular Walls after both research (era advances) and late ownership transfers
+    // (city purchases), so the newly returned planning view and the next turn's combat both see
+    // the owner's current era tier immediately.
+    cities::scale_walls_to_era(&mut s);
+    // Campaigns end, stall or prepare only after every ownership and peace change of the turn.
+    crate::campaigns::end_of_turn(&mut s, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
@@ -543,7 +683,8 @@ pub fn resolve_turn(
     units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
     barbarians::end_of_turn(state, &mut s, &mut events);
     // Peace and expanding borders can strand units; no displacement, but old fortification
-    // cannot remain active in territory where fortifying is forbidden.
+    // cannot remain active in territory where fortifying is forbidden, and a heal order
+    // that can no longer heal where the unit stands ends immediately.
     let closed: Vec<_> = s
         .units
         .values()
@@ -553,8 +694,10 @@ pub fn resolve_turn(
     for id in closed {
         s.units.get_mut(&id).expect("unit").fortify = 0;
     }
+    units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
+    battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
@@ -593,6 +736,8 @@ pub fn resolve_tactical_turn(
     units::heal_and_fortify(&mut s);
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
+    crate::campaigns::end_of_turn(&mut s, &mut events);
+    battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
     (s, events)
@@ -795,6 +940,7 @@ pub(crate) mod test_support {
                 last_purchase_turn: None,
                 buildings: Default::default(),
                 walls_level: 0,
+                walls_upgrades: 0,
                 walls_damage: 0,
                 hp: data::CITY_HP,
                 grown_tiles: Vec::new(),
@@ -806,6 +952,7 @@ pub(crate) mod test_support {
                 walls_breached_by: None,
                 founded_turn: 1,
                 resistance: 0,
+                razing: false,
             },
         );
         for h in at.within(1) {
@@ -830,7 +977,7 @@ pub(crate) mod test_support {
 
     /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
     /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
-    /// skipped too, so test empires need no cities or settlers; it is tested directly.
+    /// skipped too, so test empires need no cities; it is tested directly.
     pub fn resolve_units(
         state: &GameState,
         orders: &BTreeMap<PlayerId, Vec<Order>>,
@@ -856,6 +1003,7 @@ pub(crate) mod test_support {
         units::heal_and_fortify(&mut s);
         units::wake_healed(&mut s, &mut events);
         units::finish_automation(&mut s, &plan);
+        battle_record::record(&mut s, &events);
         s.turn += 1;
         (s, events)
     }
@@ -883,8 +1031,8 @@ mod tests {
         let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
         let _defender = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
         // Keep both empires alive in the full resolver, which also processes elimination.
-        unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
-        unit(&mut s, 1, UnitKind::Settler, hex(10, 8));
+        crate::rules::test_support::city(&mut s, 0, hex(1, 1), 1);
+        crate::rules::test_support::city(&mut s, 1, hex(10, 8), 1);
         let os = orders(
             0,
             vec![Order::MoveUnit {
@@ -911,7 +1059,7 @@ mod tests {
         unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
         let siege = unit(&mut s, 0, UnitKind::Archer, hex(3, 5));
-        unit(&mut s, 0, UnitKind::Settler, hex(1, 1));
+        crate::rules::test_support::city(&mut s, 0, hex(1, 1), 1);
         let os = orders(
             0,
             vec![
@@ -1340,7 +1488,7 @@ mod tests {
                             u.pos
                         );
                     }
-                    assert!(next.map.move_cost(u.pos).is_some());
+                    assert!(next.unit_step_cost(u, u.pos).is_some());
                 }
                 hashes.push(next.hash());
                 s = next;

@@ -77,7 +77,7 @@ pub(crate) fn forecast_cities(
         let mut events = Vec::new();
         cities::grow(sim, city.id, yields.food, &mut events);
         let grown = &sim.cities[&city.id];
-        if unit == UnitKind::Settler && grown.population < data::SETTLER_MIN_POP {
+        if economy::consumes_population(sim, me, item) && grown.population < data::SETTLER_MIN_POP {
             stalls.insert(
                 city.id,
                 ProductionStall::Population {

@@ -97,14 +97,14 @@ fn veteran(s: &mut GameState, owner: PlayerId, pos: Hex, level: u8) -> UnitId {
 // Prices.
 
 #[test]
-fn a_card_is_worth_one_vp_until_the_machine_age_and_two_from_then_on() {
-    for era in 2..=5 {
+fn a_card_is_worth_one_vp_until_the_modern_era_and_two_from_then_on() {
+    for era in 2..=7 {
         assert_eq!(card_vp(era), 1);
     }
-    for era in 6..=data::era_count() {
+    for era in 8..=data::era_count() {
         assert_eq!(card_vp(era), 2);
     }
-    assert_eq!(TWO_VP_FROM_ERA, 6);
+    assert_eq!(TWO_VP_FROM_ERA, 8);
 }
 
 #[test]
@@ -119,9 +119,9 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     // A later 1 VP card starts on the same track at its own Age.
     assert_eq!(gold(5, 5), 760);
     assert_eq!(gold(5, 9), 1400);
-    // The 2 VP track.
-    let two: Vec<u32> = (6..=9).map(|pay| gold(6, pay)).collect();
-    assert_eq!(two, [1400, 1600, 1900, 2100]);
+    // The 2 VP track (Modern and Future).
+    let two: Vec<u32> = (8..=9).map(|pay| gold(8, pay)).collect();
+    assert_eq!(two, [1900, 2100]);
     assert_eq!(gold(8, 8), 1900);
     // Never cheaper than in the card's own Age, whatever Age is asked for.
     assert_eq!(gold(4, 2), gold(4, 4));
@@ -138,8 +138,8 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     for card in [Objective::Triumph, Objective::Emigration] {
         let one: Vec<u16> = (2..=9).map(|pay| count(card, 2, pay)).collect();
         assert_eq!(one, [1, 1, 2, 2, 2, 2, 2, 2], "{card:?}");
-        let two: Vec<u16> = (6..=9).map(|pay| count(card, 6, pay)).collect();
-        assert_eq!(two, [3, 3, 4, 4], "{card:?}");
+        let two: Vec<u16> = (8..=9).map(|pay| count(card, 8, pay)).collect();
+        assert_eq!(two, [4, 4], "{card:?}");
     }
 
     // A Treatise costs the pay Age's two dearest technologies (three for a 2 VP card).
@@ -157,13 +157,13 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
         costs.sort_unstable();
         costs.reverse();
         assert_eq!(science(2, pay), (costs[0] + costs[1]) as u32, "Age {pay}");
-        if pay >= 6 {
+        if pay >= 8 {
             assert_eq!(
-                science(6, pay),
+                science(8, pay),
                 (costs[0] + costs[1] + costs[2]) as u32,
                 "Age {pay}"
             );
-            assert!(science(6, pay) > science(2, pay));
+            assert!(science(8, pay) > science(2, pay));
         }
         if pay > 2 {
             assert!(science(2, pay) > science(2, pay - 1), "waiting costs more");
@@ -188,13 +188,21 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     assert_eq!(
         Objective::Levy.price(6, 6, 100),
         Price::Supply {
+            resources: vec![Resource::Oil],
+            turns: LEVY_TURNS
+        }
+    );
+    assert_eq!(
+        Objective::Levy.price(8, 8, 100),
+        Price::Supply {
             resources: Resource::STRATEGIC.to_vec(),
             turns: LEVY_TURNS
         }
     );
     for card in [Objective::Breach, Objective::HumbleTheMighty] {
         assert_eq!(card.price(5, 9, 100), Price::Captures { cities: 1 });
-        assert_eq!(card.price(6, 6, 100), Price::Captures { cities: 2 });
+        assert_eq!(card.price(7, 9, 100), Price::Captures { cities: 1 });
+        assert_eq!(card.price(8, 8, 100), Price::Captures { cities: 2 });
     }
 }
 
@@ -286,20 +294,20 @@ fn a_tribute_the_treasury_cannot_cover_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_two_vp_card_scores_two_vp() {
-    let s = card_game(Objective::Tribute, 6, 6);
+    let s = card_game(Objective::Tribute, 8, 8);
     assert_eq!(
-        price_now(&s, 6),
-        Some((Objective::Tribute, Price::Gold { amount: 1400 }))
+        price_now(&s, 8),
+        Some((Objective::Tribute, Price::Gold { amount: 1900 }))
     );
     let before = scoring::team_vp(&s, s.team_of(P0));
     let (control, _) = turn(&s, Vec::new());
-    let (after, events) = turn(&s, vec![pay(6)]);
-    assert_eq!(scores(&events, P0), [(6, 2, "Paid 1400 Gold".to_string())]);
-    assert_eq!(after.player(P0).gold, control.player(P0).gold - 1400);
-    assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 6 }, 2)));
+    let (after, events) = turn(&s, vec![pay(8)]);
+    assert_eq!(scores(&events, P0), [(8, 2, "Paid 1900 Gold".to_string())]);
+    assert_eq!(after.player(P0).gold, control.player(P0).gold - 1900);
+    assert!(scoring::vp(&after, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     assert_eq!(scoring::team_vp(&after, after.team_of(P0)), before + 2);
     let view = crate::player_view(&after, P1);
-    let card = &view.eras.iter().find(|e| e.era == 6).unwrap().objectives[0];
+    let card = &view.eras.iter().find(|e| e.era == 8).unwrap().objectives[0];
     assert_eq!(card.vp, 2);
 }
 
@@ -533,6 +541,74 @@ fn a_triumph_retires_exactly_the_named_units() {
 }
 
 #[test]
+fn a_triumph_counts_and_retires_veteran_bombers() {
+    let mut s = card_game(Objective::Triumph, 2, 7);
+    let ground = veteran(&mut s, P0, at(4, 3), 3);
+    let home = capital(&s, P0);
+    let rival = capital(&s, P1);
+    let second_base = found(&mut s, P0, at(7, 3));
+    let bomber = |s: &mut GameState, city, level| {
+        crate::rules::air::base_new(s, city, UnitKind::Bomber);
+        let plane = s.aircraft.last_mut().unwrap();
+        plane.xp = crate::rules::promotion::threshold(level).unwrap();
+        plane.id
+    };
+    let first = bomber(&mut s, home, 4);
+    let second = bomber(&mut s, home, 3);
+    let green = bomber(&mut s, second_base, 2);
+    let foreign = bomber(&mut s, rival, 4);
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(crate::resources::in_use(&s, P0, Resource::Oil), 3);
+
+    let view = crate::player_view(&s, P0);
+    let progress = view.objective_progress.iter().find(|p| p.era == 2).unwrap();
+    assert_eq!(progress.veterans, [first, ground, second]);
+    assert_eq!(
+        (progress.current, progress.target, progress.ready),
+        (3, 2, Some(true))
+    );
+    assert_eq!(
+        refusal(&s, pay_with(2, &[first, first])),
+        "A unit can retire only once"
+    );
+    for wrong in [green, foreign] {
+        assert!(refusal(&s, pay_with(2, &[first, wrong])).contains("Only your own units"));
+    }
+
+    for retirees in [[first, second], [ground, second]] {
+        let payment = pay_with(2, &retirees);
+        assert!(errors(&s, std::slice::from_ref(&payment)).is_empty());
+        let (after, events) = turn(&s, vec![payment]);
+        assert!(failures(&events, P0).is_empty());
+        assert_eq!(
+            scores(&events, P0),
+            [(2, 1, "Retired 2 units with 3 promotions".to_string())]
+        );
+        assert_eq!(
+            after.units.contains_key(&ground),
+            !retirees.contains(&ground)
+        );
+        let remaining: Vec<_> = after.aircraft.iter().map(|a| a.id).collect();
+        assert_eq!(remaining.contains(&first), !retirees.contains(&first));
+        assert!(!remaining.contains(&second));
+        assert!(remaining.contains(&green) && remaining.contains(&foreign));
+        assert_eq!(
+            crate::resources::in_use(&after, P0, Resource::Oil),
+            if retirees.contains(&first) { 1 } else { 2 }
+        );
+        assert!(after.player(P0).supply.iter().all(|r| !matches!(
+            r.user, crate::resources::SupplyUser::Unit { unit } if retirees.contains(&unit)
+        )));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if retirees.contains(unit)))
+        );
+        crate::validation::check_state(&after).expect("a consistent state");
+    }
+}
+
+#[test]
 fn a_triumph_refuses_a_wrong_count_a_repeat_and_units_that_may_not_retire() {
     let mut s = card_game(Objective::Triumph, 2, 4);
     let a = veteran(&mut s, P0, at(4, 3), 3);
@@ -671,6 +747,14 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     assert!(mine.units.iter().filter(|u| u.unsupplied.is_some()).count() >= 2);
     // The deposit is still there; it supplies nothing.
     assert!(crate::resources::supplied_ignoring_levy(&s, P0, Resource::Iron) >= 2);
+    // A shortage blames the Levy, not a missing deposit or Mine.
+    assert_eq!(
+        crate::resources::levy_text(&s, P0, Resource::Iron),
+        Some(format!(
+            "the Levy takes all your Iron until turn {}.",
+            paid_on + LEVY_TURNS + 1
+        ))
+    );
     let mut turns = 0;
     let mut ended = None;
     while units.iter().all(|u| unsupplied(&s, *u)) {
@@ -687,9 +771,84 @@ fn a_levy_gives_up_all_supply_for_thirty_turns_and_then_ends() {
     }
     assert_eq!(turns, LEVY_TURNS, "the units fight unsupplied for 30 turns");
     assert_eq!(ended, Some(paid_on + LEVY_TURNS));
+    // The first turn with supply again is the one the Pay plate names (app `payRows`: turn paid + turns + 1).
+    assert_eq!(s.turn, paid_on + LEVY_TURNS + 1);
     assert_eq!(s.player(P0).levy, None);
     assert!(units.iter().all(|u| !unsupplied(&s, *u)));
     assert!(crate::resources::supplied(&s, P0, Resource::Iron) >= 2);
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
+}
+
+/// Import only: with no working deposit of its own, the Levy takes a lease's supply. The panel
+/// shows the import, then the Levy taking it, and the advice blames the Levy until it ends.
+#[test]
+fn a_levy_on_imported_supply_blames_the_levy_and_ends_cleanly() {
+    let (mut s, _) = levy_game(2, 2);
+    s.map.get_mut(at(4, 3)).unwrap().resource = None;
+    let theirs = s.cities[&capital(&s, P1)].pos;
+    s.map.get_mut(theirs).unwrap().resource = Some(Resource::Iron);
+    s.player_mut(P1)
+        .techs
+        .extend([TechId::BronzeWorking, TechId::IronWorking]);
+    let d = s.diplomacy.as_mut().expect("diplomacy is on");
+    for r in &mut d.relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+        from: P1,
+        to: P0,
+        resource: Resource::Iron,
+        amount: 1,
+        turns_left: 20,
+    });
+    assert_eq!(
+        crate::resources::supplied_ignoring_levy(&s, P0, Resource::Iron),
+        0
+    );
+    assert_eq!(crate::resources::supplied(&s, P0, Resource::Iron), 1);
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
+    s.player_mut(P0).levy = Some(Levy {
+        until: s.turn + 10,
+        resources: vec![Resource::Iron],
+    });
+    assert_eq!(crate::resources::supplied(&s, P0, Resource::Iron), 0);
+    assert_eq!(
+        crate::resources::levy_text(&s, P0, Resource::Iron),
+        Some(format!(
+            "the Levy takes all your Iron until turn {}.",
+            s.turn + 11
+        ))
+    );
+    let iron = crate::player_view(&s, P0)
+        .supply
+        .into_iter()
+        .find(|x| x.resource == Resource::Iron)
+        .unwrap();
+    let rows: Vec<i32> = iron.supplied.parts.iter().map(|(_, v)| *v).collect();
+    assert_eq!(rows, [1, -1]);
+    assert!(iron.supplied.parts[0].0.starts_with("Imported from "));
+    assert!(
+        iron.supplied.parts[1]
+            .0
+            .starts_with("Given up for the Levy until turn ")
+    );
+    assert_eq!(iron.supplied.total, 0);
+    // Once the Levy ends the import supplies again and the ordinary advice returns.
+    s.player_mut(P0).levy = None;
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
+    assert_eq!(crate::resources::supplied(&s, P0, Resource::Iron), 1);
+}
+
+/// No source at all: a Levy on a resource the empire has none of keeps the ordinary advice.
+#[test]
+fn a_levy_with_nothing_to_take_keeps_the_ordinary_advice() {
+    let (mut s, _) = levy_game(2, 0);
+    s.map.get_mut(at(4, 3)).unwrap().resource = None;
+    s.player_mut(P0).levy = Some(Levy {
+        until: s.turn + 10,
+        resources: vec![Resource::Iron],
+    });
+    assert_eq!(crate::resources::levy_text(&s, P0, Resource::Iron), None);
 }
 
 #[test]
@@ -721,7 +880,7 @@ fn a_levy_needs_a_deposit_and_units_that_use_it() {
 fn a_hangared_aircraft_does_not_count_toward_a_levy() {
     // Two Pikemen on the map and one craft in a hangar that uses the same resource: the Levy
     // still counts two units.
-    let (mut s, _) = levy_game(6, 2);
+    let (mut s, _) = levy_game(8, 2);
     let city = capital(&s, P0);
     s.aircraft.push(crate::state::Aircraft {
         id: UnitId(9_000),
@@ -729,13 +888,16 @@ fn a_hangared_aircraft_does_not_count_toward_a_levy() {
         city,
         hp: 100,
         xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
     });
     assert_eq!(
-        refusal(&s, pay(6)),
+        refusal(&s, pay(8)),
         "The Levy needs 3 units that use a strategic resource; you have 2"
     );
     let line = &crate::player_view(&s, P0).objective_progress;
-    let line = line.iter().find(|l| l.era == 6).unwrap();
+    let line = line.iter().find(|l| l.era == 8).unwrap();
     assert_eq!((line.current, line.units_hit), (2, 2));
 }
 
@@ -791,9 +953,9 @@ fn a_levy_counts_a_unit_bought_the_same_turn() {
 
 #[test]
 fn a_two_vp_levy_takes_every_strategic_resource_and_needs_three_users() {
-    let (mut s, units) = levy_game(6, 2);
+    let (mut s, units) = levy_game(8, 2);
     assert_eq!(
-        refusal(&s, pay(6)),
+        refusal(&s, pay(8)),
         "The Levy needs 3 units that use a strategic resource; you have 2"
     );
     // A unit whose resource the empire has no deposit of gives nothing up: it does not count.
@@ -802,15 +964,15 @@ fn a_two_vp_levy_takes_every_strategic_resource_and_needs_three_users() {
         .find(|k| crate::resources::unit_need(*k).is_some_and(|r| r != Resource::Iron))
         .expect("a unit that uses another resource");
     let idle = crate::game::spawn_unit(&mut s, P0, other, at(3, 5));
-    assert!(refusal(&s, pay(6)).contains("you have 2"));
+    assert!(refusal(&s, pay(8)).contains("you have 2"));
     s.units.remove(&idle);
     let third = crate::game::spawn_unit(&mut s, P0, UnitKind::Pikeman, at(2, 5));
-    assert!(errors(&s, &[pay(6)]).is_empty());
-    let (after, events) = turn(&s, vec![pay(6)]);
+    assert!(errors(&s, &[pay(8)]).is_empty());
+    let (after, events) = turn(&s, vec![pay(8)]);
     assert_eq!(
         scores(&events, P0),
         [(
-            6,
+            8,
             2,
             "Gave up every strategic resource for 30 turns".to_string()
         )]
@@ -1042,13 +1204,13 @@ fn a_capture_card_cannot_be_paid() {
 #[test]
 fn a_two_vp_capture_card_needs_two_captures() {
     for card in [Objective::Breach, Objective::HumbleTheMighty] {
-        let mut s = card_game(card, 6, 6);
-        assert_eq!(price_now(&s, 6).unwrap().1, Price::Captures { cities: 2 });
-        // An earlier Age may hold the other capture card; only the Machine Age's is counted.
-        let sixth = |events: &[Event]| -> Vec<(u8, u8, String)> {
+        let mut s = card_game(card, 8, 8);
+        assert_eq!(price_now(&s, 8).unwrap().1, Price::Captures { cities: 2 });
+        // An earlier Age may hold the other capture card; only the Modern Age's is counted.
+        let eighth = |events: &[Event]| -> Vec<(u8, u8, String)> {
             scores(events, P0)
                 .into_iter()
-                .filter(|(era, ..)| *era == 6)
+                .filter(|(era, ..)| *era == 8)
                 .collect()
         };
         let capture = |s: &mut GameState| {
@@ -1057,11 +1219,11 @@ fn a_two_vp_capture_card_needs_two_captures() {
             f.humbled += 1;
         };
         capture(&mut s);
-        assert_eq!(progress(&s, P0, 6), (1, 2));
-        assert!(sixth(&run(&mut s)).is_empty(), "one is not enough");
-        assert!(s.player(P0).eras[&6].scored.is_none());
+        assert_eq!(progress(&s, P0, 8), (1, 2));
+        assert!(eighth(&run(&mut s)).is_empty(), "one is not enough");
+        assert!(s.player(P0).eras[&8].scored.is_none());
         capture(&mut s);
-        let scored = sixth(&run(&mut s));
+        let scored = eighth(&run(&mut s));
         assert_eq!(scored.len(), 1);
         assert_eq!(scored[0].1, 2);
         assert!(
@@ -1069,7 +1231,7 @@ fn a_two_vp_capture_card_needs_two_captures() {
             "{}",
             scored[0].2
         );
-        assert!(scoring::vp(&s, P0).contains(&(VpSource::EraObjective { era: 6 }, 2)));
+        assert!(scoring::vp(&s, P0).contains(&(VpSource::EraObjective { era: 8 }, 2)));
     }
 }
 
@@ -1167,4 +1329,245 @@ fn payments_are_public() {
     ] {
         assert_eq!(shown(std::slice::from_ref(&event)), [event]);
     }
+}
+
+// The Inca's Tribute in Food.
+
+/// Food made beyond what its people eat this turn by each of `p`'s cities, summed (what a Food
+/// Tribute takes).
+fn spare_food(s: &GameState, p: PlayerId) -> u32 {
+    s.cities_of(p)
+        .filter(|c| c.resistance == 0)
+        .map(|c| {
+            (crate::economy::city_totals(s, c).food - data::FOOD_PER_POP * c.population).max(0)
+                as u32
+        })
+        .sum()
+}
+
+#[test]
+fn the_inca_pay_the_tribute_in_food_and_their_cities_do_not_grow_until_it_is_paid() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    // Everyone else still reads the Gold price; the Inca read it in Food, one for one.
+    assert_eq!(price_now(&s, 2).unwrap().1, Price::Gold { amount: 320 });
+    assert_eq!(price_for(&s, P0, 2).unwrap().1, Price::Food { amount: 320 });
+    assert_eq!(price_for(&s, P1, 2).unwrap().1, Price::Gold { amount: 320 });
+    let view = crate::player_view(&s, P0);
+    let card = &view.eras[0].objectives[0];
+    assert_eq!(card.price, Some(Price::Food { amount: 320 }));
+    assert_eq!(card.next_price, Some(Price::Food { amount: 450 }));
+    assert_eq!(
+        card.text,
+        "Tribute: pay 320 Food. Your cities don't grow until it is paid"
+    );
+    assert_eq!(
+        crate::player_view(&s, P1).eras[0].objectives[0].price,
+        Some(Price::Gold { amount: 320 })
+    );
+    assert!(
+        view.objective_progress[0].blocker.is_none(),
+        "{:?}",
+        view.objective_progress[0].blocker
+    );
+    assert!(errors(&s, &[pay(2)]).is_empty());
+
+    let city = capital(&s, P0);
+    let (mut after, events) = turn(&s, vec![pay(2)]);
+    assert!(events.contains(&Event::TributeBegun {
+        player: P0,
+        era: 2,
+        price: 320,
+    }));
+    assert!(scores(&events, P0).is_empty(), "paid by later surplus");
+    assert!(refusal(&after, pay(2)).contains("already paying a Tribute"));
+    let seen = crate::player_view(&after, P1);
+    assert_eq!(
+        seen.players
+            .iter()
+            .find(|p| p.id == P0)
+            .unwrap()
+            .food_tribute,
+        after.player(P0).food_tribute,
+        "public"
+    );
+    let detail = crate::player_view(&after, P0)
+        .cities
+        .into_iter()
+        .find(|c| c.id == city)
+        .unwrap()
+        .detail
+        .unwrap();
+    assert_eq!(
+        detail.turns_to_grow, None,
+        "no growth forecast while paying"
+    );
+
+    let mut turns = 0;
+    let events = loop {
+        let before = after.player(P0).food_tribute.unwrap().paid;
+        let spare = spare_food(&after, P0);
+        let (stored, pop) = {
+            let c = &after.cities[&city];
+            (c.food_stored, c.population)
+        };
+        let (next, events) = turn(&after, Vec::new());
+        after = next;
+        turns += 1;
+        assert!(turns < 400, "the Tribute is paid in the end");
+        let c = &after.cities[&city];
+        assert_eq!(
+            (c.food_stored, c.population),
+            (stored, pop),
+            "the capital neither grows nor stores Food"
+        );
+        if !scores(&events, P0).is_empty() {
+            break events;
+        }
+        assert_eq!(after.player(P0).food_tribute.unwrap().paid, before + spare);
+    };
+    assert_eq!(scores(&events, P0), [(2, 1, "Paid 320 Food".to_string())]);
+    assert_eq!(after.player(P0).food_tribute, None);
+    assert!(after.player(P0).eras[&2].scored.is_some());
+    assert_eq!(after.player(P0).gold, 0);
+    // Growth resumes.
+    let stored = after.cities[&city].food_stored;
+    let (resumed, _) = turn(&after, Vec::new());
+    let c = &resumed.cities[&city];
+    assert!(c.food_stored > stored || c.population > after.cities[&city].population);
+}
+
+#[test]
+fn a_city_with_banked_food_above_its_threshold_does_not_grow_while_the_food_tribute_runs() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    let city = capital(&s, P0);
+    let (mut after, _) = turn(&s, vec![pay(2)]);
+    assert!(after.player(P0).food_tribute.is_some());
+    // Bank more Food than the next growth needs.
+    let threshold = crate::economy::growth_threshold(&after, &after.cities[&city]).total;
+    after.cities.get_mut(&city).unwrap().food_stored = threshold + 5;
+    let pop = after.cities[&city].population;
+    let (next, events) = turn(&after, Vec::new());
+    assert!(spare_food(&after, P0) > 0, "the capital has a surplus");
+    let c = &next.cities[&city];
+    assert_eq!(
+        (c.population, c.food_stored),
+        (pop, threshold + 5),
+        "{events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CityGrew { city: id, .. } if *id == city))
+    );
+}
+
+#[test]
+fn a_food_tribute_being_paid_keeps_the_price_it_was_ordered_at_when_a_new_age_begins() {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    let (mut after, _) = turn(&s, vec![pay(2)]);
+    assert_eq!(after.player(P0).food_tribute.unwrap().price, 320);
+    // A rival reveals the next Age: the open card's price rises for everyone else.
+    let now = after.turn;
+    after.player_mut(P1).eras.insert(
+        3,
+        EraRecord {
+            entered: now,
+            base: Default::default(),
+            scored: None,
+        },
+    );
+    assert_eq!(price_now(&after, 2).unwrap().1, Price::Gold { amount: 450 });
+    assert_eq!(
+        price_for(&after, P0, 2).unwrap().1,
+        Price::Food { amount: 320 }
+    );
+    let view = crate::player_view(&after, P0);
+    let card = view.eras.iter().find(|e| e.era == 2).unwrap();
+    assert_eq!(
+        card.objectives[0].text,
+        "Tribute: pay 320 Food. Your cities don't grow until it is paid"
+    );
+    // When it completes, the scored card names the price it was ordered at.
+    after.player_mut(P0).food_tribute.as_mut().unwrap().paid = 319;
+    let mut events = Vec::new();
+    for _ in 0..20 {
+        let (next, ev) = turn(&after, Vec::new());
+        after = next;
+        if !scores(&ev, P0).is_empty() {
+            events = ev;
+            break;
+        }
+    }
+    let scored = events
+        .iter()
+        .find_map(|e| match e {
+            Event::EraObjectiveScored {
+                player,
+                objective,
+                how,
+                ..
+            } if *player == P0 => Some((objective.clone(), how.clone())),
+            _ => None,
+        })
+        .expect("the Tribute scores");
+    assert_eq!(
+        scored,
+        (
+            "Tribute: pay 320 Food. Your cities don't grow until it is paid".to_string(),
+            "Paid 320 Food".to_string()
+        )
+    );
+}
+
+#[test]
+fn a_city_at_zero_surplus_or_a_small_deficit_with_banked_food_does_not_grow_while_the_food_tribute_runs()
+ {
+    let mut s = card_game(Objective::Tribute, 2, 2);
+    s.player_mut(P0).faction = Faction::Inca;
+    s.player_mut(P0).gold = 0;
+    let city = capital(&s, P0);
+    let (base, _) = turn(&s, vec![pay(2)]);
+    assert!(base.player(P0).food_tribute.is_some());
+    let food = crate::economy::city_totals(&base, &base.cities[&city]).food;
+    // Raise the population until the city's Food is at or just under what its people eat.
+    let mut checked = 0;
+    for extra in 0..12 {
+        let mut st = base.clone();
+        let pop = st.cities[&city].population + extra;
+        st.cities.get_mut(&city).unwrap().population = pop;
+        let net =
+            crate::economy::city_totals(&st, &st.cities[&city]).food - data::FOOD_PER_POP * pop;
+        if !(-3..=0).contains(&net) {
+            continue;
+        }
+        let threshold = crate::economy::growth_threshold(&st, &st.cities[&city]).total;
+        st.cities.get_mut(&city).unwrap().food_stored = threshold + 10;
+        let detail = crate::player_view(&st, P0)
+            .cities
+            .into_iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .unwrap();
+        assert_eq!(
+            detail.turns_to_grow, None,
+            "no growth forecast at net {net}"
+        );
+        let (next, events) = turn(&st, Vec::new());
+        let c = &next.cities[&city];
+        assert_eq!(c.population, pop, "net {net}, food {food}: {events:?}");
+        assert_eq!(
+            c.food_stored,
+            threshold + 10 + net,
+            "a deficit eats the store"
+        );
+        checked += 1;
+    }
+    assert!(checked > 0, "found a zero or small-deficit population");
 }

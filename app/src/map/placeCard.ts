@@ -1,8 +1,9 @@
 // Where a map card (tile info, battle forecast) goes: beside the hovered hex, never over it, and inside
 // the map. Among the places that fit, it takes the one that covers least, by weight: the selected unit,
-// then panels, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
+// then panels, then city name banners, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
-// is forecasting; otherwise right, left, below, above, in that order.
+// is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
+// or a panel does it leave the hex: to the top or bottom strip of the map above or below it, then a side edge.
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 export interface CardObstacles {
@@ -12,9 +13,11 @@ export interface CardObstacles {
   route?: { from: { x: number; y: number }; tiles: Box[] };
   /** Places the card may cover only when nothing else fits (the Victory race sidebar). */
   soft?: Box[];
+  /** City name banners on the map: covered before a panel (the unit panel holds the controls in use). */
+  banners?: Box[];
 }
 
-const UNIT = 1000, PANEL = 100, SOFT = 30, ROUTE = 10;
+const UNIT = 1000, PANEL = 100, BANNER = 50, SOFT = 30, ROUTE = 10;
 
 export function placeCard(
   hex: { x: number; y: number; r: number },
@@ -43,9 +46,11 @@ export function placeCard(
   const away = route ? { x: hex.x - route.from.x, y: hex.y - route.from.y } : null;
   const ordered = away ? [...sides].sort((a, b) => (b.dx * away.x + b.dy * away.y) - (a.dx * away.x + a.dy * away.y)) : sides;
   // Centred positions first, then the slid ones (stable order breaks ties).
-  // Last, flush against the map's left and right edges: away from the hex, but it may keep the unit in view
-  // where nothing beside the hex can (a tall card at 1000x600 with the unit level with the target).
-  const edges = [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }]);
+  // Last, the map's top and bottom strips in the hex's own column (a tall card at 1000x600 whose target sits
+  // just below the unit: the strip above the unit is free), then flush against the map's left and right edges:
+  // away from the hex, but it may keep the unit in view where nothing beside the hex can.
+  const strips = [topmost, lowest].map((top) => ({ left: clampX(hex.x - size.width / 2), top }));
+  const edges = [...strips, ...[clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }])];
   const beside = [0, 1, 2].flatMap((k) => ordered.map((s) => s.at[k]));
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -56,7 +61,7 @@ export function placeCard(
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
-    return (more.unit && hits(b, more.unit) ? UNIT : 0) + PANEL * n(avoid) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
+    return (more.unit && hits(b, more.unit) ? UNIT : 0) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
   };
   const pick = (list: { left: number; top: number }[]) => {
     let best: { left: number; top: number } | undefined;

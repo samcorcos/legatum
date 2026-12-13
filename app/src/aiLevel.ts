@@ -1,10 +1,9 @@
 import type { PlayerPublic } from './types';
 
 /** The level recorded in the game setup, including saves made before the view exposed it. */
-export function aiLevel(player: Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search' | 'experimental'>): string | null {
+export function aiLevel(player: Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search'>): string | null {
   if (player.is_human) return null;
   if (player.difficulty === 'Hard' && player.search) return 'Training';
-  if (player.difficulty === 'Hard' && player.experimental) return 'Hard (experimental)';
   return player.difficulty ?? 'Normal';
 }
 
@@ -13,8 +12,8 @@ export function aiLevel(player: Pick<PlayerPublic, 'is_human' | 'difficulty' | '
  * once, so repeating "AI · Hard" under every empire says nothing. A game with mixed levels names each one.
  */
 export function shownAiLevel(
-  player: Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search' | 'experimental'>,
-  players: readonly Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search' | 'experimental'>[],
+  player: Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search'>,
+  players: readonly Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search'>[],
 ): string | null {
   const level = aiLevel(player);
   if (level === null) return null;

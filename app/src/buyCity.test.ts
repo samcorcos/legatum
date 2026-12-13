@@ -41,7 +41,7 @@ describe('the price', () => {
 describe('the price on the tile card', () => {
   it('Byzantium reads the price and the refusal; a capital shows no price', () => {
     const v = view(0, { city_buys: [{ city: 3, buyer: 0, price: 600, breakdown }, { city: 4, buyer: 0, price: 900, breakdown, blocker: 'Sparta is a capital' }] });
-    expect(cityBuyTileLines(v, v.cities[2])[0].text).toBe('Buy for 600 Gold. Click the city to buy it.');
+    expect(cityBuyTileLines(v, v.cities[2])[0].text).toBe('Buy for 600 Gold. Select the city to buy it.');
     const war = view(0, { city_buys: [{ city: 3, buyer: 0, price: 600, breakdown, blocker: 'You are at War with AI 2' }] });
     expect(cityBuyTileLines(war, war.cities[2])[0].text).toBe('Make Peace with Sparta to buy it.');
     expect(cityBuyTileLines(v, v.cities[3])).toEqual([]);

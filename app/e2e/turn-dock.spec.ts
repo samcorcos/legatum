@@ -31,8 +31,8 @@ for (const look of ['atlas'] as const) {
     await page.locator('details.city-list summary').click();
     await expectSidebarReachable(page);
     await page.locator('.sidebar-scroll').evaluate(el => { el.scrollTop = 0; });
-    // The Victory Race links stay clickable.
-    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
+    // The Leader Ribbon's ledger stays clickable.
+    await page.getByTestId('leader-ribbon-ledger').click();
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
   });
 }
@@ -80,7 +80,7 @@ for (const teammates of [0, 1, 2]) {
     const scroll = (await page.locator('.sidebar-scroll').boundingBox())!;
     expect(scroll.y + scroll.height).toBeLessThanOrEqual(cta.y);
     // The objective sheet is a modal: it covers the dock while open and gives it back whole on Escape.
-    await page.locator('.vp .vhc-head button.link').click();
+    await page.getByTestId('leader-ribbon-ledger').click();
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
     const sheet = (await page.getByTestId('objective-sheet').boundingBox())!;
     expect(sheet.y).toBeGreaterThanOrEqual(0);

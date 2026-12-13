@@ -4,7 +4,7 @@
 // the research preview (`TechUnlock.cities`) for an item not yet researched. This module only picks
 // the right figure per city, words the reasons plainly and chooses the fastest.
 import { isGreatWork, itemName, sameItem } from './data';
-import { productionQueue } from './orders';
+import { isProductionOrder, productionQueue } from './orders';
 import { vowelSound } from './plural';
 import type { CityView, Order, PlayerView, ProductionItem } from './types';
 
@@ -84,7 +84,7 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   const unavailable = d.unavailable?.find((u) => sameItem(u.item, item));
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
   const position = queue.findIndex((q) => sameBuild(q, item));
-  const pending = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
+  const pending = orders.some((o) => isProductionOrder(o, city.id));
   const current = pending || d.producing ? queue[0] ?? null : null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const base = {

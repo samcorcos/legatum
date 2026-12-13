@@ -1,6 +1,7 @@
 // World Age cards as the celebration screens, the advisor and the rival banner word them. A card is a price: an empire
 // pays it with an order and keeps the card's VP for good. Everything here reads the public view and the viewer's own
 // progress; the prices and the rule text come from the engine, and this file adds no rule.
+import { activeAgePayment } from '../ageCards';
 import { ageName } from '../data';
 import type { AgeCardKind, AgePrice, ObjectiveProgress, ObjectiveView, PlayerId, PlayerView } from '../types';
 
@@ -13,6 +14,7 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 export function priceLabel(price: AgePrice): string {
   switch (price.price) {
     case 'Gold': return `${price.amount} Gold`;
+    case 'Food': return `${price.amount} Food`;
     case 'Science': return `${price.amount} Science`;
     case 'Veterans': return `${plural(price.units, 'unit')} with ${plural(price.level, 'promotion')}`;
     case 'Supply': return `${price.resources.length === 1 ? `All your ${price.resources[0]}` : 'Every strategic resource'} for ${plural(price.turns, 'turn')}`;
@@ -22,7 +24,7 @@ export function priceLabel(price: AgePrice): string {
 }
 
 /** The card's name from the rule text an event or the view carries: "Tribute: pay 320 Gold" is the Tribute. */
-export const cardTitle = (text: string): string => text.split(':')[0].trim();
+export const cardTitle = (text: string): string => (text.split(':')[0] ?? '').trim();
 /** The card's rule as one sentence, without its name: "Pay 320 Gold." */
 export const cardRule = (text: string): string => (text.includes(':') ? sentence(upperFirst(text.slice(text.indexOf(':') + 1).trim())) : sentence(text));
 /** A card's name with its article, for a sentence: "the Tribute", "Emigration", "Humble the mighty". */
@@ -62,6 +64,8 @@ export interface AgeCardState {
   nextPrice: AgePrice | null;
   /** The turn the viewer scored it; null while it is unpaid. */
   paidTurn: number | null;
+  /** Science or Food already committed to an active payment. */
+  paidAmount: number | null;
   /** Payable now (a paid card), or met and scoring at turn end (a capture card). */
   ready: boolean;
   /** Why the viewer cannot pay now, in the engine's words. */
@@ -71,6 +75,7 @@ export interface AgeCardState {
 
 /** Every Age that has begun, oldest first, with its one card. An Age not begun yet has no price and is left out. */
 export function ageCards(view: PlayerView, of: PlayerId = view.me): AgeCardState[] {
+  const player = view.players.find((p) => p.id === of);
   return (view.eras ?? []).flatMap((era): AgeCardState[] => {
     const o: ObjectiveView | undefined = era.objectives[0];
     if (!o) return [];
@@ -79,9 +84,11 @@ export function ageCards(view: PlayerView, of: PlayerId = view.me): AgeCardState
     // An Age has begun once an empire has entered its era (the first one in begins it).
     const begun = era.entered_by.length > 0 || !!progress?.entered;
     if (!begun) return [];
-    return [{ era: era.era, age: ageName(era.name), name: o.name ?? cardTitle(o.text), kind: o.objective?.kind, vp: o.vp ?? 1, rule: cardRule(o.text),
-      price: o.price ?? null, nextPrice: o.next_price ?? null, paidTurn: scored ? scored.turn : progress?.era_scored ? 0 : null,
-      ready: !scored && !!progress?.ready, blocker: progress?.blocker ?? null, progress }];
+    const paying = activeAgePayment(player, era.era);
+    return [{ era: era.era, age: ageName(era.name), name: o.name ?? cardTitle(o.text), kind: o.objective?.kind, vp: o.vp ?? 1, rule: paying?.rule ?? cardRule(o.text),
+      price: paying?.price ?? o.price ?? null, nextPrice: paying ? null : o.next_price ?? null, paidAmount: paying?.paid ?? null,
+      paidTurn: scored ? scored.turn : progress?.era_scored ? 0 : null,
+      ready: !scored && !paying && !!progress?.ready, blocker: progress?.blocker ?? null, progress }];
   }).sort((a, b) => a.era - b.era);
 }
 
@@ -99,11 +106,13 @@ export function unpaidCards(view: PlayerView): AgeCardState[] {
 /** Where the viewer stands with an unpaid card, in one short line: "Ready to pay", "You have 468 of 600 Gold". */
 export function cardStatus(view: PlayerView, c: AgeCardState): string {
   if (c.paidTurn !== null) return c.paidTurn > 0 ? `Paid on turn ${c.paidTurn}` : 'Paid';
+  if (c.paidAmount !== null && c.price) return `${c.paidAmount} of ${priceLabel(c.price)} paid`;
   if (scoresByItself(c.kind)) {
     const p = c.progress;
     if (c.ready) return 'Met: it scores when the turn ends';
     return p && p.target > 1 ? `${Math.min(p.current, p.target)} of ${p.target} captured` : 'Not captured yet';
   }
+  if (c.price?.price === 'Food' && c.progress && c.progress.current > 0) return `${c.progress.current} of ${c.price.amount} Food paid`;
   if (c.ready) return 'Ready to pay';
   if (c.price?.price === 'Gold') return `You have ${Math.max(0, view.economy.gold)} of ${c.price.amount} Gold`;
   if (c.blocker) return sentence(c.blocker).replace(/\.$/, '');

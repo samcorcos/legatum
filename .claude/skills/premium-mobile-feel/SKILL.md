@@ -15,16 +15,16 @@ The user's bar: Legatum should feel like a premium native application, "refined 
 ## The five rules
 
 1. **Instant acknowledgement.** Visual press feedback within one frame (no 300 ms tap delay: `touch-action: manipulation`), and a haptic on the same frame as the visual. Never wait for the engine to acknowledge a tap; show the pending state and resolve it.
-2. **Proportion.** Feedback intensity matches the consequence. Selecting is a whisper (selection tick); committing an order is a firm tap; losing a city is a heavy thud and a warning pattern. Never haptic on scroll or pan, never on every hover-equivalent, never twice for one action.
+2. **Proportion.** Feedback intensity matches the consequence. Selecting is a whisper (the lightest tap: a light impact on iOS, since the selection tick was too faint to feel); committing an order is a firm tap; losing a city is a heavy thud and a warning pattern. Never haptic on scroll or pan, never on every hover-equivalent, never twice for one action.
 3. **Meaning over decoration.** Every haptic, sound and animation maps to a game event from `docs/design/haptics.md`. Add a row there before adding a new one. Decoration-only effects are cut (pillar 1).
 4. **Truthful motion.** Motion explains cause and effect (a unit slides along its real path; a VP gain flies to the track). Durations 120–320 ms for UI, springs over linear easing, no motion longer than the information needs. Respect `prefers-reduced-motion` and the in-app reduced-motion setting (`app/src/ui/useReducedMotion.ts`): replace motion with a crossfade or instant state, keep haptics.
 5. **Native manners.** Respect safe areas, disable rubber-band overscroll on the map, keep 60 fps while panning, keep text selectable only where it is content, launch to an interactive title screen with no white flash, and autosave on backgrounding.
 
 ## Implementation
 
-- **Haptics:** the browser's Vibration API (`navigator.vibrate`), which Android browsers offer and iOS Safari does not. There is no native app (dropped 2026-11-22), so iPhone feedback is visual and sound only.
+- **Haptics:** in the iPhone app (Capacitor shell, 2026-12-11) through its native Haptics plugin, reached with `window.Capacitor.nativePromise('Haptics', …)` so the web build needs no Capacitor package (the shell must keep `@capacitor/haptics` installed); in Android browsers through the Vibration API (`navigator.vibrate`); nowhere else (iOS Safari has none). The pulse-to-call table is `native` in `app/src/feel/haptics.ts`.
 - **Wrap everything behind one module**, `app/src/feel/haptics.ts`, exposing semantic calls such as `feel.select()`, `feel.commit()` and `feel.turnResolved()`, not raw plugin calls. The module must:
-  - no-op everywhere but Android browsers with `navigator.vibrate`, so callers never branch;
+  - no-op everywhere but the iPhone app and Android browsers with `navigator.vibrate`, so callers never branch;
   - honor a Settings toggle for haptics (default on) plus the OS setting;
   - debounce so one user action produces at most one haptic;
   - never throw into gameplay: all calls are fire-and-forget with caught errors.

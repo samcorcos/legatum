@@ -14,6 +14,11 @@ import { loadGroundArt } from './groundTerrain';
 import { loadTerrainLibrary } from './forest';
 import { loadMillPieces } from './millPieces';
 import { loadMinePieces } from './minePieces';
+import { loadQuarryPieces } from './quarryPieces';
+import { loadPasturePieces } from './pasturePieces';
+import { loadSaltpetrePieces } from './saltpetrePieces';
+import { loadOilPieces } from './oilPieces';
+import { loadQuartzPieces } from './quartzPieces';
 
 export const TERRAIN_VARIANTS = ['current', 's2'] as const;
 export type TerrainVariant = (typeof TERRAIN_VARIANTS)[number];
@@ -73,9 +78,15 @@ function firmer(img: HTMLImageElement): AnyCanvas {
 }
 const HILL_FIRM = '#c4ab80';
 
+let spritesReady: Promise<void> | null = null;
+/** The terrain sprites, loaded once: the title screen shows without them, every screen that paints terrain waits for them. */
+export function terrainSpritesReady(): Promise<void> {
+  return (spritesReady ??= loadTerrainSprites().catch(() => undefined));
+}
+
 /** Load the sprites the active variant needs. A no-op for `current`; await it before the first map draw. */
 export async function loadTerrainSprites(): Promise<void> {
-  await Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces()]);
+  await Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces(), loadOilPieces(), loadQuartzPieces()]);
   if (getTerrainVariant() === 'current') return;
   const jobs: Promise<void>[] = [];
   for (const kind of Object.keys(FILES) as Kind[]) {

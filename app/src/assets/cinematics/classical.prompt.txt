@@ -1,38 +1,28 @@
-Current selection (2026-11-28): the replacement rower/workshop cut documented below is served by the classical manifest entry. The original November 26 production record is retained as history.
+# Classical era (Shot 1 replaced, crossfaded with existing clean Shot 2, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/classical/779043696ddb042ea8d558e0bcfd9a8418c82e9555bee6473abb94ac9a408d6f.mp4
+# SHA-256: 779043696ddb042ea8d558e0bcfd9a8418c82e9555bee6473abb94ac9a408d6f
+# Bytes: 4748582
+# Format: 1920x1080, 24 fps, 14.843 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Classical era cinematic (app/src/assets/cinematics/classical.mp4), 2026-11-26.
-Made with Google Flow (flow.google.com), model Omni Flash 1.2, two 8-second 720p text-to-video shots, then cut together with a 0.6 s cross-fade, faded in and out, and re-encoded (H.264 CRF 27, AAC 96k) with ffmpeg:
-  ffmpeg -i shot1.mp4 -i shot2.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.6:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.4:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 25 -movflags +faststart -c:a aac -b:a 96k cut.mp4
-  ffmpeg -i cut.mp4 -c:v libx264 -preset slow -crf 27 -movflags +faststart -c:a copy classical.mp4
-The 720p shot masters are archived outside git.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth low aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Bright golden-hour Mediterranean sunlight around 400 BCE. A single ancient Greek wooden merchant ship with a curved oak hull, carved bow, and one full billowing square undyed linen sail glides smoothly across sparkling deep-blue harbor water toward a rocky limestone headland crowned with a distant pale marble Doric temple and olive groves. Two small figures in plain linen tunics stand steady at the wooden steering rudder on the stern deck while amphorae rest stacked amidships. Realistic bow wake, crisp wind-filled sail, sunlit rippling sea, zero oars. Gentle ocean waves slapping against the wooden hull, taut linen sail in sea breeze, creaking timber rigging, and distant seabirds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Shot 1 ("Greek trireme leaving harbour"):
-Cinematic low tracking shot at golden hour. A Greek trireme rows out of a busy Classical-era marble harbour toward camera, three banks of oars dipping in unison and splashing, sail filling with wind, sailors shouting. Crowds wave from the stone quay; the Parthenon-style temple glows on the acropolis behind. The camera glides alongside the hull, then cranes up to reveal the whole city and sea. Styled like a classical oil painting brought to life: visible brushwork, warm ochre, terracotta and mineral-blue palette, atmospheric haze, epic film score mood. No text, no modern objects.
-
-Shot 2 ("Workers building temple in city"):
-Cinematic closing shot, same Classical Greek city at golden hour. On the acropolis, workers with ropes and a wooden crane lower the last marble column drum into place on a gleaming new temple; citizens, priests and soldiers in bronze helmets cheer and raise olive branches. The camera starts close on the straining ropes and hands, then cranes up and pulls back past the temple pediment to reveal the whole city, harbour with triremes, and the sea glowing under a warm sunset sky, leaving calm open sky in the upper third. Historically grounded, epic and triumphant, soft painterly light and atmospheric haze. No text, no modern objects.
-
-2026-11-28 regeneration plan, Gemini Omni 1.2 Flash through AI Studio. Correct the prior sunset-to-daylight handoff and explicitly show trireme hull structure. Original prompts retained above for provenance; replacement not yet selected.
-
-Replacement shot 1:
-Eight-second cinematic moving shot beside an ancient Greek trireme departing a Mediterranean harbor around 400 BCE in bright midday daylight. Low three-quarter camera tracks beside its long narrow low wooden hull, showing a projecting bronze ram at the waterline and three closely spaced staggered tiers of long wooden oars on the visible side. The oars dip and recover together in a coherent steady rowing rhythm, remaining attached at their individual rowing positions. The single square linen sail is furled on its yard; the ship is propelled by rowing. Plain timber hull, simple rigging and small adult sailors in linen tunics. Beyond stand marble colonnaded civic buildings and one temple on a gentle acropolis, stone quays and terraced olive orchards. Luminous natural light, celebratory, hopeful and triumphant. Restrained palette: parchment ivory, muted ochre, aged brass, terracotta, umber, mineral blue, subdued sage. Clear blue midday sky, refined painterly cinematic light, continuous real ship and water motion. No lettering, numbers, flags, logos, shield emblems, fantasy or modern objects. Sound: rhythmic oars and splashing water, light sea breeze, no speech, shouts, narration or singing.
-
-Replacement shot 2:
-Eight-second cinematic moving shot in a Greek Mediterranean civic workshop around 400 BCE in bright midday daylight. An adult craftsperson in a plain linen chiton carefully checks a small timber model of a simple colonnaded civic building on a low wooden table, while another adult in a plain wool himation observes. One hand moves a small loose model column into place; the miniature remains solid and simple, with a single straight pitched roof and regular columns. Camera slowly tracks from their natural hands and the model to reveal an intact sunlit marble colonnade, a few citizens walking in the public square and the blue harbor beyond. Human thought and building are the subject, quiet shared purpose. Luminous natural light, celebratory, hopeful and triumphant. Restrained palette: parchment ivory, muted ochre, aged brass, terracotta, umber, mineral blue, subdued sage. Clear blue midday sky, refined painterly cinematic detail and real continuous motion. Bare timber and marble surfaces with no inscriptions, no written plans, letters, numerals, flags, shields, emblems, logos, modern objects or captions. Sound: soft wood contact, footsteps, breeze and distant water, no intelligible speech, narration or singing.
-
-Review checkpoint 2026-11-28: replacement ship v1 and v2 rejected because three working oar banks were not present; do not replace the original film with either candidate. Replacement workshop v1 accepted provisionally for a full eight seconds; its action reads as inspecting/adjusting the model.
-
-Replacement shot 1 v3: rowing-crew vignette. Lower hull/banks deliberately outside frame; this is not a claim that three-bank geometry has been verified. Paired with the accepted midday workshop shot to preserve the human-powered technological contrast.
-Eight-second Classical Greek rowing-crew cinematic aboard an oared naval galley in the Mediterranean around 400 BCE. Close eye-level side-tracking view along an upper rowing gallery: three clearly separated adult Greek rowers sit on fixed wooden benches facing the stern, wearing plain ivory linen tunics. Each grips one long wooden oar with both natural hands and performs two slow coordinated rowing strokes, pulling the handle toward the chest and recovering forward. The oars remain rigid and rotate through consistent fixed pivots at the timber rail; bodies lean naturally with the effort, no sliding modern rowing seats. The camera stays close on faces, shoulders, hands, oar handles and the wooden rail. The exterior hull profile and lower rowing banks remain outside the composition. Small glimpses of mineral-blue water ripple beyond the rail; a sunlit marble harbor is softly blurred far behind. Bright midday daylight, luminous and hopeful, restrained parchment ivory, muted ochre, terracotta, umber, mineral blue and subdued sage. Refined painterly cinematic realism with real continuous human movement, not an animated still. Plain timber and linen, no chains, armor, shields, writing, symbols, flags, numbers, logos, modern objects or captions. Sound: wooden oar creaks, rhythmic water and sea breeze only; closed mouths, no speech, shouts, narration, singing or music.
-
-Historical technology reference: https://averof.hellenicnavy.gr/en/trireme-olympias/history-of-ancient-trireme/ — a trireme has three rows of oars per side. The selected framing does not expose those tiers and must not be described as verifying them.
-
-Review rowing v3: rejected because foreground and middle rowers appear to grip the same continuous shaft, without a visible fixed pivot. Replace with one isolated rower and one clearly visible oar/pivot; lower-bank framing limitation remains acceptable.
-
-Fresh rowing v4, one isolated rower:
-Eight-second Classical Greek human-powered technology vignette, Mediterranean harbor around 400 BCE. One adult Greek rower in a plain ivory linen tunic, seated on one FIXED wooden bench in the upper rowing gallery of an ancient wooden galley. Medium side view shows his face, torso, both hands and ONE wooden oar. Both hands grip the same short inner handle near his chest; the single uninterrupted shaft extends diagonally leftward through ONE clearly visible fixed pivot at the timber side rail, a wooden thole pin with a simple leather loop. Beyond that pivot the shaft continues out over blue water and out of frame. He performs one slow natural pull and recovery: torso leans slightly back then forward, arms bend and extend, the rigid oar rotates around its fixed pivot. The bench and pivot remain stationary relative to the boat. No other rowers or oars are visible; distant crew are completely outside the framing. Camera almost stationary with a subtle lateral drift, no exterior hull or lower-bank view. Bright midday daylight, softly blurred marble harbor beyond the rail, parchment ivory, muted ochre, terracotta, umber, mineral blue and subdued sage. Refined painterly cinematic realism, coherent human anatomy and grip. No modern sliding seat, metal sports rowing equipment, chains, armor, writing, flags, emblems, logos, captions or fantasy. Sound: gentle wood creak, water and sea breeze only; mouth closed, no speech, singing, shouting, narration or music.
-
-Selected replacement: rowing v4 (one visible rower/oar/pivot), then workshop v1, eight seconds from each. Both raw shots and the assembled dissolve/ending passed provisional visual review; automated speech screening found no segments. Independent art/listening and actual in-app handoff remain pending. The new daylight ending matches the era card palette. Lower banks and the blade's full underwater path are outside the composition and are not verified.
-
-Final replacement cut (uploaded to R2 manifest, not added as a Git binary):
-ffmpeg -i shot1-rowing-v4.mp4 -i shot2-workshop-v1.mp4 -filter_complex "[0:v]trim=duration=8,setpts=PTS-STARTPTS,fps=24,fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]trim=duration=8,setpts=PTS-STARTPTS,fps=24,settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.6:d=0.8,format=yuv420p[v];[0:a]atrim=duration=8,asetpts=PTS-STARTPTS[a0];[1:a]atrim=duration=8,asetpts=PTS-STARTPTS[a1];[a0][a1]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.4:d=1[a]" -map "[v]" -map "[a]" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart classical-replacement.mp4
+## Prior Shot 2 Source & Final Cut Command
+# Shot 2 preserved from prior immutable R2 cut:
+#   https://cinematics.playlegatum.com/classical/44dd0de174e0d1ed864eb24b0f05aa72fa56cc314a498ab12c831af4e0bf2c17.mp4
+#   Interval: 8.00..15.417 s (clean temple model & colonnade shot, 7.417 s)
+# Shot 1 source: Google Flow Omni 1.2 Flash 720p Original (7.93 s), Lanczos-scaled to 1920x1080.
+ffmpeg -y \
+  -i classical_s1_720p.mp4 \
+  -ss 8.00 -i classical_prior_44dd0de1.mp4 \
+  -filter_complex "\
+    [0:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v0]; \
+    [1:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v1]; \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.33,fade=t=in:st=0:d=0.35,fade=t=out:st=14.0:d=0.7[v]; \
+    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=14.0:d=0.7[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart classical.mp4

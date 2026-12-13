@@ -1,4 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
+// a switch stands in for it so the Support tip's guard can be checked on the fixture engine.
+const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
+vi.mock('../cityFire', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../cityFire')>();
+  return { ...m, cityFireIsLethal: (...a: Parameters<typeof m.cityFireIsLethal>) => fire.lethal || m.cityFireIsLethal(...a),
+    // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
+    upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
+});
 import { FixtureClient } from '../test/fixtureEngine';
 import { distance, hexAt, neighbors } from '../hex';
 import type { Event, Order, PlayerView, UnitView } from '../types';
@@ -49,6 +59,15 @@ describe('advisor: supporting a city', () => {
     expect(later.why).toMatch(new RegExp(`near ${city.name}\\. Your ${spearman} can support it again\\.$`));
     expect(later.detail).toBeUndefined();
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
+  });
+
+  it('skips a unit the city fire destroys before it moves (#1647)', async () => {
+    const { v, city, plan } = await siege();
+    fire.lethal = true;
+    try {
+      expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:support:${city.id}`);
+    } finally { fire.lethal = false; }
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).toBe(`tip:support:${city.id}`);
   });
 
   it('names barbarians as Barbarians, never as a numbered empire', async () => {

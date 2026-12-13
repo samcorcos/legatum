@@ -1,15 +1,19 @@
-Archer introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: archer (#1220, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-09
+# Delivery: https://cinematics.playlegatum.com/unit/archer/c6cf15a57c8bff2feaa40db107c6377e4f27533ecaa23b5a08fa5146b10c5257.mp4
+# SHA-256: c6cf15a57c8bff2feaa40db107c6377e4f27533ecaa23b5a08fa5146b10c5257
+# Bytes: 1828097
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second cinematic of one Ancient Greek foot archer practicing in a sunlit Mediterranean field around 400 BCE. Full-figure three-quarter side view, bronze helmet with modest pale crest, short ivory linen tunic with muted blue edging, brown leather chest protection, sandals and a small quiver. He stands firmly, draws ONE nocked wooden arrow on ONE simple curved wooden bow, pauses, releases once toward an offscreen straw target, then lowers the empty bow calmly. Clearly connected bowstring and arrow, stable hands, continuous bow limbs, no extra arrows or changing weapon. Camera gently tracks sideways, whole bow and feet remain visible against pale sky and low grass. Refined painterly cinematic realism, warm ivory, bronze, umber and sage pigments. No fighting, injuries, modern targets, fences, flags, national insignia, crosses, coats of arms, text, captions or logos. Audio: one soft bowstring snap, leather creak, grass and breeze only; no speech, voices, shouting, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Golden late-afternoon sunlight on a wide dry Mediterranean grass ridge around 1200 BCE. Seen from a front-three-quarter angle, one lone bareheaded Bronze Age skirmisher archer in a plain undyed coarse wool tunic, leather belt, worn leather bracer, and hip quiver full of fletched arrows stands firmly on the sunlit ridge facing open empty sky toward the right. From the very first frame he already holds a full-size curved wooden bow steady in his extended left hand and a single normal-length feathered wooden arrow in his right hand. He smoothly sets the arrow onto the bowstring, draws the taut bowstring steadily back to his cheek, and holds rock-steady aim upward at a thirty-five degree angle into the empty golden sky without releasing. Consistent full-size bow, straight normal-length arrow, realistic taut bowstring, swaying dry grass. Soft leather creak, taut wooden bow creak, open ridge wind, and distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Audio screening: local Whisper returned no speech segments. This is a screening result, not final human listening approval.
-
-Source: AI Studio session (link withheld)
-
-Review: provisional visual accept, full8s. Sheet plus3.5/4/4.5s show one nocked arrow, coherent draw/release, then empty bow with returned string and follow-through; no duplicated arrow or persistent extra string. Feet, face, arms and costume stable. Upper bow tip briefly approaches/clips frame during follow-through, nonblocking. Independent Claude/listening pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i archer-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-archer.mp4
-
-Public Chrome playback: reached ended at8.042667s,1280x720,readyState4,error null; rendered final frame inspected. In-app integration remains separate.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart archer.mp4

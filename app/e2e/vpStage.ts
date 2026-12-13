@@ -2,6 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { withV2 } from '../src/test/vpV2Fixture';
+import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
 
@@ -31,6 +32,7 @@ export async function stageHoldings(page: Page, { oneCardPerAge = false }: { one
     store.setState({ views: s.views!.map((x, i) => (i === s.seat ? view : x)), seat: s.seat });
   }, v);
   // Your row in the rivals table shows the staged points.
+  await openRivals(page);
   await expect(page.locator('.rivals .rv-row.mine .rv-vp b')).toHaveText(String(v.standings.find((row) => row.members.includes(v.me))!.vp));
 }
 

@@ -60,24 +60,25 @@ export function showMeetingPlace(meeting: NonNullable<Moment['meeting']>): void 
  * buttons, never times out and never blocks a teammate. Under reduced motion the letter is already open.
  */
 export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss(): void }) {
-  const card = moment.meeting!;
+  const card = moment.meeting;
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const motionOff = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const reduced = motionOff || !animationsOn;
   const primary = useRef<HTMLButtonElement>(null);
-  const lead = card.members[0];
+  const lead = card?.members[0];
   useEffect(() => { primary.current?.focus({ preventScroll: true }); }, [moment.id]);
   // Their people's music while the plate is up; your own returns when it closes.
   useEffect(() => {
+    if (!lead) return;
     useGame.setState({ meetingPeople: lead.faction });
     return () => useGame.setState({ meetingPeople: null });
-  }, [lead.faction]);
-  if (!view) return null;
+  }, [lead]);
+  if (!view || !card || !lead) return null;
   const info = FACTION_INFO[lead.faction];
   const sheet = FACTION_SHEETS[lead.faction];
   const greeting = GREETING[lead.faction];
-  const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)!).filter(Boolean), view.players);
+  const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), view.players);
   const me = view.players.find((p) => p.id === view.me);
   const art = eraArt((me?.era ?? 1) - 1);
   // A team of two describes both peoples (UI review of PR 184): each column gives each people its own labelled rows,

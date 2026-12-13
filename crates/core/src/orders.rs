@@ -27,11 +27,16 @@ pub enum Order {
         /// other team to pay its absolute value. At most 999 either way. Omitted when 0.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         gold: i32,
-        /// Deals (`GameSetup::deals`): Gold per turn paid for `GPT_DEAL_TURNS` (10) turns after
+        /// Deals (`GameSetup::deals`): Gold per turn paid for `GPT_DEAL_TURNS` (30) turns after
         /// the treaty takes effect. Positive: proposer pays recipient; negative: proposer demands
         /// from recipient. Omitted when 0.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         gold_per_turn: i32,
+        /// Deals (`GameSetup::deals`): strategic resource supply leased for `RESOURCE_DEAL_TURNS`
+        /// (30) turns after the deal takes effect. Positive: proposer supplies recipient; negative:
+        /// recipient supplies proposer. Omitted when empty.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        resources: Vec<crate::diplomacy::ResourceTerm>,
     },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
     /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
@@ -107,9 +112,13 @@ pub enum Order {
     DisbandUnit {
         unit: UnitId,
     },
-    /// Burn a captured city at the turn boundary for population × 10 Gold.
+    /// Toggle voluntary razing on or off for a captured city. While enabled, the city pauses
+    /// growth and loses 1 population each turn after combat and ownership changes, paying 10 Gold
+    /// per population removed (0 for no-Gold empires) and destroying the city at 0 population.
     Raze {
         city: CityId,
+        #[serde(default = "crate::orders::default_true")]
+        razing: bool,
     },
     SetProduction {
         city: CityId,
@@ -171,6 +180,25 @@ pub enum Order {
     /// turn.
     UpgradeSiege {
         unit: UnitId,
+    },
+    /// Choose one of the two A/B veteran specializations for a ground combat unit that has
+    /// reached an unpicked promotion tier (1..=3). Free action (does not consume the unit's
+    /// turn), heals +20 HP (capped at 100), and persists across upgrades (`rules::promotion`).
+    PromoteUnit {
+        unit: UnitId,
+        perk: VeteranPerk,
+    },
+    /// Rename a level 3+ ground combat veteran (`rules::promotion`). Free action (does not
+    /// consume the unit's turn), validated for owner, level >= 3, and sanitized length.
+    RenameUnit {
+        unit: UnitId,
+        name: String,
+    },
+    /// Put a land military unit in a campaign against an enemy city (`Some`) or take it out
+    /// (`None`) (`campaigns`). Free action: the unit still has its one order this turn.
+    SetCampaign {
+        unit: UnitId,
+        city: Option<CityId>,
     },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
@@ -274,10 +302,18 @@ pub enum Action {
     /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
     /// turn. The goal is live: held while every city owned has a camp in its territory.
     CallTheWild,
+    /// Russia, Scorched Earth (`goals::GoalRule::ScorchedEarth`): destroy every tile improvement
+    /// owned by Russia (requiring at least `goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS` standing
+    /// improvements) for +2 permanent VP. One-time action.
+    ScorchedEarth,
 }
 
 pub(crate) fn is_zero(n: &i32) -> bool {
     *n == 0
+}
+
+pub(crate) fn default_true() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

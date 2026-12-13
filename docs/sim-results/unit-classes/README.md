@@ -2,9 +2,10 @@
 
 Branch `claude/era-units` (phase A2), 2026-10-10. Functionality and design-target checks of the class bonus and the era-by-era lineage, not a balance pass (the AI is not competent enough yet to balance on; `legatum-no-balance-sims`).
 
-Regenerate with the release `combat_scenarios` example:
+Historical commands used to generate these snapshots with the retired `combat_scenarios` example (last present on commit `1d16758`; the active combat harness is `crates/sim/examples/combat_lab.rs` via `tools/sim/combat-lab.sh`):
 
 ```
+# Historical (requires checkout of commit 1d16758 or earlier):
 cargo build --release -p legatum-sim --example combat_scenarios
 target/release/examples/combat_scenarios --eras --games 12  > eras.txt
 target/release/examples/combat_scenarios --triangle         > triangle.txt

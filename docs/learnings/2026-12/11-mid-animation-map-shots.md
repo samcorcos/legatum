@@ -1,0 +1,3 @@
+# Mid-animation map shots need the canvas itself (2026-12-11)
+
+The screen-tour `shot()` helper waits 400 ms for transitions before taking the screenshot, and a Playwright page screenshot of a 1440x900 map adds its own latency, so a short map effect (the 400 ms veteran ribbon unfurl, #1469) is always finished by the time the picture is taken. To show a frame mid-effect, read the map canvas from inside the page on the frame you want (`canvas[data-game-map]`, `toDataURL` in a `requestAnimationFrame` loop started right after the state change) and write it to disk from the test. The map canvas is `canvas[data-game-map]`, not a canvas inside a `[data-game-map]` element.

@@ -325,6 +325,9 @@ fn blocked_safe_detour_stops_without_losing_its_destination() {
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, Hex::new(5, 6));
     let defender = spawn_unit(&mut state, OTHER, UnitKind::Spearman, Hex::new(8, 6));
     let blocker = spawn_unit(&mut state, ally, UnitKind::Settler, Hex::new(4, 8));
+    // The ally keeps a city far away so the full resolver does not eliminate it.
+    let keep = spawn_unit(&mut state, ally, UnitKind::Settler, Hex::new(2, 14));
+    found_city(&mut state, keep, &mut Vec::new()).unwrap();
     state.turn = 20;
     state.units.get_mut(&settler).unwrap().goto = Some(GOAL);
     state.units.get_mut(&settler).unwrap().moves_left = 1;

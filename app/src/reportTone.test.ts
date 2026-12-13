@@ -104,7 +104,14 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   OrderSuperseded: [['superseded', ev({ type: 'OrderSuperseded', decision: { team: 0, player: 1, order: { type: 'DeclareWar', against: 2 }, winner: 0, winner_order: { type: 'DeclareWar', against: 2 }, reported_turn: 12 } }), 'neutral']],
   UnitAwakened: [['yours', ev({ type: 'UnitAwakened', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'neutral']],
   UnitHealed: [['yours', ev({ type: 'UnitHealed', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'good']],
+  HealStopped: [['yours', ev({ type: 'HealStopped', unit: 7, owner: 0, unit_kind: 'Archer', at }), 'neutral']],
   AutomationStopped: [['yours', ev({ type: 'AutomationStopped', unit: 7, owner: 0, at, reason: 'EnemySighted' }), 'neutral']],
+  CampaignEnded: [
+    ['has fallen', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Taken', turns: 5, lost: 1 }), 'good'],
+    ['all 4 units fell', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Defeated', turns: 5, lost: 4 }), 'bad'],
+    ['at Peace', ev({ type: 'CampaignEnded', owner: 0, city: 4, city_name: 'Gergovia', reason: 'Peace', turns: 2, lost: 0 }), 'neutral'],
+  ],
+  CampaignStalled: [['has stalled', ev({ type: 'CampaignStalled', owner: 0, city: 4, city_name: 'Gergovia' }), 'bad']],
   UnitMoved: [['moved', ev({ type: 'UnitMoved', unit: 9, owner: 2, from: at, to: { q: 4, r: 1 } }), 'neutral']],
   MoveBlocked: [
     ['your move stopped', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'move stopped after 2 blocked turns: blocked' }), 'bad'],
@@ -181,6 +188,12 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
+    ['yours bombarded to ruins', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at, bombed: true }), 'bad'],
+    ['you bombarded theirs to ruins', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at, bombed: true }), 'good'],
+  ],
+  CityRazeTick: [
+    ['you razing', ev({ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, gold: 10 }), 'neutral'],
+    ['rival razing', ev({ type: 'CityRazeTick', city: 1, owner: 2, from: 0, at, population_left: 2, gold: 10 }), 'bad'],
   ],
   BuildingDismantled: [['yours', ev({ type: 'BuildingDismantled', city: 1, owner: 0, building: 'Workshop', reason: 'experimental capture plunder' }), 'bad']],
   ItemBought: [['routine', ev({ type: 'ItemBought', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' }, gold: 60 }), 'neutral']],
@@ -206,6 +219,11 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   TileBuyLost: [
     ['yours', ev({ type: 'TileBuyLost', city: 1, owner: 0, tile: at, winner: 2, winner_city: 5, rule: 'Closer' }), 'bad'],
+  ],
+  CityBombarded: [
+    ['your city bombarded', ev({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at, population_lost: 1, population_left: 2 }), 'bad'],
+    ['you bombarded theirs', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 1, population_left: 1 }), 'good'],
+    ['your strikes outlasted their garrison', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 2, population_left: 1, overkill: 2 }), 'good'],
   ],
   CityLooted: [
     ['your capital looted', ev({ type: 'CityLooted', city: 1, owner: 0, at, gold: 60, population_lost: 1 }), 'bad'],
@@ -243,6 +261,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   TreatiseBegun: [
     ['yours', ev({ type: 'TreatiseBegun', player: 0, era: 2, price: 360, paid: 120 }), 'neutral'],
     ['theirs', ev({ type: 'TreatiseBegun', player: 2, era: 2, price: 360, paid: 120 }), 'neutral'],
+  ],
+  TributeBegun: [
+    ['yours', ev({ type: 'TributeBegun', player: 0, era: 2, price: 320 }), 'neutral'],
+    ['theirs', ev({ type: 'TributeBegun', player: 2, era: 2, price: 320 }), 'neutral'],
   ],
   LevyEnded: [
     ['yours', ev({ type: 'LevyEnded', player: 0 }), 'good'],
@@ -292,6 +314,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'SwarmUnleashed', player: 0, cities: [{ city: 1, lost: 20, population: 5, tiles: 20 }] }), 'good'],
     ['theirs', ev({ type: 'SwarmUnleashed', player: 2, cities: [{ city: 5, lost: 20, population: 5, tiles: 20 }] }), 'neutral'],
   ],
+  ScorchedEarth: [
+    ['yours', ev({ type: 'ScorchedEarth', player: 0, improvements_destroyed: 20, strategic_destroyed: 2 }), 'good'],
+    ['theirs', ev({ type: 'ScorchedEarth', player: 2, improvements_destroyed: 20, strategic_destroyed: 2 }), 'neutral'],
+  ],
   SignalBroadcast: [
     ['yours', ev({ type: 'SignalBroadcast', from: 0, receivers: [2], techs_each: 3 }), 'good'],
     ['you receive', ev({ type: 'SignalBroadcast', from: 2, receivers: [0], techs_each: 3 }), 'good'],
@@ -315,7 +341,9 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['restored, yours', ev({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }), 'good'],
     ['a rival’s', ev({ type: 'SupplyShortage', player: 2, resource: 'Iron', idle: 2, supplied: 6, used: 8 }), 'neutral'],
   ],
-  UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, at }), 'good']],
+  UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
+  UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],
+  UnitNamed: [['yours', ev({ type: 'UnitNamed', unit: 7, owner: 0, unit_kind: 'Spearman', name: 'Ironsides of Amyclae', deed: 'HeldGround', place: 'Amyclae', at }), 'good']],
   OrderFailed: [['yours', ev({ type: 'OrderFailed', player: 0, reason: 'no' }), 'bad']],
   PlayerEliminated: [
     ['you', ev({ type: 'PlayerEliminated', player: 0 }), 'bad'],
@@ -418,6 +446,17 @@ describe('victory hold lines', () => {
     expect(formatEvents([broken(2)], allied)[0]).toMatchObject({ tone: 'good', text: "Team 2's hold on 10 VP was broken after 6 of 10 turns" });
     const brokenEarly = ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 9, target: 10 });
     expect(formatEvents([brokenEarly], allied)[0].text).toBe("Team 2's hold on 10 VP was broken after 3 of 10 turns");
+  });
+});
+
+describe('wonder lines', () => {
+  it('agree with the viewer: you hold it, a rival holds it', () => {
+    const done = (player: number, again = false) => ev({ type: 'GreatWorkCompleted', player, of: player, building: 'GreatLibrary', vp: 2, again });
+    const [mine] = formatEvents([done(0)], ctx);
+    expect(mine.text).toMatch(/^You hold the .+ \(\+2 VP\)$/);
+    const [rival] = formatEvents([done(2)], ctx);
+    expect(rival.text).toMatch(/^P2 holds the .+ \(\+2 VP\)$/);
+    expect(formatEvents([done(0, true)], ctx)[0].text).toMatch(/^You retook the /);
   });
 });
 

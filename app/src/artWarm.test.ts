@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inFlightWarmCount, smallArtUrls, warmImages } from './artWarm';
+import { LANE_WAIT_MS, inFlightWarmCount, queueWarm, smallArtUrls, warmImages } from './artWarm';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('background fetch of the small paintings', () => {
   it('lists only the small files: unit cards and thumbs, unlock and resource paintings at 64 px', () => {
@@ -33,5 +33,20 @@ describe('background fetch of the small paintings', () => {
     scheduled?.();
     await expect(done).resolves.toBeUndefined();
     expect(inFlightWarmCount()).toBe(0);
+  });
+
+  it('starts the next set after the lane wait even when a request in the set before it never settles', async () => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    vi.stubGlobal('Image', class {
+      onload?: () => void; onerror?: () => void; decoding = '';
+      set src(v: string) { asked.push(v); if (!v.startsWith('stall')) setTimeout(() => this.onload?.(), 1); }
+    });
+    queueWarm(['stall-tree.png', 'tree.png'], 2, (cb) => setTimeout(cb, 0));
+    queueWarm(['plate.png'], 4, (cb) => setTimeout(cb, 0));
+    await vi.advanceTimersByTimeAsync(LANE_WAIT_MS - 100);
+    expect(asked).toEqual(['stall-tree.png', 'tree.png']);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(asked).toContain('plate.png');
   });
 });

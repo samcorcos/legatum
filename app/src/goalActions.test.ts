@@ -87,14 +87,14 @@ describe('the The New Fire preview', () => {
 
 describe('the free technology picker', () => {
   const research = (known: TechId[]): PlayerView['research'] => {
-    const era = known.length >= 5 ? 1 : 0;
-    return { known, era, era_total: 5, era_known: Math.min(known.length, 5), catalog: TECHS.map((tech) => ({ tech, researchable: !known.includes(tech) && TECH_ERA[tech] === era })) } as unknown as PlayerView['research'];
+    const era = known.length >= 6 ? 1 : 0;
+    return { known, era, era_total: 6, era_known: Math.min(known.length, 6), catalog: TECHS.map((tech) => ({ tech, researchable: !known.includes(tech) && TECH_ERA[tech] === era })) } as unknown as PlayerView['research'];
   };
   const known: TechId[] = ['BronzeWorking'];
 
   it('asks for the pending grant, or what is left to learn in the current era', () => {
     expect(freeTechTarget(view({ research: research(known) }))).toBe(3);
-    expect(freeTechTarget(view({ research: research(['BronzeWorking', 'Irrigation', 'Masonry', 'Currency']) }))).toBe(1);
+    expect(freeTechTarget(view({ research: research(['BronzeWorking', 'Irrigation', 'Masonry', 'Sailing', 'Currency']) }))).toBe(1);
     expect(freeTechTarget(view({ actions: {} }))).toBe(0);
   });
 

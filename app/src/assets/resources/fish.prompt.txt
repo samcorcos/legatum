@@ -1,0 +1,5 @@
+Tool: Antigravity generate_image (Gemini image generation)
+References: app/src/assets/resources/wheat-256.png, app/src/assets/resources/coal-256.png
+Prompt:
+Single circular resource medallion on a pure flat solid white background #FFFFFF, matching the exact thin antique brass and dark ink circular ring, painterly oil and watercolor historical atlas aesthetic, and scale of the reference medallions. VERY DARK deep prussian-navy-indigo sea background inside the medallion (as dark as the reference Coal medallion's indigo-black field), contrasted against ONE bold, bright, luminous silvery-white and pearl-ivory coastal fish curving in a dramatic C-arc across the center with crisp bright dorsal fin and forked tail. Extremely high light-on-dark grayscale contrast and bold single curved silhouette, unmistakably distinct from Wheat and Cattle even at 14 px in grayscale. Warm old-master naturalism, nuanced visible brushwork. No text, no letters, no symbols, no external shadow, centered circular medallion on pure white background.
+Post-processing: tight crop to circular medallion, supersampled antialiased circular matte, Lanczos resize to 256/128/64/32 px RGBA (#932).

@@ -40,6 +40,12 @@ export interface MUnit {
   siege?: boolean;
   /** Cumulative combat experience (core `xp`); the promotion level derives from it. */
   xp?: number;
+  /** Chosen A/B veteran specializations (core `promotions`). */
+  promotions?: import('../types').VeteranPerk[];
+  /** A level 3+ veteran's earned name (core `name`). */
+  name?: string;
+  /** Battle record (core `record`): battles, enemies destroyed, cities taken and where. */
+  record?: import('../types').BattleRecord;
   fortify: number;
   /** Moved or fought this turn (no healing, no fortify gain). */
   acted: boolean;

@@ -1,0 +1,50 @@
+{
+  "slug": "barbarian-mechanised-infantry",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.5442,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 6.0,
+        "sw": 6.0
+      },
+      "loop": true,
+      "sheet": "barbarian-mechanised-infantry-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 12.0,
+        "sw": 12.0
+      },
+      "loop": true,
+      "sheet": "barbarian-mechanised-infantry-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 12.0,
+        "sw": 12.0
+      },
+      "loop": false,
+      "contactFrame": 3,
+      "sheet": "barbarian-mechanised-infantry-attack-sheet.webp",
+      "attackKind": "melee"
+    }
+  },
+  "figureWidthFrac": 0.5469,
+  "bodyHeightFrac": 0.5,
+  "bodyWidthFrac": 0.4063
+}

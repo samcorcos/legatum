@@ -116,12 +116,16 @@ export function handleOverlayKey(e: KeyboardEvent): void {
  */
 export function returnFocusAfterPointer(e: MouseEvent): void {
   if (e.detail === 0) return;
-  const control = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('button, a[href], summary, [role="button"], [role="option"], [role="tab"], label');
-  if (!control || keepsPointerFocus(control) || control.closest('dialog, [data-game-overlay], .faction-picker')) return;
+  const target = e.target as HTMLElement | null;
+  if (target && keepsPointerFocus(target)) return;
+  const control = target?.closest?.<HTMLElement>('button, a[href], summary, [role="button"], [role="option"], [role="tab"], label');
+  if (!control || keepsPointerFocus(control) || (control.tagName === 'LABEL' && control.querySelector('input, textarea, select')) || control.closest('dialog, [data-game-overlay], .faction-picker')) return;
   const map = control.ownerDocument.querySelector<HTMLElement>('[data-game-map]');
   if (!map) return;
   // Run before the control's own handler: a dialog it opens then restores focus to the map.
-  if (control.ownerDocument.activeElement === control || control.contains(control.ownerDocument.activeElement)) {
+  const active = control.ownerDocument.activeElement as HTMLElement | null;
+  if (active && keepsPointerFocus(active)) return;
+  if (active === control || control.contains(active)) {
     map.focus({ preventScroll: true });
   }
 }

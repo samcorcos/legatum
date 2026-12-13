@@ -30,9 +30,11 @@ fn world(mine: Faction) -> GameState {
             s.map.get_mut(h(c, r)).unwrap().owner = Some(THEM);
         }
     }
-    // Keep both teams alive.
-    spawn_unit(&mut s, ME, UnitKind::Settler, h(0, 7));
-    spawn_unit(&mut s, THEM, UnitKind::Settler, h(11, 7));
+    // A corner city keeps each team alive (no cities = eliminated).
+    for (p, at) in [(ME, h(0, 7)), (THEM, h(11, 7))] {
+        let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+    }
     s
 }
 

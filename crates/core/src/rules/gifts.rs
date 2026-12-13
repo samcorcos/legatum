@@ -24,12 +24,19 @@ pub fn gift_blocker(
     if amount < 1 {
         return Some("a gift must be at least 1 Gold".into());
     }
+    let off = state.setup.rule_experiments.faction_rules_off;
+    if crate::data::no_gold_rules(off, state.player(player).faction) {
+        return Some(crate::data::INCA_NO_GOLD_REASON.into());
+    }
     if to == player {
         return Some("you cannot give Gold to yourself".into());
     }
     let Some(target) = state.players.get(to.0 as usize) else {
         return Some("no such empire".into());
     };
+    if crate::data::no_gold_rules(off, target.faction) {
+        return Some(crate::data::INCA_NO_GOLD_REASON.into());
+    }
     if !target.alive {
         return Some(format!("{} has been eliminated", target.name));
     }

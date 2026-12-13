@@ -203,48 +203,6 @@ fn visible_assault() -> PlayerView {
 }
 
 #[test]
-fn recent_retake_hold_requires_ownership_force_and_a_live_window() {
-    let mut view = visible_assault();
-    view.turn = 40;
-    let city = &view.cities[1];
-    let active = Campaign {
-        target: city.id,
-        start_turn: 38,
-        committed: vec![UnitId(1), UnitId(2)],
-        deadline: None,
-        expected_value: 100,
-        target_was_unwalled: false,
-    };
-    let mut p = planner(&view);
-    p.decisions.retake_hold = 5;
-    assert!(
-        !p.retake_hold(city, &active),
-        "no evidence we owned the city"
-    );
-    p.campaigns.last_owned.insert(city.id, 39);
-    assert!(p.retake_hold(city, &active));
-    p.campaigns.last_owned.insert(city.id, 19);
-    assert!(!p.retake_hold(city, &active), "loss older than 20 turns");
-    p.campaigns.last_owned.insert(city.id, 39);
-    assert!(!p.retake_hold(
-        city,
-        &Campaign {
-            committed: vec![],
-            ..active.clone()
-        }
-    ));
-    assert!(!p.retake_hold(
-        city,
-        &Campaign {
-            start_turn: 35,
-            ..active.clone()
-        }
-    ));
-    p.decisions.retake_hold = 0;
-    assert!(!p.retake_hold(city, &active));
-}
-
-#[test]
 fn visible_assault_spends_only_the_forecast_force_margin() {
     let view = visible_assault();
     let mut p = planner(&view);
@@ -919,5 +877,182 @@ fn units_leave_a_firing_citys_range_once_no_plan_attacks_it() {
         run(1, true),
         None,
         "a running campaign keeps its units there"
+    );
+}
+
+/// Player campaigns spike (#1431): only members get orders, and no member falls back beyond
+/// the leash (never farther from the target than where it stands).
+#[test]
+fn player_campaign_orders_only_members_and_keeps_the_leash() {
+    let view = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, Hex::new(9, 8))
+        .unit(2, ME, UnitKind::Spearman, Hex::new(9, 9))
+        .unit(3, ME, UnitKind::Archer, Hex::new(8, 8))
+        .unit(4, ME, UnitKind::Spearman, Hex::new(6, 8))
+        .unit(20, ENEMY, UnitKind::Spearman, TARGET)
+        .build();
+    let brain =
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+    let members = [UnitId(1), UnitId(2), UnitId(3)];
+    let orders = brain.campaign_orders(&view, CityId(9), &members);
+    assert!(!orders.is_empty(), "the campaign orders its force");
+    for o in &orders {
+        let unit = legatum_core::rules::units::order_unit(o).expect("unit order");
+        assert!(members.contains(&unit), "non-member ordered: {o:?}");
+        if let Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } = o {
+            let at = view.units.iter().find(|u| u.id == *unit).unwrap().pos;
+            assert!(to.distance(TARGET) <= at.distance(TARGET), "{o:?}");
+        }
+        assert!(
+            !matches!(
+                o,
+                Order::UpgradeUnit { .. } | Order::UpgradeSiege { .. } | Order::BuyItem { .. }
+            ),
+            "a campaign never spends: {o:?}"
+        );
+    }
+}
+
+/// Player campaigns (#1431): the campaign forecast counts exactly its members; another own
+/// unit nearby changes nothing, and a member far out still gets a forecast.
+#[test]
+fn player_campaign_forecast_counts_only_members() {
+    let build = |outsider: bool| {
+        let mut b = ViewBuilder::new(30, 16)
+            .city(1, ME, Hex::new(3, 8), 3)
+            .city(9, ENEMY, TARGET, 2)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .unit(2, ME, UnitKind::Spearman, Hex::new(8, 9))
+            .unit(3, ME, UnitKind::Spearman, Hex::new(7, 8));
+        if outsider {
+            b = b.unit(4, ME, UnitKind::Spearman, Hex::new(12, 8));
+        }
+        b.build()
+    };
+    let brain = crate::ScriptedBrain::with_difficulty(
+        build(false).faction_of(ME),
+        7,
+        ME,
+        AiDifficulty::Hard,
+    );
+    let members = [UnitId(1), UnitId(2), UnitId(3)];
+    let alone = brain.campaign_forecast(&build(false), CityId(9), &members);
+    let with_outsider = brain.campaign_forecast(&build(true), CityId(9), &members);
+    assert!(
+        alone.is_some(),
+        "three Spearmen against an empty city: a forecast"
+    );
+    assert_eq!(
+        alone, with_outsider,
+        "a non-member must not change the forecast"
+    );
+}
+
+/// Player campaigns: a member Hard's planner would keep back (the lone unit in its own city)
+/// still marches on the target, even when last turn left it no moves (the view's `moves_left`
+/// is last turn's; the coming turn refreshes it). A unit locked by an occupation stays.
+#[test]
+fn player_campaign_sends_a_member_kept_in_its_city() {
+    let mut view = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, Hex::new(9, 8))
+        .unit(2, ME, UnitKind::Spearman, Hex::new(9, 9))
+        .unit(5, ME, UnitKind::Spearman, Hex::new(3, 8))
+        .build();
+    view.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(5))
+        .unwrap()
+        .moves_left = 0;
+    let brain =
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+    let members = [UnitId(1), UnitId(2), UnitId(5)];
+    let orders = brain.campaign_orders(&view, CityId(9), &members);
+    assert!(
+        orders.iter().any(|o| matches!(o,
+            Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. } if *unit == UnitId(5))),
+        "the member in its own city marches: {orders:?}"
+    );
+}
+
+#[test]
+fn fogged_sighting_prefers_any_chargers_clear_ring_two_tile_over_an_adjacent_one() {
+    // Forest closes every adjacent tile but the east ones, so from the west only a tile beside
+    // the city sees it. The first charger (west) can reach such a tile; the second (east) can
+    // reach a clear tile two out. The sighting goes two out: no unit takes the city shot.
+    let west = Hex::new(12, 8);
+    let east = Hex::new(17, 8);
+    let open: Vec<Hex> = TARGET
+        .ring(1)
+        .into_iter()
+        .filter(|h| h.distance(east) <= 2)
+        .collect();
+    let mut b = ViewBuilder::new(30, 16)
+        .city(1, ME, Hex::new(3, 8), 3)
+        .city(9, ENEMY, TARGET, 2)
+        .unit(1, ME, UnitKind::Spearman, west)
+        .unit(2, ME, UnitKind::Spearman, east);
+    for h in TARGET.ring(1) {
+        if !open.contains(&h) {
+            b = b.terrain(h, Terrain::Forest);
+        }
+    }
+    let mut view = b.build();
+    for h in TARGET.within(3) {
+        if let Some(i) = view.index(h) {
+            view.tiles[i].visible = false;
+        }
+    }
+    view.cities
+        .iter_mut()
+        .find(|c| c.pos == TARGET)
+        .unwrap()
+        .visible = false;
+    let mut p = planner(&view);
+    let army = p.ctx.own_units.clone();
+    let (a, b) = (army[0], army[1]);
+    assert!(
+        TARGET
+            .ring(2)
+            .into_iter()
+            .filter(|h| p.reaches_this_turn(a, *h))
+            .all(|h| !p.sees_city_from(h, TARGET)),
+        "the west charger has no clear tile two out"
+    );
+    assert!(
+        TARGET
+            .ring(1)
+            .into_iter()
+            .any(|h| p.reaches_this_turn(a, h)),
+        "the west charger can reach a tile beside the city"
+    );
+    assert!(
+        TARGET
+            .ring(2)
+            .into_iter()
+            .any(|h| p.reaches_this_turn(b, h) && p.sees_city_from(h, TARGET)),
+        "the east charger can reach a clear tile two out"
+    );
+    p.campaign(&army);
+    let moves: Vec<Hex> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::MoveUnit { to, .. } => Some(*to),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        moves.iter().all(|to| to.distance(TARGET) >= 2),
+        "no unit steps beside the city while a clear tile two out is reachable: {moves:?}"
+    );
+    assert!(
+        moves
+            .iter()
+            .any(|to| to.distance(TARGET) == 2 && p.sees_city_from(*to, TARGET)),
+        "one charger takes the clear sighting two out: {moves:?}"
     );
 }

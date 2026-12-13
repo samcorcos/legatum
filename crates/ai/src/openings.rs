@@ -777,12 +777,7 @@ impl OpeningBrain {
         if self.observed_turn != Some(v.turn) {
             self.base.opponents.threats.runaway_read = self.base.decisions.runaway_read;
             self.base.opponents.threats.hollow_read = self.base.decisions.hollow_read;
-            self.base.opponents.threats.army_threat_weight = self.base.decisions.army_threat_weight;
-            self.base.opponents.threats.threat_horizon_turns =
-                self.base.decisions.threat_horizon_turns;
-            self.base
-                .opponents
-                .update_with_risk(v, self.base.decisions.assessment_interval > 0);
+            self.base.opponents.update(v);
             self.primitive_memory.observe(v);
             if self.policy.opening != Opening::Default {
                 self.observe(v);
@@ -925,6 +920,19 @@ impl OpeningBrain {
 }
 
 impl Brain for OpeningBrain {
+    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
+        if self.base.difficulty == legatum_core::AiDifficulty::Hard
+            && matches!(
+                self.base.faction,
+                legatum_core::Faction::Aztecs | legatum_core::Faction::Celts
+            )
+        {
+            (self.base.planner_decisions(), true)
+        } else {
+            (crate::DecisionParams::default(), false)
+        }
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         if self.base.decisions.air_wrapper_orders > 0 {
             self.base.add_air_orders(view, orders);
@@ -941,7 +949,7 @@ impl Brain for OpeningBrain {
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
         if view.finished {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused { reason: None };
         }
         let affordable = crate::supply::affordable(view);
         let mut copy = self.rollout_copy();
@@ -958,12 +966,53 @@ impl Brain for OpeningBrain {
         };
         let mut p = copy.build_opening_planner(&affordable, strategy);
         if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused { reason: None };
         }
         p.suggest_deal_gold(
             from_team,
             kind,
             gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        if view.finished {
+            return crate::DealSuggestion::Refused { reason: None };
+        }
+        let affordable = crate::supply::affordable(view);
+        let mut copy = self.rollout_copy();
+        copy.base = self.base.quote_copy();
+        let Some(strategy) = copy.observe_and_check_handoff(&affordable) else {
+            return copy.base.suggest_deal_gold_with_resources(
+                view,
+                from_team,
+                kind,
+                gold_per_turn,
+                resources,
+                max_payer_gold,
+                max_receiver_gold,
+            );
+        };
+        let mut p = copy.build_opening_planner(&affordable, strategy);
+        if kind == legatum_core::diplomacy::TreatyKind::Alliance && p.rushing() {
+            return crate::DealSuggestion::Refused { reason: None };
+        }
+        p.suggest_deal_gold_with_resources(
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
             max_payer_gold,
             max_receiver_gold,
         )
@@ -1610,7 +1659,6 @@ impl Planner<'_> {
                 break;
             }
             if target == unit(UnitKind::Settler) && !self.opening_admits_settler()
-                || !crate::production::is_military_unit(target) && self.suppress_economic_buy()
                 || !self.opening_allows_optional_military(target)
                 || self
                     .orders
@@ -2392,6 +2440,7 @@ mod tests {
             required_teams: Vec::new(),
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         });
         let mut ordinary = Planner::new(&v, base().knobs, Faction::Switzerland, 7);
         ordinary.plan_diplomacy();

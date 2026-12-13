@@ -43,11 +43,13 @@ const FACTION_ART: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> =
   Rome: { Phalangite: 'legionary' },
   Aztecs: { Spearman: 'eagle-warrior' },
   Egypt: { Archer: 'chariot-archer' },
+  Russia: { Cavalry: 'cossack' },
   Celts: { Phalangite: 'gaesatae' },
   Athens: { CompositeArcher: 'peltast' },
   India: { Knight: 'war-elephant' },
   Switzerland: { Pikeman: 'reislaufer' },
   Germany: { Tank: 'panzer' },
+  Inca: { Archer: 'warakaq' },
 };
 
 export function unitArtSlug(kind: UnitKind, faction?: Faction): string {
@@ -89,6 +91,11 @@ function load(key: string, url: string | undefined): HTMLImageElement | null {
 export function miniatureImage(kind: UnitKind, faction?: Faction): HTMLImageElement | null {
   const slug = unitArtSlug(kind, faction);
   return load(`m|${slug}`, miniatures.get(slug));
+}
+
+/** The painted wooden coastal transport boat hull (256 px) drawn beneath embarked units on Coast (#967). */
+export function embarkHullImage(): HTMLImageElement | null {
+  return load('m|transport-hull', miniatures.get('transport-hull'));
 }
 
 /**

@@ -10,20 +10,24 @@ import './siege.css';
 /** The most cards shown in full; any others are one line each, still one click from their city. */
 const FULL_CARDS = 3;
 
-/** What the attackers are doing, in one line, with the damage they do: "3 Spearmen from Byzantium: about −84 health a turn". */
-function whoLine(a: CityAlarm): string {
+/** What the attackers are doing, in plain sentences: "A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles."
+ * Before any hit has landed, it says what they can do: "...can hit the Walls for about 75 a turn." (#1665). */
+export function whoLine(a: CityAlarm): string {
   if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles`;
   if (a.attackers.length) {
-    const more = a.approaching.length ? ` · ${a.approaching.length} more within 3 tiles` : '';
-    const loss = a.walls > 0 ? `about −${a.wallsPerTurn} Walls a turn` : `about −${a.perTurn} health a turn`;
-    return `${a.force} from ${a.from}: ${loss}${more}`;
+    const verb = !a.attackedLastTurn ? 'can hit' : a.attackers.length === 1 ? 'is hitting' : 'are hitting';
+    const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${verb}`;
+    const loss = a.walls > 0 ? `the Walls for about ${a.wallsPerTurn} a turn` : `the city for about ${a.perTurn} health a turn`;
+    const k = a.approaching.length;
+    const more = k ? ` ${k === 1 ? 'One more is' : `${k} more are`} within 3 tiles.` : '';
+    return `${who} ${loss}.${more}`;
   }
   return 'Hit last turn; nothing can strike it next turn';
 }
 
 /** "−80 last turn", or the plain fact when only the city's own record is left (a loaded game). */
 function lostText(a: CityAlarm): string | null {
-  if (a.walls > 0) return a.attackedLastTurn ? 'Hit last turn' : null;
+  if (a.walls > 0) return a.hit?.wallsLost ? `−${a.hit.wallsLost} last turn` : a.attackedLastTurn ? 'Hit last turn' : null;
   if (a.hit) return `−${a.hit.lost} last turn`;
   return a.attackedLastTurn ? 'Took damage last turn' : null;
 }
@@ -38,14 +42,19 @@ function SiegeCard({ a }: { a: CityAlarm }) {
   const max = walled ? a.wallsMax : a.maxHp;
   const unit = walled ? 'Walls' : 'health';
   const fill = Math.max(0, Math.min(100, (now / max) * 100));
-  const before = !walled && a.hit ? Math.max(0, Math.min(100, (a.hit.before / a.maxHp) * 100)) : fill;
+  const before = walled
+    ? (a.hit?.wallsBefore != null ? Math.max(0, Math.min(100, (a.hit.wallsBefore / a.wallsMax) * 100)) : fill)
+    : (a.hit ? Math.max(0, Math.min(100, (a.hit.before / a.maxHp) * 100)) : fill);
   const title = a.kind === 'approach' ? `Army closing on ${a.name}` : `${a.name} is under attack`;
   const approachingWhen = a.kind === 'approach'
     ? (a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away')
     : null;
+  // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
+  const hit = a.attackedLastTurn;
   const compactForecast = a.hp <= 0 ? a.forecast.text
-    : a.forecast.turns === 1 ? 'Falls next turn'
-    : a.forecast.turns !== null ? `Falls in ${a.forecast.turns} turns`
+    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : `Could fall in ${a.forecast.joinTurns}–${a.forecast.turns} turns`) : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
+    : a.forecast.turns === 1 ? (hit ? 'Falls next turn' : 'Could fall next turn')
+    : a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.turns} turns` : `Could fall in ${a.forecast.turns} turns`)
       : a.forecast.text;
   return (
     <section className={`siege-card ${a.kind} ${a.forecast.level}`} aria-label={title} data-city={a.cityId} data-level={a.forecast.level} data-kind={a.kind}>
@@ -55,7 +64,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         {a.kind === 'attack' && <span className="siege-empire"> · {a.from}</span>}
         {approachingWhen && <span className="siege-approach-time"> · {approachingWhen}</span>}
       </header>
-      {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${!walled && a.hit ? `, ${a.hit.lost} lost last turn` : ''}`} data-walls={walled || undefined}>
+      {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${walled ? (a.hit?.wallsLost ? `, ${a.hit.wallsLost} lost last turn` : '') : (a.hit ? `, ${a.hit.lost} lost last turn` : '')}`} data-walls={walled || undefined}>
         <span className="siege-bar" aria-hidden="true">
           <span className="siege-lostbar" style={{ width: `${before}%` }} />
           <span className="siege-fillbar" style={walled ? { width: `${fill}%`, background: WALLS_STONE } : { width: `${fill}%` }} />

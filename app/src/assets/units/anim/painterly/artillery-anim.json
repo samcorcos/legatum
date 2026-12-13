@@ -1,0 +1,50 @@
+{
+  "slug": "artillery",
+  "mode": "painterly",
+  "stoneBase": false,
+  "cell": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    114
+  ],
+  "figureHeightFrac": 0.6292,
+  "facings": [
+    "se",
+    "sw"
+  ],
+  "frames": 8,
+  "cycles": {
+    "idle": {
+      "fps": {
+        "se": 5.1,
+        "sw": 5.1
+      },
+      "loop": true,
+      "sheet": "artillery-idle-sheet.webp"
+    },
+    "move": {
+      "fps": {
+        "se": 8.0,
+        "sw": 8.0
+      },
+      "loop": true,
+      "sheet": "artillery-move-sheet.webp"
+    },
+    "attack": {
+      "fps": {
+        "se": 9.1,
+        "sw": 9.1
+      },
+      "loop": false,
+      "contactFrame": 1,
+      "sheet": "artillery-attack-sheet.webp",
+      "attackKind": "ranged"
+    }
+  },
+  "figureWidthFrac": 0.9532,
+  "bodyHeightFrac": 0.5547,
+  "bodyWidthFrac": 0.9219
+}

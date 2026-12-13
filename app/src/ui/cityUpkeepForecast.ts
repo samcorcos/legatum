@@ -6,18 +6,16 @@ function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
-/** The core quotes the cost; the view supplies the owned-city count for the ordinal. A cost, so it carries the minus sign. */
-export function cityUpkeepForecast(view: PlayerView): string | null {
+function upkeepForecast(view: PlayerView, capture: boolean): string | null {
   const added = view.added_city_upkeep ?? 0;
   if (added <= 0) return null;
   const number = view.cities.filter((city) => city.owner === view.me).length + 1;
-  return `City upkeep: −${added} Gold a turn (${ordinal(number)} city)`;
+  return capture ? `If you take it: −${added} Gold a turn city upkeep (${ordinal(number)} city)`
+    : `City upkeep: −${added} Gold a turn (${ordinal(number)} city)`;
 }
 
+/** The core quotes the cost; the view supplies the owned-city count for the ordinal. A cost, so it carries the minus sign. */
+export const cityUpkeepForecast = (view: PlayerView): string | null => upkeepForecast(view, false);
+
 /** The capture forecast's line: the upkeep applies only if the attack takes the city. */
-export function captureUpkeepForecast(view: PlayerView): string | null {
-  const added = view.added_city_upkeep ?? 0;
-  if (added <= 0) return null;
-  const number = view.cities.filter((city) => city.owner === view.me).length + 1;
-  return `If you take it: −${added} Gold a turn city upkeep (${ordinal(number)} city)`;
-}
+export const captureUpkeepForecast = (view: PlayerView): string | null => upkeepForecast(view, true);

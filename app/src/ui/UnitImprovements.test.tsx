@@ -45,3 +45,41 @@ it('includes supply reserved by an earlier upgrade in the requirement list', asy
   expect(check?.blocker).toBe('No Iron to spare after your queued orders.');
   expect(check?.needs.find((need) => need.label.includes('Iron supply'))?.met).toBe(false);
 });
+
+it('requires an own city for Inca Mit’a upgrades and allows them inside the city', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Inca', 'Rome', 'Ada', 'Bo'));
+  const view = client.view(0);
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
+  view.research.known.push('Mathematics');
+  unit.upgrade_need = null;
+  unit.upgrade_supply_blocker = null;
+  unit.upgrade_breakdown = { total: 0, parts: [["Mit'a: free upgrade", 0]] };
+
+  // Owned non-city tile: blocked with own-city message.
+  const outsidePos = { q: city.pos.q + 1, r: city.pos.r };
+  view.tiles[tileIndex(outsidePos, view.width, view.height)].owner = view.me;
+  unit.pos = outsidePos;
+  unit.upgrade_cost = null;
+  const outside = upgradeCheck(unit, view, 0);
+  expect(outside?.blocker).toBe('Inca units must stand in an own city to upgrade.');
+  expect(outside?.needs.find((n) => n.label === 'in an own city')?.met).toBe(false);
+
+  // Standing inside an own city: free upgrade is unblocked.
+  unit.pos = { ...city.pos };
+  unit.upgrade_cost = 0;
+  const inside = upgradeCheck(unit, view, 0);
+  expect(inside?.blocker).toBeNull();
+  expect(inside?.cost).toBe(0);
+  expect(inside?.needs.find((n) => n.label === 'in an own city')?.met).toBe(true);
+
+  // When inca_mita is ablated, ordinary territory check applies on the owned non-city tile.
+  view.rule_experiments = { faction_rules_off: ['inca_mita'] };
+  unit.pos = outsidePos;
+  unit.upgrade_cost = 60;
+  unit.upgrade_breakdown = { total: 60, parts: [['Base upgrade Gold', 60]] };
+  const ablated = upgradeCheck(unit, view, 100);
+  expect(ablated?.blocker).toBeNull();
+  expect(ablated?.needs.find((n) => n.label === 'in your territory')?.met).toBe(true);
+});

@@ -73,14 +73,16 @@ export function attackableEnemies(view: PlayerView, sel: UnitView, getReach?: ()
   if (!enemies.length) {
     out = [];
   } else {
+    const onCoast = view.tiles[tileIndex(sel.pos, view.width, view.height)]?.terrain === 'Coast';
+    const canShoot = sel.ranged > 0 && !onCoast;
     const inRange = (u: UnitView) => distance(u.pos, sel.pos) <= Math.max(1, sel.range ?? 2);
     if (sel.ranged > 0 && !attacksInMelee(sel.kind)) {
-      out = enemies.filter(inRange);
+      out = canShoot ? enemies.filter(inRange) : [];
     } else {
       const reach = getReach ? getReach() : reachTiles(view, sel);
       const reachable = (u: UnitView) => reach.has(tileIndex(u.pos, view.width, view.height));
-      // A Keshig can shoot what is in range and charge what it can reach.
-      out = sel.ranged > 0 ? enemies.filter((u) => inRange(u) || reachable(u)) : enemies.filter(reachable);
+      // A Keshig can shoot what is in range (when on land) and charge what it can reach.
+      out = canShoot ? enemies.filter((u) => inRange(u) || reachable(u)) : enemies.filter(reachable);
     }
   }
   byUnit.set(key, out);

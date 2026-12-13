@@ -1,4 +1,4 @@
-import { ageName } from '../data';
+import { ageName, eraName } from '../data';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { feel, useCombatFx } from '../feel';
 import { CrestMedallion } from '../brand/ornaments';
@@ -146,7 +146,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           <h3>{board.fresh.name}</h3>
           <p>{board.fresh.rule}</p>
           <div className="sc-nc-price"><span>{board.fresh.status}</span>
-            {board.fresh.later && !board.fresh.paid && <small className="sc-rise">Costs {board.fresh.later} from the next Age.</small>}</div>
+            {board.fresh.later && !board.fresh.paid && <small className="sc-rise">Costs {board.fresh.later} in the {ageName(eraName(board.priceEra))}.</small>}</div>
         </div>}
         <div className="sc-panel sc-older" data-testid="age-older">
           <div className="sc-older-row sc-older-head" aria-hidden="true"><span>Older cards, unpaid</span><span>Price now</span><span>You</span></div>
@@ -157,9 +157,9 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           </div>)}
           {!board.unpaid.length && <p className="sc-older-none">{board.paid.length ? 'You have paid every older card.' : 'No older card: this is the first Age card of the game.'}</p>}
           <p className="sc-older-foot">
-            {hidden > 0 && <span>{hidden} more unpaid {hidden === 1 ? 'card' : 'cards'} in the Victory race (G). </span>}
+            {hidden > 0 && <span>{hidden} more unpaid {hidden === 1 ? 'card' : 'cards'} in the Victory race. </span>}
             {board.paid.length > 0 && <span data-testid="age-paid">Paid: {board.paid.map((c) => c.name).join(', ')}. {keptVp} VP kept for good. </span>}
-            {board.unpaid.some((c) => c.was) ? <span>Unpaid cards now cost the {ageName(card.name)} price.</span> : <span>A card never expires. Its price rises with each new Age.</span>}
+            {board.unpaid.some((c) => c.was) ? <span>Cards you start paying now use the {ageName(eraName(board.priceEra - 1))} price.</span> : <span>A card never expires. Its price can rise until you start paying.</span>}
           </p>
         </div>
       </section>

@@ -60,7 +60,7 @@ describe.skipIf(!available)('fogged public borders and cities: core behavior', (
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('updates a captured city and border without revealing private facts or units', () => {
+  it('updates a captured city, its border and Walls without revealing private facts or units', () => {
     const { state, city, site } = world();
     city.owner = 2; city.name = 'New Waypost'; city.population = 7; city.hp = 12;
     city.buildings.push('Walls'); state.owner[idxOf(state, site)] = 2;
@@ -68,7 +68,7 @@ describe.skipIf(!available)('fogged public borders and cities: core behavior', (
     (expect(publicView(fixtureClient, site)).toMatchSnapshot(), void (publicView(core, site)));
     expect(publicView(core, site)).toMatchObject({
       tile: { explored: true, visible: false, owner: 2 },
-      cities: [{ id: 1, owner: 2, name: 'New Waypost', visible: false, population: 3, hp: 200, walls: false }],
+      cities: [{ id: 1, owner: 2, name: 'New Waypost', visible: false, population: 3, hp: 200, walls: true }],
       units: [],
     });
   });

@@ -6,6 +6,8 @@
 # Masters (1920x1080, 60 fps) go to MEDIA_WORK (default ~/LegatumData/media-masters); they are not committed.
 # Needs: the Rust toolchain and wasm-pack, Node 22 with app dependencies, Playwright's Chromium, ffmpeg and img2webp.
 # Set LEGATUM_WASM_NO_OPT=1 where wasm-opt cannot be downloaded. Recording takes about an hour on four cores.
+# Where cinematics.playlegatum.com is unreachable (some cloud sandboxes), set MEDIA_FILMS_DIR to a folder of <sha256>.mp4
+# copies of the films in app/src/assets/cinematics/manifest.json: the e2e fixture serves those and skips any other film.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"

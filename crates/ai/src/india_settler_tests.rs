@@ -20,8 +20,7 @@ type Fixture = (&'static [u8], &'static [u8], &'static [u8]);
 
 /// The seat's recorded view and its Hard memory warmed over the earlier turns (the brain
 /// shadowed the tape with the app's seeds), plus the orders it gave. The brain plays
-/// `snipe_read` 90 (the default) and `capital_guard` 1 (off by default since the 2026-11-03
-/// benchmark, `docs/sim-results/ai-quality/settler-safety-1103/`).
+/// `snipe_read` 90 (the default).
 fn seat(f: Fixture) -> (PlayerView, ScriptedBrain, serde_json::Value) {
     let view: PlayerView = load(f.0);
     let recorded: serde_json::Value = load(f.2);
@@ -31,8 +30,7 @@ fn seat(f: Fixture) -> (PlayerView, ScriptedBrain, serde_json::Value) {
     let memory: Option<crate::OpponentMemory> = load(f.1);
     brain.restore_opponent_memory(memory.unwrap());
     brain.decisions.snipe_read = 90;
-    brain.decisions.capital_guard = 1;
-    // Recorded before the capitals victory: the escort tests read `capital_guard` alone.
+    // Recorded before the capitals victory.
     brain.decisions.capitals = 0;
     (view, brain, recorded)
 }
@@ -44,7 +42,6 @@ fn germany(f: Fixture) -> (PlayerView, ScriptedBrain) {
 
 fn genes_off(brain: &mut ScriptedBrain) {
     brain.decisions.snipe_read = 0;
-    brain.decisions.capital_guard = 0;
     brain.decisions.escort_buy = 0;
     brain.decisions.peace_army_sites = 0;
     brain.decisions.supported_defence = 0;
@@ -125,10 +122,9 @@ fn destination(order: Option<&Order>) -> Option<Hex> {
 }
 
 /// T12-T14: Germany's Settler leaves with its only Spearman beside it, and at T13 and T14 a
-/// single troop of a neighbour without a surprise war (a Spartan, then an Indian Spearman)
-/// does not hold the garrison home (`capital_guard` needs two troops, a war or a recent
-/// surprise war: in the Lab position a Spartan Spearman parked by Leipzig for twenty turns).
-/// The genes keep the recorded escort: the Spearman walks onto the Settler's path.
+/// single troop of a neighbour (a Spartan, then an Indian Spearman) does not hold the
+/// garrison home. The genes keep the recorded escort: the Spearman walks onto the Settler's
+/// path.
 #[test]
 fn germany_t12_to_t14_escorts_its_settler() {
     for f in [fixture!("T12-p5"), fixture!("T13-p5"), fixture!("T14-p5")] {
@@ -172,47 +168,6 @@ fn germany_t15_escort_walks_home_with_the_settler() {
         Some(&Order::SkipUnit {
             unit: GERMAN_SPEARMAN
         }),
-        "{orders:?}"
-    );
-}
-
-/// `capital_guard`: T14 with a second Indian Spearman two hexes from the empty capital. Two
-/// troops of one rival in reach of Leipzig call the Settler home, and its Spearman with it.
-#[test]
-fn germany_t14_goes_home_when_an_army_reaches_the_empty_capital() {
-    let (mut view, mut brain) = germany(fixture!("T14-p5"));
-    let mut second = view
-        .units
-        .iter()
-        .find(|u| u.owner == legatum_core::PlayerId(0) && u.kind == UnitKind::Spearman)
-        .unwrap()
-        .clone();
-    second.id = UnitId(900);
-    second.pos = Hex { q: 12, r: 24 };
-    view.units.push(second);
-    let spearman = view
-        .units
-        .iter()
-        .find(|u| u.id == GERMAN_SPEARMAN)
-        .unwrap()
-        .pos;
-    let orders = brain.orders(&view);
-    assert_eq!(
-        destination(unit_order(&orders, GERMAN_SETTLER)),
-        Some(LEIPZIG),
-        "{orders:?}"
-    );
-    let to = destination(unit_order(&orders, GERMAN_SPEARMAN)).expect("the Spearman moves");
-    assert!(
-        to.distance(LEIPZIG) < spearman.distance(LEIPZIG),
-        "{orders:?}"
-    );
-    let (_, mut off) = germany(fixture!("T14-p5"));
-    off.decisions.capital_guard = 0;
-    let orders = off.orders(&view);
-    assert_ne!(
-        destination(unit_order(&orders, GERMAN_SETTLER)),
-        Some(LEIPZIG),
         "{orders:?}"
     );
 }
@@ -310,12 +265,6 @@ fn germany_t13_buys_a_second_troop_when_it_has_the_gold() {
     assert_eq!(buys(&brain.orders(&view)), vec![guard]);
     let (mut view, mut brain) = germany(fixture!("T13-p5"));
     rich(&mut view);
-    brain.decisions.hard_purchase_scorer = 0;
-    brain.decisions.named_fund = 1;
-    assert_eq!(buys(&brain.orders(&view)), vec![escort]);
-    let (mut view, mut brain) = germany(fixture!("T13-p5"));
-    rich(&mut view);
-    brain.decisions.named_fund = 1;
     brain.decisions.escort_buy = 0;
     assert!(!buys(&brain.orders(&view)).contains(&escort));
     let (view, mut brain) = germany(fixture!("T13-p5"));

@@ -2,6 +2,7 @@
 // seat is Ready; every edit goes through here so the rules (one unit action per unit, one
 // production/buy per city, one research choice) hold before validate() is even called.
 import type {
+  AircraftView,
   CityId,
   Hex,
   Order,
@@ -12,17 +13,22 @@ import type {
   TechId,
   UnitId,
   UnitView,
+  VeteranPerk,
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
-import { hexEq, toOffset } from './hex';
-import { diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { hexEq, tileIndex, toOffset } from './hex';
+import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
+import { cityFireIsLethal, upgradeSaves } from './cityFire';
+import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
+import { perkName } from './promotion';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -39,22 +45,34 @@ export const UNIT_ACTIONS = new Set<Order['type']>([
   'Pillage',
 ]);
 
-/** Orders of an aircraft in a hangar (core `rules::air`): one per plane per turn. */
-export const AIR_ORDERS = new Set<Order['type']>(['AirStrike', 'AirRecon', 'Rebase', 'UpgradeAircraft']);
-const orderPlane = (o: Order): UnitId | null => ('plane' in o ? o.plane : null);
+/** One action per aircraft. DisbandUnit uses the shared unit ID rather than the `plane` field. */
+export function airOrderPlane(order: Order): UnitId | null {
+  if ('plane' in order) return order.plane;
+  return order.type === 'DisbandUnit' ? order.unit : null;
+}
 
 export function setAirOrder(orders: Order[], order: Order): Order[] {
-  const plane = orderPlane(order);
-  if (plane === null || !AIR_ORDERS.has(order.type)) throw new Error(`${order.type} is not an air order`);
-  return [...orders.filter((o) => orderPlane(o) !== plane), order];
+  const plane = airOrderPlane(order);
+  if (plane === null) throw new Error(`${order.type} is not an air order`);
+  return [...clearAirOrder(orders, plane), order];
 }
 
 export function clearAirOrder(orders: Order[], plane: UnitId): Order[] {
-  return orders.filter((o) => orderPlane(o) !== plane);
+  return orders.filter((o) => airOrderPlane(o) !== plane);
 }
 
 export function pendingAirOrder(orders: Order[], plane: UnitId): Order | undefined {
-  return orders.find((o) => AIR_ORDERS.has(o.type) && orderPlane(o) === plane);
+  return orders.find((o) => airOrderPlane(o) === plane);
+}
+
+/** Owned aircraft due to leave before city purchases and rebases. Even a refused first action uses its slot. */
+export function queuedAircraftDisbands(view: PlayerView, orders: readonly Order[], errors: readonly Pick<OrderError, 'index'>[]): AircraftView[] {
+  if (!view.players.find((p) => p.id === view.me)?.alive) return [];
+  return (view.aircraft ?? []).filter((plane) => {
+    if (plane.owner !== view.me) return false;
+    const index = orders.findIndex((order) => airOrderPlane(order) === plane.id);
+    return orders[index]?.type === 'DisbandUnit' && !errors.some((error) => error.index === index);
+  });
 }
 
 export function orderUnit(o: Order): UnitId | null {
@@ -80,6 +98,28 @@ export function pendingUnitOrder(orders: Order[], unit: UnitId): Order | undefin
   return orders.find((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === unit);
 }
 
+export type PromoteOrder = Extract<Order, { type: 'PromoteUnit' }>;
+
+/** Set or replace a unit's free-action veteran promotion without touching its normal turn action. */
+export function setPromoteOrder(orders: Order[], unit: UnitId, perk: VeteranPerk): Order[] {
+  return [...orders.filter((o) => !(o.type === 'PromoteUnit' && o.unit === unit)), { type: 'PromoteUnit', unit, perk }];
+}
+
+export function pendingPromoteOrder(orders: Order[], unit: UnitId): PromoteOrder | undefined {
+  return orders.find((o): o is PromoteOrder => o.type === 'PromoteUnit' && o.unit === unit);
+}
+
+export type RenameOrder = Extract<Order, { type: 'RenameUnit' }>;
+
+/** Set or replace a unit's free-action veteran rename without touching its normal turn action. */
+export function setRenameOrder(orders: Order[], unit: UnitId, name: string): Order[] {
+  return [...orders.filter((o) => !(o.type === 'RenameUnit' && o.unit === unit)), { type: 'RenameUnit', unit, name }];
+}
+
+export function pendingRenameOrder(orders: Order[], unit: UnitId): RenameOrder | undefined {
+  return orders.find((o): o is RenameOrder => o.type === 'RenameUnit' && o.unit === unit);
+}
+
 export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {
   const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
   const buy = rest.findIndex((o) => isPurchase(o, city));
@@ -100,6 +140,12 @@ export function productionQueue(orders: Order[], city: CityId, current: Producti
  */
 export function queueAfterBuild(queue: ProductionItem[], producing: ProductionItem | null, item: ProductionItem): ProductionItem[] {
   const rest = queue.slice(producing || sameItem(item, queue[0]) ? 1 : 0);
+  // Upgrade Walls can be queued once per stack left: Build moves its first queued copy to the
+  // front and keeps the others (the head itself, when it is already that copy).
+  if (item.kind === 'Building' && item.building === 'UpgradeWalls') {
+    const first = sameItem(item, queue[0]) ? -1 : rest.findIndex((queued) => sameItem(item, queued));
+    return [item, ...rest.filter((_, i) => i !== first)];
+  }
   return [item, ...rest.filter((queued) => (item.kind !== 'Building' && item.kind !== 'Improvement') || !sameItem(item, queued))];
 }
 
@@ -154,13 +200,20 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
   return orders.filter((_, i) => i !== index);
 }
 
-/** Resting defence never suspends the cycle; only explicit standing orders do. */
+/** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
   return view.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
       if (pending) return pending.type === 'SetAutomation' && !pending.automation && !pending.path?.length;
+      // A campaign's members take their orders from it (campaigns.ts).
+      const joined = orders.findLast((o) => o.type === 'SetCampaign' && o.unit === u.id);
+      if (joined?.type === 'SetCampaign' ? joined.city !== null : (u.campaign ?? null) !== null) return false;
+      // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
+      // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
+      // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
+      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u) && !upgradeSaves(view, u)) return false;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -215,10 +268,32 @@ export function coord(h: { q: number; r: number }): string {
   return `${c},${r}`;
 }
 
+/** Scouts, civilians and units embarked on Coast can sleep but do not fortify. */
+export function canUnitFortify(view: PlayerView, unit: UnitView): boolean {
+  return unit.military && unit.kind !== 'Scout'
+    && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain !== 'Coast';
+}
+
 /** One sentence for a Fortify, Sleep or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */
 export function sleepOrderText(unit: { military?: boolean; kind: string } | undefined, untilHealed: boolean): string {
   if (untilHealed) return 'Healing until full health, then asks for orders';
   return unit?.military && unit.kind !== 'Scout' ? 'Fortified until woken' : 'Sleeping until woken';
+}
+
+/**
+ * What a move order attacks, named as the forecast card names it: the defender of a visible hostile unit or city on the
+ * destination (the forecast card's choice: a city with HP defends before its garrison). Null for a
+ * civilian mover, or a destination that is empty, friendly, at Peace or unseen.
+ */
+export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): string | null {
+  const u = view.units.find((x) => x.id === mover);
+  if (!u?.military) return null;
+  const d = defenderAt(view, to);
+  if (!d.unit && !d.city) return null;
+  // A remembered city seen through fog is not a known target: the order may only move there.
+  if (!d.unit && d.city?.visible === false) return null;
+  if (d.owner === u.owner || !atWar(view, d.owner)) return null;
+  return d.name;
 }
 
 /** A short human description of an order, for the pending orders list. */
@@ -256,7 +331,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `Leave the Alliance with ${teamName(view, o.with)}${cost} · ends turn ${view.turn + 1}`;
     case 'DeclareWar': {
       const allied = view.diplomacy?.relations.some((r) => r.state === 'Alliance' && [r.a, r.b].includes(view.team) && [r.a, r.b].includes(o.against));
-      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal` : ''} · begins turn ${view.turn + 1}`;
+      // A surprise war on a team at plain Peace starts the same turn; only breaking an Alliance waits a turn (core `diplomacy`).
+      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
     }
     case 'ProposeTreaty': {
       const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === o.to && a.order.kind === o.kind);
@@ -281,8 +357,12 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'auto-explore (automated)' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
-    case 'MoveUnitPath': case 'MoveUnit':
-      return `${unit(o.unit)}: move to ${view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to)}`;
+    case 'MoveUnitPath': case 'MoveUnit': {
+      const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
+      const foe = attackTargetName(view, o.unit, o.to);
+      // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
+      return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;
+    }
     case 'SleepUnit': {
       const subject = view.units.find((u) => u.id === o.unit);
       const text = sleepOrderText(subject, !!o.until_healed);
@@ -293,15 +373,21 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'FoundCity':
       return `${unit(o.unit)}: found a city`;
     case 'DisbandUnit':
-      return `${unit(o.unit)}: disband`;
+      return `${view.aircraft?.some((a) => a.id === o.unit) ? plane(o.unit) : unit(o.unit)}: disband`;
     case 'RangedAttack':
       return `${unit(o.unit)}: ranged attack on ${target(o.target)}`;
     case 'UpgradeUnit':
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
       return `${unit(o.unit)}: equip Siege`;
+    case 'PromoteUnit':
+      return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
+    case 'RenameUnit':
+      return `${unit(o.unit)}: rename to ${o.name}`;
+    case 'SetCampaign':
+      return `${unit(o.unit)}: ${o.city === null ? 'leave its campaign' : `join the campaign of ${city(o.city)}`}`;
     case 'Raze':
-      return `Raze ${city(o.city)}`;
+      return o.razing === false ? `Stop razing ${city(o.city)}` : `Raze ${city(o.city)}`;
     case 'Pillage': {
       const subject = view.units.find((u) => u.id === o.unit);
       const p = subject?.pillage;

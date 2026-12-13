@@ -1,4 +1,6 @@
-# Hard AI hill-climb measurement suite
+# Hard AI hill-climb measurement suite (historical / optional)
+
+> **Status:** Private out-of-Git tapes are **no longer required** as an AI merge gate. The `hybrid` replay below now runs publicly on recorded human games checked in as orders only (`tools/sim/fixtures/human-games/`, `hill_suite --game`), inside the gate `tools/sim/human_bench.py` (`docs/sim-results/human-bench/README.md`), alongside paired hosted `ai-bench.yml` benchmarks.
 
 This suite compares the Hard AI from two engine builds at recorded decision points. The Rust runner (`crates/sim/examples/hill_suite.rs`) verifies each original state hash, warms each AI brain on the recorded turns, then writes one JSON line per salt and arm. `suite.py` runs a cell list and summarizes outcomes. Keep actual tapes, states, and cell lists outside Git; `cells.example.json` shows the schema with placeholder relative paths.
 

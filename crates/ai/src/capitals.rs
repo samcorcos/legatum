@@ -192,115 +192,187 @@ impl Planner<'_> {
     /// stays and holds, and an empty capital calls the nearest troop that can get there and
     /// defend it. Troops alone in another city are not stripped.
     pub(crate) fn secure_capital(&mut self, army: &[&UnitView]) {
-        let Some(capital) = self
+        let pressed_capital = self
             .ctx
             .own_cities
             .iter()
             .copied()
-            .find(|c| self.capital_pressed(c))
-        else {
-            return;
-        };
-        let pos = capital.pos;
-        // Inside the threat radius the door-defence and sortie passes decide (a garrison may
-        // strike an attacker it forecasts to kill); the pin covers the approach.
+            .find(|c| self.capital_pressed(c));
         let v = self.view();
-        if v.units.iter().any(|u| {
-            u.military
-                && !u.owner.is_barbarian()
-                && !v.same_team(v.me, u.owner)
-                && u.pos.distance(pos) <= crate::analysis::THREAT_RADIUS
-        }) {
-            return;
-        }
-        let inside = self
-            .free(army)
-            .into_iter()
-            .filter(|u| u.pos == pos)
-            .min_by_key(|u| (u.ranged == 0, u.id));
         let own_city_positions: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
         let alone = |u: &UnitView| {
             own_city_positions.contains(&u.pos)
                 && army.iter().filter(|o| o.pos == u.pos).count() < 2
         };
-        let mut capital_occupied = army.iter().any(|u| u.pos == pos);
-        if let Some(u) = inside {
-            self.hold_or_upgrade(u);
-            capital_occupied = true;
-        } else if !capital_occupied {
-            let nearest = self
-                .free(army)
-                .into_iter()
-                .filter(|u| {
-                    !alone(u) && u.pos.distance(pos) <= CAPITAL_REACH && self.can_defend_at(u, pos)
-                })
-                .min_by_key(|u| (u.pos.distance(pos), u.id));
-            if let Some(u) = nearest {
-                self.go_to(u, pos);
-                capital_occupied = true;
-            }
-        }
-        // Gene `byz_capital_existential`: when Constantinople is threatened and local effective
-        // strength still falls short, call additional reachable reinforcements (by travel time
-        // vs enemy arrival) to screen the capital.
-        if self.decisions.byz_capital_existential > 0 {
-            let threat = self.byz_capital_threat(capital);
-            if threat.threatened && threat.defense_shortfall > 0 {
-                let reinforce_radius = (threat.earliest_arrival * 2 + 4).clamp(CAPITAL_REACH, 12);
-                let mut remaining = threat.defense_shortfall;
-                let mut candidates: Vec<&UnitView> = self
+
+        let mut capital_occupied = false;
+        if let Some(capital) = pressed_capital {
+            let pos = capital.pos;
+            // Inside the threat radius the door-defence and sortie passes decide for the garrison
+            // inside the city (it may strike an attacker it forecasts to kill); the pin covers the
+            // approach.
+            let enemy_at_door = v.units.iter().any(|u| {
+                u.military
+                    && !u.owner.is_barbarian()
+                    && !v.same_team(v.me, u.owner)
+                    && u.pos.distance(pos) <= crate::analysis::THREAT_RADIUS
+            });
+            capital_occupied = army.iter().any(|u| u.pos == pos);
+            if !enemy_at_door {
+                let inside = self
                     .free(army)
                     .into_iter()
-                    .filter(|u| {
-                        !alone(u)
-                            && u.pos.distance(pos) > 1
-                            && u.pos.distance(pos) <= reinforce_radius
-                            && self.ctx.reachable(u.pos, pos)
-                    })
-                    .collect();
-                candidates.sort_by_key(|u| (u.pos.distance(pos), u.id));
-                let mut called = 0;
-                for u in candidates {
-                    if remaining <= 0 || called >= 4 {
-                        break;
-                    }
-                    let dest = if !capital_occupied && self.can_defend_at(u, pos) {
+                    .filter(|u| u.pos == pos)
+                    .min_by_key(|u| (u.ranged == 0, u.id));
+                if let Some(u) = inside {
+                    self.hold_or_upgrade(u);
+                    capital_occupied = true;
+                } else if !capital_occupied {
+                    let nearest = self
+                        .free(army)
+                        .into_iter()
+                        .filter(|u| {
+                            !alone(u)
+                                && u.pos.distance(pos) <= CAPITAL_REACH
+                                && self.can_defend_at(u, pos)
+                        })
+                        .min_by_key(|u| (u.pos.distance(pos), u.id));
+                    if let Some(u) = nearest {
+                        self.go_to(u, pos);
                         capital_occupied = true;
-                        Some(pos)
-                    } else {
-                        pos.ring(1)
-                            .into_iter()
-                            .filter(|h| {
-                                v.index(*h).is_some_and(|i| {
-                                    !self.ctx.friendly_military_at[i]
-                                        && !self.ctx.hostile_at[i]
-                                        && !self.ctx.neutral_at[i]
-                                }) && self.ctx.move_cost(*h).is_some()
-                                    && !self.mil_dest.contains(h)
-                                    && self.ctx.reachable(u.pos, *h)
+                    }
+                }
+            }
+        }
+        // Hard Byzantium wartime tactical rally: when an at-War enemy is within 10 hexes of
+        // Constantinople (even before CAPITAL_REACH=6 or after reaching the door) and fewer than
+        // 4 friendly combat units defend within 2 hexes, call nearby free combat units to screen
+        // Constantinople without freezing empire economy/BuyCity/Settlers.
+        if self.faction == legatum_core::Faction::Byzantium
+            && self.difficulty == AiDifficulty::Hard
+            && let Some(capital) = self
+                .ctx
+                .own_cities
+                .iter()
+                .copied()
+                .find(|c| self.byz_capital_riders(c) > 0)
+        {
+            let pos = capital.pos;
+            let enemies_close = v
+                .units
+                .iter()
+                .filter(|u| {
+                    u.military
+                        && u.kind != UnitKind::Scout
+                        && !u.owner.is_barbarian()
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(pos) <= 6
+                        && self.ctx.reachable(u.pos, pos)
+                })
+                .count();
+            let walls_damaged =
+                capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3;
+            let enemies_near = v
+                .units
+                .iter()
+                .filter(|u| {
+                    u.military
+                        && u.kind != UnitKind::Scout
+                        && !u.owner.is_barbarian()
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(pos) <= 9
+                        && self.ctx.reachable(u.pos, pos)
+                })
+                .count();
+            let war_close = enemies_close > 0 || walls_damaged;
+            if enemies_near > 0 || walls_damaged {
+                let mut cap_occ = capital_occupied || army.iter().any(|u| u.pos == pos);
+                let local_defenders = army
+                    .iter()
+                    .filter(|u| u.kind != UnitKind::Scout && u.pos.distance(pos) <= 2)
+                    .count();
+                // Scale Constantinople's recalled garrison to the actual approaching enemy force
+                // so a single distant enemy unit never yanks 4-5 units off an active offensive
+                // siege, while a real siege (3+ enemies or damaged walls) pulls up to 5 defenders.
+                let target_defenders: usize = if walls_damaged {
+                    (enemies_close + 2).clamp(3, 5)
+                } else if enemies_close > 0 {
+                    (enemies_close + 1).clamp(2, 5)
+                } else {
+                    enemies_near.clamp(1, 3)
+                };
+                let max_range = if war_close { 10 } else { 8 };
+                let mut need = target_defenders.saturating_sub(local_defenders);
+                if need > 0 {
+                    // If Constantinople falls, every other Byzantine city falls with it. When a
+                    // real siege is at the door (2+ enemies within 6 hexes or walls damaged),
+                    // allow pulling a lone garrison from an unthreatened outer city (no at-War
+                    // enemy within 5 hexes of it) after all field units have been considered.
+                    let allow_outer = enemies_close >= 2 || walls_damaged;
+                    let outer_safe = |u: &UnitView| {
+                        allow_outer
+                            && u.pos != pos
+                            && !v.units.iter().any(|e| {
+                                e.military
+                                    && e.kind != UnitKind::Scout
+                                    && (e.owner.is_barbarian() || v.at_war(v.me, e.owner))
+                                    && e.pos.distance(u.pos) <= 5
                             })
-                            .min_by_key(|h| (h.distance(u.pos), *h))
                     };
-                    if let Some(to) = dest {
-                        self.go_to(u, to);
-                        let cv = legatum_core::army::combat_value(
-                            u.strength,
-                            u.ranged,
-                            u.hp,
-                            u.level,
-                            u.unsupplied.is_some(),
-                        );
-                        // `byz_capital_threat` already credits non-Scout military units at
-                        // distance 2 with 75% of their combat value in `local_defense`.
-                        let already_counted = if u.pos.distance(pos) == 2
-                            && u.kind != legatum_core::types::UnitKind::Scout
-                        {
-                            cv * 75 / 100
-                        } else {
-                            0
+                    let active_sieger =
+                        |u: &UnitView| {
+                            !allow_outer
+                                && self.ctx.enemy_cities.iter().any(|ec| {
+                                    v.at_war(v.me, ec.owner) && u.pos.distance(ec.pos) <= 2
+                                })
                         };
-                        remaining -= cv - already_counted;
-                        called += 1;
+                    let mut candidates: Vec<&UnitView> = self
+                        .free(army)
+                        .into_iter()
+                        .filter(|u| {
+                            u.kind != UnitKind::Scout
+                                && u.occupation_lock.is_none()
+                                && !active_sieger(u)
+                                && (!alone(u) || outer_safe(u))
+                                && u.pos.distance(pos) > 1
+                                && u.pos.distance(pos) <= max_range
+                                && self.ctx.reachable(u.pos, pos)
+                        })
+                        .collect();
+                    candidates.sort_by_key(|u| (alone(u), u.pos.distance(pos), u.id));
+                    for u in candidates {
+                        let already_local = u.pos.distance(pos) <= 2;
+                        if need == 0 && (cap_occ || !already_local) {
+                            break;
+                        }
+                        if already_local && cap_occ {
+                            continue;
+                        }
+                        let dest = if !cap_occ && self.can_defend_at(u, pos) {
+                            cap_occ = true;
+                            Some(pos)
+                        } else if !already_local && need > 0 {
+                            pos.ring(1)
+                                .into_iter()
+                                .filter(|h| {
+                                    v.index(*h).is_some_and(|i| {
+                                        !self.ctx.friendly_military_at[i]
+                                            && !self.ctx.hostile_at[i]
+                                            && !self.ctx.neutral_at[i]
+                                    }) && self.ctx.move_cost(*h).is_some()
+                                        && !self.mil_dest.contains(h)
+                                        && self.ctx.reachable(u.pos, *h)
+                                })
+                                .min_by_key(|h| (h.distance(u.pos), *h))
+                        } else {
+                            None
+                        };
+                        if let Some(to) = dest {
+                            self.go_to(u, to);
+                            if !already_local {
+                                need -= 1;
+                            }
+                        }
                     }
                 }
             }
@@ -361,12 +433,15 @@ impl Planner<'_> {
             self.orders.push(Order::SkipUnit { unit: id });
             return;
         }
-        // Units already ordered into the capital count.
+        // Units already ordered into the capital count (skip occupation-locked units whose
+        // leaving order will be dropped by the final filter).
         if army.iter().any(|u| {
-            self.orders.iter().any(|o| {
-                matches!(o, Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                    if *unit == u.id && *to == pos)
-            }) && u.pos.distance(pos) <= 1
+            u.occupation_lock.is_none()
+                && self.orders.iter().any(|o| {
+                    matches!(o, Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                        if *unit == u.id && *to == pos)
+                })
+                && u.pos.distance(pos) <= 1
         }) {
             return;
         }
@@ -381,15 +456,23 @@ impl Planner<'_> {
         let Some(u) = army
             .iter()
             .copied()
-            .filter(|u| u.pos.distance(pos) <= 3 && u.moves_left > 0 && !sole_garrison(u))
+            .filter(|u| {
+                u.pos.distance(pos) <= 3
+                    && u.moves_left > 0
+                    && u.occupation_lock.is_none()
+                    && !sole_garrison(u)
+                    && self.can_defend_at(u, pos)
+                    && self.ctx.reachable(u.pos, pos)
+            })
             .min_by_key(|u| (u.pos.distance(pos), u.ranged > 0, u.id))
         else {
             return;
         };
         let id = u.id;
-        self.orders.retain(|o| {
-            !order_moves(o, id) && !matches!(o, Order::RangedAttack { unit, .. } if *unit == id)
-        });
+        // Replace any competing unit order (including UpgradeUnit, RangedAttack, MoveUnit, etc.)
+        // so core does not reject this MoveUnit as a duplicate per-unit action.
+        self.orders
+            .retain(|o| legatum_core::rules::units::order_unit(o) != Some(id));
         self.orders.push(Order::MoveUnit { unit: id, to: pos });
     }
 }
@@ -504,8 +587,6 @@ mod tests {
         let target = |v: &PlayerView| {
             let mut p = planner(v, 1);
             p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.peace_exposure_percent = 100;
-            p.decisions.threat_horizon_turns = 2;
             p.conquest_city().map(|c| c.id)
         };
         assert_eq!(target(&v), Some(CityId(4)), "the easier, richer city first");

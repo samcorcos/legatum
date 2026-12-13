@@ -4,6 +4,7 @@ import { test as base, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { closePromotionCards } from './fixtures';
 
 const out = process.env.PIECE_SHOTS ? path.resolve(process.env.PIECE_SHOTS) : path.resolve('test-results/piece-compare');
 const test = base.extend<{}, { devURL: string }>({
@@ -30,6 +31,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test(`production cards of faction pieces show what they change, at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(90_000);
     await mkdir(out, { recursive: true });
+    await page.addInitScript(closePromotionCards);
     await page.addInitScript(() => {
       if (location.protocol.startsWith('http')) {
         localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));

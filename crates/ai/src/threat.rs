@@ -10,7 +10,7 @@
 use crate::opponents::OpponentAssessment;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::{PlayerView, UnitView};
-use legatum_core::{BuildingKind, CityId, Faction, Hex, PlayerId, TeamId, data};
+use legatum_core::{CityId, Hex, PlayerId, TeamId, data};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -139,12 +139,6 @@ pub struct ThreatTracker {
     /// Gene `hollow_read`, set by the brain before each observation (never saved).
     #[serde(skip)]
     pub hollow_read: i32,
-    /// Gene set by the brain before an observation; 0 restores the capped score.
-    #[serde(skip)]
-    pub army_threat_weight: i32,
-    /// Reuse the city-readiness arrival horizon for border-army sightings.
-    #[serde(skip)]
-    pub threat_horizon_turns: i32,
 }
 
 /// Public signs that the strict VP leader `team` is running away economically (gene
@@ -198,117 +192,6 @@ fn economic_signs(view: &PlayerView, team: TeamId) -> i32 {
         })
         .max()
         .unwrap_or(0)
-}
-
-/// Minimum public science pressure to prioritize contesting safe border sites or repricing
-/// feasible campaigns against a fast-scaling research rival.
-pub(crate) const SCIENCE_PRESSURE_SITE_FLOOR: i32 = 20;
-/// Minimum public science pressure to nominate an early containment candidate before VP gates.
-pub(crate) const SCIENCE_PRESSURE_CONTAIN_FLOOR: i32 = 30;
-
-/// Public research-growth pressure for a rival team (Pillar 6: public `PlayerView` data only).
-/// Separates realized Science lead from a discounted Athenian Lyceum city-base proxy so military
-/// danger stays separate from economic scaling. Because public Science totals cannot distinguish
-/// built from unbuilt Libraries/Lyceums, `capacity` is an uncertain proxy rather than an exact
-/// count of unbuilt Lyceums.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SciencePressure {
-    /// Realized public Science / era lead over our team and peers (0..=70).
-    pub realized: i32,
-    /// Uncertain city-base proxy for Athenian Lyceum scaling potential (0..=40); discounted by
-    /// Science above baseline, not by observed built Lyceums.
-    pub capacity: i32,
-}
-
-impl SciencePressure {
-    pub(crate) fn total(self) -> i32 {
-        (self.realized + self.capacity).clamp(0, 100)
-    }
-}
-
-/// Assess a rival team's realized Science lead and an uncertain Athenian Lyceum city-base proxy
-/// from public `PlayerView` fields only. Decays automatically when cities or economy are lost or
-/// when `AthensLyceum` is ablated off.
-pub(crate) fn science_pressure(view: &PlayerView, team: TeamId) -> SciencePressure {
-    if team == view.team {
-        return SciencePressure::default();
-    }
-    let members: Vec<_> = view
-        .players
-        .iter()
-        .filter(|p| p.alive && p.cities > 0 && p.team == team)
-        .collect();
-    if members.is_empty() {
-        return SciencePressure::default();
-    }
-    let rival_science: i32 = members.iter().map(|p| p.science.max(0)).sum();
-    let own_science: i32 = view
-        .players
-        .iter()
-        .filter(|p| p.alive && p.team == view.team)
-        .map(|p| p.science.max(0))
-        .sum();
-    let mut team_science: BTreeMap<TeamId, i32> = BTreeMap::new();
-    for p in view.players.iter().filter(|p| p.alive && p.team != team) {
-        *team_science.entry(p.team).or_insert(0) += p.science.max(0);
-    }
-    let mut peers: Vec<i32> = team_science.into_values().collect();
-    peers.sort_unstable();
-    let median_science = peers.get(peers.len() / 2).copied().unwrap_or(own_science);
-    let baseline = own_science.max(median_science).max(6);
-
-    let diff = (rival_science - baseline).max(0);
-    let ratio_lead = if diff >= 4 {
-        (diff * 100 / baseline).clamp(0, 150)
-    } else {
-        0
-    };
-    let rival_era = members.iter().map(|p| i32::from(p.era)).max().unwrap_or(1);
-    let own_era = view
-        .players
-        .iter()
-        .filter(|p| p.alive && p.team == view.team)
-        .map(|p| i32::from(p.era))
-        .max()
-        .unwrap_or(1);
-    let era_confirm = if rival_science >= baseline && rival_era > own_era {
-        ((rival_era - own_era) * 10).min(20)
-    } else {
-        0
-    };
-    let realized = (ratio_lead * 40 / 100 + era_confirm).clamp(0, 70);
-
-    let off = view.rule_experiments.faction_rules_off;
-    let library = data::building_stats_for_rules(off, Faction::Rome, BuildingKind::Library);
-    let lyceum = data::building_stats_for_rules(off, Faction::Athens, BuildingKind::Library);
-    let lyceum_edge = (lyceum.yields.science - library.yields.science).max(0);
-    let capacity = if lyceum_edge > 0 {
-        let mut projected_extra = 0;
-        let cost_scale = (lyceum.cost / 2).max(1);
-        for p in members
-            .iter()
-            .filter(|p| p.faction == Faction::Athens && p.cities >= 3)
-        {
-            let nominal_edge = lyceum_edge * (p.cities as i32);
-            // Heuristic discount using Science above our/peer baseline (public totals cannot
-            // distinguish built vs. unbuilt Lyceums, so peer-competitive cities can retain
-            // residual proxy capacity).
-            let already_counted = (p.science - baseline).max(0);
-            let incremental_edge = (nominal_edge - already_counted).max(0);
-            let eff_scale = 100 - p.decadence_percent.clamp(0, 90);
-            let feasibility = (p.economy.max(0) * 100 / cost_scale).clamp(0, 100);
-            projected_extra += incremental_edge * eff_scale / 100 * feasibility / 100;
-        }
-        if projected_extra >= 6 {
-            (projected_extra * 25 / baseline).clamp(0, 40)
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-
-    SciencePressure { realized, capacity }
 }
 
 /// How empty `team`'s cities are, 0..100: its public army strength per city against the median of every other living empire's, 100 for no army at all, 0 at
@@ -553,19 +436,7 @@ impl ThreatTracker {
                 .filter(|u| {
                     u.owner == p.id
                         && u.military
-                        && own.iter().any(|h| {
-                            if self.threat_horizon_turns > 0 {
-                                crate::hard_defense::declaration_arrival_turns(
-                                    view,
-                                    u,
-                                    *h,
-                                    self.threat_horizon_turns as u32,
-                                )
-                                .is_some()
-                            } else {
-                                h.distance(u.pos) <= NEAR_RADIUS
-                            }
-                        })
+                        && own.iter().any(|h| h.distance(u.pos) <= NEAR_RADIUS)
                 })
                 .map(unit_power)
                 .sum();
@@ -945,25 +816,7 @@ impl ThreatTracker {
                     + crate::hold::rival_hold_of(view, p.team)
                         .map_or(0, |h| 100 + h.elapsed_permille() / 10);
                 // A visible army at our border matters relative to what we field ourselves.
-                let army = if near_army > 0 && self.army_threat_weight > 0 {
-                    let public_value = |id| view.army_of(id);
-                    let own_army_value: i32 = view
-                        .units
-                        .iter()
-                        .filter(|u| u.owner == view.me)
-                        .map(crate::hold::army_value)
-                        .sum();
-                    let public_excess =
-                        ((i64::from((public_value(p.id) - public_value(view.me)).max(0))
-                            * i64::from(own_army.max(1)))
-                            / i64::from(own_army_value.max(1)))
-                        .min(i64::from(i32::MAX)) as i32;
-                    let numerator = (near_army as i64 * 40
-                        + near_army_trend.max(0) as i64 * 10
-                        + public_excess as i64 * 10)
-                        * self.army_threat_weight as i64;
-                    (numerator / (100 * own_army.max(15) as i64)).clamp(0, i32::MAX as i64) as i32
-                } else if near_army > 0 {
+                let army = if near_army > 0 {
                     (near_army * 20 / own_army.max(1)).min(20)
                         + if near_army_trend > 0 { 5 } else { 0 }
                 } else {
@@ -1017,7 +870,7 @@ impl ThreatTracker {
 /// Faction temperament toward opening a second front (TI4-style identity, not numbers
 /// alone): Sparta relish the war, Switzerland and Germany prefer walls and allies.
 #[cfg(test)]
-pub fn second_front_temperament(faction: Faction) -> Option<i32> {
+pub fn second_front_temperament(faction: legatum_core::Faction) -> Option<i32> {
     Some(crate::DecisionParams::builtin_for(faction).second_front_temperament)
 }
 
@@ -1478,12 +1331,6 @@ impl<'a> Planner<'a> {
         else {
             return false;
         };
-        if self.hard_defense()
-            && self.decisions.siege_survival_clock > 0
-            && let Some(fall) = self.defense_risk(c, None).production_deadline()
-        {
-            return turns < fall;
-        }
         let v = self.view();
         let hostile = |owner: legatum_core::PlayerId| {
             !owner.is_barbarian()
@@ -1588,7 +1435,9 @@ impl<'a> Planner<'a> {
                                 && o.resource_blocker.is_none()
                                 && matches!(o.item, ProductionItem::Unit { unit }
                                     if crate::composition::is_melee_line(unit)
-                                        || crate::composition::is_ranged_line(unit))
+                                        || crate::composition::is_ranged_line(unit)
+                                        || (self.mongol_horde()
+                                            && crate::composition::is_mounted(unit)))
                         })
                         .max_by_key(|o| {
                             let ProductionItem::Unit { unit } = o.item else {
@@ -1618,22 +1467,30 @@ impl<'a> Planner<'a> {
                             _ => None,
                         })
                         .or(d.producing);
-                    let fall_turn = (self.decisions.siege_survival_clock > 0
-                        && self.hard_defense())
-                    .then(|| self.defense_risk(c, None).production_deadline())
-                    .flatten();
-                    let keep = self.keeps_committed_unit(c, fall_turn)
+                    let keep = self.keeps_committed_unit(c, None)
                         || matches!(already, Some(ProductionItem::Unit { unit: old })
                         if crate::composition::is_combat(old)
-                            && ((data::unit_stats(old)
-                                .requires
-                                .map(legatum_core::eras::era_of_tech)
-                                >= data::unit_stats(unit)
+                            && ((self.mongol_horde()
+                                && (self.view().rule_experiments.unit_stats_for(self.faction, old).ranged > 0
+                                    || (d.producing == Some(ProductionItem::Unit { unit: old })
+                                        && d.production_stored > 0
+                                        && self.view().rule_experiments.unit_stats_for(self.faction, unit).ranged == 0))
+                                && data::unit_era_tier(old) + 1 >= data::unit_era_tier(unit)
+                                && d.options.iter().any(|o| {
+                                    o.item == ProductionItem::Unit { unit: old }
+                                        && o.turns > 0
+                                        && o.turns <= front.arrival + 2
+                                        && o.turns <= option.turns
+                                }))
+                                || (data::unit_stats(old)
                                     .requires
                                     .map(legatum_core::eras::era_of_tech)
-                                && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
-                                    * 4
-                                    >= power * 3)
+                                    >= data::unit_stats(unit)
+                                        .requires
+                                        .map(legatum_core::eras::era_of_tech)
+                                    && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
+                                        * 4
+                                        >= power * 3)
                                 || d.options.iter().any(|o| {
                                     o.item == ProductionItem::Unit { unit: old }
                                         && o.turns > 0
@@ -1670,19 +1527,8 @@ impl<'a> Planner<'a> {
             .own_cities
             .iter()
             .copied()
-            .map(|c| {
-                (
-                    c,
-                    self.threat_exposure(c)
-                        .max(u8::from(self.early_warning_power(c) > 0)),
-                )
-            })
-            .filter(|(c, e)| {
-                *e > 0
-                    || (c.walls
-                        && self.decisions.walled_defense_percent > 0
-                        && self.defense_risk(c, None).falls)
-            })
+            .map(|c| (c, self.threat_exposure(c)))
+            .filter(|(_, e)| *e > 0)
             .collect();
         for (c, exposure) in exposed {
             let Some(d) = c.detail.as_ref() else {
@@ -1714,11 +1560,6 @@ impl<'a> Planner<'a> {
                 && !c.walls
                 && let Some(ProductionItem::Building { building }) = d.producing
                 && data::building_family(building) == BuildingKind::Walls
-                && (self.decisions.siege_survival_clock == 0
-                    || self
-                        .defense_risk(c, None)
-                        .production_deadline()
-                        .is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall)))
             {
                 continue;
             }
@@ -1772,7 +1613,28 @@ impl<'a> Planner<'a> {
                         city: c.id,
                         item: option.item,
                     });
-                } else if !defending {
+                } else if !defending
+                    && (!self.mongol_horde()
+                        || ((exposure >= 2
+                            || !self.ctx.own_units.iter().any(|u| {
+                                u.military
+                                    && u.kind != legatum_core::UnitKind::Scout
+                                    && u.pos.distance(c.pos) <= 2
+                            }))
+                            && (self
+                                .ctx
+                                .own_units
+                                .iter()
+                                .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
+                                .count() as i32)
+                                < self.desired_army() + 2
+                            && !matches!(option.item, ProductionItem::Unit { unit } if self
+                                .ctx
+                                .own_cities
+                                .iter()
+                                .position(|city| city.id == c.id)
+                                .is_some_and(|ci| self.troop_unfunded(ci, c, unit)))))
+                {
                     self.orders.push(Order::SetProduction {
                         city: c.id,
                         item: option.item,
@@ -1781,19 +1643,12 @@ impl<'a> Planner<'a> {
                 continue;
             }
             if c.walls {
-                let fall_turn = (self.decisions.siege_survival_clock > 0 && self.hard_defense())
-                    .then(|| self.defense_risk(c, None).production_deadline())
-                    .flatten();
-                if self.keeps_committed_unit(c, fall_turn) {
+                if self.keeps_committed_unit(c, None) {
                     continue;
                 }
                 let warning = self.conqueror_alarm(c);
-                if (self.decisions.walled_defense_percent > 0 && self.defense_risk(c, None).falls)
-                    || warning > self.local_defense(c)
-                {
-                    let stake = crate::production::city_keep_value(c)
-                        * self.decisions.walled_defense_percent.max(warning)
-                        / 100;
+                if warning > self.local_defense(c) {
+                    let stake = crate::production::city_keep_value(c) * warning / 100;
                     let candidates: Vec<_> = d
                         .options
                         .iter()
@@ -1811,7 +1666,10 @@ impl<'a> Planner<'a> {
                     let option = candidates
                         .into_iter()
                         .filter(|o| match o.item {
-                            ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                            ProductionItem::Unit { unit } => {
+                                data::unit_era_tier(unit) >= floor
+                                    || self.obsolete_defender_saves_city(c, unit, o.turns)
+                            }
                             _ => true,
                         })
                         .max_by_key(|o| {
@@ -1863,33 +1721,44 @@ impl<'a> Planner<'a> {
                         .count();
                     if local < 2
                         && !self.military_upgrade_hold(c)
-                        && let Some(option) = crate::composition::MELEE_LADDER
-                            .into_iter()
-                            .map(|unit| ProductionItem::Unit { unit })
-                            .filter_map(|item| {
-                                d.options.iter().find(|o| o.item == item && affordable(o))
-                            })
-                            .max_by_key(|o| {
-                                if self.decisions.hard_purchase_scorer == 0
-                                    || self.difficulty != legatum_core::AiDifficulty::Hard
-                                {
-                                    return -(crate::composition::MELEE_LADDER
-                                        .iter()
-                                        .position(|unit| {
-                                            o.item == ProductionItem::Unit { unit: *unit }
-                                        })
-                                        .unwrap_or(0)
-                                        as i32);
-                                }
-                                let ProductionItem::Unit { unit } = o.item else {
-                                    unreachable!()
-                                };
-                                self.military_purchase_score(
-                                    unit,
-                                    o.buy_cost.unwrap_or(o.cost * 2),
-                                    c.pos,
-                                )
-                            })
+                        && let Some(option) = {
+                            let ladder: &[legatum_core::UnitKind] = if self.mongol_horde() {
+                                &crate::composition::MOUNTED_LADDER
+                            } else {
+                                &crate::composition::MELEE_LADDER
+                            };
+                            let pick_from = |l: &[legatum_core::UnitKind]| {
+                                l.iter()
+                                    .copied()
+                                    .map(|unit| ProductionItem::Unit { unit })
+                                    .filter_map(|item| {
+                                        d.options.iter().find(|o| o.item == item && affordable(o))
+                                    })
+                                    .max_by_key(|o| {
+                                        if self.decisions.hard_purchase_scorer == 0
+                                            || self.difficulty != legatum_core::AiDifficulty::Hard
+                                        {
+                                            return -(l
+                                                .iter()
+                                                .position(|unit| {
+                                                    o.item == ProductionItem::Unit { unit: *unit }
+                                                })
+                                                .unwrap_or(0)
+                                                as i32);
+                                        }
+                                        let ProductionItem::Unit { unit } = o.item else {
+                                            unreachable!()
+                                        };
+                                        self.military_purchase_score(
+                                            unit,
+                                            o.buy_cost.unwrap_or(o.cost * 2),
+                                            c.pos,
+                                        )
+                                    })
+                            };
+                            pick_from(ladder)
+                                .or_else(|| pick_from(&crate::composition::MELEE_LADDER))
+                        }
                     {
                         self.gold_left -= option.buy_cost.unwrap_or(0);
                         self.orders.push(Order::BuyItem {
@@ -1900,7 +1769,9 @@ impl<'a> Planner<'a> {
                 }
                 continue;
             }
-            if !d.options.iter().any(|o| o.item == walls) {
+            // Core keeps Walls in the option list while the city is under attack but pauses
+            // the work (`rules::cities::walls_work_blocked`): don't start what can't finish.
+            if d.walls_blocked || !d.options.iter().any(|o| o.item == walls) {
                 continue;
             }
             if d.producing != Some(walls) && (!defending || self.walls_beat_arrival(c)) {
@@ -2044,11 +1915,13 @@ pub(crate) fn log_decisions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Knobs;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use crate::opponents::OpponentAssessments;
-    use crate::{Brain, Knobs};
     use legatum_core::diplomacy::Relation;
-    use legatum_core::{AiDifficulty, BuildingKind, Order, ProductionItem, TechId, UnitKind};
+    use legatum_core::{
+        AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TechId, UnitKind,
+    };
 
     const THIRD: PlayerId = PlayerId(3);
 
@@ -2090,47 +1963,6 @@ mod tests {
         }
         v.turn = 30;
         v
-    }
-
-    #[test]
-    fn quiet_border_army_is_a_top_threat_relative_to_ours() {
-        let mut v = world();
-        v.diplomacy.relations[2].state = RelationState::Peace;
-        v.diplomacy.relations[2].declarers.clear();
-        let v = ViewBuilder { view: v }
-            .unit(1, ME, UnitKind::Spearman, off(3, 8))
-            .unit(50, ENEMY, UnitKind::Horseman, off(9, 8))
-            .unit(51, ENEMY, UnitKind::Horseman, off(10, 8))
-            .build();
-        let mut brain = crate::fixture::brain(&v, 7, AiDifficulty::Hard);
-        brain.plan(&v);
-        let threat = brain.opponents.threats.get(ENEMY).unwrap();
-        assert!(threat.score >= TOP_THREAT, "quiet massing army: {threat:?}");
-        assert_eq!(brain.opponents.threats.top().map(|t| t.rival), Some(ENEMY));
-        let mut legacy = crate::fixture::brain(&v, 7, AiDifficulty::Hard);
-        legacy.decisions.army_threat_weight = 0;
-        legacy.plan(&v);
-        assert!(legacy.opponents.threats.get(ENEMY).unwrap().score < TOP_THREAT);
-
-        let mut approach = v.clone();
-        approach
-            .units
-            .iter_mut()
-            .find(|u| u.id.0 == 50)
-            .unwrap()
-            .pos = off(11, 8);
-        approach
-            .units
-            .iter_mut()
-            .find(|u| u.id.0 == 51)
-            .unwrap()
-            .pos = off(11, 7);
-        let mut warned = crate::fixture::brain(&approach, 7, AiDifficulty::Hard);
-        warned.plan(&approach);
-        assert!(
-            warned.opponents.threats.get(ENEMY).unwrap().score >= TOP_THREAT,
-            "a two-turn mounted approach is still a border buildup"
-        );
     }
 
     fn capture(v: &mut PlayerView, city: u32, to: PlayerId) {
@@ -2414,6 +2246,30 @@ mod tests {
                     building: BuildingKind::Walls
                 }
             }]
+        );
+        // Under attack, Walls work is paused, so no Walls order.
+        let mut blocked = walled.clone();
+        blocked
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(1))
+            .and_then(|c| c.detail.as_mut())
+            .unwrap()
+            .walls_blocked = true;
+        let mut p = planner(&blocked, &model, Faction::India);
+        p.plan_threat_defense();
+        assert!(
+            !p.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Walls
+                    },
+                    ..
+                }
+            )),
+            "{:?}",
+            p.orders
         );
         // Normal does not read the threat model at all.
         let mut normal = planner(&walled, &model, Faction::India);

@@ -55,11 +55,13 @@ describe('faction sheets', () => {
     expect(FACTION_GOAL.Mongols.detail()).toContain('Yam Relay Station');
   });
 
-  it('shows Rome’s unit and building as cards, with its Settler restriction in the cost column', () => {
+  it('shows Rome’s two faction-wide strengths and its unit and building as cards', () => {
     expect(sheetCards('Rome').map((card) => card.name)).toEqual(['Legionary', 'Castrum']);
     expect(FACTION_SHEETS.Rome.pairs[0].strengthDetail).toBe('A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.');
     expect(FACTION_SHEETS.Rome.pairs[0].price).toBe('Rome cannot train or buy Settlers.');
-    expect(FACTION_SHEETS.Rome.pairs.slice(1).every((pair) => pair.onCard)).toBe(true);
+    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Roman units gain +50% combat strength when fighting barbarians.');
+    expect(FACTION_SHEETS.Rome.pairs[1].onCard).toBeUndefined();
+    expect(FACTION_SHEETS.Rome.pairs.slice(2).every((pair) => pair.onCard)).toBe(true);
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('piece');
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('win');
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('lose');

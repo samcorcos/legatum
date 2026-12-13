@@ -103,6 +103,24 @@ for (const size of SIZES) {
       await expect(plate).toHaveCount(0);
       await chip.click();
       await expect(page.getByTestId('age-pay')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(plate).toHaveCount(0);
+
+      const triumph = view.objective_progress.find((p) => p.era === 3)!;
+      Object.assign(triumph, { ready: true, current: 1, blocker: null });
+      await page.evaluate((v) => {
+        const store = (window as unknown as GameWindow).legatum;
+        const state = store.getState();
+        store.setState({ views: state.views!.map((x, i) => i === state.seat ? v : x) });
+      }, view);
+      await expect(chip).toContainText('2 cards ready');
+      await expect(chip).toHaveAccessibleName(/2 cards ready\. Pay one Age card per turn\. Pay the Tribute for 1 VP/);
+      const multiple = (await chip.boundingBox())!;
+      expect(multiple.x).toBeGreaterThanOrEqual(0);
+      expect(multiple.x + multiple.width).toBeLessThanOrEqual(size.width);
+      await shot(page, 'age-cards-ready', size);
+      await chip.click();
+      await expect(plate).toContainText('Pay the Tribute?');
     });
 
     test('one card face up with your own count; every card of the Age is in the ledger', async ({ page }) => {

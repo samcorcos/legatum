@@ -1,0 +1,5 @@
+# A sidebar hover can only leave the sidebar to the left, so it needs to slide past what is there
+
+2026-12-12. At 1000x600 the right column (`.seatbar`) runs from under the top bar to the foot of the window and contains the Victory race rows, so `placeBubble` treats it as the trigger's holder and every bottom, top or right position scores as covering it. The only clean side is left, and that is exactly where the order notice with Undo (`.decision-notice`) sits after a goal action is confirmed. Before the fix the bubble went left at the trigger's height and covered Undo; the notice was not even in the avoid list.
+
+Fix: the notice carries `data-tip-avoid`, and `placeBubble` adds a last-resort candidate set: a left or right bubble may slide up or down, by no more than its own height, to clear a box in its way. These candidates come after all the usual ones, so a placement that already covers nothing is unchanged. The Sparta race-row tour asserts the hover and the notice do not overlap at both sizes.

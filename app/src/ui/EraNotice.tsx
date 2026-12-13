@@ -154,8 +154,9 @@ function PointBannerQueue({ notices, done }: { notices: PointNotice[]; done(): v
   const [left, setLeft] = useState(notices);
   const next = useCallback(() => setLeft((l) => l.slice(1)), []);
   useEffect(() => { if (!left.length) done(); }, [left, done]);
-  if (!left.length) return null;
-  return <PointBanner key={left[0].key} notice={left[0]} more={left.length - 1} next={next} />;
+  const head = left[0];
+  if (!head) return null;
+  return <PointBanner key={head.key} notice={head} more={left.length - 1} next={next} />;
 }
 
 function EraBanner({ waiting }: { waiting: boolean }) {

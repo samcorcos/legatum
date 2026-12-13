@@ -38,7 +38,7 @@ export function ageView(opts: AgeFixture = {}): PlayerView {
   const player = (id: number, name: string, faction: string, points: number) => ({ id, team: id, name, faction, alive: true, is_human: id === 0, era: 3, vp: points,
     vp_sources: sources(points), capitals_taken: [], capitals_sacked: [], faction_goal_done: false, cities: 3, gold: 100, economy: 40, army: 40, advancement: 2000, power: 100, lead_percent: 0, decadence_percent: 0 });
   const defaults: ObjectiveProgress[] = eras.filter((e) => !progress.some((p) => p.era === e.era)).map((e) => {
-    const price = e.objectives[0].price;
+    const price = e.objectives[0]?.price;
     const ready = !paid.has(e.era) && price?.price === 'Gold' && money >= price.amount;
     const blocker = !paid.has(e.era) && price?.price === 'Gold' && !ready ? `The Tribute costs ${price.amount} Gold; you have ${money}` : null;
     return { era: e.era, slot: 0, current: 0, target: 1, entered: true, era_scored: paid.has(e.era), ready, blocker };

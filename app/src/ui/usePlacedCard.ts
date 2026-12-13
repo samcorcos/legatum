@@ -7,6 +7,8 @@ export interface CardAnchor {
   y: number;
   r: number;
   avoid: Box[];
+  /** City name banners: covered before a panel. */
+  banners?: Box[];
   /** The selected unit's tile: never covered while any other place fits. */
   unit?: Box;
   /** The route being previewed: the card prefers the side away from the unit and covers as little of it as it can. */
@@ -22,13 +24,22 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const el = ref.current;
     const parent = el?.offsetParent as HTMLElement | null;
     if (!el || !parent) return;
-    // The card stays over the map; the right sidebar is a soft edge, covered only when the card would
-    // otherwise hide the selected unit, a panel or its route (the 1000x600 laptop has little room either side).
-    const side = document.querySelector<HTMLElement>('.right-sidebar');
-    const sideLeft = side ? side.getBoundingClientRect().left - parent.getBoundingClientRect().left : Infinity;
-    const soft = sideLeft > el.offsetWidth + 40 && sideLeft < parent.clientWidth ? [{ left: sideLeft - 6, top: 0, right: parent.clientWidth, bottom: parent.clientHeight }] : [];
+    // The card stays over the map; the top-right ribbon and bottom-right turn dock are soft edges,
+    // covered only when the card would otherwise hide the selected unit, a panel, or its route.
+    const parentRect = parent.getBoundingClientRect();
+    const soft = [...document.querySelectorAll<HTMLElement>('.leader-ribbon, .lr-popover, .turn-action-dock')]
+      .filter((node) => node.offsetWidth > 0 && node.offsetHeight > 0)
+      .map((node) => {
+        const r = node.getBoundingClientRect();
+        return {
+          left: r.left - parentRect.left - 6,
+          top: r.top - parentRect.top - 4,
+          right: r.right - parentRect.left + 4,
+          bottom: r.bottom - parentRect.top + 4,
+        };
+      });
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft });
+    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners });
     setPos((p) => (p && p.left === next.left && p.top === next.top ? p : next));
   });
   // No anchor: the card is laid out inline (inside the touch action card).

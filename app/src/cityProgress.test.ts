@@ -162,6 +162,16 @@ it('production meter flags a stall in red, with the stall reason for the tooltip
   const progress = productionProgress(city)!;
   expect(progress).toMatchObject({ item: settler, state: 'stalled', turns: null, stallText: 'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.' });
   expect(bannerMeters(city).find((m) => m.kind === 'production')).toMatchObject({ kind: 'production', bad: true, paused: false, text: '–', icon: 'unit-settler' });
+
+  // A stalled Russian conscript names the unit (or faction replacement), never "Settler".
+  const cavalry = { kind: 'Unit' as const, unit: 'Cavalry' as const };
+  const { city: rusCity } = cityWithDetail({
+    producing: cavalry, production_stored: 10, production_cost: 120, turns_to_complete: null,
+    production_stall: { kind: 'Population', required: 2, available: 1 },
+  });
+  const rusProgress = productionProgress(rusCity, 'Russia')!;
+  expect(rusProgress.stallText).toBe('Build stalled: Cossack needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+  expect(rusProgress.stallText).not.toContain('Settler');
 });
 
 it('formats bare-terrain improvement before → after yields, including Egypt Nile rounding', () => {

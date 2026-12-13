@@ -1,7 +1,7 @@
 // What a city is working toward, read from the core's forecasts (CityDetail). The city panel, the
 // map banners and the turn report all read these, so the numbers agree everywhere. Nothing here
 // forecasts on its own.
-import { sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
+import { itemName, projectPercent, sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
 import { bearing } from './empires';
 import { distance, tileIndex } from './hex';
 import { nileYields } from './resources';
@@ -28,16 +28,20 @@ function unlocksAt(d: CityDetail, population: number): ProductionItem[] {
  * `preview` lets the city panel pass its forecast for a not-yet-submitted build (which changes
  * the worked tiles); otherwise the core's `turns_to_grow` and `turns_to_starve` are used.
  */
-export function growthProgress(city: CityView, preview?: { turnsToGrow: number | null; surplus: number }): GrowthProgress | null {
+export function growthProgress(city: CityView, preview?: { turnsToGrow: number | null; surplus: number; razing?: boolean }): GrowthProgress | null {
   const d = city.detail;
   if (!d) return null;
-  const grow = preview ? preview.turnsToGrow : d.turns_to_grow;
+  const razing = preview?.razing ?? !!city.razing;
+  const grow = razing ? null : (preview ? preview.turnsToGrow : d.turns_to_grow);
   // A not-yet-submitted build changes the worked tiles: the panel previews its surplus with core's
   // growth rule (rules/cities.rs grow_city: a deficit below 0 stored Food costs a population).
-  const starve = preview ? preview.surplus < 0 && city.population > 1 ? Math.floor(d.food_stored / -preview.surplus) + 1 : null
+  // Voluntary razing pauses the entire growth/starvation phase (rules/cities.rs process_cities).
+  const starve = razing ? null
+    : preview ? (preview.surplus < 0 && city.population > 1 ? Math.floor(d.food_stored / -preview.surplus) + 1 : null)
     : d.turns_to_starve ?? null;
   const surplus = preview ? preview.surplus : null;
   const state: GrowthState = d.resistance > 0 ? 'resisting'
+    : razing ? 'stagnant'
     : grow !== null ? 'growing'
     : starve !== null ? 'starving'
     : city.population <= 1 && (surplus ?? d.yields.total.food - 2) < 0 ? 'shortage' : 'stagnant';
@@ -134,11 +138,17 @@ export function territoryCounts(d: CityDetail): { worked: number; owned: number 
   return { worked: d.yields.worked.length, owned: Math.max(0, d.territory.length - 1) };
 }
 
-export function productionStallText(stall: ProductionStall | null | undefined): string | null {
+export function productionStallText(
+  stall: ProductionStall | null | undefined,
+  item?: ProductionItem | null,
+  faction?: Faction,
+): string | null {
   if (!stall) return null;
   switch (stall.kind) {
-    case 'Population':
-      return `Build stalled: Settler needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
+    case 'Population': {
+      const subject = item ? itemName(item, faction) : 'This build';
+      return `Build stalled: ${subject} needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
+    }
     case 'SpawnBlocked':
       return 'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.';
   }
@@ -163,11 +173,11 @@ export interface ProductionProgress {
  * banks Production), waiting (something is queued but hasn't started), or idle (nothing queued at
  * all - the map banner's attention-grabbing "choose" state).
  */
-export function productionProgress(city: CityView): ProductionProgress | null {
+export function productionProgress(city: CityView, faction?: Faction): ProductionProgress | null {
   const d = city.detail;
   if (!d) return null;
   if (d.producing) {
-    const stallText = productionStallText(d.production_stall);
+    const stallText = productionStallText(d.production_stall, d.producing, faction);
     return { item: d.producing, stored: d.production_stored, needed: d.production_cost ?? 0, state: stallText ? 'stalled' : 'building', turns: stallText ? null : d.turns_to_complete, stallText };
   }
   const queued = d.production_queue?.[0] ?? null;
@@ -176,4 +186,37 @@ export function productionProgress(city: CityView): ProductionProgress | null {
     return { item: queued, stored: d.production_stored, needed, state: 'waiting', turns: null, stallText: null };
   }
   return { item: null, stored: d.production_stored, needed: d.idle_production_cap, state: 'idle', turns: null, stallText: null };
+}
+
+/**
+ * A project's per-turn result, shared by the city panel, the Cities overview and the tile card so they cannot drift:
+ * the Gold, Science or Food it makes from the city's Production, or how soon Grow grows the city.
+ * The amount is the core's own "<Kind> project (N% of …)" breakdown line: the core takes it from Production before
+ * decadence and before Science converted to Production, so the final Production total would overstate it.
+ */
+export function projectRate(
+  project: 'Gold' | 'Science' | 'Food' | 'Grow',
+  yields: { total: Yields; sources?: { label: string; yields: Yields }[] },
+  faction: Faction | undefined,
+  population: number,
+  growth: { growth_threshold: number; food_stored: number },
+): string {
+  if (project === 'Grow') {
+    const gain = yields.total.food - 2 * population;
+    if (gain <= 0) return 'No surplus Food';
+    const turns = Math.max(1, Math.ceil((growth.growth_threshold - growth.food_stored) / gain));
+    return `Grows in ${turns} turn${turns === 1 ? '' : 's'}`;
+  }
+  const key = project === 'Gold' ? 'gold' : project === 'Science' ? 'science' : 'food';
+  const line = yields.sources?.find((src) => src.label.startsWith(`${project} project (`));
+  // A full breakdown drops a zero line, so no line means none made; only a summary view (no sources) estimates.
+  const made = line ? line.yields[key]
+    : yields.sources?.length ? 0
+    : Math.floor(Math.max(0, yields.total.production) * projectPercent(faction, project) / 100);
+  return `+${made} ${project}/turn`;
+}
+
+/** Grow's line when an item waits behind it: the core grows the city once, then starts that item (never, with no surplus). */
+export function growThenText(rate: string, next: string): string {
+  return rate.startsWith('Grows in') ? `${rate}, then ${next}` : `${rate}: ${next} waits`;
 }

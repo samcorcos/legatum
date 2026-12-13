@@ -91,10 +91,20 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
 it('names every scoring category and the current-era research queue controls', () => {
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  const cities = renderToStaticMarkup(<GuideContent section="cities" />);
   expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
-  expect(controls).toContain('Click a technology to queue it, with anything it needs queued ahead of it');
+  expect(controls).toContain('Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue.');
   expect(controls).not.toContain('Shift+click researches');
+  expect(cities).toContain('Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead.');
+  expect(cities).toContain('hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.');
+  expect(cities).not.toContain('Each click on a new technology adds it to the end of the queue.');
+  expect(cities).toContain('Once you know Education, a technology another empire knows costs a further 5% less.');
+  expect(cities).toContain('Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab.');
+  expect(cities).toContain('Sailing (Coast embarkation), Currency (Markets)');
+  expect(cities).toContain('The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches.');
+  expect(cities).toContain('Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit.');
+  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Once you know Ballistics, a ranged land unit earns 1 more experience for each shot at a unit.');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {
@@ -263,15 +273,16 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
   expect(page).toContain('A card is a price. Pay it and you keep its VP for good.');
   expect(page).toContain('Press Pay on the card in the Victory race.');
   expect(page).toContain('You can pay one Age card per turn.');
-  expect(page).toContain('A card never expires, but you pay the price of the Age in which you pay it.');
+  expect(page).toContain('A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed.');
   expect(page).toContain('Every payment is public.');
-  expect(page).toContain('The cards of the Classical, Medieval, Renaissance and Industrial Ages are worth 1 VP.');
-  expect(page).toContain('The cards of the Machine, World War, Modern and Future Ages are worth 2 VP and cost more.');
+  expect(page).toContain('The cards of the Classical, Medieval, Renaissance, Industrial, Machine and World War Ages are worth 1 VP.');
+  expect(page).toContain('The cards of the Modern and Future Ages are worth 2 VP and cost more.');
   expect(page).toContain('There are seven kinds of card. Five are paid:');
   const kinds = [...doc.querySelectorAll('[data-testid="guide-age-kinds"] li b')].map(b => b.textContent);
   expect(kinds).toEqual(['Tribute.', 'Treatise.', 'Triumph.', 'Levy.', 'Emigration.']);
   for (const li of doc.querySelectorAll('[data-testid="guide-age-kinds"] li')) expect(li.textContent).toContain('The risk:');
   expect(page).toContain('Breach. Capture a city with Walls');
+  expect(page).toContain('For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP.');
   expect(page).toContain('Humble the mighty. Capture a city from an empire ahead of you on VP');
   expect(page).toContain('for 30 turns');
   // The older rules are gone: no card is held, and the cut kinds are not taught.
@@ -285,4 +296,23 @@ it('teaches Age cards as prices: Pay, the seven kinds, 1 VP and 2 VP Ages, risin
 it('says barbarian guns fire over terrain once camps know Steel', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
   expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
+});
+
+it('speaks to a touch screen in touch words: no keys, no clicks, no hover', async () => {
+  const { vi } = await import('vitest');
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener() {}, removeEventListener() {} }));
+  try {
+    const combat = renderToStaticMarkup(<GuideContent section="combat" />).replace(/<[^>]*>/g, '');
+    expect(combat).toContain('Tap an enemy in range to shoot it, or tap Ranged attack, then the target.');
+    expect(combat).toContain('Tap an enemy to charge it');
+    expect(combat).toContain('To shoot, tap Ranged attack, then a target');
+    for (const section of GUIDE_SECTIONS.filter((s) => s.id !== 'credits')) {
+      const html = renderToStaticMarkup(<GuideContent section={section.id} />);
+      const text = html.replace(/<[^>]*>/g, '');
+      expect(html, section.id).not.toContain('<kbd');
+      expect(text, section.id).not.toMatch(/\bclick|Click|right-click|\bhover|Hover|Press [A-Z?]\b|Shift\+|\(\s*\)/);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

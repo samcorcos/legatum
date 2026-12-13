@@ -4,6 +4,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { Cinematic } from './Cinematic';
 import { filmUrl } from './filmManifest';
 import { FILM_SETTLE_MS } from './EraUpTakeover';
+import { WONDER_INFO } from '../wonders';
 import type { Moment } from './moments';
 import './momentFilm.css';
 
@@ -12,7 +13,14 @@ const played = new WeakSet<Moment>();
 export function MomentFilm({ moment, children }: { moment: Moment; children: ReactNode }) {
   const reduced = useReducedMotion();
   const animations = useCombatFx(s => s.enabled);
-  const id = moment.meeting ? `first-contact/${moment.meeting.members[0].faction.toLowerCase()}` : moment.wonder ? `wonders/${moment.wonder}` : null;
+  const leadFaction = moment.meeting?.members[0]?.faction;
+  const id = leadFaction
+    ? `first-contact/${leadFaction.toLowerCase()}`
+    : moment.wonder
+      ? `wonders/${moment.wonder}`
+      : moment.naturalWonder
+        ? `natural-wonders/${WONDER_INFO[moment.naturalWonder].slug}`
+        : null;
   const url = !reduced && animations && id ? filmUrl(id) : null;
   const [done, setDone] = useState(() => played.has(moment));
   const ended = useRef(0);
@@ -20,8 +28,12 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
   const panel = useRef<HTMLDivElement>(null);
   const playing = !!url && !done;
   useEffect(() => {
-    if (!playing) panel.current?.querySelector<HTMLButtonElement>('[data-primary-action]')?.focus({ preventScroll: true });
-  }, [playing]);
+    if (!playing) {
+      played.add(moment);
+      setDone(true);
+      panel.current?.querySelector<HTMLButtonElement>('[data-primary-action]')?.focus({ preventScroll: true });
+    }
+  }, [playing, moment]);
   useEffect(() => {
     if (!settling) return;
     const timer = setTimeout(() => setSettling(false), FILM_SETTLE_MS);
@@ -35,13 +47,13 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
       if (ended.current && performance.now() - ended.current < FILM_SETTLE_MS && (e.key === 'Enter' || e.key === 'Escape')) {
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
-      if (e.key === 'Tab' && !panel.current?.querySelector('video')) {
+      if (e.key === 'Tab' && !panel.current?.querySelector('video') && panel.current?.querySelector('[aria-modal="true"]')) {
         const buttons = [...(panel.current?.querySelectorAll<HTMLElement>('button, a[href], summary') ?? [])]
           .filter(el => !el.closest('details:not([open])') || el.matches('summary'));
         const index = buttons.indexOf(document.activeElement as HTMLElement);
         if (buttons.length) {
           e.preventDefault(); e.stopImmediatePropagation();
-          buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
+          buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
         }
       }
     };
@@ -49,7 +61,7 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     return () => window.removeEventListener('keydown', guard, true);
   }, []);
   return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
-    {playing ? <div className="moment-film" data-game-overlay="film"><Cinematic src={url!} title={moment.title} testId="moment-film" started={() => played.add(moment)} done={() => {
+    {playing ? <div className="moment-film" data-game-overlay="film"><Cinematic src={url!} title={moment.title} kicker={moment.kicker ?? (leadFaction ? 'First contact' : moment.wonder ? 'World wonder' : undefined)} testId="moment-film" started={() => played.add(moment)} done={() => {
       played.add(moment); ended.current = performance.now(); setDone(true); setSettling(true);
     }} /></div> : children}
   </div>;

@@ -5,6 +5,7 @@
 // a new deal says which queued order it replaces, and the treaty-signing moment card.
 // Run alone: `npx playwright test e2e/tour/deals`. Shots land in test-results/screen-tour/<size>/deals/.
 import { test, expect } from '../fixtures';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
@@ -126,9 +127,13 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
 
   test('Open Borders in force, and the report lines for a paid deal', async ({ page }) => {
     await loadFixture(page, dealsSave((s) => { (s.diplomacy as { open_borders?: [number, number][] }).open_borders = [[0, 1]]; }), TURN);
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await expect(rivals.getByTestId('rivals-open-borders').getByRole('img', { name: 'Open Borders emblem' })).toBeVisible();
+    await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+
     const panel = await openDiplomacy(page);
     await expect(panel.locator('.empire-relation.open-borders')).toHaveText('Open Borders');
-    await expect(page.getByTestId('rivals-open-borders').getByRole('img', { name: 'Open Borders emblem' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Close borders', exact: true })).toBeVisible();
     await panel.locator('.empire-row.open').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
@@ -156,10 +161,14 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
 
   test('polish: an empire not met is hidden, as in the rivals table', async ({ page }) => {
     await loadFixture(page, dealsSave(() => {}, true), TURN);
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await expect(rivals.locator('.rv-row.unmet')).toContainText('Not met yet');
+    await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+
     const panel = await openDiplomacy(page);
     await expect(panel.locator('.empire-pick')).toHaveCount(0);
     await expect(panel.getByTestId('unmet-empires')).toHaveText('?1 empire not met yet. Explore to meet them: offers need contact first.');
-    await expect(page.locator('.rv-row.unmet')).toContainText('Not met yet');
     await panel.getByTestId('unmet-empires').scrollIntoViewIfNeeded();
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd7-unmet-hidden');

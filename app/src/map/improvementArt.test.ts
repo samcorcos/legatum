@@ -6,6 +6,16 @@ const mill = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./millPieces', () => ({ millPiecesReady: () => mill.loaded }));
 const mine = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./minePieces', () => ({ minePiecesReady: () => mine.loaded }));
+const quarry = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./quarryPieces', () => ({ quarryPiecesReady: () => quarry.loaded }));
+const pasture = vi.hoisted(() => ({ loaded: false, shelter: true }));
+vi.mock('./pasturePieces', () => ({ pasturePiecesReady: (upgraded = false) => pasture.loaded && (!upgraded || pasture.shelter) }));
+const saltpetre = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./saltpetrePieces', () => ({ saltpetrePiecesReady: () => saltpetre.loaded }));
+const oil = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./oilPieces', () => ({ oilPiecesReady: () => oil.loaded }));
+const quartz = vi.hoisted(() => ({ loaded: false }));
+vi.mock('./quartzPieces', () => ({ quartzPiecesReady: () => quartz.loaded }));
 const organic = vi.hoisted(() => ({ on: true }));
 vi.mock('./terrainVariant', () => ({ isOrganic: () => organic.on }));
 import { counterFootprint, fieldsOnly, hasPaintedImprovementArt, improvementBounds, improvementDetail, improvementLayout, improvementSize, improvementStem, MIN_IMPROVEMENT_SCALE, missingImprovementArt } from './improvementArt';
@@ -30,6 +40,10 @@ it('ships a painted form for every resource improvement and reuses painted Farm 
   expect(hasPaintedImprovementArt('Mine', true)).toBe(true);
   expect(hasPaintedImprovementArt('LumberMill', false)).toBe(true);
   expect(hasPaintedImprovementArt('Aquaculture', false)).toBe(true);
+  expect(improvementStem('FishingBoats', false)).toBe('fishing-boats');
+  expect(improvementStem('FishingBoats', true)).toBe('aquaculture');
+  expect(hasPaintedImprovementArt('FishingBoats', false)).toBe(true);
+  expect(hasPaintedImprovementArt('FishingBoats', true)).toBe(true);
 });
 
 it('places improvement art clear of a metropolis banner and omits it when a hamlet banner leaves no readable clear pocket', () => {
@@ -158,14 +172,101 @@ it('draws no disc on a standing Lumber Mill in a forest once its sawmill and log
   expect(fieldsOnly('LumberMill', false, false, 'Forest')).toBe(false);
 });
 
-it('draws no disc on a standing Mine on Hills once its working and spoil-heap art has loaded', () => {
+it('draws no disc on a standing Mine or Deep Mine on Hills once its working and spoil-heap art has loaded', () => {
   mine.loaded = true;
   expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(true);
-  // Pillaged, on other terrain, or without the art, the Mine keeps its disc.
+  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(true);
+  // Pillaged, on other terrain (plain or Deep Mine), or without the art, the Mine keeps its disc.
   expect(fieldsOnly('Mine', true, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', true, true, 'Hills')).toBe(false);
   expect(fieldsOnly('Mine', false, false, 'Plains')).toBe(false);
-  // A Deep Mine keeps its own disc painting until it has pieces of its own.
-  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', false, true, 'Plains')).toBe(false);
   mine.loaded = false;
   expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Mine', false, true, 'Hills')).toBe(false);
+});
+
+it('draws no disc on a standing Quarry or Deep Quarry once its cut-face, block and working art has loaded', () => {
+  quarry.loaded = true;
+  expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(true);
+  expect(fieldsOnly('Quarry', false, false, 'Plains')).toBe(true);
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(true);
+  expect(fieldsOnly('Quarry', false, true, 'Plains')).toBe(true);
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('Quarry', true, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', true, true, 'Hills')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(false);
+  organic.on = true;
+  quarry.loaded = false;
+  expect(fieldsOnly('Quarry', false, false, 'Hills')).toBe(false);
+  expect(fieldsOnly('Quarry', false, true, 'Hills')).toBe(false);
+});
+
+it('draws no disc on a standing Pasture or Ranch once its pen and detail art has loaded', () => {
+  pasture.loaded = true;
+  pasture.shelter = true;
+  expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(true);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(true);
+  // If shelter sprites fail to load, plain Pasture still draws pieces while Ranch falls back to its disc.
+  pasture.shelter = false;
+  expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(true);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
+  pasture.shelter = true;
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('Pasture', true, false, 'Grassland')).toBe(false);
+  expect(fieldsOnly('Pasture', true, true, 'Grassland')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(false);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
+  organic.on = true;
+  pasture.loaded = false;
+  expect(fieldsOnly('Pasture', false, false, 'Grassland')).toBe(false);
+  expect(fieldsOnly('Pasture', false, true, 'Grassland')).toBe(false);
+});
+
+it('draws no disc on a standing Saltpetre Works once its nitre bed, boiling shed and detail art has loaded', () => {
+  saltpetre.loaded = true;
+  for (const t of ['Plains', 'Desert', 'Grassland'] as const) {
+    expect(fieldsOnly('SaltpetreWorks', false, false, t)).toBe(true);
+    expect(fieldsOnly('SaltpetreWorks', false, true, t)).toBe(true);
+  }
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('SaltpetreWorks', true, false, 'Plains')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('SaltpetreWorks', false, false, 'Plains')).toBe(false);
+  organic.on = true;
+  saltpetre.loaded = false;
+  expect(fieldsOnly('SaltpetreWorks', false, false, 'Plains')).toBe(false);
+});
+
+it('draws no disc on a standing Oil Well once its derrick, tank and detail art has loaded', () => {
+  oil.loaded = true;
+  for (const t of ['Desert', 'Tundra', 'Plains'] as const) {
+    expect(fieldsOnly('OilWell', false, false, t)).toBe(true);
+    expect(fieldsOnly('OilWell', false, true, t)).toBe(true);
+  }
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('OilWell', true, false, 'Desert')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('OilWell', false, false, 'Tundra')).toBe(false);
+  organic.on = true;
+  oil.loaded = false;
+  expect(fieldsOnly('OilWell', false, false, 'Plains')).toBe(false);
+});
+
+it('draws no disc on a standing Quartz Mine once its stockpile, shed and detail art has loaded', () => {
+  quartz.loaded = true;
+  for (const t of ['Hills', 'Desert'] as const) {
+    expect(fieldsOnly('QuartzMine', false, false, t)).toBe(true);
+    expect(fieldsOnly('QuartzMine', false, true, t)).toBe(true);
+  }
+  // Pillaged, non-organic, or unloaded art keep the disc.
+  expect(fieldsOnly('QuartzMine', true, false, 'Hills')).toBe(false);
+  organic.on = false;
+  expect(fieldsOnly('QuartzMine', false, false, 'Desert')).toBe(false);
+  organic.on = true;
+  quartz.loaded = false;
+  expect(fieldsOnly('QuartzMine', false, false, 'Hills')).toBe(false);
 });

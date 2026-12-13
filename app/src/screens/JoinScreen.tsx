@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useGame } from '../store';
-import { keptSeat, rememberSeat, rememberedSeat, serverBase } from '../remote';
+import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
 import { FACTION_INFO } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
@@ -25,11 +25,12 @@ export function JoinScreen() {
   }, [refresh]);
   if (!net) return null;
   // This tab's seat, or else the seat this device held before a restart or a closed tab.
-  const kept = rememberedSeat() ? null : keptSeat(serverBase());
-  const mine = rememberedSeat() ?? (kept && { seat: kept.seat, name: kept.name, gameId: null, token: kept.token });
+  const saved = rememberedSeatFor(serverBase());
+  const kept = saved ? null : keptSeat(serverBase());
+  const mine = saved ?? (kept && { seat: kept.seat, name: kept.name, gameId: null, token: kept.token });
   const join = (seat: number, name: string) => {
     // Taking back a kept seat proves it with the kept credential, as a reload does.
-    if (kept && kept.seat === seat) rememberSeat({ seat, name: kept.name, gameId: null, token: kept.token });
+    if (kept && kept.seat === seat) rememberSeat({ seat, name: kept.name, gameId: null, token: kept.token, room: kept.room });
     joinSeat(seat, name);
   };
   const seats = net.status.seats;
@@ -58,11 +59,12 @@ export function JoinScreen() {
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;
             // Seat 0 is the host's own: a guest never takes it.
             const host = s.seat === 0 && !net.status.is_local && (s.connected || !!s.reserved);
+            const slotColor = colored[i];
             return (
               <button
                 key={s.seat}
                 className={`join-seat ${s.connected ? 'taken' : ''} ${wasMine ? 'mine' : ''}`}
-                style={{ ['--pc' as string]: factionColor(colored[i]) }}
+                style={{ ['--pc' as string]: slotColor ? factionColor(slotColor) : '#3a3f47' }}
                 disabled={!!busy || host || reserved || (!!net.locked && !codeText && !wasMine)}
                 onClick={() => join(s.seat, s.name)}
               >
@@ -74,8 +76,8 @@ export function JoinScreen() {
                   </div>
                 </div>
                 <div className="join-rule">
-                  Strength: {FACTION_SHEETS[s.faction].pairs[0].strength}
-                  {FACTION_SHEETS[s.faction].pairs[0].price ? ` Price: ${FACTION_SHEETS[s.faction].pairs[0].price}` : ''} Goal: {info.goal}
+                  Strength: {FACTION_SHEETS[s.faction].pairs[0]?.strength ?? ''}
+                  {FACTION_SHEETS[s.faction].pairs[0]?.price ? ` Price: ${FACTION_SHEETS[s.faction].pairs[0]?.price}` : ''} Goal: {info.goal}
                 </div>
                 <div className="join-status">
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />

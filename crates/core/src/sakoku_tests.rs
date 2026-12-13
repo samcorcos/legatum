@@ -184,6 +184,7 @@ fn a_vow_cannot_ride_with_a_declaration_or_a_signature() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     assert_eq!(validate_actions(&s, P0, &[ally, close()]).len(), 1);
     // A lone vow is fine, and so is accepting something that is not an Alliance (here, a proposal
@@ -209,6 +210,7 @@ fn a_closed_country_cannot_declare_war_or_ally_but_can_make_peace() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     // Open: both are legal.
     assert!(crate::diplomacy::check_order(&s, P0, &war).is_ok());
@@ -229,6 +231,7 @@ fn a_closed_country_cannot_declare_war_or_ally_but_can_make_peace() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     assert!(crate::diplomacy::check_order(&s, P0, &peace).is_ok());
     // A rival declaring war on India is legal: wars others declare are fought normally.
@@ -240,6 +243,52 @@ fn a_closed_country_cannot_declare_war_or_ally_but_can_make_peace() {
 }
 
 #[test]
+fn an_unmet_closed_country_is_refused_as_unmet_and_named_after_contact() {
+    for kind in [TreatyKind::OpenBorders, TreatyKind::Alliance] {
+        let mut s = world();
+        s.setup.deals = true;
+        let (india, byz) = (s.team_of(P0), s.team_of(P1));
+        let unmeet = |s: &mut GameState| {
+            let d = s.diplomacy.as_mut().unwrap();
+            d.contacts
+                .as_mut()
+                .unwrap()
+                .remove(&crate::diplomacy::pair(india, byz));
+        };
+        let offer = Order::ProposeTreaty {
+            to: india,
+            kind,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        };
+        // Unmet and open: the ordinary first-contact refusal.
+        unmeet(&mut s);
+        let err = crate::diplomacy::check_order(&s, P1, &offer).unwrap_err();
+        assert_eq!(err, crate::diplomacy::NOT_MET, "{kind:?}");
+        // Unmet and closed: the same refusal, so the vow and the name stay hidden.
+        close_now(&mut s);
+        let err = crate::diplomacy::check_order(&s, P1, &offer).unwrap_err();
+        assert_eq!(err, crate::diplomacy::NOT_MET, "{kind:?}");
+        // The closed proposer still hears about its own vow, even toward an unmet empire.
+        let back = Order::ProposeTreaty {
+            to: byz,
+            kind,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let err = crate::diplomacy::check_order(&s, P0, &back).unwrap_err();
+        assert!(err.contains("closed the country"), "{kind:?}: {err}");
+        // After contact the closed country is named.
+        s.diplomacy.as_mut().unwrap().meet(india, byz);
+        let err = crate::diplomacy::check_order(&s, P1, &offer).unwrap_err();
+        assert!(err.contains("closed the country"), "{kind:?}: {err}");
+        assert!(err.contains("India"), "{kind:?}: {err}");
+    }
+}
+
+#[test]
 fn a_pending_alliance_is_refused_once_the_country_is_closed() {
     let s = world();
     // P1 proposes an Alliance to India while it is open; India then closes the country.
@@ -248,6 +297,7 @@ fn a_pending_alliance_is_refused_once_the_country_is_closed() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     let mut orders = std::collections::BTreeMap::new();
     orders.insert(P1, vec![propose]);
@@ -472,6 +522,7 @@ fn a_teammate_cannot_sign_an_alliance_on_the_turn_india_closes() {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         }],
     );
     let (s, _) = crate::rules::resolve_turn(&s, &orders);

@@ -1,0 +1,9 @@
+Ha Long Bay (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow tranquil forward glide low over calm emerald-jade sea water weaving steadily between towering jungle-draped limestone karst pillars of Ha Long Bay in soft pearl-gold morning mist, with gentle ripples catching pale dawn light on the water. Refined painterly cinematic realism, muted jade water, deep moss green foliage, weathered pale gray limestone and soft ivory mist. Completely untamed ancient wilderness: no boats, junks, kayaks, docks, buoys, buildings, people, signs, text, logos, or fantasy. Native ambient sound only: gentle sea lapping against limestone cliffs, soft morning breeze and distant seabirds; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-ha-long-bay-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart ha-long-bay.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

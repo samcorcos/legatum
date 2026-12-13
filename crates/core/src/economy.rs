@@ -102,14 +102,25 @@ pub(crate) fn owner_tile_yields(
     })
 }
 
-/// What the tile would yield once its resource is improved: claim and release scoring.
+/// What the tile would yield once its resource is improved, in yields the owner can use: claim
+/// and release scoring.
 pub(crate) fn owner_tile_potential(
     state: &GameState,
     owner: PlayerId,
     tile: &crate::state::Tile,
 ) -> Yields {
     let player = state.player(owner);
-    crate::resources::tile_potential_yields(player.faction, tile, |t| player.techs.contains(&t))
+    let mut y = crate::resources::tile_potential_yields(player.faction, tile, |t| {
+        player.techs.contains(&t)
+    });
+    // The Inca have no Gold, so it never draws their borders.
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        player.faction,
+    ) {
+        y.gold = 0;
+    }
+    y
 }
 
 /// Owned tiles within the work radius, in hex order, except tiles barbarians hold. (A city
@@ -411,6 +422,9 @@ fn yields_for_item<const FULL: bool>(
     if owner.faction == Faction::Egypt && state.setup.rule_experiments.egypt_nile() {
         nile(state, city, item, &mut y);
     }
+    if owner.faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        mita_city(state, city, &mut y);
+    }
     // A Gold or Science project turns part of the city's Production into Gold or Science; after the
     // Nile, so an Egyptian city converts the build progress its surplus Food makes.
     if let Some(ProductionItem::Project { project }) = item
@@ -490,7 +504,73 @@ fn yields_for_item<const FULL: bool>(
             );
         }
     }
+    if owner.faction == Faction::Inca
+        && state.setup.rule_experiments.inca_mita()
+        && y.y.total.gold != 0
+    {
+        let gold = y.y.total.gold;
+        y.add("Mit'a: Inca use no Gold", Yields::new(0, 0, -gold, 0));
+    }
     y.y
+}
+
+/// Inca Mit'a moneyless economy (#1218): +25% Production in every city (rounded down on positive
+/// Production) and army Food upkeep deducted across cities instead of Gold upkeep.
+fn mita_city<const FULL: bool>(state: &GameState, city: &City, y: &mut YieldsBuilder<FULL>) {
+    let prod = y.y.total.production;
+    if prod > 0 {
+        let extra = (i64::from(prod) * i64::from(data::INCA_MITA_PRODUCTION_PERCENT) / 100) as i32;
+        if extra > 0 {
+            y.add("Mit'a (+25%)", Yields::new(0, extra, 0, 0));
+        }
+    }
+    let food_upkeep = inca_city_food_upkeep(state, city.id);
+    if food_upkeep > 0 {
+        y.add(
+            || format!("Mit'a army upkeep (-{food_upkeep} Food)"),
+            Yields::new(-food_upkeep, 0, 0, 0),
+        );
+    }
+}
+
+/// Total Food per turn paid by an Inca empire for military units beyond the free allowance.
+pub fn inca_army_food_upkeep_total(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction != Faction::Inca || !state.setup.rule_experiments.inca_mita() {
+        return 0;
+    }
+    let military = upkeep_unit_count(state, p) as i32;
+    (military - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP
+}
+
+/// Deterministic share of Inca's army Food upkeep borne by `city_id`: distributed evenly across
+/// non-resisting owned cities, with remainder assigned to the largest cities first (tie-break by
+/// lowest `CityId`). Resisting cities produce no yields and bear 0 share so capturing a resisting
+/// city cannot lower active cities' upkeep or artificially raise Imperial Granaries net Food.
+pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
+    let Some(city) = state.cities.get(&city_id) else {
+        return 0;
+    };
+    if city.resistance > 0 {
+        return 0;
+    }
+    let total = inca_army_food_upkeep_total(state, city.owner);
+    if total <= 0 {
+        return 0;
+    }
+    let mut owned: Vec<(std::cmp::Reverse<i32>, CityId)> = state
+        .cities_of(city.owner)
+        .filter(|c| c.resistance == 0)
+        .map(|c| (std::cmp::Reverse(c.population), c.id))
+        .collect();
+    owned.sort_unstable();
+    let n = owned.len() as i32;
+    if n == 0 {
+        return 0;
+    }
+    let Some(idx) = owned.iter().position(|&(_, id)| id == city_id) else {
+        return 0;
+    };
+    total / n + i32::from((idx as i32) < (total % n))
 }
 
 /// Whether an Egyptian city on the Nile rule turns its surplus Food into build progress: it does
@@ -631,14 +711,20 @@ fn yields_base<const FULL: bool>(
         }
     }
 
-    let center_terrain = state
-        .map
-        .get(city.pos)
+    let center_tile = state.map.get(city.pos);
+    let center_terrain = center_tile
         .map(|t| data::terrain_yields(owner.faction, t.terrain))
         .unwrap_or(Yields::ZERO);
     y.add("City center", CITY_CENTER_YIELDS + center_terrain);
+    if center_tile.is_some_and(crate::state::Tile::has_river) {
+        y.add(
+            "Fresh water (river)",
+            Yields::new(crate::rivers::RIVER_CITY_FOOD, 0, 0, 0),
+        );
+    }
 
     let mut tiles = Yields::ZERO;
+    let mut river_food = 0;
     let mut resources = Yields::ZERO;
     let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
@@ -688,14 +774,13 @@ fn yields_base<const FULL: bool>(
         }
     }
     for h in &y.y.worked {
-        tiles += state
-            .map
-            .get(*h)
-            .filter(|t| t.landmark.is_none())
-            .map(|t| data::terrain_yields(owner.faction, t.terrain))
-            .unwrap_or(Yields::ZERO);
+        if let Some(t) = state.map.get(*h).filter(|t| t.landmark.is_none()) {
+            tiles += data::terrain_yields(owner.faction, t.terrain);
+            river_food += crate::resources::tile_river_yields(t).food;
+        }
     }
     y.add("Worked tiles", tiles);
+    y.add("River tiles", Yields::new(river_food, 0, 0, 0));
     y.add(|| format!("Resources: {}", names.join(", ")), resources);
     y.add(
         || format!("Improvements: {}", imp_names.join(", ")),
@@ -805,6 +890,10 @@ fn yields_base<const FULL: bool>(
         if knows(TechId::PrintingPress) {
             y.add("Printing Press", Yields::new(0, 0, 0, 1));
         }
+    }
+    // Electricity: lit laboratories. +1 Science per University family.
+    if knows(TechId::Electricity) && data::has_building(&city.buildings, BuildingKind::University) {
+        y.add("Electricity: University", Yields::new(0, 0, 0, 1));
     }
 
     let rules = state.setup.rule_experiments;
@@ -917,6 +1006,9 @@ fn yields_base<const FULL: bool>(
 /// team close to winning (`diplomacy::upkeep_waived_by`): the waiver is its own line.
 pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     let mut b = Breakdown::default();
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return b;
+    }
     let Some(d) = state.diplomacy.as_ref() else {
         return b;
     };
@@ -929,13 +1021,16 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
         let other = if r.a == team { r.b } else { r.a };
         let kind = crate::diplomacy::TreatyKind::Alliance;
         let upkeep = kind.upkeep_for_cities(state.cities_of(p).count());
-        let partner = crate::scoring::team_label(state, other);
+        let partner = crate::diplomacy::empire_label(state, other);
         b.add(format!("{kind:?} with {partner}"), upkeep);
         if let Some(winner) = crate::diplomacy::upkeep_waived_by(state, team, other) {
             b.add(
                 format!(
                     "{kind:?} with {partner} (free while at War with {}, close to winning)",
-                    crate::scoring::team_label(state, winner)
+                    state.diplomacy.as_ref().map_or_else(
+                        || crate::diplomacy::empire_label(state, winner),
+                        |d| crate::diplomacy::empire_label_seen(state, d, &[team], winner)
+                    )
                 ),
                 -upkeep,
             );
@@ -1007,6 +1102,9 @@ pub(crate) fn upkeep_breakdown_with_military(
     p: PlayerId,
     military: i32,
 ) -> Breakdown {
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return Breakdown::default();
+    }
     let paid = (military - FREE_MILITARY_UNITS).max(0);
     let mut b = Breakdown::default();
     b.add(
@@ -1031,7 +1129,7 @@ pub(crate) fn upkeep_breakdown_with_military(
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
-        b.add(city_upkeep_label(state), gross);
+        b.add(city_upkeep_label(state, p), gross);
     }
     if !offices.is_empty() {
         b.parts.push((revenue_offices_label(&offices), -offset));
@@ -1041,23 +1139,42 @@ pub(crate) fn upkeep_breakdown_with_military(
 }
 
 /// The breakdown line for city upkeep.
-pub fn city_upkeep_label(state: &GameState) -> String {
+pub fn city_upkeep_label(state: &GameState, p: PlayerId) -> String {
     format!(
         "City upkeep (free up to {} cities, max {} Gold/city)",
-        state.setup.rule_experiments.city_upkeep_free(),
+        city_upkeep_free(state, p),
         crate::data::CITY_UPKEEP_RATE_CAP
     )
 }
 
+/// The cities this empire owns free of city upkeep: the base count, one more with Code of Laws.
+pub fn city_upkeep_free(state: &GameState, p: PlayerId) -> i32 {
+    state.setup.rule_experiments.city_upkeep_free()
+        + if state.player(p).techs.contains(&TechId::CodeOfLaws) {
+            data::CODE_OF_LAWS_FREE_CITIES
+        } else {
+            0
+        }
+}
+
 pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return 0;
+    }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities, liable)
+    city_upkeep_total(state, p, cities, liable)
 }
 
 fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(p).faction,
+    ) {
+        return (0, 0, Vec::new());
+    }
     let cities = state.cities_of(p).count() as i32;
-    let gross = city_upkeep_total(state, cities, cities);
+    let gross = city_upkeep_total(state, p, cities, cities);
     let net = city_upkeep(state, p);
     let mut offices: Vec<_> = exempt_india_cities(state, p)
         .map(|city| city.name.clone())
@@ -1082,18 +1199,22 @@ fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &
     })
 }
 
-fn city_upkeep_total(state: &GameState, cities: i32, liable: i32) -> i32 {
+fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -> i32 {
     state
         .setup
         .rule_experiments
-        .city_upkeep_with_liable(cities, liable)
+        .city_upkeep_with_free(cities, liable, city_upkeep_free(state, p))
 }
 
 /// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
 pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
+    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
+        return 0;
+    }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities + 1, liable + 1) - city_upkeep_total(state, cities, liable)
+    city_upkeep_total(state, p, cities + 1, liable + 1)
+        - city_upkeep_total(state, p, cities, liable)
 }
 
 /// Gold saved each turn if this owned city builds an Indian Revenue Office now.
@@ -1110,7 +1231,7 @@ pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
     }
     let cities = state.cities_of(p).count() as i32;
     let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, cities, liable) - city_upkeep_total(state, cities, liable - 1)
+    city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
 }
 
 /// Food a city needs to grow, less decadence (rounding down once).
@@ -1214,7 +1335,10 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
     }
     let upkeep = upkeep(state, p);
     let administration = city_upkeep(state, p);
-    if crate::eras::all_researched(&state.player(p).techs)
+    if !data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(p).faction,
+    ) && crate::eras::all_researched(&state.player(p).techs)
         && state.player(p).science_conversion == ScienceConversion::Gold
     {
         gold.add(
@@ -1252,7 +1376,7 @@ pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -
     }
     let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
     if gross > 0 {
-        gold.add(city_upkeep_label(state), -gross);
+        gold.add(city_upkeep_label(state, p), -gross);
     }
     if !offices.is_empty() {
         gold.parts.push((revenue_offices_label(&offices), offset));
@@ -1381,6 +1505,18 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
         },
         discounted - base,
     );
+    // Education: scholars read abroad. A technology another empire knows costs a further 5% of
+    // its listed cost less.
+    if others > 0 && state.player(p).techs.contains(&TechId::Education) {
+        let further = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
+        b.add(
+            format!(
+                "Education (a further {}%)",
+                data::EDUCATION_DIFFUSION_PERCENT
+            ),
+            further - discounted,
+        );
+    }
     if state.setup.rule_experiments.city_research {
         let extra = (state.cities_of(p).count() as i32 - 2).max(0);
         b.add(
@@ -1440,6 +1576,32 @@ fn first_settler_discount(item: ProductionItem, trained: i32, cost: i32) -> i32 
     }
 }
 
+/// Authoritative Production cost of a Settler given `rules`, `faction`, whether the empire
+/// knows `TechId::MilitaryScience`, and `scale = (cities + live_settlers).saturating_sub(1)`.
+/// Shared between `production_cost`, `projected_raze_lost_aircraft_from_view`, and previews.
+pub fn settler_production_cost_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    has_military_science: bool,
+    scale: i32,
+) -> i32 {
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let base = rules.base_production_cost(faction, item) + rules.settler_cost_step() * scale;
+    let full = if faction == Faction::Sparta && !rules.rule_off(FactionRule::SpartaPremium) {
+        (base * 3 + 1) / 2
+    } else {
+        base
+    };
+    let discounted = if has_military_science {
+        full * 90 / 100
+    } else {
+        full
+    };
+    discounted + first_settler_discount(item, scale, discounted)
+}
+
 /// `production_cost` as if the owner had trained `trained` Settlers.
 fn production_cost_after(
     state: &GameState,
@@ -1447,6 +1609,18 @@ fn production_cost_after(
     item: ProductionItem,
     trained: i32,
 ) -> i32 {
+    if item
+        == (ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        })
+    {
+        return settler_production_cost_for(
+            &state.setup.rule_experiments,
+            state.player(owner).faction,
+            state.player(owner).techs.contains(&TechId::MilitaryScience),
+            trained,
+        );
+    }
     let full = undiscounted_production_cost(state, owner, item, trained);
     full + first_settler_discount(item, trained, full)
 }
@@ -1478,6 +1652,8 @@ fn undiscounted_production_cost(
         (faction_cost * 3 + 1) / 2
     } else if mongols_horse_discount(state, owner, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
+    } else if russia_conscription_applies(state, owner, item) {
+        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
     } else {
         faction_cost
     };
@@ -1513,7 +1689,34 @@ pub fn mongols_horse_discount(
         && matches!(item, ProductionItem::Unit { unit } if data::is_horse_mounted(unit))
 }
 
-fn military_science_discount(
+/// Russia's Mass Conscription (#1217): halves Production (and Gold) cost of land military units
+/// (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft), requires city population >= 2,
+/// and consumes 1 population on completion or purchase.
+pub fn russia_conscription_applies(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> bool {
+    state.player(owner).faction == Faction::Russia
+        && !state
+            .setup
+            .rule_experiments
+            .rule_off(FactionRule::RussiaConscription)
+        && matches!(item, ProductionItem::Unit { unit } if data::is_conscript_unit(unit))
+}
+
+/// Whether completing or buying `item` consumes 1 city population (and requires population >= 2).
+pub fn consumes_population(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> bool {
+    item == ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    } || russia_conscription_applies(state, owner, item)
+}
+
+pub(crate) fn military_science_discount(
     state: &GameState,
     owner: crate::types::PlayerId,
     item: ProductionItem,
@@ -1547,7 +1750,7 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
                     building: BuildingKind::UpgradeWalls,
                 })
             {
-                data::upgrade_walls_cost(city.wall_tier())
+                data::upgrade_walls_cost(city.walls_upgrades)
             } else {
                 production_cost(state, city.owner, item)
             }
@@ -1556,8 +1759,9 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
     )
 }
 
-/// The Gold a purchase costs this empire, in percent of the Production price: 175 for the Swiss
-/// (`swiss_cheap_buys`), 200 for everyone else.
+/// The base Gold rate a purchase costs this empire, in percent of the Production price: 175 for
+/// the Swiss (`swiss_cheap_buys`), 200 for everyone else. Banking's discount applies alongside
+/// this rate before final Gold rounding (`buy_discount_percent`, `buy_gold_price`).
 pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     if state.player(owner).faction == Faction::Switzerland
         && !state
@@ -1569,6 +1773,37 @@ pub fn buy_percent(state: &GameState, owner: PlayerId) -> i32 {
     } else {
         BUY_COST_PERCENT
     }
+}
+
+/// Percentage discount applied to production Gold purchases (`BANKING_BUY_DISCOUNT_PERCENT` once
+/// Banking is researched, 0 otherwise).
+pub fn buy_discount_percent(state: &GameState, owner: PlayerId) -> i32 {
+    if state.player(owner).techs.contains(&TechId::Banking) {
+        BANKING_BUY_DISCOUNT_PERCENT
+    } else {
+        0
+    }
+}
+
+/// Final Gold price for `production` at `gold_percent` and `discount_percent`, carrying the exact
+/// combined multiplier through to final integer rounding so e.g. Swiss 175% × 90% (= 157.5%)
+/// yields 315 Gold on a 200-Production item rather than truncating 157.5% to 157% (314 Gold).
+pub fn buy_gold_price(production: i32, gold_percent: i32, discount_percent: i32) -> i32 {
+    (i64::from(production) * i64::from(gold_percent) * i64::from(100 - discount_percent) / 10_000)
+        as i32
+}
+
+/// Final Gold price for `production` for `owner`.
+pub fn buy_price_for(state: &GameState, owner: PlayerId, production: i32) -> i32 {
+    buy_gold_price(
+        production,
+        buy_percent(state, owner),
+        buy_discount_percent(state, owner),
+    )
+}
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
 }
 
 /// Items that can never be bought, only produced: initial Walls, the Walls of Constantinople and
@@ -1610,11 +1845,10 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
         undiscounted_production_cost(state, city.owner, item, scale)
     };
     let total = full + first_settler_discount(item, scale, full);
-    let percent = buy_percent(state, city.owner);
-    let price = total * percent / 100;
+    let price = buy_price_for(state, city.owner, total);
     debug_assert_eq!(
         Some(price),
-        buy_quote(state, city, item).map(|q| q.production.total * q.gold_percent / 100)
+        buy_quote(state, city, item).map(|q| q.gold_price(0))
     );
     Some(price)
 }
@@ -1624,7 +1858,19 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
 pub struct BuyQuote {
     pub production: Breakdown,
     pub gold_percent: i32,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub discount_percent: i32,
     pub additional_settler_production: i32,
+}
+
+impl BuyQuote {
+    pub fn gold_price(&self, extra_production: i32) -> i32 {
+        buy_gold_price(
+            self.production.total + extra_production,
+            self.gold_percent,
+            self.discount_percent,
+        )
+    }
 }
 
 pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option<BuyQuote> {
@@ -1651,7 +1897,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => {
-            let cost = data::upgrade_walls_cost(city.wall_tier());
+            let cost = data::upgrade_walls_cost(city.walls_upgrades);
             (cost, cost)
         }
         ProductionItem::Unit { unit } => (
@@ -1712,6 +1958,12 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
             production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
         );
     }
+    if russia_conscription_applies(state, city.owner, item) {
+        production.add(
+            "Russia: Mass Conscription -50%",
+            production.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - production.total,
+        );
+    }
     if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
     {
         production.add("Repair (50%)", production.total / 2 - production.total);
@@ -1730,6 +1982,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     Some(BuyQuote {
         production,
         gold_percent: buy_percent(state, city.owner),
+        discount_percent: buy_discount_percent(state, city.owner),
         additional_settler_production: additional,
     })
 }
@@ -1797,6 +2050,15 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(city.owner).faction,
+    ) {
+        return Some((
+            BuyBlock::NotBuyable,
+            R::word(|| data::INCA_NO_GOLD_REASON.into()),
+        ));
+    }
     if state.player(city.owner).faction == Faction::Egypt
         && state.setup.rule_experiments.egypt_construction()
         && matches!(item, ProductionItem::Building { .. })
@@ -1856,19 +2118,31 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
             }),
         ));
     }
-    if item
-        == (ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        })
-        && city.population < SETTLER_MIN_POP
-    {
+    if consumes_population(state, city.owner, item) && city.population < SETTLER_MIN_POP {
+        let name = match item {
+            ProductionItem::Unit { unit } => {
+                data::unit_name_for(state.player(city.owner).faction, unit)
+            }
+            _ => "Settler",
+        };
         return Some((
             BuyBlock::SettlerPopulation,
             R::word(|| {
-                format!(
-                    "Settler needs population {SETTLER_MIN_POP} (currently {})",
-                    city.population
-                )
+                if item
+                    == (ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    })
+                {
+                    format!(
+                        "Settler needs population {SETTLER_MIN_POP} (currently {})",
+                        city.population
+                    )
+                } else {
+                    format!(
+                        "{name} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
+                        city.population
+                    )
+                }
             }),
         ));
     }
@@ -1882,7 +2156,10 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
                 {
                     return data::faction_unavailable_reason(item, faction).expect("no horses");
                 }
-                format!("{} cannot be bought", crate::rules::cities::item_name(item))
+                format!(
+                    "{} cannot be bought",
+                    crate::rules::cities::item_name_for(faction, item)
+                )
             }),
         ));
     };
@@ -2270,23 +2547,18 @@ pub(crate) fn production_check_at_era<R: Reason>(
             let level = city.wall_tier();
             if level == 0 {
                 Some(R::word(|| "Build Walls first.".into()))
-            } else if city.walls_damage > 0 && (level >= data::MAX_WALL_TIER || level > era) {
-                // At the cap, a damaged bar is repaired instead (Repair Walls).
-                None
-            } else if level >= data::MAX_WALL_TIER {
-                Some(R::word(|| {
-                    format!(
-                        "Walls are at level {}, the top level.",
-                        data::wall_level_label(level)
-                    )
-                }))
-            } else if level > era {
-                Some(R::word(|| {
-                    format!(
-                        "Walls are at level {}, the most you can have until you reach the next era.",
-                        data::wall_level_label(level)
-                    )
-                }))
+            } else if city.walls_upgrades >= data::MAX_WALL_UPGRADES {
+                if city.walls_damage > 0 {
+                    // At the cap, a damaged bar is repaired instead (Repair Walls).
+                    None
+                } else {
+                    Some(R::word(|| {
+                        format!(
+                            "Walls are at maximum fortification (+{}%).",
+                            data::WALL_UPGRADE_BONUS_PERCENT * i32::from(data::MAX_WALL_UPGRADES)
+                        )
+                    }))
+                }
             } else {
                 None
             }
@@ -2302,8 +2574,8 @@ pub(crate) fn production_check_at_era<R: Reason>(
             building_check_at_era(state, city, building, starting, era)
                 .or_else(|| crate::landmarks::check(state, city, building, tile))
         }
-        // As in Civ 6, a Settler needs population 2 to be chosen, queued or continued: it
-        // consumes one population on completion.
+        // As in Civ 6, a Settler (and Russian Mass Conscription land military) needs population 2
+        // to be chosen, queued or continued: it consumes one population on completion.
         ProductionItem::Unit {
             unit: UnitKind::Settler,
         } if city.population < SETTLER_MIN_POP => Some(R::word(|| {
@@ -2312,6 +2584,18 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 city.population
             )
         })),
+        ProductionItem::Unit { unit }
+            if russia_conscription_applies(state, city.owner, item)
+                && city.population < SETTLER_MIN_POP =>
+        {
+            Some(R::word(|| {
+                format!(
+                    "{} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
+                    data::unit_name_for(state.player(city.owner).faction, unit),
+                    city.population
+                )
+            }))
+        }
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }
@@ -2383,6 +2667,7 @@ mod tests {
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
+            walls_upgrades: 0,
             walls_damage: 0,
             hp: CITY_HP,
             grown_tiles: Vec::new(),
@@ -2394,6 +2679,7 @@ mod tests {
             walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
+            razing: false,
         }
     }
 
@@ -2546,5 +2832,29 @@ mod tests {
         s.cities.get_mut(&CityId(2)).unwrap().owner = p1;
         assert_eq!(settler_scale_count(&s, p0), 0);
         assert_eq!(production_cost(&s, p0, settler), 70);
+    }
+
+    #[test]
+    fn inca_many_cities_never_incur_gold_city_upkeep_or_bankruptcy() {
+        let mut setup = GameSetup::all_ai(2);
+        setup.players[0].faction = Faction::Inca;
+        let mut s = blank_game(&setup, Map::new(24, 24, Terrain::Grassland));
+        let p0 = PlayerId(0);
+        let (c1, _) = owned_city(&mut s);
+        for i in 2..=10 {
+            let mut city = s.cities[&c1].clone();
+            city.id = CityId(i);
+            city.name = format!("Inca City {i}");
+            city.pos = Hex::from_offset((i as i32 * 2) % 20, (i as i32 * 3) % 20);
+            city.is_capital = false;
+            s.cities.insert(city.id, city);
+        }
+        let income = player_income(&s, p0);
+        assert_eq!(income.upkeep, 0);
+        assert_eq!(
+            income.gold.total, 0,
+            "Inca must never incur negative Gold city upkeep: {:?}",
+            income.gold.parts
+        );
     }
 }

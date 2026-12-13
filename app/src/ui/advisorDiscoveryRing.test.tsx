@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -63,6 +63,9 @@ it('rings modernization, aircraft recon and a supported teammate ping', () => {
   view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }];
   mounted.rerender(<AirWing city={city} view={view} planeId={500} />);
   expect(targetElement({ kind: 'control', name: 'airRecon' })?.textContent).toContain('Recon');
+  view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 40, resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] } }];
+  mounted.rerender(<AirWing city={city} view={view} planeId={500} />);
+  expect(targetElement({ kind: 'control', name: 'heal' })?.textContent).toContain('Heal');
   useGame.setState({ canPing: () => true });
   mounted.rerender(<PingControl />);
   expect(targetElement({ kind: 'control', name: 'ping' })?.textContent).toContain('Ping');
@@ -87,6 +90,37 @@ it('rings the Pillage action button on UnitPanel when pillage is available', () 
   };
   render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
   expect(targetElement({ kind: 'control', name: 'pillage' })?.textContent).toContain('Pillage Farm');
+});
+
+it('rings the inline veteran promotion picker on UnitPanel when promotion_choices is available', () => {
+  const original = view.units.find((u) => u.owner === view.me)!;
+  const unit: UnitView = {
+    ...original,
+    kind: 'Spearman',
+    military: true,
+    xp: 15,
+    promotion_choices: ['Bulwark', 'Shock'],
+  };
+  render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
+  const el = targetElement({ kind: 'control', name: 'promote' });
+  expect(el?.getAttribute('data-testid')).toBe('veteran-promotion-picker');
+  expect(el?.textContent).toContain('Bulwark');
+  expect(el?.textContent).toContain('Shock');
+});
+
+it('rings the inline veteran rename button on UnitPanel when a level-3+ military unit is selected', () => {
+  const original = view.units.find((u) => u.owner === view.me)!;
+  const unit: UnitView = {
+    ...original,
+    kind: 'Spearman',
+    military: true,
+    level: 3,
+    name: null,
+  };
+  render(<div className="unit-panel"><UnitPanel unit={unit} view={view} /></div>);
+  const el = targetElement({ kind: 'control', name: 'renameVeteran' });
+  expect(el?.getAttribute('data-testid')).toBe('unit-rename-btn');
+  expect(el?.textContent).toContain('Name unit');
 });
 
 it('rings the exact rival row named in the diplomacy lesson even when another met rival leads on VP', () => {

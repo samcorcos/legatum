@@ -138,7 +138,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const era0 = TECHS.filter((t) => TECH_ERA[t] === 0);
     const sets: [string, TechId[], string, string][] = [
       ['Horseman', era0, 'Horseman', '20-picker-horseman'],
-      ['Cataphract', [...era0, 'IronWorking' as TechId], 'Cataphract', '21-picker-cataphract'],
+      ['Cataphract', [...era0, 'Horsemanship', 'IronWorking'], 'Cataphract', '21-picker-cataphract'],
       ['Knight', [...TECHS.filter((t) => TECH_ERA[t] <= 1), 'Feudalism' as TechId, 'Chivalry' as TechId], 'Knight', '22-picker-knight'],
     ];
     const texts: string[] = [];

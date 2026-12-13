@@ -10,3 +10,9 @@ Twelve-second historical reconstruction of a newly completed great imperial chur
 Review v2: calligraphy removed; figurative angel mosaics remain alongside geometric ornament. Artistic Byzantine reconstruction, not a verified exact reconstruction of 537 decoration.
 
 Cut: ffmpeg -i HagiaSophia-v2.mp4 -t 12.032 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=11.532:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=11.332:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-HagiaSophia.mp4
+
+# Audio fix (2026-12-09, #1221): Removed soft wordless choral drone at 5.0-12.0 s by looping the clean 0.0-4.5 s stone hall footsteps/ambience (`-c:v copy`, bit-identical 720p video).
+# Delivery: https://cinematics.playlegatum.com/wonders/HagiaSophia/02e580e052623326cced51c90af24002ce1e9c5424f21a1d452b7f5955ccd12d.mp4
+# SHA-256: 02e580e052623326cced51c90af24002ce1e9c5424f21a1d452b7f5955ccd12d
+# Bytes: 1407729
+# Duration: 12.000 s

@@ -16,6 +16,8 @@ export function soundHooksForMoments(moments: readonly Moment[], events: readonl
       : e?.type === 'CityFounded' ? 'cityFounded' : e?.type === 'CityCaptured' ? 'cityCaptured'
       : e?.type === 'ProductionCompleted' ? m.tier === 'legendary' ? 'greatWork' : 'buildingComplete'
       : e?.type === 'EraObjectiveScored' || e?.type === 'FactionGoalCompleted' ? 'greatWork'
+      // Your unit earning its name: the great-work lift, voiced by the major sting.
+      : e?.type === 'UnitNamed' ? 'greatWork'
       // A treaty taking effect for your team: the small lift, voiced by its card's tier sting.
       : e?.type === 'ProposalAccepted' && m.treaty ? 'vpGained' : null;
     // Your own era-up is the biggest tech moment of the game: it takes the organic india sting, not the tech pluck.

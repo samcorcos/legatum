@@ -1,6 +1,6 @@
 //! The scripted AI's personality: five 0-100 knobs, with defaults per faction.
 
-use legatum_core::Faction;
+use legatum_core::{AiDifficulty, Faction};
 use serde::{Deserialize, Serialize};
 
 /// Each knob is 0-100. Higher means "care more about this".
@@ -54,7 +54,25 @@ impl Knobs {
             Faction::Athens => Knobs::new(73, 39, 100, 65, 49),
             Faction::Aztecs => Knobs::new(75, 65, 60, 55, 65),
             Faction::Egypt => Knobs::new(70, 55, 45, 90, 35),
-            Faction::Rome => Knobs::new(75, 65, 55, 55, 65),
+            Faction::Rome => Knobs::new(65, 70, 75, 80, 65),
+            Faction::Russia => Knobs::new(75, 70, 65, 85, 55),
+            Faction::Inca => Knobs::new(75, 60, 75, 95, 45),
+        }
+    }
+
+    /// Base personality before difficulty scaling. Hard-only faction retunes live here
+    /// (Easy and Normal retain `for_faction` to preserve tape pins):
+    /// - Hard Mongols: cannot build Walls, so economy/science/war discipline keeps cities safe.
+    /// - Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
+    ///   aggression so strong T100-T150 empires convert instead of stalling at T200+.
+    /// - Hard Byzantium: balanced expansion/economy/science/offense to fund Buy a city and
+    ///   protect Constantinople without pre-upkeep military bloat.
+    pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
+        match (faction, difficulty) {
+            (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
+            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 58, 95, 100, 25),
+            (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
+            _ => Self::for_faction(faction),
         }
     }
 
@@ -103,6 +121,66 @@ mod tests {
         for f in Faction::ALL {
             let k = Knobs::for_faction(f);
             assert_eq!(k, k.clamped());
+            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+                let kd = Knobs::for_faction_difficulty(f, d);
+                assert_eq!(kd, kd.clamped());
+            }
+        }
+    }
+
+    #[test]
+    fn hard_aztecs_knobs_leave_easy_normal_and_other_factions_unchanged() {
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Aztecs, AiDifficulty::Hard),
+            Knobs::new(95, 58, 95, 100, 25)
+        );
+        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            assert_eq!(
+                Knobs::for_faction_difficulty(Faction::Aztecs, d),
+                Knobs::for_faction(Faction::Aztecs)
+            );
+        }
+        for f in Faction::ALL {
+            if !matches!(f, Faction::Aztecs | Faction::Mongols | Faction::Byzantium) {
+                assert_eq!(
+                    Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                    Knobs::for_faction(f)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn hard_faction_knobs_preserve_easy_and_normal() {
+        use legatum_core::AiDifficulty;
+        for f in [Faction::Mongols, Faction::Byzantium] {
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Easy),
+                Knobs::for_faction(f)
+            );
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Normal),
+                Knobs::for_faction(f)
+            );
+            let hard = Knobs::for_faction_difficulty(f, AiDifficulty::Hard);
+            assert_eq!(hard, hard.clamped());
+        }
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard).aggression,
+            0
+        );
+        assert_eq!(
+            Knobs::for_faction_difficulty(Faction::Byzantium, AiDifficulty::Hard),
+            Knobs::new(70, 65, 95, 100, 45)
+        );
+        for f in Faction::ALL
+            .into_iter()
+            .filter(|f| !matches!(*f, Faction::Mongols | Faction::Aztecs | Faction::Byzantium))
+        {
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                Knobs::for_faction(f)
+            );
         }
     }
 }

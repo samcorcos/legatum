@@ -1,13 +1,25 @@
-// The battle forecast for the selected unit at a target tile, with its cards: the forecast, a city assault's pooled fight, and a mounted archer's shot beside its charge.
-import { useMemo } from 'react';
-import type { AlongsideAttack, BattleForecast, CityAssaultForecast, Hex, Order, PlayerView, UnitView } from '../types';
+// The battle forecast for the selected unit at a target tile, with its cards: the forecast, a city assault's pooled fight, a combined field-unit forecast, and a mounted archer's shot beside its charge.
+import { coarsePointer } from '../ui/useCoarsePointer';
+import { useMemo, useRef } from 'react';
+import type {
+  AlongsideAttack,
+  BattleForecast,
+  CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
+  Hex,
+  Order,
+  PlayerView,
+  UnitView,
+} from '../types';
 import type { GameClient } from '../client';
 import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
-import { enemyAt, rangedEnemyAt } from '../commands';
+import { emptyCampAt, enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
-import { planTurnsFromNow, previewPath } from '../path';
+import { planTurns, previewPath } from '../path';
 import { atWar } from '../diplomacy';
+import { perkMovementBonus } from '../promotion';
 import type { PartnerForecast } from '../ui/ForecastCard';
 
 export interface BattlePreview {
@@ -15,6 +27,8 @@ export interface BattlePreview {
   blockedShot: string | null;
   forecast: BattleForecast | null;
   assault: CityAssaultForecast | null;
+  /** Wave-based combined forecast against a visible hostile field unit when 2+ attacks/city fire target it. */
+  combined: CombinedUnitForecast | null;
   /** A mounted archer out of ranged mode: why the shot is not on offer beside its charge. */
   shotWhy: string | null;
   shotForecast: BattleForecast | null;
@@ -22,21 +36,89 @@ export interface BattlePreview {
   partners: PartnerForecast[];
 }
 
-/** A queued charge counts in the whole fight only if it reaches the target this turn: next to it with moves left, or on
- * its route (the stored waypoints of a confirmed path, else the planned way there) with every step inside the moves it
- * has left. One still on its way arrives later and changes nothing now. */
+/** A queued charge counts in the whole fight only if it reaches the target on the coming turn:
+ * next to it with movement, or on its route (the stored waypoints of a confirmed path, else the
+ * planned way there) with every step inside the coming turn's full moves (plus road/Coast bonus
+ * and any queued movement-perk promotion). `unit.moves_left` in `PlayerView` is what remained
+ * after last turn's resolution (`reset_turn` refreshes it at the start of the coming turn). */
+/** The unit's moves this turn: its full moves plus a movement perk queued this turn, which core applies before movement. */
+export function turnMaxMoves(unit: UnitView, orders: readonly Order[]): number {
+  const promote = orders.find(
+    (o): o is Extract<Order, { type: 'PromoteUnit' }> =>
+      o.type === 'PromoteUnit' && o.unit === unit.id && !!unit.promotion_choices?.includes(o.perk),
+  );
+  return unit.max_moves + (promote ? perkMovementBonus(promote.perk) : 0);
+}
+
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
-  const u = view.units.find((v) => v.id === unitId);
-  if (!u || u.moves_left <= 0) return false;
-  if (distance(u.pos, target) === 1) return true;
+  const raw = view.units.find((v) => v.id === unitId);
+  if (!raw) return false;
+  const maxMoves = turnMaxMoves(raw, orders);
+  if (maxMoves <= 0) return false;
   const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
-  const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, u.pos, target, [...orders], u.id);
+  if (distance(raw.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
+  const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, raw.pos, target, [...orders], raw.id);
   if (!path || path.length === 0) return false;
-  return planTurnsFromNow(view, path, u).every((step) => step.turn === 1);
+  return planTurns(view, path, raw.pos, maxMoves, undefined, { ...raw, max_moves: maxMoves }).every((step) => step.turn === 1);
+}
+
+/** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
+export function combinedAttacksAt(
+  view: PlayerView,
+  target: Hex,
+  orders: readonly Order[],
+  hovered?: CombinedAttackInput | null,
+): CombinedAttackInput[] {
+  const out: CombinedAttackInput[] = [];
+  for (const o of orders) {
+    if (o.type === 'AirStrike' && hexEq(o.target, target)) {
+      out.push({ unit: o.plane, kind: 'Air' });
+    } else if (o.type === 'RangedAttack' && hexEq(o.target, target)) {
+      out.push({ unit: o.unit, kind: 'Ranged' });
+    } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders)) {
+      out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path: o.path } : { unit: o.unit, kind: 'Melee' });
+    }
+  }
+  if (hovered) {
+    if (!hovered.path?.length && hovered.kind === 'Melee') {
+      const queued = orders.find(
+        (o): o is Extract<Order, { type: 'MoveUnitPath' }> =>
+          o.type === 'MoveUnitPath' && o.unit === hovered.unit && hexEq(o.to, target),
+      );
+      if (queued) {
+        if (reachesThisTurn(view, hovered.unit, target, orders)) {
+          out.push({ ...hovered, path: queued.path });
+        }
+        return out;
+      }
+    }
+    out.push(hovered);
+  }
+  return out;
+}
+
+/** Viewer military units with a queued non-attack move away from their starting tile this turn. */
+export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
+  const isHostileAt = (h: Hex) =>
+    view.units.some((v) => hexEq(v.pos, h) && v.military && v.hp > 0 && atWar(view, v.owner))
+    || view.cities.some((c) => hexEq(c.pos, h) && atWar(view, c.owner));
+  const out: number[] = [];
+  for (const o of orders) {
+    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
+    const u = view.units.find((v) => v.id === o.unit && v.owner === view.me && v.military && v.max_moves > 0);
+    if (!u || hexEq(o.to, u.pos)) continue;
+    if (o.type === 'MoveUnitPath' && o.path.length === 0) continue;
+    const firstStep = o.type === 'MoveUnitPath' ? o.path[0] : (distance(u.pos, o.to) === 1 ? o.to : null);
+    // An adjacent attack on a visible hostile military unit or city fights in place rather than
+    // vacating `u.pos` before round-1 movement.
+    if (firstStep && isHostileAt(firstStep)) continue;
+    out.push(u.id);
+  }
+  return out;
 }
 
 export function useBattlePreview(
-  client: Pick<GameClient, 'forecast' | 'assault'> | null | undefined,
+  client: Pick<GameClient, 'forecast' | 'assault' | 'combinedForecast'> | null | undefined,
   view: PlayerView | null,
   ownSel: UnitView | null,
   target: Hex | null | undefined,
@@ -44,19 +126,36 @@ export function useBattlePreview(
   orders: readonly Order[] | undefined,
   forecastTick: number,
 ): BattlePreview {
+  // Monotonic queue revision for online guest combined-forecast staleness checks.
+  const queueRevRef = useRef(0);
+  const lastOrdersRef = useRef<readonly Order[] | undefined>(orders);
+  if (lastOrdersRef.current !== orders) {
+    lastOrdersRef.current = orders;
+    queueRevRef.current += 1;
+  }
+  const queueRev = queueRevRef.current;
+
+  const pendingPromotions = useMemo(
+    () => (orders ?? []).flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : [])),
+    [orders],
+  );
+
   const blockedShot = mode === 'ranged' && ownSel && view && target
     && distance(ownSel.pos, target) <= ownSel.range
     ? shotBlockReason(view, ownSel.pos, target, ownSel.kind) : null;
   const forecast: BattleForecast | null = useMemo(() => {
     if (!client || !view || !ownSel || !ownSel.military || !target) return null;
-    if (!enemyAt(view, target)) return null;
+    if (!enemyAt(view, target) && !(mode === 'ranged' && emptyCampAt(view, target))) return null;
     if (mode === 'ranged' && (distance(ownSel.pos, target) > ownSel.range || blockedShot)) return null;
     try {
-      return client.forecast(view.me, ownSel.id, target, mode === 'ranged' ? 'Ranged' : 'Melee');
+      const m = mode === 'ranged' ? 'Ranged' : 'Melee';
+      return pendingPromotions.length > 0
+        ? client.forecast(view.me, ownSel.id, target, m, pendingPromotions)
+        : client.forecast(view.me, ownSel.id, target, m);
     } catch {
       return null;
     }
-  }, [client, view, ownSel, target, mode, forecastTick, blockedShot]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, target, mode, pendingPromotions, forecastTick, blockedShot]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The whole fight at an enemy city: core pools this attack with every other attack of yours queued on the same tile this turn.
   const assault: CityAssaultForecast | null = useMemo(() => {
@@ -68,11 +167,39 @@ export function useBattlePreview(
       return [];
     });
     try {
-      return client.assault(view.me, ownSel.id, target, forecast.ranged ? 'Ranged' : 'Melee', alongside);
+      const m = forecast.ranged ? 'Ranged' : 'Melee';
+      return pendingPromotions.length > 0
+        ? client.assault(view.me, ownSel.id, target, m, alongside, pendingPromotions)
+        : client.assault(view.me, ownSel.id, target, m, alongside);
     } catch {
       return null;
     }
-  }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, forecast, target, orders, pendingPromotions, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wave-based combined forecast against a visible hostile field unit (works both with and without a selected unit).
+  const combined: CombinedUnitForecast | null = useMemo(() => {
+    if (!client?.combinedForecast || !view || !target) return null;
+    // Cities keep `assault`.
+    if (view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
+    const def = view.units.find((u) => hexEq(u.pos, target) && u.military && u.hp > 0 && atWar(view, u.owner));
+    if (!def) return null;
+    const hovered: CombinedAttackInput | null = ownSel && forecast
+      ? { unit: ownSel.id, kind: forecast.ranged ? 'Ranged' : 'Melee' }
+      : null;
+    const attacks = combinedAttacksAt(view, target, orders ?? [], hovered);
+    if (attacks.length === 0) return null;
+    const departing = departingFriendlyUnits(view, orders ?? []);
+    try {
+      const res = pendingPromotions.length > 0
+        ? client.combinedForecast(view.me, target, attacks, queueRev, departing, pendingPromotions)
+        : client.combinedForecast(view.me, target, attacks, queueRev, departing);
+      if (!res) return null;
+      const sources = res.attacks.length + (res.city_fire?.length ?? 0);
+      return sources >= 2 ? res : null;
+    } catch {
+      return null;
+    }
+  }, [client, view, ownSel, forecast, target, orders, pendingPromotions, forecastTick, queueRev]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A Keshig (a mounted archer) shoots or charges. Out of ranged mode, a target it could do both to shows both
   // forecasts on one card; when the shot is not on offer the card says why, next to the charge.
@@ -82,17 +209,19 @@ export function useBattlePreview(
     if (distance(ownSel.pos, target) > ownSel.range) {
       return `No shot from here: this unit shoots ${ownSel.range === 1 ? 'only at a target next to it' : `up to ${ownSel.range} tiles`}, and the target is ${distance(ownSel.pos, target)} tiles away. Right-click to charge it.`;
     }
-    if (!rangedEnemyAt(view, target)) return 'A shot hits only military units and cities. Right-click to ride onto it.';
+    if (!rangedEnemyAt(view, target)) return coarsePointer() ? 'A shot hits only military units and cities. Cancel the shot and tap it to ride onto it.' : 'A shot hits only military units and cities. Right-click to ride onto it.';
     return shotBlockReason(view, ownSel.pos, target, ownSel.kind);
   })();
   const shotForecast: BattleForecast | null = useMemo(() => {
     if (!bow || mode === 'ranged' || shotWhy || !forecast || forecast.ranged || !client || !view || !ownSel || !target) return null;
     try {
-      return client.forecast(view.me, ownSel.id, target, 'Ranged');
+      return pendingPromotions.length > 0
+        ? client.forecast(view.me, ownSel.id, target, 'Ranged', pendingPromotions)
+        : client.forecast(view.me, ownSel.id, target, 'Ranged');
     } catch {
       return null;
     }
-  }, [client, view, ownSel, target, mode, forecastTick, bow, shotWhy, forecast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, target, mode, pendingPromotions, forecastTick, bow, shotWhy, forecast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Core splits one counterattack among every melee attacker on the tile, aimed at the strongest of them: their
   // own forecasts make the selected unit's share exact (ForecastCard forecastModel). A partner counts on the same
@@ -103,7 +232,9 @@ export function useBattlePreview(
       if ((o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') || o.unit === ownSel.id || !hexEq(o.to, target)) return [];
       if (!reachesThisTurn(view, o.unit, target, orders ?? [])) return [];
       try {
-        const f = client.forecast(view.me, o.unit, target, 'Melee');
+        const f = pendingPromotions.length > 0
+          ? client.forecast(view.me, o.unit, target, 'Melee', pendingPromotions)
+          : client.forecast(view.me, o.unit, target, 'Melee');
         return f && !f.ranged ? [{ unit: o.unit, forecast: f }] : [];
       } catch {
         return [];
@@ -111,5 +242,5 @@ export function useBattlePreview(
     });
   }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { blockedShot, forecast, assault, shotWhy, shotForecast, partners };
+  return { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners };
 }

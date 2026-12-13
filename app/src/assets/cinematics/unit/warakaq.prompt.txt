@@ -1,0 +1,18 @@
+# Unit introduction: warakaq (Inca unique unit, #1758)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-12
+# Delivery: https://cinematics.playlegatum.com/unit/warakaq/90be507742751d2fe90e483d11cc042316eaadbf7fd45f4dea3641703c1d3111.mp4
+# SHA-256: 90be507742751d2fe90e483d11cc042316eaadbf7fd45f4dea3641703c1d3111
+# Bytes: 7039471
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Crisp golden late-afternoon sunlight on a high rocky Andean mountain ridge overlooking mist-veiled green peaks and stone agricultural terraces around 1480 CE. Seen from a front-three-quarter angle, one lone agile Inca Warakaq slinger wearing a hand-woven terracotta-and-cream alpaca wool unku tunic, a woven wool sling-band wrapped neatly around his forehead, a small woven pouch of smooth sling stones at his hip, and hide sandals steps two nimble strides onto a flat rock outcrop and plants his feet firmly facing open sky toward the front-right. Holding a single braided wool Andean sling cleanly with one smooth grey river stone cradled in its woven center pouch, he smoothly draws the two braided cords taut between his hands at chest-and-shoulder height in a poised, focused ready stance without releasing or spinning wildly. Consistent single braided sling, steady hands, authentic weathered wool and Andean rock. Soft sandaled footsteps on stone, subtle braided-cord creak, crisp high-altitude mountain wind, and distant hawk cry. Pure natural environmental audio only, zero voices, zero speech, zero music.
+
+## Final Cut Command
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart warakaq.mp4

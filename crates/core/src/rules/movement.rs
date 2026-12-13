@@ -50,8 +50,10 @@
 //! 4. **Damage.** Every fight is computed from the snapshot and all damage is applied together,
 //!    so mutual kills happen. Every unit that attacked (including meeting participants) has its
 //!    movement ended for the turn and its fortification cleared. **One attack per order**
-//!    (G18, Civ 6): a fighter whose opponent survived ends its order when movement is over. It
-//!    stays where it fought with no destination and needs orders; it never re-attacks next turn.
+//!    (G18, rules 121): every surviving unit that attacked (including meeting participants and
+//!    assaults on an ungarrisoned 0-HP city) ends its order when movement is over, whether or
+//!    not the target survived or the attacker advanced; it returns to the order queue and never
+//!    re-attacks next turn.
 //!    **Peaceful contests** (Sam, 2026-11-22). Units of different teams that are not at war
 //!    with each other stepping onto the same tile (no city there) never fight: the team with
 //!    the most combined strength among its claimants (meeting strength after damage; civilians
@@ -101,9 +103,14 @@ use std::collections::{BTreeMap, BTreeSet};
 /// `path::exit_distances` for `open` tiles on the real map, with every city centre a wall: a
 /// unit stranded in closed land never routes out through a foreign city, since it could not
 /// stop there (game-rules "Passage and closed borders").
-fn exits_from(state: &GameState, open: impl Fn(Hex) -> bool) -> Vec<i32> {
+fn exits_from(state: &GameState, owner: PlayerId, open: impl Fn(Hex) -> bool) -> Vec<i32> {
     let cities: BTreeSet<Hex> = state.cities.values().map(|c| c.pos).collect();
-    path::exit_distances_around(&state.map, open, |h| cities.contains(&h))
+    path::exit_distances_with_passable(
+        &state.map,
+        |h| state.tile_move_cost_for(owner, h).is_some(),
+        open,
+        |h| cities.contains(&h),
+    )
 }
 
 /// A unit may step if it can pay for it, or always when it still has full moves.
@@ -249,16 +256,9 @@ pub fn resolve_movement_with_standby(
     finish_pursuits(state, &pursuit, first_event, events);
     end_engaged_orders(state, &pursuit.engaged);
     stop_blocked_moves(state, &starts, first_event, events);
-    for (id, path) in paths {
+    // A blocked auto-explore route stays automated: next turn plans again from where it stopped.
+    for id in paths.keys() {
         if let Some(u) = state.units.get_mut(id) {
-            if path.last().is_some_and(|h| *h != u.pos) && u.automation.take().is_some() {
-                events.push(Event::AutomationStopped {
-                    unit: *id,
-                    owner: u.owner,
-                    at: u.pos,
-                    reason: ExploreStopReason::Blocked,
-                });
-            }
             u.goto = None;
         }
     }
@@ -294,14 +294,15 @@ struct Pursuit {
     fought_escort: BTreeSet<UnitId>,
     /// Pursuers stopped beside a civilian target because it stands in a hostile city.
     sheltered: BTreeSet<UnitId>,
-    /// Units whose melee fight or meeting this turn left the other side standing. Their order
-    /// ends after movement: one attack per order, never a standing re-attack (G18).
+    /// Surviving units that attacked this turn (including meeting participants and assaults on
+    /// an ungarrisoned 0-HP city). Their order ends after movement: one attack per order, never
+    /// a standing re-attack (G18, rules 121).
     engaged: BTreeSet<UnitId>,
 }
 
-/// One attack per order (G18): a unit that fought and left its opponent standing keeps its
-/// tile, drops its destination, route and attack target, and needs orders. A winner that could
-/// not advance keeps its move onto the now empty tile.
+/// One attack per order (G18, rules 121): every surviving unit that attacked drops its
+/// destination, route and attack target after movement completes (so a winner that cleared its
+/// tile still finishes advancing in the same round) and returns to the order queue.
 fn end_engaged_orders(state: &mut GameState, engaged: &BTreeSet<UnitId>) {
     for id in engaged {
         if let Some(u) = state.units.get_mut(id) {
@@ -398,7 +399,7 @@ fn can_reach_at_turn_start(
             .is_some_and(|t| state.passage_allowed(owner, u.kind, t.owner))
     };
     let in_closed = !open(u.pos);
-    let exits = in_closed.then(|| exits_from(state, open));
+    let exits = in_closed.then(|| exits_from(state, owner, open));
     let avoid = |h: Hex| -> bool {
         if h == at {
             return false;
@@ -424,13 +425,13 @@ fn can_reach_at_turn_start(
         if !path::border_step(&state.map, a, b, open, exits.as_deref()) {
             return None;
         }
-        state.unit_step_cost(u, b)
+        state.unit_edge_cost(u, a, b)
     }) else {
         return false;
     };
-    path::path_turns(
+    path::path_turns_by_step(
         &route,
-        |h| state.unit_step_cost(u, h).unwrap_or(1),
+        |a, b| state.unit_edge_cost(u, a, b).unwrap_or(1),
         (u.pos, u.moves_left, max_moves),
         |_| false,
         |_| false,
@@ -1005,7 +1006,7 @@ impl RoundRouting {
 
     fn exits_for(&mut self, state: &GameState, owner: PlayerId) -> &[i32] {
         self.exits.entry(owner).or_insert_with(|| {
-            exits_from(state, |h| {
+            exits_from(state, owner, |h| {
                 state
                     .map
                     .get(h)
@@ -1042,6 +1043,7 @@ fn next_step(
         u.moves_left
     };
     let is_chariot = state.is_chariot_archer(u);
+    let is_warakaq = state.is_warakaq(u);
 
     // Pre-extract lower-id friend reservations on the 6 adjacent tiles (avoiding BTreeMap lookups
     // inside A*). `false` = hard wall, `true` = soft pass-through wait.
@@ -1081,17 +1083,30 @@ fn next_step(
         (flags[i] & BIT_PASSABLE_CITY) != 0
             || (i != start_idx && (flags[i] & BIT_PASSABLE_FRIEND) != 0)
     };
+    let can_embark = state.can_embark_coast(owner);
+    let map = &state.map;
     let cost = |ai: usize, bi: usize| -> Option<i32> {
         let border_ok = (flags[bi] & BIT_OPEN) != 0
             || ((flags[ai] & BIT_OPEN) == 0 && exits.is_some_and(|d| d[bi] < d[ai]));
         if !border_ok {
             return None;
         }
-        let base = state.map.move_cost_at(bi)?;
+        if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+            return Some(1);
+        }
+        let base = map.move_cost_at(bi)?;
+        if map.tiles[ai].terrain == Terrain::Coast {
+            return Some(1);
+        }
+        let step = state.map.step_cost_at(ai, bi)?;
         Some(if is_chariot {
-            data::chariot_step_cost(base, max_moves)
+            let river = step - base;
+            data::chariot_step_cost(base, max_moves) + river
+        } else if is_warakaq && matches!(map.tiles[bi].terrain, Terrain::Hills | Terrain::Forest) {
+            let river = step - base;
+            1 + river
         } else {
-            base
+            step
         })
     };
 
@@ -1114,7 +1129,7 @@ fn next_step(
         && (step == goto
             || charging_friend
             || !passable(step_idx)
-            || path::crossing_faults(
+            || path::crossing_faults_with_bonus(
                 &u.path,
                 pos,
                 |a, b| {
@@ -1127,6 +1142,14 @@ fn next_step(
                 |h| state.map.index(h).is_some_and(avoid),
                 |h| state.map.index(h).is_some_and(passable),
                 max_moves,
+                |h| {
+                    i32::from(
+                        state
+                            .map
+                            .get(h)
+                            .is_some_and(|t| t.terrain == Terrain::Coast),
+                    ) * crate::data::COAST_MOVES
+                },
             )
             .is_empty())
     {
@@ -1596,7 +1619,7 @@ fn movement_round(
             let cursor = path.iter().position(|h| *h == u.pos).map_or(0, |i| i + 1);
             path.get(cursor)
                 .copied()
-                .filter(|h| u.pos.distance(*h) == 1 && state.map.move_cost(*h).is_some())
+                .filter(|h| u.pos.distance(*h) == 1 && state.unit_step_cost(u, *h).is_some())
                 .filter(|h| {
                     // Planning validates remembered borders; resolution must also honor
                     // borders revealed along the route, without probing them in validate.
@@ -1606,7 +1629,7 @@ fn movement_round(
                             .get(at)
                             .is_some_and(|t| state.passage_allowed(u.owner, u.kind, t.owner))
                     };
-                    let exits = (!open(u.pos)).then(|| exits_from(state, open));
+                    let exits = (!open(u.pos)).then(|| exits_from(state, u.owner, open));
                     path::border_step(&state.map, u.pos, *h, open, exits.as_deref())
                 })
                 .map(|h| vec![h])
@@ -1666,7 +1689,7 @@ fn movement_round(
             if let Some((landing, total)) = path::hop(
                 route,
                 u.pos,
-                |_, h| state.unit_step_cost(u, h),
+                |a, b| state.unit_edge_cost(u, a, b),
                 |h| {
                     state.map.index(h).is_some_and(|i| {
                         (flags[i] & BIT_PASSABLE_CITY) != 0
@@ -1714,7 +1737,7 @@ fn movement_round(
         }
         let cost = hop_cost.unwrap_or_else(|| {
             state
-                .unit_step_cost(u, to)
+                .unit_edge_cost(u, u.pos, to)
                 .expect("path steps are passable")
         });
         let normal_step = can_step(u.moves_left, max_moves, cost);
@@ -2250,28 +2273,22 @@ fn movement_round(
     let chain = battle::carried_damage(state, &fights, &leaving, &relief_cities);
     let at = |h: Hex| occ.get(&h).copied().unwrap_or_default();
     battle::apply_movement_fights(state, &fights, &chain, events);
-    // One attack per order: a fighter whose opponent still stands ends its order (G18).
-    for f in &fights {
-        let target_stands = match f.target {
-            Target::Unit(d) => state.units.contains_key(&d),
-            Target::City(c) => state.cities.get(&c).is_some_and(|c| c.hp > 0),
-        };
-        pursuit.engaged.extend(
-            [
-                Some((f.attacker, target_stands)),
-                match (f.kind, f.target) {
-                    (FightKind::Meeting, Target::Unit(d)) => {
-                        Some((d, state.units.contains_key(&f.attacker)))
-                    }
-                    _ => None,
-                },
-            ]
-            .into_iter()
-            .flatten()
-            .filter(|(u, other_stands)| *other_stands && state.units.contains_key(u))
-            .map(|(u, _)| u),
-        );
-    }
+    // One attack per order (G18, rules 121): every surviving unit that attacked (including
+    // meeting participants and assaults on an ungarrisoned 0-HP city) ends its order after
+    // movement completes and returns to the order queue, whether or not its target survived
+    // or the attacker advanced.
+    pursuit.engaged.extend(
+        attackers
+            .iter()
+            .copied()
+            .chain(
+                intents
+                    .values()
+                    .filter(|i| matches!(i.step, Step::Attack(_)))
+                    .map(|i| i.unit),
+            )
+            .filter(|u| state.units.contains_key(u)),
+    );
     for id in &attackers {
         if let Some(u) = state.units.get_mut(id) {
             u.moves_left = 0;

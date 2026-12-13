@@ -517,6 +517,7 @@ fn rome_founds_at_once_with_a_spare_veteran_on_a_safe_site() {
         .unit(2, ME, UnitKind::Spearman, Hex::new(6, 8))
         .gold(0)
         .build();
+    view.diplomacy.legacy = false;
     view.units[0].level = 1;
     let mut p = planner(&view);
     p.difficulty = AiDifficulty::Hard;
@@ -677,8 +678,8 @@ fn rome_finishes_a_siege_its_first_promotions_were_earned_in() {
 #[test]
 fn rome_hunts_promotions_only_near_home() {
     let city = Hex::new(3, 8);
-    let recruit = Hex::new(8, 8);
-    let camp = Hex::new(17, 8);
+    let recruit = Hex::new(11, 8);
+    let camp = Hex::new(20, 8);
     let mut view = ViewBuilder::new(28, 16)
         .faction(Faction::Rome)
         .city(1, ME, city, 3)
@@ -698,7 +699,7 @@ fn rome_hunts_promotions_only_near_home() {
             _ => false,
         })
     };
-    // The camp is 9 hexes from the recruit and 14 from home: beyond an 8-hex hunt.
+    // The camp is 9 hexes from the recruit and 17 from home: beyond the 14-hex peacetime fallback.
     let mut p = rome_planner(&view);
     p.plan_military();
     assert!(!toward_camp(&p.orders), "{:?}", p.orders);

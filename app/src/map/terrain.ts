@@ -7,20 +7,26 @@
 // blurred shallows, coastline and offshore wave lines, blended land color, hillshade, texture,
 // grid, glyphs, towns, fog, territory, fog hatch, unexplored veil, known edge.
 import type { CityView, PlayerView, Terrain } from '../types';
-import { PLAYER_BORDER_DASH, rgba } from '../theme';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_WORLD, WALLED_TOWN_SCALE, blockedCityDirs, townOval, cityArtArrivals, cityDrawDrop, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, placeCity, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, type CityTier } from './cityArt';
+import { PLAYER_BORDER_DASH, hexToRgb, rgba } from '../theme';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_WORLD, WALLED_TOWN_SCALE, blockedCityDirs, townOval, cityArtArrivals, cityDrawDrop, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, placeCity, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, type CityTier } from './cityArt';
 import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
-import { MAX_CACHED_LEVELS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
+import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
+import { quarryLayout, quarryPiecesReady } from './quarryPieces';
+import { pastureLayout, pasturePiecesReady } from './pasturePieces';
+import { saltpetreLayout, saltpetrePiecesReady } from './saltpetrePieces';
+import { oilLayout, oilPiecesReady } from './oilPieces';
+import { quartzLayout, quartzPiecesReady } from './quartzPieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
+import { buildRiverNetwork, changedRiverRects, drawRivers, type RiverNetwork } from './riverArt';
 import {
   CORNERS,
   HEX_SIZE,
@@ -72,6 +78,9 @@ const STANDIN_ZOOM = 0.62;
  */
 /** Frames before a chunk that failed to draw is tried again. */
 const RETRY_FRAMES = 20;
+/** Deferred soft-layer rebuild cadence and cap when allocation transiently fails during recovery. */
+const SOFT_RETRY_INTERVAL = 4;
+const MAX_SOFT_RETRIES = 4;
 const HOLD_SCALE_MAX = 2;
 const HOLD_SCALE_MIN = 0.55;
 const ZOOM_HOLD_MS = 250;
@@ -86,6 +95,8 @@ const flushDeferredChunkDraws = typeof navigator !== 'undefined'
  * guards against were WebKit's, so other engines are sampled a quarter as often.
  */
 const BLANK_CHECK_EVERY = flushDeferredChunkDraws ? 6 : 24;
+/** Lower base chunk ceiling on WebKit where Safari enforces a strict process-wide 2D canvas memory cap. */
+const CACHE_BASE_CHUNKS = flushDeferredChunkDraws ? 64 : MAX_CHUNKS;
 /** Device px per world px of a cached level, or of the stand-in. */
 const scaleOf = (lv: number) => (lv === STANDIN ? LEVELS[OVERVIEW] : LEVELS[lv]);
 /** Time a frame may spend rendering chunks while some visible chunk has never been drawn (the veil would show through). */
@@ -185,12 +196,8 @@ export interface FrameCam {
   zoom: number;
 }
 
-function parseHex(c: string): [number, number, number] {
-  const n = parseInt(c.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
 function jitter(c: string, j: number): string {
-  const [r, g, b] = parseHex(c);
+  const [r, g, b] = hexToRgb(c);
   const f = (v: number) => Math.round(j > 0 ? v + (255 - v) * j : v * (1 + j));
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
@@ -266,18 +273,25 @@ const IMP_IRRIGATED = 2;
 const IMP_PASTURE = 3;
 const IMP_LUMBER = 4;
 const IMP_MINE = 5;
+const IMP_QUARRY = 6;
+const IMP_RANCH = 7;
+const IMP_DEEP_MINE = 8;
+const IMP_DEEP_QUARRY = 9;
+const IMP_SALTPETRE = 10;
+const IMP_OIL = 11;
+const IMP_QUARTZ = 12;
 
-const IMP_GROUND_LAYERS: readonly [number, ImprovementGroundKind][] = [
-  [IMP_FARM, 'farm'],
-  [IMP_IRRIGATED, 'irrigated-farm'],
-  [IMP_PASTURE, 'pasture'],
+const IMP_GROUND_LAYERS: readonly [readonly number[], ImprovementGroundKind][] = [
+  [[IMP_FARM], 'farm'],
+  [[IMP_IRRIGATED], 'irrigated-farm'],
+  [[IMP_PASTURE, IMP_RANCH], 'pasture'],
 ];
 
 /**
  * How strongly each painted improvement ground shows. Farms have no painted disc on top
  * (`improvementArt.ts`), so their fields carry the whole read: a fuller, nearly opaque core
  * that still feathers into the open land and merges across neighbouring farm hexes.
- * Pastures keep their disc and the quieter ground beneath it.
+ * Pastures and Ranches keep this quieter meadow wash beneath their loose fence/detail pieces (`pasturePieces.ts`).
  */
 export function improvementGroundLook(kind: ImprovementGroundKind): { reach: number; inner: number; mid: number; alpha: number; edge: boolean } {
   return kind === 'pasture'
@@ -305,10 +319,18 @@ export function improvementGroundCode(t: PlayerView['tiles'][number]): number {
   if (!t.explored || !t.improvement || t.improvement.pillaged) return IMP_NONE;
   switch (t.improvement.kind) {
     case 'Farm': return t.improvement.upgraded ? IMP_IRRIGATED : IMP_FARM;
-    case 'Pasture': return IMP_PASTURE;
+    case 'Pasture': return t.improvement.upgraded ? IMP_RANCH : IMP_PASTURE;
     case 'LumberMill': return IMP_LUMBER;
-    // Only a plain Mine on Hills is drawn into its land (minePieces.ts); elsewhere, and a Deep Mine, keep the disc.
-    case 'Mine': return t.terrain === 'Hills' && !t.improvement.upgraded ? IMP_MINE : IMP_NONE;
+    // Mines and Deep Mines on Hills draw into their land (minePieces.ts); off-Hills mines keep the disc.
+    case 'Mine': return t.terrain === 'Hills' ? (t.improvement.upgraded ? IMP_DEEP_MINE : IMP_MINE) : IMP_NONE;
+    // Quarries and Deep Quarries draw into their land (quarryPieces.ts); distinct codes invalidate chunks on upgrade.
+    case 'Quarry': return t.improvement.upgraded ? IMP_DEEP_QUARRY : IMP_QUARRY;
+    // Saltpetre Works draws into its land (saltpetrePieces.ts); one look, no Deep variant.
+    case 'SaltpetreWorks': return IMP_SALTPETRE;
+    // Oil Well draws into its land (oilPieces.ts); one look, no Deep variant.
+    case 'OilWell': return IMP_OIL;
+    // Quartz Mine draws into its land (quartzPieces.ts); one look, no Deep variant.
+    case 'QuartzMine': return IMP_QUARTZ;
     default: return IMP_NONE;
   }
 }
@@ -318,6 +340,7 @@ export class TerrainCache {
   readonly h: number;
   readonly style: MapStyle;
   readonly dpr: number;
+  private rivers: RiverNetwork | null = null;
   private tiles: PlayerView['tiles'] = [];
   /** Organic modifier: regions from explored tiles and the sprite plans for near and far zoom. */
   private organic = isOrganic();
@@ -352,7 +375,12 @@ export class TerrainCache {
   /** Chunks that failed to draw (frame of the last failure per key) and how many times; retried after `RETRY_FRAMES`. */
   private failedAt = new Map<string, number>();
   private failures = 0;
-  private auditLevel = -1;
+  private auditAll = false;
+  private probeCursor = 0;
+  private softRebuildPending = false;
+  private softRetryAt = 0;
+  private softRetries = 0;
+  private readonly onChunkRestored = () => { this.auditAll = true; };
   private zoomChangedAt = -Infinity;
   private curLevel = -1;
   // Coastline field.
@@ -451,7 +479,7 @@ export class TerrainCache {
       const i = tileOf(c.pos.q, c.pos.r, this.w, this.h);
       if (i < 0) continue;
       cityAt.set(i, c);
-      if (c.visible && c.walls) {
+      if (c.walls) {
         const bastion = view.players.find((p) => p.id === c.owner)?.faction === 'Switzerland';
         wallAt.set(i, { bastion, constantinople: Boolean(c.constantinople_walls), building: false, ring: ringEraOf(c.walls_level ?? 1) });
       }
@@ -550,6 +578,11 @@ export class TerrainCache {
       this.plans = { near: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), terrainAt), far: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }), terrainAt) };
       this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }) : null;
     }
+    if (land) {
+      const prevRivers = this.rivers;
+      this.rivers = buildRiverNetwork(view);
+      for (const r of changedRiverRects(prevRivers, this.rivers)) rects.push(r);
+    }
     if (land) this.rebuildRelief(view, rects);
     if (land) this.rebuildFields();
     this.staleNear(rects);
@@ -620,6 +653,8 @@ export class TerrainCache {
     for (const [sig, old] of this.relief) {
       if (this.reliefWant.has(sig)) continue;
       this.relief.delete(sig);
+      old.canvas.width = old.canvas.height = 0;
+      old.rock.width = old.rock.height = 0;
       rects.push(reliefArea(old.patch));
     }
   }
@@ -643,10 +678,12 @@ export class TerrainCache {
   private rockPattern(on: AnyCanvas): CanvasPattern | null {
     if (!this.rockDetail) {
       const size = 512;
-      this.rockDetail = makeCanvas(size, size);
       const img = rockTexture();
       if (img) this.rockDetail = detailFrom(img, size);
-      else ctx2d(this.rockDetail).putImageData(new ImageData(rockDetailTile(size), size, size), 0, 0);
+      else {
+        this.rockDetail = makeCanvas(size, size);
+        ctx2d(this.rockDetail).putImageData(new ImageData(rockDetailTile(size), size, size), 0, 0);
+      }
     }
     const pat = this.pattern(ctx2d(on), 'rock-detail', () => this.rockDetail as CanvasImageSource);
     pat?.setTransform(new DOMMatrix().scale(1 / ROCK_DETAIL_TEXELS));
@@ -749,8 +786,12 @@ export class TerrainCache {
     const wi = Math.max(1, Math.ceil(w));
     const hi = Math.max(1, Math.ceil(h));
     let c = this.softPool.get(name);
-    if (!c || c.width !== wi || c.height !== hi) {
+    if (!c || c.width !== wi || c.height !== hi || this.isLost(c)) {
       c = makeCanvas(wi, hi);
+      if (this.isLost(c)) {
+        c.width = c.height = 0;
+        throw new Error(`soft canvas unavailable: ${name}`);
+      }
       this.softPool.set(name, c);
     } else {
       const g = ctx2d(c);
@@ -760,6 +801,32 @@ export class TerrainCache {
       g.clearRect(0, 0, wi, hi);
     }
     return c;
+  }
+
+  /**
+   * Build fresh soft layers into a candidate pool and swap atomically on success.
+   * If a 2D context allocation returns null or is lost, any partial canvases are freed
+   * and the previous soft layer stays intact instead of throwing or leaving `this.soft === null`.
+   */
+  private tryRebuildSoft(): boolean {
+    const prevPool = this.softPool;
+    const prevSoft = this.soft;
+    const freshPool = new Map<string, AnyCanvas>();
+    this.softPool = freshPool;
+    try {
+      this.buildSoft();
+      for (const c of prevPool.values()) { c.width = 0; c.height = 0; }
+      this.softRebuildPending = false;
+      this.softRetries = 0;
+      return true;
+    } catch {
+      for (const c of freshPool.values()) { c.width = 0; c.height = 0; }
+      this.softPool = prevPool;
+      this.soft = prevSoft;
+      this.softRebuildPending = true;
+      this.softRetryAt = this.frame + SOFT_RETRY_INTERVAL;
+      return false;
+    }
   }
 
   /** The blurred layers: land color, hillshade, shallows (low resolution; they are soft anyway). */
@@ -1005,10 +1072,19 @@ export class TerrainCache {
       }
     }
     this.landRelief();
+    if (this.softRebuildPending && this.softRetries < MAX_SOFT_RETRIES) {
+      if (this.frame >= this.softRetryAt) {
+        this.softRetries++;
+        if (this.tryRebuildSoft()) {
+          this.cancelJob();
+          for (const ch of this.chunks.values()) ch.stale = true;
+        }
+      }
+    }
     const dpr = this.dpr;
     const eff = cam.zoom * dpr;
     const t0 = performance.now();
-    let pending = false;
+    let pending = this.softRebuildPending && this.softRetries < MAX_SOFT_RETRIES;
     if (cam.zoom !== this.lastZoom) {
       if (!Number.isNaN(this.lastZoom)) this.zoomingIn = cam.zoom > this.lastZoom;
       this.lastZoom = cam.zoom;
@@ -1097,9 +1173,39 @@ export class TerrainCache {
     this.unshown = 0;
     this.drawnAt = t0;
     if (this.job || this.queue.length) pending = true;
-    if (this.auditLevel >= 0) {
-      for (const [key, ch] of [...this.chunks]) if (ch.level === this.auditLevel && !ch.stale && this.isBlank(ch)) this.dropChunk(key);
-      this.auditLevel = -1;
+    // Drop any visible (or stand-in) chunk whose 2D context was lost (zero GPU readback) so fallback covers it immediately.
+    for (const lv of level === OVERVIEW ? [level] : [STANDIN, level]) {
+      for (const [cx, cy] of need(lv, 0)) {
+        const key = `${lv}:${cx}:${cy}`;
+        const ch = this.chunks.get(key);
+        if (ch && this.isLost(ch.canvas)) {
+          this.dropChunk(key);
+          this.auditAll = true;
+        }
+      }
+    }
+    // Probe one present visible chunk every BLANK_CHECK_EVERY draws (round-robin) to catch detached canvases
+    // that silently cleared and restored between frames (`isContextLost() === false` with alpha 0) without a
+    // per-frame GPU readback or triggering Chrome's software de-acceleration heuristic; a hit sweeps the cache.
+    if (!this.auditAll && visible.length && this.frame % BLANK_CHECK_EVERY === 0) {
+      const presentVisible: [number, number][] = [];
+      for (const cell of visible) {
+        const ch = this.chunks.get(`${level}:${cell[0]}:${cell[1]}`);
+        if (ch && !ch.stale) presentVisible.push(cell);
+      }
+      if (presentVisible.length) {
+        const [px, py] = presentVisible[this.probeCursor++ % presentVisible.length];
+        const probeKey = `${level}:${px}:${py}`;
+        const probeCh = this.chunks.get(probeKey);
+        if (probeCh && this.isBlank(probeCh)) {
+          this.dropChunk(probeKey);
+          this.auditAll = true;
+        }
+      }
+    }
+    if (this.auditAll) {
+      this.auditAll = false;
+      this.auditBackingStores(false);
     }
 
     // Blit: the stand-ins (the stand-in layer, then any other cached level close in scale) only while a visible
@@ -1120,7 +1226,7 @@ export class TerrainCache {
         const ch = this.chunks.get(`${lv}:${cx}:${cy}`);
         // A previous-level chunk from an earlier turn would show borders and fog as they were, so it is skipped
         // (the stand-in layer is refreshed every turn and is better than nothing even for a frame or two).
-        if (!ch || (standIn && ch.stale && lv !== STANDIN)) continue;
+        if (!ch || (standIn && ch.stale && lv !== STANDIN) || this.isLost(ch.canvas)) continue;
         // A stand-in chunk that covers no gap would be clipped away whole.
         if (standIn && !gapRects.some((r) => cx * cw < r[2] && (cx + 1) * cw > r[0] && cy * cw < r[3] && (cy + 1) * cw > r[1])) continue;
         // Stand-ins count as use only where they cover a gap, or a zoom-out would pin its whole old level and push the current one out.
@@ -1165,7 +1271,7 @@ export class TerrainCache {
     // for older ones, and the limit grows with the view, so a big window cannot evict what it shows.
     const ring = need(level, gesture ? 2 : 1);
     const pinned = new Set<string>(ring.map(([cx, cy]) => `${level}:${cx}:${cy}`));
-    const limit = cacheLimit(pinned.size);
+    const limit = cacheLimit(pinned.size, CACHE_BASE_CHUNKS);
     const cachedLevels = new Set<number>();
     for (const c of this.chunks.values()) if (c.level !== STANDIN) cachedLevels.add(c.level);
     if (this.chunks.size > limit || cachedLevels.size > MAX_CACHED_LEVELS) {
@@ -1188,19 +1294,115 @@ export class TerrainCache {
     return pending;
   }
 
-  /** Release every cached chunk and scratch canvas back to the browser immediately. */
-  dispose() {
-    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+  /**
+   * Recover from browser 2D canvas backing-store eviction or GPU context loss (Safari memory cap,
+   * tab backgrounding, GPU process reset). When `forceReset` is true (e.g. `contextrestored`),
+   * every cached chunk and backing canvas is discarded and rebuilt; otherwise every cached chunk
+   * across all levels (including `STANDIN`) is audited and only blank/lost canvases are dropped.
+   * Returns true if anything was dropped or rebuilt.
+   */
+  auditBackingStores(forceReset = false): boolean {
+    let recovered = false;
+    if (forceReset) {
+      this.cancelJob();
+      if (this.spare) { this.spare.width = this.spare.height = 0; this.spare = null; }
+      if (this.probe) { this.probe.width = this.probe.height = 0; this.probe = null; }
+      for (const key of [...this.chunks.keys()]) { this.dropChunk(key); recovered = true; }
+      this.patterns.clear();
+      this.resetScratchAndDetail();
+      this.rebuildReliefCanvases();
+      this.softRetries = 0;
+      this.tryRebuildSoft();
+      return true;
+    }
+    for (const [key, ch] of [...this.chunks]) {
+      if (!ch.stale && this.isBlank(ch)) {
+        this.dropChunk(key);
+        recovered = true;
+      }
+    }
+    let auxLost = false;
+    if (this.scratch && Object.values(this.scratch).some((c) => this.isLost(c))) auxLost = true;
+    if (!auxLost) {
+      for (const c of this.softPool.values()) {
+        if (this.isLost(c)) { auxLost = true; break; }
+      }
+    }
+    if (!auxLost) {
+      for (const r of this.relief.values()) {
+        if (this.isLost(r.canvas) || this.isLost(r.rock)) { auxLost = true; break; }
+      }
+    }
+    if (auxLost) {
+      this.cancelJob();
+      this.patterns.clear();
+      this.resetScratchAndDetail();
+      this.rebuildReliefCanvases();
+      this.tryRebuildSoft();
+      recovered = true;
+    }
+    return recovered;
+  }
+
+  private rebuildReliefCanvases() {
+    for (const r of this.relief.values()) {
+      const canvas = makeCanvas(r.patch.w, r.patch.h);
+      const rock = makeCanvas(r.patch.w, r.patch.h);
+      if (this.isLost(canvas) || this.isLost(rock)) {
+        canvas.width = canvas.height = 0;
+        rock.width = rock.height = 0;
+        continue;
+      }
+      ctx2d(canvas).putImageData(new ImageData(r.patch.rgba, r.patch.w, r.patch.h), 0, 0);
+      ctx2d(rock).putImageData(new ImageData(r.patch.rock, r.patch.w, r.patch.h), 0, 0);
+      r.canvas.width = r.canvas.height = 0;
+      r.rock.width = r.rock.height = 0;
+      r.canvas = canvas;
+      r.rock = rock;
+    }
+  }
+
+  private resetScratchAndDetail() {
     if (this.scratch) {
       for (const c of Object.values(this.scratch)) { c.width = 0; c.height = 0; }
       this.scratch = null;
     }
+    if (this.rockDetail) { this.rockDetail.width = this.rockDetail.height = 0; this.rockDetail = null; }
+  }
+
+  /** Release every cached chunk and scratch canvas back to the browser immediately. */
+  dispose() {
+    this.cancelJob();
+    if (this.spare) { this.spare.width = this.spare.height = 0; this.spare = null; }
+    if (this.probe) { this.probe.width = this.probe.height = 0; this.probe = null; }
+    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+    this.patterns.clear();
+    this.resetScratchAndDetail();
+    for (const c of this.softPool.values()) { c.width = 0; c.height = 0; }
+    this.softPool.clear();
+    for (const r of this.relief.values()) {
+      r.canvas.width = r.canvas.height = 0;
+      r.rock.width = r.rock.height = 0;
+    }
+    this.relief.clear();
+    this.soft = null;
   }
 
   // ---------------------------------------------------------------- chunk rendering
 
+  private isLost(canvas: AnyCanvas): boolean {
+    if (canvas.width === 0 || canvas.height === 0) return true;
+    const g = ctx2d(canvas) as (Ctx2D & { isContextLost?: () => boolean }) | null;
+    return !g || (typeof g.isContextLost === 'function' && g.isContextLost());
+  }
+
   private isBlank(ch: Chunk): boolean {
-    return ctx2d(ch.canvas).getImageData(CHUNK >> 1, CHUNK >> 1, 1, 1).data[3] < 255;
+    if (this.isLost(ch.canvas)) return true;
+    try {
+      return ctx2d(ch.canvas).getImageData(CHUNK >> 1, CHUNK >> 1, 1, 1).data[3] < 255;
+    } catch {
+      return true;
+    }
   }
 
   /** Forget a chunk and give its canvas memory back at once (Safari holds it until a garbage collection otherwise). */
@@ -1208,6 +1410,7 @@ export class TerrainCache {
     const ch = this.chunks.get(key);
     if (!ch) return;
     this.chunks.delete(key);
+    ch.canvas.removeEventListener?.('contextrestored', this.onChunkRestored);
     ch.canvas.width = 0;
     ch.canvas.height = 0;
   }
@@ -1350,9 +1553,12 @@ export class TerrainCache {
     let ch = this.chunks.get(job.key);
     if (ch) {
       const old = ch.canvas;
+      old.removeEventListener?.('contextrestored', this.onChunkRestored);
       ch.canvas = job.canvas;
+      ch.canvas.addEventListener?.('contextrestored', this.onChunkRestored);
       this.recycle(old);
     } else {
+      job.canvas.addEventListener?.('contextrestored', this.onChunkRestored);
       ch = { canvas: job.canvas, level: job.lv, cx: job.cx, cy: job.cy, stale: false, used: this.frame, awaits: null, byArt: false };
       this.chunks.set(job.key, ch);
     }
@@ -1372,7 +1578,7 @@ export class TerrainCache {
     // Every chunk is opaque, so a transparent centre means the platform did not give the canvas a backing store.
     // A readback stalls the GPU, so only one chunk in BLANK_CHECK_EVERY is sampled; a blank one audits the rest of the level.
     if (this.renders % BLANK_CHECK_EVERY === 0 && this.isBlank(ch)) {
-      this.auditLevel = job.lv;
+      this.auditAll = true;
       throw new Error('blank chunk');
     }
   }
@@ -1548,14 +1754,14 @@ export class TerrainCache {
       // at near/normal zoom; far tier stays a clean glyph view.
       if (bakesFields(zoom) && this.impGround.length) {
         const rg = ctx2d(sc.rock);
-        for (const [code, kind] of IMP_GROUND_LAYERS) {
+        for (const [codes, kind] of IMP_GROUND_LAYERS) {
           const texture = improvementGroundTexture(kind);
           if (!texture) continue;
           const look = improvementGroundLook(kind);
           const discR = HEX_SIZE * look.reach;
           let any = false;
           for (const i of tiles) {
-            if (this.impGround[i] === code) { any = true; break; }
+            if (codes.includes(this.impGround[i])) { any = true; break; }
           }
           if (!any) continue;
           // 1. Soft radial union mask on sc.rock: adjacent matching hexes sum smoothly to 1.0 across
@@ -1566,7 +1772,7 @@ export class TerrainCache {
           rg.clearRect(0, 0, CHUNK, CHUNK);
           rg.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
           for (const i of tiles) {
-            if (this.impGround[i] !== code) continue;
+            if (!codes.includes(this.impGround[i])) continue;
             const cx = centerX(i, this.w);
             const cy = centerY(i, this.w);
             const grad = rg.createRadialGradient(cx, cy, discR * look.inner, cx, cy, discR);
@@ -1584,10 +1790,10 @@ export class TerrainCache {
             // by a few stepped hex outlines either side of the shared edge.
             const cut = new Set<number>();
             for (const i of tiles) {
-              if (this.impGround[i] !== code) continue;
+              if (!codes.includes(this.impGround[i])) continue;
               for (let e = 0; e < 6; e++) {
                 const j = neighborIndex(i, e, this.w, this.h);
-                if (j >= 0 && this.impGround[j] !== code) cut.add(j);
+                if (j >= 0 && !codes.includes(this.impGround[j])) cut.add(j);
               }
             }
             rg.globalCompositeOperation = 'destination-out';
@@ -1687,16 +1893,17 @@ export class TerrainCache {
       // 7. Grid: each shared edge once, land edges darker than sea edges. Organic terrain draws it over
       // its art instead (a faint overlay, now the only grid line), so tiles still read inside a wood.
       if (!this.plans) this.drawGrid(g, tiles, px);
-      // 8-9. Glyphs and towns.
+      // 8-9. Glyphs, rivers and towns.
       this.drawGlyphs(g, tiles, s);
       if (this.plans) {
         this.drawOrganic(g, tiles, s);
         this.drawGrid(g, tiles, px);
       }
+      drawRivers(g, this.rivers, x0, y0, x0 + cw, y0 + cw, S, px);
       yield this.settle(canvas);
       this.chunkZoom = zoom;
-      // Remembered towns sit under the fog wash with their land; towns in sight are drawn after the territory tint (below).
-      this.drawMines(g, tiles, false);
+      // Remembered towns and loose improvement pieces sit under the fog wash with their land; those in sight draw after the territory tint.
+      this.drawLoosePieces(g, tiles, false);
       const waiting = traceCityArt(() => this.drawTowns(g, tiles, s, false));
       // 10. Fog: desaturate and wash explored-but-unseen hexes.
       const fog = new Path2D();
@@ -1724,7 +1931,7 @@ export class TerrainCache {
       this.chunkZoom = zoom;
       // 11. Current territory above the fog tint; the later hatch still marks unseen land.
       this.drawTerritory(g, tiles, x0, y0, s, px);
-      this.drawMines(g, tiles, true);
+      this.drawLoosePieces(g, tiles, true);
       // Towns in sight above the territory tint: under it a town came out paler than the farms round it (improvements are
       // drawn later, in screen space), and at a 0.18 seat-colour tint a grown city read as a few grey roofs.
       for (const k of traceCityArt(() => this.drawTowns(g, tiles, s, true))) waiting.add(k);
@@ -1868,8 +2075,8 @@ export class TerrainCache {
     const r1b = Math.max(5.8 * K * s, r1a + 0.6);
     const r2a = 10 * K * s;
     const r2b = Math.max(10.7 * K * s, r2a + 0.5);
-    const [cr, cg, cb] = parseHex(S.coast);
-    const [wr, wg, wb] = parseHex(S.waveLine);
+    const [cr, cg, cb] = hexToRgb(S.coast);
+    const [wr, wg, wb] = hexToRgb(S.waveLine);
     const fr = 234, fg = 243, fb = 239; // warm seafoam-vellum shallows wash
     const wA = S.waveAlpha;
     const WHITE = 0xffffffff;
@@ -2280,8 +2487,20 @@ export class TerrainCache {
   }
 
   /** A standing Mine on Hills drawn into its hills at this level (where the foreground hides its disc). */
-  private mineHill(tile: number): boolean {
-    return this.impGround[tile] === IMP_MINE && this.tiles[tile].terrain === 'Hills' && bakesFields(this.chunkZoom);
+  private loosePieceLayout(tile: number, shift: number): MineSpot[] | null {
+    if (!bakesFields(this.chunkZoom)) return null;
+    switch (this.impGround[tile]) {
+      case IMP_MINE: return this.tiles[tile].terrain === 'Hills' && minePiecesReady() ? mineLayout(tile, shift, false) : null;
+      case IMP_DEEP_MINE: return this.tiles[tile].terrain === 'Hills' && minePiecesReady() ? mineLayout(tile, shift, true) : null;
+      case IMP_QUARRY: return quarryPiecesReady() ? quarryLayout(tile, shift, false) : null;
+      case IMP_DEEP_QUARRY: return quarryPiecesReady() ? quarryLayout(tile, shift, true) : null;
+      case IMP_PASTURE: return pasturePiecesReady(false) ? pastureLayout(tile, shift, false) : null;
+      case IMP_RANCH: return pasturePiecesReady(true) ? pastureLayout(tile, shift, true) : null;
+      case IMP_SALTPETRE: return saltpetrePiecesReady() ? saltpetreLayout(tile, shift) : null;
+      case IMP_OIL: return oilPiecesReady() ? oilLayout(tile, shift) : null;
+      case IMP_QUARTZ: return quartzPiecesReady() ? quartzLayout(tile, shift) : null;
+      default: return null;
+    }
   }
 
   /**
@@ -2294,17 +2513,20 @@ export class TerrainCache {
   }
 
   /**
-   * Mines stand on their hills as loose pieces: a working, spoil heaps and details (minePieces.ts). Like towns, those in sight are drawn
-   * above the territory tint, which otherwise greys them; remembered ones sit under the fog wash with their land.
+   * Land improvements drawn as loose pieces (Mines/Deep Mines on Hills, Quarries/Deep Quarries, Pastures/Ranches,
+   * Saltpetre Works). Like towns, those in sight are drawn above the territory tint; remembered ones sit under the
+   * fog wash with their land.
    */
-  private drawMines(g: Ctx2D, tiles: number[], sight: boolean) {
-    // Only the organic terrain draws mines into their land; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
-    if (!this.plans || !minePiecesReady()) return;
+  private drawLoosePieces(g: Ctx2D, tiles: number[], sight: boolean) {
+    // Only the organic terrain draws loose improvement pieces; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
+    if (!this.plans || !bakesFields(this.chunkZoom)) return;
     const spots: { x: number; y: number; spot: MineSpot }[] = [];
     for (const i of tiles) {
-      if (!this.mineHill(i) || this.tiles[i].visible !== sight) continue;
+      if (this.tiles[i].visible !== sight) continue;
+      const layout = this.loosePieceLayout(i, this.millShift(i));
+      if (!layout?.length) continue;
       const cx = centerX(i, this.w), cy = centerY(i, this.w);
-      for (const spot of mineLayout(i, this.millShift(i))) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
+      for (const spot of layout) spots.push({ x: cx + spot.dx, y: cy + spot.dy, spot });
     }
     if (!spots.length) return;
     spots.sort((a, b) => a.y - b.y);
@@ -2471,7 +2693,7 @@ export class TerrainCache {
     const drop = far ? CITY_DROP : cityDrawDrop();
     const size = spriteSize(CITY_WORLD * s * (far ? 1 : Math.max(townScale, ringScale)));
     const img = stem ? cityImage(stem, size) : null;
-    const ring = rstem ? cityImage(rstem, size) : null;
+    const ring = rstem ? (far ? cityImage(rstem, size) : wallImage(rstem, size)) : null;
     if (far || !rstem) {
       if (img) this.drawSprite(g, img, 'all', townScale, drop);
       if (ring) this.drawSprite(g, ring);
@@ -2700,8 +2922,8 @@ function detailFrom(img: HTMLImageElement, size: number): AnyCanvas {
 const reliefArea = (p: ReliefPatch): [number, number, number, number] => [p.x0, p.y0, p.x0 + p.w / p.scale, p.y0 + p.h / p.scale];
 
 function mixHex(a: string, b: string, t: number): string {
-  const [ar, ag, ab] = parseHex(a);
-  const [br, bg, bb] = parseHex(b);
+  const [ar, ag, ab] = hexToRgb(a);
+  const [br, bg, bb] = hexToRgb(b);
   const h = (x: number, y: number) => Math.round(x * (1 - t) + y * t).toString(16).padStart(2, '0');
   return `#${h(ar, br)}${h(ag, bg)}${h(ab, bb)}`;
 }

@@ -120,6 +120,12 @@ describe('effect hovercard', () => {
     expect(parseUpgradeEffect('+1 Food in every city')).toBeNull();
   });
 
+  it('names both buildings that gain Science from Electricity', () => {
+    const [effect] = hovers([], 'Electricity');
+    if (effect.h.type !== 'effect') throw new Error('not an effect');
+    expect(effect.h.why).toBe('Each University and Research Lab adds 1 Science.');
+  });
+
   it('a plain effect has an icon and a reason', () => {
     const [irrigation] = hovers([], 'Irrigation');
     if (irrigation.h.type !== 'effect') throw new Error('not an effect');

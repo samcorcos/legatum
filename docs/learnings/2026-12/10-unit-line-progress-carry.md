@@ -1,0 +1,5 @@
+# Switching to a unit's newer form stranded its progress
+
+Per-item banking (`City::switch_production_for`) banked a unit's progress with the old form when the player switched to its newer form. In a recorded Inca game, Tank (421 Production) to Main Battle Tank and Biplane (329) to Bomber each restarted from one turn's Production; the old banks were never used again. From the player's side, researching the newer unit and switching to it lost the build. Switching along an upgrade line (`data::is_newer_form`, which follows `upgrade_choices` including the Biplane's Bomber branch) now carries the progress; other switches still bank. Reproduce from a tape with `crates/sim/examples/game_dump.rs`: look for a city whose `producing` changes from one unit to another while `production_stored` drops without a `ProductionCompleted` event.
+
+The same game showed a second, separate cost: an aircraft whose city's hangar is full keeps accumulating progress (one city reached 1,485 for a Biplane over 30 turns) until a slot frees; the placement blocker is shown, but the stalled build is easy to miss.

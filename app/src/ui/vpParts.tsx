@@ -18,6 +18,28 @@ const css = (v: Record<string, string | number>) => v as CSSProperties;
 /** The empire's colours as CSS variables: `--oc` for fills and tints, `--oi` for outlines and bars on paper. */
 export const empireVars = (e?: Pick<VpEmpire, 'color' | 'ink'>): CSSProperties => css({ '--oc': e?.color ?? 'var(--ink-2)', '--oi': e?.ink ?? 'var(--ink-2)' });
 
+/**
+ * A small engraved pip track: `total` pips, the first `on` filled. `perRow` wraps it into rows.
+ * The exact count is the accessible name (`label`). Used for the VP race and other small tallies.
+ */
+export function Pips({ on, total, label, perRow, ink, mine, className }: { on: number; total: number; label: string; perRow?: number; ink?: string; mine?: boolean; className?: string }) {
+  const n = Math.max(1, total);
+  const cols = perRow ?? n;
+  return <span className={`vh-pips${mine ? ' mine' : ''}${className ? ` ${className}` : ''}`} role="img" aria-label={label}
+    style={css({ '--cols': Math.min(cols, n), ...(ink ? { '--oi': ink } : {}) })}>
+    {Array.from({ length: n }, (_, i) => <i key={i} className={i < on ? 'on' : undefined} />)}
+  </span>;
+}
+
+/**
+ * The VP race as a pip track: one pip per VP of the target, filled up to the empire's VP (the
+ * ledger's track, used wherever the race is shown). `perRow` wraps it into rows (5 makes a solo
+ * target of 10 read as two rows of five). The exact number is the accessible name.
+ */
+export function VpPips({ vp, target, ...rest }: { vp: number; target: number; perRow?: number; ink?: string; mine?: boolean; className?: string }) {
+  return <Pips on={vp} total={target} label={`${vp} of ${target} VP`} {...rest} />;
+}
+
 /** The VP value as a small wax seal: "+2" over the VP mark. */
 export function VpSeal({ vp, className }: { vp: number; className?: string }) {
   return <span className={`vh-seal ${className ?? ''}`} role="img" aria-label={`${vp} VP`}><b>+{vp}</b><Icon name="vp" size={8} /></span>;
@@ -56,24 +78,24 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   const openPay = useAgePay((s) => s.open);
   const by = o.scorers.map((id) => model.empires.find((e) => e.id === id)).filter((e): e is VpEmpire => !!e);
   const me = model.empires.find((e) => e.isMe);
-  const mineDone = o.scorers.includes(model.me);
+  const mineDone = !observing && o.scorers.includes(model.me);
   // An Age you scored with another card has nothing left to count on this one.
-  const idle = scored && !mineDone;
+  const idle = !observing && scored && !mineDone;
   // The card as the sidebar shows it (a real game has one card per Age, in slot 0).
-  const card = view && !idle ? ageCards(view, orders ?? [], errors ?? []).find((c) => c.era === era && c.slot === o.slot) : undefined;
+  const card = view && !observing && !idle ? ageCards(view, orders ?? [], errors ?? []).find((c) => c.era === era && c.slot === o.slot) : undefined;
   const have = o.mine;
   const count = card && card.status !== 'scored' ? progressWords(card) : null;
   const status = !card || card.status === 'scored' ? null
     : card.status === 'ready' ? 'You can pay this now'
-    : card.status === 'queued' ? 'Paid when the turn ends'
+    : card.status === 'queued' ? card.price?.price === 'Food' ? 'Payment starts when the turn ends' : 'Paid when the turn ends'
     : card.status === 'met' ? 'Met: scores when the turn ends'
-    : card.status === 'paying' ? 'Your Science is going to it; research waits'
+    : card.status === 'paying' ? card.price?.price === 'Food' ? "Your surplus Food is going to it; your cities don't grow" : 'Your Science is going to it; research waits'
     : card.blocker ? `${card.blocker}.` : null;
   const next = card ? nextPriceLine(card) : null;
   const turn = mineDone && view ? scoredCard(view, era)?.turn : undefined;
   return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot} data-status={card?.status}>
     <span className="vh-obj-fam"><Icon name={FAMILY_ICON[o.family]} size={11} />{o.name} · {vpWords(o.vp)}</span>
-    <span className="vh-obj-text">{cardAsk(o.text)}</span>
+    <span className="vh-obj-text">{card?.rule ?? cardAsk(o.text, o.kind)}</span>
     {count && have && card && <Meter p={{ value: card.current, target: card.target, label: count }} color={me?.ink} />}
     {card && card.status !== 'scored' && card.facts.map((f) => <span key={f} className="vh-obj-note">{f}</span>)}
     {status && <span className="vh-obj-note">{status}</span>}

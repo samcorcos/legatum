@@ -52,4 +52,50 @@ fi
 out=$(printf '{"transcript_path":"/nonexistent"}' | CLAUDE_PROJECT_DIR="$repo" PATH="$bin" bash "$here/docs-check.sh"; echo "exit=$?")
 check "docs-check without jq: silent exit 0" "$out" "exit=0"
 
+# Tests for pr-merged-check.sh
+out=$(printf '{}' | CLAUDE_PROJECT_DIR="$repo" PATH="$bin" bash "$here/pr-merged-check.sh"; echo "exit=$?")
+check "pr-merged-check without gh/jq: silent exit 0" "$out" "exit=0"
+
+if command -v jq >/dev/null 2>&1; then
+  gh_bin="$tmp/gh_bin"
+  mkdir -p "$gh_bin"
+  cat > "$gh_bin/gh" <<'GHEOF'
+#!/usr/bin/env bash
+printf '%s\n' "${FAKE_GH_JSON:-}"
+GHEOF
+  chmod +x "$gh_bin/gh"
+
+  # On default branch (master/main): silent exit 0 even if FAKE_GH_JSON is OPEN
+  git -C "$repo" checkout -q -B master
+  out=$(printf '{}' | FAKE_GH_JSON='{"number":99,"state":"OPEN","url":"https://example.invalid/99","labels":[]}' \
+    CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
+  check "pr-merged-check on master: silent exit 0" "$out" "exit=0"
+
+  # On feature branch: OPEN PR with needs-review -> factual reminder, exit 0, never blocks or commands a timer
+  git -C "$repo" checkout -q -B gemini/test-pr
+  out=$(printf '{}' | FAKE_GH_JSON='{"number":99,"state":"OPEN","url":"https://example.invalid/99","labels":[{"name":"needs-review"}]}' \
+    CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
+  case "$out" in *systemMessage*PR\ \#99*gemini/test-pr*still\ OPEN*not\ merged*exit=0) r=reminder ;; *) r="$out" ;; esac
+  check "pr-merged-check on OPEN PR: emits factual reminder, exit 0" "$r" "reminder"
+  case "$out" in *schedule\ a\ 15-minute*) t=commanded ;; *) t=informational ;; esac
+  check "pr-merged-check stays informational (does not unconditionally command timer)" "$t" "informational"
+  case "$out" in *'"decision"'*) b=blocked ;; *) b=no ;; esac
+  check "pr-merged-check never blocks" "$b" "no"
+
+  # OPEN PR with needs-human -> silent exit 0
+  out=$(printf '{}' | FAKE_GH_JSON='{"number":99,"state":"OPEN","url":"https://example.invalid/99","labels":[{"name":"needs-human"}]}' \
+    CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
+  check "pr-merged-check on needs-human PR: silent exit 0" "$out" "exit=0"
+
+  # OPEN PR with status:handoff -> silent exit 0
+  out=$(printf '{}' | FAKE_GH_JSON='{"number":99,"state":"OPEN","url":"https://example.invalid/99","labels":[{"name":"status:handoff"}]}' \
+    CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
+  check "pr-merged-check on status:handoff PR: silent exit 0" "$out" "exit=0"
+
+  # MERGED PR -> silent exit 0
+  out=$(printf '{}' | FAKE_GH_JSON='{"number":99,"state":"MERGED","url":"https://example.invalid/99","labels":[]}' \
+    CLAUDE_PROJECT_DIR="$repo" PATH="$gh_bin:$PATH" bash "$here/pr-merged-check.sh"; echo "exit=$?")
+  check "pr-merged-check on MERGED PR: silent exit 0" "$out" "exit=0"
+fi
+
 exit $fail

@@ -4,8 +4,8 @@
 //! A deposit is worth what its supply would put to work or keep working, in Production per turn
 //! (the public economy metric the win-chance model already counts, so a deposit lands in the
 //! same currency as everything else a plan weighs). The users that wait on a resource are: idle
-//! users first, then cities ready for the era's key building that needs it (Market, Forge,
-//! University, Bank, Factory, Research Lab: its yield, priced like the tile score), units
+//! users first, then cities ready for the era's key building that needs it (Forge,
+//! University, Bank, Factory, Stock Exchange, Research Lab: its yield, priced like the tile score), units
 //! whose upgrade into the era's army needs it (the stronger unit's premium, spread over the
 //! planning horizon), and aircraft whose strength or construction needs Oil. Spare supply goes
 //! to the most valuable users, so more supply is worth the next ones in line. Only public facts
@@ -88,6 +88,12 @@ impl Demand {
 }
 
 fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
+    demand_with(view, resource, true)
+}
+
+/// `demand`, with the aircraft that would be built for Oil priced only when `prospects` is true
+/// (the costliest part: every own city's best aircraft).
+fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option<Demand> {
     let supply = view.supply.iter().find(|s| s.resource == resource)?;
     if !supply.revealed {
         return None;
@@ -110,7 +116,7 @@ fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
             .research
             .known
             .contains(&legatum_core::TechId::FusionPower)
-            || !matches!(building, BuildingKind::Factory | BuildingKind::ResearchLab)
+            || !resources::fusion_waives(*building)
     }) {
         let tech = data::building_stats(building).requires;
         let known = tech.is_none_or(|t| view.research.known.contains(&t));
@@ -166,7 +172,10 @@ fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
                 .max(1)
         })
         .collect();
-    if resource == Resource::Oil && view.research.known.contains(&legatum_core::TechId::Flight) {
+    if prospects
+        && resource == Resource::Oil
+        && view.research.known.contains(&legatum_core::TechId::Flight)
+    {
         let own_cities: Vec<_> = view.cities.iter().filter(|c| c.owner == view.me).collect();
         let based = view.aircraft.iter().filter(|a| a.owner == view.me).count();
         let building = own_cities
@@ -210,7 +219,8 @@ fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
 /// Value of the best non-air use displaced when an aircraft takes one of the spare Oil slots.
 /// A second spare slot only has a price when at least two other users are waiting.
 pub(crate) fn aircraft_oil_opportunity(view: &PlayerView, war_percent: i32) -> i32 {
-    let Some(d) = demand(view, Resource::Oil) else {
+    // Only the buildings and units are weighed here, never the aircraft.
+    let Some(d) = demand_with(view, Resource::Oil, false) else {
         return 0;
     };
     if d.spare <= 0 {
@@ -430,21 +440,14 @@ pub(crate) fn capture_value(view: &PlayerView, city: &CityView) -> (i32, i32) {
     })
 }
 
-/// Supply a new city at `pos` would claim from known, unowned deposits in its work radius,
-/// as Production per turn put to work for us.
-pub(crate) fn site_gain(view: &PlayerView, pos: Hex, claim_timeline: i32) -> i32 {
-    let mut supply: BTreeMap<Resource, [i32; 3]> = BTreeMap::new();
+/// Supply a new city at `pos` would claim from the known strategic deposits in its work
+/// radius, owned ones included, as Production per turn put to work for us.
+pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
+    let mut supply: BTreeMap<Resource, i32> = BTreeMap::new();
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
         let Some(t) = view.tile(h) else { continue };
-        if (claim_timeline == 0 || t.owner.is_none())
-            && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
-        {
-            let ring = if claim_timeline == 0 {
-                0
-            } else {
-                pos.distance(h).min(2) as usize
-            };
-            supply.entry(r).or_default()[ring] += resources::deposit_supply(
+        if let Some(r) = t.resource.filter(|r| resources::is_strategic(*r)) {
+            *supply.entry(r).or_default() += resources::deposit_supply(
                 view.players
                     .iter()
                     .find(|p| p.id == view.me)
@@ -455,14 +458,7 @@ pub(crate) fn site_gain(view: &PlayerView, pos: Hex, claim_timeline: i32) -> i32
             );
         }
     }
-    supply
-        .into_iter()
-        .map(|(r, rings)| {
-            let immediate = own_gain(view, r, rings[0] + rings[1]);
-            let eventual = own_gain(view, r, rings.iter().sum());
-            immediate + (eventual - immediate) / 2
-        })
-        .sum()
+    supply.into_iter().map(|(r, n)| own_gain(view, r, n)).sum()
 }
 
 #[cfg(test)]
@@ -506,26 +502,15 @@ mod tests {
     }
 
     #[test]
-    fn a_settlement_only_gains_new_deposits_on_the_claim_timeline() {
+    fn a_settlement_gains_the_deposits_in_its_work_radius() {
         let mut v = ready_view(1);
         v.supply = vec![supply(Resource::Iron, 0, 0)];
         let site = Hex::new(14, 10);
         let owned = Hex::new(15, 10);
-        let outer = Hex::new(16, 10);
         let i = v.index(owned).unwrap();
         v.tiles[i].owner = Some(ME);
         v.tiles[i].resource = Some(Resource::Iron);
-        assert_eq!(site_gain(&v, site, 1), 0, "owned supply adds nothing");
-        let i = v.index(outer).unwrap();
-        v.tiles[i].resource = Some(Resource::Iron);
-        assert!(
-            site_gain(&v, site, 1) < own_gain(&v, Resource::Iron, 2),
-            "outer-ring supply arrives after founding"
-        );
-        assert!(
-            site_gain(&v, site, 0) > 0,
-            "zero reproduces the old valuation"
-        );
+        assert!(site_gain(&v, site) > 0);
     }
 
     #[test]

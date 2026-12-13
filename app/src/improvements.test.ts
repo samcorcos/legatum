@@ -25,6 +25,14 @@ it('dormant is one check: an owned, known, unimproved resource', () => {
   expect(isDormant({ resource: null, owner: 0, improvement: null }, 0)).toBe(false);
 });
 
+it('a resource whose works give the empire nothing is never dormant: Egypt on Stone, the Inca on Copper before Steam Power', () => {
+  expect(isDormant({ resource: 'Stone', owner: 0, improvement: null }, 0, 'Egypt')).toBe(false);
+  expect(isDormant({ resource: 'Copper', owner: 0, improvement: null }, 0, 'Egypt')).toBe(true);
+  expect(isDormant({ resource: 'Copper', owner: 0, improvement: null }, 0, 'Inca')).toBe(false);
+  expect(isDormant({ resource: 'Copper', owner: 0, improvement: null }, 0, 'Inca', ['SteamPower'])).toBe(true);
+  expect(isDormant({ resource: 'Iron', owner: 0, improvement: null }, 0, 'Inca')).toBe(true);
+});
+
 it('one gain for the tile card and the picker: the upgrade counts once its technology is known; a visible deposit is revealed', () => {
   // Iron Working both reveals Iron and upgrades the Mine: a visible Iron tile has both benefits.
   expect(improvementGain('Iron', [])).toEqual({ food: 0, production: 2, gold: 0, science: 0 });

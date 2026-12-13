@@ -1,5 +1,7 @@
 # Learned value network (AI war plan step 3)
 
+> **Historical record (retired in #961 / PR #1109, 2026-12-07):** The `learned_value` and `learned_macro` genes, `crates/ai/src/value_net.rs`, `crates/sim/examples/value_data.rs`, `tools/sim/value-net.sh`, and `tools/sim/value-generate.sh` were removed as always-off Class B code. The pipeline commands and measurements below are preserved as a dated record tied to pre-removal revisions (last present at `460a63bec`).
+
 A small integer network that replaces the fitted linear score inside Hard's chance-to-win estimate (`crates/ai/src/winchance.rs`). Every plan the goal planner weighs (Economy, Peace, Campaign, Contain, Snipe, Hold, field strikes) and the diplomacy prices are differences of that estimate over projected facts. So a better estimate changes which plan Hard picks without new behaviours. Gene `learned_value`, default 0.
 
 ## What it is

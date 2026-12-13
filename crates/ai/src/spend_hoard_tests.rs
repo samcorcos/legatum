@@ -44,17 +44,12 @@ const BOMBER: ProductionItem = ProductionItem::Unit {
 #[test]
 fn swiss_140_spends_the_hoard_savings_on_the_bomber() {
     let (view, mut brain) = swiss_140();
-    // Isolate the decisive-buy policy from the newer named-fund release.
-    brain.decisions.named_fund = 0;
     brain.decisions.decisive_buy = 0;
     brain.decisions.swiss_hoard_any_war = 0;
-    brain.decisions.siege_survival_clock = 0;
     let recorded_hard = buys(&view, &mut brain);
     assert!(recorded_hard.is_empty(), "gene off: {recorded_hard:?}");
     let (view, mut brain) = swiss_140();
-    brain.decisions.named_fund = 0;
     brain.decisions.decisive_buy = 1;
-    brain.decisions.siege_survival_clock = 0;
     let bought = buys(&view, &mut brain);
     assert_eq!(bought.len(), 1, "{bought:?}");
     assert_eq!(bought[0].1, BOMBER, "{bought:?}");

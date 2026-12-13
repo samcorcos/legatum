@@ -9,7 +9,7 @@
 // forecast() returns BattleForecast JSON or the string "null". A Rust panic throws
 // RuntimeError "unreachable" (real message on console.error); recreate from the last save.
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
-import { perfNow, recordWasmLoadMs } from './perfTelemetry';
+import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
 import { registerLiveView, type LiveViewEngine } from './settlement';
 import type { WhyCategory, WhyQuestion } from './why';
@@ -20,12 +20,15 @@ import type {
   AlongsideAttack,
   BattleForecast,
   CityAssaultForecast,
+  CombinedAttackInput,
+  CombinedUnitForecast,
   DealSuggestion,
   Faction,
   GameSetup,
   Hex,
   Order,
   OrderError,
+  PendingPromotion,
   PlayerView,
   TreatyKind,
   TurnResult,
@@ -42,14 +45,16 @@ interface WasmGame {
   observer_view?(): string;
   observer_view_for?(player: number): string;
   validate(p: number, ordersJson: string): string;
-  forecast(p: number, unit: number, q: number, r: number, mode: AttackMode): string | null | undefined;
-  assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string): string | null | undefined;
+  forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string): string | null | undefined;
+  assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string): string | null | undefined;
+  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string): string | null | undefined;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
   player_raze_lost_aircraft?(player: number, city: number, orders: string): string;
+  player_city_fire_on_unit?(player: number, unit: number): string;
   end_turn(humanOrdersJson: string): string;
   continue_after_victory?(): void;
   plan_ahead?(): number;
@@ -58,7 +63,7 @@ interface WasmGame {
   turn(): number;
   archive(): string;
   public_archive?(): string;
-  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string): void;
+  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   record_frame_time?(timeJson: string): void;
   fork_archive(): void;
   training_begin?(capMs: number): string;
@@ -67,6 +72,7 @@ interface WasmGame {
   training_game_id?(): string;
   why_review?(player: number, ordersJson: string, askedJson: string): string;
   suggest_deal_gold?(from: number, to: number, kind: string, goldPerTurn?: number): string;
+  suggest_trade_gold?(from: number, to: number, kind: string, goldPerTurn?: number, resourcesJson?: string): string;
   free?(): void;
 }
 
@@ -82,6 +88,7 @@ interface WasmGameClass {
 
 interface WasmModule {
   explore_step(view: string, unit: number): string;
+  campaign_orders(view: string, city: number, members: string): string;
   advisor_orders(view: string): string;
   city_automation_orders(view: string, orders: string): string;
   default?: (input?: unknown) => Promise<unknown>;
@@ -111,6 +118,8 @@ export function loadWasmModule(): Promise<WasmModule> {
     if (typeof mod.default === 'function') await mod.default();
     const t1 = perfNow();
     if (t0 !== null && t1 !== null) recordWasmLoadMs(t1 - t0);
+    recordWasmResource();
+    try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
     loadedModule = mod;
     return mod;
   })().catch((error) => { modulePromise = null; throw error; });
@@ -220,6 +229,9 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (typeof proto?.player_raze_lost_aircraft === 'function') {
       engine.player_raze_lost_aircraft = (player, city, orders) =>
         this.g.player_raze_lost_aircraft!(player, city, orders);
+    }
+    if (typeof proto?.player_city_fire_on_unit === 'function') {
+      engine.player_city_fire_on_unit = (player, unit) => this.g.player_city_fire_on_unit!(player, unit);
     }
     return engine;
   }
@@ -348,14 +360,33 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(this.g.validate(player, JSON.stringify(orders)));
   }
 
-  forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null {
-    const s = this.g.forecast(player, unit, target.q, target.r, mode);
+  forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[]): BattleForecast | null {
+    const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
+    const s = promos !== undefined
+      ? this.g.forecast(player, unit, target.q, target.r, mode, promos)
+      : this.g.forecast(player, unit, target.q, target.r, mode);
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
 
-  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null {
-    const s = this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
+  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[]): CityAssaultForecast | null {
+    const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
+    const s = promos !== undefined
+      ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos)
+      : this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
+    if (!s || s === 'null') return null;
+    return JSON.parse(s);
+  }
+
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[]): CombinedUnitForecast | null {
+    if (typeof this.g.combined_forecast !== 'function') return null;
+    const dep = departing && departing.length > 0 ? JSON.stringify(departing) : undefined;
+    const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
+    const s = promos !== undefined
+      ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos)
+      : dep !== undefined
+        ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep)
+        : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
@@ -365,6 +396,22 @@ export class WasmClient implements GameClient, TrainingEngine {
       return { acceptable: false, gold: 0, affordable: false };
     }
     return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
+  }
+
+  suggestTradeGold(
+    from: number,
+    to: number,
+    kind: TreatyKind,
+    goldPerTurn = 0,
+    resources: import('./types').ResourceTerm[] = [],
+  ): DealSuggestion {
+    if (typeof this.g.suggest_trade_gold === 'function') {
+      return JSON.parse(
+        this.g.suggest_trade_gold(from, to, kind, goldPerTurn, JSON.stringify(resources)),
+      ) as DealSuggestion;
+    }
+    if (resources.length === 0) return this.suggestDealGold(from, to, kind, goldPerTurn);
+    return { acceptable: false, gold: 0, affordable: false };
   }
 
   endTurn(humanOrders: Record<number, Order[]>): TurnResult {
@@ -470,7 +517,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (options.turnTime) {
       try {
         const t = options.turnTime;
-        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId);
+        this.recordTurnTime(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId, t.workloadJson);
       } catch { /* non-fatal */ }
     }
     if (options.frameTime) {
@@ -524,8 +571,8 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (this.lastPublicArchive !== null) return this.lastPublicArchive;
     return this.g.public_archive ? this.g.public_archive() : this.g.archive();
   }
-  recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string) {
-    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId);
+  recordTurnTime(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string) {
+    this.g.record_turn_time?.(turn, endedAt, activeSeconds, era, sessionId, workloadJson);
     this.invalidateCaches();
   }
   recordFrameTime(time: TurnFrameTime) {

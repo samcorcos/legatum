@@ -11,7 +11,8 @@
 //! - `Order::AirRecon`: scout any tile within the aircraft's strike range of its city: the tiles
 //!   within `data::RECON_RADIUS` of it are in the team's sight for the next turn only, so a strike
 //!   can be ordered then. Recorded in `settle_recon`, the last step of the ranged phase; the
-//!   aircraft has used its order (no strike that turn) but a Fighter still guards.
+//!   aircraft has used its order (no strike that turn) but a Fighter still guards. A strike scouts
+//!   its target the same way, so a follow-up strike needs no separate Recon.
 //! - `Order::UpgradeAircraft`: upgrade a based aircraft to its newest researched form (a Biplane
 //!   to a Fighter or a Bomber, the player's choice; a Fighter or Bomber to its Stealth form).
 //!
@@ -85,6 +86,9 @@ pub fn base_new(state: &mut GameState, city: CityId, kind: UnitKind) {
         city,
         hp: data::UNIT_HP,
         xp,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
     });
 }
 
@@ -107,91 +111,43 @@ pub fn lose_city_aircraft(state: &mut GameState, city: CityId, events: &mut Vec<
             owner,
             unit_kind: a.kind,
             at,
+            unit_name: a.name,
         });
     }
+}
+
+pub(super) fn mission_plane(order: &Order) -> Option<UnitId> {
+    match *order {
+        Order::AirStrike { plane, .. }
+        | Order::Rebase { plane, .. }
+        | Order::AirRecon { plane, .. }
+        | Order::UpgradeAircraft { plane, .. } => Some(plane),
+        _ => None,
+    }
+}
+
+/// A disband and an air mission compete for the same aircraft's turn.
+pub(super) fn first_air_orders(orders: &[Order]) -> impl Iterator<Item = (usize, UnitId, &Order)> {
+    let mut seen = BTreeSet::new();
+    orders.iter().enumerate().filter_map(move |(index, order)| {
+        let plane = match *order {
+            Order::DisbandUnit { unit } => unit,
+            _ => mission_plane(order)?,
+        };
+        seen.insert(plane).then_some((index, plane, order))
+    })
 }
 
 /// First air order per aircraft in `orders`, keeping only those whose first order is `Rebase`,
 /// keyed by `UnitId` (so iteration is in deterministic aircraft-id order).
 pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId, usize)> {
-    let mut seen = BTreeSet::new();
     let mut rebases = BTreeMap::new();
-    for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
-        };
-        if !seen.insert(plane) {
-            continue;
-        }
+    for (index, plane, order) in first_air_orders(orders) {
         if let Order::Rebase { to, .. } = *order {
             rebases.insert(plane, (to, index));
         }
     }
     rebases
-}
-
-/// Evacuate aircraft based in `city` that have a first-listed `Order::Rebase` in `orders` before
-/// `city` is razed. Resolves in aircraft-id order so hangar capacity contention is deterministic.
-/// Destinations in `razing` (cities this player is validly razing this turn) are refused.
-/// Records every processed aircraft in `handled` so `resolve_ranged_phase` does not run its rebase
-/// a second time, keyed by `(player, aircraft)`, and returns any validation errors
-/// `(order_index, message)`.
-pub(crate) fn evacuate_razed_city(
-    state: &mut GameState,
-    player: PlayerId,
-    city: CityId,
-    orders: &[Order],
-    razing: &BTreeMap<CityId, String>,
-    handled: &mut BTreeSet<(PlayerId, UnitId)>,
-    events: &mut Vec<Event>,
-) -> Vec<crate::orders::OrderError> {
-    let rebases: Vec<(UnitId, CityId, usize)> = first_rebase_orders(orders)
-        .into_iter()
-        .filter(|(plane, _)| find(state, *plane).is_some_and(|a| a.city == city))
-        .map(|(plane, (to, index))| (plane, to, index))
-        .collect();
-    let mut errors = Vec::new();
-    for (plane, to, index) in rebases {
-        handled.insert((player, plane));
-        let check = if let Some(name) = razing.get(&to) {
-            Err(format!("{name} is being razed this turn"))
-        } else {
-            validate_rebase(state, player, plane, to, &mut BTreeMap::new())
-        };
-        match check {
-            Ok(()) => {
-                let (from, kind) = {
-                    let a = find(state, plane).expect("validated aircraft");
-                    (a.city, a.kind)
-                };
-                if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == plane) {
-                    a.city = to;
-                }
-                events.push(Event::AircraftRebased {
-                    plane,
-                    owner: player,
-                    kind,
-                    from,
-                    to,
-                });
-            }
-            Err(reason) => {
-                events.push(Event::OrderFailed {
-                    player,
-                    reason: format!("Rebase of aircraft {} failed: {reason}", plane.0),
-                });
-                errors.push(crate::orders::OrderError {
-                    index,
-                    message: reason,
-                });
-            }
-        }
-    }
-    errors
 }
 
 /// Check `player`'s air orders. The caller projects valid same-turn surprise wars into `state`
@@ -221,21 +177,17 @@ pub(crate) fn validate_orders_with_evacuations(
 ) -> Vec<crate::orders::OrderError> {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
-    let mut rebased_into: BTreeMap<CityId, usize> = BTreeMap::new();
     let mut vision = None;
+    let mut rebases: Vec<(UnitId, CityId, usize)> = Vec::new();
     let mut upgrades: Vec<(UnitId, Option<UnitKind>, usize)> = Vec::new();
-    let razed_base = |plane: UnitId, econ: &GameState| -> Option<String> {
-        let a = find(state, plane)?;
-        let c = state.cities.get(&a.city).filter(|c| c.owner == player)?;
-        (!econ.cities.contains_key(&a.city)).then(|| format!("{} is being razed this turn", c.name))
-    };
     for (index, order) in orders.iter().enumerate() {
-        let plane = match order {
-            Order::AirStrike { plane, .. }
-            | Order::Rebase { plane, .. }
-            | Order::AirRecon { plane, .. }
-            | Order::UpgradeAircraft { plane, .. } => *plane,
-            _ => continue,
+        if let Order::DisbandUnit { unit } = order {
+            // Disbands are validated in the unit phase, before purchases.
+            acted.insert(*unit);
+            continue;
+        }
+        let Some(plane) = mission_plane(order) else {
+            continue;
         };
         let owned = own_plane(state, player, plane).is_ok();
         if owned && acted.contains(&plane) {
@@ -257,21 +209,17 @@ pub(crate) fn validate_orders_with_evacuations(
             continue;
         }
         let result = match order {
-            Order::AirStrike { target, .. } => razed_base(plane, &economy).map_or_else(
-                || validate_strike(state, player, plane, *target, &mut vision),
-                Err,
-            ),
-            Order::Rebase { to, .. } => {
-                if let Some(c) = state.cities.get(to).filter(|c| c.owner == player)
-                    && !economy.cities.contains_key(to)
-                {
-                    Err(format!("{} is being razed this turn", c.name))
-                } else {
-                    validate_rebase(&economy, player, plane, *to, &mut rebased_into)
-                }
+            Order::AirStrike { target, .. } => {
+                validate_strike(state, player, plane, *target, &mut vision)
             }
-            Order::AirRecon { target, .. } => razed_base(plane, &economy)
-                .map_or_else(|| validate_recon(state, player, plane, *target), Err),
+            Order::Rebase { to, .. } => {
+                if owned {
+                    acted.insert(plane);
+                }
+                rebases.push((plane, *to, index));
+                continue;
+            }
+            Order::AirRecon { target, .. } => validate_recon(state, player, plane, *target),
             Order::UpgradeAircraft { to, .. } => {
                 // Resolution takes the first order for each aircraft, so this one holds it.
                 if owned {
@@ -288,13 +236,25 @@ pub(crate) fn validate_orders_with_evacuations(
             acted.insert(plane);
         }
     }
+    let mut need_sort = false;
+    if !rebases.is_empty() {
+        need_sort = true;
+        rebases.sort();
+        for (plane, to, index) in rebases {
+            match validate_rebase(&economy, player, plane, to, &mut BTreeMap::new()) {
+                Ok(()) => {
+                    if let Some(a) = find_mut(&mut economy, plane) {
+                        a.city = to;
+                    }
+                }
+                Err(message) => errors.push(crate::orders::OrderError { index, message }),
+            }
+        }
+    }
     if !upgrades.is_empty() {
+        need_sort = true;
         upgrades.sort();
         for (plane, via, index) in upgrades {
-            if let Some(message) = razed_base(plane, &economy) {
-                errors.push(crate::orders::OrderError { index, message });
-                continue;
-            }
             match validate_upgrade(&economy, player, plane, via) {
                 Ok((to, cost)) => {
                     economy.player_mut(player).gold -= cost;
@@ -305,6 +265,8 @@ pub(crate) fn validate_orders_with_evacuations(
                 Err(message) => errors.push(crate::orders::OrderError { index, message }),
             }
         }
+    }
+    if need_sort {
         errors.sort_by_key(|e| e.index);
     }
     errors
@@ -366,7 +328,7 @@ fn validate_upgrade(
     Ok((to, cost))
 }
 
-fn own_plane(
+pub(super) fn own_plane(
     state: &GameState,
     player: PlayerId,
     plane: UnitId,
@@ -400,7 +362,12 @@ fn validate_strike(
         ));
     }
     battle::check_visible(state, player, target, vision)?;
-    battle::target_at(state, player, target).map(|_| ())
+    match battle::target_at(state, player, target) {
+        Ok(_) => Ok(()),
+        // Rules 141: an empty barbarian camp can be blown up from the air.
+        Err(_) if super::bombard::empty_camp_at(state, player, target).is_some() => Ok(()),
+        Err(reason) => Err(reason),
+    }
 }
 
 /// A Recon needs an own aircraft and a tile on the map within its strike range of its city (the
@@ -438,7 +405,7 @@ fn validate_recon(
 }
 
 /// The turn's reconnaissance, the last step of the ranged phase (after strikes, rebases and
-/// upgrades): each valid `Order::AirRecon` records a reveal of its target for the next turn
+/// upgrades; each valid strike then records its own reveal): each valid `Order::AirRecon` records a reveal of its target for the next turn
 /// (`visibility::add_recon_sight`: live only when `state.turn` is one past the recorded turn, so
 /// nothing changes this turn's movement or fire). Reveals older than the turn just played are
 /// dropped here.
@@ -454,16 +421,7 @@ fn settle_recon(
     recons.sort();
     for (plane, player, target) in recons {
         match validate_recon(state, player, plane, target) {
-            Ok(()) => {
-                let recon = AirRecon {
-                    owner: player,
-                    target,
-                    turn,
-                };
-                if !state.air_recons.contains(&recon) {
-                    state.air_recons.push(recon);
-                }
-            }
+            Ok(()) => record_reveal(state, player, target),
             Err(reason) => events.push(Event::OrderFailed {
                 player,
                 reason: format!("Recon by aircraft {} failed: {reason}", plane.0),
@@ -472,7 +430,19 @@ fn settle_recon(
     }
 }
 
-fn validate_rebase(
+/// Record a reveal of `target` for `owner` next turn (`visibility::add_recon_sight`), once.
+fn record_reveal(state: &mut GameState, owner: PlayerId, target: Hex) {
+    let recon = AirRecon {
+        owner,
+        target,
+        turn: state.turn,
+    };
+    if !state.air_recons.contains(&recon) {
+        state.air_recons.push(recon);
+    }
+}
+
+pub(crate) fn validate_rebase(
     state: &GameState,
     player: PlayerId,
     plane: UnitId,
@@ -487,6 +457,9 @@ fn validate_rebase(
         .ok_or_else(|| "aircraft rebase only to your own cities".to_string())?;
     if dest.id == from.id {
         return Err("it is already based there".into());
+    }
+    if dest.razing && dest.population <= 1 {
+        return Err(format!("{} is being razed this turn", dest.name));
     }
     let added = rebased_into.entry(to).or_default();
     let cap = data::air_base_cap(&state.player(player).techs);
@@ -513,8 +486,61 @@ pub fn resolve_ranged_phase(
 pub(crate) fn resolve_ranged_phase_with_evacuations(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    ranged: Vec<(PlayerId, UnitId, Hex)>,
+    evacuated: &BTreeSet<(PlayerId, UnitId)>,
+    events: &mut Vec<Event>,
+) -> Vec<battle::HeldShot> {
+    let mut busy = BTreeSet::new();
+    let held = resolve_air_actions(state, orders, ranged, evacuated, &mut busy, events);
+    heal_resting(state, &busy);
+    held
+}
+
+/// How much a based aircraft regains on a turn it rests (no order, no interception): the same
+/// as a ground unit resting in its own territory, with Mass Mobilisation's bonus.
+pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakdown {
+    let mut result = crate::types::Breakdown::default();
+    let Some(owner) = owner_of(state, plane) else {
+        return result;
+    };
+    result.add("Resting in its hangar", data::HEAL_TERRITORY);
+    if state
+        .player(owner)
+        .techs
+        .contains(&TechId::MassMobilisation)
+    {
+        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    }
+    if plane.promotions.contains(&VeteranPerk::GroundCrew) {
+        result.add("Ground Crew", super::promotion::GROUND_CREW_HEAL);
+    }
+    result
+}
+
+/// Aircraft that had no order this turn and fought no interception heal in their hangar, as a
+/// resting ground unit does (rules 135). Before, an aircraft regained health only on a level-up.
+fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
+    let heals: Vec<(UnitId, i32)> = state
+        .aircraft
+        .iter()
+        .filter(|a| !busy.contains(&a.id) && a.hp < data::UNIT_HP)
+        .map(|a| (a.id, resting_heal(state, a).total))
+        .collect();
+    for (id, heal) in heals {
+        if let Some(a) = find_mut(state, id) {
+            a.hp = (a.hp + heal).min(data::UNIT_HP);
+        }
+    }
+}
+
+/// The air orders of the ranged phase. `busy` collects every aircraft that had an order (valid
+/// or not) or fought an interception, so it does not rest this turn.
+fn resolve_air_actions(
+    state: &mut GameState,
+    orders: &BTreeMap<PlayerId, &[Order]>,
     mut ranged: Vec<(PlayerId, UnitId, Hex)>,
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
+    busy: &mut BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
     let mut strikes = Vec::new();
@@ -525,6 +551,9 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     for (player, list) in orders {
         for order in list.iter() {
             match order {
+                Order::DisbandUnit { unit } => {
+                    seen.insert((*player, *unit));
+                }
                 Order::AirStrike { plane, target } if seen.insert((*player, *plane)) => {
                     strikes.push((*plane, *player, *target));
                 }
@@ -541,6 +570,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
             }
         }
     }
+    busy.extend(seen.iter().map(|(_, plane)| *plane));
     if strikes.is_empty() && rebases.is_empty() && upgrades.is_empty() {
         let held = battle::resolve_ranged(state, &ranged, events);
         settle_recon(state, recons, events);
@@ -565,6 +595,11 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
                 true
             }
         })
+        .collect();
+    // A strike scouts its target like a Recon, landed or intercepted: the crew saw the area.
+    let struck: Vec<(PlayerId, Hex)> = valid_strikes
+        .iter()
+        .map(|(_, player, target)| (*player, *target))
         .collect();
     let mut used_fighters: BTreeSet<UnitId> = valid_strikes
         .iter()
@@ -642,6 +677,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     }
     let held = battle::resolve_ranged(state, &ranged, events);
     // Back to the hangars: survivors keep their wounds; the destroyed are gone.
+    busy.extend(ghosts.iter().copied());
     for id in ghosts {
         match state.units.remove(&id) {
             Some(u) => {
@@ -699,6 +735,9 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
         }
     }
     settle_recon(state, recons, events);
+    for (owner, target) in struck {
+        record_reveal(state, owner, target);
+    }
     held
 }
 
@@ -737,6 +776,10 @@ fn ghost(state: &mut GameState, plane: UnitId, ghosts: &mut BTreeSet<UnitId>) {
     let mut u = unit_with_id(state, a.id, owner, a.kind, pos);
     u.hp = a.hp;
     u.xp = a.xp;
+    // Its veteran perks fight with it, and a plane shot down is reported by its name. Its record
+    // stays in the hangar (`battle_record::record` updates it there after the turn).
+    u.promotions = a.promotions;
+    u.name = a.name;
     state.units.insert(a.id, u);
 }
 
@@ -773,6 +816,138 @@ mod tests {
 
     fn plane_hp(s: &GameState, id: UnitId) -> Option<i32> {
         find(s, id).map(|a| a.hp)
+    }
+
+    #[test]
+    fn aircraft_disband_checks_ownership_and_conflicts_in_order() {
+        let (mut s, home, enemy) = arena();
+        let destination = city(&mut s, 0, hex(6, 2), 2);
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, enemy, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let rival = s.aircraft[1].id;
+        let disband = Order::DisbandUnit { unit: plane };
+        let validate = |os: &[Order]| crate::rules::validate_orders(&s, P0, os);
+        assert!(validate(std::slice::from_ref(&disband)).is_empty());
+        let foreign = Order::DisbandUnit { unit: rival };
+        assert_eq!(
+            validate(std::slice::from_ref(&foreign)),
+            validate(&[Order::DisbandUnit {
+                unit: UnitId(u32::MAX)
+            }])
+        );
+        let (next, events) =
+            crate::rules::resolve_turn(&s, &orders(0, vec![disband.clone(), foreign]));
+        assert!(find(&next, plane).is_none());
+        assert!(find(&next, rival).is_some());
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::UnitDisbanded { unit, owner, reason }
+            if *unit == plane && *owner == P0 && reason == "Disbanded by order"))
+                .count(),
+            1
+        );
+        let rebase = Order::Rebase {
+            plane,
+            to: destination,
+        };
+        for other in [
+            rebase.clone(),
+            Order::AirRecon {
+                plane,
+                target: hex(4, 4),
+            },
+            Order::AirStrike {
+                plane,
+                target: hex(7, 4),
+            },
+            Order::UpgradeAircraft { plane, to: None },
+            disband.clone(),
+        ] {
+            let errors = validate(&[disband.clone(), other.clone()]);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert_eq!(errors[0].index, 1);
+            assert!(
+                validate(&[other, disband.clone()])
+                    .iter()
+                    .any(|e| e.index == 1)
+            );
+        }
+        let (kept, _) = crate::rules::resolve_turn(&s, &orders(0, vec![rebase, disband]));
+        assert_eq!(find(&kept, plane).unwrap().city, destination);
+    }
+
+    #[test]
+    fn aircraft_disband_frees_capacity_and_supply_before_purchases_and_raze() {
+        let (mut s, home, _) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 1);
+        s.cities.get_mut(&source).unwrap().founder = P1;
+        s.player_mut(P0)
+            .techs
+            .extend([TechId::AirPower, TechId::Combustion]);
+        s.player_mut(P0).gold = 5000;
+        let tile = s.map.get_mut(hex(3, 5)).unwrap();
+        tile.owner = Some(P0);
+        tile.city = Some(home);
+        tile.resource = Some(crate::resources::Resource::Oil);
+        tile.improved = true;
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, home, UnitKind::Fighter);
+        base_new(&mut s, source, UnitKind::Bomber);
+        let scrapped = s.aircraft[0].id;
+        let bomber = s.aircraft[2].id;
+        let disband = Order::DisbandUnit { unit: scrapped };
+        let buy = Order::BuyItem {
+            city: home,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Fighter,
+            },
+        };
+        let view = crate::view::player_view(&s, P0);
+        let oil = view
+            .supply
+            .iter()
+            .find(|r| r.resource == crate::resources::Resource::Oil)
+            .unwrap();
+        assert_eq!(oil.supplied.total, oil.used.total);
+        assert!(hangar_blocker(&s, home).is_some());
+        assert!(!crate::rules::validate_orders(&s, P0, std::slice::from_ref(&buy)).is_empty());
+        assert!(crate::rules::validate_orders(&s, P0, &[buy.clone(), disband.clone()]).is_empty());
+        let rebase = Order::Rebase {
+            plane: bomber,
+            to: home,
+        };
+        let raze = Order::Raze {
+            city: source,
+            razing: true,
+        };
+        for (os, expected) in [
+            (vec![rebase.clone(), disband.clone(), raze.clone()], vec![]),
+            (vec![buy, disband, rebase, raze.clone()], vec![bomber]),
+            (vec![Order::DisbandUnit { unit: bomber }, raze], vec![]),
+        ] {
+            assert_eq!(
+                super::super::cities::projected_raze_lost_aircraft(&s, P0, source, &os),
+                expected
+            );
+            assert_eq!(
+                super::super::cities::projected_raze_lost_aircraft_from_view(&view, source, &os),
+                expected
+            );
+            let (next, events) = crate::rules::resolve_turn(&s, &orders(0, os));
+            let losses: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::UnitDestroyed { unit, at, .. } if *at == s.cities[&source].pos => {
+                        Some(*unit)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(losses, expected);
+            assert_eq!(hangar(&next, home).count(), 2);
+        }
     }
 
     #[test]
@@ -939,7 +1114,7 @@ mod tests {
     #[test]
     fn a_rivals_air_order_cannot_take_an_evacuated_aircraft() {
         let (mut s, _, home) = arena();
-        let source = city(&mut s, 1, hex(10, 4), 2);
+        let source = city(&mut s, 1, hex(10, 4), 1);
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P0;
@@ -950,7 +1125,10 @@ mod tests {
         let plane = s.aircraft[0].id;
         let owner_orders = vec![
             Order::Rebase { plane, to: home },
-            Order::Raze { city: source },
+            Order::Raze {
+                city: source,
+                razing: true,
+            },
         ];
         let rival_orders = vec![Order::AirRecon {
             plane,
@@ -1145,6 +1323,66 @@ mod tests {
             ])
             .len(),
             1
+        );
+    }
+
+    #[test]
+    fn a_resting_aircraft_heals_in_its_hangar_and_a_busy_one_does_not() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, b, UnitKind::Fighter);
+        let (rest, striker, fighter) = (s.aircraft[0].id, s.aircraft[1].id, s.aircraft[2].id);
+        for a in s.aircraft.iter_mut() {
+            a.hp = 25;
+        }
+        // No order: +20, as a ground unit resting at home.
+        let (next, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        for id in [rest, striker, fighter] {
+            assert_eq!(plane_hp(&next, id), Some(25 + data::HEAL_TERRITORY));
+        }
+        assert_eq!(
+            resting_heal(&s, find(&s, rest).unwrap()).total,
+            data::HEAL_TERRITORY
+        );
+        // A strike uses the turn, and so does the interception it meets.
+        let (next, _) = resolve_tactical_turn(&s, &strike(striker, hex(7, 4)));
+        assert_eq!(plane_hp(&next, rest), Some(25 + data::HEAL_TERRITORY));
+        assert!(plane_hp(&next, striker).is_none_or(|hp| hp <= 25));
+        assert!(plane_hp(&next, fighter).is_none_or(|hp| hp <= 25));
+        // A rebase or a recon uses the turn too.
+        let other = city(&mut s, 0, hex(3, 1), 2);
+        let (next, _) = resolve_tactical_turn(
+            &s,
+            &orders(
+                0,
+                vec![
+                    Order::Rebase {
+                        plane: rest,
+                        to: other,
+                    },
+                    Order::AirRecon {
+                        plane: striker,
+                        target: hex(6, 4),
+                    },
+                ],
+            ),
+        );
+        assert_eq!(plane_hp(&next, rest), Some(25));
+        assert_eq!(plane_hp(&next, striker), Some(25));
+        // Mass Mobilisation adds its home bonus, and health stops at full.
+        s.player_mut(P0).techs.insert(TechId::MassMobilisation);
+        s.aircraft[0].hp = 95;
+        assert_eq!(
+            resting_heal(&s, find(&s, rest).unwrap()).total,
+            data::HEAL_TERRITORY + data::MASS_MOBILISATION_HOME_HEAL
+        );
+        let (next, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        assert_eq!(plane_hp(&next, rest), Some(data::UNIT_HP));
+        assert_eq!(
+            plane_hp(&next, striker),
+            Some(25 + data::HEAL_TERRITORY + data::MASS_MOBILISATION_HOME_HEAL)
         );
     }
 
@@ -1762,6 +2000,77 @@ mod tests {
         );
     }
 
+    /// Rules 141: a strike on a fallen city with nobody in it kills one population, and earns no
+    /// XP; the strike on its last population destroys it.
+    #[test]
+    fn a_strike_on_an_empty_fallen_city_kills_population_then_destroys_it() {
+        let (mut s, a, b) = arena();
+        city(&mut s, 1, hex(11, 0), 1);
+        unit(&mut s, 0, UnitKind::Scout, hex(6, 4));
+        s.cities.get_mut(&b).unwrap().hp = 0;
+        s.cities.get_mut(&b).unwrap().population = 2;
+        base_new(&mut s, a, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(7, 4)));
+        assert_eq!(next.cities[&b].population, 1, "{events:#?}");
+        assert_eq!(xp_of(&next, plane), xp_of(&s, plane));
+        let mut s2 = next.clone();
+        s2.turn += 1;
+        let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
+        assert!(!next.cities.contains_key(&b), "{events:#?}");
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CityRazed { bombed: true, .. }))
+        );
+    }
+
+    /// Rules 141: an empty barbarian camp can be blown up from the air, for no Gold.
+    #[test]
+    fn a_strike_destroys_an_empty_camp_for_no_gold() {
+        let (mut s, a, _) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 2));
+        s.setup.barbarians = true;
+        let mut barb = super::super::barbarians::BarbarianState::default();
+        barb.camps.push(super::super::barbarians::Camp {
+            id: 7,
+            pos: hex(5, 1),
+            founded_turn: 0,
+            guard: None,
+            scout: None,
+            raiders: Vec::new(),
+            scout_report: None,
+            raid: None,
+            next_raid_turn: 0,
+            next_spawn_turn: 100,
+            rite: None,
+            plunder: 0,
+        });
+        s.barbarians = Some(barb);
+        crate::visibility::update_explored(&mut s);
+        base_new(&mut s, a, UnitKind::Bomber);
+        let plane = s.aircraft[0].id;
+        let gold = s.players[0].gold;
+        let view = crate::view::player_view(&s, P0);
+        let f = crate::forecast::forecast_air_strike(&view, plane, hex(5, 1)).expect("forecast");
+        assert!(f.bombard.is_some_and(|b| b.camp && b.destroys));
+        let (next, events) = resolve_tactical_turn(&s, &strike(plane, hex(5, 1)));
+        assert!(
+            next.barbarians.as_ref().unwrap().camps.is_empty(),
+            "{events:#?}"
+        );
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::BarbarianCampCleared {
+                camp: 7,
+                gold: 0,
+                bombed: true,
+                ..
+            }
+        )));
+        assert_eq!(next.players[0].gold, gold);
+    }
+
     /// A garrison killed by the strike's overflow (`battle::carried_damage`, rules 27) is no
     /// fight of its own: the plane earns the city-attack XP, as any ground attacker would.
     #[test]
@@ -2028,7 +2337,7 @@ mod tests {
     #[test]
     fn same_turn_rebase_evacuates_aircraft_before_voluntary_city_raze_in_either_order() {
         let (mut s, home, _enemy) = arena();
-        let captured = city(&mut s, 0, hex(6, 2), 2);
+        let captured = city(&mut s, 0, hex(6, 2), 1);
         {
             let c = s.cities.get_mut(&captured).unwrap();
             c.founder = P1;
@@ -2038,7 +2347,10 @@ mod tests {
         let plane = s.aircraft[0].id;
 
         let rebase = Order::Rebase { plane, to: home };
-        let raze = Order::Raze { city: captured };
+        let raze = Order::Raze {
+            city: captured,
+            razing: true,
+        };
 
         for perm in [vec![rebase.clone(), raze.clone()], vec![raze, rebase]] {
             let errors = crate::validate_orders(&s, P0, &perm);
@@ -2087,8 +2399,8 @@ mod tests {
     fn same_turn_raze_destroys_aircraft_when_evacuation_is_absent_full_or_to_razed_city() {
         // 1. Aircraft with no Rebase order is still destroyed when the city is razed.
         let (mut s, home, _enemy) = arena();
-        let cap_a = city(&mut s, 0, hex(6, 2), 2);
-        let cap_b = city(&mut s, 0, hex(8, 2), 2);
+        let cap_a = city(&mut s, 0, hex(6, 2), 1);
+        let cap_b = city(&mut s, 0, hex(8, 2), 1);
         for cid in [cap_a, cap_b] {
             let c = s.cities.get_mut(&cid).unwrap();
             c.founder = P1;
@@ -2096,7 +2408,16 @@ mod tests {
         }
         base_new(&mut s, cap_a, UnitKind::JetBomber);
         let p_stay = s.aircraft[0].id;
-        let (next, events) = crate::resolve_turn(&s, &orders(0, vec![Order::Raze { city: cap_a }]));
+        let (next, events) = crate::resolve_turn(
+            &s,
+            &orders(
+                0,
+                vec![Order::Raze {
+                    city: cap_a,
+                    razing: true,
+                }],
+            ),
+        );
         assert!(find(&next, p_stay).is_none());
         assert!(
             events
@@ -2120,7 +2441,10 @@ mod tests {
                 plane: p_low,
                 to: home,
             },
-            Order::Raze { city: cap_a },
+            Order::Raze {
+                city: cap_a,
+                razing: true,
+            },
         ];
         let errors = crate::validate_orders(&s, P0, &contested);
         assert_eq!(errors.len(), 1, "{errors:?}");
@@ -2144,20 +2468,32 @@ mod tests {
         //    and the aircraft burns with its source city.
         for both_razed in [
             vec![
-                Order::Raze { city: cap_a },
+                Order::Raze {
+                    city: cap_a,
+                    razing: true,
+                },
                 Order::Rebase {
                     plane: p_low,
                     to: cap_b,
                 },
-                Order::Raze { city: cap_b },
+                Order::Raze {
+                    city: cap_b,
+                    razing: true,
+                },
             ],
             vec![
-                Order::Raze { city: cap_b },
+                Order::Raze {
+                    city: cap_b,
+                    razing: true,
+                },
                 Order::Rebase {
                     plane: p_low,
                     to: cap_b,
                 },
-                Order::Raze { city: cap_a },
+                Order::Raze {
+                    city: cap_a,
+                    razing: true,
+                },
             ],
         ] {
             let errors = crate::validate_orders(&s, P0, &both_razed);
@@ -2187,7 +2523,10 @@ mod tests {
                 plane: home_plane,
                 to: cap_a,
             },
-            Order::Raze { city: cap_a },
+            Order::Raze {
+                city: cap_a,
+                razing: true,
+            },
         ];
         let errors = crate::validate_orders(&s, P0, &into_razed);
         assert_eq!(errors.len(), 1, "{errors:?}");
@@ -2201,8 +2540,8 @@ mod tests {
     #[test]
     fn projected_raze_lost_aircraft_matches_evacuation_capacity_and_contention() {
         let (mut s, home, _enemy) = arena();
-        let cap_a = city(&mut s, 0, hex(6, 2), 2);
-        let cap_b = city(&mut s, 0, hex(8, 2), 2);
+        let cap_a = city(&mut s, 0, hex(6, 2), 1);
+        let cap_b = city(&mut s, 0, hex(8, 2), 1);
         for cid in [cap_a, cap_b] {
             let c = s.cities.get_mut(&cid).unwrap();
             c.founder = P1;
@@ -2255,12 +2594,15 @@ mod tests {
         ];
         check_both(&s, cap_a, &competing, &[p_a2]);
 
-        // (d) Competing departure from another city already queued for Raze fills the last slot
-        //     in `home`, so prospective raze of `cap_a` loses `p_a1` (and `p_a2`).
+        // (d) Competing departure from another city resolves in deterministic aircraft-id order:
+        //     `p_a1 < p_b`, so `p_a1` claims the last slot in `home` and only `p_a2` is lost.
         base_new(&mut s, cap_b, UnitKind::Biplane);
         let p_b = s.aircraft.last().unwrap().id;
         let other_raze_first = vec![
-            Order::Raze { city: cap_b },
+            Order::Raze {
+                city: cap_b,
+                razing: true,
+            },
             Order::Rebase {
                 plane: p_b,
                 to: home,
@@ -2270,11 +2612,14 @@ mod tests {
                 to: home,
             },
         ];
-        check_both(&s, cap_a, &other_raze_first, &[p_a1, p_a2]);
+        check_both(&s, cap_a, &other_raze_first, &[p_a2]);
 
         // (e) Rebase into a destination city that is also being razed fails -> aircraft lost.
         let to_razed = vec![
-            Order::Raze { city: cap_b },
+            Order::Raze {
+                city: cap_b,
+                razing: true,
+            },
             Order::Rebase {
                 plane: p_a1,
                 to: cap_b,
@@ -2284,9 +2629,114 @@ mod tests {
     }
 
     #[test]
+    fn projected_raze_lost_aircraft_accounts_for_settler_purchase_dropping_pop_to_one() {
+        let (mut s, _home, _enemy) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 2);
+        {
+            let c = s.cities.get_mut(&source).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        s.player_mut(P0).gold = 5000;
+        base_new(&mut s, source, UnitKind::Bomber);
+        let bomber = s.aircraft.last().unwrap().id;
+        let buy_settler = Order::BuyItem {
+            city: source,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            },
+        };
+        let queued = vec![
+            buy_settler,
+            Order::Raze {
+                city: source,
+                razing: true,
+            },
+        ];
+        let view = crate::view::player_view(&s, P0);
+        // Without buying a Settler, pop 2 survives the first tick -> 0 aircraft lost.
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &[]),
+            Vec::<UnitId>::new()
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &[]),
+            Vec::<UnitId>::new()
+        );
+        // With Settler purchase dropping pop 2 -> 1, the raze tick destroys the city and bomber!
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued),
+            vec![bomber]
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued),
+            vec![bomber]
+        );
+        let (next, events) = crate::resolve_turn(&s, &orders(0, queued));
+        assert!(!next.cities.contains_key(&source));
+        assert!(find(&next, bomber).is_none());
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == bomber))
+        );
+    }
+
+    #[test]
+    fn rebase_chain_from_full_base_matches_validation_and_resolution() {
+        // B starts full (2/2). Lower-ID plane leaves B -> C, freeing a slot for higher-ID plane
+        // evacuating doomed pop-1 city A -> B. Both validate_orders and resolve_turn must accept.
+        let (mut s, city_b, _enemy) = arena();
+        let city_a = city(&mut s, 0, hex(6, 2), 1);
+        let city_c = city(&mut s, 0, hex(8, 2), 2);
+        {
+            let c = s.cities.get_mut(&city_a).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        base_new(&mut s, city_b, UnitKind::Fighter);
+        let p_leave = s.aircraft.last().unwrap().id;
+        base_new(&mut s, city_b, UnitKind::Fighter);
+        base_new(&mut s, city_a, UnitKind::Bomber);
+        let p_evac = s.aircraft.last().unwrap().id;
+        assert!(p_leave < p_evac);
+        assert_eq!(hangar(&s, city_b).count(), data::AIR_BASE_CAP);
+
+        let chain = vec![
+            Order::Rebase {
+                plane: p_evac,
+                to: city_b,
+            },
+            Order::Rebase {
+                plane: p_leave,
+                to: city_c,
+            },
+            Order::Raze {
+                city: city_a,
+                razing: true,
+            },
+        ];
+        let errors = crate::validate_orders(&s, P0, &chain);
+        assert!(errors.is_empty(), "chain must validate cleanly: {errors:?}");
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, city_a, &chain),
+            Vec::<UnitId>::new()
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, city_a, &chain),
+            Vec::<UnitId>::new()
+        );
+        let (next, _) = crate::resolve_turn(&s, &orders(0, chain));
+        assert!(!next.cities.contains_key(&city_a));
+        assert_eq!(find(&next, p_leave).unwrap().city, city_c);
+        assert_eq!(find(&next, p_evac).unwrap().city, city_b);
+    }
+
+    #[test]
     fn projected_raze_lost_aircraft_live_and_view_match_queued_aircraft_purchase() {
         let (mut s, home, _enemy) = arena();
-        let source = city(&mut s, 0, hex(6, 2), 2);
+        let source = city(&mut s, 0, hex(6, 2), 1);
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P1;
@@ -2363,7 +2813,7 @@ mod tests {
     #[test]
     fn projected_raze_lost_aircraft_matches_resolution_after_unit_disband_and_purchase() {
         let (mut s, home, _enemy) = arena();
-        let source = city(&mut s, 0, hex(6, 2), 2);
+        let source = city(&mut s, 0, hex(6, 2), 1);
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P1;
@@ -2412,7 +2862,10 @@ mod tests {
                 plane: bomber_id,
                 to: home,
             },
-            Order::Raze { city: source },
+            Order::Raze {
+                city: source,
+                razing: true,
+            },
         ];
         // Without disbanding the Tank, Oil is exhausted -> Fighter purchase fails -> Bomber evacuates.
         assert_eq!(
@@ -2443,7 +2896,10 @@ mod tests {
                 plane: bomber_id,
                 to: home,
             },
-            Order::Raze { city: source },
+            Order::Raze {
+                city: source,
+                razing: true,
+            },
         ];
         let from_state =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &with_disband);
@@ -2766,5 +3222,239 @@ mod tests {
                 "Stealth Fighter guard_dist={guard_dist} intercept={should_intercept}"
             );
         }
+    }
+
+    #[test]
+    fn projected_raze_lost_aircraft_accounts_for_completing_settler_production() {
+        let mut s = game(&[0, 1]);
+        let _home = city(&mut s, 0, hex(2, 2), 3);
+        let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+        let target = city(&mut s, 1, hex(7, 5), 2);
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            });
+            // 1 production away from completing this turn before process_razing.
+            c.production_stored = 500;
+        }
+        base_new(&mut s, target, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
+        let raze_orders = vec![Order::Raze {
+            city: target,
+            razing: true,
+        }];
+
+        // Both core state preview and PlayerView preview must predict the Fighter is lost
+        // because the completing Settler drops population 2 -> 1 before process_razing.
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+            vec![plane]
+        );
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                target,
+                &raze_orders,
+            ),
+            vec![plane]
+        );
+
+        // Actual turn resolution must match: Settler completes (2 -> 1), then raze destroys
+        // the city (1 -> 0) and its based Fighter.
+        let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
+        assert!(!next.cities.contains_key(&target));
+        assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
+
+    #[test]
+    fn incoming_rebase_into_size_two_razing_city_completing_settler_matches_previews_and_resolution()
+     {
+        let mut s = game(&[0, 1]);
+        let home = city(&mut s, 0, hex(2, 2), 3);
+        let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+        let target = city(&mut s, 1, hex(7, 5), 2);
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            });
+            c.production_stored = 500;
+        }
+        // Fighter starts at `_home`, NOT at `target`, and queues a Phase 2 Rebase into `target`.
+        base_new(&mut s, home, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
+        let turn_orders = vec![
+            Order::Rebase { plane, to: target },
+            Order::Raze {
+                city: target,
+                razing: true,
+            },
+        ];
+
+        // Phase 2 Rebase runs BEFORE Phase 6 Settler production, so the Fighter lands in `target`,
+        // then the Settler drops pop 2 -> 1, then raze destroys `target` (1 -> 0) and the Fighter!
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &turn_orders),
+            vec![plane]
+        );
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                target,
+                &turn_orders,
+            ),
+            vec![plane]
+        );
+        let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, turn_orders)]));
+        assert!(!next.cities.contains_key(&target));
+        assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
+
+    #[test]
+    fn ordered_settler_completion_escalates_cost_and_avoids_false_aircraft_loss() {
+        for faction in [Faction::Switzerland, Faction::Sparta] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = faction;
+            let home = city(&mut s, 0, hex(2, 2), 3);
+            let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+            let target = city(&mut s, 1, hex(7, 5), 2);
+            crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+            let settler = ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            };
+            let initial_cost = crate::economy::production_cost(&s, P0, settler);
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.producing = Some(settler);
+                h.production_stored = initial_cost - 1;
+            }
+            {
+                let c = s.cities.get_mut(&target).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.producing = Some(settler);
+                c.production_stored = initial_cost - 1;
+            }
+            base_new(&mut s, target, UnitKind::Fighter);
+            let plane = s.aircraft[0].id;
+            let raze_orders = vec![Order::Raze {
+                city: target,
+                razing: true,
+            }];
+
+            // Case 1: Both `home` (lower CityId) and `target` produce Settlers at `cost - 1`.
+            // `home` completes first, spawning a live Settler and escalating `target`'s Settler
+            // cost so `target` does NOT finish its Settler this turn and survives at pop 1!
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+                Vec::<UnitId>::new(),
+                "{faction:?}: state preview must not falsely predict Fighter loss"
+            );
+            let view = crate::view::player_view(&s, P0);
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                    &view,
+                    target,
+                    &raze_orders,
+                ),
+                Vec::<UnitId>::new(),
+                "{faction:?}: view preview must not falsely predict Fighter loss"
+            );
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders.clone())]));
+            assert!(
+                next.cities.contains_key(&target),
+                "{faction:?}: target must survive at pop 1 when home's Settler escalates cost"
+            );
+            assert!(next.aircraft.iter().any(|a| a.id == plane));
+
+            // Case 2: Single completion (`home` is NOT building a Settler) still finishes `target`'s
+            // Settler (pop 2 -> 1), so raze destroys `target` and `[plane]`.
+            s.cities.get_mut(&home).unwrap().producing = None;
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+                vec![plane],
+                "{faction:?}: single completion must predict Fighter loss"
+            );
+            let view_single = crate::view::player_view(&s, P0);
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                    &view_single,
+                    target,
+                    &raze_orders,
+                ),
+                vec![plane],
+                "{faction:?}: view preview must predict Fighter loss on single completion"
+            );
+            let (next_single, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
+            assert!(!next_single.cities.contains_key(&target));
+            assert!(next_single.aircraft.iter().all(|a| a.id != plane));
+        }
+    }
+
+    #[test]
+    fn military_science_settler_discount_matches_view_preview_and_resolution() {
+        let mut s = game(&[0, 1]);
+        s.players[0].faction = Faction::Switzerland;
+        s.player_mut(P0).techs.insert(TechId::MilitaryScience);
+        let home = city(&mut s, 0, hex(2, 2), 3);
+        let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+        let target = city(&mut s, 1, hex(7, 5), 2);
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let initial_cost = crate::economy::production_cost(&s, P0, settler);
+        // With MilitaryScience (90% discount), 2-city Settler steps 108 -> 153 (+45, not +50).
+        // Put `home` at `initial_cost - 1` (completes first) and `target` at `initial_cost + 44`
+        // (so with 1+ production, `target` reaches >= 153 and ALSO completes!).
+        {
+            let h = s.cities.get_mut(&home).unwrap();
+            h.producing = Some(settler);
+            h.production_stored = initial_cost - 1;
+        }
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(settler);
+            c.production_stored = initial_cost + 44;
+        }
+        base_new(&mut s, target, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
+        let raze_orders = vec![Order::Raze {
+            city: target,
+            razing: true,
+        }];
+
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+            vec![plane]
+        );
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                target,
+                &raze_orders,
+            ),
+            vec![plane],
+            "view preview must include MilitaryScience 90% Settler discount"
+        );
+        let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
+        assert!(!next.cities.contains_key(&target));
+        assert!(next.aircraft.iter().all(|a| a.id != plane));
     }
 }

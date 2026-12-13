@@ -101,7 +101,8 @@ it.each([
   }
 });
 
-it.each(['normal', 'ranged'] as const)('forecasts the Archer attack that right-click submits in %s mode', (mode) => {
+// An Archer shoots from a plain tap or right-click too (rangedTargets.shootsOnTap); only Move mode charges.
+it.each(['normal', 'ranged', 'move'] as const)('forecasts the Archer attack that right-click submits in %s mode', (mode) => {
   vi.useFakeTimers();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
@@ -116,13 +117,13 @@ it.each(['normal', 'ranged'] as const)('forecasts the Archer attack that right-c
   act(() => useGame.setState({ views: [client.view(0)], mode, selection: { kind: 'unit', id: archer.id } }));
   const { x, y } = (window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } }).legatumMap.toScreen(defender.pos);
   act(() => map.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true })));
-  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode === 'ranged' ? 'Ranged' : 'Melee');
+  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode !== 'move' ? 'Ranged' : 'Melee');
   const shown = forecast.mock.results.at(-1)!.value;
-  expect(shown.expected_damage_to_attacker).toBe(mode === 'ranged' ? 0 : 20);
-  expect(shown.loss_chance).toBe(mode === 'ranged' ? 0 : 100);
-  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode === 'ranged' ? 'Ranged strike' : 'Attack');
+  expect(shown.expected_damage_to_attacker).toBe(mode !== 'move' ? 0 : 20);
+  expect(shown.loss_chance).toBe(mode !== 'move' ? 0 : 100);
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode !== 'move' ? 'Ranged strike' : 'Attack');
   act(() => map.dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, bubbles: true, cancelable: true })));
-  expect(useGame.getState().orders[0]).toEqual([mode === 'ranged'
+  expect(useGame.getState().orders[0]).toEqual([mode !== 'move'
     ? { type: 'RangedAttack', unit: archer.id, target: defender.pos }
     : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
 });
@@ -398,6 +399,37 @@ it('touch still selects an empty owned city when no unit is selected', () => {
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
+it.each([false, true])('a phone tap on a garrisoned city keeps the city under the finger unless the sheet covers it (covered: %s)', (covered) => {
+  vi.useFakeTimers(); capture();
+  Object.assign(preference, { matches: true });
+  const { client, unit, city } = selectSpearmanByCity();
+  client.debugState().units.find((u) => u.id === unit.id)!.pos = city.pos;
+  // A 390x664 phone with the city mid-map. The sheet leaves the city tile clear but not its neighbours, or covers it.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 390, 664);
+    if (this.matches('.phone-sheet')) return covered ? new DOMRect(0, 240, 390, 424) : new DOMRect(0, 420, 390, 244);
+    return new DOMRect();
+  });
+  act(() => useGame.setState({ views: [client.view(0)], selection: null, focus: { hex: city.pos, seq: 1 } }));
+  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'phone-garrison' }),
+    createElement('div', { className: 'right-sidebar' }, createElement('div', { className: 'phone-sheet' })))));
+  map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+  capture();
+  frame(performance.now());
+  const start = { ...camera() };
+  tap(city.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+  act(() => vi.advanceTimersByTime(500));
+  if (covered) {
+    expect(camera().y).toBeGreaterThan(start.y);
+    return;
+  }
+  expect(camera()).toEqual(start);
+  act(() => vi.advanceTimersByTime(1000)); // Not a double tap.
+  tap(city.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+});
+
 it('clicking an occupation-locked garrison never enters unit selection and shows the toast notice', () => {
   vi.useFakeTimers(); capture();
   const { unit, city } = selectSpearmanByCity();
@@ -437,7 +469,8 @@ it('shows a tile card from mousemove when no pointermove arrives', () => {
   expect(document.querySelector('.tilecard')).not.toBeNull();
 });
 
-it.each(['normal', 'ranged'] as const)('touch previews the same combat forecast as right-click in %s mode', (mode) => {
+// An Archer shoots from a plain tap or right-click too (rangedTargets.shootsOnTap); only Move mode charges.
+it.each(['normal', 'ranged', 'move'] as const)('touch previews the same combat forecast as right-click in %s mode', (mode) => {
   vi.useFakeTimers(); capture();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
@@ -449,11 +482,26 @@ it.each(['normal', 'ranged'] as const)('touch previews the same combat forecast 
   const forecast = vi.spyOn(client, 'forecast');
   act(() => useGame.setState({ views: [client.view(0)], mode, selection: { kind: 'unit', id: archer.id } }));
   tap(defender.pos);
-  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode === 'ranged' ? 'Ranged' : 'Melee');
-  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode === 'ranged' ? 'Ranged strike' : 'Attack');
+  expect(forecast).toHaveBeenLastCalledWith(0, archer.id, defender.pos, mode !== 'move' ? 'Ranged' : 'Melee');
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe(mode !== 'move' ? 'Ranged strike' : 'Attack');
   expect(useGame.getState().orders[0]).toEqual([]);
   tap(defender.pos);
-  expect(useGame.getState().orders[0]).toEqual([mode === 'ranged' ? { type: 'RangedAttack', unit: archer.id, target: defender.pos } : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
+  expect(useGame.getState().orders[0]).toEqual([mode !== 'move' ? { type: 'RangedAttack', unit: archer.id, target: defender.pos } : { type: 'MoveUnit', unit: archer.id, to: defender.pos }]);
+});
+
+it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack %i tiles away confirms with "%s" (no attack this turn when it lands later)', (gap, label) => {
+  vi.useFakeTimers(); capture();
+  const client = useGame.getState().client as FixtureClient;
+  const state = client.debugState();
+  for (const r of state.diplomacy?.relations ?? []) r.state = 'War';
+  const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
+  const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
+  state.units = [spear, defender]; state.terrain.fill('Grassland');
+  spear.pos = { q: 5, r: 5 }; defender.pos = { q: 5 + gap, r: 5 };
+  act(() => useGame.setState({ views: [client.view(0)], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  expect(document.querySelector('.forecast-kind')?.textContent).toBe('Attack');
+  expect(document.querySelector('.confirm-order')?.textContent).toBe(label);
 });
 
 it('long-press opens actions without an order, including the native contextmenu and release', () => {
@@ -775,6 +823,39 @@ it('draws one full unclipped settle frame when a unit glide finishes before resu
   expect(clipSpy).toHaveBeenCalledTimes(1);
 });
 
+it('keeps an empty settled viewport asleep instead of scheduling periodic sprite idle paints', () => {
+  const drawMock = vi.mocked(draw);
+  drawMock.mockReturnValue({ pending: false, labelRects: [], bannerRects: [], ambient: [], idle: false, spriteIdle: false } as never);
+  const start = performance.now() + 2000;
+  // Trigger one dirty paint so MapCanvas records idleInView=false and spriteIdleInView=false.
+  act(() => useGame.setState({ selection: null }));
+  frame(start);
+  drawMock.mockClear();
+
+  // Advancing past several idle intervals with no visible sprites, glints, hover, or selection does zero paints.
+  frame(start + 250);
+  frame(start + 500);
+  frame(start + 750);
+  expect(drawMock).not.toHaveBeenCalled();
+});
+
+it('wakes periodic unclipped sprite idle ticks when an idle-capable sprite is visible', () => {
+  const ctx = map.getContext('2d')!;
+  const clipSpy = vi.spyOn(ctx, 'clip');
+  const drawMock = vi.mocked(draw);
+  drawMock.mockReturnValue({ pending: false, labelRects: [], bannerRects: [], ambient: [], idle: false, spriteIdle: true } as never);
+  const start = performance.now() + 3000;
+  act(() => useGame.setState({ selection: null }));
+  frame(start);
+
+  clipSpy.mockClear();
+  drawMock.mockClear();
+  // Past one idle interval: wakes an unclipped redraw so visible idle sprites advance.
+  frame(start + 250);
+  expect(drawMock).toHaveBeenCalledTimes(1);
+  expect(clipSpy).not.toHaveBeenCalled();
+});
+
 it('city title banners are full pass-through: overhanging banners never capture clicks, right-clicks, or hover, while the city hex still selects the city', () => {
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
@@ -857,6 +938,16 @@ it('city title banners are full pass-through: overhanging banners never capture 
   act(() => map.dispatchEvent(new PointerEvent('pointerdown', { clientX: cityPt.x, clientY: cityPt.y, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true })));
   act(() => map.dispatchEvent(new PointerEvent('pointerup', { clientX: cityPt.x, clientY: cityPt.y, button: 0, pointerId: 2, pointerType: 'mouse', bubbles: true })));
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+});
+
+it('pixel-mode trackpad two-finger wheel zoom updates camera synchronously without rAF starvation (#1322)', () => {
+  const before = camera().zoom;
+  const deltaY = -40;
+  act(() => map.dispatchEvent(new WheelEvent('wheel', { clientX: 500, clientY: 300, deltaY, deltaMode: 0, ctrlKey: false, bubbles: true, cancelable: true })));
+  const afterFirst = camera().zoom;
+  expect(afterFirst).toBeCloseTo(before * Math.exp(-deltaY * 0.0018), 5);
+  act(() => map.dispatchEvent(new WheelEvent('wheel', { clientX: 500, clientY: 300, deltaY, deltaMode: 0, ctrlKey: false, bubbles: true, cancelable: true })));
+  expect(camera().zoom).toBeCloseTo(afterFirst * Math.exp(-deltaY * 0.0018), 5);
 });
 
 

@@ -44,6 +44,15 @@ pub(crate) fn removed_share(remaining: i32, f: &legatum_core::BattleForecast) ->
     win * 100 + survived_damage * 100 / rem / 2
 }
 
+/// A shot at a fallen enemy city with nobody in it (rules 141, core `rules::bombard`): it kills
+/// one population, and the last one destroys the city. Valued like chipping a city no melee unit
+/// of ours can reach (`city_shot_value` with no captor): the share of its population removed,
+/// double for the hit that destroys it, so any real target ranks first.
+pub(crate) fn bombard_shot_value(b: &legatum_core::BombardForecast) -> i64 {
+    let share = 100 * 100 * i64::from(b.population_lost.max(1)) / i64::from(b.population.max(1));
+    if b.destroys { share * 2 } else { share / 2 }
+}
+
 /// How much visible enemy pressure an own city absorbs for its garrison this turn. Core
 /// (`combat::city_tile_defender`): while the city has HP every attack on its tile hits the city,
 /// and damage past 0 HP never carries into the garrison within a stage.
@@ -100,6 +109,13 @@ impl Planner<'_> {
     }
 
     pub(crate) fn ranged_unit_clear(&self, u: &UnitView, from: Hex, to: Hex) -> bool {
+        if self
+            .view()
+            .tile(from)
+            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+        {
+            return false;
+        }
         // A visible rival gun line proves Steel under the era research gate.
         let steel = if u.owner == self.view().me {
             self.view()
@@ -230,39 +246,7 @@ impl Planner<'_> {
                 stake = 400 + 80 * c.population;
             }
         }
-        harm + stake + self.relief_stake(e)
-    }
-
-    /// Gene `relief_kill` (lesson 2 of the Fable seat, 2026-11-13): an enemy melee unit that can
-    /// step into its owner's city when we assault it (`opportunity::relief_units`) is what
-    /// stands between our captor and the city. While one of our melee units can reach that
-    /// city, removing it is worth the gene's percent of the city's value (400 + 80 per
-    /// population, as in the assault forecasts), scaled by how far the city is broken.
-    fn relief_stake(&self, e: &UnitView) -> i32 {
-        if self.decisions.relief_kill == 0 || !e.military || e.ranged > 0 {
-            return 0;
-        }
-        self.ctx
-            .enemy_cities
-            .iter()
-            .filter(|c| {
-                c.visible
-                    && c.owner == e.owner
-                    && c.pos != e.pos
-                    && e.pos.distance(c.pos) <= e.max_moves.max(1)
-                    && c.max_hp > 0
-                    && self.ctx.own_units.iter().any(|m| {
-                        m.military
-                            && composition::charges(m.kind)
-                            && m.pos.distance(c.pos) <= m.max_moves.max(1)
-                    })
-            })
-            .map(|c| {
-                (400 + 80 * c.population) * self.decisions.relief_kill / 100 * (c.max_hp - c.hp)
-                    / c.max_hp
-            })
-            .max()
-            .unwrap_or(0)
+        harm + stake
     }
 
     /// The threat a ranged shot removes (see `enemy_threat`), for an enemy with `remaining` HP
@@ -313,8 +297,11 @@ impl Planner<'_> {
     }
 
     /// Visible armies that can feed Flower Wars, priced only from information this seat has.
+    /// Hard Aztecs skip this campaign-target inflation so heavily defended cities do not lure
+    /// them into premature or losing wars (tactical `flower_wars_value` still prioritizes melee kills).
     pub(crate) fn flower_wars_campaign_value(&self, city: &legatum_core::view::CityView) -> i32 {
         if self.faction != legatum_core::Faction::Aztecs
+            || self.difficulty == legatum_core::AiDifficulty::Hard
             || !self.rule_on(legatum_core::experiments::FactionRule::AztecsFlowerWars)
         {
             return 0;
@@ -767,12 +754,6 @@ impl Planner<'_> {
         if u.military && self.city_shield(pos) == CityShield::Full {
             // Its own city takes every attack this turn (core `combat::city_tile_defender`).
             (0, 0)
-        } else if u.kind == legatum_core::UnitKind::Settler
-            && self.decisions.settler_shelter > 0
-            && self.city_shield(pos) == CityShield::Full
-        {
-            // Gene `settler_shelter`: a civilian in a city is captured only with the city.
-            (0, 0)
         } else if u.military {
             self.exposure_key(pos)
         } else {
@@ -781,9 +762,11 @@ impl Planner<'_> {
     }
 
     pub(crate) fn enemy_exposure_key(&self, pos: Hex) -> (i32, i32) {
-        let war = self.ctx.threat_units.iter().filter(|e| e.military).fold(
-            (0, 0),
-            |(power, depth), e| {
+        self.ctx
+            .threat_units
+            .iter()
+            .filter(|e| e.military)
+            .fold((0, 0), |(power, depth), e| {
                 // A reach that cannot cover the distance adds nothing, so skip its (costly)
                 // check: `remaining` below is the same either way.
                 let distance = e.pos.distance(pos);
@@ -807,106 +790,7 @@ impl Planner<'_> {
                 } else {
                     (power, depth)
                 }
-            },
-        );
-        if self.decisions.peace_exposure_percent == 0 {
-            return war;
-        }
-        self.view()
-            .units
-            .iter()
-            .filter(|e| {
-                e.military
-                    && !self.view().same_team(self.view().me, e.owner)
-                    && !self.view().at_war(self.view().me, e.owner)
             })
-            .fold(war, |(power, depth), e| {
-                let distance = e.pos.distance(pos);
-                let reach =
-                    if e.ranged > 0 && distance <= e.range && self.ranged_unit_clear(e, e.pos, pos)
-                    {
-                        e.range
-                    } else if distance <= e.max_moves {
-                        e.max_moves
-                    } else {
-                        0
-                    };
-                if reach == 0 || distance > reach {
-                    return (power, depth);
-                }
-                let chance = self.peace_declaration_percent(e.owner, e.pos)
-                    * self.decisions.peace_exposure_percent
-                    / 100;
-                (
-                    power + threat_power(self.view(), e) * chance / 100,
-                    depth + (reach + 1 - distance) * chance / 100,
-                )
-            })
-    }
-
-    /// A public, tunable prior rather than a claim to know the rival's hidden orders.
-    /// The guarantee is a real legal barrier; proximity, past declarations and a force
-    /// farther from home raise the price of standing in that force's reach.
-    pub(crate) fn peace_declaration_percent(&self, owner: legatum_core::PlayerId, at: Hex) -> i32 {
-        let v = self.view();
-        if v.same_team(v.me, owner) || v.at_war(v.me, owner) {
-            return 0;
-        }
-        let relation = v.diplomacy.relations.iter().find(|r| {
-            (r.a == v.team && r.b == v.team_of(owner)) || (r.b == v.team && r.a == v.team_of(owner))
-        });
-        if relation.is_some_and(|r| r.guarantee_until > v.turn) {
-            return 0;
-        }
-        let wars = self
-            .opponents
-            .and_then(|o| o.rivals.get(&owner))
-            .map_or_else(
-                || {
-                    v.diplomacy
-                        .relations
-                        .iter()
-                        .filter(|r| r.declarers.contains(&v.team_of(owner)))
-                        .count() as i32
-                },
-                |r| r.declared_wars as i32,
-            );
-        let near_ours = self.ctx.own_cities.iter().map(|c| c.pos.distance(at)).min();
-        let near_theirs = v
-            .cities
-            .iter()
-            .filter(|c| c.owner == owner)
-            .map(|c| c.pos.distance(at))
-            .min();
-        let mut chance = 10 + 8 * wars.min(4);
-        if let Some(d) = near_ours {
-            chance += (8 - d).max(0) * 4;
-            if near_theirs.is_some_and(|home| d < home) {
-                chance += 15;
-            }
-            if d <= 8 {
-                let invaders: i32 = v
-                    .units
-                    .iter()
-                    .filter(|u| u.owner == owner && u.military && u.pos.distance(at) <= 3)
-                    .map(|u| threat_power(v, u))
-                    .sum();
-                let defenders: i32 = v
-                    .units
-                    .iter()
-                    .filter(|u| v.same_team(v.me, u.owner) && u.military && u.pos.distance(at) <= 3)
-                    .map(|u| threat_power(v, u))
-                    .sum();
-                chance += ((invaders - defenders).max(0) / 2).min(35);
-            }
-        }
-        if self.top_threat_team() == Some(v.team_of(owner)) {
-            chance += 15;
-        }
-        if v.allied(v.me, owner) {
-            chance /= 4;
-        }
-        chance.clamp(0, 90)
     }
 
     /// Potential fire at an arrival, without assuming another unit will absorb the shot.
@@ -916,38 +800,6 @@ impl Planner<'_> {
             .iter()
             .filter_map(|c| forecast_city_strike(self.view(), c, u, pos))
             .map(|s| s.expected_damage(u.hp))
-            .sum::<i32>()
-            + self.regen_strike_at(u, pos)
-    }
-
-    /// Gene `regen_strike` (lesson 5 of the Fable seat, 2026-11-13: an Arquebusier parked two
-    /// tiles from a broken walled city died to its strike after the city healed 20 HP): a
-    /// walled enemy city at 0 HP with none of our military units beside it heals `CITY_HEAL`
-    /// at the end of the turn and fires at the next turn's ranged phase, before any movement.
-    /// A unit standing within its reach is charged that strike at the gene's percent.
-    fn regen_strike_at(&self, u: &UnitView, pos: Hex) -> i32 {
-        if self.decisions.regen_strike == 0 {
-            return 0;
-        }
-        self.ctx
-            .enemy_cities
-            .iter()
-            .filter(|c| {
-                c.hp == 0
-                    && c.walls
-                    && !self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .any(|m| m.military && m.id != u.id && m.pos.distance(c.pos) == 1)
-                    && pos.distance(c.pos) != 1
-            })
-            .filter_map(|c| {
-                let mut healed = (*c).clone();
-                healed.hp = data::CITY_HEAL.min(c.max_hp);
-                forecast_city_strike(self.view(), &healed, u, pos)
-            })
-            .map(|s| s.expected_damage(u.hp) * self.decisions.regen_strike / 100)
             .sum()
     }
 
@@ -1137,9 +989,41 @@ impl Planner<'_> {
         false
     }
 
+    /// Production-equivalent value of a unit scaled by its veteran promotion level
+    /// (`veteran_value_percent` per level).
+    pub(crate) fn effective_unit_cost(&self, u: &UnitView) -> i32 {
+        let base = self
+            .view()
+            .rule_experiments
+            .unit_stats_for(self.view().faction_of(u.owner), u.kind)
+            .cost
+            .max(1);
+        let vet_pct = self.decisions.veteran_value_percent.max(0);
+        base * (100 + i32::from(u.level) * vet_pct) / 100
+    }
+
+    /// Recovery HP threshold for a specific unit: promoted units pull back to heal
+    /// earlier when `veteran_value_percent > 0` (except Sparta melee under `SpartaKillHeal`,
+    /// which heals only by kills and captures).
+    pub(crate) fn recover_hp_for(&self, u: &UnitView) -> i32 {
+        let base = self.decisions.recover_hp;
+        let sparta_kill_heal_melee = self.faction == legatum_core::Faction::Sparta
+            && self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
+            && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
+        if self.decisions.veteran_value_percent > 0 && u.level > 0 && !sparta_kill_heal_melee {
+            let vet_bonus =
+                (i32::from(u.level) * self.decisions.veteran_value_percent.max(0) / 7).min(20);
+            (base + vet_bonus).min(85).max(base)
+        } else {
+            base
+        }
+    }
+
     pub(crate) fn recover_wounded(&mut self, army: &[&UnitView]) {
-        let recover_hp = self.decisions.recover_hp;
-        for u in self.free(army).into_iter().filter(|u| u.hp < recover_hp) {
+        for u in self.free(army) {
+            if u.hp >= self.recover_hp_for(u) {
+                continue;
+            }
             if self.exposure_at(u.pos) == 0 {
                 let home = self
                     .view()
@@ -1258,18 +1142,8 @@ impl Planner<'_> {
         if self.decisions.melee_response_weight == 0 {
             return true;
         }
-        let my_cost = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.faction, u.kind)
-            .cost
-            .max(1);
-        let their_cost = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.view().faction_of(e.owner), e.kind)
-            .cost
-            .max(1);
+        let my_cost = self.effective_unit_cost(u);
+        let their_cost = self.effective_unit_cost(e);
         let hp_after = (u.hp - f.expected_damage_to_attacker).max(1);
         // While the city shield stands the strike damages the city, not its garrison.
         // That garrison remains alive to answer from the tile on the next turn.
@@ -1306,8 +1180,11 @@ impl Planner<'_> {
         } else {
             f.expected_damage_to_defender.min(e.hp) * their_cost / e.hp.max(1)
         };
-        (prize + self.flower_wars_value(u, e, f)) * 100
-            >= (loss + duel_loss) * self.decisions.melee_response_weight
+        let preservation = i64::from(self.decisions.unit_preservation.max(100));
+        i64::from(prize + self.flower_wars_value(u, e, f)) * 10_000
+            >= i64::from(loss + duel_loss)
+                * i64::from(self.decisions.melee_response_weight)
+                * preservation
     }
 
     pub(crate) fn avoid_free_damage(&mut self, army: &[&UnitView]) {
@@ -1333,48 +1210,6 @@ mod bombardment_tests {
         fixture::{ENEMY, ME, ViewBuilder},
     };
     use legatum_core::{Faction, UnitId, UnitKind};
-
-    #[test]
-    fn regen_strike_charges_a_tile_near_a_broken_walled_city_that_will_heal() {
-        let city = Hex::new(10, 8);
-        let mut view = ViewBuilder::new(24, 16)
-            .city(9, ENEMY, city, 3)
-            .walled(9)
-            .unit(1, ME, UnitKind::Archer, Hex::new(8, 8))
-            .build();
-        view.cities[0].hp = 0;
-        let mut p = Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        let u = p.ctx.own_units[0];
-        assert_eq!(p.city_damage_at(u, u.pos), 0, "a broken city does not fire");
-        p.decisions.regen_strike = 100;
-        assert!(
-            p.city_damage_at(u, u.pos) > 0,
-            "it heals and fires next turn"
-        );
-        let mut blocked = view.clone();
-        let mut beside = blocked.units[0].clone();
-        beside.id = UnitId(2);
-        beside.pos = Hex::new(9, 8);
-        blocked.units.push(beside);
-        let mut p = Planner::new(
-            &blocked,
-            Knobs::for_faction(Faction::Athens),
-            Faction::Athens,
-            7,
-        );
-        p.decisions.regen_strike = 100;
-        let u = p.ctx.own_units.iter().find(|u| u.id == UnitId(1)).unwrap();
-        assert_eq!(
-            p.city_damage_at(u, u.pos),
-            0,
-            "a unit beside the city stops the heal"
-        );
-    }
 
     #[test]
     fn spear_can_plan_a_ranged_charge_on_a_stationary_horse() {
@@ -1635,5 +1470,131 @@ mod bombardment_tests {
             "{:?}",
             p.orders
         );
+    }
+
+    #[test]
+    fn hard_aztecs_skip_flower_wars_campaign_inflation_while_normal_keeps_it() {
+        let view = ViewBuilder::new(20, 20)
+            .faction(Faction::Aztecs)
+            .city(1, ME, Hex::new(5, 5), 4)
+            .city(2, ENEMY, Hex::new(10, 5), 4)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(6, 5))
+            .unit(2, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
+            .build();
+        let enemy_city = view.cities.iter().find(|c| c.owner == ENEMY).unwrap();
+        let normal = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Aztecs),
+            Faction::Aztecs,
+            7,
+        );
+        assert!(normal.flower_wars_campaign_value(enemy_city) > 0);
+        let mut hard = Planner::new(
+            &view,
+            Knobs::for_faction_difficulty(Faction::Aztecs, legatum_core::AiDifficulty::Hard),
+            Faction::Aztecs,
+            7,
+        );
+        hard.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(hard.flower_wars_campaign_value(enemy_city), 0);
+    }
+
+    #[test]
+    fn unit_preservation_and_veteran_value_protect_promoted_units() {
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 8), 2)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 65)
+            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(9, 8))
+            .build();
+        view.units[0].level = 2;
+
+        let mut p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        p.decisions.unit_preservation = 135;
+        p.decisions.veteran_value_percent = 35;
+        let vet = &view.units[0];
+        let foe = &view.units[1];
+        // Veteran level 2 at veteran_value_percent=35 should be valued 1.70x a recruit.
+        let vet_cost = p.effective_unit_cost(vet);
+        let foe_cost = p.effective_unit_cost(foe);
+        assert!(
+            vet_cost > foe_cost * 3 / 2,
+            "expected lvl-2 veteran ({vet_cost}) > 1.5x lvl-0 recruit ({foe_cost})"
+        );
+        // Promoted unit pulls back to recover at a higher HP threshold than base recover_hp (60).
+        assert_eq!(p.recover_hp_for(vet), 70);
+        // Sparta melee under SpartaKillHeal must NOT raise passive rest recovery threshold.
+        let mut p_sparta = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            7,
+        );
+        p_sparta.decisions.unit_preservation = 135;
+        p_sparta.decisions.veteran_value_percent = 35;
+        assert_eq!(p_sparta.recover_hp_for(vet), p_sparta.decisions.recover_hp);
+
+        // With preservation=135 & veteran_value_percent=35, a wounded veteran rejects an even
+        // duel that symmetric/promotion-blind scoring (100 / 0) accepts.
+        let mut f_even = p.melee_forecast(vet, foe.pos).expect("melee forecast");
+        f_even.expected_damage_to_defender = 35;
+        f_even.expected_damage_to_attacker = 22;
+        assert!(!p.melee_reply_pays(vet, foe, &f_even));
+        p.decisions.unit_preservation = 100;
+        p.decisions.veteran_value_percent = 0;
+        assert!(p.melee_reply_pays(vet, foe, &f_even));
+    }
+
+    #[test]
+    fn too_risky_rejects_mutual_kill_when_preserving_but_keeps_broken_city_capture() {
+        let city_pos = Hex::new(9, 8);
+        // Low-HP melee duel: deterministic mutual kill (both win_chance and loss_chance == 100).
+        let field_view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 8), 2)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 10)
+            .unit_hp(50, ENEMY, UnitKind::Spearman, city_pos, 10)
+            .build();
+        let mut p = Planner::new(
+            &field_view,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        let u = &field_view.units[0];
+        let f = p.melee_forecast(u, city_pos).expect("melee forecast");
+        assert_eq!(f.loss_chance, 100);
+        assert_eq!(f.win_chance, 100);
+        // Default (100): mutual kill is allowed because win_chance >= 50.
+        assert!(!p.too_risky(u, city_pos));
+        // Preserving (>100): mutual kill on a field tile is rejected.
+        p.decisions.unit_preservation = 135;
+        assert!(p.too_risky(u, city_pos));
+
+        // Broken-city exception: capturing a 0-HP enemy city stays allowed even when preserving.
+        let mut city_view = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 8), 2)
+            .city(2, ENEMY, city_pos, 2)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(8, 8), 10)
+            .unit_hp(50, ENEMY, UnitKind::Spearman, city_pos, 10)
+            .build();
+        city_view
+            .cities
+            .iter_mut()
+            .find(|c| c.pos == city_pos)
+            .unwrap()
+            .hp = 0;
+        let mut p_city = Planner::new(
+            &city_view,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            7,
+        );
+        p_city.decisions.unit_preservation = 135;
+        let u_city = &city_view.units[0];
+        let f_city = p_city
+            .melee_forecast(u_city, city_pos)
+            .expect("broken city melee forecast");
+        assert_eq!(f_city.loss_chance, 100);
+        assert_eq!(f_city.win_chance, 100);
+        assert!(!p_city.too_risky(u_city, city_pos));
     }
 }

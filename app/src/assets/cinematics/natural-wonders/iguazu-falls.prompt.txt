@@ -1,0 +1,10 @@
+Iguazu Falls (Natural Wonder discovery, v2), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+Review note: v1 rejected in peer review: fenced boardwalk visible along cliff beside nearest falls (2.2-5.8s). v2 verified across 1s, 2.5s, 4s, 5.5s, 7s: clear U-shaped horseshoe cataract with pure untamed rainforest rims and zero human structures.
+
+Prompt (v2):
+Single continuous unbroken one-take high aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow steady forward glide high above a vast U-shaped horseshoe canyon where dozens of white waterfalls plunge simultaneously over sheer raw mossy basalt ledges into a misty emerald river gorge surrounded exclusively by dense unbroken primeval South American rainforest canopy. Warm golden sunrise light slanting across the curved amphitheater of falls, billowing mist rising from the chasm. Every cliff rim is pure wild tangled green jungle foliage and bare wet volcanic rock with zero human presence: completely untouched prehistoric earth, no boardwalks, no bridges, no fences, no railings, no paths, no viewing platforms, no boats, no people, no buildings, no signs, no text, no logos. Refined painterly cinematic realism, lush emerald canopy, warm amber mist, dark wet basalt. Native ambient sound only: deep resonant waterfall roar and distant rainforest birds; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-iguazu-falls-v2-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart iguazu-falls-v2.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

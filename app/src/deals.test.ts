@@ -1,9 +1,30 @@
 // Deals (rules 61): the pure helpers, the order lines and the turn report lines.
 import { describe, expect, it } from 'vitest';
-import { bordersOpen, clampDealGold, clampDealGpt, freeGold, freeGpt, goldForViewer, gptForViewer, incomingOfferHeadline, offerGoldForecast, offerGptForecast, sentOfferGold, withDealTerms } from './deals';
+import {
+  bordersOpen,
+  canGiftTo,
+  clampDealGold,
+  clampDealGpt,
+  clampDealResource,
+  freeExportableResource,
+  freeGold,
+  freeGpt,
+  giftRecipient,
+  goldForViewer,
+  gptForViewer,
+  incomingOfferHeadline,
+  mutuallyRevealedResources,
+  offerGoldForecast,
+  offerGptForecast,
+  offerResourcesForecast,
+  sentOfferGold,
+  theirExportableResource,
+  withDealTerms,
+} from './deals';
 import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
+import { diplomacySpends } from './ui/CostChip';
 import { formatEvents, type ReportContext } from './format';
-import type { Event, PeaceProposal, PlayerView } from './types';
+import type { DiplomaticAction, Event, PeaceProposal, PlayerView } from './types';
 
 const view = (gold: number, open: [number, number][] = [], gpt = 15) => ({
   team: 0, me: 0, economy: { gold, gold_per_turn: { total: gpt, parts: [] } }, players: [{ id: 0, team: 0 }, { id: 1, team: 1 }, { id: 2, team: 2 }],
@@ -52,6 +73,18 @@ describe('deal Gold', () => {
     expect(sameDiplomaticAction({ type: 'ProposeTreaty', to: 1, kind: 'Peace' }, { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' })).toBe(false);
     expect(endsOffers({ type: 'BreakTreaty', with: 1, agreement: 'OpenBorders' })).toBe(false);
     expect(endsOffers({ type: 'BreakTreaty', with: 1, agreement: 'Security' })).toBe(true);
+  });
+});
+
+describe('Accept chip after-state', () => {
+  it('counts down from the Gold the turn\'s other orders leave free, not the raw treasury', () => {
+    const accept = { order: { type: 'RespondToProposal', proposal: 7, accept: true }, cost: 50 } as unknown as DiplomaticAction;
+    const v = { ...view(370), diplomacy: { ...view(370).diplomacy, proposals: [{ id: 7, from: 1, kind: 'Trade', gold: -50 }] } } as unknown as PlayerView;
+    expect(diplomacySpends(accept, v)).toEqual([{ unit: 'Gold', amount: 50, from: 370, to: 320 }]);
+    // 140 Gold already promised elsewhere this turn comes off first, as in the top bar.
+    expect(diplomacySpends(accept, v, [{ type: 'GiveGold', to: 2, amount: 140 }])).toEqual([{ unit: 'Gold', amount: 50, from: 230, to: 180 }]);
+    // Short of the price: the chip runs into debt instead of showing a positive balance.
+    expect(diplomacySpends(accept, v, [{ type: 'GiveGold', to: 2, amount: 340 }])[0]).toMatchObject({ from: 30, to: -20 });
   });
 });
 
@@ -118,7 +151,7 @@ describe('deal Gold per turn (GPT)', () => {
   it('forecasts GPT against positive net GPT solvency cap and tracks queued GPT', () => {
     expect(offerGptForecast(view(120, [], 10), 0, [])).toBeNull();
     expect(offerGptForecast(view(120, [], 10), 6, [])).toEqual({
-      tone: 'cost', text: 'You pay 6 Gold a turn for 10 turns (60 total). You have 10 Gold a turn to spare.',
+      tone: 'cost', text: 'You pay 6 Gold a turn for 30 turns (180 total). You have 10 Gold a turn to spare.',
     });
     expect(offerGptForecast(view(120, [], 10), 12, [])?.error).toBe(
       'You have 10 Gold a turn to spare, so offer at most 10.',
@@ -128,17 +161,181 @@ describe('deal Gold per turn (GPT)', () => {
     );
     expect(freeGpt(view(120, [], 10), [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold_per_turn: 6 }])).toBe(4);
     expect(offerGptForecast(view(120, [], 10), -8, [])).toEqual({
-      tone: 'gain', text: 'They pay you 8 Gold a turn for 10 turns (80 total).',
+      tone: 'gain', text: 'They pay you 8 Gold a turn for 30 turns (240 total).',
     });
   });
 
   it('formats incoming and sent offer headlines with GPT terms', () => {
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: 10 })).toBe('Sparta offers Peace and 10 Gold a turn for 10 turns');
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta asks 10 Gold a turn for 10 turns for Peace');
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold: 50, gold_per_turn: 5 })).toBe('Sparta offers Peace and 50 Gold and 5 Gold a turn for 10 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: 10 })).toBe('Sparta offers Peace and 10 Gold a turn for 30 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta asks 10 Gold a turn for 30 turns for Peace');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold: 50, gold_per_turn: 5 })).toBe('Sparta offers Peace and 50 Gold and 5 Gold a turn for 30 turns');
     expect(gptForViewer(view(0), { from: 1, gold_per_turn: 10 })).toBe(10);
     expect(gptForViewer(view(0), { from: 0, gold_per_turn: 10 })).toBe(-10);
-    expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 10 turns if they accept.');
-    expect(sentOfferGold({ gold_per_turn: -5 })).toBe('You ask them for 5 Gold a turn for 10 turns.');
+    expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 30 turns if they accept.');
+    expect(sentOfferGold({ gold_per_turn: -5 })).toBe('You ask them for 5 Gold a turn for 30 turns.');
+    expect(incomingOfferHeadline('Sparta', {
+      kind: 'Trade',
+      gold_per_turn: -5,
+      resources: [{ resource: 'Iron', amount: 1 }],
+    })).toBe('Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Trade', gold: 50 })).toBe('Sparta offers 50 Gold');
+  });
+});
+
+describe('strategic resource leases', () => {
+  const spareView = () => ({
+    team: 0,
+    me: 0,
+    economy: { gold: 100, gold_per_turn: { total: 12, parts: [] } },
+    players: [
+      { id: 0, team: 0, alive: true },
+      { id: 1, team: 1, alive: true },
+      { id: 2, team: 2, alive: true },
+    ],
+    courier_halls: [],
+    diplomacy: {
+      deals: true,
+      open_borders: [],
+      legacy: false,
+      relations: [{ a: 0, b: 1, state: 'Peace' }, { a: 0, b: 2, state: 'Peace' }],
+      spare_supply: {
+        0: { Iron: 2, Niter: 1 },
+        1: { Iron: 0, Niter: 3 },
+        2: { Iron: 1 },
+      },
+    },
+  }) as unknown as PlayerView;
+
+  it('clamps resource amounts and serializes non-zero resource terms cleanly', () => {
+    expect(clampDealResource(150)).toBe(99);
+    expect(clampDealResource(-150)).toBe(-99);
+    expect(clampDealResource(2.8)).toBe(2);
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Trade' }, -45, 0, [{ resource: 'Iron', amount: 1 }])).toEqual({
+      type: 'ProposeTreaty',
+      to: 1,
+      kind: 'Trade',
+      gold: -45,
+      resources: [{ resource: 'Iron', amount: 1 }],
+    });
+    expect(withDealTerms({ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 1 }] }, 0, 0, [{ resource: 'Iron', amount: 0 }])).toEqual({
+      type: 'ProposeTreaty',
+      to: 1,
+      kind: 'Trade',
+    });
+  });
+
+  it('tracks mutually revealed resources, free spare capacity, and forecasts cap errors', () => {
+    const v = spareView();
+    expect(mutuallyRevealedResources(v, 1)).toEqual(['Iron', 'Niter']);
+    expect(mutuallyRevealedResources(v, 2)).toEqual(['Iron']);
+    expect(theirExportableResource(v, 1, 'Niter')).toBe(3);
+    expect(freeExportableResource(v, [], 'Iron')).toBe(2);
+    expect(
+      freeExportableResource(
+        v,
+        [{ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Iron', amount: 1 }] }],
+        'Iron',
+      ),
+    ).toBe(1);
+
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 1 }], [])).toEqual([
+      { tone: 'cost', text: 'You supply 1 Iron for 30 turns. You have 2 spare.' },
+    ]);
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Iron', amount: 3 }], [])[0]?.error).toBe(
+      'You have 2 spare Iron, so offer at most 2.',
+    );
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -2 }], [])).toEqual([
+      { tone: 'gain', text: 'They supply 2 Niter for 30 turns.' },
+    ]);
+    expect(offerResourcesForecast(v, 1, [{ resource: 'Niter', amount: -5 }], [])[0]?.error).toBe(
+      'They have 3 spare Niter, so ask for at most 3.',
+    );
+  });
+
+  it('subtracts open outgoing proposals from free spare and checks multi-seat team single-recipient rules', () => {
+    const teamView = {
+      team: 0,
+      me: 0,
+      economy: { gold: 100, gold_per_turn: { total: 12, parts: [] } },
+      players: [
+        { id: 0, team: 0, alive: true },
+        { id: 1, team: 1, alive: true },
+        { id: 2, team: 1, alive: true },
+      ],
+      courier_halls: [],
+      diplomacy: {
+        deals: true,
+        open_borders: [],
+        legacy: false,
+        relations: [{ a: 0, b: 1, state: 'Peace' }],
+        proposals: [
+          {
+            id: 7,
+            kind: 'Trade',
+            from: 0,
+            to: 2,
+            proposer: 0,
+            created_turn: 5,
+            respond_by: 7,
+            relation_version: 0,
+            resources: [{ resource: 'Iron', amount: 1 }],
+          },
+        ],
+        spare_supply: {
+          0: { Iron: 1 },
+          // Seat 1 only knows Iron (1 spare); seat 2 only knows Niter (2 spare).
+          1: { Iron: 1 },
+          2: { Niter: 2 },
+        },
+      },
+    } as unknown as PlayerView;
+
+    // 1 spare Iron already pledged in an open outgoing proposal -> 0 free.
+    expect(freeExportableResource(teamView, [], 'Iron')).toBe(0);
+    expect(offerResourcesForecast(teamView, 1, [{ resource: 'Iron', amount: 1 }], [])[0]?.error).toBe(
+      'Your spare Iron is already pledged in an open offer.',
+    );
+
+    // Seat 2's Niter is exposed even though seat 1 has not revealed Niter.
+    expect(mutuallyRevealedResources(teamView, 1)).toEqual(['Iron', 'Niter']);
+    expect(theirExportableResource(teamView, 1, 'Niter')).toBe(2);
+
+    // A bundle asking for both Iron (only seat 1) and Niter (only seat 2) fails core's single-recipient rule.
+    const bundleForecasts = offerResourcesForecast(
+      teamView,
+      1,
+      [{ resource: 'Iron', amount: -1 }, { resource: 'Niter', amount: -1 }],
+      [],
+    );
+    expect(bundleForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+  });
+
+  it('selects a living Gold-using recipient on a mixed Inca team and blocks gifts from or to pure Inca', () => {
+    const mixed = {
+      team: 0,
+      me: 0,
+      economy: { gold: 100, gold_per_turn: { total: 10, parts: [] } },
+      players: [
+        { id: 0, team: 0, faction: 'Rome', alive: true },
+        { id: 1, team: 1, faction: 'Inca', alive: true },
+        { id: 2, team: 1, faction: 'Switzerland', alive: true },
+        { id: 3, team: 2, faction: 'Inca', alive: true },
+      ],
+      diplomacy: {
+        deals: true,
+        met: [1, 2],
+        relations: [
+          { a: 0, b: 1, state: 'Peace' },
+          { a: 0, b: 2, state: 'Peace' },
+        ],
+      },
+    } as unknown as PlayerView;
+    expect(giftRecipient(mixed, 1)).toBe(2);
+    expect(canGiftTo(mixed, 1)).toBe(true);
+    expect(giftRecipient(mixed, 2)).toBeNull();
+    expect(canGiftTo(mixed, 2)).toBe(false);
+    // When the viewer is Inca, no Gold gift is allowed.
+    const incaViewer = { ...mixed, me: 3, team: 2 } as unknown as PlayerView;
+    expect(canGiftTo(incaViewer, 1)).toBe(false);
   });
 });

@@ -62,7 +62,7 @@ async function open(page: Page, work: number): Promise<Hex> {
   const loadError = await page.evaluate(async () => {
     const { createClient } = await import('../src/client');
     const save = JSON.parse(localStorage.getItem('legatum.autosave.v1')!);
-    try { (await createClient('wasm')).load(save.game); return null; }
+    try { (await createClient()).load(save.game); return null; }
     catch (error) { return String(error); }
   });
   expect(loadError, 'landmark fixture must load in the current engine').toBeNull();

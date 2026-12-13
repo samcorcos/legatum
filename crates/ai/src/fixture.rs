@@ -18,22 +18,9 @@ fn test_decisions() -> crate::DecisionParams {
         modernization_value: 0,
         modernization_upgrade: 0,
         modernization_return: 0,
-        peace_exposure_percent: 100,
-        threat_horizon_turns: 2,
-        assessment_interval: 1,
-        fog_escort_percent: 85,
-        army_threat_weight: 100,
-        field_strike: 100,
-        scout_threat: 100,
         // Existing fixtures predate the capitals victory; its tests turn the gene on.
         capitals: 0,
-        walled_defense_percent: 100,
-        intel_value: 100,
-        sentry_posts: 100,
-        counter_composition: 100,
         production_threat_agreement: 0,
-        era_transition_scoring: 1,
-        settlement_claim_timeline: 1,
         ..crate::DecisionParams::default()
     }
 }
@@ -71,7 +58,7 @@ pub const ORDINARY_BUILDINGS: [BuildingKind; 5] = [
 /// A view recorded before rules 104: the empire keeps what its four split technologies gave
 /// (`legatum_core::eras::grant_split_techs`, for a view).
 pub fn grant_split_techs(view: &mut PlayerView) {
-    for (old, new) in legatum_core::eras::SPLIT_TECHS {
+    for (_, old, new) in legatum_core::eras::SPLIT_TECHS {
         if view.research.known.contains(&old) && !view.research.known.contains(&new) {
             view.research.known.push(new);
         }
@@ -201,6 +188,7 @@ impl ViewBuilder {
             resource: None,
             improvement: None,
             road: 0,
+            river: 0,
             blocked: false,
         };
         let players: Vec<PlayerPublic> = [(0u8, 0u8), (1, 0), (2, 2), (3, 3)]
@@ -213,7 +201,6 @@ impl ViewBuilder {
                 is_human: false,
                 difficulty: AiDifficulty::Normal,
                 search: false,
-                experimental: false,
                 alive: true,
                 vp: 0,
                 vp_sources: Vec::new(),
@@ -225,6 +212,7 @@ impl ViewBuilder {
                 sakoku_turns: None,
                 levy: None,
                 treatise: None,
+                food_tribute: None,
                 tomb_work: false,
                 tomb_turns: 0,
                 goal_rule: None,
@@ -244,6 +232,7 @@ impl ViewBuilder {
             view: PlayerView {
                 added_city_upkeep: 0,
                 army_breakdown: Vec::new(),
+                replay_terrain: Vec::new(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
                 // Existing tactical fixtures explicitly model the legacy all-war rules.
@@ -266,6 +255,9 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    resource_deals: Vec::new(),
+                    effective_resource_transfers: Vec::new(),
+                    spare_supply: Default::default(),
                 }
                 .into(),
                 turn: 20,
@@ -278,6 +270,7 @@ impl ViewBuilder {
                 units: Default::default(),
                 cities: Default::default(),
                 failed_city_sites: Default::default(),
+                campaigns: Vec::new(),
                 city_gap_blocked: Default::default(),
                 observed_threats: Vec::new(),
                 barbarian_camps: Vec::new(),
@@ -472,9 +465,14 @@ impl ViewBuilder {
             level: 0,
             xp: 0,
             xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            resting_heal: Default::default(),
         });
         self
     }
@@ -509,6 +507,8 @@ impl ViewBuilder {
             goto: None,
             path: Vec::new(),
             automation: None,
+            campaign: None,
+            prepared: false,
             standing_order: None,
             needs_orders: false,
             attack_target: None,
@@ -521,6 +521,10 @@ impl ViewBuilder {
             level: 0,
             xp: None,
             xp_next: None,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+            promotion_choices: None,
             occupation_lock: None,
             upgrade_cost: None,
             pillage: None,
@@ -572,6 +576,7 @@ impl ViewBuilder {
         let is_capital = !self.view.cities.iter().any(|c| c.owner == owner);
         self.view.cities.push(CityView {
             walls_level: 0,
+            walls_upgrades: 0,
             walls_hp: 0,
             walls_max_hp: 0,
             citadel: false,
@@ -611,6 +616,7 @@ impl ViewBuilder {
             founder: Some(owner),
             walls: false,
             walls_breached: false,
+            razing: false,
             visible: true,
             detail: detail.map(Into::into),
         });
@@ -685,6 +691,7 @@ impl ViewBuilder {
             production_stall: None,
             idle_production_cap: legatum_core::rules::cities::IDLE_PRODUCTION_CAP,
             idle_production_waste: 0,
+            building_rate: 0,
             buy_cost: None,
             buildings: Vec::new(),
             idle_buildings: Vec::new(),
@@ -737,6 +744,7 @@ impl ViewBuilder {
                         resource_blocker: None,
                         upkeep: None,
                         improvement: None,
+                        consumes_population: false,
                     }
                 })
                 .collect(),
@@ -819,7 +827,32 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
         match o {
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
-            Order::BuyTile { .. } => panic!("AI seats do not buy tiles"),
+            Order::BuyTile { city, tile } => {
+                let c = own_city(*city);
+                assert!(
+                    bought.insert(*city),
+                    "two purchases in {city:?} in one turn"
+                );
+                let d = c.detail.as_ref().expect("own city detail");
+                assert!(c.occupation_lock.is_none() && d.resistance <= 0);
+                let tv = view
+                    .tile(*tile)
+                    .unwrap_or_else(|| panic!("BuyTile outside map: {tile:?}"));
+                assert!(
+                    tv.explored && tv.owner.is_none(),
+                    "BuyTile target not explored+unowned: {tile:?}"
+                );
+                assert!(
+                    tile.distance(c.pos) <= legatum_core::data::CITY_WORK_RADIUS,
+                    "BuyTile outside work radius: {tile:?}"
+                );
+                assert!(
+                    tile.neighbors()
+                        .into_iter()
+                        .any(|n| d.territory.contains(&n)),
+                    "BuyTile not touching city territory: {tile:?}"
+                );
+            }
             // Buy a city (rules 85): only a purchase the view says is legal now.
             Order::BuyCity { city } => {
                 assert!(
@@ -840,16 +873,18 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 let team = view.team_of(*to);
                 assert!(view.diplomacy.met.contains(&team) && !view.teams_at_war(view.team, team));
             }
-            Order::Raze { city } => {
+            Order::Raze { city, razing } => {
                 let c = own_city(*city);
-                assert!(
-                    c.detail
-                        .as_ref()
-                        .is_some_and(|d| d.captured && d.raze_blocker.is_none())
-                );
-                assert!(!orders.iter().any(|other| matches!(other,
-                    Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
-                    | Order::BuyItem { city: id, .. } if id == city)));
+                if *razing {
+                    assert!(
+                        c.detail
+                            .as_ref()
+                            .is_some_and(|d| d.captured && d.raze_blocker.is_none())
+                    );
+                    assert!(!orders.iter().any(|other| matches!(other,
+                        Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
+                        | Order::BuyItem { city: id, .. } if id == city)));
+                }
             }
             // Coalition pact (rules 97): only a pledge the view says is open to us.
             Order::Coalition { against, join } => {
@@ -924,6 +959,36 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "Siege not available"
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
+            Order::PromoteUnit { unit, perk } if view.aircraft.iter().any(|a| a.id == *unit) => {
+                let a = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == *unit && a.owner == view.me)
+                    .expect("own aircraft");
+                assert!(
+                    a.promotion_choices.is_some_and(|c| c.contains(perk)),
+                    "promotion {perk:?} not available for aircraft {unit:?}"
+                );
+            }
+            Order::PromoteUnit { unit, perk } => {
+                let u = own_unit(*unit);
+                assert!(
+                    u.promotion_choices.is_some_and(|c| c.contains(perk)),
+                    "promotion {perk:?} not available for {unit:?}"
+                );
+                assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
+            Order::SetCampaign { unit, .. } => {
+                own_unit(*unit);
+            }
+            Order::RenameUnit { unit, .. } => {
+                let u = own_unit(*unit);
+                assert!(
+                    u.level >= 3,
+                    "rename not available for level {} {unit:?}",
+                    u.level
+                );
             }
             Order::Pillage { unit } => {
                 let u = own_unit(*unit);
@@ -1094,6 +1159,13 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                             .is_some_and(|w| w.blocker.is_none()),
                         "the Wild called while unavailable"
                     ),
+                    Action::ScorchedEarth => assert!(
+                        view.actions
+                            .scorched_earth
+                            .as_ref()
+                            .is_some_and(|se| se.blocker.is_none()),
+                        "Scorched Earth enacted while unavailable"
+                    ),
                     Action::ChooseFreeTechs { techs } => {
                         assert!(
                             view.actions.free_techs.as_ref().is_some_and(
@@ -1115,18 +1187,4 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
         }
     }
     assert!(research <= 1, "more than one research order");
-}
-
-/// A state recorded before breakable Walls (rules 62) with the same siege pressure under them: a
-/// walled city's bar is set to half its HP (capped at the bar's size), since half-damage Walls
-/// in front of the full HP take as long to break as the old half-damage HP alone.
-#[cfg(test)]
-pub(crate) fn with_rules61_walls(mut state: legatum_core::GameState) -> legatum_core::GameState {
-    for c in state.cities.values_mut() {
-        let max = legatum_core::combat::walls_max_hp(c.wall_tier());
-        if max > 0 {
-            c.walls_damage = max - (c.hp / 2).min(max);
-        }
-    }
-    state
 }

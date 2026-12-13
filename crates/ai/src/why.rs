@@ -2154,6 +2154,7 @@ mod tests {
                 kind: TreatyKind::Peace,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
             &[],
             &trace,
@@ -2503,6 +2504,7 @@ mod tests {
             required_teams: vec![enemy.team, view.team],
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         });
         let mut trace = crate::OrderTrace::default();
         trace.decisions.push(crate::DecisionOption::new(

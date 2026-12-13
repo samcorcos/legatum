@@ -20,7 +20,6 @@ You are the documentation reviewer for Legatum, a Civ-6-like 4X (Rust core in `c
 | `.claude/skills/legatum-art/SKILL.md` | art direction, which pieces exist |
 | `.claude/skills/legatum-workflow/SKILL.md` | how work runs: scripts, gates, landing steps |
 | `docs/status/state-of-the-ai.md` | entry point for AI work: where Hard stands, what's on, what failed, toolbox; updated on every AI landing |
-| `docs/status/next-tasks.md` | open work; a landed task must not still read as open |
 | Player-facing text: `app/src/factionSheets.ts`, `app/src/data.ts` (faction and unit text), `app/src/ui/GuideContent.tsx` (the Guide), loading tips | what the player reads |
 | Design doc decisions log (Claude Doc, link in `CLAUDE.md`; read it with the docs connector) | every design decision with its date |
 | Public front door: `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `docs/README.md` and the Guide | what a stranger reads first; every countable claim is checked on every branch (step 6) |

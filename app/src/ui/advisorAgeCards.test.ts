@@ -27,6 +27,11 @@ describe('a card ready to pay', () => {
     expect(tip(levy)!.why).toBe('You can pay the Levy now: All your Iron for 30 turns for 1 VP, kept for good. Your units that need Iron fight weaker for 30 turns.');
   });
 
+  it('a Food Tribute (the Inca) says their cities stop growing, not what Gold is left', () => {
+    const food = ageView({ eras: [ageEra(3, 'Medieval', 'Tribute', 'Tribute', "Tribute: pay 450 Food. Your cities don't grow until it is paid", { price: 'Food', amount: 450 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(tip(food)!.why).toBe("You can pay the Tribute now: 450 Food for 1 VP, kept for good. Your cities don't grow until it is paid.");
+  });
+
   it('is silent once you have queued the payment, and is rationed like every tip', () => {
     const view = ageView();
     expect(tip(view, {}, [pay(3)])).toBeNull();
@@ -54,6 +59,11 @@ describe('paying while exposed', () => {
 
   it('a Tribute at War says how little Gold would be left for defenders', () => {
     expect(tip(ageView({ war: [2] }))!.why).toBe('You are at War with the Athenians. Paying 450 Gold now would leave you 18 Gold to buy defenders.');
+  });
+
+  it('a Food Tribute at War says growth stops until the Food is paid', () => {
+    const food = ageView({ war: [2], eras: [ageEra(3, 'Medieval', 'Tribute', 'Tribute', "Tribute: pay 450 Food. Your cities don't grow until it is paid", { price: 'Food', amount: 450 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(tip(food)!.why).toBe('You are at War with the Athenians. A Tribute now would stop your cities growing until 450 Food is paid.');
   });
 
   it('follows the Hard plan when it pays the card anyway', () => {

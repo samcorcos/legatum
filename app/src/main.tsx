@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import './brand/tokens.css';
 import './brand/fonts';
 import './styles.css';
+import { listenForWorkload } from './turnWorkload';
 import { startFrameTelemetry } from './frameTelemetry';
+import { startBootTracking, setBootPhase } from './loadTelemetry';
+import { perfNow, recordTerrainMs } from './perfTelemetry';
 import './online.css';
 import './touch.css';
 import { App } from './App';
@@ -12,13 +15,19 @@ import { retryGameHistory } from './platform/archive';
 import { installSound } from './feel';
 import { installDisplay } from './platform/display';
 import { setMusicForView } from './feel/sound';
-import { loadTerrainSprites } from './map/terrainVariant';
+import { terrainSpritesReady } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
-import { NarrowGate } from './ui/NarrowPlate';
+import './phonePregame.css';
+import './phoneWebkit.css';
+import './phonePolishPregame.css';
+import './phoneTitle.css';
+import './phoneSetup.css';
 
 // First, so an error anywhere below is logged and a fatal one reaches the crash card, not a blank page.
 installGlobalErrorHandlers();
+// Counts the previous visit if it closed while still loading, for the next uploaded game (loadTelemetry.ts).
+startBootTracking();
 
 // Sound unlocks on the first gesture (autoplay rules). The committed viewer's
 // people and diplomacy state select the music; title and other screens use the title piece.
@@ -35,27 +44,29 @@ useGame.subscribe((state) => {
 });
 
 // The terrain art (organic S2; `?terrain=current` skips it) must be decoded before the first map chunk is baked.
+// It is several megabytes, so it loads behind the title screen: React mounts once the engine is ready, and the
+// screens that paint terrain (setup backdrops, the game) wait for it (App.tsx).
 // Until React mounts, index.html's static loading plate fills #root. An engine that is in the build but
 // fails to download or start shows the crash card with Reload instead of the app (a build without the
 // engine keeps its own "missing from this build" screen).
 let engineFailure: unknown = null;
-void Promise.all([
-  loadTerrainSprites().catch(() => undefined),
-  loadWasmModule().catch((error: unknown) => {
-    if (!wasmAvailable()) return;
-    console.error('Legatum: the game engine did not load', error);
-    engineFailure = error ?? new Error('The game engine did not load');
-  }),
-]).then(() => {
+const terrainStart = perfNow();
+void terrainSpritesReady().finally(() => {
+  const end = perfNow();
+  if (terrainStart !== null && end !== null) recordTerrainMs(end - terrainStart);
+});
+void loadWasmModule().then(() => setBootPhase('engine'), (error: unknown) => {
+  if (!wasmAvailable()) return;
+  console.error('Legatum: the game engine did not load', error);
+  engineFailure = error ?? new Error('The game engine did not load');
+}).then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       {engineFailure ? (
         <CrashCard error={engineFailure} kind="engine" />
       ) : (
         <RootErrorBoundary>
-          <NarrowGate>
-            <App />
-          </NarrowGate>
+          <App />
         </RootErrorBoundary>
       )}
     </StrictMode>,
@@ -63,6 +74,7 @@ void Promise.all([
 });
 
 startFrameTelemetry();
+listenForWorkload(useGame.getState);
 
 // Handy for debugging and scripted play-throughs.
 (window as unknown as { legatum: typeof useGame }).legatum = useGame;

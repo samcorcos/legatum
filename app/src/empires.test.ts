@@ -65,6 +65,7 @@ it('locates the nearest known city from our nearest city, else a unit in sight, 
 
   expect(empireLocation(view({ cities: ours }), 5)).toBeNull();
   expect(describeLocation(null)).toBe('Location unknown: not met yet');
+  expect(describeLocation(null, true)).toBe('Location unknown: no city or unit in sight');
 });
 
 it('lists their units in sight near ours, nearest first', () => {

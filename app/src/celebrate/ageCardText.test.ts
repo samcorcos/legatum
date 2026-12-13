@@ -60,12 +60,12 @@ describe('the viewer’s Age cards', () => {
   });
 
   it('a card worth 2 VP says so, and a capture card says it scores by itself', () => {
-    const view = ageView({ eras: [ageEra(6, 'Machine Age', 'Breach', 'Breach', 'Breach: capture 2 cities with Walls', { price: 'Captures', cities: 2 }, null)],
-      progress: [{ era: 6, current: 1, target: 2 }] });
+    const view = ageView({ eras: [ageEra(8, 'Modern', 'Breach', 'Breach', 'Breach: capture 2 cities with Walls', { price: 'Captures', cities: 2 }, null)],
+      progress: [{ era: 8, current: 1, target: 2 }] });
     const [card] = ageCards(view);
-    expect(card).toMatchObject({ vp: 2, age: 'Machine Age' });
+    expect(card).toMatchObject({ vp: 2, age: 'Modern Age' });
     expect(cardStatus(view, card)).toBe('1 of 2 captured');
-    const met = ageView({ eras: view.eras, progress: [{ era: 6, current: 2, target: 2, ready: true }] });
+    const met = ageView({ eras: view.eras, progress: [{ era: 8, current: 2, target: 2, ready: true }] });
     expect(cardStatus(met, ageCards(met)[0])).toBe('Met: it scores when the turn ends');
   });
 });
@@ -79,6 +79,11 @@ describe('the new-Age board', () => {
       ageEra(3, 'Medieval', 'Tribute', 'Tribute', 'Tribute: pay 600 Gold', { price: 'Gold', amount: 600 }, { price: 'Gold', amount: 760 }),
       ageEra(4, 'Renaissance', 'Levy', 'Levy', 'Levy: give up all your Niter for 30 turns', { price: 'Supply', resources: ['Niter'], turns: 30 }, null, { entered_by: [2] }),
     ] });
+    // Medieval and Renaissance together: even the first announcement uses the final prices.
+    const first = ageBoard(after, 3, { ...before, eras: before.eras.slice(0, 1) });
+    expect(first.priceEra).toBe(4);
+    expect(first.fresh).toMatchObject({ name: 'Tribute', price: '600 Gold' });
+    expect(first.unpaid.map((c) => c.price)).toEqual(['2 units with 3 promotions']);
     const board = ageBoard(after, 4, before);
     expect(board.fresh).toMatchObject({ era: 4, age: 'Renaissance Age', name: 'Levy', vp: 1, price: 'All your Niter for 30 turns', paid: false, was: null });
     expect(board.unpaid.map((c) => [c.name, c.was, c.price])).toEqual([

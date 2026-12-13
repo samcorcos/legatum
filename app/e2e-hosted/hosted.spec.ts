@@ -127,7 +127,7 @@ test('a slow engine download shows the loading plate, then the title', async ({ 
   await page.goto('/');
   const plate = page.getByTestId('boot-plate');
   await expect(plate).toBeVisible();
-  await expect(plate).toContainText('LEGATUM');
+  await expect(plate.getByRole('img', { name: 'Legatum' })).toBeVisible();
   await expect(plate).toContainText('Loading the game…');
   release();
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });

@@ -8,10 +8,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
+import { cityFireIsLethal, routeCityFireText } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
-import { draw, HEX_SIZE, perf, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, hoverClipBoxes, idleClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
+import { draw, HEX_SIZE, perf, recoverTerrainCaches, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
+import { tileCycle } from './tileCycle';
 import { onMapFeatureLoad } from './mapFeatures';
 import { onCityArtLoad } from './cityArt';
 import { onReliefLoad } from './reliefJobs';
@@ -19,32 +21,39 @@ import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
 import { onWaterArtLoad } from './groundTerrain';
+import { shootsOnTap } from '../rangedTargets';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, moveSelected, rangedSelected, routeClears, selectedOwnUnit, toggleRangedMode, addWaypointSelected, finishWaypoints, routeStops, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
-import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
+import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
 import { settleTileNote } from './settleAdvice';
 import { LensSwitcher } from './LensSwitcher';
+import { Minimap } from './Minimap';
 import { isColoniaFounder } from '../goalCities';
 import { cancelBattleSounds, playBattleSounds } from '../feel/sound';
 import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
+import { clearBand, MIN_CARD_BAND } from './clearBand';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
+import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
-import { ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
+import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
+import { Icon } from '../ui/bits';
+import { Amounts } from '../ui/Amounts';
 import { PeaceHint } from '../ui/PeaceHint';
-import { empireTitle } from '../empires';
+import { empireTitle, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
-import { useBattlePreview } from './battlePreview';
+import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
-import { cityBuildsFor, cityFocusesFor, pendingMarksFor } from './orderMarks';
+import { campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor } from './orderMarks';
+import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { placeCompass as compassPlace, type Rect } from './compass';
 import { observeHudLayout } from './hudObserver';
@@ -52,17 +61,20 @@ import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
+import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, fxLive, fxUnits, stepPos, type FxGhost } from './combatFx';
+import { captureTime, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
+import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, relationWith } from '../diplomacy';
 
-import { emptyGesture, gestureStep, isDoubleTap, LONG_PRESS_MS, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
+import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
-import { coord, setUnitOrder } from '../orders';
-import { SELECT_BURST_MS } from './selectionMark';
+import { pendingRenameOrder, setUnitOrder } from '../orders';
+import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
+import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -83,6 +95,9 @@ export function frameChanged<T extends Record<string, unknown>>(prev: T, next: T
 
 /** The fields that follow the tile under the pointer: the hover mark and the selected unit's route preview. */
 const HOVER_FIELDS = new Set(['hover', 'hoverSelect', 'pathInfo', 'pathAttack']);
+/** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
+const GHOST_CLICK_MS = 600;
+const GHOST_CLICK_PX = 24;
 
 /** Whether every field that changed between two renders is one of the hover's (and at least one did). */
 export function hoverOnlyChange<T extends Record<string, unknown>>(prev: T, next: T): boolean {
@@ -148,6 +163,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
+  const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
+  const cancelZoom = () => {
+    if (!zoomAnim.current) return;
+    cancelAnimationFrame(zoomAnim.current.raf);
+    zoomAnim.current = null;
+  };
   const [hover, setHover] = useState<Hover | null>(null);
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
   const [tileHoverReady, setTileHoverReady] = useState(false);
@@ -155,6 +176,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
   const lastPointerType = useRef('mouse');
+  const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
   const [tapPreview, setTapPreview] = useState<TapOrder | null>(null);
   const [touchInfo, setTouchInfo] = useState<{ hex: Hex; context: boolean; placement: 'top' | 'bottom' } | null>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -170,12 +192,19 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const anim = useGame((s) => s.anim);
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
-    if (!anim?.plan || still) return;
-    playBattleSounds(battleSoundCues(anim.plan), performance.now() - anim.start);
+    // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
+    if (!anim?.plan || still || anim.hold) return;
+    playBattleSounds(
+      battleSoundCues(anim.plan),
+      observerAnimElapsedMs(anim, performance.now()),
+      anim.rate ?? 1,
+      anim.offset !== undefined,
+    );
     return cancelBattleSounds;
   }, [anim, still]);
   useLandSound();
   const focus = useGame((s) => s.focus);
+  const fitWorldSeq = useGame((s) => s.observer.fitWorldSeq);
   const client = useGame((s) => s.client);
   const forecastTick = useGame((s) => s.forecastTick);
   const report = useGame((s) => s.report);
@@ -187,6 +216,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const list = battleCues(report.events[seat] ?? [], v);
     return list.length ? { list, start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Preserve monotonic cue age if combat playback snaps off mid-turn (e.g. 4× → 8× while paused
+  // or Map animations turned off), so already-faded battle cues never resurrect on the same report.
+  const lastCueClock = useRef<{ cues: typeof cues; anim: typeof anim } | null>(null);
+  const activeCueAnim = !still && anim?.plan ? anim : null;
+  if (cues && lastCueClock.current?.cues === cues && lastCueClock.current.anim && !activeCueAnim) {
+    cues.start = rebaseCueStart(cues.start, lastCueClock.current.anim, performance.now());
+  }
+  lastCueClock.current = cues ? { cues, anim: activeCueAnim } : null;
   // A clicked combat line in the turn report: an arrow from the attacker, for a few seconds.
   const reportArrow = useGame((s) => s.reportArrow);
   const arrow = useMemo(() => (reportArrow ? { from: reportArrow.from, to: reportArrow.to, start: performance.now() } : null), [reportArrow]);
@@ -197,8 +234,21 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const canPing = useGame((s) => s.canPing());
   const livePings = useMemo(() => pingsFor(views ? views[seat] : null, allPings), [views, seat, allPings]);
   const pingSeen = useRef(new Map<string, number>());
+  // Name ribbons that unfurl once (ribbonUnfurl.ts): veterans named since the last view wait until first drawn, then open.
+  const ribbonWait = useRef(new Set<number>());
+  const ribbonStart = useRef(new Map<number, number>());
+  const ribbonLast = useRef<{ seat: number; units: PlayerView['units'] } | null>(null);
   const busy = useGame((s) => s.busy);
   const view: PlayerView | null = views ? views[seat] : null;
+  // Noted as the view arrives (not in an effect), so the draw loop never shows a new name open for a frame first.
+  if (view && (ribbonLast.current?.units !== view.units || ribbonLast.current.seat !== seat)) {
+    const last = ribbonLast.current;
+    if (!last || last.seat !== seat) { ribbonWait.current.clear(); ribbonStart.current.clear(); }
+    else for (const id of newlyNamed(last.units, view.units)) ribbonWait.current.add(id);
+    const here = new Set(view.units.map((u) => u.id));
+    for (const id of [...ribbonWait.current]) if (!here.has(id)) ribbonWait.current.delete(id);
+    ribbonLast.current = { seat, units: view.units };
+  }
   // A goal action, while it is weighed or ordered: the Great Migration's shrinking cities and released tiles,
   // the warbands's cities and camps. A veteran's retirement marks the valid Agoge cities (below).
   const swarmOpen = useGame((s) => s.goalDialog === 'Swarm' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'Swarm'));
@@ -231,11 +281,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     placeInspector.current = null;
     if (phone || !touchInfo || !inspectedSite || !inspector || !wrap) return;
     const hex = touchInfo.hex;
-    // Desktop: beside the inspected hex (never over it or its units), in a band clear of the
+    // Desktop: beside the inspected hex (over it or its units only as a last resort), in a band clear of the
     // story above and the command dock below. Only when neither side fits (a cramped iPad
-    // layout), fall back to the centred slot between the story and the dock.
+    // layout), fall back to the centred slot between the story and the dock, or, when that is too
+    // short as well (a 1000x600 laptop with the advisor card up), to the tallest clear band.
     const above = [...document.querySelectorAll('.topbar, .advisor-card')];
-    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .map-lenses')];
+    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
     const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
     const measure = () => {
@@ -253,7 +304,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           else if (o.top >= hy) bottom = Math.min(bottom, o.top - 12);
           else return null;
         }
-        return bottom - top >= 160 ? { left, top, bottom } : null;
+        return bottom - top >= MIN_CARD_BAND ? { left, top, bottom } : null;
       };
       const spot = hy > area.top && hy < area.bottom ? fit(hx + r + 10) ?? fit(hx - r - 10 - width) : null;
       if (spot) {
@@ -265,11 +316,30 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         inspector.style.setProperty('--settle-inspector-height', `${spot.bottom - y}px`);
         return;
       }
-      inspector.dataset.beside = 'false';
       const left = area.left + area.width / 2 - width / 2, right = left + width;
       const inColumn = (el: Element) => { const b = el.getBoundingClientRect(); return shown(el) && b.left < right && b.right > left; };
       const top = Math.max(area.top + 8, ...above.filter(inColumn).map((el) => el.getBoundingClientRect().bottom + 12));
       const bottom = Math.min(area.bottom - 16, ...below.filter(inColumn).map((el) => el.getBoundingClientRect().top - 12));
+      if (bottom - top < MIN_CARD_BAND) {
+        // The centre column is blocked too (a short laptop window: the advisor card and the Settle
+        // legend fill it). Use the tallest clear band anywhere on the map, off the hex if one fits;
+        // otherwise over the hex (its tint stays), which beats a card too short to show its button.
+        const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
+        // The seat bar's box is a tall invisible column on the right: only its drawn children block.
+        const drawn = [...above, ...below, ...sides].flatMap((el) => el.classList.contains('seatbar') ? [...el.children] : [el]);
+        const blocks = [...new Set(drawn)].filter(shown).map((el) => el.getBoundingClientRect());
+        const band = clearBand(area, width, [...blocks, hexBox], hx) ?? clearBand(area, width, blocks, hx);
+        if (band) {
+          const height = Math.min(inspector.scrollHeight, band.bottom - band.top);
+          const y = Math.max(band.top, Math.min(band.bottom - height, hy - height / 2));
+          inspector.dataset.beside = 'true';
+          inspector.style.setProperty('--settle-inspector-left', `${band.left - origin.left}px`);
+          inspector.style.setProperty('--settle-inspector-top', `${y - origin.top}px`);
+          inspector.style.setProperty('--settle-inspector-height', `${band.bottom - y}px`);
+          return;
+        }
+      }
+      inspector.dataset.beside = 'false';
       inspector.style.setProperty('--settle-inspector-bottom', `${area.bottom - bottom}px`);
       inspector.style.setProperty('--settle-inspector-height', `${Math.max(0, bottom - top)}px`);
     };
@@ -286,7 +356,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!inspectRequest) return;
     setHover(null);
     setTapPreview(null);
-    setTouchInfo({ hex: inspectRequest, context: true, placement: 'top' });
+    setTouchInfo({ hex: inspectRequest, context: true, placement: phone ? 'bottom' : 'top' });
   }, [inspectRequest]);
   useEffect(() => { setTapPreview(null); }, [selection, seat, view?.turn, mode, orders]);
   useEffect(() => {
@@ -327,9 +397,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   // Hovering a tile only previews a path when the command there is a move or an attack; over the
   // player's own unit or city it shows a select ring instead (see map/intent.ts).
-  const intent = view && hover && !pingMode ? pointerIntent(view, ownSel, hover.hex, mode) : 'none';
+  // A unit that fights only at range previews a shot at an enemy it can hit (commands.moveSelected shoots there), so the
+  // preview, the forecast and the cursor read as in ranged mode without entering it.
+  const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
+  const aim: typeof mode = mode === 'normal' && view && ownSel && shotTarget && shootsOnTap(view, ownSel, shotTarget) ? 'ranged' : mode;
+  const intent = view && hover && !pingMode ? pointerIntent(view, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
-  const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (mode !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
+  const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
   // Holding Shift plans the next waypoint: the preview and the reach start from the end of the queued route.
   const [shiftHeld, setShiftHeld] = useState(false);
   useEffect(() => {
@@ -348,6 +422,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);
+  // Walled enemy cities destroy the selected unit before anyone moves: the move preview drops its path line
+  // and every line about what the unit would do afterwards (arrival, detours, captures).
+  const previewDoomed = !!view && !!ownSel && aim !== 'ranged' && cityFireIsLethal(view, ownSel);
   const pathInfo = useMemo(() => {
     if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
     if (waypointBase?.length) {
@@ -360,22 +437,46 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           // The exact route keeps the normal route's warnings: a blocked unit waits, so they matter most here.
           const to = p[p.length - 1];
           const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
-          const steps = planTurns(view, p, ownSel.pos, ownSel.max_moves, (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+          const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
+          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
         }
       }
     }
     const { path: p, risk, danger, crossed } = previewRoute(view, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
-    const steps = planTurns(view, p, ownSel.pos, ownSel.max_moves, (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
-    return { steps, unreachable: null, risk, warning: [civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
-  }, [view, ownSel, previewTarget, orders, waypointBase]);
+    const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
+  }, [view, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
+  /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
+  const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
+  /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
+   * plans no preview route, so the arrival is planned here (#1647). Cleared whenever the unit, orders or view change. */
+  const reinforceTurns = useMemo(() => new Map<string, number | null>(), [view, ownSel, orders]);
+  const routeTurnsTo = (h: Hex): number | null => {
+    const known = reachTurnsAt(h);
+    if (known !== undefined) return known;
+    if (!view || !ownSel) return null;
+    const key = `${h.q},${h.r}`;
+    if (!reinforceTurns.has(key)) {
+      const { path: p, crossed } = previewRoute(view, ownSel.pos, h, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
+      reinforceTurns.set(key, p ? (planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (x) => !!crossed?.some((c) => hexEq(c, x)), ownSel).at(-1)?.turn ?? 1) : null);
+    }
+    return reinforceTurns.get(key)!;
+  };
+  /** The reinforcement note for a move into your own threatened, ungarrisoned city. A unit the city fire
+   * destroys before it moves never arrives, so it promises no garrison or support; with no route, no note.
+   * `late`: it arrives on a later turn, so the note is a caution, not a promise.
+   * `turnsShown`: the card's path line already gives the turn count, so the note doesn't repeat it. */
+  const reinforcementAt = (h: Hex | null | undefined, turnsShown = false) => {
+    if (!h || !view || !ownSel || previewDoomed || !reinforcementNote(view, ownSel, h)) return undefined;
+    const turns = routeTurnsTo(h);
+    const text = turns == null ? null : reinforcementNote(view, ownSel, h, turns, turnsShown);
+    return text ? { text, late: turns! > 1 } : undefined;
+  };
   /** A route warning belongs to the tile it previews (hover or the open preview card). */
-  /** The reinforcement note for a move into your own threatened, ungarrisoned city. */
-  const reinforcementAt = (h: Hex | null | undefined) => (h && view && ownSel ? reinforcementNote(view, ownSel, h) ?? undefined : undefined);
   const routeWarningAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.warning ?? undefined : undefined);
-  const settlePreviewBlocker = view && ownSel && isFounderCandidate(view, ownSel) && previewTarget
+  const settlePreviewBlocker = view && ownSel && isReadyFounder(view, ownSel) && previewTarget
     && view.tiles[tileIndex(previewTarget, view.width, view.height)]?.explored
     ? foundCityBlocker(view, previewTarget) : null;
 
@@ -387,7 +488,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return peace && !warQueuedNow(v, orders, peace.team) ? peace : null;
   };
   const previewPeace = view && activePreview && ownSel?.military
-    ? mode !== 'ranged' ? peacefulAt(view, activePreview.target)
+    ? aim !== 'ranged' ? peacefulAt(view, activePreview.target)
       : rangedPeaceAt(view, activePreview.target)
     : null;
 
@@ -402,11 +503,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const u = view.units.find((x) => x.id === o.unit);
       if (!u || u.id === ownSel?.id) continue;
       seen.add(u.id);
+      // A campaign's members march under its arrow, not on lines of their own.
+      if (campaignOf(u, orders) !== null) continue;
       const to = o.type === 'RangedAttack' ? o.target : o.to;
       lines.push({ from: u.pos, to, attack: o.type === 'RangedAttack' || !!enemyAt(view, to) });
     }
     for (const u of view.units) {
-      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id) continue;
+      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id || campaignOf(u, orders) !== null) continue;
       if (orders.some((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === u.id)) continue;
       lines.push({ from: u.pos, to: u.goto, attack: u.attack_target !== undefined });
     }
@@ -414,6 +517,52 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [view, orders, orderErrors, ownSel]);
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
+  // A rename queued this turn shows on the unit's map ribbon at once, as it does on its unit card.
+  const drawnView = useMemo(() => {
+    if (!view || !orders.some((o) => o.type === 'RenameUnit')) return view;
+    return { ...view, units: view.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
+  }, [view, orders]);
+  const campaigns = useMemo(() => campaignArrowsFor(view, orders), [orders, view]);
+  const confirmTargets = useMemo(
+    () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),
+    [view, orders, orderErrors],
+  );
+  const confirmState = useRef<{ ctx: string; keys: Set<string>; active: { hex: Hex; attack: boolean; at: number }[] }>({
+    ctx: '',
+    keys: new Set(),
+    active: [],
+  });
+  useEffect(() => {
+    const st = confirmState.current;
+    const ctx = view ? `${seat}:${view.turn}` : '';
+    const still = motionStill(reducedMotion, combatFx.enabled);
+    const nextKeys = new Set(confirmTargets.map((t) => t.key));
+    if (!ctx || ctx !== st.ctx || still) {
+      st.active = [];
+    } else {
+      const added = confirmTargets.filter((item) => !st.keys.has(item.key));
+      // Only ripple individual player orders, not bulk-inserted queues.
+      if (added.length <= 2) {
+        for (const item of added) st.active.push({ hex: item.hex, attack: item.attack, at: -1 });
+      }
+    }
+    st.ctx = ctx;
+    st.keys = nextKeys;
+  }, [confirmTargets, seat, view?.turn, reducedMotion, combatFx.enabled]);
+  const prevExploreView = useRef<PlayerView | null>(null);
+  const fogRevealsRef = useRef<{ hex: Hex; at: number }[]>([]);
+  useEffect(() => {
+    const still = motionStill(reducedMotion, combatFx.enabled);
+    if (!view || still) {
+      fogRevealsRef.current = [];
+    } else {
+      const newly = newlyExploredHexes(prevExploreView.current, view);
+      if (newly.length) {
+        for (const hex of newly) fogRevealsRef.current.push({ hex, at: -1 });
+      }
+    }
+    prevExploreView.current = view;
+  }, [view, reducedMotion, combatFx.enabled]);
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
@@ -466,9 +615,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
 
-  // Battle forecast when hovering an enemy with a military unit selected.
-  const forecastTarget = pingMode ? undefined : activePreview?.target ?? hover?.hex;
-  const { blockedShot, forecast, assault, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, mode, orders, forecastTick);
+  // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
+  const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick);
+  // The open touch preview's note: its path line already says "N turn path." for this tile.
+  const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
+    ? reinforcementAt(touchInfo.hex, true) : undefined;
 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
@@ -480,6 +632,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathAttack,
     pendingLines,
     pendingMarks,
+    campaigns,
     stops: [] as Hex[],
     cityFocuses,
     cityBuilds,
@@ -508,7 +661,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pendingLines, pendingMarks, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -518,8 +671,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
   const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
     const r = canvas.getBoundingClientRect();
+    // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .map-lenses'), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    // On a phone: the race strip, the turn bar, the sheet and the advisor's card, which stays in its slot there.
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row, .game .toast' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -534,8 +689,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const r = canvas.getBoundingClientRect(), zoom = cam.current.zoom;
       if (r.width && r.height) {
         const origin = { x: r.width / 2, y: r.height / 2 };
-        const visible = visibleTilePoint(origin, Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24),
-          { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, hudObstacles(canvas, game));
+        const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
+        // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
+        const visible = visibleTilePoint(origin, Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24), bounds, obstacles)
+          ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
         if (visible) p = { x: p.x + (origin.x - visible.x) / zoom, y: p.y + (origin.y - visible.y) / zoom };
       }
     }
@@ -558,10 +715,23 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
 
+  // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
+  useEffect(() => {
+    if (!fitWorldSeq) return;
+    const v = useGame.getState().views?.[useGame.getState().seat];
+    if (!v || !size.current.w || !size.current.h) return;
+    cancelAnimationFrame(focusAnimation.current);
+    const fitted = fitWorldCamera(worldBounds(v), size.current);
+    cam.current.x = fitted.x;
+    cam.current.y = fitted.y;
+    cam.current.zoom = fitted.zoom;
+    dirty.current = true;
+  }, [fitWorldSeq]);
+
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
   // reveal the unit and its adjacent destinations; resize follows the same measured HUD bounds.
   useEffect(() => {
-    if (phone || !selection || !view) return;
+    if (!selection || !view) return;
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
@@ -577,8 +747,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A unit already off screen is one the player panned or jumped away from: a panel opening is no reason to fly back.
       if (origin.x < 0 || origin.y < 0 || origin.x > r.width || origin.y > r.height) return;
       const obstacles = hudObstacles(canvas, game);
-      const visible = visibleTilePoint(origin, Math.max(100, HEX_SIZE * camera.zoom * 2.5), bounds, obstacles)
-        ?? visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
+      const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
+      // A phone tap selects what is under the finger. While that tile is in view, keep it there, so the next tap
+      // at the same spot reaches it again (a garrison first, then its city).
+      if (phone && tile?.x === origin.x && tile.y === origin.y) return;
+      const visible = visibleTilePoint(origin, Math.max(100, HEX_SIZE * camera.zoom * 2.5), bounds, obstacles) ?? tile;
       if (!visible) return;
       camera.x += (origin.x - visible.x) / camera.zoom;
       camera.y += (origin.y - visible.y) / camera.zoom;
@@ -587,7 +760,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
-    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .map-lenses')) observer.observe(el);
+    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .phone-sheet')) observer.observe(el);
     // Explicit map navigation wins over an outstanding layout nudge.
     const cancel = () => clearTimeout(timer);
     // A player already moving the mouse to the next click keeps the map still under the cursor.
@@ -648,6 +821,40 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     schedule();
     return () => { observer.disconnect(); cancelAnimationFrame(measureFrame); cancelAnimationFrame(focusAnimation.current); };
   }, [celebration.active, celebration.holding, focus, still]);
+
+  // On a phone the tapped tile's card (Confirm move, attack) always stands in one place, at the foot above the turn
+  // bar where the thumb is; the map glides once so the tapped tile stays in view above it, never under it.
+  const touchKey = phone && touchInfo ? `${touchInfo.hex.q},${touchInfo.hex.r}` : null;
+  useEffect(() => {
+    if (!touchKey || !touchInfo) return;
+    const world = hexToPixel(touchInfo.hex, HEX_SIZE);
+    const frameId = requestAnimationFrame(() => {
+      const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
+      if (!canvas || !game || !card) return;
+      const r = canvas.getBoundingClientRect(), b = card.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const start = { ...cam.current };
+      const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
+      const obstacles = [...hudObstacles(canvas, game), { left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }];
+      const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
+      if (!visible) return;
+      const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
+      if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
+      cancelAnimationFrame(focusAnimation.current);
+      const t0 = performance.now();
+      const step = (t: number) => {
+        const k = still ? 1 : Math.min(1, (t - t0) / 300);
+        const ease = 1 - (1 - k) ** 3;
+        cam.current.x = start.x + (target.x - start.x) * ease;
+        cam.current.y = start.y + (target.y - start.y) * ease;
+        dirty.current = true;
+        if (k < 1) focusAnimation.current = requestAnimationFrame(step);
+      };
+      step(t0);
+    });
+    return () => cancelAnimationFrame(frameId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touchKey]);
 
   // Resize.
   useEffect(() => {
@@ -726,14 +933,37 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...cam.current, w: size.current.w, h: size.current.h }),
-      center: (x, y) => {
+      center: (x, y, smooth) => {
+        cancelZoom();
         cancelAnimationFrame(focusAnimation.current);
-        cam.current.x = x;
-        cam.current.y = y;
-        dirty.current = true;
+        if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+          cam.current.x = x;
+          cam.current.y = y;
+          dirty.current = true;
+          return;
+        }
+        const from = { x: cam.current.x, y: cam.current.y };
+        if (Math.hypot(x - from.x, y - from.y) < 1) {
+          cam.current.x = x;
+          cam.current.y = y;
+          dirty.current = true;
+          return;
+        }
+        const t0 = performance.now();
+        const dur = 200;
+        const step = (now: number) => {
+          const k = Math.min(1, (now - t0) / dur);
+          const e = 1 - Math.pow(1 - k, 3);
+          cam.current.x = from.x + (x - from.x) * e;
+          cam.current.y = from.y + (y - from.y) * e;
+          dirty.current = true;
+          if (k < 1) focusAnimation.current = requestAnimationFrame(step);
+        };
+        focusAnimation.current = requestAnimationFrame(step);
       },
     });
     return () => {
+      cancelZoom();
       setMapProjector(null);
       unregister();
       offCityArt();
@@ -790,6 +1020,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The selection the last frame drew, and when it changed (its burst plays from then).
     let lastSel = '';
     let selAt = -Infinity;
+    // Where the last frame drew active order-confirmation ripples and fog-reveal veils, so clipped frames erase them cleanly.
+    let lastConfirmBoxes: Rect[] = [];
+    let lastFogBoxes: Rect[] = [];
     // The smoke and siege-ring boxes the last full frame drew: what an ambient-only frame repaints.
     let lastAmbient: Rect[] = [];
     // Idle life's clock, and where it painted last (an idle tick repaints those boxes and the new ones).
@@ -802,38 +1035,69 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let flightDrawn = false;
     // Whether the last drawn frame had anything for idle life to move (water glints) in view.
     let idleInView = true;
+    let spriteIdleInView = false;
     // The last frame left terrain chunks to paint and nothing else to draw (see `stepTerrain`).
     let terrainWaiting = false;
+    // Resolve opt-in spritesheet experiment config once per mount so default-off static frames do zero extra work.
+    const spriteCfg = resolveUnitSpriteConfig();
+    const spriteEnabled = spriteCfg.mode !== 'off';
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       if (typeof document !== 'undefined' && document.hidden) return;
       const f = frame.current;
       if (!f.view) return;
+      const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
       const selKey = f.selection ? `${f.selection.kind}:${f.selection.id}` : '';
       if (selKey !== lastSel) { lastSel = selKey; selAt = selKey ? t : -Infinity; }
       const selectBurstMs = !still && t - selAt < SELECT_BURST_MS ? t - selAt : null;
+      const confirmBuf = confirmState.current.active;
+      if (still) {
+        if (confirmBuf.length) confirmBuf.length = 0;
+      } else if (confirmBuf.length) {
+        for (const c of confirmBuf) if (c.at < 0) c.at = t;
+        confirmState.current.active = confirmBuf.filter((c) => t - c.at < ORDER_CONFIRM_MS);
+      }
+      const activeConfirms = confirmState.current.active;
+      const orderConfirmLive = !still && activeConfirms.length > 0;
+      const confirmClean = lastConfirmBoxes.length > 0 && !orderConfirmLive;
+      const fogBuf = fogRevealsRef.current;
+      if (still) {
+        if (fogBuf.length) fogBuf.length = 0;
+      } else if (fogBuf.length) {
+        for (const r of fogBuf) if (r.at < 0) r.at = t;
+        fogRevealsRef.current = fogBuf.filter((r) => t - r.at < FOG_REVEAL_MS);
+      }
+      const activeFogs = fogRevealsRef.current;
+      const fogRevealLive = !still && activeFogs.length > 0;
+      const fogRevealClean = lastFogBoxes.length > 0 && !fogRevealLive;
       const plan = !still ? f.anim?.plan ?? null : null;
-      const fxT = plan && f.anim ? (t - f.anim.start) : -1;
+      const fxT = plan && f.anim ? animT : -1;
       const fxRunning = !!plan && fxLive(plan, fxT);
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const mplan = !still ? f.anim?.moments ?? null : null;
-      const mT = mplan && f.anim ? t - f.anim.start : -1;
+      const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
-      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && t - f.anim.start < f.anim.duration + 50;
+      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning;
       const pulse = !still && !!f.selection && t - lastPulse > 33;
       const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
-      const cueLive = !!f.cues && t - f.cues.start < cueSpan;
+      // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
+      // so damage/destroyed tags pop in on impact even at 2×/4× speed or across mid-combat speed changes.
+      const cueElapsed = f.cues ? (plan && f.anim ? animT : t - f.cues.start) : 0;
+      const cueLive = !!f.cues && cueElapsed < cueSpan;
       const arrowLive = !!f.arrow && t - f.arrow.start < ARROW_HOLD_MS + ARROW_FADE_MS + 100;
       // A captured city's celebration waits for the capture in the playback (the taker's unit arriving), not before it.
       // A founded city's or a finished building's celebration waits for its moment on the map too.
       const at = f.celebration.active?.at;
       const capT = at && f.anim ? (plan ? captureTime(plan, at) : null) ?? (mplan ? momentTime(mplan, at) : null) : null;
-      const celebStarted = capT != null && f.anim ? Math.max(f.celebration.started, f.anim.start + capT) : f.celebration.started;
+      // On the playback clock (speed-scaled, and waiting while the playback is held for its sprite sheets).
+      const celebStarted = capT != null && f.anim
+        ? Math.max(f.celebration.started, t + (capT - animT) / Math.max(0.25, f.anim.rate ?? 1))
+        : f.celebration.started;
       // A teammate's ping pulses the first time this viewer sees it (and always draws once, still); no ping, no work.
       let pingLive = false;
       const pingMarks: PingMark[] = f.pings.length ? [] : NO_PINGS;
@@ -845,16 +1109,30 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (age < PING_PULSE_MS) pingLive = true;
         pingMarks.push({ hex: p.hex, color: mapPlayerColor(p.from), age, own: p.from === f.view.me });
       }
+      // A newly named veteran's ribbon: closed until first drawn, then it opens over UNFURL_MS (none with motion off).
+      if (still && (ribbonWait.current.size || ribbonStart.current.size)) { ribbonWait.current.clear(); ribbonStart.current.clear(); }
+      let ribbonLive = false;
+      let ribbonUnfurl: Map<number, number> | undefined;
+      if (ribbonWait.current.size || ribbonStart.current.size) {
+        ribbonUnfurl = new Map();
+        for (const id of ribbonWait.current) ribbonUnfurl.set(id, 0);
+        for (const [id, at] of ribbonStart.current) {
+          if (t - at >= UNFURL_MS) { ribbonStart.current.delete(id); continue; }
+          ribbonLive = true;
+          ribbonUnfurl.set(id, unfurlAt(t - at));
+        }
+      }
       const celebrating = !still && !!f.celebration.active && t - celebStarted < EFFECT_MS + 50;
       // One full unclipped frame after any full-frame animation/effect ends so movement reach
       // (suppressed while unitPos.size > 0) and cleared overlays repaint across the whole map.
-      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive;
+      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive || ribbonLive;
       const motionEnding = fullMotionEnding(hadFullMotion, fullMotion);
       hadFullMotion = fullMotion;
       const siegePulse = !still && f.siege.size > 0 && t - lastPulse > 33;
       // Idle life (idleLife.ts) redraws the map a few times a second, never every frame, with map animations on.
       const idleLife = !still;
-      const idleTick = idleLife && idleInView && t - lastIdle > 1000 / IDLE_FPS;
+      const spriteIdleActive = idleLife && spriteEnabled && spriteCfg.idle && spriteIdleInView;
+      const idleTick = idleLife && (idleInView || spriteIdleActive) && t - lastIdle > 1000 / IDLE_FPS;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
       let smoulderTick = false;
@@ -863,7 +1141,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !celebrating && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -875,7 +1153,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // smoke, idle life): repaint just their boxes, with the rest of the map's clock held. A full redraw of a crowded
       // late-game map 20 to 30 times a second only for these kept the main thread busy and made hover and clicks lag.
       // The pointer reaching a new tile is the same kind of frame: the old and new hover marks and routes are a few boxes.
-      const pulseOnly = (pulse || siegePulse || smoulderTick || idleTick || hoverMoved) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !celebrating
+      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -883,6 +1161,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const idleT = !pulseOnly || idleTick ? t : lastIdleT;
       lastIdleT = idleT;
       const idleNow = !idleLife ? [] : idleTick || !pulseOnly ? idleClipBoxes(f.view, cam.current, size.current.w, size.current.h, idleT) : lastIdleBoxes;
+      const confirmNow = orderConfirmLive ? orderConfirmClipBoxes(activeConfirms, cam.current, size.current.w, size.current.h) : [];
+      const fogNow = fogRevealLive ? fogRevealClipBoxes(activeFogs, cam.current, size.current.w, size.current.h) : [];
       const hoverNow = hoverClipBoxes({ view: f.view, cam: cam.current, width: size.current.w, height: size.current.h, hover: f.hover?.hex ?? null,
         path: f.pathInfo?.steps ?? null, pathRisk: f.pathInfo?.risk?.hex ?? null, pathUnreachable: f.pathInfo?.unreachable ?? null,
         selectedUnit: f.selection?.kind === 'unit' ? f.selection.id : null, pendingMarks: f.pendingMarks });
@@ -890,8 +1170,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const hoverBanners = hoverMoved ? lastBannerCovers
         .filter((b) => [...lastHoverBoxes, ...hoverNow].some((h) => h.x < b.x + b.w && h.x + h.w > b.x && h.y < b.y + b.h && h.y + h.h > b.y))
         .map((b) => ({ x: b.x - 16, y: b.y - 16, w: b.w + 32, h: b.h + 32 })) : [];
-      const clipBoxes = pulseOnly ? ambientClipRects(lastRing, [...lastAmbient, ...(idleTick ? [...lastIdleBoxes, ...idleNow] : []), ...(hoverMoved ? [...lastHoverBoxes, ...hoverNow, ...hoverBanners] : [])], size.current.dpr) : [];
+      const clipBoxes = pulseOnly ? ambientClipRects(lastRing, [...lastAmbient, ...(idleTick ? [...lastIdleBoxes, ...idleNow] : []), ...(orderConfirmLive || confirmClean ? [...lastConfirmBoxes, ...confirmNow] : []), ...(fogRevealLive || fogRevealClean ? [...lastFogBoxes, ...fogNow] : []), ...(hoverMoved ? [...lastHoverBoxes, ...hoverNow, ...hoverBanners] : [])], size.current.dpr) : [];
       lastIdleBoxes = idleNow;
+      lastConfirmBoxes = confirmNow;
+      lastFogBoxes = fogNow;
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
       dirty.current = false;
@@ -901,13 +1183,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (where !== reported) { reported = where; notifyMapCamera(); }
       let unitPos = new Map<number, { x: number; y: number }>();
       let unitShift: Map<number, { x: number; y: number }> | undefined;
+      let unitMotion: Map<number, FxUnitMotion> | undefined;
       let ghosts: FxGhost[] | undefined;
       // Marching (momentFx.ts): a stride in the step and dust off the heels, with map animations on.
       let march: Map<number, March> | undefined;
       const marching = !still;
       if (plan && fxRunning) {
-        const u = fxUnits(plan, fxT);
-        unitPos = u.pos; unitShift = u.shift; ghosts = u.ghosts;
+        const u = fxUnits(plan, fxT, spriteEnabled);
+        unitPos = u.pos; unitShift = u.shift; ghosts = u.ghosts; unitMotion = u.motion;
         if (marching) {
           march = new Map();
           for (const [id, steps] of plan.moves) {
@@ -916,8 +1199,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       } else if (!plan && f.anim && animating) {
-        const k = Math.min(1, Math.max(0, (t - f.anim.start) / f.anim.duration));
+        const k = Math.min(1, Math.max(0, animT / f.anim.duration));
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        if (spriteEnabled) unitMotion = new Map();
         for (const [id, path] of f.anim.paths) {
           if (path.length < 2) continue;
           const pos = e * (path.length - 1);
@@ -926,6 +1210,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
+          if (unitMotion && k > 0 && k < 1) {
+            unitMotion.set(id, glideMoveMotion(a, b, animT));
+          }
         }
         if (marching && k > 0 && k < 1) {
           const anim = f.anim;
@@ -933,14 +1220,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           for (const [id, path] of anim.paths) {
             if (path.length < 2) continue;
             const at = (tt: number) => {
-              const kk = Math.min(1, Math.max(0, (tt - anim.start) / anim.duration));
+              const kk = Math.min(1, Math.max(0, tt / anim.duration));
               const ee = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
               const pos = ee * (path.length - 1);
               const i = Math.min(path.length - 2, Math.floor(pos));
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
               return { x: a.x + (b.x - a.x) * (pos - i), y: a.y + (b.y - a.y) * (pos - i) };
             };
-            const m = marchOf(at, t, true);
+            const m = marchOf(at, animT, true);
             if (m) march.set(id, m);
           }
         }
@@ -960,7 +1247,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         for (const box of clipBoxes) ctx.rect(box.x, box.y, box.w, box.h);
         ctx.clip();
       }
-      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, ring, ambient } = draw(ctx, {
+      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, {
         view: f.view,
         cam: cam.current,
         width: size.current.w,
@@ -969,6 +1256,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         time: still ? 0 : drawT,
         pulseTime: still ? 0 : t,
         selectBurstMs,
+        orderConfirms: orderConfirmLive ? activeConfirms.map((c) => ({ hex: c.hex, attack: c.attack, ms: t - c.at })) : undefined,
+        fogReveals: fogRevealLive ? activeFogs.map((r) => ({ hex: r.hex, ms: t - r.at })) : undefined,
         hover: f.hover?.hex ?? null,
         hoverSelect: f.hoverSelect,
         pingArmed: f.pingArmed,
@@ -986,11 +1275,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathRisk: f.pathInfo?.risk?.hex ?? null,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
+        campaigns: f.campaigns,
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
-        cues: f.cues ? cuesAt(f.cues.list, t - f.cues.start, still, cueDelay) : [],
+        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
+        ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
         celebration: !still && f.celebration.active && t >= celebStarted ? { moment: f.celebration.active, elapsed: t - celebStarted, reduced: still, targets: celebrationTargets.current } : undefined,
         rangedTiles: f.rangedTiles,
@@ -1003,6 +1294,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         air: f.airOverlay,
         unitPos,
         unitShift,
+        unitMotion,
+        spriteMode: spriteCfg.mode,
+        spriteIdle: spriteCfg.idle,
         ghosts,
         march,
         idle: idleLife,
@@ -1015,6 +1309,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         reducedMotion: still,
       });
       if (pulseOnly) ctx.restore();
+      // A waiting ribbon drawn (closed) this frame starts opening now; the next frame picks it up.
+      if (ribbonWait.current.size) for (const id of ribbonIds) if (ribbonWait.current.delete(id)) { ribbonStart.current.set(id, t); dirty.current = true; }
       lastRing = ring ?? null;
       // A new route is a new box for the pulse frames to repaint.
       if (!pulseOnly || hoverMoved) lastAmbient = ambient;
@@ -1041,6 +1337,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
       labels.current = labelRects;
       idleInView = idleSeen;
+      spriteIdleInView = !!spriteIdleSeen;
       banners.current = bannerRects ?? [];
       bannerHits.current = hits ?? [];
       liftedHits.current = lifted ?? [];
@@ -1057,8 +1354,25 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (pending) terrainWaiting = true;
       lastFonts = fontEpoch();
     };
+    // Do not call preventDefault() on Canvas 2D `contextlost`: canceling it disables automatic restoration.
+    const onContextRestored = () => {
+      recoverTerrainCaches(true);
+      dirty.current = true;
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) return;
+      const lost = typeof (ctx as CanvasRenderingContext2D & { isContextLost?: () => boolean }).isContextLost === 'function'
+        && (ctx as CanvasRenderingContext2D & { isContextLost?: () => boolean }).isContextLost!();
+      if (recoverTerrainCaches(lost) || lost) dirty.current = true;
+    };
+    canvas.addEventListener('contextrestored', onContextRestored);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      canvas.removeEventListener('contextrestored', onContextRestored);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   // Keyboard panning.
@@ -1085,7 +1399,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (!gameplayKeyAllowed(e)) return;
       const k = e.key.toLowerCase();
       if (!panKeys.includes(k)) return;
-      if ((k === 'arrowleft' || k === 'arrowright') && useGame.getState().observer.active) return;
       e.preventDefault();
       if (!keys.size) raf = requestAnimationFrame(tick);
       keys.add(k);
@@ -1134,9 +1447,41 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
-  const zoomAt = (sx: number, sy: number, factor: number) => {
-    Object.assign(cam.current, zoomCamera(cam.current, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor));
-    dirty.current = true;
+  const effectiveMinZoom = () => {
+    const s = useGame.getState();
+    const v = s.views?.[s.seat];
+    if (!v || !size.current.w || !size.current.h) return MIN_ZOOM;
+    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current).zoom);
+  };
+
+  const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
+    cancelAnimationFrame(focusAnimation.current);
+    const base = zoomAnim.current?.target ?? cam.current;
+    const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
+    if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+      cancelZoom();
+      Object.assign(cam.current, target);
+      dirty.current = true;
+      return;
+    }
+    const from: Camera = { ...cam.current };
+    cancelZoom();
+    const started = performance.now();
+    const dur = 120;
+    const state = { raf: 0, from, target, started };
+    zoomAnim.current = state;
+    const step = (now: number) => {
+      if (zoomAnim.current !== state) return;
+      const k = Math.min(1, (now - state.started) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      cam.current.x = state.from.x + (state.target.x - state.from.x) * e;
+      cam.current.y = state.from.y + (state.target.y - state.from.y) * e;
+      cam.current.zoom = state.from.zoom + (state.target.zoom - state.from.zoom) * e;
+      dirty.current = true;
+      if (k < 1) state.raf = requestAnimationFrame(step);
+      else zoomAnim.current = null;
+    };
+    state.raf = requestAnimationFrame(step);
   };
 
   const clickHex = (h: Hex, allowRanged = true) => {
@@ -1156,19 +1501,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
     if (pickerClick(h)) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
-    const city = v.cities.find((c) => hexEq(c.pos, h));
     const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
     // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.
-    // Occupation-locked own units are never entered into unit-order selection.
-    const unitCands = (own: boolean) => here.filter((u) => (u.owner === v.me) === own && (!own || u.occupation_lock == null))
-      .sort((a, b) => Number(b.military) - Number(a.military)).map((u) => ({ kind: 'unit' as const, id: u.id }));
-    const ownSelectable = unitCands(true);
-    const cands: ({ kind: 'unit' | 'air' | 'city'; id: number })[] = [
-      ...ownSelectable,
-      ...(city && city.owner === v.me ? (v.aircraft ?? []).filter((a) => a.city === city.id).map((a) => ({ kind: 'air' as const, id: a.id })) : []),
-      ...(city ? [{ kind: 'city' as const, id: city.id }] : []),
-      ...unitCands(false),
-    ];
+    const cands = tileCycle(v, h);
+    const ownSelectable = cands.filter((c) => c.kind === 'unit' && here.some((u) => u.id === c.id && u.owner === v.me));
     if (!cands.length) {
       if (lockedOwn) {
         s.select({ kind: 'unit', id: lockedOwn.id });
@@ -1214,7 +1550,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       else {
         if (!context) feel.preview();
         setTapPreview(result.order);
-        setTouchInfo({ hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' });
+        setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       }
       return;
     }
@@ -1229,16 +1565,17 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     setTapPreview(null);
     if (s.mode === 'normal' && lens === 'settle' && siteAt(hex)) {
       // Inspect occupied sites too, without cycling away from the selected Settler.
-      setTouchInfo({ hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' });
+      setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
     if (!context) clickHex(hex, false);
-    setTouchInfo(context || !phone ? { hex, context, placement: point.y > size.current.h / 2 ? 'top' : 'bottom' } : null);
+    setTouchInfo(context || !phone ? { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' } : null);
   };
 
   const stepGesture = (event: GestureEvent) => {
-    const result = gestureStep(gesture.current, event, cam.current, size.current);
+    if (event.type === 'down') cancelZoom();
+    const result = gestureStep(gesture.current, event, cam.current, size.current, effectiveMinZoom());
     gesture.current = result.state;
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
@@ -1269,7 +1606,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       clearTouch();
       const hex = targetAtScreen(intent.point.x, intent.point.y);
       if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
-        setTouchInfo({ hex, context: false, placement: intent.point.y > size.current.h / 2 ? 'top' : 'bottom' });
+        setTouchInfo({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       } else clickHex(hex, true);
     } else touchHex(intent.point, false);
   };
@@ -1304,6 +1641,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
+    if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
@@ -1331,8 +1669,29 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const p = local(e);
     // Trackpad pinch arrives as ctrl+wheel with small deltas; mouse wheels as larger steps.
     const k = e.ctrlKey ? 0.012 : 0.0018;
-    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k));
+    // Pixel-mode wheel events (trackpad two-finger scroll and pinch) arrive at 60–120 Hz and must
+    // update synchronously; restarting a 120 ms ease on every tick starves and stutters them (#1322).
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0);
   };
+
+  // A tap selects on pointerup, which can open the phone's unit sheet under the finger; the browser then sends that
+  // tap's own click to whatever now stands there (the sheet's handle or an order button). Swallow that one click (#1623).
+  useEffect(() => {
+    const swallow = (e: MouseEvent) => {
+      const up = lastTouchUp.current;
+      if (!up) return;
+      lastTouchUp.current = null;
+      if (e.target === canvasRef.current || performance.now() - up.at > GHOST_CLICK_MS || Math.hypot(e.clientX - up.x, e.clientY - up.y) > GHOST_CLICK_PX) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    // A real press of its own (a later tap on a button) means the next click is not the map tap's: a drag or pinch
+    // that ended without a click must not eat it.
+    const pressed = () => { lastTouchUp.current = null; };
+    document.addEventListener('click', swallow, true);
+    document.addEventListener('pointerdown', pressed, true);
+    return () => { document.removeEventListener('click', swallow, true); document.removeEventListener('pointerdown', pressed, true); };
+  }, []);
 
   useEffect(() => {
     const c = canvasRef.current!;
@@ -1358,7 +1717,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const at = toScreen(hover.hex);
     const r = HEX_SIZE * cam.current.zoom;
-    const avoid = [...panels.current, ...banners.current].map((p) => ({ left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h }));
+    const rect = (p: Rect) => ({ left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h });
+    const avoid = panels.current.map(rect);
     const u = ownSel ? toScreen(ownSel.pos) : null;
     const unit = u ? { left: u.x - r, top: u.y - r, right: u.x + r, bottom: u.y + r } : undefined;
     // The previewed route line from the unit to this tile stays visible under the card.
@@ -1367,8 +1727,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       from: toScreen(ownSel.pos),
       tiles: steps.slice(0, -1).map((s) => { const p = toScreen(s.hex); return { left: p.x - r, top: p.y - r, right: p.x + r, bottom: p.y + r }; }),
     } : undefined;
-    return { x: at.x, y: at.y, r, avoid, unit, route };
+    return { x: at.x, y: at.y, r, avoid, banners: banners.current.map(rect), unit, route };
   })() : null;
+
+  // Keep the action outside the phone forecast's scrolling text. A later or doomed attack only confirms an order.
+  const phoneForecast = phone && activePreview && !previewPeace && forecast;
+  const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
+  const confirmButton = activePreview && !previewPeace && (
+    <button className={`btn${previewDoomed ? '' : ' primary'} confirm-order`} disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button>
+  );
 
   return (
     <div ref={wrapRef} className="map-wrap" onPointerDownCapture={(e) => { lastPointerType.current = e.pointerType || 'mouse'; }}>
@@ -1378,11 +1745,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         data-game-map
         data-overlay-slot="map-viewport"
         aria-label="World map. Drag to pan, pinch to zoom. Tap a destination twice to order; hold for actions. Arrow keys or WASD pan. Return selects the next decision, or ends the turn when none remain. Space skips the selected unit this turn. Shift+Return requests End Turn. F fortifies military units or makes civilians wait. H heals a damaged unit until it is whole. Use Cities seen to select known cities."
-        className={`map-canvas ${pingMode ? 'is-pinging' : ''} ${mode === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
+        className={`map-canvas ${pingMode ? 'is-pinging' : ''} ${aim === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         // Safari/WKWebView can deliver a mouse move without a matching pointer move.
-        onMouseMove={(e) => { if (!gesture.current.contacts.length) updateMouseHover(local(e)); }}
+        // A touch screen also sends a compatibility mouse move after a tap: only a real mouse hovers (on a phone the
+        // hover tile card stood over the tapped tile's own card).
+        onMouseMove={(e) => { if (!gesture.current.contacts.length && lastPointerType.current === 'mouse') updateMouseHover(local(e)); }}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onLostPointerCapture={(e) => { if (gesture.current.contacts.some((p) => p.id === e.pointerId)) onPointerCancel(e); }}
@@ -1393,63 +1762,93 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       />
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
-      <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
-        useGame.getState().jumpTo(hex);
-        setHover(null);
-        setTapPreview(null);
-        setTouchInfo({ hex, context: false, placement: 'bottom' });
-      }} />
+      {(() => {
+        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection} docked={!phone} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
+          useGame.getState().jumpTo(hex);
+          setHover(null);
+          setTapPreview(null);
+          setTouchInfo({ hex, context: false, placement: 'bottom' });
+        }} />;
+        return phone ? lensEl : <Minimap lenses={lensEl} />;
+      })()}
       {touchInfo && view && (
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
+          <div className={phoneForecast ? "phone-forecast-body" : "touch-card-content"}>
           <div className="map-touch-head">
             {/* Attacks name their target ("Attack Sunken India"), never raw coordinates. */}
-            <b>{inspectedSite && !activePreview ? 'Place for a city' : <>{activePreview ? mode === 'ranged' ? 'Ranged strike' : pathAttack || previewPeace ? 'Attack' : 'Move' : 'Tile'} {(activePreview && (mode === 'ranged' || pathAttack || previewPeace) && forecastTargetName(view, touchInfo.hex)) || coord(touchInfo.hex)}</>}</b>
+            <b>{inspectedSite && !activePreview ? 'Place for a city' : (() => {
+              // An order names where it goes: "Attack Sparta's Archer", "Move to Bern", "Move to 3 tiles E of Bern".
+              const target = activePreview && (aim === 'ranged' || pathAttack || previewPeace) ? forecastTargetName(view, touchInfo.hex) : null;
+              const place = placeName(view, touchInfo.hex);
+              if (!activePreview) return place ?? 'Tile';
+              if (aim === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
+              // No attack this turn (a later-turn attack, or a unit city fire destroys first): the title promises none (#1632).
+              if (pathAttack && !previewPeace && (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1)) return `Move toward ${target ?? place ?? 'here'}`;
+              if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
+              return place ? `Move to ${place}` : 'Move here';
+            })()}</b>
             <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
           </div>
           {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
-          {siteAt(touchInfo.hex) && ownSel && isFounderCandidate(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <button className="btn primary" onClick={() => {
+          {siteAt(touchInfo.hex) && ownSel && isReadyFounder(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <div className="settle-preview"><button className="btn primary" onClick={() => {
             setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
-          }}>Preview move to this site</button>}
+          }}>Preview move to this site</button></div>}
           {activePreview && previewPeace && <>
             <p className="peace-hint-text">{relationWith(view, previewPeace.team)?.state === 'Alliance' ? <><b>Allied with {empireTitle(view, previewPeace.team)}.</b> Declaring War on an ally is a betrayal.</> : <><b>At Peace with {empireTitle(view, previewPeace.team)}.</b> Declare War to attack.</>}</p>
             <button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button>
           </>}
           {activePreview && !previewPeace && <>
             {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} partners={partners} />}
-            {mode !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
+            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
+            {aim !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
-            <p>{blockedShot ?? (mode === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>
-            <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {mode === 'ranged' || pathAttack ? 'attack' : 'move'}</button>
-            {!blockedShot && <p className="muted">{lastPointerType.current === 'mouse' ? `Or right-click to ${mode === 'ranged' || pathAttack ? 'attack' : 'move'} here.` : 'Or tap this tile again to confirm.'}</p>}
+            {/* A unit the city fire destroys before anyone moves gets no path promise (the warning above says why). */}
+            {(blockedShot || !previewDoomed) && <p>{blockedShot ?? (aim === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>}
+            {/* The reinforcement note decides the move, so it sits above Confirm, not in the folded tile details below (#1651). */}
+            {previewReinforcement && (previewReinforcement.late
+              ? <p className="route-warning" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={previewReinforcement.text} /></p>
+              : <p className="reinforce-good" role="status" data-testid="reinforcement-note"><Amounts text={previewReinforcement.text} /></p>)}
+            {!phoneForecast && confirmButton}
+            {!blockedShot && !previewDoomed && <p className="muted">{lastPointerType.current === 'mouse' ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
           </>}
-          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} partners={partners} />}
-          {!inspectedSite && <TileCard view={view} hex={touchInfo.hex} reinforcement={reinforcementAt(touchInfo.hex)}
-            note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
-              ? settleTileNote(view, touchInfo.hex) : undefined} />}
+          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
+          {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
+          {!inspectedSite && (() => {
+            const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
+              note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
+                ? settleTileNote(view, touchInfo.hex) : undefined} />;
+            // In an order preview the tile's details are reference, not the decision: folded, the card fits at 1000x600
+            // instead of cutting the nested tile card off mid-row (#1651 item 3, #1632 item 5).
+            return activePreview ? <details className="touch-tile-details" data-testid="touch-tile-details"><summary>Tile details</summary>{tile}</details> : tile;
+          })()}
           {canPing && <button className="btn" data-testid="touch-ping" onClick={() => { useGame.getState().sendPing(touchInfo.hex); clearTouch(); }}>Ping this tile</button>}
           {(touchInfo.context || view.units.some((u) => hexEq(u.pos, touchInfo.hex)) || view.cities.some((c) => hexEq(c.pos, touchInfo.hex))) && <div className="map-context-actions">
             <button className="btn" onClick={() => { useGame.getState().setMode('normal'); clickHex(touchInfo.hex); clearTouch(); }}>Select here</button>
             {ownSel && hexEq(ownSel.pos, touchInfo.hex) && <>
         {isFounderCandidate(view, ownSel) && <button className="btn" disabled={!!foundCityUnitBlocker(view, ownSel)} aria-describedby={foundCityUnitBlocker(view, ownSel) ? 'map-found-why' : undefined} title={foundCityUnitBlocker(view, ownSel) ?? (ownSel.kind !== 'Settler' ? 'Consumes this veteran; combat can wound it before founding' : undefined)} onClick={() => { foundCitySelected(); clearTouch(); }}>Found City</button>}
-              <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' ? 'Fortify' : 'Sleep'}</button>
+              <button className="btn" onClick={() => { sleepSelected(); clearTouch(); }}>{ownSel.military && ownSel.kind !== 'Scout' && view.tiles[tileIndex(ownSel.pos, view.width, view.height)]?.terrain !== 'Coast' ? 'Fortify' : 'Sleep'}</button>
               <button className="btn" onClick={() => { skipSelected(); clearTouch(); }}>Skip this turn</button>
               {ownSel.ranged > 0 && <button className="btn" onClick={() => { toggleRangedMode(); clearTouch(); }}>Ranged Attack</button>}
               <button className="btn" onClick={() => { cancelSelected(); clearTouch(); }}>Cancel order</button>
               {isFounderCandidate(view, ownSel) && foundCityUnitBlocker(view, ownSel) && <p className="act-reason map-context-why" id="map-found-why">{foundCityUnitBlocker(view, ownSel)}</p>}
             </>}
           </div>}
+          </div>
+          {phoneForecast && confirmButton}
         </section>
       )}
       {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} />}
       {!touchInfo && forecast && hover && ownSel && view && (
-        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} partners={partners} />
+        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
       )}
       {!touchInfo && !forecast && airForecast && airShot && hover && view && (
-        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} />
+        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} combined={combined} />
+      )}
+      {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesture.current.contacts.length && (
+        <CombinedForecastCard combined={combined} anchor={cardAnchor!} view={view} />
       )}
       {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
-      {!touchInfo && !forecast && !airForecast && !peaceHere && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
+      {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesture.current.contacts.length && (
         inspectedSite ? <SettlementCard site={inspectedSite} anchor={cardAnchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={cardAnchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} />
       )}
     </div>

@@ -2,6 +2,21 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
+/// Why a campaign ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CampaignEnd {
+    /// The player or an ally holds the city.
+    Taken,
+    /// The city no longer exists.
+    Lost,
+    /// No longer at War with the city's owner.
+    Peace,
+    /// Every member died.
+    Defeated,
+    /// The player took every member out (no report).
+    CalledOff,
+}
+
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -158,6 +173,17 @@ pub enum TileContestRule {
     Draw,
 }
 
+/// A one-off Gold reward paid as Food to an empire that uses no Gold (the Inca, rules 144):
+/// `food` added to `city`'s Food store. `city` is always set in the engine's own events; an
+/// observer outside the recipient's team who cannot see that city gets it as `None`
+/// (`event_visibility::visible_events`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoodReward {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<CityId>,
+    pub food: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Event {
@@ -294,6 +320,34 @@ pub enum Event {
         unit_kind: UnitKind,
         at: Hex,
     },
+    /// A unit on a heal order can no longer heal where it stands (e.g. closed foreign territory);
+    /// the order ended and it needs orders.
+    HealStopped {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        at: Hex,
+    },
+    /// A campaign ended (`campaigns`): its members are back under the player's orders.
+    CampaignEnded {
+        owner: PlayerId,
+        city: CityId,
+        city_name: String,
+        reason: CampaignEnd,
+        /// Turns from the start to the end, both counted.
+        turns: u32,
+        /// Members that died.
+        lost: u32,
+        /// The members still alive, now back under the player's orders.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        army: Vec<UnitId>,
+    },
+    /// A campaign's army has not hurt its city for `campaigns::STALL_TURNS` turns.
+    CampaignStalled {
+        owner: PlayerId,
+        city: CityId,
+        city_name: String,
+    },
     AutomationStopped {
         unit: UnitId,
         owner: PlayerId,
@@ -379,6 +433,8 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         at: Hex,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit_name: Option<String>,
     },
     SpartaKillHeal {
         player: PlayerId,
@@ -484,6 +540,21 @@ pub enum Event {
     },
     /// A Celtic capture sack or an ordered Raze: the city burned. `sack_gold` is the Gold taken
     /// (60 per population for a sack, 10 for an ordered Raze); `camp` marks a Celtic warband camp.
+    /// Ranged fire or air strikes killed population in a hostile city at 0 HP with nobody in it
+    /// (rules 141, `rules::bombard`). At 0 population left the city is destroyed (`CityRazed`
+    /// with `bombed`). Public, like the battles that caused it.
+    CityBombarded {
+        city: CityId,
+        owner: PlayerId,
+        by: PlayerId,
+        at: Hex,
+        population_lost: i32,
+        population_left: i32,
+        /// Of `population_lost`, what air strikes killed after the city's last defender fell
+        /// this turn (rules 147, overkill carried over).
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        overkill: i32,
+    },
     CityRazed {
         city: CityId,
         from: PlayerId,
@@ -498,12 +569,28 @@ pub enum Event {
         camp: Option<Hex>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
+        /// Destroyed by bombardment (rules 141, `rules::bombard`): its last population was killed by
+        /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bombed: bool,
         /// The city was a capital or held a wonder (World Age Fight cards never count it).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         prize: bool,
         /// The city had Walls of any tier.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         walled: bool,
+    },
+    /// A city with voluntary razing enabled lost 1 population this turn and still stands
+    /// (`rules::cities::process_razing`). Visible to the owner's team and anyone who can see
+    /// the city tile.
+    CityRazeTick {
+        city: CityId,
+        owner: PlayerId,
+        from: PlayerId,
+        at: Hex,
+        population_left: i32,
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold: i32,
     },
     BuildingDismantled {
         city: CityId,
@@ -659,6 +746,13 @@ pub enum Event {
         price: u32,
         paid: u32,
     },
+    /// The Inca start paying a Tribute in Food (`objectives::Price::Food`): their cities' surplus
+    /// Food goes to the card until `price` is paid, so they do not grow meanwhile. Public.
+    TributeBegun {
+        player: PlayerId,
+        era: u8,
+        price: u32,
+    },
     /// An empire's Levy ended: its strategic resources supply again. Public.
     LevyEnded {
         player: PlayerId,
@@ -727,6 +821,13 @@ pub enum Event {
         from: PlayerId,
         receivers: Vec<PlayerId>,
         techs_each: u8,
+    },
+    /// Russia enacted Scorched Earth (`Action::ScorchedEarth`): destroyed all owned tile
+    /// improvements for +2 permanent VP. Public.
+    ScorchedEarth {
+        player: PlayerId,
+        improvements_destroyed: u32,
+        strategic_destroyed: u32,
     },
     /// The first Yam Relay Station's roads were laid (`roads::extend`): every city now joins `city`,
     /// the Station's city of `owner` (a Mongols empire), at `at`; `linked` cities were joined.
@@ -817,6 +918,13 @@ pub enum Event {
         by: PlayerId,
         unit: Option<UnitId>,
         gold: i32,
+        /// Destroyed by a shot or air strike on the empty camp (rules 141, `rules::bombard`): no Gold.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bombed: bool,
+        /// An empire that uses no Gold (the Inca) takes the reward as Food in its nearest city
+        /// instead (rules 144, `rules::gold_as_food_target`); `gold` is then 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<FoodReward>,
     },
     /// A strategic resource became usable (G11): deposits near `city` now add `supply`, or
     /// (with no city) a technology revealed the resource with no deposit inside the empire's
@@ -844,6 +952,28 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         level: u8,
+        /// Health restored automatically on level-up (+20 per level gained, capped at 100).
+        healed: i32,
+        at: Hex,
+    },
+    /// A ground combat unit chose an A/B veteran specialization (`Order::PromoteUnit`).
+    UnitSpecialized {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        perk: VeteranPerk,
+        at: Hex,
+    },
+    /// A ground combat unit earned its name with its third veteran promotion
+    /// (`rules::battle_record::earned_name`): the name, the deed it honours and the city it is
+    /// named for.
+    UnitNamed {
+        unit: UnitId,
+        owner: PlayerId,
+        unit_kind: UnitKind,
+        name: String,
+        deed: crate::rules::battle_record::NameDeed,
+        place: String,
         at: Hex,
     },
     /// A land military unit pillaged an at-War empire's improved resource tile (`Order::Pillage`).
@@ -859,14 +989,23 @@ pub enum Event {
         gold: i32,
         /// Health restored (Farm/Pasture, capped at 100), 0 for Gold improvements.
         healed: i32,
+        /// An empire that uses no Gold (the Inca) takes a Gold improvement's payout as Food in
+        /// its nearest city instead (rules 144, `rules::gold_as_food_target`); `gold` is then 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        food: Option<FoodReward>,
     },
     /// An order that could not be carried out at resolution time.
     OrderFailed {
         player: PlayerId,
         reason: String,
     },
+    /// An empire with no city left is defeated (rules 134). `rebels` of its military units
+    /// turned barbarian where they stood (`rules::barbarians::raise_rebels`); its Settlers,
+    /// other civilians and Scouts were removed. Public.
     PlayerEliminated {
         player: PlayerId,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        rebels: u32,
     },
     /// A team reached its VP target and must now hold it for `turns_needed` turn ends to win.
     /// Public: every player gets the alarm.
@@ -896,4 +1035,12 @@ pub enum Event {
 
 fn one_vp() -> u8 {
     1
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
 }

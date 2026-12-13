@@ -81,6 +81,9 @@ for (const c of cases) for (const [width, height] of [[1000, 600], [1440, 900]])
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('12');
     await expect(page.locator('.loading-screen')).toHaveCount(0);
+    // The staged veteran has a pending promotion, which covers the map until dismissed.
+    await page.getByTestId('promo-modal-dismiss').click();
+    await expect(page.getByTestId('promotion-modal')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const level = await page.evaluate((id) => {
       const w = window as unknown as Window & { legatum: typeof useGame };

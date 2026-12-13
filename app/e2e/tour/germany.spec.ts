@@ -120,7 +120,9 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await park(page);
     await shot(page, size, 'g13-city-with-foundry-and-factory');
     // The goal counts the Forge-slot building wherever it stands: one Foundry city, with its Factory, is 1 of 4.
-    await expect(page.getByText('Ruhr Foundries').first().locator('xpath=..')).toContainText('1/4');
+    const goal = page.getByTestId('faction-goal-chip');
+    await expect(goal.locator('.goal-chip-name')).toHaveText('Ruhr Foundries');
+    await expect(goal.locator('.goal-chip-meta')).toHaveText(/^1\/4 ·/);
     await page.locator('.supply-stat.supply-iron').click();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'g14-supply-tooltip-foundry-and-factory');

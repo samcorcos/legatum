@@ -389,8 +389,8 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     let err = validate_city_order(&s, P0, &set_research(Education)).unwrap_err();
     assert!(err.contains("finish the Ancient era first"), "{err}");
 
-    // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics,
-    // without requiring Engineering, IronWorking, or CodeOfLaws.
+    // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics
+    // (and Iron Working, which Mathematics needs), without requiring Engineering or CodeOfLaws.
     let edu_path = eras::research_path(&BTreeSet::new(), Education);
     for ancient in eras::era_techs(0) {
         assert!(edu_path.contains(&ancient), "missing ancient {ancient:?}");
@@ -398,14 +398,14 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
     assert!(edu_path.contains(&Philosophy));
     assert!(edu_path.contains(&Mathematics));
     assert!(!edu_path.contains(&Engineering));
-    assert!(!edu_path.contains(&IronWorking));
+    assert!(edu_path.contains(&IronWorking));
     assert!(!edu_path.contains(&CodeOfLaws));
     assert_eq!(edu_path.last(), Some(&Education));
 
     // Completing the remaining Ancient techs opens Education immediately (Classical still unfinished).
     s.player_mut(P0)
         .techs
-        .extend([BronzeWorking, Masonry, Currency]);
+        .extend([BronzeWorking, Masonry, Sailing, Currency]);
     assert!(eras::researchable(s.player(P0), Education));
 }
 
@@ -485,7 +485,7 @@ fn tech_option_exports_prerequisite_and_foundation_metadata_matching_contract() 
     assert!(!edu.missing_foundations.contains(&BronzeWorking));
     assert_eq!(
         edu.missing_foundations,
-        vec![Irrigation, Masonry, Currency, Writing]
+        vec![Irrigation, Masonry, Sailing, Currency, Writing]
     );
     assert!(!edu.researchable);
 
@@ -510,6 +510,7 @@ fn finishing_the_last_tech_of_an_era_enters_the_next_that_turn() {
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
+        TechId::Sailing,
         TechId::Currency,
     ]);
     assert_eq!(s.era_of(P0), 0);
@@ -550,7 +551,7 @@ fn finishing_the_last_tech_of_an_era_enters_the_next_that_turn() {
     assert_eq!(s.player(P0).researching, None, "a new plan is needed");
     assert!(s.player(P0).research_queue.is_empty());
     // And only the new era's unknown techs are researchable now.
-    assert!(economy::tech_available(&s, P0, TechId::Mathematics));
+    assert!(economy::tech_available(&s, P0, TechId::IronWorking));
     assert!(!economy::tech_available(&s, P0, TechId::Feudalism));
 }
 
@@ -1704,6 +1705,58 @@ fn units_have_a_class_and_an_era_tier_for_the_coming_lineage() {
 // ---------- the order of research with a real turn ----------
 
 #[test]
+fn ancient_sailing_invariants_and_faction_skips() {
+    let def = eras::tech_def(TechId::Sailing);
+    assert_eq!(def.name, "Sailing");
+    assert_eq!(def.era, 0);
+    assert_eq!(def.cost, 30);
+    assert!(def.prerequisites.is_empty());
+    assert_eq!(data::EMBARK_TECH, TechId::Sailing);
+    assert!(data::tech_card_effects(TechId::Currency).is_empty());
+    assert_eq!(
+        data::tech_card_effects(TechId::Sailing),
+        vec!["Units can embark onto Coast"]
+    );
+    // No Classical technology requires Sailing directly.
+    for t in eras::era_techs(1) {
+        assert!(
+            !eras::prerequisites(t).contains(&TechId::Sailing),
+            "Classical tech {t:?} must not require Sailing"
+        );
+    }
+    // Every playable faction gets benefit from Sailing (none skip it); Egypt still skips BronzeWorking & AssemblyLine.
+    for faction in Faction::ALL {
+        let skipped: BTreeSet<TechId> =
+            data::skipped_techs(crate::experiments::RuleExperiments::default(), faction).collect();
+        assert!(
+            !skipped.contains(&TechId::Sailing),
+            "{faction:?} must not skip Sailing"
+        );
+    }
+    let egypt_skips: BTreeSet<TechId> = data::skipped_techs(
+        crate::experiments::RuleExperiments::default(),
+        Faction::Egypt,
+    )
+    .collect();
+    assert_eq!(
+        egypt_skips,
+        BTreeSet::from([TechId::BronzeWorking, TechId::AssemblyLine])
+    );
+    // Knowing all Ancient techs except Sailing keeps current_era at Ancient (0) and blocks Medieval foundation.
+    let almost_ancient: BTreeSet<TechId> = eras::era_techs(0)
+        .filter(|&t| t != TechId::Sailing)
+        .collect();
+    assert_eq!(eras::current_era(&almost_ancient), 0);
+    let mut with_classical = almost_ancient.clone();
+    with_classical.extend(eras::era_techs(1));
+    assert_eq!(eras::current_era(&with_classical), 0);
+    assert!(!eras::researchable_with(&with_classical, TechId::Feudalism));
+    with_classical.insert(TechId::Sailing);
+    assert_eq!(eras::current_era(&with_classical), 2);
+    assert!(eras::researchable_with(&with_classical, TechId::Feudalism));
+}
+
+#[test]
 fn a_full_turn_learns_the_tech_enters_the_era_and_keeps_the_event_order() {
     let mut s = game(&[0, 1]);
     city(&mut s, 0, hex(2, 2), 3);
@@ -1712,6 +1765,7 @@ fn a_full_turn_learns_the_tech_enters_the_era_and_keeps_the_event_order() {
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
+        TechId::Sailing,
         TechId::Currency,
     ]);
     about_to_finish(&mut s, P0, TechId::Writing);
@@ -1797,4 +1851,110 @@ fn two_empires_entering_an_era_the_same_turn_have_the_first_drawn_by_seed() {
     // An era with a first from an earlier turn is never redrawn.
     let (s, _) = setup(5, Some(P0));
     assert_eq!(s.era_firsts.get(&1), Some(&P0));
+}
+
+#[test]
+fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
+    let def = eras::tech_def(TechId::Rocketry);
+    assert_eq!(def.name, "Heavy Ordnance");
+    assert_eq!(data::tech_name(TechId::Rocketry), "Heavy Ordnance");
+    assert_eq!(def.era, 6);
+    assert_eq!(def.cost, 700);
+    assert_eq!(def.prerequisites, &[TechId::Combustion, TechId::Cannonry]);
+    assert_eq!(
+        data::unit_stats(UnitKind::Artillery).requires,
+        Some(TechId::Rocketry)
+    );
+    assert_eq!(
+        eras::prerequisites(TechId::GuidedMissiles),
+        &[TechId::Rocketry, TechId::Electronics]
+    );
+}
+
+#[test]
+fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
+    assert_eq!(
+        eras::prerequisites(TechId::JetEngines),
+        &[TechId::Flight, TechId::AirPower]
+    );
+    let mut known: BTreeSet<TechId> = eras::TECHS
+        .iter()
+        .filter(|d| d.era <= 5)
+        .map(|d| d.id)
+        .collect();
+    // Knowing Machine Age (including Flight) + Heavy Ordnance is not enough without Air Power.
+    known.insert(TechId::Rocketry);
+    assert_eq!(
+        eras::research_blocker(&known, TechId::JetEngines),
+        Some(eras::ResearchBlocker::MissingPrerequisites(vec![
+            TechId::AirPower
+        ]))
+    );
+    assert_eq!(
+        eras::research_path(&known, TechId::JetEngines),
+        vec![TechId::AirPower, TechId::JetEngines]
+    );
+    // Knowing Air Power (and Machine Age foundation) unlocks Jet Engines without Heavy Ordnance.
+    known.remove(&TechId::Rocketry);
+    known.insert(TechId::AirPower);
+    assert_eq!(eras::research_blocker(&known, TechId::JetEngines), None);
+}
+
+/// A technology whose unlock uses a strategic resource (a unit, a supply building tier, or a
+/// better Siege tier) can never be researched before the technology that reveals that resource:
+/// the reveal is among its prerequisites, directly or through them and the era foundation.
+#[test]
+fn no_unlock_needs_a_resource_before_its_reveal_tech() {
+    use crate::resources::{Resource, building_need, siege_need, stats, unit_need};
+    use crate::types::{BuildingKind, Faction, UnitKind};
+    fn all_needed(t: TechId, out: &mut BTreeSet<TechId>) {
+        if let Some(max) = crate::eras::foundation_era(t) {
+            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
+                if out.insert(d.id) {
+                    all_needed(d.id, out);
+                }
+            }
+        }
+        for &p in crate::eras::prerequisites(t) {
+            if out.insert(p) {
+                all_needed(p, out);
+            }
+        }
+    }
+    let mut late = Vec::new();
+    let mut check = |what: String, tech: Option<TechId>, need: Option<Resource>| {
+        let (Some(tech), Some(need)) = (tech, need) else {
+            return;
+        };
+        let Some(reveal) = stats(need).revealed_by.filter(|r| *r != tech) else {
+            return;
+        };
+        let mut needed = BTreeSet::new();
+        all_needed(tech, &mut needed);
+        if !needed.contains(&reveal) {
+            late.push(format!(
+                "{what} ({tech:?}) uses {need:?}, revealed by {reveal:?}"
+            ));
+        }
+    };
+    for faction in Faction::ALL {
+        for unit in UnitKind::ALL {
+            let tech = crate::data::unit_stats_for(faction, unit).requires;
+            check(format!("{faction:?} {unit:?}"), tech, unit_need(unit));
+        }
+        for building in BuildingKind::ALL {
+            let tech = crate::data::building_stats_for(faction, building).requires;
+            check(
+                format!("{faction:?} {building:?}"),
+                tech,
+                building_need(building),
+            );
+        }
+    }
+    for tech in [TechId::Mathematics, TechId::Machinery, TechId::Metallurgy] {
+        check("Siege tier".into(), Some(tech), siege_need());
+    }
+    late.sort();
+    late.dedup();
+    assert!(late.is_empty(), "{late:#?}");
 }

@@ -1,0 +1,388 @@
+/* Phones (portrait, 320-430pt wide): everything before the map. The title and its Multiplayer menu, Single Player
+   and online setup, the faction picker, the hosted-games list, Settings, How to Play, the loading screen and the
+   crash card. Desktop layouts are untouched: every rule sits under the phone query (legatum-ui, "Phone layout").
+   The page uses viewport-fit=cover, so full-screen surfaces keep clear of the notch and the home indicator with
+   env(safe-area-inset-*). Selectors start at :root so they win over the lazily loaded screen styles
+   (lobby.css, Guide.css, FactionPicker.css arrive after this file). Touch targets are at least 44px, text at
+   least 12px, and text fields 16px (smaller text makes iOS zoom the page on focus). */
+@media (max-width: 699px) {
+  /* No key names on a phone (takeovers included). */
+  :root body kbd,
+  :root body .kbd { display: none; }
+
+  /* ---------- Shared controls ---------- */
+  :root :is(.title-screen, .setup-screen, .settings-modal, .guide, .faction-stage, .crash-screen, .replace-game) .btn:not(.big) {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+  /* Low specificity, so a button with its own type (Copy invite link) keeps it. */
+  :where(.title-screen, .setup-screen, .settings-modal, .guide, .faction-stage, .crash-screen, .replace-game) .btn { font-size: 12px; }
+  :root :is(.title-screen, .setup-screen) .btn-sub { font-size: 12px; }
+  :root :is(.title-screen, .setup-screen, .faction-stage) :is(.lobby-input, .lobby-select),
+  :root :is(.title-screen, .setup-screen) input:not([type='checkbox'], [type='radio'], [type='range']) {
+    height: 44px;
+    font-size: 16px;
+  }
+  :root :is(.setup-screen, .settings-modal) .lbl,
+  :root .title-screen .mp-label,
+  :root .setup-screen .team-name {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+
+  /* ---------- Title ---------- */
+  :root .title-frame {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    left: calc(env(safe-area-inset-left, 0px) + 8px);
+  }
+  :root .title-frame i { width: 14px; height: 14px; }
+  :root .title-frame i::after { inset: 4px; }
+  :root .title-frame i:nth-child(1), :root .title-frame i:nth-child(3) { left: 8px; }
+  :root .title-frame i:nth-child(2), :root .title-frame i:nth-child(4) { right: 8px; }
+  :root .title-frame i:nth-child(1), :root .title-frame i:nth-child(2) { top: 8px; }
+  :root .title-frame i:nth-child(3), :root .title-frame i:nth-child(4) { bottom: 8px; }
+  /* The menu scrolls in the band above the footer, so the footer never sits on a button or a field. */
+  :root .title-inner {
+    position: absolute;
+    inset: 0 0 calc(env(safe-area-inset-bottom, 0px) + 64px);
+    height: auto;
+    padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 16px;
+    overscroll-behavior: contain;
+  }
+  :root .title-inner::before { flex-basis: clamp(8px, 5vh, 56px); min-height: 8px; }
+  :root .title-inner > .fan { display: block; width: 64px; height: auto; margin-bottom: 6px; }
+  :root .title-logo .wordmark {
+    width: min(calc(100vw - 80px), 300px) !important; /* the Wordmark component sizes itself inline */
+    height: auto !important;
+    aspect-ratio: 236 / 50;
+  }
+  :root .title-menu {
+    margin-top: clamp(14px, 3vh, 28px);
+    box-sizing: border-box;
+    width: calc(100vw - 32px);
+    max-width: 400px;
+    padding: 12px 14px 6px;
+  }
+  :root .title-menu .title-actions { width: 100%; gap: 2px; }
+  :root .title-actions .btn.big,
+  :root .title-actions .btn.big.primary,
+  :root .title-actions .btn.big:not(.primary) { width: 100%; min-width: 0; box-sizing: border-box; }
+  :root .title-actions .btn.big.primary {
+    min-height: 64px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    gap: 6px;
+    font-size: 27px;
+    white-space: normal;
+  }
+  :root .title-actions .btn.big.primary .btn-sub { line-height: 1.35; letter-spacing: 0.12em; text-wrap: balance; }
+  :root .title-actions .btn.big:not(.primary) {
+    min-height: 46px;
+    padding: 6px 8px 4px;
+    font-size: 14px;
+    letter-spacing: 0.3em;
+  }
+  :root .title-actions .btn.big:not(.primary) .btn-sub { font-size: 14px; }
+  :root .title-settings { min-width: 0; width: 100%; margin-top: 4px; padding-top: 4px; }
+  :root .title-notice { width: 100%; margin-bottom: 10px; font-size: 14px; }
+  :root .title-foot {
+    left: 24px;
+    right: 24px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+    justify-content: center;
+    gap: 4px 12px;
+    font-size: 12px;
+    line-height: 1.3;
+    letter-spacing: 0.06em;
+    text-align: center;
+    text-transform: none;
+  }
+  :root .title-foot span { white-space: normal; }
+  :root .title-foot-note { margin-left: 0; }
+
+  /* Multiplayer: one column, the doors as ruled sections of the menu card (no box inside a box). */
+  :root .title-screen:has(.mp-doors) .title-inner > .fan { display: none; }
+  :root .title-actions .mp-top { width: 100%; }
+  :root .title-actions .mp-top:has(.title-notice):has(.title-resume) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  :root .mp-name {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    margin: 4px 0 8px;
+    text-align: left;
+  }
+  :root .mp-name .lobby-input { width: 100%; }
+  :root .mp-doors {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    width: 100%;
+  }
+  :root .mp-door {
+    gap: 10px;
+    padding: 14px 0;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--rule-2);
+    box-shadow: none;
+  }
+  :root .mp-door-lede { display: block; font-size: 15px; }
+  :root .mp-field .lobby-input { height: 44px; font-size: 16px; }
+  :root .mp-hint { font-size: 13px; }
+  :root .title-actions .mp-door .btn.big.mp-door-main:not(.primary),
+  :root .title-actions .mp-door .btn.big.primary { min-height: 56px; }
+  :root .title-actions .mp-door .btn.big .btn-sub { font-size: 12px; letter-spacing: 0.12em; }
+  :root .mp-door-link { min-height: 44px; padding: 4px 12px; }
+  :root .mp-door-foot { display: block; }
+  :root .title-screen:has(.title-resume) .mp-door-foot { display: block; }
+  :root .open-games.compact .online-room { padding: 8px 0; }
+  :root .open-games.compact .online-join { min-height: 44px; padding: 6px 16px; }
+  :root .title-actions .mp-doors + .btn.quiet:not(.big) { width: 100%; margin-top: 0; border-top: 1px solid var(--rule-2); }
+
+  /* ---------- Setup screens (Single Player, the game room, hosted games, rejoin) ---------- */
+  :root .setup-inner {
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    overscroll-behavior: contain;
+  }
+  :root .setup-top { gap: 4px; padding-bottom: 8px; }
+  :root .setup-top > .btn:first-child { margin-left: -12px; }
+  :root .setup-top h2 { font-size: 26px; }
+  :root .setup-lede { margin: 12px 0 16px; font-size: 16px; text-align: left; }
+  :root .join-seats { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  :root .join-seat { padding: 14px 16px; }
+  :root .join-cta { font-size: 12px; }
+  :root .online-room { padding: 12px 14px; }
+  :root .online-room-name { font-size: 22px; }
+  :root .online-join { min-height: 44px; }
+
+  /* One scroll for the whole setup, with Start docked at the foot (sticky, so it never covers a setting). */
+  :root .lobby-screen {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  :root .lobby-screen > :is(.world-backdrop, .backdrop-veil) { position: fixed; }
+  :root .lobby-inner {
+    flex: 1 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 28px;
+  }
+  :root .lobby-dock {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  :root .lobby-dock-inner { gap: 6px; padding: 10px 16px; }
+  :root .lobby-go { min-height: 60px; }
+  :root .lobby-problem, :root .lobby-dock-note { font-size: 15px; }
+  :root .lobby-role { margin: 12px 0 4px; font-size: 16px; text-align: left; }
+
+  /* Sections, not framed cards: the screen is the card. A ruled heading opens each one. */
+  :root .lobby-body { gap: 28px; margin-top: 16px; }
+  :root .lobby-side { gap: 28px; }
+  :root .lobby-card {
+    padding: 0;
+    border: 0;
+    border-image: none;
+    background: none;
+  }
+  :root .lobby-card-head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 0 0 4px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--frame);
+  }
+  :root .lobby-card h3 { font-size: 22px; }
+  :root .lobby-card-head .muted { font-size: 15px; }
+
+  /* A seat is two lines: its people (the main choice) across the width, then who plays it and the team. Its
+     colour is the bar down the left. */
+  :root .seat-table .seat-row,
+  :root .seat-table.compact .seat-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+    gap: 8px;
+    min-height: 0;
+    padding: 12px 0 12px 12px;
+    border-left: 4px solid var(--pc);
+  }
+  :root .seat-table .seat-row.head { display: none; }
+  :root .seat-table .seat-swatch { display: none; }
+  :root .seat-table .seat-row > :nth-child(n) { grid-row: auto; grid-column: auto; max-width: none; }
+  /* Single Player: who (2), people (3), team (4), remove (5). */
+  :root .seat-table.compact .seat-row > :nth-child(3) { grid-column: 1 / 4; grid-row: 1; }
+  :root .seat-table.compact .seat-row > :nth-child(5) { grid-column: 4; grid-row: 1; }
+  :root .seat-table.compact .seat-row > :nth-child(2) { grid-column: 1 / 3; grid-row: 2; }
+  :root .seat-table.compact .seat-row > :nth-child(4) { grid-column: 3 / 5; grid-row: 2; }
+  :root .seat-table.compact .seat-row:not(:has(.seat-remove)) > :nth-child(3) { grid-column: 1 / -1; }
+  :root .seat-table.compact .seat-row:not(:has(.seat-remove)) > :nth-child(5) { display: none; }
+  /* The game room: who (2), player (3), people (4), team (5), remove (6). */
+  :root .seat-table:not(.compact) .seat-row > :nth-child(4) { grid-column: 1 / 4; grid-row: 1; }
+  :root .seat-table:not(.compact) .seat-row > :nth-child(6) { grid-column: 4; grid-row: 1; }
+  :root .seat-table:not(.compact) .seat-row > :nth-child(2) { grid-column: 1 / 3; grid-row: 2; }
+  :root .seat-table:not(.compact) .seat-row > :nth-child(3) { grid-column: 3 / 5; grid-row: 2; }
+  :root .seat-table:not(.compact) .seat-row > :nth-child(5) { grid-column: 1 / 3; grid-row: 3; }
+  :root .seat-table:not(.compact) .seat-row:has(> :nth-child(3):empty) > :nth-child(5) { grid-column: 3 / 5; grid-row: 2; }
+  :root .seat-table:not(.compact) .seat-row:has(> :nth-child(3):empty) > :nth-child(3) { display: none; }
+  :root .seat-table:not(.compact) .seat-row:not(:has(.seat-remove)) > :nth-child(4) { grid-column: 1 / -1; }
+  :root .seat-table:not(.compact) .seat-row:not(:has(.seat-remove)) > :nth-child(6) { display: none; }
+  :root .seat-who { gap: 8px; }
+  :root .seat-who > * { flex: 1 1 0; }
+  :root .seat-who .seat-you { flex: none; }
+  :root .seat-who > select { flex: 0 0 64px; }
+  :root .seat-who > input { padding-inline: 8px; }
+  :root .seat-row .seat-you { font-size: 18px; }
+  :root .seat-row .seat-text, :root .seat-row .occupant { font-size: 15px; }
+  :root .seat-row .occupant-status { font-size: 13px; }
+  :root .seat-row .take-seat { min-height: 44px; }
+  :root .seat-remove { width: 44px; height: 44px; justify-self: end; }
+  :root .seat-table .seat-row > :has(.faction-picker) > *,
+  :root .faction-picker, :root .faction-current { width: 100%; }
+  :root .faction-current { min-height: 52px; padding: 4px 10px 4px 6px; }
+  :root .faction-current-name { font-size: 17px; }
+  :root .faction-current-identity { font-size: 13px; }
+  :root .add-seat { width: 100%; margin-top: 14px; }
+
+  /* A choice whose options carry a sentence each (AI level) is a list of rows: name, then the sentence. */
+  :root .segmented:has(.seg-description) { grid-auto-flow: row; }
+  :root .segmented:has(.seg-description) button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    justify-items: start;
+    gap: 2px 10px;
+    min-height: 56px;
+    padding: 10px 14px;
+    text-align: left;
+  }
+  :root .segmented:has(.seg-description) button > span:first-child { text-align: left; font-size: 18px; }
+  :root .segmented:has(.seg-description) button + button { border-left: 0; border-top: 1px solid var(--rule); }
+  :root .segmented:has(.seg-description) .seg-sub { font-size: 14px; }
+  :root .segmented .seg-description { font-size: 13px; line-height: 1.35; }
+  :root .segmented button { min-height: 52px; }
+  :root .seg-sub { font-size: 12px; line-height: 1.2; }
+  :root .lobby-level-note, :root .lobby-card .muted { font-size: 14px; }
+  :root .lobby-advanced > summary { min-height: 44px; margin: 4px 0; }
+  :root .lobby-card .seed .icon-btn { width: 44px; height: 44px; flex: none; }
+  :root .lobby-victory-lede { font-size: 16px; }
+  :root .team-target { padding: 8px 0 6px; font-size: 15px; }
+
+  /* The host's invitation: one column, Copy invite link across the width. */
+  :root .invite-card { gap: 10px; margin: 12px 0 0; padding: 12px 0 14px; border: 0; border-image: none; border-bottom: 1px solid var(--frame); }
+  :root .invite-name { font-size: 26px; white-space: normal; }
+  :root .invite-copy { width: 100%; min-width: 0; min-height: 48px; }
+  :root .invite-status { font-size: 12px; }
+  :root .join-code { width: 100%; }
+  :root .join-code-label { font-size: 12px; }
+
+  /* ---------- Faction picker ---------- */
+  :root .fs-head {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px 16px;
+  }
+  :root .fs-head h1 { font-size: 22px; }
+  :root .fs-chosen { order: 3; flex-basis: 100%; margin-left: 0; font-size: 13px; }
+  :root .fs-close { min-height: 44px; }
+  /* The peoples are a strip that scrolls sideways; the chosen people's sheet takes the screen. */
+  :root .fs-body { grid-template-rows: auto minmax(0, 1fr); }
+  :root .fs-gallery {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 8px 12px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  :root .fs-gallery::-webkit-scrollbar { display: none; }
+  :root .fs-tile {
+    flex: none;
+    width: 156px;
+    min-height: 56px;
+    scroll-snap-align: start;
+  }
+  :root .fs-tile-identity { font-size: 12px; }
+  :root .fs-early-tag, :root .fs-tile .fs-early-tag { font-size: 12px; letter-spacing: 0.04em; }
+  :root .fs-lore { font-size: 14px; }
+  :root .fs-pips-label, :root .fs-col-lbl, :root .fs-fact .lbl, :root .fs-random-label { font-size: 12px; }
+  :root .fs-trait .mr-text, :root .fs-sheet .pc-text, :root .fs-fact p { font-size: 13px; }
+  :root .fs-sheet small, :root .fs-goal-head span { font-size: 12px; }
+  :root .fs-sheet { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+
+  /* ---------- Settings: a sheet from the foot of the screen ---------- */
+  :root dialog.settings-modal {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 16px);
+    margin: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-inline: 0;
+    border-bottom: 0;
+  }
+  :root .settings-head { padding: 14px 8px 10px 20px; }
+  :root .settings-head h2 { font-size: 26px; }
+  :root .settings-body { padding: 0 20px 12px; }
+  :root .settings-body > .settings-row,
+  :root .settings-body > .hint-settings { min-height: 56px; padding: 8px 0; }
+  :root .settings-body .hint-settings label { min-height: 44px; font-size: 12px; }
+  :root .settings-body .hint-settings input { width: 24px; height: 24px; }
+  :root .settings-body .seg.small button { min-width: 72px; height: 44px; font-size: 13px; }
+  :root .settings-body .hint-settings-foot, :root .settings-body .hint-settings-foot button { font-size: 13px; }
+  :root .settings-body .hint-settings-foot button { min-height: 44px; }
+  :root .settings-body .sound-part, :root .settings-body .combat-fx-label { font-size: 12px; }
+  :root .settings-body .combat-fx-note { font-size: 13px; }
+  :root .settings-body .sound-settings input[type='range'] { flex: 0 1 160px; width: 160px; height: 44px; }
+
+  /* ---------- How to Play ---------- */
+  :root .guide-head { padding: calc(env(safe-area-inset-top, 0px) + 10px) 8px 8px 20px; }
+  :root .guide-imprint { display: none; }
+  :root .guide-head h1 { margin: 0; font-size: 28px; }
+  :root .guide-close { min-height: 44px; font-size: 12px; }
+  :root .guide-nav { scrollbar-width: none; overscroll-behavior-x: contain; }
+  :root .guide-nav > button { min-height: 48px; align-items: center; padding: 0 14px; font-size: 15px; }
+  :root .guide-chapter-number { font-size: 12px; }
+  :root .guide-page { padding: 20px 20px calc(env(safe-area-inset-bottom, 0px) + 32px); }
+  :root .guide-page p, :root .guide-page ul, :root .guide-note, :root .guide-definitions, :root .guide-ladder { font-size: 15px; }
+  :root .guide-label, :root .guide-heir .guide-label, :root .guide-targets span, :root .guide-resource-art small { font-size: 12px; }
+  :root .guide-unlock-art figcaption, :root .guide-resource-art > span { font-size: 12px; }
+  :root .guide-targets { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  :root .guide-era-table { display: block; overflow-x: auto; }
+
+  /* ---------- Loading screen ---------- */
+  :root .loading-screen::before {
+    inset: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px) calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 8px);
+  }
+  :root .loading-rose { width: 150vw; height: 150vw; }
+  :root .loading-inner { width: calc(100vw - 64px); max-width: none; }
+  :root .loading-inner .wordmark {
+    width: min(calc(100vw - 96px), 280px) !important; /* the Wordmark component sizes itself inline */
+    height: auto !important;
+    aspect-ratio: 236 / 50;
+  }
+  :root .loading-rule { width: min(240px, 70vw); }
+  :root .loading-task { font-size: 12px; letter-spacing: 0.24em; line-height: 1.4; }
+  :root .loading-tip { margin-top: 28px; font-size: 18px; text-wrap: balance; }
+
+  /* ---------- Crash card ---------- */
+  :root .crash-screen {
+    padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  }
+  :root .crash-card, :root .crash-card.wide { padding: 24px 20px 20px; }
+  :root .crash-card h1 { font-size: 28px; }
+  :root .crash-text { font-size: 16px; }
+  :root .crash-actions { flex-direction: column; align-items: stretch; }
+  :root .crash-actions .btn, :root .crash-actions .crash-reload { min-height: 48px; }
+  :root .crash-more .btn.quiet { min-height: 44px; }
+  :root .crash-note { font-size: 14px; }
+  :root .crash-details { font-size: 13px; }
+
+  /* ---------- Replace your saved game? (from Load Game or a new game) ---------- */
+  :root .title-screen .replace-game .btn, :root .setup-screen .replace-game .btn { min-height: 48px; }
+}

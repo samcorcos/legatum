@@ -1,16 +1,17 @@
-import type { BattleForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
+import type { BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { damage } from '../combat';
-import { attacksInMelee, isGreatWork, itemName, sameItem } from '../data';
+import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
-import { atWar, isThreat } from '../diplomacy';
+import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { tombOnAfterOrders } from '../goalCities';
+import { isRazingFinalTurn } from '../razeLosses';
 
 export { productionStallText };
 
@@ -37,6 +38,15 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
 export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
   return `Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, city.occupation_lock)}, and the city builds and buys nothing until then.`;
+}
+
+/** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
+export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
+  if (!city || city.owner === view.me) return null;
+  const owner = view.players.find((p) => p.id === city.owner);
+  if (!owner || owner.cities !== 1) return null;
+  const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
+  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
@@ -109,7 +119,7 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
   if (!cs) return null;
   const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
-    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the weakest unit in range.`,
+    text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the unit with the least health in range.`,
     details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
     deadly,
   };
@@ -164,7 +174,7 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
  * The forecast headline for attacking a garrisoned city (core `combat::city_tile_defender`): who
  * takes the damage, and what a win does. Null when the target city has no visible garrison.
  */
-export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean): string | null {
+export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false): string | null {
   const g = f.garrison;
   if (!g) return null;
   const name = itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction);
@@ -172,9 +182,11 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
     return `${cityName} absorbs damage first. The hit that empties its health carries on to the ${name} garrison with the part of its damage the city did not absorb; later hits strike the garrison in full.`
       + (ranged ? ' Ranged fire cannot capture.' : ' A melee attacker captures if the garrison falls.');
   }
-  return ranged
-    ? `${cityName} has fallen: this shot hits its ${name} garrison (${g.hp} health). Only a melee attack can capture the city.`
-    : `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
+  if (ranged) {
+    const noun = air || f.spill?.destroys ? 'strike' : 'shot';
+    return `${cityName} has fallen: this ${noun} hits its ${name} garrison (${g.hp} health).`;
+  }
+  return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
 }
 
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
@@ -222,12 +234,11 @@ const NEXT_SIEGE_TECH: Record<number, string> = { 1: 'Machinery', 2: 'Metallurgy
 export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: string, siegeTier: number, dealt = 0): { text: string; tone: 'good' | 'plain' } | null {
   const w = f.walls;
   if (!w) return null;
-  const level = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][w.tier] ?? String(w.tier);
-  const coveredLevel = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][w.covered] ?? String(w.covered);
+  const level = wallLevelLabel(w.tier);
   const damage = w.percent >= 100 ? 'full damage' : `${w.percent}% damage`;
   // Bought Siege still short of these Walls: name the tech that covers the next level.
   const nextTech = !w.built_in && w.covered < w.tier ? NEXT_SIEGE_TECH[w.covered] : undefined;
-  const next = nextTech ? ` ${nextTech} reaches level ${['', 'I', 'II', 'III'][w.covered + 1]}.` : '';
+  const next = nextTech ? ` ${nextTech} reaches level ${wallLevelLabel(w.covered + 1)}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
   // The before → after sits in the defender's Walls row; this line says only whether the hit breaks them.
   // Combat is exact (rules 103), so the hit either breaks them or not.
@@ -235,7 +246,7 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100
     ? `Walls ${level}: ${siege} does full damage to ${cityName}'s Walls.${bar}`
-    : `Walls ${level}: ${siege} does full damage only up to level ${coveredLevel}, so ${damage} to ${cityName}'s Walls.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+    : `Walls ${level}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s Walls.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;
   return {
     text: `Walls ${level} take this hit at half damage${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
@@ -275,10 +286,19 @@ export function disbandUnitLabel(view: PlayerView): string | null {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, faction);
   if (unit.city !== null) {
-    const city = view.cities.find((c) => c.id === unit.city)?.name ?? `City #${unit.city}`;
-    return `${name} (completing in ${city})`;
+    const city = view.cities.find((c) => c.id === unit.city)?.name;
+    return city ? `${name} (completing in ${city})` : `${name} (completing in a city)`;
   }
-  return `${name} #${unit.unit}`;
+  const pos = (unit.unit !== null ? view.units.find((u) => u.id === unit.unit)?.pos : undefined) ?? unit.pos;
+  const near = pos
+    ? view.cities.filter((c) => c.owner === view.me)
+        .map((c) => ({ c, at: distance(c.pos, pos) }))
+        .sort((a, b) => a.at - b.at || a.c.id - b.c.id)[0]
+    : undefined;
+  if (!near) return name;
+  if (near.at === 0) return `${name} in ${near.c.name}`;
+  if (near.at <= 3) return `${name} near ${near.c.name}`;
+  return `${name} (${near.at} tiles from ${near.c.name})`;
 }
 
 export function bankruptcyWarning(view: PlayerView): string | null {
@@ -303,12 +323,11 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (!head) return null;
   const name = itemName(head, faction);
   const option = detail.options.find((o) => sameItem(o.item, head));
-  const cap = detail.idle_production_cap;
-  const held = `Production is held for it meanwhile (${detail.production_stored}/${cap}); a different build started now would use it instead.`;
-  const waste = detail.idle_production_waste > 0 ? ` ${detail.idle_production_waste} Production over ${cap} is wasted next turn.` : '';
+  const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.`;
+  const waste = detail.idle_production_waste > 0 ? ` Otherwise ${detail.idle_production_waste} Production is wasted next turn.` : '';
   if (option?.resource_blocker) return `${name} is waiting: ${option.resource_blocker.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}${waste}`;
   if (head.kind === 'Unit') return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}${waste}`;
-  return `${name} can't start yet. ${held}${waste}`;
+  return `${name} is waiting for its requirement. ${held}${waste}`;
 }
 
 /** A short "waiting for" tag for the queue's first item ("waiting for Iron", "waiting for room"). */
@@ -339,7 +358,7 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   }
   // A delegated city with a real choice picks at Ready, so its empty slot is not waste.
   const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
-  const stall = productionStallText(detail.production_stall);
+  const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
   // A met rival's wonder build and pace are public (`projects::great_work_views`): warn before the race is lost.
   if (view && producing?.kind === 'Wonder' && isGreatWork(producing.building)) {
@@ -355,9 +374,9 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
   if (tombOnAfterOrders(view, orders)) return [];
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
-  // A city ordered razed burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
-  const razing = new Set(orders.flatMap((o) => (o.type === 'Raze' ? [o.city] : [])));
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !razing.has(c.id) && (unchosen.has(c.id)
+  // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
+  // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders, false, view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
       || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
@@ -371,8 +390,11 @@ const REINFORCE_THREAT_RANGE = 3;
  * your own ungarrisoned city that a visible enemy could attack this turn: your unit arrives before
  * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
  * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
+ * `reachTurns`: the turn the drawn route arrives (1 = this turn). A later arrival promises nothing this turn:
+ * the note gives the arrival instead, and support (which needs the unit beside the city now) shows no note.
+ * `turnsShown`: the card already says the route's turn count, so a later arrival doesn't repeat it (#1651).
  */
-export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex): string | null {
+export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number, turnsShown = false): string | null {
   if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
   if (!city || hexEq(unit.pos, target)) return null;
@@ -384,13 +406,18 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
   if (held.length) {
     // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
     // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
-    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1) return null;
+    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1 || (reachTurns ?? 1) > 1) return null;
     return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
   }
-  const first = `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison, so the attack meets it instead of an empty city.`;
+  // The garrison promise holds only for an arrival this turn (#1647).
+  if ((reachTurns ?? 1) > 1) {
+    return turnsShown ? `Your ${name} doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`
+      : `Your ${name} reaches ${city.name} in ${reachTurns} turns. Until then the city has no garrison.`;
+  }
+  // A line in the good style carries no caveat: a longer move folds the risk into one "unless" (#1651).
   return distance(unit.pos, target) > 1
-    ? `${first} It takes more than one step, so a capture on an earlier step still beats it.`
-    : `${first} The city's health absorbs the first hits.`;
+    ? `Your ${name} reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`
+    : `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
@@ -398,4 +425,34 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): st
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
     : 'To capture the city, your unit must survive and clear every enemy unit in it.';
+}
+
+/**
+ * Rules 147 (core `forecast::BattleForecast::spill`): the strike kills the fallen city's garrison with damage
+ * to spare, and the rest reaches the people. Board-game short.
+ */
+export function spillLine(b: BombardForecast, cityName: string): string {
+  if (b.destroys) return `This strike kills the garrison and destroys ${cityName}. Nothing is captured.`;
+  return `This strike kills the garrison and ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
+}
+
+/**
+ * The card for a bombarding hit (rules 141, core `forecast::BombardForecast`): what has no defence left is
+ * blown up, one population a hit, then the city; an empty camp at once. Board-game short: the Guide holds the rest.
+ * `air`: an air strike lands at once; a ground shot still hits a unit that moves in first (core `HeldShot`).
+ */
+export function bombardText(f: BattleForecast, cityName: string | null, air: boolean): { title: string; detail: string; note: string | null } | null {
+  const b = f.bombard;
+  if (!b) return null;
+  if (b.camp) return { title: 'Destroys the camp', detail: 'Nobody guards it. No Gold: walk in instead to take the reward.', note: null };
+  const name = cityName ?? 'the city';
+  // A ground shot waits for movement, so a defender stepping in takes it; a strike lands before anyone moves,
+  // so it also beats your own walk-in to a capture.
+  const note = air
+    ? (b.destroys ? `Strikes land before units move: walking in can't capture ${name} after this.` : null)
+    : 'A unit that moves in first takes the shot.';
+  if (b.destroys) return { title: `Destroys ${name}`, detail: 'Kills its last population. Nothing is captured.', note };
+  const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
+  const left = b.population - b.population_lost;
+  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}.`, note };
 }

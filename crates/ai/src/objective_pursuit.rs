@@ -110,20 +110,12 @@ impl Planner<'_> {
             .unwrap_or(0)
     }
 
-    /// Completing the last missing technology opens the next era, and with it the next Age's card when
-    /// no empire has reached that era yet.
+    /// A technology of a later era than our public one is valued as entering that era, and with
+    /// it the next Age's card when no empire has reached that era yet.
     pub(crate) fn era_entry_bonus(&self, tech: legatum_core::TechId) -> i32 {
         let v = self.view();
         let mine = v.players.iter().find(|p| p.id == v.me).map_or(1, |p| p.era);
-        let enters = if self.decisions.era_transition_scoring == 0 {
-            legatum_core::data::era_index(tech) > mine
-        } else {
-            v.research.era < legatum_core::eras::LAST_ERA
-                && legatum_core::eras::era_of_tech(tech) == v.research.era
-                && !v.research.known.contains(&tech)
-                && v.research.era_known + 1 == v.research.era_total
-        };
-        if enters {
+        if legatum_core::data::era_index(tech) > mine {
             self.decisions.era_entry_percent
         } else {
             0
@@ -136,30 +128,6 @@ mod tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
 
-    #[test]
-    fn final_technology_of_each_era_receives_the_transition_bonus() {
-        for era in 0..legatum_core::eras::LAST_ERA {
-            let last = legatum_core::eras::era_techs(era).last().unwrap();
-            let known: Vec<_> = legatum_core::TechId::ALL
-                .into_iter()
-                .filter(|t| {
-                    legatum_core::eras::era_of_tech(*t) < era
-                        || (legatum_core::eras::era_of_tech(*t) == era && *t != last)
-                })
-                .collect();
-            let mut view = ViewBuilder::new(16, 16)
-                .known_techs(&known)
-                .city(1, ME, off(4, 4), 4)
-                .build();
-            // The fixture stores zero-based public eras; the resolver exposes one-based eras.
-            view.players[0].era = era + 1;
-            let mut planner = crate::fixture::planner(&view, 7);
-            planner.decisions.era_entry_percent = 37;
-            assert_eq!(planner.era_entry_bonus(last), 37, "era {era}");
-            planner.decisions.era_entry_percent = 0;
-            assert_eq!(planner.era_entry_bonus(last), 0, "era {era}");
-        }
-    }
     fn count_view(objective: Objective, current: u32, target: u32) -> PlayerView {
         let mut v = ViewBuilder::new(24, 16)
             .city(1, ME, off(4, 8), 6)

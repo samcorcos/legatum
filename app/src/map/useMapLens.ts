@@ -2,7 +2,7 @@
 // selected founder brings, the scored city sites, and the tiles each lens and overlay marks.
 import { useEffect, useMemo, useState } from 'react';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
-import { isFounderCandidate, reservedSettlements, settlementScores } from '../settlement';
+import { isReadyFounder, reservedSettlements, settlementScores } from '../settlement';
 import { buildLensTiles, resolveLens, type MapLens } from './lenses';
 import { buildOverlayTiles, useOverlays } from './overlays';
 import { withProxySettler } from './settleAdvice';
@@ -10,7 +10,7 @@ import { withProxySettler } from './settleAdvice';
 export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, seat: number, orders: Order[]) {
   const [lensChoices, setLensChoices] = useState<Record<number, MapLens>>({});
   const [settlerLens, setSettlerLens] = useState<{ seat: number; unit: number; lens: MapLens } | null>(null);
-  const selectedSettler = view && ownSel && isFounderCandidate(view, ownSel) ? ownSel : null;
+  const selectedSettler = view && ownSel && isReadyFounder(view, ownSel) ? ownSel : null;
   // Auto-Settle is temporary; it never overwrites a player's chosen lens.
   const lens = resolveLens(seat, selectedSettler?.id ?? null, lensChoices, settlerLens);
   // Overlays are the viewer's own and ride through every lens, auto-Settle included.
@@ -20,7 +20,7 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
     setLensChoices((choices) => ({ ...choices, [seat]: next }));
     if (selectedSettler) setSettlerLens({ seat, unit: selectedSettler.id, lens: next });
   };
-  const settleUnit = selectedSettler ?? (lens === 'settle' ? view?.units.find((u) => u.owner === view.me && isFounderCandidate(view, u)) : null);
+  const settleUnit = selectedSettler ?? (lens === 'settle' ? view?.units.find((u) => u.owner === view.me && isReadyFounder(view, u)) : null);
   // No Settler on the map: the lens still marks the explored map, scored for a stand-in Settler at the capital.
   const proxy = useMemo(() => view && lens === 'settle' && !settleUnit ? withProxySettler(view) : null, [view, lens, settleUnit]);
   const scoreUnit = settleUnit ?? proxy?.unit ?? null;

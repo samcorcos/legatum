@@ -24,6 +24,8 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Wheat Farms and Pastures upgrade: .*\(\+1 Food\)$/, 'Wheat Farm/Pasture +1 Food')
     .replace(/^Mines upgrade: .*\(\+1 Production\)$/, 'Mines +1 Production')
     .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
+    .replace(/^Mines upgrade: Deep Mine \(\+1 Production on Iron and Coal\)$/, 'Iron and Coal Mines +1 Production')
+    .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper\)$/, 'Copper Mines +1 Gold')
     .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
     .replace(/^Siege: full damage to Walls up to level (\w+)$/, 'Siege: Walls $1')
     .replace(/^Units can (?:buy|equip) Siege: full damage to Walls level I$/, 'Equip Siege: Walls I')
@@ -32,7 +34,7 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^(\+1 \w+) for each Workshop, .+$/, 'Workshops and upgrades $1')
     .replace(/^(\+1 \w+) for each Library, .+$/, 'Libraries and upgrades $1')
     .replace(/^Land units cost 10% less Production$/, 'Land units 10% cheaper')
-    .replace(/^Factories and Research Labs need no Coal or Oil$/, 'Factories and Labs need no Coal or Oil')
+    .replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories, Stock Exchanges and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
     .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')
@@ -42,7 +44,8 @@ export function benefitLine(entry: TechCardUnlock): string {
 function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {
   const upgrade = entry.kind === 'Effect' ? parseUpgradeEffect(entry.label) : null;
   // One upgrade shows the unit and what it becomes; a merged rule shows the units it makes.
-  const units = upgrade ? [upgrade.from, upgrade.to] : entry.upgrades.length === 1 ? [entry.upgrades[0].from, entry.upgrades[0].to] : entry.upgrades.map((u) => u.to);
+  const firstUpgrade = entry.upgrades[0];
+  const units = upgrade ? [upgrade.from, upgrade.to] : entry.upgrades.length === 1 && firstUpgrade ? [firstUpgrade.from, firstUpgrade.to] : entry.upgrades.map((u) => u.to);
   const pair = units.length
     ? units.map((unit) => unitCardUrl(unit, faction) ?? itemArtUrl({ kind: 'Unit', unit }, faction, 128))
     : /^Wheat Farms and Pastures upgrade/.test(entry.label)

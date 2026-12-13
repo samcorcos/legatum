@@ -71,7 +71,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
           for (const tier of Object.keys(DURATION)) DURATION[tier] = 120_000;
           await rewardFixture(kind);
         }, kind);
-        const card = page.locator('.moment-card');
+        const card = kind === 'goal' ? page.getByTestId('vp-takeover') : page.locator('.moment-card');
         await expect(card).toBeVisible();
         await page.waitForTimeout(900);
         const want = EXPECTED[kind];
@@ -81,6 +81,12 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         }
         if (want) await expect(card.locator(`[data-emblem="${want}"]`)).toBeVisible();
         else await expect(card.locator('[data-emblem]')).toHaveCount(0);
+        if (kind === 'goal') {
+          await expect(card.getByRole('heading', { name: 'The Imperial Diwan' })).toBeVisible();
+          await expect(card.locator('.vp-seal')).toHaveText('+3');
+          await expect(card.getByTestId('vp-track').getByRole('img', { name: 'India' })).toBeVisible();
+          await expect(card.getByRole('button', { name: /^Continue/ })).toBeInViewport();
+        }
         const vignette = card.locator('.moment-vignette');
         if (VIGNETTES[kind]) {
           await expect(vignette).toHaveAttribute('src', new RegExp(`moment-${VIGNETTES[kind]}-104\\.png`));
@@ -107,7 +113,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         expect(fit.buttons).toBe(1);
         expect(fit.scrolls).toBeLessThanOrEqual(1);
         expect(fit.clipped).toBe(0);
-        const issues = (await auditLayout(page, { minTarget: 24 })).filter((i) => /moment-card|moment-lane/.test(i.where) && i.kind !== 'overlap' && !/sr-only/.test(i.where));
+        const issues = (await auditLayout(page, { minTarget: 24 })).filter((i) => /moment-card|moment-lane|vp-takeover/.test(i.where) && i.kind !== 'overlap' && !/sr-only/.test(i.where));
         expect(issues).toEqual([]);
         expect(errors).toEqual([]);
       });

@@ -13,7 +13,7 @@ const eligibleIds = new Set(FACTIONS.flatMap(faction => UNIT_KINDS.map(kind => u
 const validHistory = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
   const match = /^(\d+):([a-z-]+)$/.exec(value);
-  return !!match && eligibleIds.has(match[2]);
+  return !!match?.[2] && eligibleIds.has(match[2]);
 };
 const key = (owner: number, id: UnitIntroId) => `${owner}:${id}`;
 /** UI history travels with exported saves. Older saves baseline their existing units, without a backlog. */
@@ -29,6 +29,10 @@ export function baselineUnitIntros(views: PlayerView[], saved: unknown = []): st
   }
   return [...seen];
 }
+const sentence = (text: string) => text.trim().replace(/[.!]$/, '');
+/** The lead line sits above the stats, so the text below them drops any sentence that repeats it. */
+const withoutLead = (description: string, lead: string) =>
+  description.split(/(?<=\.)\s+/).filter(part => sentence(part) !== sentence(lead)).join(' ');
 export function unitIntroCopy(card: UnitIntroCard) {
   const item = { kind: 'Unit' as const, unit: card.kind };
   const stats = unitStatsFor(card.faction, card.kind);
@@ -39,7 +43,8 @@ export function unitIntroCopy(card: UnitIntroCard) {
   // The stat row already shows strength and moves, so a standard unit's card keeps only the rule text.
   const description = card.id === 'keshig' ? 'Each turn it shoots or charges, never both. A shot never moves it.'
     : isAircraft(card.kind) ? stats.blurb : full.startsWith(`${stats.strength} strength`) ? base.blurb : full;
-  return { name: itemName(item, card.faction), summary: moves(itemSummary(item, card.faction)), description: moves(description), stats, aircraft: isAircraft(card.kind), strikeRange: isAircraft(card.kind) ? strikeRange(card.kind) : null, guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
+  const summary = moves(itemSummary(item, card.faction));
+  return { name: itemName(item, card.faction), summary, description: withoutLead(moves(description), summary), stats, aircraft: isAircraft(card.kind), strikeRange: isAircraft(card.kind) ? strikeRange(card.kind) : null, guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
 }
 /** Only successful, resolved acquisitions, never unlocks, orders, or a newly visible rival. */
 export function unitIntroMoments(events: Event[], before: PlayerView | null, after: PlayerView, history: string[]): Moment[] {

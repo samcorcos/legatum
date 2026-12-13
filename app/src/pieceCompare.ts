@@ -87,6 +87,29 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
     },
   },
   Athens: { 'b:Library': { against: building('Library') }, 'u:CompositeArcher': { against: unit('CompositeArcher') } },
+  Russia: {
+    'b:Mill': { against: building('Mill') },
+    'u:Cavalry': {
+      against: unit('Cavalry'),
+      rules: [{ text: `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory.`, tone: 'good' }],
+    },
+  },
+  Inca: {
+    'b:Roadworks': {
+      against: building('Roadworks'),
+      rules: [
+        { text: `Links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways).`, tone: 'good' },
+        { text: `Friendly units resting here heal +${RULES.tambosHealBonus} health faster.`, tone: 'good' },
+      ],
+    },
+    'u:Archer': {
+      against: unit('Archer'),
+      rules: [
+        { text: 'Ignores Hills and Forest movement penalties.', tone: 'good' },
+        { text: `+${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength when attacking from Hills.`, tone: 'good' },
+      ],
+    },
+  },
 };
 
 /** The item keys that have a comparison for `faction`. */
@@ -136,7 +159,8 @@ export function pieceComparison(faction: Faction, item: ProductionItem, quoted?:
   consider('ranged', now.ranged, was.ranged);
   // A range belongs to a ranged number: only compare it when the standard item shoots too (a new bow reads as "+10 ranged").
   if ((was.ranged ?? 0) > 0) consider('range', now.range, was.range);
-  for (const k of YIELD_KEYS) consider(k, now.yields[k] ?? 0, was.yields[k] ?? 0);
+  // The Inca use no Gold, so the Gold a standard item would give them is no loss to compare.
+  for (const k of YIELD_KEYS) if (!(faction === 'Inca' && k === 'gold')) consider(k, now.yields[k] ?? 0, was.yields[k] ?? 0);
   consider('cityStrength', now.cityStrength, was.cityStrength);
   const rules = spec.rules ?? [];
   return {

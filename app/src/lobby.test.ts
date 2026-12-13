@@ -1,3 +1,4 @@
+import { OWN_EVERYTHING, STARTERS_ONLY } from './purchases';
 import { teamTarget } from './gameSetup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -56,12 +57,12 @@ const fourTeams = (l: L) => retag(l, (i) => i % 4);
 const coop = (l: L) => retag(l, (i) => (i < 2 ? 0 : i - 1));
 
 describe('the levels a player is offered', () => {
-  it('are exactly Easy, Normal, Hard and Hard (experimental)', () => {
+  it('are exactly Easy, Normal and Hard', () => {
     profile();
     expect(trainingOffered()).toBe(false);
-    expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
-    expect(levelsFor(false)).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
-    expect([...PLAYER_LEVELS]).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
+    expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard']);
+    expect(levelsFor(false)).toEqual(['Easy', 'Normal', 'Hard']);
+    expect([...PLAYER_LEVELS]).toEqual(['Easy', 'Normal', 'Hard']);
     vi.stubGlobal('location', { search: '?training=1' });
     vi.stubGlobal('localStorage', undefined);
     expect(trainingOffered()).toBe(true); // Vitest runs as a development build.
@@ -71,7 +72,7 @@ describe('the levels a player is offered', () => {
     const store = { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined };
     expect(trainingSwitch(false, '?training=1', store)).toBe(false);
     expect(trainingSwitch(false, '', store)).toBe(false);
-    expect(levelsFor(trainingSwitch(false, '?training=1', store))).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental']);
+    expect(levelsFor(trainingSwitch(false, '?training=1', store))).toEqual(['Easy', 'Normal', 'Hard']);
   });
 
   it('a development build offers Training only when asked, and remembers the answer', () => {
@@ -81,14 +82,14 @@ describe('the levels a player is offered', () => {
     expect(trainingSwitch(true, '?training=1', store)).toBe(true);
     expect(data.get(TRAINING_DEV_KEY)).toBe('1');
     expect(trainingSwitch(true, '', store)).toBe(true);
-    expect(levelsFor(true)).toEqual(['Easy', 'Normal', 'Hard', 'HardExperimental', 'Training']);
+    expect(levelsFor(true)).toEqual(['Easy', 'Normal', 'Hard', 'Training']);
     expect(trainingSwitch(true, '?training=0', store)).toBe(false);
     expect(trainingSwitch(true, '', store)).toBe(false);
     expect(trainingSwitch(true, '?training=1', null)).toBe(true);
   });
 
-  it('a stored Training or HardSearch preference reads as Hard, ignoring old seat overrides', () => {
-    for (const old of ['Training', 'HardSearch']) {
+  it('a stored Training, HardSearch or HardExperimental preference reads as Hard, ignoring old seat overrides', () => {
+    for (const old of ['Training', 'HardSearch', 'HardExperimental']) {
       const data = profile();
       data.set(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: old, seats: { 'solo:2': old, 'solo:3': 'Easy' } }));
       expect(readDifficultyPreference()).toEqual({ level: 'Hard' });
@@ -282,28 +283,6 @@ describe('lobby', () => {
     expect(levelOf({ difficulty: 'Normal', search: true })).toBe('Normal');
   });
 
-  it('Hard (experimental): Hard with the experimental flag, applied to AI seats, written to the setup only for it', () => {
-    profile();
-    let l = setDifficulty(newLobby('solo', '5'), 'HardExperimental');
-    expect(levelOf(l)).toBe('HardExperimental');
-    expect(l.slots.filter((s) => s.kind === 'ai').every((s) => levelOf(s) === 'HardExperimental')).toBe(true);
-    const s = buildSetup(l);
-    expect(s.players[0]).not.toHaveProperty('experimental');
-    expect(s.players[1]).toMatchObject({ difficulty: 'Hard', experimental: true });
-    expect(s.players[1]).not.toHaveProperty('search');
-    // A seat set back to plain Hard or Easy drops the flag.
-    l = setSlot(l, 2, levelFields('Hard'));
-    l = setSlot(l, 3, levelFields('Easy'));
-    const b = buildSetup(l);
-    expect(b.players[2]).toMatchObject({ difficulty: 'Hard' });
-    expect(b.players[2]).not.toHaveProperty('experimental');
-    expect(b.players[3]).not.toHaveProperty('experimental');
-    // Plain Hard (the default) never writes the flag, and the flag alone (without Hard) is ignored.
-    expect(levelOf(newLobby('solo', '6'))).toBe('Hard');
-    expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('experimental');
-    expect(levelOf({ difficulty: 'Normal', experimental: true })).toBe('Normal');
-  });
-
   it('random factions come from the seed (same seed, same empires)', () => {
     const a = buildSetup(newLobby('solo', '123')).players.map((p) => p.faction);
     const b = buildSetup(newLobby('solo', '123')).players.map((p) => p.faction);
@@ -312,6 +291,32 @@ describe('lobby', () => {
     expect(l.slots).toHaveLength(6);
     expect(l.slots[5].kind).toBe('ai');
     expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
+  });
+
+  it('Random skips beta factions for human and AI seats even when the host owns them', () => {
+    for (let seed = 1; seed <= 80; seed++) {
+      let full = addSlot(addSlot(newLobby('solo', String(seed))));
+      for (let i = 0; i < full.slots.length; i++) full = setSlot(full, i, { faction: 'Random' });
+      const picked = buildSetup(full, OWN_EVERYTHING).players.map((p) => p.faction);
+      expect(picked, `seed ${seed}`).not.toContain('Russia');
+      expect(picked, `seed ${seed}`).not.toContain('Inca');
+    }
+  });
+
+  it('requires host ownership for manual beta picks on human seats but allows them on AI seats', () => {
+    let manual = setSlot(newLobby('solo', '7'), 0, { faction: 'Russia' });
+    manual = setSlot(manual, 1, { faction: 'Inca' });
+    expect(problems(manual, STARTERS_ONLY)).toEqual(['Russia is a paid faction. Choose a starter faction or Random.']);
+    const free = setSlot(manual, 0, { faction: 'Random' });
+    expect(problems(free, STARTERS_ONLY)).toEqual([]);
+    expect(buildSetup(free, STARTERS_ONLY).players[1].faction).toBe('Inca');
+
+    expect(problems(manual, OWN_EVERYTHING)).toEqual([]);
+    const setup = buildSetup(manual, OWN_EVERYTHING);
+    expect(setup.players[0].faction).toBe('Russia');
+    expect(setup.players[1].faction).toBe('Inca');
+    expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Russia');
+    expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Inca');
   });
 
   describe('setMapSize snaps the empire count into the size range', () => {

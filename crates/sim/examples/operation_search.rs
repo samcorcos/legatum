@@ -46,7 +46,6 @@
 //! instead of plain Hard tactics.
 use legatum_ai::plan::PlanKind;
 use legatum_ai::search::OracleNode;
-use legatum_ai::value_net;
 use legatum_ai::winchance::WinFacts;
 use legatum_ai::{Brain, DecisionParams, OpponentMemory, ScriptedBrain};
 use legatum_core::rng::{Rng, purpose};
@@ -249,7 +248,6 @@ fn strike_genes(base: &DecisionParams) -> DecisionParams {
     d.min_seat_war_odds = 0;
     d.campaign_range = 24;
     d.march_turns = 12;
-    d.early_walled_skip = 0;
     d.campaign_wall_cost = 0;
     d.target_wall_cost = 0;
     d.early_campaign_value = 400;
@@ -355,7 +353,6 @@ fn generate(
     // Found now: Settlers first, found on the tile, the nearest decent site.
     let mut d = *base;
     d.found_now = 100;
-    d.found_here = 2;
     d.settler_priority = 4000;
     d.settler_chain = 1;
     d.settler_chain_priority = 10000;
@@ -377,12 +374,10 @@ fn generate(
     // Escort every Settler with the nearest unit, buying one if needed.
     let mut d = *base;
     d.settler_escort = 2;
-    d.settler_safety = 1;
     d.settler_risk_escort = 1;
     d.escort_home_distance = 0;
     d.escort_search_distance = 12;
     d.escort_buy = 100;
-    d.capital_guard = 1;
     ops.push(Operation {
         name: "escort_settlers".into(),
         template: "escort",
@@ -395,7 +390,6 @@ fn generate(
     let mut d = *base;
     d.settler_raid = 1;
     d.settler_raid_range = 2;
-    d.peace_settler_capture = 200;
     d.settler_stalk = 4;
     d.stalk_contact = 1;
     let snipe = candidates
@@ -413,8 +407,6 @@ fn generate(
     // Post lookouts on the passes toward every bordering rival.
     let mut d = *base;
     d.sentry = 2;
-    d.sentry_posts = 300;
-    d.military_scout = 300;
     ops.push(Operation {
         name: "lookouts".into(),
         template: "lookouts",
@@ -429,7 +421,6 @@ fn generate(
     d.rush_walls = 1;
     d.keep_walls = 1;
     d.walls_garrison = 1;
-    d.walls_garrison_value = 200;
     d.army_ratio_walls = 100;
     ops.push(Operation {
         name: "wall_up".into(),
@@ -446,7 +437,6 @@ fn generate(
     d.army_military_bonus = 0;
     d.army_war_extra = 0;
     d.walls_garrison = 1;
-    d.walls_peace_quota = 1;
     d.troop_runway = 80;
     d.buy_hold = 3;
     d.research_economy_percent = 200;
@@ -469,7 +459,6 @@ fn generate(
         .collect();
     if !at_war.is_empty() {
         let mut d = *base;
-        d.peace_strong = 50;
         d.peace_redeclare = 2;
         d.campaign_commit = 1000;
         d.leader_commit = 2;
@@ -533,9 +522,9 @@ fn widen(ops: &mut Vec<Operation>, base: &DecisionParams, faction: legatum_core:
             kit.veteran_drill = 6;
         }
         Faction::Switzerland => kit.swiss_playbook = 3,
-        Faction::India => kit.india_playbook = 6,
+        Faction::India => kit.india_playbook = 2,
         Faction::Mongols => kit.mongol_horde = 3,
-        Faction::Celts => kit.celts_playbook = 7,
+        Faction::Celts => kit.celts_playbook = 2,
         Faction::Aztecs => kit.aztecs_playbook = 7,
         _ => {}
     }
@@ -597,7 +586,6 @@ fn widen(ops: &mut Vec<Operation>, base: &DecisionParams, faction: legatum_core:
             let mut veteran = combine(base, &[&strike.genes.unwrap_or(*base), &kit]);
             veteran.veteran_drill = 6;
             veteran.army_war_extra = 2;
-            veteran.hollow_march = 15;
             ops.push(Operation {
                 name: format!("veteran_strike:{target}"),
                 template: "veteran_strike",
@@ -654,7 +642,6 @@ fn widen_leader(
         empty.sort();
         if let Some((_, city, name)) = empty.first() {
             let mut d = strike;
-            d.hollow_march = 15;
             d.march_turns = 8;
             ops.push(Operation {
                 name: format!("strike_empty:{name}"),
@@ -671,7 +658,6 @@ fn widen_leader(
     }
     let mut hold = strike;
     hold.contest_hold = 300;
-    hold.camp_land = 300;
     hold.vp_hold_break = 300;
     hold.late_capture_value = 200;
     hold.leader_commit = 2;
@@ -686,7 +672,6 @@ fn widen_leader(
     });
     let mut air = *base;
     air.air_defense = 300;
-    air.air_commitment = 1;
     air.door_defense = 300;
     air.walls_garrison = 1;
     air.keep_walls = 1;
@@ -708,10 +693,9 @@ fn widen_leader(
     let war = ops.iter().find(|o| o.template == "buy_strike").cloned();
     let mut light = *base;
     light.walls_garrison = 1;
-    light.walls_peace_quota = 1;
     light.army_banker = 1;
     if faction == legatum_core::Faction::Celts {
-        light.celts_playbook = 7;
+        light.celts_playbook = 2;
     }
     let parts: Vec<DecisionParams> = [Some(snipe), war.as_ref().and_then(|w| w.genes), Some(light)]
         .into_iter()
@@ -1067,10 +1051,6 @@ fn search(snap: &Snapshot, a: &Args) -> Value {
     });
     let facts = WinFacts::of(&view);
     let team = view.team;
-    let features = value_net::inputs(&facts)
-        .into_iter()
-        .find(|(t, _)| *t == team)
-        .map(|(_, x)| x.to_vec());
     let raw = facts
         .features()
         .into_iter()
@@ -1089,7 +1069,7 @@ fn search(snap: &Snapshot, a: &Args) -> Value {
         "best": ops[bi].name, "best_template": ops[bi].template,
         "regret_pp": rows[bi]["gain_pp"], "regret_lo": rows[bi]["gain_lo"], "regret_hi": rows[bi]["gain_hi"],
         "confirm": confirmed, "truth": truth_row,
-        "features": {"value_net_inputs": features, "win_features": raw,
+        "features": {"win_features": raw,
             "hand_chance": facts.chance()},
         "timing_ms": {"selection": selected.duration_since(started).as_millis() as u64,
             "total": started.elapsed().as_millis() as u64},

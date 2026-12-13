@@ -18,30 +18,159 @@ const ARMY_SIZE = 2;
 /** The forecast gives up beyond this many turns ("holds for now"). */
 const HORIZON = 12;
 
+export interface CityStrikeAllocation {
+  /** Raw `damage_to_defender` reported by core (`hit.walls + hit.hp + hit.past`). */
+  damage: number;
+  /** Portion absorbed by standing Walls. */
+  walls: number;
+  /** Walls HP immediately before and after this strike (null when `wallsBefore` is unknown). */
+  wallsBefore: number | null;
+  wallsAfter: number | null;
+  /** Portion debited from city health (capped at observed city HP loss across all strikes). */
+  hp: number;
+  /** Overflow past 0 city HP (carried to garrison / bombard spill). */
+  past: number;
+}
+
+export interface CityDamageAllocation {
+  /** Whether Walls/HP debits could be attributed reliably; false when starting bars are unknown on a 0-HP outcome. */
+  splitKnown: boolean;
+  hpBefore: number;
+  hpAfter: number;
+  hpLost: number;
+  wallsBefore: number | null;
+  wallsAfter: number | null;
+  wallsLost: number;
+  strikes: CityStrikeAllocation[];
+}
+
+/**
+ * Shared damage allocation routine for a city's battles in a single turn.
+ * Core reports `damage_to_defender = hit.walls + hit.hp + hit.past`, so standing Walls consume
+ * damage first, then city health up to the observed health loss, and any remainder carried past 0 HP.
+ * Never infers Walls from unchanged 0 HP; when starting HP is unknown on a 0-HP outcome, marks
+ * `splitKnown = false` so callers report total damage only rather than inventing health debits.
+ */
+export function allocateCityDamage(
+  damages: readonly number[],
+  hpAfter: number,
+  hpBefore: number | null,
+  wallsBefore: number | null,
+): CityDamageAllocation {
+  const totalRaw = damages.reduce((s, d) => s + d, 0);
+  const knownHp = hpBefore !== null && hpBefore >= hpAfter ? hpBefore : null;
+  const observedHpLost = knownHp !== null ? knownHp - hpAfter : null;
+
+  if (knownHp === null && hpAfter <= 0 && (wallsBefore === null || totalRaw > wallsBefore)) {
+    return {
+      splitKnown: false,
+      hpBefore: hpAfter,
+      hpAfter,
+      hpLost: 0,
+      wallsBefore,
+      wallsAfter: wallsBefore,
+      wallsLost: 0,
+      strikes: damages.map((damage) => ({ damage, walls: 0, wallsBefore: null, wallsAfter: null, hp: 0, past: damage })),
+    };
+  }
+
+  let wallsBudget = 0;
+  let hasWallsBar = false;
+  if (wallsBefore !== null && wallsBefore > 0) {
+    wallsBudget = observedHpLost !== null
+      ? Math.min(wallsBefore, Math.max(0, totalRaw - observedHpLost))
+      : Math.min(wallsBefore, totalRaw);
+    hasWallsBar = wallsBudget > 0;
+  } else if (wallsBefore === null && knownHp !== null && hpAfter > 0 && observedHpLost! < totalRaw) {
+    // Only infer Walls when the city survived with positive HP (`hpAfter > 0`) and lost less HP than raw damage.
+    wallsBudget = totalRaw - observedHpLost!;
+  }
+
+  const hpBudget = observedHpLost !== null ? observedHpLost : Math.max(0, totalRaw - wallsBudget);
+  let wallsRem = wallsBudget;
+  let wallsCur = hasWallsBar ? wallsBefore! : null;
+  let hpRem = hpBudget;
+
+  const strikes: CityStrikeAllocation[] = damages.map((damage) => {
+    const walls = Math.min(wallsRem, damage);
+    wallsRem -= walls;
+    const wBefore = wallsCur;
+    const wAfter = wallsCur !== null ? wallsCur - walls : null;
+    if (wAfter !== null) wallsCur = wAfter;
+    const remAfterWalls = damage - walls;
+    const hp = Math.min(hpRem, remAfterWalls);
+    hpRem -= hp;
+    const past = remAfterWalls - hp;
+    return { damage, walls, wallsBefore: wBefore, wallsAfter: wAfter, hp, past };
+  });
+
+  const wallsLost = wallsBudget - wallsRem;
+  const resolvedHpBefore = knownHp !== null ? knownHp : hpAfter + (hpBudget - hpRem);
+  const hpLost = resolvedHpBefore - hpAfter;
+
+  return {
+    splitKnown: true,
+    hpBefore: resolvedHpBefore,
+    hpAfter,
+    hpLost,
+    wallsBefore: hasWallsBar ? wallsBefore : null,
+    wallsAfter: hasWallsBar ? wallsBefore! - wallsLost : null,
+    wallsLost,
+    strikes,
+  };
+}
+
 /** Last turn's hits on one city, from its visible battle events. */
 export interface CityHit {
   city: number;
+  /** Whether Walls/HP debits could be separated; false when starting bars are unknown on a 0-HP outcome. */
+  splitKnown?: boolean;
+  /** Sum of raw `damage_to_defender` across all strikes on this city. */
+  rawDamage?: number;
   /** HP before the first hit and after the last, as the battle events report them. */
   before: number;
   after: number;
   lost: number;
+  /** Walls HP before the first hit and after the last, when standing Walls absorbed any damage. */
+  wallsBefore?: number;
+  wallsAfter?: number;
+  wallsLost?: number;
   /** The units that struck it, once each, in order of first strike. A city's own shot is not an attacker. */
   attackers: { unit: number; owner: number; kind: UnitKind | null }[];
   /** Where the first attacker stood, for the report's arrow. */
   from: Hex | null;
   /** Hits in order: attacker unit, damage and HP left, for the line's details. */
-  strikes: { unit: number; owner: number; kind: UnitKind | null; damage: number; left: number; ranged: boolean }[];
+  strikes: {
+    unit: number;
+    owner: number;
+    kind: UnitKind | null;
+    damage: number;
+    /** Portion of `damage` absorbed by standing Walls. */
+    wallsDamage?: number;
+    /** Portion of `damage` debited from city health (capped at observed health loss). */
+    hpDamage?: number;
+    /** Portion of `damage` carried past 0 city health. */
+    pastDamage?: number;
+    left: number;
+    ranged: boolean;
+  }[];
 }
 
 /**
  * Every team city that took damage in these events, in the order first hit. `mine` says whose
  * cities count (the viewer's team); `kindOf` names an attacker's unit kind when the viewer knows it;
- * `hpBefore` is the city's HP at the start of the turn when the view before it is known. One stage's
- * attacks are all aimed from the same snapshot, so every Battle of a stage reports the same HP left:
- * without the earlier view the starting HP is the HP left plus every hit (more than it really had
- * when a hit overshoots 0).
+ * `hpBefore` and `wallsBefore` are the city's HP and Walls HP at the start of the turn when the
+ * view before it is known. One stage's attacks are all aimed from the same snapshot, so every
+ * Battle of a stage reports the same HP left: without the earlier view the starting HP is the HP
+ * left plus every hit (more than it really had when a hit overshoots 0).
  */
-export function cityHits(events: readonly Event[], mine: (owner: number) => boolean, kindOf: (unit: number) => UnitKind | null, hpBefore?: (city: number) => number | null): CityHit[] {
+export function cityHits(
+  events: readonly Event[],
+  mine: (owner: number) => boolean,
+  kindOf: (unit: number) => UnitKind | null,
+  hpBefore?: (city: number) => number | null,
+  wallsBefore?: (city: number) => number | null,
+): CityHit[] {
   const out = new Map<number, CityHit>();
   for (const e of events) {
     if (e.type !== 'Battle' || e.defender.kind !== 'City' || !mine(e.defender.owner) || mine(e.attacker_owner) || e.damage_to_defender <= 0) continue;
@@ -54,14 +183,32 @@ export function cityHits(events: readonly Event[], mine: (owner: number) => bool
       out.set(id, hit);
     }
     hit.after = Math.min(hit.after, e.defender_hp_after);
-    hit.lost += e.damage_to_defender;
     if (!hit.attackers.some((a) => a.unit === e.attacker)) hit.attackers.push({ unit: e.attacker, owner: e.attacker_owner, kind });
     hit.strikes.push({ unit: e.attacker, owner: e.attacker_owner, kind, damage: e.damage_to_defender, left: e.defender_hp_after, ranged: e.ranged });
   }
   for (const hit of out.values()) {
-    const known = hpBefore?.(hit.city) ?? null;
-    hit.before = known !== null && known >= hit.after ? known : hit.after + hit.lost;
-    hit.lost = hit.before - hit.after;
+    const alloc = allocateCityDamage(
+      hit.strikes.map((s) => s.damage),
+      hit.after,
+      hpBefore?.(hit.city) ?? null,
+      wallsBefore?.(hit.city) ?? null,
+    );
+    hit.splitKnown = alloc.splitKnown;
+    hit.rawDamage = hit.strikes.reduce((sum, s) => sum + s.damage, 0);
+    hit.before = alloc.hpBefore;
+    hit.lost = alloc.hpLost;
+    if (alloc.wallsLost > 0) {
+      hit.wallsLost = alloc.wallsLost;
+      if (alloc.wallsBefore !== null && alloc.wallsAfter !== null) {
+        hit.wallsBefore = alloc.wallsBefore;
+        hit.wallsAfter = alloc.wallsAfter;
+      }
+    }
+    alloc.strikes.forEach((a, i) => {
+      hit.strikes[i].wallsDamage = a.walls;
+      hit.strikes[i].hpDamage = a.hp;
+      hit.strikes[i].pastDamage = a.past;
+    });
   }
   return [...out.values()];
 }
@@ -71,7 +218,8 @@ export function hitsForTurn(events: readonly Event[], before: PlayerView | null,
   const ours = teamIds(after);
   const kinds = new Map([...(before?.units ?? []), ...after.units].map((u) => [u.id, u.kind]));
   const hp = new Map((before?.cities ?? []).map((c) => [c.id, c.hp]));
-  return cityHits(events, (o) => ours.has(o), (id) => kinds.get(id) ?? null, (id) => hp.get(id) ?? null);
+  const walls = new Map((before?.cities ?? []).map((c) => [c.id, c.walls_hp ?? 0]));
+  return cityHits(events, (o) => ours.has(o), (id) => kinds.get(id) ?? null, (id) => hp.get(id) ?? null, (id) => walls.get(id) ?? null);
 }
 
 /** "the Byzantium · Rival", "the barbarians": whose units these are, in the empire names used everywhere else. */
@@ -98,6 +246,9 @@ export type SiegeLevel = 'now' | 'soon' | 'holding' | 'quiet';
 export interface Forecast {
   /** Turns until the city is taken at this pace, or null when it is not on course to fall. */
   turns: number | null;
+  /** Turns until it is taken if the hostile units still on their way join the attack from the turn after next,
+   * when that is sooner than `turns` (the worst case the player should plan for). */
+  joinTurns?: number;
   /** The headline: "Falls next turn unless reinforced". */
   text: string;
   /** The same in a few words for the turn's call to action: "falls next turn", "falls in about 2 turns". */
@@ -167,11 +318,17 @@ function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee',
  * The capture forecast from public numbers: each attacker's damage at an average roll against the
  * city's defense (which falls as it is wounded), turn by turn. At 0 HP an ungarrisoned city is
  * taken by the next melee attacker, a garrisoned one when the garrison falls too. Cities do not
- * heal while an enemy is adjacent.
+ * heal while an enemy is adjacent. `potential`: nothing has hit the city yet, so the words say what could
+ * happen if they attack, never that hits are landing (#1665).
  */
-export function captureForecast(view: PlayerView, cityId: number, attackers: readonly UnitView[]): { forecast: Forecast; perTurn: number; wallsPerTurn: number } {
+export function captureForecast(view: PlayerView, cityId: number, attackers: readonly UnitView[], joining: readonly UnitView[] = [], potential = false): { forecast: Forecast; perTurn: number; wallsPerTurn: number } {
   const city = view.cities.find((c) => c.id === cityId)!;
   const modes = attackers.map((u) => ({ u, mode: strikeMode(u, city) })).filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
+  // Units still on their way spend next turn closing in and strike from the turn after, as if beside the city.
+  const joiners = joining.map((u) => ({ u, mode: u.ranged > 0 && !attacksInMelee(u.kind) ? 'ranged' as const : u.strength > 0 ? 'melee' as const : null }))
+    .filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
+  const later = [...modes, ...joiners];
+  const at = (t: number) => (t <= 1 ? modes : later);
   if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'Nothing beside it now', short: 'nothing beside it', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
   const wound = (h: number) => idiv(CITY_HP - h, 20);
   const defense = (hp: number) => Math.max(1, city.strength + wound(city.hp) - wound(hp));
@@ -193,40 +350,66 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const turnDamage = (hp: number) => modes.reduce((sum, m) => sum + hitOf(m, hp), 0);
   const first = turnDamage(city.hp);
   const garrison = view.units.find((u) => u.military && teamIds(view).has(u.owner) && hexEq(u.pos, city.pos)) ?? null;
-  const garrisonDefense = garrison ? unitDefenseStrength(garrison.kind, garrison.hp, view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains', garrison.fortify, factionOf(view, garrison.owner), garrison.level ?? 0).total : 0;
-  // Turn by turn: wear the city to 0 HP, then (if garrisoned) the garrison, then it is taken.
+  const garrisonTerrain = garrison ? (view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains') : 'Plains';
+  const garrisonFaction = garrison ? factionOf(view, garrison.owner) : undefined;
+  // Turn by turn, attacker by attacker (ranged before melee, matching core resolution):
+  // wear Walls, then city HP, then garrison; overflow from breaking Walls or dropping city HP
+  // to 0 carries into the next layer in the same strike (matching core `combat::carried_share`).
   let hp = city.hp, grHp = garrison?.hp ?? 0, zeroTurn: number | null = hp <= 0 ? 0 : null, fell: number | null = null;
-  // The Walls bar stands in front and never heals; the share of a hit that breaks it carries on into health at full rate.
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
+  const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
+    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total : 1;
+    return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
+  };
   for (let t = 1; t <= HORIZON && fell === null; t++) {
-    if (walls > 0) {
-      for (const m of modes) {
-        const d = hitOf(m, hp), pct = pctOf(m.u);
-        if (walls <= 0) { hp = Math.max(0, hp - d); continue; }
-        const toWalls = Math.floor((d * pct) / 100);
-        if (toWalls < walls) { walls -= toWalls; continue; }
-        const used = pct > 0 ? Math.ceil((walls * 100) / pct) : d;
-        walls = 0;
-        hp = Math.max(0, hp - Math.max(0, d - used));
+    const turn = at(t);
+    for (const stage of [turn.filter((m) => m.mode === 'ranged'), turn.filter((m) => m.mode === 'melee')]) {
+      // Simultaneous resolution within each stage: defense reads the stage-start HP snapshot
+      // (matching `rules/battle.rs`), while remaining Walls, city HP, and garrison HP are consumed per strike.
+      const stageHp = hp, stageGrHp = grHp;
+      for (const m of stage) {
+        const base = hitOf(m, stageHp);
+        let rem = base;
+        let hitCityLayer = false;
+        if (walls > 0) {
+          hitCityLayer = true;
+          const pct = pctOf(m.u);
+          const toWalls = Math.floor((rem * pct) / 100);
+          if (toWalls < walls) { walls -= toWalls; continue; }
+          const used = pct > 0 ? Math.ceil((walls * 100) / pct) : rem;
+          walls = 0;
+          rem = Math.max(0, rem - used);
+        }
+        if (hp > 0) {
+          hitCityLayer = true;
+          if (rem < hp) { hp -= rem; continue; }
+          rem -= hp;
+          hp = 0;
+          if (zeroTurn === null) zeroTurn = t;
+        }
+        if (grHp > 0) {
+          if (hitCityLayer) {
+            if (rem > 0 && base > 0) {
+              grHp = Math.max(0, grHp - Math.floor((hitGarrison(m, stageGrHp) * Math.min(rem, base)) / base));
+            }
+          } else {
+            grHp = Math.max(0, grHp - hitGarrison(m, stageGrHp));
+          }
+        }
+        if (hp <= 0 && grHp <= 0 && m.mode === 'melee') { fell = t; break; }
       }
-      if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && melee) fell = t;
-    } else if (hp > 0) {
-      hp = Math.max(0, hp - turnDamage(hp));
-      if (hp <= 0) zeroTurn = t;
-      if (hp <= 0 && !garrison && melee) fell = t;
-    } else if (garrison) {
-      grHp -= modes.reduce((sum, m) => sum + damage(strikeStrength(view, m.u, m.mode, false), garrisonDefense, 100), 0);
-      if (grHp <= 0 && melee) fell = t;
-    } else if (melee) fell = t;
+      if (fell !== null) break;
+    }
   }
   const standing = (city.walls_hp ?? 0) > 0;
   const wallLoss = firstWallLoss;
   const force = forceText(modes.map((m) => ({ kind: m.u.kind, faction: factionOf(view, m.u.owner) })));
+  const lose = potential ? 'could lose' : standing ? 'lose' : 'loses';
+  const ifAttacked = potential ? ' if they attack' : '';
   const sum = standing
-    ? `${city.name}'s Walls lose about ${wallLoss} a turn to ${force}. Once they break, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
-    : `${city.name} loses about ${first} health a turn to ${force}. ${city.name} doesn't heal while enemies stand next to it`;
+    ? `${city.name}'s Walls ${lose} about ${wallLoss} a turn to ${force}${ifAttacked}. Once they break, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
+    : `${city.name} ${lose} about ${first} health a turn to ${force}${ifAttacked}. ${city.name} doesn't heal while enemies stand next to it`;
   // Barbarians never keep a city: they burn it, or loot a capital (`rules::barbarians::burns`).
   const raiders = modes.every((m) => isBarbarian(m.u.owner));
   const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
@@ -234,13 +417,36 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const wallsNote = standing ? ' Walls do not repair under attack.' : '';
   const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
   if (fell !== null) {
-    const text = fell <= 1 ? 'Falls next turn unless reinforced' : `Holds about ${fell} turns unless reinforced`;
-    return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: fell, text, short: fell <= 1 ? 'falls next turn' : `falls in about ${fell} turns`, detail, level: fell <= 1 ? 'now' : fell <= 3 ? 'soon' : 'holding' } };
+    const when = fell <= 1 ? 'next turn' : `in about ${fell} turns`;
+    const text = potential ? `Could fall ${when} if attacked` : fell <= 1 ? 'Falls next turn unless reinforced' : `Holds about ${fell} turns unless reinforced`;
+    return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: fell, text, short: `${potential ? 'could fall' : 'falls'} ${when}`, detail, level: fell <= 1 ? 'now' : fell <= 3 ? 'soon' : 'holding' } };
   }
   if (!melee && zeroTurn !== null) {
-    return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null, short: city.hp <= 0 ? 'at 0 health' : zeroTurn <= 1 ? '0 health next turn' : `0 health in ${zeroTurn} turns`, text: city.hp <= 0 ? 'At 0 health; no melee unit to take it yet' : zeroTurn <= 1 ? 'Drops to 0 health next turn; no melee unit to take it yet' : `Drops to 0 health in about ${zeroTurn} turns; no melee unit to take it yet`, detail, level: zeroTurn <= 1 ? 'soon' : 'holding' } };
+    const when = zeroTurn <= 1 ? 'next turn' : `in about ${zeroTurn} turns`;
+    return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null,
+      short: city.hp <= 0 ? 'at 0 health' : `${potential ? 'could reach ' : ''}0 health ${zeroTurn <= 1 ? 'next turn' : `in ${zeroTurn} turns`}`,
+      text: city.hp <= 0 ? 'At 0 health; no melee unit to take it yet' : potential ? `Could drop to 0 health ${when} if attacked; no melee unit to take it yet` : `Drops to 0 health ${when}; no melee unit to take it yet`,
+      detail, level: zeroTurn <= 1 ? 'soon' : 'holding' } };
   }
-  return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null, short: 'holding for now', text: standing ? `Holds for now: its Walls lose about ${wallLoss} a turn` : `Holds for now: it loses about ${first} health a turn`, detail, level: 'holding' } };
+  return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null, short: 'holding for now', text: standing ? `Holds for now: its Walls ${lose} about ${wallLoss} a turn` : `Holds for now: it ${potential ? 'could lose' : 'loses'} about ${first} health a turn`, detail, level: 'holding' } };
+}
+
+/**
+ * The forecast with the hostile units still on their way folded in: when they would take the city sooner
+ * than the units already beside it, the headline gives both counts and the alarm is as loud as the sooner one.
+ */
+function withJoiners(alone: Forecast, joined: Forecast, k: number, potential = false): Forecast {
+  if (joined.turns === null || (alone.turns !== null && joined.turns >= alone.turns)) return alone;
+  const n = joined.turns, who = k === 1 ? 'the enemy unit nearby joins' : `the ${k} enemy units nearby join`;
+  const sooner = n <= 1 ? 'next turn' : `in about ${n} turns`;
+  // Ranged units alone only wear it to 0 health: one deadline in the headline, the 0-health estimate in the detail.
+  const rangedOnly = alone.turns === null && /0 health/.test(alone.short);
+  const text = rangedOnly ? `Ranged attacks alone can't take it. It falls ${sooner} if ${who}` : `${alone.text}. It falls ${sooner} if ${who}`;
+  const short = alone.turns !== null ? `${potential ? 'could fall' : 'falls'} in ${n}–${alone.turns} turns` : `may fall ${sooner}`;
+  const level: SiegeLevel = n <= 1 ? 'now' : n <= 3 ? 'soon' : 'holding';
+  const rank = { now: 0, soon: 1, holding: 2, quiet: 3 };
+  return { ...alone, joinTurns: n, text, short, level: rank[level] < rank[alone.level] ? level : alone.level,
+    detail: `${rangedOnly ? `${alone.text}. ` : ''}${alone.detail} If ${who}, it falls ${sooner}.` };
 }
 
 /**
@@ -264,7 +470,10 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
     const attackedLastTurn = !!hit || !!city.detail?.attacked_last_turn;
     const nearby = hostile.filter((u) => distance(u.pos, city.pos) <= APPROACH_RANGE && !attackers.includes(u));
     if (attackers.length || attackedLastTurn) {
-      const { forecast, perTurn, wallsPerTurn } = captureForecast(view, city.id, attackers);
+      // Nothing has hit it yet: an enemy in reach is a threat, so the forecast says what could happen (#1665).
+      const potential = !attackedLastTurn;
+      const { forecast: alone, perTurn, wallsPerTurn } = captureForecast(view, city.id, attackers, [], potential);
+      const forecast = attackers.length && nearby.length ? withJoiners(alone, captureForecast(view, city.id, attackers, nearby, potential).forecast, nearby.length, potential) : alone;
       out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
         force: forceText(attackers.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
         from: fromText(attackers.map((u) => u.owner), (id) => empireOfPlayer(view, id)) });

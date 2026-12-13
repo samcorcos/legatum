@@ -4,31 +4,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Hex } from '../types';
-import { fromOffset } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
+import { swissWarFixture } from './swissWarFixture';
 import { AUTONOMOUS_ARMOUR_MOVES, RULES, TANK_MOVES, unitStatsFor } from '../data';
 import { MELEE_VS_MOUNTED_LABEL, MOUNTED_VS_RANGED_LABEL, classBonusStrength } from '../combat';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
 
-function fixture() {
-  const setup = makeStandardSetup('7', 'Switzerland', 'Switzerland', 'A', 'B');
-  setup.width = 20; setup.height = 12;
-  setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, faction: 'Switzerland', team: i, is_human: true }));
-  const s = createState(setup);
-  for (const relation of s.diplomacy!.relations) relation.state = 'War';
-  s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
-  s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
-  for (const p of s.players) { p.explored.fill(0); spawnUnit(s, p.id, 'Settler', fromOffset(1 + 6 * p.id, 11), false); }
-  return s;
-}
 const forecasts = (s: MState, id: number, to: Hex) => {
   refreshVision(s);
   const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
@@ -51,7 +39,7 @@ describe.skipIf(!available)('triangle core behavior', () => {
       ['Rifleman', 'Cavalry', true, false], ['Rifleman', 'Tank', false, false], ['Infantry', 'Cavalry', false, false], ['Infantry', 'Tank', false, false],
       ['Cavalry', 'FieldCannon', false, true], ['Cavalry', 'Artillery', false, false], ['Tank', 'FieldCannon', false, false],
     ] as const) {
-      const s = fixture();
+      const s = swissWarFixture();
       const attacker = spawnUnit(s, 0, meleeKind, at, false);
       spawnUnit(s, 1, other, there, false);
       const parts = forecasts(s, attacker.id, there).attacker_strength.parts;

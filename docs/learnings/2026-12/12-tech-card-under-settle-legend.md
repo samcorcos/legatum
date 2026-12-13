@@ -1,0 +1,3 @@
+# Raised map controls can cover the technology card
+
+2026-12-12. The technology card's lane sits at z-index 12, on the assumption that docks and panels top out at 9. The Settle legend and lens sheet were later raised to 67 to clear the advisor card (65), so a Settler selected when research finished put the legend and minimap over the card's buttons. Fix: while `.moment-card.unlock` is open, drop those raises back to 4 (the advisor already hides during a card). When raising anything above the advisor, check every moment card below it; `e2e/tech-unlock.spec.ts` now probes each card button with `elementFromPoint`.

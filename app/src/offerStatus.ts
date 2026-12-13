@@ -2,10 +2,10 @@
  * What the Diplomacy panel says about offers between the viewer's team and one empire, from data the
  * app already has (the view and the session's turn reports; no core state): who is hidden until met,
  * why its offers wait, which recent offers were turned down or lapsed, and which queued order a new
- * one would replace (one diplomatic order per empire per turn).
+ * one would replace (one ordinary order per empire, one reply per call).
  */
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
-import { otherTeam, sameDiplomaticAction, treatyLabel } from './diplomacy';
+import { diplomacySlot, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { empireTitle } from './empires';
 
 /** "Athens’", "Sparta’s": the possessive of an empire's name. */
@@ -80,6 +80,7 @@ function queuedNoun(view: PlayerView, order: Order): string {
     case 'DeclareWar': return 'your declaration of War';
     case 'BreakTreaty': return order.agreement === 'OpenBorders' ? 'closing the borders' : 'leaving the Alliance';
     case 'RespondToProposal': {
+      if (typeof diplomacySlot(view, order) === 'string') return 'your reply to the call to arms';
       const p = view.diplomacy.proposals.find((x) => x.id === order.proposal);
       return `your ${order.accept ? 'acceptance' : 'refusal'} of their ${p ? treatyLabel(p.kind) : 'offer'}${p ? ' offer' : ''}`;
     }
@@ -89,13 +90,13 @@ function queuedNoun(view: PlayerView, order: Order): string {
 }
 
 /**
- * One diplomatic order per empire per turn: what queuing `order` would replace, as the button's
+ * What queuing `order` would replace, as the button's
  * in-place note ("Replaces your Open Borders offer"). Null when nothing toward that empire is queued,
  * or the queued order is this one.
  */
 export function replacesText(view: PlayerView, orders: readonly Order[], order: Order): string | null {
-  const team = otherTeam(view, order);
-  if (team === null) return null;
-  const queued = orders.find((o) => otherTeam(view, o) === team && !sameDiplomaticAction(o, order));
+  const slot = diplomacySlot(view, order);
+  if (slot === null) return null;
+  const queued = orders.find((o) => diplomacySlot(view, o) === slot && !sameDiplomaticAction(o, order));
   return queued ? `Replaces ${queuedNoun(view, queued)}` : null;
 }

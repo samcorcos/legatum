@@ -23,6 +23,8 @@ export const TREATY_DEFINITION = {
   War: `You can attack each other, and so can the allies who joined each side. A Peace treaty ends only the war between its two teams once both agree, then starts a ${guaranteeTurns}-turn truce for that pair. Other wars continue.`,
   /** Deals only (rules 61). */
   OpenBorders: 'Your units may enter each other’s land. Either side can close the borders for free.',
+  /** Deals only (rules 107). */
+  Trade: 'A standalone exchange of Gold, 30-turn Gold a turn, or 30-turn strategic resource leases. Diplomatic relations do not change.',
 } as const;
 
 export type DefinedTreaty = keyof typeof TREATY_DEFINITION;

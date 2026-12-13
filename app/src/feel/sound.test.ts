@@ -173,7 +173,7 @@ describe('event -> sound mapping', () => {
         expect(t.gain, t.file).toBeLessThanOrEqual(1.6);
       }
     }
-    for (const name of ['gunshot', 'cannon', 'shellFire', 'explosion', 'aircraft', 'jet', 'musket', 'drone', 'fall'] as const) expect(sound.BATTLE_FILES[name]?.length, name).toBeGreaterThanOrEqual(1);
+    for (const name of ['gunshot', 'cannon', 'shellFire', 'rocketLaunch', 'explosion', 'aircraft', 'jet', 'musket', 'drone', 'fall'] as const) expect(sound.BATTLE_FILES[name]?.length, name).toBeGreaterThanOrEqual(1);
     for (const file of Object.values(sound.AMBIENCE_FILES)) expect(fs.existsSync(path.join(AUDIO, file)), file).toBe(true);
     expect(Object.keys(sound.AMBIENCE_FILES).sort()).toEqual(['birds', 'sea', 'snow', 'wind']);
     expect(sound.ambienceFor('Forest')).toBe('birds');
@@ -347,6 +347,36 @@ describe('music', () => {
     expect(second.play).toHaveBeenCalledTimes(1);
   });
 
+  it('never plays two tracks when the page is hidden, or music muted, in the silence after a track', async () => {
+    const audible = () => FakeAudio.made.filter((a) => !a.paused);
+    for (const interrupt of ['hide', 'mute'] as const) {
+      sound.installSound();
+      sound.setMusicForView(peace, 'Rome');
+      await sound.unlockSound();
+      const juno = FakeAudio.made.find((a) => file(a) === 'music/juno-protect-you.m4a')!;
+      juno.finish();
+      vi.advanceTimersByTime(1000);
+      // Still in the silence: the page is hidden and shown again (or music turned off and on).
+      if (interrupt === 'hide') {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      } else {
+        soundPrefs.useSound.getState().update({ musicOn: false });
+        soundPrefs.useSound.getState().update({ musicOn: true });
+      }
+      vi.advanceTimersByTime(sound.MUSIC_GAP_MS);
+      fade();
+      expect(audible()).toHaveLength(1);
+      vi.resetModules();
+      FakeAudio.made = [];
+      localStorage.clear();
+      sound = await import('./sound');
+      soundPrefs = await import('./soundPreferences');
+    }
+  });
+
   it('plays the title piece again from the top when it ends', async () => {
     sound.installSound();
     await sound.unlockSound();
@@ -434,6 +464,20 @@ describe('music', () => {
     expect(atlas.paused).toBe(false);
     expect(FakeAudio.made).toHaveLength(1);
   });
+
+  it('keeps the music out until the last of two overlapping films closes', async () => {
+    sound.installSound();
+    await sound.unlockSound();
+    const [atlas] = FakeAudio.made;
+    sound.setFilmPlaying(true);
+    sound.setFilmPlaying(true);
+    fade();
+    sound.setFilmPlaying(false);
+    fade();
+    expect(atlas.paused).toBe(true);
+    sound.setFilmPlaying(false);
+    expect(atlas.paused).toBe(false);
+  });
 });
 
 describe('land sound', () => {
@@ -474,6 +518,29 @@ describe('battle sounds', () => {
     expect(sources[1].start.mock.calls[0][0]).toBeCloseTo(0.6);
     sound.cancelBattleSounds();
     expect(sources.every((s) => s.stop.mock.calls.length === 1)).toBe(true);
+  });
+
+  it('scales future strike scheduling by playback rate and drops already-played strikes on speed change', async () => {
+    await sound.unlockSound();
+    const cues: Array<{ t: number; sound: 'bow' | 'arrowHit' | 'clash'; seed: number }> = [
+      { t: 0, sound: 'bow', seed: 4 },
+      { t: 400, sound: 'arrowHit', seed: 4 },
+      { t: 800, sound: 'clash', seed: 2 },
+    ];
+    // At 4x from animation start, an 800ms impact lands at 200ms wall time.
+    sound.playBattleSounds(cues, 0, 4, false);
+    expect(played()).toEqual(['fx/bow-release-2.m4a', 'fx/arrow-impact-2.m4a', 'fx/sword-clash-3.m4a']);
+    expect(sources[0].start.mock.calls[0][0]).toBeCloseTo(0);
+    expect(sources[1].start.mock.calls[0][0]).toBeCloseTo(0.1);
+    expect(sources[2].start.mock.calls[0][0]).toBeCloseTo(0.2);
+
+    // Mid-battle speed change at 420ms animation elapsed (just 20ms after the 400ms strike played),
+    // switching to 2x: the already-played 0ms and 400ms cues must NOT replay, while the future 800ms
+    // strike cancels and reschedules at (800 - 420) / 2 = 190ms wall time.
+    sources.length = 0;
+    sound.playBattleSounds(cues, 420, 2, true);
+    expect(played()).toEqual(['fx/sword-clash-3.m4a']);
+    expect(sources[0].start.mock.calls[0][0]).toBeCloseTo(0.19);
   });
 
   it('is silent when effects are muted', async () => {

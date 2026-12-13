@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
-import { rememberSeat, rememberedSeat, type ServerStatus } from '../remote';
+import { rememberSeat, rememberedSeat, setServerBase, type ServerStatus } from '../remote';
 import { configFromLobby, type StagingState } from '../staging';
 import { newLobby } from '../lobby';
 import type { PlayerView } from '../types';
@@ -46,6 +46,7 @@ afterEach(async () => {
     useGame.getState().leaveOnline();
   });
   container.remove();
+  setServerBase('');
   setOnlineApi();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -54,10 +55,10 @@ afterEach(async () => {
 const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
 
 it.each([true, false])('offers explicit reclaim after an invalid saved credential only to loopback (local=%s)', async (isLocal) => {
-  rememberSeat({ seat: 0, name: 'Host', gameId: 'old-game', token: 'expired-token' });
+  rememberSeat({ seat: 0, name: 'Host', gameId: 'old-game', token: 'expired-token', room: isLocal ? '' : 'https://relay.playlegatum.com/rooms/r' });
   const currentStatus = { ...status, is_local: isLocal };
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify(currentStatus) }));
-  if (isLocal) hostThisTab(); else joinedFromThisTab();
+  if (isLocal) hostThisTab(); else joinedFromThisTab('https://relay.playlegatum.com/rooms/r');
   await useGame.getState().boot();
   sockets[0].open();
   expect(sockets[0].sent).toEqual([{ type: 'join', seat: 0, name: 'Host', token: 'expired-token' }]);
@@ -93,13 +94,13 @@ it.each([true, false])('offers explicit reclaim after an invalid saved credentia
     sockets[2].push({ type: 'view', view: { turn: 5, me: 0, team: 0, units: [], cities: [], players: [], finished: false } as unknown as PlayerView });
   });
   expect(sockets[2].sent.at(-1)).toEqual({ type: 'join', seat: 0, name: 'Host', token: 'fresh-token' });
-  expect(rememberedSeat()).toEqual({ seat: 0, name: 'Host', gameId: 'restarted', token: 'fresh-token' });
+  expect(rememberedSeat()).toEqual({ seat: 0, name: 'Host', gameId: 'restarted', token: 'fresh-token', room: isLocal ? '' : 'https://relay.playlegatum.com/rooms/r' });
   expect(useGame.getState()).toMatchObject({ screen: 'game', busy: null, error: null, net: { conn: 'open', credentialRejected: false } });
   expect(button('Reclaim my seat')).toBeUndefined();
 });
 
 it('does not offer reclaim for an unrelated error or an ordinary explicit Join', async () => {
-  rememberSeat({ seat: 0, name: 'Host', gameId: 'old-game', token: 'expired-token' });
+  rememberSeat({ seat: 0, name: 'Host', gameId: 'old-game', token: 'expired-token', room: '' });
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify(status) }));
   hostThisTab();
   await useGame.getState().boot();
@@ -116,7 +117,7 @@ it('disables Leave with a reason while disconnected, then retains UI ownership u
   const { seed: _seed, ...config } = configFromLobby(newLobby('host', '7'));
   const state: StagingState = { room_id: 'room', config, occupants: config.seats.map((s, i) => i < 2
     ? { name: i === 0 ? 'Host' : 'Alice', faction: s.faction, ready: false, connected: true, is_host: i === 0 } : null) };
-  rememberSeat({ seat: 1, name: 'Alice', gameId: null, roomId: 'room', token: 'secret' });
+  rememberSeat({ seat: 1, name: 'Alice', gameId: null, roomId: 'room', token: 'secret', room: '' });
   useGame.setState({ screen: 'staging', net: { status: { ...status, is_local: false, staging: state }, seats: [], mySeat: null, conn: 'closed' } });
   await act(async () => root.render(createElement(StagingScreen)));
   await act(async () => {

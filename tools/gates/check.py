@@ -15,6 +15,8 @@ verdict per line) it also checks that each required reviewer has a comment namin
 
 By changed path:
   every branch            hygiene.py           secrets, personal data, saves, large binaries, dead code markers
+  every branch            commit_identity.py   GitHub noreply addresses on the branch's commits carry the right
+                                               account number (a mistyped number credits a stranger)
   every branch            public-claims.py     README counts against the code: peoples and their names, eras,
                                                technologies (the docs reviewer checks the other public claims)
   app/src                 e2e-strings.py       browser specs (app/e2e) that still expect a string the branch removes
@@ -189,7 +191,8 @@ def run_checks(repo, base, tip, kinds, skip, land):
     """[(check name, seconds, [finding lines])] for the deterministic checks the changed paths call for. LAND is the
     ref the branch lands on (CI has origin/master and no local master): the checks read master's rules there."""
     plan = [("hygiene", lambda: load("hygiene").check(repo, base, tip, rules_ref=land)[0]),
-            ("public-claims", lambda: load("public-claims").check(repo, tip))]
+            ("public-claims", lambda: load("public-claims").check(repo, tip)),
+            ("commit-identity", lambda: load("commit_identity").check(repo, base, tip))]
     if any(f.startswith("app/src/") for f in kinds["code"]):
         plan.append(("e2e-strings", lambda: load("e2e-strings").check(repo, base, tip)))
     if kinds["engine"]:

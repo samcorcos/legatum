@@ -25,7 +25,7 @@
 //! `wars` records the seat's fronts (living rival teams at War with it) at the start of each
 //! turn and every war and Peace that began for it (`rush_ladder/wars.rs`).
 //! `--assembly-trace 1` adds `assembly_capture` to each row: how far every seat's waiting
-//! operations got towards the safe target capture of gene `operation_assembly_capture`, and
+//! operations got towards safely occupying their empty 0 HP target, and
 //! every empire's faction and final cities, VP and survival, and the captures and final owner of
 //! every city a waiting operation found at 0 HP (docs/sim-results/ai-quality/operation-assembly-capture/).
 //! Decision traces are optional separate JSONL files (inclusive window) with the measured
@@ -87,7 +87,7 @@ struct Args {
 
 fn arm(spec: &str) -> (String, AiParams, serde_json::Map<String, Value>) {
     let (label, genes) = spec.split_once(':').unwrap_or((spec, ""));
-    let mut value = serde_json::to_value(AiParams::builtin()).expect("params json");
+    let mut p = AiParams::builtin();
     let mut exps = serde_json::Map::new();
     for kv in genes.split(',').filter(|s| !s.is_empty()) {
         let (k, v) = kv
@@ -105,16 +105,9 @@ fn arm(spec: &str) -> (String, AiParams, serde_json::Map<String, Value>) {
             );
             continue;
         }
-        let decisions = value["decisions"]
-            .as_object_mut()
-            .expect("decisions object");
-        assert!(decisions.contains_key(k), "unknown gene {k}");
-        decisions.insert(
-            k.into(),
-            json!(v.parse::<i64>().expect("integer gene value")),
-        );
+        let parsed = v.parse::<i32>().expect("integer gene value");
+        assert!(p.set_decision_override(k, parsed), "unknown gene {k}");
     }
-    let mut p: AiParams = serde_json::from_value(value).expect("params");
     p.name = label.into();
     p.validate().unwrap_or_else(|e| panic!("{label}: {e}"));
     experiments(&exps);
@@ -748,5 +741,30 @@ fn main() {
             mean(&|g| g["army_at"]["40"].as_f64().unwrap_or(0.0)),
             mean(&|g| g["joined"].as_f64().unwrap_or(0.0)),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arm_preserves_equal_default_override_for_hard_sparta() {
+        let (label, params, _) = arm("sparta-override:army_hard_extra=2,sparta_march_min_hp=20");
+        assert_eq!(label, "sparta-override");
+        let brain = ScriptedBrain::with_params(
+            Faction::Sparta,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+            &params,
+        );
+        let d = brain.decisions.for_faction(Faction::Sparta);
+        assert_eq!(d.army_hard_extra, 2);
+        assert_eq!(d.sparta_march_min_hp, 20);
+        assert_eq!(d.recover_hp, 20);
+        // Unspecified Hard Sparta overrides still apply.
+        assert_eq!(d.sparta_conquest_bundle, 0);
+        assert_eq!(d.sparta_force_campaign, 0);
     }
 }

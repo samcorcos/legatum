@@ -4,11 +4,17 @@ import { HapticsSettings } from './HapticsSettings';
 import { SoundSettings } from './SoundSettings';
 import { CombatFxSettings } from './CombatFxSettings';
 import { DisplaySettings } from './DisplaySettings';
+import { CampaignSettings } from './Campaigns';
+import { usePhoneLayout } from './usePhoneLayout';
+import { buildLabel } from '../buildLabel';
+import { buildTime } from '../buildTime';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  // A phone's title has no version line over its painting, so the version is here.
+  const phone = usePhoneLayout();
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -39,11 +45,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       </header>
       <div className="settings-body">
         <AdvisorSettings />
+        <CampaignSettings />
         <HapticsSettings />
         <SoundSettings />
         <CombatFxSettings />
         <DisplaySettings />
       </div>
+      {phone && <p className="settings-version">{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</p>}
     </dialog>
   );
 }

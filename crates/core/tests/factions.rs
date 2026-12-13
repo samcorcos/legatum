@@ -725,7 +725,8 @@ fn building_prices_purchases_and_settler_sequence_apply_once() {
                 (b != BuildingKind::GreatLibrary
                     && data::building_family(b) != BuildingKind::Walls
                     && data::available_to_faction(f, building(b)))
-                .then_some(cost * 2)
+                // Every technology is known, Banking included: 180%.
+                .then_some(cost * 180 / 100)
             );
         }
     }
@@ -1254,10 +1255,25 @@ fn fulfill_goal(s: &mut GameState) {
                 .insert(BuildingKind::ImperialDiwan);
             s.player_mut(P).diwan_city = Some(c);
         }
-        // The broadcast and the retirement of veterans are actions: the action marks the goal done
-        // (see `rules::actions` tests for what they require).
-        Faction::Athens | Faction::Sparta | Faction::Aztecs => {
+        // The broadcast, retirement of veterans, New Fire and Scorched Earth are actions: the
+        // action marks the goal done (see `rules::actions` and `russia` tests for what they require).
+        Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => {
             s.player_mut(P).faction_goal_done = true
+        }
+        Faction::Inca => {
+            for i in 0..5 {
+                let c = city(s, at(4 + (i % 3) * 10, 4 + (i / 3) * 10));
+                let city = s.cities.get_mut(&c).unwrap();
+                city.population = 1;
+                city.buildings = [
+                    BuildingKind::Granary,
+                    BuildingKind::Mill,
+                    BuildingKind::Supermarket,
+                    BuildingKind::Roadworks,
+                ]
+                .into_iter()
+                .collect();
+            }
         }
         f => {
             let n = if f == Faction::Germany { 5 } else { 3 };
@@ -1301,7 +1317,10 @@ fn every_goal_requires_own_state_out_of_resistance_and_awards_its_vp_once() {
         assert!(!goals::reached(&s, P));
         fulfill_goal(&mut s);
         assert!(goals::reached(&s, P), "{f:?}");
-        let action_goal = matches!(f, Faction::Athens | Faction::Sparta | Faction::Aztecs);
+        let action_goal = matches!(
+            f,
+            Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia
+        );
         if !matches!(
             f,
             Faction::Switzerland
@@ -1394,7 +1413,7 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
                 s.player_mut(P).gold = goal - 1;
             }
             // Action goals have no threshold: their requirements are validated in `rules::actions`.
-            Faction::Athens | Faction::Sparta | Faction::Aztecs => continue,
+            Faction::Athens | Faction::Sparta | Faction::Aztecs | Faction::Russia => continue,
             // A rival holds the goal's city: its founder no longer scores.
             Faction::India | Faction::Egypt | Faction::Rome => {
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
@@ -1420,6 +1439,12 @@ fn goal_thresholds_do_not_accept_nearly_complete_empires_or_allied_territory() {
             Faction::Mongols => {
                 // A rival holds the Station's city: Mongols itself no longer scores.
                 s.cities.values_mut().next().unwrap().owner = PlayerId(1);
+            }
+            Faction::Inca => {
+                // Losing cities drops net Food surplus below +50.
+                for c in s.cities.values_mut() {
+                    c.owner = PlayerId(1);
+                }
             }
         }
         assert!(!goals::reached(&s, P), "{f:?}");
@@ -1553,10 +1578,11 @@ fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
     assert_eq!(
         skips,
         vec![
-            (Faction::Aztecs, TechId::Horsemanship),
             (Faction::Aztecs, TechId::Chivalry),
             (Faction::Egypt, TechId::BronzeWorking),
             (Faction::Egypt, TechId::AssemblyLine),
+            (Faction::Inca, TechId::Currency),
+            (Faction::Inca, TechId::Banking),
         ]
     );
     // The Nile takes all Production, so Egypt's cards drop the lines that only add Production
@@ -1593,7 +1619,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     );
     assert!(s.player(PlayerId(1)).techs.is_empty());
     assert!(s.player(PlayerId(2)).techs.is_empty());
-    // Egypt's research screen counts four Ancient technologies, without Bronze Working.
+    // Egypt's research screen counts five Ancient technologies, without Bronze Working.
     let v = legatum_core::view::player_view(&s, P);
     assert_eq!(
         v.research.skipped,
@@ -1601,7 +1627,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     );
     assert_eq!(
         (v.research.era, v.research.era_total, v.research.era_known),
-        (0, 4, 0)
+        (0, 5, 0)
     );
     assert!(
         !v.research
@@ -1610,7 +1636,7 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
             .any(|o| o.tech == TechId::BronzeWorking)
     );
     let india = legatum_core::view::player_view(&s, PlayerId(1));
-    assert_eq!((india.research.era_total, india.research.era_known), (5, 0));
+    assert_eq!((india.research.era_total, india.research.era_known), (6, 0));
     // Egypt never researched it, so it gives no one a diffusion discount.
     assert_eq!(
         economy::tech_cost(&s, PlayerId(1), TechId::BronzeWorking).total,
@@ -1637,15 +1663,15 @@ fn research_cards_show_only_what_helps_the_faction() {
     for f in Faction::ALL {
         for tech in TechId::ALL {
             // Chivalry lost Castle; without the proposed Gold bonus, Aztecs skip it. Horsemanship
-            // holds only the Cataphract, a horse unit the Aztecs never field.
+            // also adds Production to Pastures, so the Aztecs research it.
             let has = data::tech_has_benefit(rules, f, tech);
             // The Nile: Egypt has no Production, so Bronze Working (Workshops) gives it nothing.
             // Industrialization still reveals Coal, which its Industrial-era units need.
             // Assembly Line's wonder needs a Factory, which Egypt can never build.
             let skipped = (f == Faction::Egypt
                 && matches!(tech, TechId::BronzeWorking | TechId::AssemblyLine))
-                || (f == Faction::Aztecs
-                    && matches!(tech, TechId::Horsemanship | TechId::Chivalry));
+                || (f == Faction::Aztecs && tech == TechId::Chivalry)
+                || (f == Faction::Inca && matches!(tech, TechId::Currency | TechId::Banking));
             assert_eq!(has, !skipped, "{f:?} {tech:?}");
         }
     }
@@ -1657,7 +1683,7 @@ fn research_cards_show_only_what_helps_the_faction() {
         data::tech_card_effects(TechId::FusionPower),
         vec![
             "+5 Production in every city",
-            "Factories and Research Labs need no Coal or Oil"
+            "Factories, Stock Exchanges and Research Labs no longer need Coal or Oil"
         ]
     );
 

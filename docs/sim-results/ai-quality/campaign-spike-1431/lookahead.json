@@ -1,0 +1,139 @@
+{
+  "stopgap_master": {
+    "all": {
+      "capture_rate": 0.7274305555555556,
+      "units_lost": 1.546875,
+      "mean_capture_turns": 5.39618138424821,
+      "fights": 1152
+    },
+    "ratio<2": {
+      "capture_rate": 0.5798611111111112,
+      "units_lost": 2.6597222222222223,
+      "mean_capture_turns": 6.323353293413174,
+      "fights": 576
+    },
+    "ratio>=2": {
+      "capture_rate": 0.875,
+      "units_lost": 0.4340277777777778,
+      "mean_capture_turns": 4.781746031746032,
+      "fights": 576
+    },
+    "ratio>=2,bystander": {
+      "capture_rate": 0.8680555555555556,
+      "units_lost": 0.4513888888888889,
+      "mean_capture_turns": 4.792,
+      "fights": 288
+    },
+    "ratio>=2,hills": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    },
+    "ratio>=2,no bystander": {
+      "capture_rate": 0.8819444444444444,
+      "units_lost": 0.4166666666666667,
+      "mean_capture_turns": 4.771653543307087,
+      "fights": 288
+    },
+    "ratio>=2,river": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    },
+    "ratio>=2,screen": {
+      "capture_rate": 1.0,
+      "units_lost": 0.2222222222222222,
+      "mean_capture_turns": 5.166666666666667,
+      "fights": 72
+    },
+    "ratio>=2,screen4": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    },
+    "ratio>=2,start 6 out": {
+      "capture_rate": 0.8888888888888888,
+      "units_lost": 0.4236111111111111,
+      "mean_capture_turns": 5.265625,
+      "fights": 288
+    },
+    "screen4": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    }
+  },
+  "lookahead_512_w600": {
+    "all": {
+      "capture_rate": 0.7743055555555556,
+      "units_lost": 1.2526041666666667,
+      "mean_capture_turns": 5.316143497757848,
+      "fights": 1152
+    },
+    "ratio<2": {
+      "capture_rate": 0.6597222222222222,
+      "units_lost": 2.170138888888889,
+      "mean_capture_turns": 6.2105263157894735,
+      "fights": 576
+    },
+    "ratio>=2": {
+      "capture_rate": 0.8888888888888888,
+      "units_lost": 0.3350694444444444,
+      "mean_capture_turns": 4.65234375,
+      "fights": 576
+    },
+    "ratio>=2,bystander": {
+      "capture_rate": 0.8888888888888888,
+      "units_lost": 0.3333333333333333,
+      "mean_capture_turns": 4.6640625,
+      "fights": 288
+    },
+    "ratio>=2,hills": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    },
+    "ratio>=2,no bystander": {
+      "capture_rate": 0.8888888888888888,
+      "units_lost": 0.3368055555555556,
+      "mean_capture_turns": 4.640625,
+      "fights": 288
+    },
+    "ratio>=2,river": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    },
+    "ratio>=2,screen": {
+      "capture_rate": 1.0,
+      "units_lost": 0.05555555555555555,
+      "mean_capture_turns": 5.0,
+      "fights": 72
+    },
+    "ratio>=2,screen4": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    },
+    "ratio>=2,start 6 out": {
+      "capture_rate": 0.9027777777777778,
+      "units_lost": 0.3472222222222222,
+      "mean_capture_turns": 5.157692307692308,
+      "fights": 288
+    },
+    "screen4": {
+      "capture_rate": 0.0,
+      "units_lost": -0.0,
+      "mean_capture_turns": 0.0,
+      "fights": 0
+    }
+  },
+  "command": "combat_lab --campaign-compare OUT --repeats 2 --campaign-search 512"
+}

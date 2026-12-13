@@ -1,6 +1,5 @@
-// The top bar's Age card. While a card's price can be paid it is the gilt call: your VP count and "1 point ready",
-// opening the card's Pay plate. Otherwise it is a quiet line naming the newest open card and how far you are
-// ("Tribute 300 of 450 Gold"), so the card is always in view on a short screen; a click scrolls the sidebar to it.
+// The chip opens the leading ready card's Pay plate. While no card can be paid,
+// it shows the newest open card's progress and scrolls to that card on click.
 import { ageCards, pendingAgePayment, pointsReady, readyCard, vpWords } from '../../ageCards';
 import type { Order, OrderError, PlayerView } from '../../types';
 import { VpHex, progressWords } from './AgeCardFace';
@@ -26,11 +25,19 @@ export function PointReadyChip({ view, orders, errors }: { view: PlayerView; ord
   }
   const mine = view.standings.find((s) => s.team === view.team);
   const count = mine ? `${mine.vp} of ${mine.target} VP` : '';
+  const readyCount = cards.filter((c) => c.status === 'ready').length;
+  const readyLabel = pointsReady(card, readyCount);
+  const payout = vpWords(card.vp);
+  const onePerTurn = readyCount > 1 ? 'Pay one Age card per turn. ' : '';
+  const accessibleLabel = readyCount > 1
+    ? `${readyLabel}. ${onePerTurn}Pay the ${card.name} for ${payout}`
+    : `${readyLabel}: pay the ${card.name}`;
   return <button type="button" className="vp-ready-chip" data-testid="point-ready" aria-haspopup="dialog"
-    title={`${card.age}: you can pay the ${card.name} for ${vpWords(card.vp)}`}
-    aria-label={`${count ? `${count}. ` : ''}${pointsReady(card)}: pay the ${card.name}`} onClick={() => open(card.era)}>
+    title={`${onePerTurn}${card.age}: you can pay the ${card.name} for ${payout}`}
+    aria-label={`${count ? `${count}. ` : ''}${accessibleLabel}`}
+    onClick={() => open(card.era)}>
     <VpHex vp={card.vp} size={18} />
     {count && <span className="vp-ready-count">{count}</span>}
-    <em>{pointsReady(card)}</em>
+    <em>{readyLabel}</em>
   </button>;
 }

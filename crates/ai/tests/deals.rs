@@ -68,10 +68,15 @@ fn set_armies(v: &mut PlayerView, values: &[(PlayerId, i32)]) {
     }
 }
 
-/// Plain-Hard Sparta policy (`sparta_search_only` = 1): Peace judged on strength and danger.
+/// The pre-8.8.1 plain-Hard Sparta war policy: Peace judged on strength and danger.
 fn brain() -> ScriptedBrain {
     let mut brain = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
-    brain.decisions.sparta_search_only = 1;
+    brain.decisions.sparta_conquest_bundle = 0;
+    brain.decisions.sparta_force_campaign = 0;
+    brain.decisions.sparta_strike_min_hp = 50;
+    brain.decisions.sparta_expedition_min_hp = 60;
+    brain.decisions.sparta_march_min_hp = 30;
+    brain.decisions.sparta_capture_heal_forecast = 0;
     brain
 }
 
@@ -94,6 +99,7 @@ fn offered(s: &GameState, from: u8, kind: TreatyKind, gold: i32) -> GameState {
                 kind,
                 gold,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -140,6 +146,7 @@ fn a_losing_ai_pays_a_fifth_of_its_gold_for_a_truce_and_only_with_deals_on() {
         kind: TreatyKind::Peace,
         gold,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     // Without deals the offer is plain, as before.
     assert_eq!(choices(&view_with(&at_war(50, false), &losing)), [peace(0)]);
@@ -199,6 +206,7 @@ fn open_borders_offer(to: u8) -> Order {
         kind: TreatyKind::OpenBorders,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     }
 }
 
@@ -325,7 +333,12 @@ fn hard_gives_a_little_gold_to_a_partner_fighting_the_leader_it_fights() {
             PlayerId(0),
             legatum_core::AiDifficulty::Hard,
         );
-        brain.decisions.sparta_search_only = 1;
+        brain.decisions.sparta_conquest_bundle = 0;
+        brain.decisions.sparta_force_campaign = 0;
+        brain.decisions.sparta_strike_min_hp = 50;
+        brain.decisions.sparta_expedition_min_hp = 60;
+        brain.decisions.sparta_march_min_hp = 30;
+        brain.decisions.sparta_capture_heal_forecast = 0;
         brain
             .orders(&v)
             .into_iter()

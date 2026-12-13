@@ -8,7 +8,7 @@ import { closeTips } from '../Tip';
 import { Kbd } from '../bits';
 import { useCoarsePointer } from '../useCoarsePointer';
 import { counted } from '../../plural';
-import { UNSUPPLIED_PERCENT, ageCards, payAgeCard, paymentWords, priceWords, riskLine, vpWords, type AgeCard } from '../../ageCards';
+import { UNSUPPLIED_PERCENT, ageCards, payAgeCard, paymentWords, priceWords, riskLine, tributeFoodPerTurn, vpWords, type AgeCard } from '../../ageCards';
 import type { PlayerView, UnitId } from '../../types';
 import { VpHex } from './AgeCardFace';
 import { useAgePay } from './payDialog';
@@ -30,6 +30,13 @@ export function payRows(view: PlayerView, card: AgeCard): Row[] {
         ...(income > 0 ? [{ label: 'Turns to earn it back', value: `${Math.ceil(price.amount / income)}` }] : []),
       ];
     }
+    case 'Food': {
+      const perTurn = tributeFoodPerTurn(view);
+      return [
+        { label: 'Your surplus Food', value: `+${perTurn} a turn` },
+        ...(perTurn > 0 ? [{ label: 'Cities stop growing', value: `about ${counted(Math.ceil(price.amount / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
+      ];
+    }
     case 'Science': {
       const perTurn = view.economy.science_per_turn.total;
       const now = Math.min(card.current, price.amount);
@@ -46,7 +53,8 @@ export function payRows(view: PlayerView, card: AgeCard): Row[] {
       { label: price.resources.length === 1 ? 'Resource given up' : 'Resources given up', value: price.resources.join(', ') },
       { label: price.resources.length === 1 ? 'Your units that use it' : 'Your units that use them', value: `${card.unitsHit}` },
       { label: 'Their strength', value: `−${UNSUPPLIED_PERCENT}%`, tone: 'neg' },
-      { label: 'Supply returns', value: `turn ${view.turn + price.turns}` },
+      // Core lifts the Levy as turn `paid + turns` ends, so supply is back the turn after (`levy_text`'s "until turn N").
+      { label: 'Supply returns', value: `turn ${view.turn + price.turns + 1}` },
     ];
     case 'People': return card.cities.map((c) => ({ label: c.name, value: `${c.population} → ${c.population - c.lost} people`, tone: 'neg' as const }));
     case 'Captures': return [];

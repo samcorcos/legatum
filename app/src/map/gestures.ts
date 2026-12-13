@@ -3,12 +3,30 @@ import type { Camera } from './render';
 export type Point = { x: number; y: number };
 type Size = { w: number; h: number };
 export const MIN_ZOOM = 0.28;
+/** Lower zoom floor used when fitting an entire large map into a viewport. */
+export const FIT_MIN_ZOOM = 0.12;
 export const MAX_ZOOM = 2.4;
 export const LONG_PRESS_MS = 550;
 
+export type WorldBounds = { minX: number; maxX: number; minY: number; maxY: number };
+
+/** Compute a centered camera that fits the entire world bounds inside `size` with padding. */
+export function fitWorldCamera(bounds: WorldBounds, size: Size, padding = 24): Camera {
+  const worldW = Math.max(1, bounds.maxX - bounds.minX);
+  const worldH = Math.max(1, bounds.maxY - bounds.minY);
+  const availW = Math.max(1, size.w - padding * 2);
+  const availH = Math.max(1, size.h - padding * 2);
+  const fit = Math.min(availW / worldW, availH / worldH);
+  return {
+    x: (bounds.minX + bounds.maxX) / 2,
+    y: (bounds.minY + bounds.maxY) / 2,
+    zoom: Math.max(FIT_MIN_ZOOM, Math.min(MAX_ZOOM, fit)),
+  };
+}
+
 /** Keep the world point under `from` anchored under `to`, including at the zoom limits. */
-export function zoomCamera(camera: Camera, size: Size, from: Point, to: Point, factor: number): Camera {
-  const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, camera.zoom * factor));
+export function zoomCamera(camera: Camera, size: Size, from: Point, to: Point, factor: number, minZoom = MIN_ZOOM): Camera {
+  const zoom = Math.max(minZoom, Math.min(MAX_ZOOM, camera.zoom * factor));
   return {
     zoom,
     x: camera.x + (from.x - size.w / 2) / camera.zoom - (to.x - size.w / 2) / zoom,
@@ -33,7 +51,7 @@ const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 /** Pointer bookkeeping is independent of React, hex selection and orders. Cancellation never commits. */
-export function gestureStep(state: Gesture, event: GestureEvent, camera: Camera, size: Size): { state: Gesture; camera: Camera; intent?: Intent } {
+export function gestureStep(state: Gesture, event: GestureEvent, camera: Camera, size: Size, minZoom = MIN_ZOOM): { state: Gesture; camera: Camera; intent?: Intent } {
   if (event.type === 'down') {
     const contact = { ...event, origin: event.point };
     const contacts = [...state.contacts.filter((p) => p.id !== event.id), contact];
@@ -58,7 +76,7 @@ export function gestureStep(state: Gesture, event: GestureEvent, camera: Camera,
   let next = { ...state, contacts: state.contacts.map((p) => p.id === event.id ? { ...p, point: event.point } : p) };
   if (state.phase === 'pinch' && state.pinch && next.contacts.length >= 2) {
     const [a, b] = next.contacts.map((p) => p.point);
-    camera = zoomCamera(state.pinch.camera, size, state.pinch.midpoint, midpoint(a, b), gap(a, b) / state.pinch.distance);
+    camera = zoomCamera(state.pinch.camera, size, state.pinch.midpoint, midpoint(a, b), gap(a, b) / state.pinch.distance, minZoom);
   } else if (next.contacts.length === 1 && state.phase !== 'held') {
     if (state.phase === 'pending' && gap(contact.origin, event.point) > (contact.kind === 'mouse' ? 5 : 8)) {
       next.phase = contact.pathDrag && contact.kind === 'mouse' ? 'path' : 'pan';

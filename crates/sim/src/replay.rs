@@ -301,7 +301,7 @@ fn notable_events(state: &GameState, turn: u32, events: &[Event]) -> Vec<Notable
                 data::building_name(*building),
                 city(*id)
             ),
-            Event::PlayerEliminated { player: p } => format!("{} was eliminated", player(*p)),
+            Event::PlayerEliminated { player: p, .. } => format!("{} was eliminated", player(*p)),
             Event::FactionGoalCompleted {
                 player: p,
                 faction,
@@ -923,6 +923,7 @@ mod tests {
             },
             Event::PlayerEliminated {
                 player: PlayerId(0),
+                rebels: 0,
             },
             Event::FactionGoalCompleted {
                 player: PlayerId(1),

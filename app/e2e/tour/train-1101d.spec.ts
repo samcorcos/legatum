@@ -204,9 +204,12 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
       store.setState({ views: views as never });
     }, { id: setup.walled, name: city.name });
     await stageHallReport(page, events);
-    await showMoment(page, city.name);
+    const award = page.getByTestId('vp-takeover');
+    await expect(award).toHaveAttribute('data-amount', '1');
+    await expect(award.getByTestId('vp-how')).toContainText(city.name);
     await park(page, size);
     await shot(page, size, 'd31-capital-taken-card');
+    await award.getByRole('button', { name: /^Continue/ }).click();
     await dismissCelebrations(page);
     const report = await reportNow(page);
     await expect(report).toContainText('original capital');
@@ -224,7 +227,7 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
     await shot(page, size, 'd33-capital-taken-rival-card');
     await dismissCelebrations(page);
     // The ledger with a capital taken.
-    await page.locator('.vp .vhc-head button.link').click();
+    await page.getByTestId('leader-ribbon-ledger').click();
     const sheet = page.getByTestId('objective-sheet');
     await expect(sheet.locator('.sl-table')).toBeVisible();
     await sheet.locator('[data-row="capitals-held"]').scrollIntoViewIfNeeded();

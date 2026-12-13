@@ -100,7 +100,7 @@ it.skipIf(!available)('scores Mongols sites like everyone else: no spaced-networ
   const game = new Game(Game.standard_setup('42', 'Mongols', 'India', 'A', 'B'));
   try {
     const v: PlayerView = JSON.parse(game.view(0));
-    const u = v.units.find((u) => u.owner === v.me && u.kind === 'Spearman')!;
+    const u = v.units.find((u) => u.owner === v.me && u.kind === 'Horseman')!;
     u.kind = 'Settler'; u.military = false;
     for (const t of v.tiles) { t.explored = true; t.visible = true; t.terrain = 'Grassland'; t.owner = null; }
     const positions = [{ q: 4, r: 4 }, { q: 8, r: 4 }, { q: 4, r: 8 }];

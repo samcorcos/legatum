@@ -26,8 +26,7 @@ fn local_unit_order(orders: &[Order], local: &std::collections::BTreeSet<UnitId>
             unit.is_some_and(|id| local.contains(&id))
         })
         .cloned()
-        // The archive predates the idle-order fold (2026-10-20): its AI Holds read as Sleep now,
-        // and the AI's one stay-put order is Skip.
+        // The archive predates the idle-order fold (2026-10-20): idle stay-put orders read as Skip.
         .map(|o| match o {
             Order::SleepUnit { unit, .. } => Order::SkipUnit { unit },
             o => o,

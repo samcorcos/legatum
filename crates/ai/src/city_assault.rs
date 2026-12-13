@@ -62,11 +62,7 @@ impl Planner<'_> {
                 .enemy_units
                 .iter()
                 .any(|u| u.military && u.pos == target.pos);
-            // Gene `relief_forecast`: a lone walker only takes the empty fallen city when no
-            // owner's unit stands by to step in first; otherwise the full forecast decides.
-            let relief = self.decisions.relief_forecast > 0
-                && !crate::opportunity::relief_units(self.view(), target.pos).is_empty();
-            if city.hp == 0 && !garrison && !relief {
+            if city.hp == 0 && !garrison {
                 if let Some(u) = self
                     .free(army)
                     .into_iter()
@@ -210,7 +206,7 @@ impl Planner<'_> {
             }
             let guaranteed_volley: i32 = arrivals
                 .iter()
-                .filter(|(u, to)| fires_from(u, *to, target.pos))
+                .filter(|(u, to)| self.fires_from(u, *to, target.pos))
                 .filter_map(|(u, _)| {
                     forecast_attack_mode(&self.attack_view(), u.id, target.pos, AttackMode::Ranged)
                 })
@@ -222,7 +218,7 @@ impl Planner<'_> {
                     )
                 })
                 .sum();
-            if !garrison && !relief && guaranteed_volley >= city.hp {
+            if !garrison && guaranteed_volley >= city.hp {
                 // Simultaneous ranged fire leaves an empty tile. Several melee
                 // arrivals would bounce instead of occupying it; reserve one survivor.
                 let capturer = arrivals
@@ -235,7 +231,7 @@ impl Planner<'_> {
                     .map(|(u, _)| u.id);
                 arrivals.retain(|(u, to)| {
                     crate::composition::shooter_only(u.kind, u.ranged)
-                        || fires_from(u, *to, target.pos)
+                        || self.fires_from(u, *to, target.pos)
                         || Some(u.id) == capturer
                 });
             }
@@ -253,12 +249,8 @@ impl Planner<'_> {
             if arrivals.is_empty() {
                 continue;
             }
-            let Some(capture_turn) = self.city_assault_turn(&arrivals, target.pos) else {
+            if self.city_assault_turn(&arrivals, target.pos).is_none() {
                 continue;
-            };
-            // Gene `charge_preview`: the shots go first, so a charge's preview counts them.
-            if self.decisions.charge_preview > 0 {
-                arrivals.sort_by_key(|(u, to)| !fires_from(u, *to, target.pos));
             }
             // Moving participants enter together. A traffic conflict must not leave a
             // lone front rank exposed while its supporting army stays behind.
@@ -270,7 +262,7 @@ impl Planner<'_> {
                     .collect(),
             );
             for (u, to) in arrivals {
-                if fires_from(u, to, target.pos) {
+                if self.fires_from(u, to, target.pos) {
                     self.mil_dest.insert(u.pos);
                     self.unit_order(
                         u.id,
@@ -279,8 +271,6 @@ impl Planner<'_> {
                             target: target.pos,
                         },
                     );
-                } else if to == target.pos && capture_turn > 0 && self.charge_loses(u, target.pos) {
-                    self.siege_hold(u, target.pos);
                 } else if to == target.pos {
                     self.assault_attacks.insert(u.id);
                     self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
@@ -305,7 +295,7 @@ impl Planner<'_> {
         // A Keshig in the Mongol bow siege keeps shooting until the city reaches zero HP.
         let first_volley: Vec<_> = arrivals
             .iter()
-            .filter(|(u, to)| fires_from(u, *to, target))
+            .filter(|(u, to)| self.fires_from(u, *to, target))
             .map(|(u, _)| u.id)
             .collect();
         let bow_siege = self.mongol_horde() && self.decisions.mongol_horde >= 3;
@@ -339,13 +329,6 @@ impl Planner<'_> {
             self.decisions.siege_window
         } else {
             4
-        };
-        // Gene `relief_forecast`: the owner's melee units that can step in relieve the city (and
-        // still count as attackers: the defender's orders are unknown).
-        let mut relief = if self.decisions.relief_forecast > 0 {
-            crate::opportunity::relief_units(&projected, target)
-        } else {
-            Vec::new()
         };
         for turn in 0..window {
             let city_hp = projected
@@ -432,6 +415,10 @@ impl Planner<'_> {
             }
             // Budget one possible melee response per visible supporting defender.
             // The tile's defending side retaliates once across these movement rounds.
+            // Do not leak the attacker's private research (e.g. Currency) onto hostile
+            // responders: only grant Coast embarkation when that owner has a visibly
+            // embarked unit on Coast.
+            let attacker_research = projected.research.clone();
             let mut responses = BTreeMap::<usize, Vec<(UnitId, UnitId)>>::new();
             for enemy in enemies.iter().filter(|e| {
                 crate::composition::charges(e.kind) && e.pos != target && !fired.contains(&e.id)
@@ -439,8 +426,22 @@ impl Planner<'_> {
                 let Some(enemy) = projected.units.iter().find(|u| u.id == enemy.id) else {
                     continue;
                 };
+                let seen_embarked = self.view().units.iter().any(|u| {
+                    u.owner == enemy.owner
+                        && self
+                            .view()
+                            .tile(u.pos)
+                            .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Coast))
+                });
                 projected.me = enemy.owner;
                 projected.team = projected.team_of(enemy.owner);
+                projected.research.known.clear();
+                if seen_embarked {
+                    projected
+                        .research
+                        .known
+                        .push(legatum_core::data::EMBARK_TECH);
+                }
                 let attack = projected
                     .units
                     .iter()
@@ -462,6 +463,7 @@ impl Planner<'_> {
             }
             projected.me = me;
             projected.team = team;
+            projected.research = attacker_research;
             // Movement rounds are steps, not whole turns. A later arrival can fight a
             // garrison exposed, or capture a city emptied, in an earlier movement round.
             let mut melee_rounds = BTreeMap::<usize, Vec<(UnitId, Hex)>>::new();
@@ -553,38 +555,7 @@ impl Planner<'_> {
                 }
                 projected.me = me;
                 projected.team = team;
-                let cleared = |v: &PlayerView| {
-                    v.cities.iter().any(|c| c.pos == target && c.hp == 0)
-                        && !v
-                            .units
-                            .iter()
-                            .any(|e| e.pos == target && e.military && v.at_war(v.me, e.owner))
-                };
-                if relief.is_empty() {
-                    crate::analysis::damage_tile_defender(&mut projected, target, melee_damage);
-                } else {
-                    // Blow by blow: a cleared city takes the next relief unit, which the
-                    // following blows fight; it is taken only when no relief is left.
-                    for &id in &capturers {
-                        if cleared(&projected)
-                            && !crate::opportunity::relieve(&mut projected, &mut relief, target)
-                        {
-                            break;
-                        }
-                        if let Some(f) =
-                            forecast_attack_mode(&projected, id, target, AttackMode::Melee)
-                        {
-                            crate::analysis::damage_tile_defender(
-                                &mut projected,
-                                target,
-                                f.expected_damage_to_defender,
-                            );
-                        }
-                    }
-                    if cleared(&projected) {
-                        crate::opportunity::relieve(&mut projected, &mut relief, target);
-                    }
-                }
+                crate::analysis::damage_tile_defender(&mut projected, target, melee_damage);
                 for u in &mut projected.units {
                     if let Some(damage) = unit_damage.get(&u.id) {
                         u.hp -= damage;
@@ -626,20 +597,13 @@ impl Planner<'_> {
         None
     }
 
-    /// Gene `charge_preview`: the engine's preview (this turn's ordered shots counted) has a melee
-    /// charge at `city` dying more often than not, or taking more damage than it deals.
-    pub(super) fn charge_loses(&self, u: &UnitView, city: Hex) -> bool {
-        self.decisions.charge_preview > 0
-            && self.melee_forecast(u, city).is_none_or(|f| {
-                f.loss_chance > 50 || f.expected_damage_to_attacker > f.expected_damage_to_defender
-            })
+    /// Whether an assault arrival can fire this turn from its current tile.
+    fn fires_from(&self, u: &UnitView, to: Hex, target: Hex) -> bool {
+        u.ranged > 0
+            && to == u.pos
+            && u.pos.distance(target) <= u.range
+            && self.ranged_unit_clear(u, u.pos, target)
     }
-}
-
-/// Whether an assault arrival fires this turn: it stays where it is with the city in range (a
-/// shooter's place, or a Keshig that cannot reach the city and holds within its bow's range).
-fn fires_from(u: &UnitView, to: Hex, target: Hex) -> bool {
-    u.ranged > 0 && to == u.pos && u.pos.distance(target) <= u.range
 }
 
 fn response_round(view: &PlayerView, unit: &UnitView, target: Hex) -> Option<usize> {
@@ -648,12 +612,14 @@ fn response_round(view: &PlayerView, unit: &UnitView, target: Hex) -> Option<usi
     }
     let path = view.movement_path(unit.owner, unit.kind, unit.pos, target)?;
     let mut moves = unit.max_moves;
+    let mut prev = unit.pos;
     for &h in &path {
-        let cost = view.tile(h)?.move_cost()?;
+        let cost = view.unit_step_cost_from(unit, prev, h)?;
         if !legatum_core::rules::movement::can_step(moves, unit.max_moves, cost) {
             return None;
         }
         moves = (moves - cost).max(0);
+        prev = h;
     }
     (!path.is_empty()).then_some(path.len())
 }
@@ -673,6 +639,22 @@ mod tests {
             view.faction_of(ME),
             7,
         )
+    }
+
+    #[test]
+    fn staged_keshig_needs_a_clear_shot() {
+        let fire_from = Hex::new(8, 8);
+        let obstacle = Hex::new(9, 8);
+        for (terrain, can_fire) in [(Terrain::Grassland, true), (Terrain::Forest, false)] {
+            let view = ViewBuilder::new(26, 18)
+                .faction(legatum_core::Faction::Mongols)
+                .city(9, ENEMY, CITY, 3)
+                .unit(1, ME, legatum_core::data::KESHIG_KIND, fire_from)
+                .terrain(obstacle, terrain)
+                .build();
+            let unit = &view.units[0];
+            assert_eq!(planner(&view).fires_from(unit, fire_from, CITY), can_fire);
+        }
     }
 
     #[test]
@@ -767,40 +749,6 @@ mod tests {
             Order::MoveUnit { to, .. } if *to == CITY)),
             "{:?}",
             p.orders
-        );
-    }
-
-    #[test]
-    fn relief_forecast_needs_a_second_attacker_for_the_unit_that_steps_in() {
-        // A fallen city with a nearly dead garrison and a partially wounded Spearman beside it that can
-        // relieve it (Fable seat, After the Riflemen: the swap-in beat every lone walk-in).
-        let mut view = ViewBuilder::new(26, 18)
-            .city(9, ENEMY, CITY, 3)
-            .unit(1, ME, UnitKind::Rifleman, Hex::new(9, 8))
-            .unit(2, ME, UnitKind::Rifleman, Hex::new(10, 7))
-            .unit_hp(50, ENEMY, UnitKind::Spearman, CITY, 5)
-            .unit_hp(51, ENEMY, UnitKind::Spearman, Hex::new(11, 8), 55)
-            .build();
-        view.cities[0].hp = 0;
-        let mut p = planner(&view);
-        let army = p.ctx.own_units.clone();
-        let lone = [(army[0], CITY)];
-        let both: Vec<_> = army.iter().map(|&u| (u, CITY)).collect();
-        assert_eq!(
-            p.city_assault_turn(&lone, CITY),
-            Some(0),
-            "gene off: no relief seen"
-        );
-        p.decisions.relief_forecast = 1;
-        assert_ne!(
-            p.city_assault_turn(&lone, CITY),
-            Some(0),
-            "the relief steps in"
-        );
-        assert_eq!(
-            p.city_assault_turn(&both, CITY),
-            Some(0),
-            "the second kills the relief"
         );
     }
 
@@ -990,5 +938,132 @@ mod tests {
             p.orders
         );
         assert!(p.retreats.contains(&UnitId(1)));
+    }
+
+    #[test]
+    fn coast_assault_response_counts_embark_and_rough_disembark_steps() {
+        let mut view = ViewBuilder::new(26, 18)
+            .city(1, ME, Hex::new(3, 8), 2)
+            .city(9, ENEMY, CITY, 3)
+            .terrain(Hex::new(9, 8), legatum_core::Terrain::Coast)
+            .terrain(Hex::new(8, 8), legatum_core::Terrain::Hills)
+            .terrain(Hex::new(9, 7), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(9, 9), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(10, 7), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(10, 9), legatum_core::Terrain::Mountains)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(8, 8))
+            .build();
+        view.research.known.push(legatum_core::TechId::Sailing);
+        let unit = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        // Path (8,8) Hills -> (9,8) Coast (1) -> (10,8) CITY (1) = 2 moves = round 2.
+        assert_eq!(
+            response_round(&view, unit, CITY),
+            Some(2),
+            "coastal assault response across Coast must be recognized as feasible in round 2"
+        );
+    }
+
+    #[test]
+    fn hostile_responder_does_not_inherit_attacker_currency_to_embark() {
+        // Attacker has Currency, enemy does not (and has no visibly embarked unit).
+        // Enemy Knight on land at (12,6) is boxed in by Mountains except Coast at (12,7).
+        // It must NOT inherit the attacker's Currency to cross Coast and kill the fragile
+        // Warrior charging 0-HP CITY from (12,8) -> (11,8) -> (10,8).
+        let mut view = ViewBuilder::new(26, 18)
+            .city(9, ENEMY, CITY, 3)
+            .terrain(Hex::new(12, 7), legatum_core::Terrain::Coast)
+            .terrain(Hex::new(12, 8), legatum_core::Terrain::Hills)
+            .terrain(Hex::new(13, 6), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(11, 6), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(12, 5), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(13, 5), legatum_core::Terrain::Mountains)
+            .terrain(Hex::new(11, 7), legatum_core::Terrain::Mountains)
+            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(12, 8), 10)
+            .unit(50, ENEMY, UnitKind::Knight, Hex::new(12, 6))
+            .build();
+        view.cities[0].hp = 0;
+        view.research.known.push(legatum_core::TechId::Sailing);
+        let p = planner(&view);
+        let u = p.ctx.own_units[0];
+        assert_eq!(
+            p.city_assault_turn(&[(u, CITY)], CITY),
+            Some(0),
+            "enemy without embarkation evidence must not inherit attacker's Currency to cross Coast"
+        );
+    }
+
+    #[test]
+    fn visibly_embarked_hostile_responder_can_disembark_without_attacker_currency() {
+        // Attacker lacks Currency, but the enemy Knight is visibly embarked on Coast.
+        // Both multi-step Coast -> Coast -> Hills and adjacent Coast -> Hills disembarkation
+        // must be recognized as feasible hostile responses that stop the fragile Warrior.
+        for (enemy_pos, label) in [
+            (Hex::new(12, 6), "Coast -> Coast -> Hills (round 2)"),
+            (Hex::new(12, 7), "adjacent Coast -> Hills (round 1)"),
+        ] {
+            let mut view = ViewBuilder::new(26, 18)
+                .city(9, ENEMY, CITY, 3)
+                .terrain(Hex::new(12, 6), legatum_core::Terrain::Coast)
+                .terrain(Hex::new(12, 7), legatum_core::Terrain::Coast)
+                .terrain(Hex::new(12, 8), legatum_core::Terrain::Hills)
+                .terrain(Hex::new(13, 6), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(11, 6), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(12, 5), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(13, 5), legatum_core::Terrain::Mountains)
+                .terrain(Hex::new(11, 7), legatum_core::Terrain::Mountains)
+                .unit_hp(1, ME, UnitKind::Spearman, Hex::new(12, 8), 10)
+                .unit(50, ENEMY, UnitKind::Knight, enemy_pos)
+                .build();
+            view.cities[0].hp = 0;
+            assert!(view.research.known.is_empty());
+            let p = planner(&view);
+            let u = p.ctx.own_units[0];
+            assert_eq!(
+                p.city_assault_turn(&[(u, CITY)], CITY),
+                None,
+                "visibly embarked enemy must be able to disembark to respond ({label})"
+            );
+        }
+    }
+
+    #[test]
+    fn support_arrival_steps_accounts_for_unbridged_river_crossing() {
+        let start = Hex::new(8, 8);
+        let mid = Hex::new(9, 8);
+        let mut view = ViewBuilder::new(26, 18)
+            .city(9, ENEMY, CITY, 3)
+            .unit(1, ME, UnitKind::Spearman, start)
+            .build();
+        // Surround `mid` with Mountains so the only 2-step route goes start -> mid -> CITY.
+        for nb in start.neighbors() {
+            if nb != mid
+                && let Some(i) = view.index(nb)
+            {
+                view.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
+            }
+        }
+        // Put an unbridged river between mid and CITY: Spearman (2 moves) spends 1 to enter mid
+        // and needs 2 (1 + 1 river) to enter CITY, so it cannot arrive this turn.
+        let dir = mid.direction_to(CITY).unwrap();
+        let opp = (dir + 3) % 6;
+        let mi = view.index(mid).unwrap();
+        let ci = view.index(CITY).unwrap();
+        view.tiles[mi].river |= 1 << dir;
+        view.tiles[ci].river |= 1 << opp;
+        let u = &view.units[0];
+        assert_eq!(
+            response_round(&view, u, CITY),
+            None,
+            "unbridged river on second step must prevent 1-turn arrival"
+        );
+        // Roads on both sides remove the extra move, allowing 1-turn arrival.
+        view.tiles[mi].road = 1;
+        view.tiles[ci].road = 1;
+        let u = &view.units[0];
+        assert_eq!(
+            response_round(&view, u, CITY),
+            Some(2),
+            "bridged river allows 2-step 1-turn arrival"
+        );
     }
 }

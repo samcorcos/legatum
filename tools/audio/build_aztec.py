@@ -9,7 +9,7 @@ Each page names the author and the licence, and gives the attribution "Alexandr 
 https://soundcloud.com/alexandr-zhelanov". A cloud session cannot reach opengameart.org: download the
 files on another machine.
 
-Run (python3 -I) last, after build_audio.py, import_0ad.py, build_later.py and build_gpl.py:
+Run (python3 -I) after build_audio.py, import_0ad.py and build_later.py (before build_pd_audio.py and build_air_guns.py):
   python3 -I tools/audio/build_aztec.py <dir with the four downloaded files>
   node app/scripts/audio-credits.mjs
 """

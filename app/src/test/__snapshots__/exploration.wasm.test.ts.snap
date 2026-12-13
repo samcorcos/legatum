@@ -86,7 +86,7 @@ exports[`WASM agree on fog-safe decisions, moves, ruin finds, and stopping 3`] =
     "reward": {
       "affordable": null,
       "amount": 40,
-      "balance": 10040,
+      "balance": 10042,
       "kind": "Gold",
     },
     "type": "RuinExplored",
@@ -208,19 +208,6 @@ exports[`automated rest retains normal fortification and healing in both engines
   80,
   6,
   "Explore",
-]
-`;
-
-exports[`blocked auto-explore stop preserves fortification and requests orders in both engines 1`] = `
-[
-  {
-    "q": 1,
-    "r": 4,
-  },
-  80,
-  6,
-  undefined,
-  true,
 ]
 `;
 

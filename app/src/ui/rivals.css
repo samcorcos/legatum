@@ -25,8 +25,7 @@
 .rivals .rv-status { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; padding: 2px 0 0 28px; }
 .rivals .rv-status:empty { display: none; }
 /* Deals: Open Borders with this empire, drawn like the Peace beside its name: emblem plus word, no box. */
-.rivals .rv-borders { display: inline-flex; align-items: center; gap: 3px; font: 500 10.5px var(--sans); color: var(--ink-2); white-space: nowrap; }
-.rivals .rv-rel { display: inline-flex; align-items: center; gap: 3px; font: 500 10.5px var(--sans); color: var(--ink-2); white-space: nowrap; }
+.rivals .rv-borders, .rivals .rv-rel { display: inline-flex; align-items: center; gap: 3px; font: 500 10.5px var(--sans); color: var(--ink-2); white-space: nowrap; }
 .rivals .rv-rel.war { color: var(--bad); font-weight: 600; }
 .rivals .rv-num { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
 .rivals .rv-num.strong { color: var(--bad); font-weight: 600; }
@@ -34,8 +33,6 @@
 .rivals .rv-vp b { font: 700 18px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .rivals .rv-vp small { font-size: 10px; color: var(--muted); font-variant-numeric: lining-nums; }
 .rivals .rv-hidden { grid-column: 3 / -1; text-align: right; color: var(--muted); font-style: italic; font-size: 11px; }
-.rivals .rv-bar { position: absolute; left: 7px; right: 4px; bottom: 2px; height: 2px; background: var(--panel-3); }
-.rivals .rv-bar i { display: block; height: 100%; background: var(--oi, var(--rule-2)); }
 /* The slim rail beside the unit dock on a short laptop screen: names and VP only. */
 @media (min-width: 961px) and (max-width: 1100px) and (max-height: 700px) {
   .game:has(.unit-panel) .rivals .rv-grid { grid-template-columns: minmax(0, 1fr) 36px; }

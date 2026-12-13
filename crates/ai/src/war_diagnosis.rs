@@ -61,9 +61,8 @@ impl ScriptedBrain {
                 .collect::<Vec<_>>()
         ));
         out.push(format!(
-            "hollow_leader {:?} | hollow_war_target {:?} | reads {:?}",
+            "hollow_leader {:?} | reads {:?}",
             p.hollow_leader().map(|t| t.0),
-            p.hollow_war_target().map(|t| t.0),
             v.players
                 .iter()
                 .filter(|o| o.alive && o.team != v.team && o.cities > 0)

@@ -21,16 +21,17 @@
 .dt-side { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; min-height: 120px; background: color-mix(in srgb, var(--panel-2) 45%, var(--panel)); min-width: 0; }
 .dt-side h2 { margin: 0; font: 700 11px/1.25 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
 .dt-terms { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.dt-term { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--control-border); background: var(--panel); }
-.dt-term .gold-step { min-width: 36px; min-height: 36px; }
-.dt-term input { width: 5.5ch; }
-.dt-term-unit { font: 500 12px/1.2 var(--sans); color: var(--ink-2); }
-.dt-remove { margin-left: auto; min-width: 36px; min-height: 36px; border: 0; background: none; color: var(--ink-2); font: 400 20px/1 var(--sans); cursor: pointer; }
+.dt-term { display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; padding: 5px 6px; border: 1px solid var(--control-border); background: var(--panel); }
+.dt-term .gold-step { min-width: 28px; min-height: 28px; }
+.dt-term input { width: 3.8ch; }
+.dt-term-unit { font: 500 12px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dt-remove { margin-left: auto; flex: none; min-width: 24px; min-height: 28px; border: 0; background: none; color: var(--ink-2); font: 400 20px/1 var(--sans); cursor: pointer; }
 .dt-remove:hover { color: var(--ink); }
 .dt-nothing { margin: 0; font: 500 13px/1.35 var(--sans); color: var(--ink-2); }
 .dt-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .dt-add-btn { min-height: 36px; padding: 6px 12px; border: 1px dashed var(--ink-2); background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
 .dt-add-btn:hover { border-style: solid; background: var(--panel-2); }
+.dt-spare { font-weight: 500; color: var(--ink-2); }
 .dt-forecast { margin: 0; font: 500 13px/1.35 var(--sans); color: var(--ink); }
 .dt-verdict { margin: 0; padding: 10px 14px; border: 1px solid var(--rule-2); font: 500 14px/1.4 var(--sans); color: var(--ink); }
 .dt-verdict.yes { border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--panel)); }

@@ -42,11 +42,11 @@ function niceTicks(max: number, count = 4): number[] {
 function spreadLabels(ys: number[], gap: number, top: number, bottom: number): number[] {
   const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
   const out = order.map((o) => o.y);
-  for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k], out[k - 1] + gap);
+  for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k]!, out[k - 1]! + gap);
   const over = out.length ? out.at(-1)! - bottom : 0;
-  if (over > 0) for (let k = out.length - 1; k >= 0; k--) out[k] = Math.max(top + k * gap, Math.min(out[k] - over, k < out.length - 1 ? out[k + 1] - gap : bottom));
+  if (over > 0) for (let k = out.length - 1; k >= 0; k--) out[k] = Math.max(top + k * gap, Math.min(out[k]! - over, k < out.length - 1 ? out[k + 1]! - gap : bottom));
   const result = new Array<number>(ys.length);
-  order.forEach((o, k) => { result[o.i] = out[k]; });
+  order.forEach((o, k) => { result[o.i] = out[k]!; });
   return result;
 }
 
@@ -96,10 +96,11 @@ export function HistoryChart({
   const ordered = useMemo(() => [...lines].sort((a, b) => Number(a.empire.mine) - Number(b.empire.mine) || Number(a.empire.winner) - Number(b.empire.winner)), [lines]);
   const pathOf = (l: ChartLine) => {
     const pts = l.values.slice(0, l.drawn);
-    if (!pts.length) return '';
-    let d = `M${x(first).toFixed(1)} ${y(pts[0]).toFixed(1)}`;
+    const firstPt = pts[0];
+    if (firstPt === undefined) return '';
+    let d = `M${x(first).toFixed(1)} ${y(firstPt).toFixed(1)}`;
     for (let i = 1; i < pts.length; i++) {
-      const px = x(first + i).toFixed(1), py = y(pts[i]).toFixed(1);
+      const px = x(first + i).toFixed(1), py = y(pts[i]!).toFixed(1);
       d += step ? `H${px}V${py}` : `L${px} ${py}`;
     }
     return d;
@@ -161,7 +162,8 @@ export function HistoryChart({
           <clipPath id="hc-plot"><rect x={pad.l} y={pad.t - 4} width={plotW + 2} height={plotH + 8} /></clipPath>
         </defs>
         {bands.map((b, i) => {
-          const x0 = x(b.turn), x1 = i + 1 < bands.length ? x(bands[i + 1].turn) : x(last);
+          const nextBand = bands[i + 1];
+          const x0 = x(b.turn), x1 = nextBand ? x(nextBand.turn) : x(last);
           const w = Math.max(0, x1 - x0);
           return (
             <g key={b.era} className={`hc-band ${i % 2 ? 'odd' : ''}`}>
@@ -212,6 +214,7 @@ export function HistoryChart({
         ))}
         {grouped.map((ms) => {
           const m0 = ms[0];
+          if (!m0) return null;
           const cx = x(m0.turn), cy = laneY(m0.lane);
           const mine = ms.some((m) => m.mine);
           return (
@@ -229,7 +232,7 @@ export function HistoryChart({
       <div className="hc-ends" aria-hidden="true">
         {ends.map((e, i) => (
           <span key={e.l.empire.id} className={`hc-end ${focus !== null && focus !== e.l.empire.id ? 'dim' : ''} ${e.l.empire.mine ? 'mine' : ''}`}
-            style={{ left: x(e.at) + 6, top: endYs[i] - 9 }} onPointerEnter={() => onFocus(e.l.empire.id)} onPointerLeave={() => onFocus(null)}>
+            style={{ left: x(e.at) + 6, top: (endYs[i] ?? 0) - 9 }} onPointerEnter={() => onFocus(e.l.empire.id)} onPointerLeave={() => onFocus(null)}>
             <PortraitRoundel faction={e.l.empire.faction} size={18} color={playerColor(e.l.empire.id)} fallen={!e.l.empire.alive} />
             {e.l.empire.winner && <Icon name="vp" size={10} className="hc-win" />}
           </span>

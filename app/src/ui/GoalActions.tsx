@@ -7,7 +7,7 @@
 // wording of the goal from `FACTION_GOAL`.
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, factionGoalTerms, factionGoalVp, itemName } from '../data';
-import { empireOfPlayer } from '../empires';
+import { empireOfPlayer, unmetPlayer } from '../empires';
 import { answerDecision } from '../notice';
 import { clearAction, pendingAction, pendingRetire, retireEntry, retireProgress, sakokuDiffusion, setAction, swarmRows, swarmTotals, wildRows } from '../goalActions';
 import { clearUnitOrder } from '../orders';
@@ -19,6 +19,7 @@ import { Amount } from './Amounts';
 import { Icon, Kbd } from './bits';
 import { CostChip, ForYouLine } from './CostChip';
 import { PortraitFrame, PortraitRoundel, Ribbon } from './premium';
+import { ProgressBar } from './ProgressBar';
 import { RingMedallion } from './ringMedallion';
 import { closeTips, Tip } from './Tip';
 import { VpSeal } from './vpParts';
@@ -26,19 +27,19 @@ import { useCoarsePointer } from './useCoarsePointer';
 import './EndTurnConfirmation.css';
 import './goalActions.css';
 
-type Kind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Tomb';
+type Kind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'ScorchedEarth';
 
 /** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered. */
 function goalActionState(view: PlayerView, orders: readonly import('../types').Order[]) {
-  const swarm = view.actions?.swarm, sakoku = view.actions?.sakoku, broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb;
-  const kind: Kind | null = swarm ? 'Swarm' : sakoku ? 'Sakoku' : broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : null;
+  const swarm = view.actions?.swarm, sakoku = view.actions?.sakoku, broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
+  const kind: Kind | null = swarm ? 'Swarm' : sakoku ? 'Sakoku' : broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : se ? 'ScorchedEarth' : null;
   if (!kind) return null;
-  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'Broadcast' ? broadcast?.blocker : kind === 'Tomb' ? tomb?.blocker : wild?.blocker) ?? null;
+  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'Broadcast' ? broadcast?.blocker : kind === 'Tomb' ? tomb?.blocker : kind === 'ScorchedEarth' ? se?.blocker : wild?.blocker) ?? null;
   return { kind, blocker, ordered: !!pendingAction(orders, kind) };
 }
 
 /** The dialog an action opens: Sakoku is one action that closes an open country and reopens a closed one; the Royal Tomb is built and paused the same way. */
-const dialogFor = (view: PlayerView, kind: Kind): 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'TombPause' =>
+const dialogFor = (view: PlayerView, kind: Kind): 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'TombPause' | 'ScorchedEarth' =>
   kind === 'Sakoku' ? (view.actions?.sakoku?.closed ? 'SakokuReopen' : 'Sakoku') : kind === 'Tomb' ? (view.actions?.tomb?.working ? 'TombPause' : 'Tomb') : kind;
 
 /** The race panel's own-goal action: what it is, what it scores, and the one button to take it. */
@@ -53,7 +54,7 @@ export function GoalActionRow() {
   const st = goalActionState(view, orders);
   if (!st) return view.actions?.retire ? <RetireProgressRow view={view} orders={orders} /> : null;
   const goal = st.kind === 'Swarm' ? SWARM_GOAL : FACTION_GOAL[me.faction];
-  const spare = view.actions?.swarm, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb;
+  const spare = view.actions?.swarm, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
   // A standing tomb has nothing to build: one line and Show on map, like Rome's held Colonia Victrix.
   const standing = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
   if (standing) return <TombStandingRow view={view} tomb={standing} />;
@@ -65,7 +66,7 @@ export function GoalActionRow() {
   const goalName = st.kind === 'Sakoku' ? 'Sakoku' : goal.name;
   const rule = st.kind === 'Sakoku' ? `Close the country for ${sakoku?.target ?? 30} turn ends to hold +${factionGoalVp(me.faction)} VP` : factionGoalRule(me.faction);
   const terms = st.kind === 'Sakoku' ? 'Reopening loses the held VP' : factionGoalTerms(me.faction);
-  const progress = st.kind === 'Sakoku' || st.kind === 'Tomb' ? view.faction_goal?.label : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : null;
+  const progress = st.kind === 'Sakoku' || st.kind === 'Tomb' ? view.faction_goal?.label : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : se ? `${se.standing ?? se.improvements} of ${se.required} standing tile improvements.` : null;
   const whyText = why ? (st.kind === 'Swarm' && spare ? `${spare.spare} of ${RULES.swarmPopulation} population to spare: every city keeps 1.` : why) : null;
   // The button's hover carries everything the short window's one-line row leaves out: the rule, the reason it is blocked and the progress.
   const how = st.kind === 'Tomb' ? 'build or pause; you confirm first, and it happens when the turn ends' : 'one action; you confirm first, and it happens when the turn ends';
@@ -87,6 +88,7 @@ export function GoalActionRow() {
     {sakoku && <SakokuMeter view={view} />}
     {tomb && <TombMeter view={view} />}
     {wild && <p className="goal-action-note goal-action-progress" data-testid="wild-progress">{progress}</p>}
+    {se && <p className="goal-action-note goal-action-progress" data-testid="scorched-earth-progress">{progress}</p>}
     {st.ordered && <p className="goal-action-note" role="status">Ordered: it happens when the turn ends.</p>}
     {whyText && <p className="goal-action-why">{whyText}</p>}
   </section>;
@@ -109,13 +111,25 @@ function TombStandingRow({ view, tomb }: { view: PlayerView; tomb: import('../ty
   </section>;
 }
 
-/** Sakoku's countdown in the race panel's row: turns closed against the turns needed, and what keeps the VP away. */
+/**
+ * A count of turns toward a goal as the shared bar: the count, and the turns still needed while the count runs
+ * (the exact sentence is its accessible name). Before any progress "0/15 · 15 turns" says one number twice, and
+ * beside a paused bar a turns figure reads as a time estimate, so both show the count alone.
+ */
+function GoalTurnsBar({ label, name, value, target, paused = false }: { label: string; name: string; value: number; target: number; paused?: boolean }) {
+  const left = Math.max(0, target - value);
+  return <ProgressBar className="goal-action-bar" label={label} name={name} value={value} max={target} color="var(--gilt)"
+    amount={`${Math.min(value, target)}/${target}`} turns={value > 0 && !paused ? `${left} ${left === 1 ? 'turn' : 'turns'}` : undefined} tone={paused ? 'paused' : 'neutral'} />;
+}
+
+/** Sakoku's countdown in the race panel's row: turns closed against the turns needed; once held, the one line says so. */
 function SakokuMeter({ view }: { view: PlayerView }) {
   const g = view.faction_goal, s = view.actions!.sakoku!;
   if (!g) return null;
   return <div className="goal-action-sakoku" data-testid="sakoku-progress">
-    <span className="goal-action-note goal-action-progress">{g.label}</span>
-    {s.closed && <span className="faction-goal-meter" role="progressbar" aria-label={`Sakoku: ${g.label}`} aria-valuemin={0} aria-valuemax={s.target} aria-valuenow={Math.min(s.turns, s.target)}><i style={{ width: `${Math.min(100, 100 * s.turns / Math.max(1, s.target))}%` }} /></span>}
+    {s.holding
+      ? <span className="goal-action-note goal-action-progress">{g.label}</span>
+      : <GoalTurnsBar label={s.closed ? 'Turns closed' : 'Not closed yet'} name={`Sakoku: ${g.label}`} value={s.closed ? s.turns : 0} target={s.target} />}
   </div>;
 }
 
@@ -126,10 +140,12 @@ function TombMeter({ view }: { view: PlayerView }) {
   const standing = t.tomb !== null, paused = !standing && !t.working && t.turns > 0;
   return <>
     <div className="goal-action-sakoku" data-testid="tomb-progress">
-      <span className="goal-action-note goal-action-progress">{paused ? `Paused: ${g.label}` : g.label}</span>
-      {!standing && t.turns > 0 && <span className="faction-goal-meter" role="progressbar" aria-label={`The Royal Tomb: ${t.turns} of ${t.target} turns`} aria-valuemin={0} aria-valuemax={t.target} aria-valuenow={Math.min(t.turns, t.target)}><i style={{ width: `${Math.min(100, 100 * t.turns / Math.max(1, t.target))}%` }} /></span>}
+      {standing
+        ? <span className="goal-action-note goal-action-progress">{g.label}</span>
+        : <GoalTurnsBar label={paused ? 'Paused' : t.working ? 'Building' : 'Turns of work'} name={`The Royal Tomb: ${paused ? 'paused at ' : ''}${t.turns} of ${t.target} turns of work`}
+          value={t.turns} target={t.target} paused={paused} />}
     </div>
-    {/* The short window hides the line above; a paused count still shows, since the top bar drops it while paused. */}
+    {/* The short window hides the bar above; a paused count still shows, since the top bar drops it while paused. */}
     {paused && <p className="goal-action-note goal-compact" data-testid="tomb-compact">Paused at {t.turns} of {t.target} turns</p>}
   </>;
 }
@@ -137,12 +153,20 @@ function TombMeter({ view }: { view: PlayerView }) {
 /** Sparta's goal progress and a direct confirm for the first veteran ready to retire. */
 function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonly import('../types').Order[] }) {
   const touch = useCoarsePointer();
-  const me = view.players.find((p) => p.id === view.me)!;
-  const r = view.actions!.retire!, goal = FACTION_GOAL[me.faction];
+  const me = view.players.find((p) => p.id === view.me);
+  const r = view.actions?.retire;
+  if (!me || !r) return null;
+  const goal = FACTION_GOAL[me.faction];
   const readyVeteran = r.veterans.find((v) => !v.blocker && !pendingRetire(orders, v.unit));
-  const ready = r.veterans.filter((v) => !v.blocker).length;
-  const progressText = `${r.retired} of ${r.target} veterans retired · ${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
-  const whyText = r.veterans.some((v) => !v.blocker) ? 'Ready veterans already have retirement orders; they retire when the turn ends.' : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
+  // "In place" counts only veterans still free to order: one already ordered to retire is shown as a pip instead.
+  const ready = r.veterans.filter((v) => !v.blocker && !pendingRetire(orders, v.unit)).length;
+  // Retirements already ordered this turn show as outlined pips after the retired ones, so the order reads in place.
+  const ordered = Math.min(r.veterans.filter((v) => pendingRetire(orders, v.unit)).length, Math.max(0, r.target - r.retired));
+  const retiredText = `${r.retired} of ${r.target} veterans retired`;
+  const pipsText = ordered ? `${retiredText}, ${ordered} more retiring with honour this turn` : retiredText;
+  const statusText = `${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
+  const progressText = `${retiredText} · ${statusText}`;
+  const whyText = r.veterans.some((v) => !v.blocker) ? 'Every ready veteran is already retiring with honour this turn.' : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
   return <section className="goal-action" aria-label={`${goal.name}: your faction goal`} data-goal-action="Retire">
     <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule(me.faction)}.</p><p className="muted">{factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
       <RingMedallion icon={goal.icon} tone={r.retired ? 'gilt' : 'hollow'} size={28} />
@@ -150,9 +174,22 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
       <VpSeal vp={factionGoalVp(me.faction)} />
     </Tip>
     <Tip as="div" className="goal-action-btn-wrap" content={<><p>{factionGoalRule(me.faction)}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
-      <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true }, goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>Retire this veteran {!touch && <Kbd>G</Kbd>}</button>
+      <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true }, goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>{ordered ? 'Retire another veteran' : 'Retire this veteran'} {!touch && <Kbd>G</Kbd>}</button>
     </Tip>
-    <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{progressText}</p>
+    {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below.
+        Hovering the count or the pips says it in words. The short window hides the label and the pips, so the
+        sentence also sits in a screen-reader line that only that layout shows. */}
+    <div className="goal-pips-row" data-testid="retire-pips">
+      <span className="pbar-label">Veterans retired</span>
+      <Tip className="goal-pips-tip" content={<p>{pipsText}.</p>}>
+        <span className="pbar-amount" aria-hidden="true">{Math.min(r.retired, r.target)}/{r.target}</span>
+        <ol className="goal-pips is-mini" role="img" aria-label={pipsText}>
+          {Array.from({ length: r.target }, (_, i) => <li key={i} className={i < r.retired ? 'done' : i < r.retired + ordered ? 'next' : ''} />)}
+        </ol>
+        <span className="sr-only goal-pips-compact-name">{pipsText}</span>
+      </Tip>
+    </div>
+    <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{statusText}</p>
     {!readyVeteran && <p className="goal-action-why">{whyText}</p>}
   </section>;
 }
@@ -199,7 +236,8 @@ export function GoalActionDialog() {
   const entry = view && kind === 'RetireVeteran' && unitId !== null ? retireEntry(view, unitId) : undefined;
   const available = !!view && !view.finished && (kind === 'Swarm' ? !!view.actions?.swarm : kind === 'Sakoku' ? !!view.actions?.sakoku && !view.actions.sakoku.closed : kind === 'SakokuReopen' ? !!view.actions?.sakoku?.closed : kind === 'Broadcast' ? !!view.actions?.broadcast
     : kind === 'CallTheWild' ? !!view.actions?.wild : kind === 'RetireVeteran' ? !!entry
-      : kind === 'Tomb' ? !!view.actions?.tomb && !view.actions.tomb.working : kind === 'TombPause' ? !!view.actions?.tomb?.working : false);
+      : kind === 'Tomb' ? !!view.actions?.tomb && !view.actions.tomb.working : kind === 'TombPause' ? !!view.actions?.tomb?.working
+        : kind === 'ScorchedEarth' ? !!view.actions?.scorched_earth : false);
   const up = !!kind && available;
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -214,7 +252,7 @@ export function GoalActionDialog() {
   const close = () => set({ goalDialog: null, goalDialogUnit: null });
   const goal = kind === 'Swarm' ? SWARM_GOAL : FACTION_GOAL[me.faction];
   const vp = factionGoalVp(me.faction);
-  const swarm = view.actions?.swarm, broadcast = view.actions?.broadcast, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb;
+  const swarm = view.actions?.swarm, broadcast = view.actions?.broadcast, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
   const tombLeft = tomb ? Math.max(0, tomb.target - tomb.turns) : 0;
   const tombSite = tombSiteName(view);
   const tombCities = kind === 'Tomb' ? view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id) : [];
@@ -222,7 +260,7 @@ export function GoalActionDialog() {
   const sakokuTurns = sakoku?.target ?? 0;
   const diffusion = kind === 'Sakoku' ? sakokuDiffusion(view) : { techs: 0, science: 0 };
   const retiree = kind === 'RetireVeteran' && unitId !== null ? view.units.find((u) => u.id === unitId) : undefined;
-  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'SakokuReopen' ? null : kind === 'Broadcast' ? broadcast?.blocker : kind === 'CallTheWild' ? wild?.blocker : kind === 'Tomb' || kind === 'TombPause' ? tomb?.blocker : entry?.blocker) ?? null;
+  const blocker = (kind === 'Swarm' ? swarm?.blocker : kind === 'Sakoku' ? sakoku?.blocker : kind === 'SakokuReopen' ? null : kind === 'Broadcast' ? broadcast?.blocker : kind === 'CallTheWild' ? wild?.blocker : kind === 'Tomb' || kind === 'TombPause' ? tomb?.blocker : kind === 'ScorchedEarth' ? se?.blocker : entry?.blocker) ?? null;
   const progress = retireProgress(view);
   const retireCity = retiree ? view.cities.find((c) => c.pos.q === retiree.pos.q && c.pos.r === retiree.pos.r) : undefined;
   const retireName = retiree ? itemName({ kind: 'Unit', unit: retiree.kind }, me.faction) : 'veteran';
@@ -245,6 +283,7 @@ export function GoalActionDialog() {
       return;
     }
     answerDecision(kind === 'Swarm' ? 'The New Fire is ordered: it happens when the turn ends'
+      : kind === 'ScorchedEarth' ? 'Scorched Earth is ordered: all owned improvements will be destroyed when the turn ends'
       : kind === 'Broadcast' ? 'Share the Learning is ordered: it goes out when the turn ends' : 'Raise the Warbands is ordered: camps rise when the turn ends',
       (orders) => setAction(orders, { action: kind }), undefined, 'commit');
   };
@@ -255,7 +294,7 @@ export function GoalActionDialog() {
   const noRoom = kind === 'CallTheWild' ? view.cities.filter((c) => c.owner === view.me && !wildSites.some((r) => r.city.id === c.id)) : [];
   const receivers = (broadcast?.receivers ?? []).map((id) => ({ id, p: view.players.find((p) => p.id === id)! })).filter((r) => r.p);
   const resume = kind === 'Tomb' && (tomb?.turns ?? 0) > 0;
-  const heading = kind === 'Tomb' ? (resume ? 'Resume the Royal Tomb?' : 'Build the Royal Tomb?') : kind === 'TombPause' ? 'Pause the Royal Tomb?' : kind === 'Swarm' ? 'Kindle the New Fire?' : kind === 'Sakoku' ? 'Close the country?' : kind === 'SakokuReopen' ? 'Reopen the country?' : kind === 'Broadcast' ? 'Share the Learning?' : kind === 'CallTheWild' ? 'Raise the Warbands?' : 'Retire this veteran?';
+  const heading = kind === 'Tomb' ? (resume ? 'Resume the Royal Tomb?' : 'Build the Royal Tomb?') : kind === 'TombPause' ? 'Pause the Royal Tomb?' : kind === 'Swarm' ? 'Kindle the New Fire?' : kind === 'ScorchedEarth' ? 'Enact Scorched Earth?' : kind === 'Sakoku' ? 'Close the country?' : kind === 'SakokuReopen' ? 'Reopen the country?' : kind === 'Broadcast' ? 'Share the Learning?' : kind === 'CallTheWild' ? 'Raise the Warbands?' : 'Retire this veteran?';
   const buttonLabel = kind === 'Tomb' ? (resume ? 'Resume the Royal Tomb' : 'Build the Royal Tomb') : kind === 'TombPause' ? 'Pause the Royal Tomb' : kind === 'RetireVeteran' ? goal.unitAction ?? 'Retire this veteran' : kind === 'Sakoku' ? 'Close the country' : kind === 'SakokuReopen' ? 'Reopen the country' : goal.action;
   return <dialog ref={dialog} className="modal end-turn-confirmation war-prompt goal-dialog" aria-labelledby={title} aria-describedby={description} data-goal-dialog={kind}
     onCancel={(e) => { e.preventDefault(); close(); }}
@@ -277,11 +316,13 @@ export function GoalActionDialog() {
             ? <>Open the country again. You have been closed {Math.min(sakoku?.turns ?? 0, sakokuTurns)} of {sakokuTurns} turns{sakoku?.holding ? ' and hold the VP now' : ''}.</>
             : kind === 'Swarm'
           ? <>Offer {swarm!.population} population, one at a time from your biggest city, and every city keeps at least 1. Your borders shrink with your cities.</>
+          : kind === 'ScorchedEarth' && se
+          ? <>Destroy every tile improvement your empire owns: <b data-testid="scorched-earth-count">{se.improvements} tile {se.improvements === 1 ? 'improvement' : 'improvements'}</b> will be destroyed{se.strategic_deposits > 0 ? <>, removing the improvement supply bonus from <b data-testid="scorched-earth-strategic">{se.strategic_deposits} strategic resource {se.strategic_deposits === 1 ? 'deposit' : 'deposits'}</b> until rebuilt</> : ''}.</>
           : kind === 'Broadcast'
             ? <>Broadcast once: every empire outside your team gains {broadcast!.techs_each} free technologies of its own choice, at once.</>
             : kind === 'CallTheWild'
               ? <>Raise a warband camp in the territory of {wildSites.length === 1 ? 'your city' : `each of ${wildSites.length} of your cities`}. You hold {vp} VP while every city you own has one.</>
-              : <>Retire this veteran: <b data-testid="retire-progress-line">{progress?.after} of {progress?.target}</b> toward {goal.name} (+{vp} VP). {retireName[0].toUpperCase()}{retireName.slice(1)}{retiree ? `, promotion level ${entry?.level}` : ''}{retireCity ? `, in ${retireCity.name}` : ''}.</>}</p>
+              : <>Retire this veteran: <b data-testid="retire-progress-line">{progress?.after} of {progress?.target}</b> toward {goal.name} (+{vp} VP). {retireName.charAt(0).toUpperCase()}{retireName.slice(1)}{retiree ? `, promotion level ${entry?.level}` : ''}{retireCity ? `, in ${retireCity.name}` : ''}.</>}</p>
         {kind === 'RetireVeteran' && progress && <ol className="goal-pips" aria-label={`${progress.retired} of ${progress.target} veterans retired`}>
           {Array.from({ length: progress.target }, (_, i) => <li key={i} className={i < progress.retired ? 'done' : i === progress.retired ? 'next' : ''}>
             {i < progress.retired ? 'Retired' : i === progress.retired ? 'This veteran' : 'To retire'}
@@ -325,7 +366,15 @@ export function GoalActionDialog() {
           </tr>)}</tbody>
         </table>}
         {kind === 'Broadcast' && <ul className="goal-receivers" aria-label="Empires that receive technologies">
-          {receivers.map(({ id, p }) => <li key={id}><PortraitRoundel faction={p.faction} size={30} color={playerColor(id)} /><span>{empireOfPlayer(view, id)}</span></li>)}
+          {receivers.map(({ id, p }) => {
+            const hidden = unmetPlayer(view, id);
+            return <li key={id} data-unmet={hidden ? 'true' : undefined}>
+              {hidden
+                ? <span className="goal-receiver-unknown" aria-hidden="true">?</span>
+                : <PortraitRoundel faction={p.faction} size={30} color={playerColor(id)} />}
+              <span>{hidden ? 'Unknown empire' : empireOfPlayer(view, id)}</span>
+            </li>;
+          })}
         </ul>}
         <div className="war-prompt-for-you"><span className="war-prompt-label">For you</span><ul className="for-you-list">
           {kind === 'Tomb'
@@ -347,6 +396,10 @@ export function GoalActionDialog() {
             <ForYouLine tone="cost">{rows.length} {rows.length === 1 ? 'city shrinks' : 'cities shrink'}: their yields and city strength fall with population{tiles ? `, and ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} of territory return to the map` : ''}.</ForYouLine>
             <ForYouLine tone="cost">Rivals will see a thin empire.</ForYouLine>
           </>}
+          {kind === 'ScorchedEarth' && se && <>
+            <ForYouLine tone="cost">All {se.improvements} owned tile improvements are destroyed at once (Farms, Mines, Quarries, Lumber Mills, Pastures, and Aquaculture).</ForYouLine>
+            {se.strategic_deposits > 0 && <ForYouLine tone="cost">{se.strategic_deposits} improved strategic resource {se.strategic_deposits === 1 ? 'deposit loses' : 'deposits lose'} its improvement supply bonus until rebuilt.</ForYouLine>}
+          </>}
           {kind === 'Tomb' && <ForYouLine tone="cost">{tombCities.length === 1 ? 'Your city stops' : `All ${tombCities.length} of your cities stop`} building and growing for {tombLeft} {tombLeft === 1 ? 'turn' : 'turns'}.</ForYouLine>}
           {kind === 'Tomb' && <ForYouLine tone="note">You may pause at any time: the count is kept.</ForYouLine>}
           {kind === 'TombPause' && <ForYouLine tone="cost">The tomb waits: {tombLeft} {tombLeft === 1 ? 'turn' : 'turns'} of work still to do.</ForYouLine>}
@@ -359,7 +412,7 @@ export function GoalActionDialog() {
             <ForYouLine tone="cost">A rival that clears a camp takes the usual Gold and ends your VP. You get no Gold for clearing the camps you raised, and a city founded later has none until you call again.</ForYouLine>
           </>}
           {kind === 'RetireVeteran' && retiree && <ForYouLine tone="cost">Your {retireName} (level {entry?.level}, {retiree.hp} health) leaves the army for good. It cannot be brought back, and the army is weaker by that veteran.</ForYouLine>}
-          <ForYouLine tone="note">It happens when the turn ends. Until then you can cancel it from {kind === 'RetireVeteran' ? 'the unit panel' : 'the Victory race (G)'}.</ForYouLine>
+          <ForYouLine tone="note">It happens when the turn ends. Until then you can cancel it from {kind === 'RetireVeteran' ? 'the unit panel' : 'the Victory race'}.</ForYouLine>
         </ul></div>
       </div>
     </div>

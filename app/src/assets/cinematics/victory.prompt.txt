@@ -1,10 +1,34 @@
-Victory film, 2026-11-28. Historical legacy vignette selected by the maintainer. Gemini Omni 1.2 Flash, 16:9, 720p, eight seconds per shot. Illustrative civic achievement, not a reconstruction of the player's faction or victory condition.
+# Victory cinematic (1080p Veo 3.1 upgrade, #1216)
+# Model: Google Flow (`Veo 3.1 - Quality`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2026-12-08
+# Replaces 2026-11-28 720p Gemini Omni 1.2 Flash cut.
+# Delivery: https://cinematics.playlegatum.com/victory/d699bd67d79da3481649b222c6e40f48a608660db39914c59d5db37e16a5cd60.mp4
+# SHA-256: d699bd67d79da3481649b222c6e40f48a608660db39914c59d5db37e16a5cd60
+# Bytes: 3323450
+# Format: 1920x1080, 24 fps, 7.625 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
 
-Shot 1:
-Eight-second cinematic moving shot of a peaceful civic celebration in a Greek Mediterranean town around 300 BCE. Low eye-level camera glides forward alongside a small gathering of adult citizens in plain linen chitons and wool himations, welcoming two respected older citizens into a sunlit limestone courtyard. Faces express quiet pride and warmth; hands make restrained natural greeting gestures. A child walks beside an adult at the rear. Simple olive branches decorate a low stone table, with an intact modest colonnade and a distant blue harbor providing context. The people and their shared achievement are the subject. Luminous natural morning light, hopeful and triumphant, refined painterly cinematic detail, restrained ivory, ochre, terracotta, umber, mineral blue and sage. Real continuous human motion, coherent faces and hands. No ruler's crown, military triumph, weapons, banners, national emblems, statues of famous people, lettering, inscriptions, logos or captions. Sound: soft footsteps, breeze and birds, no intelligible speech, chanting, narration or singing.
+## Shot 1 — Sunlit Civic Courtyard Gathering (v2, trimmed 0.00..3.80 s = 3.80 s, 1080p Upscaled)
+# v1 rejected due to modern sailboats in the distant harbor; v2 uses a hilltop courtyard overlooking
+# olive groves and empty open Mediterranean sea, trimmed at 3.80 s before a late hand-prop artifact.
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle steadicam glide, zero cuts, zero transitions, zero wipes, zero fades. Clear late-afternoon Mediterranean sunlight in a peaceful hilltop limestone civic courtyard of a Greek town around 300 BCE. Townsfolk in plain undyed linen chitons and himations warmly greet two older citizens arriving through a modest pale limestone colonnade, fresh olive branches laid on a carved stone table, and sun-drenched olive groves and distant open blue Mediterranean sea stretching to an empty horizon beyond the terrace wall. Realistic faces, natural gestures, warm sunlit stone. Soft footsteps on paving stones, light breeze through olive trees, and distant birds. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Shot 2:
-Eight-second cinematic close shot in a Greek Mediterranean stone workshop around 300 BCE. An adult artisan in a plain linen tunic makes one careful finishing tap with a small iron chisel and wooden mallet on a shallow botanical laurel-leaf relief carved into a modest limestone slab. The slab rests securely on a timber workbench. The relief is only two natural curved leafy branches with a plain empty center, no crown, shield, writing or symbols. The artisan's hands, tools and stone retain their form; small stone dust falls naturally after the tap. Camera slowly moves from the working hands toward the finished relief as the artisan lowers the tools. Luminous natural morning light, a quiet sense of lasting achievement, refined painterly cinematic detail, restrained ivory, ochre, terracotta, umber, mineral blue and sage. The background is a plain warm plaster wall, softly out of focus. No lettering, numerals, flags, coats of arms, logos, modern tools, fantasy or captions. Sound: one gentle chisel tap, light settling dust and soft breeze only, no speech, narration or singing.
+## Shot 2 — Carving the Laurel Relief (trimmed 0.00..4.40 s = 4.40 s, 1080p Upscaled)
+# Trimmed at 4.40 s right after the crisp chisel tap and limestone dust puff, before a late tool-tip morph.
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take close tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Soft directional afternoon daylight inside a sunlit ancient Greek stone workshop around 300 BCE. A master artisan in a plain undyed linen tunic makes one calm, measured finishing tap with an iron chisel and wooden mallet on a shallow carved botanical laurel-leaf relief—two curved leafy branches framing an empty smooth stone center—on a pale limestone slab, sending a fine puff of stone dust into the warm light. Authentic hands, fine chisel marks, warm limestone texture. One gentle metallic chisel tap, falling limestone dust, and quiet breeze through an open shutter. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Final cut: both full eight-second shots, 15.4 seconds total. Same-family specialist visual review passed; local speech screening detected no words. Independent art and full listening review remain pending. Playback integration is in progress.
-ffmpeg -i shot1-civic-v1.mp4 -i shot2-laurel-v1.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.5:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.3:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 27 -preset slow -movflags +faststart -c:a aac -b:a 96k victory.mp4
+## Final Cut Command
+# Shot 1 is native full-bleed 1920x1080; shot 2 carried 108 px top/bottom letterbox bars, so it is
+# center-cropped to exact 16:9 active picture (1536x864) and Lanczos-scaled to 1920x1080.
+ffmpeg -y \
+  -t 3.80 -i victory_s1_v2_1080p.mp4 \
+  -t 4.40 -i victory_s2_1080p.mp4 \
+  -filter_complex "\
+    [0:v]setsar=1,fps=24,format=yuv420p[v0]; \
+    [1:v]crop=1536:864:192:108,scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p[v1]; \
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=3.20,fade=t=in:st=0:d=0.35,fade=t=out:st=6.90:d=0.7[v]; \
+    [0:a][1:a]acrossfade=d=0.6:c1=tri:c2=tri,afade=t=in:st=0:d=0.35,afade=t=out:st=6.90:d=0.7[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart \
+  victory.mp4

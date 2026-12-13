@@ -1,7 +1,9 @@
 // Screen tour, diplomacy, treaties, war declarations and alarms. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/diplomacy-war`. Shots land in test-results/screen-tour/<size>/diplomacy-war/.
+import type { Page } from '@playwright/test';
 import { test, expect, soloContext } from '../fixtures';
 import { endPlanning } from '../turnActions';
+import { openRivals } from '../rivalsDrawer';
 import { coreFixture } from '../../src/test/coreFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../../src/test/allianceFixture';
@@ -17,6 +19,11 @@ import { SIZES, centred, dismissCelebrations, hexPoint, loadFixture, meetEveryon
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
 
+async function openDiplomacy(page: Page) {
+  await openRivals(page);
+  await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+}
+
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
@@ -24,7 +31,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('diplomacy: inbox, alliance offer and declaring war', async ({ page, browser, baseURL }) => {
     test.setTimeout(120_000);
     await loadFixture(page, diplomacyCoreSave(16, { met: true }), 16);
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openDiplomacy(page);
     const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await expect(inbox).toBeVisible();
     await expect(inbox.getByRole('button', { name: 'Declare War', exact: true })).toBeVisible();
@@ -97,7 +104,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     state.diplomacy!.next_war_id = 1;
     state.setup.deals = true;
     await loadFixture(page, coreFixture(state), 16);
-    await page.getByRole('button', { name: /^Diplomacy/ }).click();
+    await openDiplomacy(page);
     await page.getByTestId('make-deal').click();
     const terms = page.getByTestId('deal-table');
     await expect(terms.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
@@ -117,7 +124,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('treaties: first contact in the inbox, then an accepted Alliance and Peace in the report', async ({ page }) => {
     // First contact: a freshly met empire's row opens with its leader, quote and relation emblem.
     await loadFixture(page, diplomacyCoreSave(3, { met: true }), 3);
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openDiplomacy(page);
     await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true }).locator('.diplo-empire-hero')).toBeVisible();
     await shot(page, size, '16b-first-contact-inbox');
 
@@ -266,10 +273,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(dialog).toBeVisible();
     await dialog.locator('.btn.primary').click();
     await expect(dialog).toHaveCount(0);
-    // The race says what the city card says, and the notice keeps clear of the race title.
-    await expect(page.locator('.rv-row .rv-rel.declared')).toBeVisible();
-    await expect(page.locator('.rv-row .rv-rel.declared')).toHaveAttribute('data-relation', 'War declared');
-    const notice = (await page.locator('.decision-notice').boundingBox())!, title = (await page.locator('.vp .ph').boundingBox())!;
+    // The Rivals drawer says what the city card says, and the notice keeps clear of its title.
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    const declaration = rivals.locator('.rv-row .rv-rel.declared');
+    await expect(declaration).toBeVisible();
+    await expect(declaration).toHaveAttribute('data-relation', 'War declared');
+    const notice = (await page.locator('.decision-notice').boundingBox())!;
+    const title = (await rivals.getByRole('heading', { name: 'Victory race', exact: true }).boundingBox())!;
     expect(notice.x + notice.width <= title.x || notice.y >= title.y + title.height).toBe(true);
     await shot(page, size, '40-war-declared-notice');
   });

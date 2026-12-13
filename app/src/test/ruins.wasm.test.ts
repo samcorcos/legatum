@@ -43,13 +43,20 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
     for (const p of s.players) p.explored.fill(0);
     s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
     refreshVision(s);
+    // Without a city the finder is eliminated at turn end, after the ruin pays out.
+    if (!withCity) {
+      const home = s.cities.find((c) => c.owner === 0)!;
+      s.cities = s.cities.filter((c) => c !== home);
+      s.owner[idxOf(s, home.pos)] = -1; s.tileCity[idxOf(s, home.pos)] = -1;
+    }
     if (withCity) {
       const pos = fromOffset(2, 4);
-      s.cities = [{ id: 1, owner: 0, founder: 0, name: 'Home', pos, population: 2, food: 0, prod: 0,
+      // Home replaces our keep-alive city on the same tile; the rival keeps its own.
+      const id = s.cities.find((c) => c.owner === 0)!.id;
+      s.cities = [{ id, owner: 0, founder: 0, name: 'Home', pos, population: 2, food: 0, prod: 0,
         producing: { kind: 'Unit', unit: 'Scout' }, bought: null, buildings: [], hp: 200, grownTiles: [],
-        tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0 }];
-      s.nextCityId = 1;
-      for (const h of within(pos, 1)) { s.owner[idxOf(s, h)] = 0; s.tileCity[idxOf(s, h)] = 1; }
+        tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0 }, ...s.cities.filter((c) => c.owner !== 0)];
+      for (const h of within(pos, 1)) { s.owner[idxOf(s, h)] = 0; s.tileCity[idxOf(s, h)] = id; }
       s.players[0].gold = 20; s.players[0].science = 20; s.players[0].research = 'BronzeWorking';
       refreshVision(s);
     }
@@ -61,7 +68,9 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
     (expect(finds(a.events)).toMatchSnapshot(), void (finds(b.events)));
     expect(finds(a.events)).toHaveLength(1);
     const reward = finds(a.events)[0].reward;
-    if (reward.kind === 'FreeScout') {
+    // The cityless finder is still paid, then eliminated at turn end with its free Scout.
+    if (!withCity) for (const r of [a, b]) expect(r.events).toContainEqual(expect.objectContaining({ type: 'PlayerEliminated', player: 0 }));
+    else if (reward.kind === 'FreeScout') {
       const id = reward.unit;
       const spawned = fixtureClient.view(0).units.find((u) => u.id === id)!;
       expect(distance(spawned.pos, at)).toBe(1);

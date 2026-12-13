@@ -106,6 +106,7 @@ fn siege_persistence_rejects_both_incoming_peace_and_our_own_offer() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     let accept = Order::RespondToProposal {
         proposal: ProposalId(1),
@@ -148,6 +149,7 @@ fn siege_persistence_rejects_both_incoming_peace_and_our_own_offer() {
         required_teams: Vec::new(),
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     });
     assert!(diplomacy(&v, &g).contains(&accept));
     g.siege_persistence_weight = 100;

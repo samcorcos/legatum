@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
 import { allianceCoreSave } from '../src/test/allianceFixture';
+import { openRivals } from './rivalsDrawer';
 import { SIZES, loadFixture } from './tour/helpers';
 
 const shots = fileURLToPath(new URL('./__screenshots__/diplomacy-relations/', import.meta.url));
@@ -10,7 +11,8 @@ for (const size of SIZES) {
   test(`relations overview at ${size.name}`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     await loadFixture(page, allianceCoreSave(), 50);
-    await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await openRivals(page);
+    await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
     const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
     await panel.getByRole('tab', { name: 'Relations' }).click();
     const tableRegion = panel.getByRole('region', { name: 'Relations table' });

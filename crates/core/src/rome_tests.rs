@@ -358,3 +358,269 @@ fn a_colonia_founder_is_recommended_only_colonia_sites() {
             .all(|s| !s.border_risk)
     );
 }
+
+#[test]
+fn roman_units_get_50_percent_bonus_attacking_barbarians_melee_and_ranged() {
+    use crate::combat::{ROME_VS_BARBARIANS_LABEL, base_damage};
+    use crate::forecast::{
+        AttackMode, CombinedAttackInput, CombinedAttackKind, forecast_attack_mode,
+        forecast_combined_attack,
+    };
+    use crate::rules::battle::{FightKind, Target, plan_fight};
+    use crate::types::PlayerId;
+    use std::collections::BTreeMap;
+
+    let mut state = rome();
+    found(&mut state, P0, at(5, 5));
+    // Place Roman Spearman (base 20 -> +10 = 30) and Roman Archer (ranged 18 -> +9 = 27)
+    // near a Barbarian Spearman (base 20) on flat Grassland so terrain is 0.
+    let spear_pos = at(7, 5);
+    let archer_pos = at(6, 5);
+    let barb_pos = at(8, 5);
+    for h in [spear_pos, archer_pos, barb_pos] {
+        if let Some(t) = state.map.get_mut(h) {
+            t.terrain = crate::Terrain::Grassland;
+        }
+    }
+    let roman_spear = spawn_unit(&mut state, P0, UnitKind::Spearman, spear_pos);
+    let roman_archer = spawn_unit(&mut state, P0, UnitKind::Archer, archer_pos);
+    let barb = spawn_unit(
+        &mut state,
+        PlayerId::BARBARIAN,
+        UnitKind::Spearman,
+        barb_pos,
+    );
+
+    // 1. Melee attack: plan_fight vs forecast_attack_mode
+    let melee_fight = plan_fight(&state, 1, roman_spear, Target::Unit(barb), FightKind::Melee);
+    assert_eq!(melee_fight.attacker_strength.total, 30);
+    assert!(
+        melee_fight
+            .attacker_strength
+            .parts
+            .iter()
+            .any(|(label, delta)| label == ROME_VS_BARBARIANS_LABEL && *delta == 10),
+        "expected Rome vs Barbarians breakdown line in melee fight: {:?}",
+        melee_fight.attacker_strength.parts
+    );
+    assert_eq!(melee_fight.defender_strength.total, 20);
+    assert_eq!(melee_fight.damage_to_defender, base_damage(30, 20));
+    assert_eq!(melee_fight.damage_to_attacker, base_damage(20, 30));
+
+    let view = crate::view::player_view(&state, P0);
+    let melee_forecast =
+        forecast_attack_mode(&view, roman_spear, barb_pos, AttackMode::Melee).unwrap();
+    assert_eq!(
+        melee_forecast.attacker_strength,
+        melee_fight.attacker_strength
+    );
+    assert_eq!(
+        melee_forecast.defender_strength,
+        melee_fight.defender_strength
+    );
+    assert_eq!(
+        melee_forecast.expected_damage_to_defender,
+        melee_fight.damage_to_defender
+    );
+    assert_eq!(
+        melee_forecast.expected_damage_to_attacker,
+        melee_fight.damage_to_attacker
+    );
+
+    // 2. Ranged attack: plan_fight vs forecast_attack_mode
+    let archer_base = data::unit_stats(UnitKind::Archer).ranged;
+    let archer_bonus = archer_base * data::ROME_BARBARIAN_BONUS_PERCENT / 100;
+    let ranged_fight = plan_fight(
+        &state,
+        1,
+        roman_archer,
+        Target::Unit(barb),
+        FightKind::Ranged,
+    );
+    assert_eq!(
+        ranged_fight.attacker_strength.total,
+        archer_base + archer_bonus
+    );
+    assert!(
+        ranged_fight
+            .attacker_strength
+            .parts
+            .iter()
+            .any(|(label, delta)| label == ROME_VS_BARBARIANS_LABEL && *delta == archer_bonus),
+        "expected Rome vs Barbarians breakdown line in ranged fight: {:?}",
+        ranged_fight.attacker_strength.parts
+    );
+    let ranged_forecast =
+        forecast_attack_mode(&view, roman_archer, barb_pos, AttackMode::Ranged).unwrap();
+    assert_eq!(
+        ranged_forecast.attacker_strength,
+        ranged_fight.attacker_strength
+    );
+    assert_eq!(
+        ranged_forecast.expected_damage_to_defender,
+        ranged_fight.damage_to_defender
+    );
+
+    // 3. Combined forecast stays consistent with individual +50% strengths
+    let combined = forecast_combined_attack(
+        &view,
+        barb_pos,
+        &[
+            CombinedAttackInput {
+                unit: roman_archer,
+                kind: CombinedAttackKind::Ranged,
+                path: Vec::new(),
+            },
+            CombinedAttackInput {
+                unit: roman_spear,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(combined.ranged_damage, ranged_fight.damage_to_defender);
+    assert!(
+        combined.melee_damage >= melee_fight.damage_to_defender,
+        "combined melee damage against wounded barbarian should be at least full-HP melee damage: {combined:?}"
+    );
+
+    // 4. Live resolve_turn matches melee forecast damage exactly
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![Order::MoveUnit {
+            unit: roman_spear,
+            to: barb_pos,
+        }],
+    );
+    let (next, _) = crate::resolve_turn(&state, &orders);
+    let expected_barb_hp = 100 - melee_forecast.expected_damage_to_defender;
+    assert_eq!(
+        next.units.get(&barb).map_or(0, |u| u.hp),
+        expected_barb_hp.max(0),
+        "live resolution must match forecast damage"
+    );
+}
+
+#[test]
+fn roman_units_get_50_percent_bonus_defending_against_barbarians() {
+    use crate::combat::{ROME_VS_BARBARIANS_LABEL, base_damage};
+    use crate::rules::battle::{FightKind, Target, plan_fight};
+    use crate::types::PlayerId;
+
+    let mut state = rome();
+    found(&mut state, P0, at(5, 5));
+    let roman_pos = at(7, 5);
+    let barb_pos = at(8, 5);
+    for h in [roman_pos, barb_pos] {
+        if let Some(t) = state.map.get_mut(h) {
+            t.terrain = crate::Terrain::Grassland;
+        }
+    }
+    let roman_spear = spawn_unit(&mut state, P0, UnitKind::Spearman, roman_pos);
+    let barb = spawn_unit(
+        &mut state,
+        PlayerId::BARBARIAN,
+        UnitKind::Spearman,
+        barb_pos,
+    );
+
+    let fight = plan_fight(&state, 1, barb, Target::Unit(roman_spear), FightKind::Melee);
+    assert_eq!(fight.attacker_strength.total, 20);
+    assert_eq!(fight.defender_strength.total, 30);
+    assert!(
+        fight
+            .defender_strength
+            .parts
+            .iter()
+            .any(|(label, delta)| label == ROME_VS_BARBARIANS_LABEL && *delta == 10),
+        "expected Rome vs Barbarians breakdown line when defending: {:?}",
+        fight.defender_strength.parts
+    );
+    assert_eq!(fight.damage_to_defender, base_damage(20, 30));
+    assert_eq!(fight.damage_to_attacker, base_damage(30, 20));
+}
+
+#[test]
+fn rome_barbarian_bonus_does_not_leak_and_respects_ablation_switch() {
+    use crate::combat::ROME_VS_BARBARIANS_LABEL;
+    use crate::experiments::FactionRule;
+    use crate::rules::battle::{FightKind, Target, plan_fight};
+    use crate::types::PlayerId;
+
+    let mut state = rome();
+    found(&mut state, P0, at(5, 5));
+    found(&mut state, P1, at(15, 5));
+    for h in [at(7, 5), at(8, 5), at(9, 5)] {
+        if let Some(t) = state.map.get_mut(h) {
+            t.terrain = crate::Terrain::Grassland;
+        }
+    }
+    let roman_spear = spawn_unit(&mut state, P0, UnitKind::Spearman, at(7, 5));
+    let athens_spear = spawn_unit(&mut state, P1, UnitKind::Spearman, at(8, 5));
+    let barb = spawn_unit(
+        &mut state,
+        PlayerId::BARBARIAN,
+        UnitKind::Spearman,
+        at(9, 5),
+    );
+
+    // Roman vs non-Barbarian empire: +0% (no leak)
+    let vs_empire = plan_fight(
+        &state,
+        1,
+        roman_spear,
+        Target::Unit(athens_spear),
+        FightKind::Melee,
+    );
+    assert_eq!(vs_empire.attacker_strength.total, 20);
+    assert!(
+        vs_empire
+            .attacker_strength
+            .parts
+            .iter()
+            .all(|(l, _)| l != ROME_VS_BARBARIANS_LABEL)
+    );
+
+    // Non-Roman vs Barbarian: +0% (no leak)
+    let non_rome_vs_barb = plan_fight(
+        &state,
+        1,
+        athens_spear,
+        Target::Unit(barb),
+        FightKind::Melee,
+    );
+    assert_eq!(non_rome_vs_barb.attacker_strength.total, 20);
+    assert!(
+        non_rome_vs_barb
+            .attacker_strength
+            .parts
+            .iter()
+            .all(|(l, _)| l != ROME_VS_BARBARIANS_LABEL)
+    );
+    let barb_vs_non_rome = plan_fight(
+        &state,
+        1,
+        barb,
+        Target::Unit(athens_spear),
+        FightKind::Melee,
+    );
+    assert_eq!(barb_vs_non_rome.defender_strength.total, 20);
+
+    // Ablation switch disables the bonus for Rome vs Barbarian
+    state
+        .setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::RomeBarbarianBonus);
+    let ablated = plan_fight(&state, 1, roman_spear, Target::Unit(barb), FightKind::Melee);
+    assert_eq!(ablated.attacker_strength.total, 20);
+    assert!(
+        ablated
+            .attacker_strength
+            .parts
+            .iter()
+            .all(|(l, _)| l != ROME_VS_BARBARIANS_LABEL)
+    );
+}

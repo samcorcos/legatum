@@ -21,6 +21,9 @@ export function revealIdleProductionPicker(scroller: HTMLElement, minVisibleCard
   // A damaged city's healing line (or why it is not healing) sits under the head: never scroll it away on open.
   const healing = scroller.querySelector<HTMLElement>('.cp-healing-wrap');
   if (healing) delta = Math.min(delta, healing.getBoundingClientRect().top - edge);
+  // Nor the warning that an empty city at 0 health loses population to every hit (rules 141).
+  const exposed = scroller.querySelector<HTMLElement>('.cp-exposed');
+  if (exposed) delta = Math.min(delta, exposed.getBoundingClientRect().top - edge);
   // Nor the red production warning ("No economic build is available"): it is the reason for the choice.
   const warning = scroller.querySelector<HTMLElement>('.production-warning');
   if (warning) delta = Math.min(delta, warning.getBoundingClientRect().top - edge);
@@ -40,5 +43,36 @@ export function revealBelowStickyHead(scroller: HTMLElement, el: HTMLElement | n
   const delta = el.getBoundingClientRect().top - edge;
   if (delta >= 0) return false;
   scroller.scrollTop += delta;
+  return true;
+}
+
+/**
+ * A phone's city sheet (one scroller for the whole panel): an idle city opens on its choice. The sheet scrolls so the
+ * first option's Build button is whole under the head (pinned or not), starting at the "Choose what it builds"
+ * heading when that fits too, or else at the latest row between them that still fits, so no row is cut at the top.
+ */
+export function revealPhoneChoice(sheet: HTMLElement): boolean {
+  const title = sheet.querySelector<HTMLElement>('.cp-choose-title');
+  const card = sheet.querySelector<HTMLElement>('.production-choice');
+  if (!title) return false;
+  const head = sheet.querySelector<HTMLElement>('.cp-head');
+  const pinned = !!head && getComputedStyle(head).position === 'sticky';
+  const edge = pinned ? head!.getBoundingClientRect().bottom : sheet.getBoundingClientRect().top;
+  const room = sheet.getBoundingClientRect().bottom - edge;
+  // The rows from the heading's block down to the list that holds the first option, each a place the view may start.
+  const panel = title.closest<HTMLElement>('.city-panel');
+  const rows: HTMLElement[] = [];
+  if (panel && card) {
+    let row = [...panel.children].find((c) => c.contains(title)) as HTMLElement | undefined;
+    while (row && !row.contains(card)) { rows.push(row); row = row.nextElementSibling as HTMLElement | null ?? undefined; }
+    if (row) rows.push(row);
+  }
+  const need = (card?.firstElementChild as HTMLElement | null ?? card)?.getBoundingClientRect().bottom;
+  // An exposed city's warning (rules 141) always leads: the city is one hit from losing people, so that comes before the build.
+  const exposed = sheet.querySelector<HTMLElement>('.cp-exposed');
+  const start = exposed ?? (need === undefined ? title : rows.find((r) => need - r.getBoundingClientRect().top <= room) ?? card!);
+  const delta = start.getBoundingClientRect().top - edge;
+  if (Math.abs(delta) < 1) return false;
+  sheet.scrollTop += delta;
   return true;
 }

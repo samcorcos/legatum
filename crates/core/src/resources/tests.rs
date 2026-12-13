@@ -189,13 +189,22 @@ fn a_build_in_progress_holds_its_supply_and_gives_it_back_when_replaced() {
     assert_eq!(errors.iter().map(|e| e.index).collect::<Vec<_>>(), vec![2]);
     assert!(
         errors[0].message.contains(
-            "2 are held for the Pikeman being built in City 1 and the Pikeman being built in City"
+            "2 are held for the Reisläufer being built in City 1 and the Reisläufer being built in City"
         ),
+        "{errors:?}"
+    );
+    assert!(
+        errors[0].message.contains("cannot start Reisläufer"),
         "{errors:?}"
     );
     let (next, _) = resolve_turn(&s, &orders(P0, vec![start(a), start(b)]));
     let chip = iron_view(&next);
     assert_eq!(chip.held.len(), 2);
+    assert!(
+        chip.held.iter().all(|h| h.starts_with("Reisläufer in ")),
+        "{:?}",
+        chip.held
+    );
     assert_eq!(chip.spare, 0);
     // The city's own build doesn't block itself, and replacing it frees its supply.
     assert_eq!(start_blocker(&next, &next.cities[&a], PIKEMAN), None);
@@ -731,12 +740,23 @@ fn each_era_uses_its_own_resource() {
         (University, Resource::Iron),
         (Bank, Resource::Niter),
         (Factory, Resource::Coal),
+        (StockExchange, Resource::Oil),
         (ResearchLab, Resource::Oil),
     ] {
         assert_eq!(building_need(b), Some(r), "{b:?}");
     }
     for free in [
-        Granary, Market, Workshop, Library, Walls, Castle, StarFort, Mill, Roadworks,
+        Granary,
+        Market,
+        Workshop,
+        Library,
+        Walls,
+        Castle,
+        StarFort,
+        Mill,
+        Supermarket,
+        AirDefence,
+        Roadworks,
     ] {
         assert_eq!(building_need(free), None, "{free:?}");
     }
@@ -747,6 +767,40 @@ fn each_era_uses_its_own_resource() {
     // Copper is a visible bonus tile with no supply users.
     assert!(known_to(Resource::Copper, &BTreeSet::new()));
     assert!(!is_strategic(Resource::Copper));
+}
+
+#[test]
+fn stock_exchange_requires_oil_until_fusion_power() {
+    let (mut s, c, _) = swiss_iron_game();
+    let city = s.cities.get_mut(&c).unwrap();
+    city.population = 8;
+    city.buildings.insert(BuildingKind::Bank);
+    city.buildings.insert(BuildingKind::StockExchange);
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::StockExchange),
+        Some(Resource::Oil)
+    );
+    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
+    assert_eq!(in_use(&s, P0, Resource::Oil), 1);
+
+    // Fusion Power releases Stock Exchange (and Factory / Research Lab) from Coal/Oil,
+    // while keeping Bank's Niter requirement.
+    s.player_mut(P0).techs.insert(TechId::FusionPower);
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::StockExchange),
+        None
+    );
+    assert_eq!(building_need_for(s.player(P0), BuildingKind::Factory), None);
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::ResearchLab),
+        None
+    );
+    assert_eq!(
+        building_need_for(s.player(P0), BuildingKind::Bank),
+        Some(Resource::Niter)
+    );
+    assert_eq!(in_use(&s, P0, Resource::Niter), 1);
+    assert_eq!(in_use(&s, P0, Resource::Oil), 0);
 }
 
 #[test]
@@ -1061,4 +1115,16 @@ fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
         assert!(u.siege);
         assert!(u.siege_offer.is_none());
     }
+}
+
+#[test]
+fn reservation_and_refusal_text_use_the_faction_name_of_the_item() {
+    use crate::rules::cities::item_name_for;
+    let wall = ProductionItem::Building {
+        building: BuildingKind::Walls,
+    };
+    assert_eq!(item_name_for(Faction::Switzerland, PIKEMAN), "Reisläufer");
+    assert_eq!(item_name_for(Faction::Athens, PIKEMAN), "Pikeman");
+    assert_eq!(item_name_for(Faction::Rome, wall), "Castrum");
+    assert_eq!(item_name_for(Faction::Athens, wall), "Walls");
 }

@@ -1,0 +1,9 @@
+Uluru (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow steady forward glide low across sparse red-ochre desert spinifex scrub toward the monumental glowing red-terracotta sandstone monolith of Uluru rising dramatically from the flat arid plain in warm golden sunrise light, with long soft dawn shadows and pale desert sky. Refined painterly cinematic realism, rich warm terracotta, dusty ochre, sage scrub and pale rose-gold dawn sky. Completely untamed ancient wilderness: no roads, parking lots, fences, walkways, vehicles, buildings, people, signs, text, logos, or fantasy. Native ambient sound only: quiet dry desert breeze through scrub grass; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-uluru-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart uluru.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

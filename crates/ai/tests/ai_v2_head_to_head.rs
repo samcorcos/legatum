@@ -179,7 +179,7 @@ fn play(seed: u64, swap: bool, limit: u32) -> GameResult {
                     c.captures += 1;
                     c.late_captures += u64::from(late);
                 }
-                Event::PlayerEliminated { player } => {
+                Event::PlayerEliminated { player, .. } => {
                     result.counts[policy(player.0, swap)].eliminated += 1
                 }
                 Event::MoveBlocked { owner, .. } => {

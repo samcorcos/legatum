@@ -128,12 +128,6 @@ impl OpponentAssessments {
     /// Public roster entries alone do not disclose location or imply contact. Returns true
     /// if any assessment changed. Repeated calls for the same view are idempotent.
     pub fn update(&mut self, view: &PlayerView) -> bool {
-        self.update_with_risk(view, false)
-    }
-
-    /// Refresh a rival on every turn that a visible army could reach a home city
-    /// within two movement turns. Distant records keep the five-turn cadence.
-    pub fn update_with_risk(&mut self, view: &PlayerView, rapid_near_army: bool) -> bool {
         let mut changed = false;
         self.rivals.retain(|id, _| {
             let retain = view
@@ -149,28 +143,9 @@ impl OpponentAssessments {
             .filter(|p| p.alive && p.team != view.team)
         {
             let old = self.rivals.get(&player.id);
-            let imminent_units: BTreeSet<_> = if rapid_near_army {
-                view.units
-                    .iter()
-                    .filter(|u| {
-                        u.owner == player.id
-                            && u.military
-                            && view.cities.iter().any(|c| {
-                                c.owner == view.me
-                                    && crate::hard_defense::declaration_arrival_turns(
-                                        view, u, c.pos, 2,
-                                    )
-                                    .is_some()
-                            })
-                    })
-                    .map(|u| u.id)
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
-            let imminent = !imminent_units.is_empty();
-            let interval = if imminent { 1 } else { ASSESSMENT_INTERVAL };
-            if old.is_some_and(|old| view.turn.saturating_sub(old.assessed_turn) < interval) {
+            if old.is_some_and(|old| {
+                view.turn.saturating_sub(old.assessed_turn) < ASSESSMENT_INTERVAL
+            }) {
                 continue;
             }
             if old.is_none()
@@ -203,10 +178,9 @@ impl OpponentAssessments {
                 .filter(|u| {
                     u.owner == player.id
                         && u.military
-                        && (border_tiles
+                        && border_tiles
                             .iter()
                             .any(|h| h.distance(u.pos) <= BORDER_RADIUS)
-                            || imminent_units.contains(&u.id))
                 })
                 .map(unit_power)
                 .sum();

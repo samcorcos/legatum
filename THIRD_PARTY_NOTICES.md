@@ -4,7 +4,7 @@ Legatum's own code is source-available under the PolyForm Noncommercial License 
 original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
 the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
 against `Cargo.lock` (92 external Rust crates), `app/package-lock.json` (186 npm packages) and
-`app/public/audio/manifest.json` (121 audio files: 120 third-party and 1 original Legatum CC0 drone sound). No shipped code dependency or audio file is GPL, LGPL-only or AGPL,
+`app/public/audio/manifest.json` (125 audio files: 122 third-party works, 1 original Legatum CC0 drone sound, and 2 original Legatum rocket-launch clips). No shipped code dependency or audio file is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
 devDependencies only, never shipped in the web build. Fifty-three third-party audio files under
@@ -76,7 +76,7 @@ Contributor Covenant 2.1 (CC BY 4.0), as it says.
 
 ## Audio
 
-The shipped music and sound effects (`app/public/audio/`, 121 files: 120 third-party works plus 1 original Legatum CC0 drone sound) span five licences (zero GPL).
+The shipped music and sound effects (`app/public/audio/`, 125 files: 122 third-party works plus 3 original Legatum sounds) span six licences (zero GPL).
 The per-file source, author and processing are in `app/public/audio/CREDITS.md` and
 `app/public/audio/manifest.json`, and the same credits appear in the game under How to Play → Credits.
 
@@ -102,17 +102,18 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
   Ubuntu's `warzone2100-music` package), licensed under Creative Commons Attribution-ShareAlike 3.0
   (https://creativecommons.org/licenses/by-sa/3.0/). Cut to the first four minutes, loudness-matched and re-encoded
   (`tools/audio/build_later.py`); the edited files stay under CC BY-SA 3.0.
-- **CC BY 4.0** (11 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
+- **CC BY 4.0** (13 files): 8 music tracks by Alexander Zhelanov and Stian Grenborgen from FreeCol
   (https://www.freecol.org/; Debian's copyright file for the game: `data/default/resources/music/default/*`),
   "Ritual Traps" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov;
-  https://opengameart.org/content/ritual-traps), for the Aztecs, and two Freesound recordings copied from Unciv: "uzzi_full_single" by Deganoth and "ceremonial cannon fire" by
-  DylanSmithSound. Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/);
+  https://opengameart.org/content/ritual-traps), for the Aztecs, and two Freesound recordings copied from Unciv: "uzzi_full_single" by Deganoth (also built into two bursts of an
+  aircraft's guns, `tools/audio/build_air_guns.py`) and "ceremonial cannon fire" by DylanSmithSound. Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/);
   trimmed, loudness-matched and re-encoded. The licence text is in `app/public/audio/licenses/CC-BY-4.0.txt`.
 - **CC BY 3.0** (4 files): "Great Pyramids", "Face to Face" and "Life in Forest" by Alexandr Zhelanov
   (https://soundcloud.com/alexandr-zhelanov; https://opengameart.org/content/forgotten-music-of-aztecs), music for
   the Aztecs, loudness-matched and re-encoded (`tools/audio/build_aztec.py`); and "Incoming Artillery Strike
   Cinematic Explosion" by EvanBoyerman (freesound.org), edited by the Unciv team and for Legatum. Licensed under
   Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). The licence text is in `app/public/audio/licenses/CC-BY-3.0.txt`.
+- **Legatum original** (2 files, `LicenseRef-Legatum-Original`): MLRS Rocket Launch takes 1 and 2 (`fx/rocket-launch-1.m4a`, `fx/rocket-launch-2.m4a`), extracted from Google Flow (Veo 3.1) clips.
 
 ## Art
 

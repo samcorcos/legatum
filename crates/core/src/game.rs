@@ -31,6 +31,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tile_memory: vec![None; map.len()],
             observed_threats: Vec::new(),
             failed_city_sites: Default::default(),
+            campaigns: Default::default(),
             ruins_explored: 0,
             settlers_trained: 0,
             military_purchases: 0,
@@ -39,6 +40,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             decadence_percent: 0,
             fight: Default::default(),
             treatise: None,
+            food_tribute: None,
             levy: None,
             eras: Default::default(),
             capitals_sacked: Vec::new(),
@@ -52,6 +54,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tomb_work: false,
             tomb_turns: 0,
             tomb_city: None,
+            scorched_earth_used: false,
             faction_goal_reached_before: false,
             free_techs_pending: 0,
             free_techs_from: None,
@@ -130,12 +133,17 @@ pub fn unit_with_id(
         path: Vec::new(),
         path_stop_on_block: false,
         automation: None,
+        campaign: None,
+        prepared: false,
         standing_order: None,
         needs_orders: false,
         blocked_turns: 0,
         attack_target: None,
         siege: false,
         xp: crate::rules::promotion::starting_xp(state, owner, kind),
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
         fortify: 0,
         acted: false,
         attack_revealed_to: Default::default(),
@@ -147,9 +155,26 @@ pub fn unit_with_id(
 /// Start a new game: generate the planet, found each capital, place the starting units, reveal the start.
 ///
 /// Each empire starts with `data::START_GOLD`, a population-1 capital on its start hex,
-/// then a Scout and a Spearman on the first two passable neighbors in hex order.
+/// then its two starting units (a Scout and a Spearman, or a Scout and a Horseman for the Mongols)
+/// on the first two passable neighbors in hex order.
 pub fn new_game(setup: &GameSetup) -> GameState {
     try_new_game(setup).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The two starting units placed around an empire's capital on turn 1 (`[Scout, Spearman]` for
+/// ordinary factions; `[Scout, Horseman]` for the Mongols unless `MongolsStartHorseman` is off).
+pub fn starting_units(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+) -> [UnitKind; 2] {
+    let military = if faction == Faction::Mongols
+        && !rules.rule_off(crate::experiments::FactionRule::MongolsStartHorseman)
+    {
+        UnitKind::Horseman
+    } else {
+        UnitKind::Spearman
+    };
+    [UnitKind::Scout, military]
 }
 
 /// Construct a game from an untrusted setup without panicking on impossible maps.
@@ -160,7 +185,11 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
     let start_gold = data::START_GOLD;
     let rules = setup.rule_experiments;
     for player in &mut state.players {
-        player.gold = start_gold;
+        let no_gold = data::no_gold_rules(rules.faction_rules_off, player.faction);
+        player.gold = if no_gold { 0 } else { start_gold };
+        if no_gold {
+            player.science_conversion = ScienceConversion::Production;
+        }
         // A technology that gives this faction nothing is skipped: known from the start.
         player
             .techs
@@ -194,8 +223,9 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
                 player: owner,
                 city: state.cities[&city].name.clone(),
             });
-        spawn_unit(&mut state, owner, UnitKind::Scout, room[0]);
-        spawn_unit(&mut state, owner, UnitKind::Spearman, room[1]);
+        let [first_unit, second_unit] = starting_units(rules, state.player(owner).faction);
+        spawn_unit(&mut state, owner, first_unit, room[0]);
+        spawn_unit(&mut state, owner, second_unit, room[1]);
     }
     // Place extras after all ordinary units, retaining their IDs. Breadth-first search
     // stays on connected passable land, never stacks civilians, and has a fixed hex order.
@@ -258,12 +288,9 @@ mod tests {
             for p in &state.players {
                 let mut kinds: Vec<UnitKind> = state.units_of(p.id).map(|u| u.kind).collect();
                 kinds.sort();
-                assert_eq!(
-                    kinds,
-                    vec![UnitKind::Scout, UnitKind::Spearman],
-                    "seed {seed} player {:?}",
-                    p.id
-                );
+                let mut expected = starting_units(state.setup.rule_experiments, p.faction).to_vec();
+                expected.sort();
+                assert_eq!(kinds, expected, "seed {seed} player {:?}", p.id);
             }
             // One military and one civilian unit per tile at most, all on passable land.
             let mut occupied = BTreeSet::new();
@@ -407,5 +434,33 @@ mod tests {
             assert!(settlers.iter().all(|u| u.pos != capital.pos));
             assert_eq!(state.player(player.id).settlers_trained, 0);
         }
+    }
+
+    #[test]
+    fn mongols_start_with_a_horseman_and_a_scout() {
+        let setup = GameSetup::standard(4548, [Faction::Mongols, Faction::Germany]);
+        let state = new_game(&setup);
+
+        let mut mongol_units: Vec<_> = state.units_of(PlayerId(0)).collect();
+        mongol_units.sort_by_key(|u| u.kind);
+        let mongol_kinds: Vec<_> = mongol_units.iter().map(|u| u.kind).collect();
+        let mut expected_mongol = vec![UnitKind::Scout, UnitKind::Horseman];
+        expected_mongol.sort();
+        assert_eq!(mongol_kinds, expected_mongol);
+
+        let horseman = mongol_units
+            .iter()
+            .find(|u| u.kind == UnitKind::Horseman)
+            .unwrap();
+        assert_eq!(horseman.moves_left, 5, "Mongol Horseman gets +1 move");
+        let scout = mongol_units
+            .iter()
+            .find(|u| u.kind == UnitKind::Scout)
+            .unwrap();
+        assert_eq!(scout.moves_left, 4, "Mongol Scout gets +1 move");
+
+        let mut german_kinds: Vec<_> = state.units_of(PlayerId(1)).map(|u| u.kind).collect();
+        german_kinds.sort();
+        assert_eq!(german_kinds, vec![UnitKind::Scout, UnitKind::Spearman]);
     }
 }

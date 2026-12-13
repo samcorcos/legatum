@@ -78,6 +78,20 @@ export function sakokuState(turns: number | null = null, enemyInLand = false): M
   return s;
 }
 
+/** Egypt with two cities and a rival: the Royal Tomb's work is `turns` along, on (`working`) or not. */
+export function tombState(turns = 0, working = false): MState {
+  const s = base('710108', 'Egypt', [{ faction: 'Celts', name: 'AI 2' }]);
+  const capital = city(s, 0, 8, 7, 'Thebes', 6, true);
+  city(s, 0, 14, 10, 'Memphis', 4);
+  city(s, 1, 26, 4, 'Greenwatch', 4, true);
+  spawnUnit(s, 0, 'Spearman', capital.pos, false);
+  s.players[0].tombTurns = turns;
+  s.players[0].tombWork = working;
+  s.turn = 80;
+  refreshVision(s);
+  return s;
+}
+
 /**
  * A Celtic human at war with a closed India (an AI) whose vow is held: a Celtic Spearman already stands inside Indian land,
  * so the held VP is gone (`parked`), or a rival Spearman waits outside (`!parked`) and the VP is held.
@@ -186,6 +200,32 @@ function wildClearedState(): MState {
   // At Peace a rival must leave closed Celts land; at war it may stand and clear the camp.
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'War';
   spawnUnit(s, 1, 'Spearman', camp.pos, false);
+  refreshVision(s);
+  return s;
+}
+
+/** Russia with 20 standing tile improvements (including an improved Iron deposit), ready for Scorched Earth. */
+export function scorchedEarthState(): MState {
+  const s = base('710108', 'Russia', [{ faction: 'Celts', name: 'AI 2' }]);
+  const moscow = city(s, 0, 8, 7, 'Moscow', 12, true);
+  const novgorod = city(s, 0, 16, 10, 'Novgorod', 12);
+  city(s, 1, 26, 4, 'Greenwatch', 4, true);
+  s.players[0].techs = ['IronWorking'];
+  s.resource = new Array(s.width * s.height).fill(null);
+  s.improved = new Array(s.width * s.height).fill(0);
+  const centers = new Set([idxOf(s, moscow.pos), idxOf(s, novgorod.pos)]);
+  let count = 0;
+  for (let i = 0; i < s.owner.length && count < 20; i++) {
+    if (s.owner[i] !== 0 || centers.has(i)) continue;
+    if (count === 0) {
+      s.terrain[i] = 'Hills';
+      s.resource[i] = 'Iron';
+    }
+    s.improved[i] = 1;
+    count++;
+  }
+  spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
+  s.turn = 100;
   refreshVision(s);
   return s;
 }

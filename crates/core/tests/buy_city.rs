@@ -42,6 +42,7 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
+            walls_upgrades: 0,
             walls_damage: 0,
             hp: data::CITY_HP,
             grown_tiles: Vec::new(),
@@ -53,6 +54,7 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
+            razing: false,
         },
     );
     for t in at.within(1) {
@@ -406,7 +408,7 @@ fn a_collapse_in_battle_is_deterministic_and_eliminates_an_empire_left_with_noth
     assert_eq!(a.hash(), b.hash());
     assert_eq!(ea, eb);
     assert!(cities.iter().all(|c| a.cities[c].owner == SELLER), "{ea:?}");
-    assert!(!a.player(BYZ).alive, "no city and no Settler left");
+    assert!(!a.player(BYZ).alive, "no city left");
 }
 
 #[test]

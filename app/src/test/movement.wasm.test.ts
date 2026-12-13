@@ -2,13 +2,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Event, Hex, Order, UnitKind } from '../types';
-import { fromOffset, neighbors } from '../hex';
+import { fromOffset, hexEq, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { previewRoute } from '../path';
 import { unitsNeedingOrders } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import { buildView } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -26,13 +26,13 @@ function fixture(teams = [0, 1, 2], seed = '7') {
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
   s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
-  for (const p of s.players) { p.gold = 10000; p.explored.fill(0); spawnUnit(s, p.id, 'Settler', fromOffset(2 + 6 * p.id, 10), false); }
+  for (const p of s.players) { p.gold = 10000; p.explored.fill(0); keepAliveCity(s, p.id, fromOffset(2 + 6 * p.id, 10)); }
   return s;
 }
 function addCity(s: MState, owner: number, hp = 0, pos = middle) {
-  const c: MCity = { id: 1, owner, founder: owner, name: 'Redoubt', pos, population: 3, food: 0, prod: 0, producing: null, bought: null,
+  const c: MCity = { id: ++s.nextCityId, owner, founder: owner, name: 'Redoubt', pos, population: 3, food: 0, prod: 0, producing: null, bought: null,
     buildings: [], hp, grownTiles: [], tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0 };
-  s.cities.push(c); s.nextCityId = 1; s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
+  s.cities.push(c); s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
   return c;
 }
 function mover(s: MState, owner: number, kind: UnitKind, from: Hex, to: Hex, hp = 100) {
@@ -214,7 +214,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
   it.each([false, true])('sequences own traffic, including a single-hex choke (%s)', (choke) => {
     const s = fixture(); const starts = [neighbors(middle)[0], neighbors(middle)[5]], goals = [neighbors(middle)[2], neighbors(middle)[3]];
     const a = mover(s, 0, 'Archer', starts[0], goals[0]), b = mover(s, 0, 'Archer', starts[1], goals[1]);
-    if (choke) { s.terrain.fill('Mountains'); for (const h of [...starts, ...goals, middle, ...s.units.filter((u) => u.kind === 'Settler').map((u) => u.pos)]) s.terrain[idxOf(s, h)] = 'Grassland'; }
+    if (choke) { s.terrain.fill('Mountains'); for (const h of [...starts, ...goals, middle, ...s.cities.map((c) => c.pos)]) s.terrain[idxOf(s, h)] = 'Grassland'; }
     const { core } = play(s);
     expect([a, b].map((u) => core.view(0).units.find((v) => v.id === u.id)!.pos)).toEqual(goals);
   });
@@ -233,7 +233,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
         if (defender === 'incoming') b.goto = middle;
       }
       const { core, reports } = play(s);
-      expect(core.view(0).cities.find((c) => c.id === 1)!.owner).toBe(kind === 'Spearman' ? 0 : 1);
+      expect(core.view(0).cities.find((c) => hexEq(c.pos, middle))!.owner).toBe(kind === 'Spearman' ? 0 : 1);
       if (kind !== 'Spearman') expect(reports[0]).toContainEqual(expect.objectContaining({ type: 'MoveBlocked', unit: a.id, reason: "Ranged units can't capture cities; move a melee unit in" }));
     });
   }
@@ -242,7 +242,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
       const s = fixture([0, 0, 1], String(seed)); addCity(s, 2);
       const a = mover(s, 0, 'Spearman', neighbors(middle)[0], middle, hp[0]), b = mover(s, 1, 'Spearman', neighbors(middle)[3], middle, hp[1]);
       const { core, reports } = play(s);
-      const owner = core.view(0).cities.find((c) => c.id === 1)!.owner;
+      const owner = core.view(0).cities.find((c) => hexEq(c.pos, middle))!.owner;
       expect(owner).not.toBe(2);
       if (hp[0] !== hp[1]) (expect(owner).toMatchSnapshot(), void (hp[0] > hp[1] ? a.owner : b.owner));
       expect(reports[0].some((e) => e.type === 'Battle' || e.type === 'Bounce')).toBe(false);
@@ -259,8 +259,8 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     mover(s, 0, 'Spearman', neighbors(middle)[0], middle);
     const { fixtureClient, core } = play(s);
     for (const client of [fixtureClient, core]) {
-      expect(client.view(0).cities.find((c) => c.id === 1)).toMatchObject({ owner: 0, visible: true });
-      expect(client.view(1).cities.find((c) => c.id === 1)).toMatchObject({ owner: 0, visible: false, detail: null });
+      expect(client.view(0).cities.find((c) => hexEq(c.pos, middle))).toMatchObject({ owner: 0, visible: true });
+      expect(client.view(1).cities.find((c) => hexEq(c.pos, middle))).toMatchObject({ owner: 0, visible: false, detail: null });
     }
   });
   it('p84: five attackers take the city and the four that stayed outside are ready for orders', () => {
@@ -269,7 +269,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     const attackers = neighbors(middle).slice(0, 5).map((h) => mover(s, 0, 'Spearman', h, middle));
     const { fixtureClient, core } = play(s);
     for (const client of [fixtureClient, core]) {
-      expect(client.view(0).cities.find((c) => c.id === 1)!.owner).toBe(0);
+      expect(client.view(0).cities.find((c) => hexEq(c.pos, middle))!.owner).toBe(0);
       const units = client.view(0).units.filter((u) => attackers.some((a) => a.id === u.id));
       expect(units.filter((u) => u.pos.q === middle.q && u.pos.r === middle.r)).toHaveLength(1);
       for (const u of units) {
@@ -292,7 +292,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     // A rival (not allied, not a teammate) keeps its own war order at the city.
     const { fixtureClient, core } = play(s);
     for (const client of [fixtureClient, core]) {
-      expect(client.view(1).cities.find((c) => c.id === 1)!.owner).toBe(1);
+      expect(client.view(1).cities.find((c) => hexEq(c.pos, middle))!.owner).toBe(1);
       const u = client.view(0).units.find((v) => v.id === far.id)!;
       if (who === 'rival') expect(u.goto).not.toBeNull();
       else { expect(u.goto).toBeNull(); expect(u.path ?? []).toEqual([]); expect(u.needs_orders).toBe(true); }

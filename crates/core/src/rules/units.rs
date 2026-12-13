@@ -147,6 +147,21 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
     }
 }
 
+pub(super) fn remove_disbanded(state: &mut GameState, id: UnitId) {
+    if state.units.remove(&id).is_none() {
+        state.aircraft.retain(|a| a.id != id);
+    }
+}
+
+fn disband(state: &mut GameState, player: PlayerId, id: UnitId, events: &mut Vec<Event>) {
+    remove_disbanded(state, id);
+    events.push(Event::UnitDisbanded {
+        unit: id,
+        owner: player,
+        reason: "Disbanded by order".into(),
+    });
+}
+
 /// Gold to upgrade a unit of this kind, if it has an upgrade.
 pub fn upgrade_cost(kind: UnitKind) -> Option<i32> {
     upgrade_cost_for(Faction::India, kind)
@@ -162,6 +177,9 @@ pub fn upgrade_cost_for(faction: Faction, kind: UnitKind) -> Option<i32> {
 
 /// Gold for one upgrade step from `kind` to `to`.
 fn step_cost_for(faction: Faction, kind: UnitKind, to: UnitKind) -> i32 {
+    if faction == Faction::Inca {
+        return 0;
+    }
     // Never negative: a faction piece dearer than what it upgrades to (a Keshig is close to a
     // Cataphract's price) upgrades for nothing rather than for a refund.
     let diff =
@@ -188,8 +206,18 @@ fn step_price(
     to: UnitKind,
     assume_logistics: bool,
 ) -> Breakdown {
+    let faction = state.player(player).faction;
+    if data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, faction) {
+        let mut b = Breakdown::default();
+        b.add("Mit'a: free upgrade", 0);
+        return b;
+    }
     let base = step_cost_for(Faction::India, kind, to);
-    let modified = step_cost_for(state.player(player).faction, kind, to);
+    let modified = if faction == Faction::Inca {
+        base
+    } else {
+        step_cost_for(faction, kind, to)
+    };
     let mut b = Breakdown::default();
     b.add("Base upgrade Gold", base);
     b.add("Faction", modified - base);
@@ -373,7 +401,14 @@ pub fn check_upgrade(
             data::tech_name(t)
         ));
     }
-    if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(player).faction,
+    ) {
+        if !state.cities_of(player).any(|c| c.pos == u.pos) {
+            return Err("Inca units must stand in an own city to upgrade.".into());
+        }
+    } else if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err("units upgrade only in own territory".into());
     }
     let (to, _, price) =
@@ -424,6 +459,18 @@ fn occupation_refusal(state: &GameState, u: &crate::state::Unit, order: &Order) 
     }
 }
 
+fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> Result<(), String> {
+    if enabled
+        && (state.unit_stats_of(u).ranged <= 0
+            || state
+                .city_at(u.pos)
+                .is_none_or(|city| city.owner != u.owner))
+    {
+        return Err("automatic fire needs a ranged unit in one of your cities".into());
+    }
+    Ok(())
+}
+
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
 /// `gold` the treasury left after earlier upgrades in the list. `declared` holds the teams this
 /// list validly declares War on.
@@ -439,6 +486,18 @@ pub(crate) fn validate_unit_order(
     view: &mut Option<PlayerView>,
 ) -> Result<(), String> {
     let id = order_unit(order).expect("unit order");
+    if matches!(order, Order::DisbandUnit { .. })
+        && let Ok((aircraft, _)) = super::air::own_plane(state, player, id)
+    {
+        return if acted.insert(id) {
+            Ok(())
+        } else {
+            Err(format!(
+                "Your {} already has an order this turn (one per aircraft)",
+                data::unit_name_for(state.player(player).faction, aircraft.kind)
+            ))
+        };
+    }
     let u = state
         .units
         .get(&id)
@@ -479,19 +538,7 @@ pub(crate) fn validate_unit_order(
             let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
             check_automation(view, id, *automation, path, *stop_reason)
         }
-        Order::SetAutoFire { enabled, .. } => {
-            if *enabled
-                && (data::unit_stats(u.kind).ranged <= 0
-                    || !state
-                        .cities
-                        .values()
-                        .any(|c| c.owner == player && c.pos == u.pos))
-            {
-                Err("automatic fire needs a ranged unit in one of your cities".into())
-            } else {
-                Ok(())
-            }
-        }
+        Order::SetAutoFire { enabled, .. } => check_auto_fire(state, u, *enabled),
         Order::MoveUnit { to, .. } => {
             let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
             check_known_move(view, u.kind, u.pos, *to).or_else(|err| {
@@ -529,7 +576,14 @@ pub(crate) fn validate_unit_order(
         }
         Order::FoundCity { .. } => super::cities::check_found_city(state, id),
         Order::RangedAttack { target, .. } => {
-            battle::ranged_target(state, player, id, *target, vision).map(|_| ())
+            match battle::ranged_target(state, player, id, *target, vision) {
+                Ok(_) => Ok(()),
+                // Rules 141: an empty barbarian camp in reach can be shot to pieces.
+                Err(_) if battle::ranged_camp(state, player, id, *target, vision).is_some() => {
+                    Ok(())
+                }
+                Err(reason) => Err(reason),
+            }
         }
         Order::SleepUnit {
             until_healed: true, ..
@@ -552,13 +606,17 @@ pub(crate) fn validate_unit_order(
     }
 }
 
+pub(super) fn pillage_capable(kind: UnitKind) -> bool {
+    is_military(kind) && kind != UnitKind::Scout
+}
+
 /// Why `u` cannot pillage the tile it stands on, or `None` when it can.
 pub fn pillage_blocker(
     state: &GameState,
     player: PlayerId,
     u: &crate::state::Unit,
 ) -> Option<String> {
-    if !is_military(u.kind) || u.kind == UnitKind::Scout {
+    if !pillage_capable(u.kind) {
         return Some("only land military units (not Scouts) can pillage".into());
     }
     if let Some(reason) = super::occupation::refusal(state, u) {
@@ -588,6 +646,9 @@ pub fn pillage_blocker(
     if improvement == ImprovementKind::Aquaculture {
         return Some("aquaculture cannot be pillaged".into());
     }
+    if improvement == ImprovementKind::FishingBoats {
+        return Some("fishing boats cannot be pillaged".into());
+    }
     if t.pillaged {
         return Some("this improvement is already pillaged".into());
     }
@@ -606,12 +667,43 @@ pub fn pillage_preview(
     let tile = state.map.get(u.pos)?;
     let improvement = crate::improvements::tile_kind(state, tile)?;
     let era = crate::eras::current_era(&state.player(player).techs);
-    let (heal, gold) = crate::improvements::pillage_payout(improvement, era);
+    let (heal, gold) = raider_pillage_payout(state, player, improvement, era);
+    let food = pillage_food(state, player, u.pos, improvement, era);
     Some(crate::view::PillagePreview {
         improvement,
         heal,
         gold,
+        food,
     })
+}
+
+/// Heal and Gold a non-barbarian `player` gets for pillaging `improvement`: factions that
+/// never use Gold get none. Shared by the preview and resolution so the two cannot drift.
+fn raider_pillage_payout(
+    state: &GameState,
+    player: PlayerId,
+    improvement: crate::types::ImprovementKind,
+    era: u8,
+) -> (i32, i32) {
+    let (heal, gold) = crate::improvements::pillage_payout(improvement, era);
+    let no_gold = data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(player).faction,
+    );
+    (heal, if no_gold { 0 } else { gold })
+}
+
+/// A Gold improvement's pillage payout as Food for an empire with no Gold (the Inca, rules 144),
+/// into its city nearest the tile. Shared by the preview and resolution.
+fn pillage_food(
+    state: &GameState,
+    player: PlayerId,
+    at: Hex,
+    improvement: crate::types::ImprovementKind,
+    era: u8,
+) -> Option<crate::events::FoodReward> {
+    let gold = crate::improvements::pillage_payout(improvement, era).1;
+    super::gold_as_food_target(state, player, at, gold)
 }
 
 /// Phase 4.5 (after ranged fire and movement combat): surviving raiders pillage their tile.
@@ -643,10 +735,15 @@ pub fn resolve_pillage(
         let barbarian = player.is_barbarian();
         let era =
             crate::eras::current_era(&state.player(if barbarian { owner } else { player }).techs);
-        let (heal_amount, mut gold_amount) = crate::improvements::pillage_payout(improvement, era);
-        if barbarian {
-            gold_amount = crate::improvements::PILLAGE_GOLD_PER_ERA * (i32::from(era) + 1);
-        }
+        let (heal_amount, gold_amount) = if barbarian {
+            let heal = crate::improvements::pillage_payout(improvement, era).0;
+            (
+                heal,
+                crate::improvements::PILLAGE_GOLD_PER_ERA * (i32::from(era) + 1),
+            )
+        } else {
+            raider_pillage_payout(state, player, improvement, era)
+        };
         let healed = if heal_amount > 0 {
             let u = state.units.get_mut(&unit_id).expect("unit");
             let before = u.hp;
@@ -655,6 +752,14 @@ pub fn resolve_pillage(
         } else {
             0
         };
+        let food = if barbarian {
+            None
+        } else {
+            pillage_food(state, player, pos, improvement, era)
+        };
+        if let Some(f) = food {
+            super::credit_food_reward(state, f);
+        }
         if barbarian {
             super::barbarians::add_plunder(state, unit_id, pos, gold_amount);
         } else if gold_amount > 0 {
@@ -672,6 +777,7 @@ pub fn resolve_pillage(
             improvement,
             gold: gold_amount,
             healed,
+            food,
         });
     }
 }
@@ -724,15 +830,10 @@ fn check_known_path(
         if prev.distance(h) != 1 || !seen.insert(h) {
             return Err("route must step between neighbouring tiles without loops".into());
         }
-        if view
-            .tile(h)
-            .and_then(|t| t.terrain)
-            .and_then(Terrain::move_cost)
-            .is_none()
-        {
-            return Err("route must use explored, passable land".into());
+        if view.tile_move_cost_for(view.me, h).is_none() {
+            return Err("route must use explored, passable terrain".into());
         }
-        if view.movement_path(view.me, kind, prev, h).as_deref() != Some(&[h]) {
+        if !view.can_step_borders(view.me, kind, prev, h) {
             return Err(closed_borders(view, "route crosses closed borders", h));
         }
         let enemy = |owner: PlayerId| view.at_war(view.me, owner);
@@ -750,11 +851,11 @@ fn check_known_path(
 
 fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Result<(), String> {
     let tile = view.tile(to).ok_or("destination is off the map")?;
-    let Some(terrain) = tile.terrain else {
+    if tile.terrain.is_none() {
         // An unknown destination is an exploration order, never a terrain probe.
         return Ok(());
-    };
-    if terrain.move_cost().is_none() {
+    }
+    if view.tile_move_cost_for(view.me, to).is_none() {
         return Err("destination is impassable".into());
     }
     // find_path uses Map only for coordinates/dimensions. Every movement cost comes
@@ -762,7 +863,7 @@ fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Re
     if view.movement_path(view.me, kind, from, to).is_none() {
         return Err(closed_borders(
             view,
-            "destination cannot be reached over land with the current borders",
+            "destination cannot be reached with the current borders",
             to,
         ));
     }
@@ -791,9 +892,9 @@ fn check_automation(
         let cost = view
             .tile(to)
             .filter(|t| t.explored)
-            .and_then(crate::view::TileView::move_cost);
+            .and_then(|_| view.unit_step_cost_from(u, from, to));
         let Some(cost) = cost else {
-            return Err("auto-explore route must use known land".into());
+            return Err("auto-explore route must use known passable terrain".into());
         };
         if from.distance(to) != 1
             || !visited.insert(to)
@@ -805,7 +906,7 @@ fn check_automation(
         }
         // Adjacent routes must use the mover's same border/egress rule. Checking
         // can_enter alone would forbid legal steps out of newly closed territory.
-        if view.movement_path(u.owner, u.kind, from, to).as_deref() != Some(&[to]) {
+        if !view.can_step_borders(u.owner, u.kind, from, to) {
             return Err("auto-explore route crosses closed borders".into());
         }
         moves = (moves - cost).max(0);
@@ -814,15 +915,15 @@ fn check_automation(
     Ok(())
 }
 
-fn check_move(state: &GameState, from: Hex, to: Hex) -> Result<(), String> {
+fn check_move(state: &GameState, owner: PlayerId, from: Hex, to: Hex) -> Result<(), String> {
     if !state.map.contains(to) {
         return Err("destination is off the map".into());
     }
-    if state.map.move_cost(to).is_none() {
+    if state.tile_move_cost_for(owner, to).is_none() {
         return Err("destination is impassable".into());
     }
-    if path::land_path(&state.map, from, to).is_none() {
-        return Err("destination cannot be reached over land".into());
+    if path::find_path(&state.map, from, to, |h| state.tile_move_cost_for(owner, h)).is_none() {
+        return Err("destination cannot be reached".into());
     }
     Ok(())
 }
@@ -841,15 +942,26 @@ pub fn reset_turn(state: &mut GameState) {
             .players
             .get(u.owner.0 as usize)
             .map_or(Faction::India, |p| p.faction);
-        // A unit that starts its turn on a road gets extra moves: +2 with Railways, else +1.
-        let road = if !state.map.is_road(u.pos) {
-            0
-        } else if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
-            data::RAILWAY_MOVES
+        // A unit that starts its turn on a road gets extra moves (+2 with Railways, else +1);
+        // an embarked unit starting its turn on Coast gets +1 move (`data::COAST_MOVES`).
+        let bonus = if state.map.is_road(u.pos) {
+            if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
+                data::RAILWAY_MOVES
+            } else {
+                data::ROAD_MOVES
+            }
+        } else if state
+            .map
+            .get(u.pos)
+            .is_some_and(|t| t.terrain == Terrain::Coast)
+        {
+            data::COAST_MOVES
         } else {
-            data::ROAD_MOVES
+            0
         };
-        u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind) + road;
+        u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind)
+            + bonus
+            + super::promotion::movement_bonus(&u.promotions);
         u.acted = false;
         if u.automation.is_some() {
             u.goto = None;
@@ -866,14 +978,172 @@ pub fn apply_unit_orders(
 ) -> UnitPlan {
     let mut plan = UnitPlan::default();
     let declared = declared_wars(state, orders);
+    // Free-action veteran promotions resolve first so perk bonuses (including +1 movement)
+    // and +20 HP healing apply immediately before the unit's normal action this turn.
+    for (&player, os) in orders {
+        let mut promoted = BTreeSet::new();
+        for order in os.iter() {
+            let Order::PromoteUnit { unit: id, perk } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            if !promoted.insert(*id) {
+                events.push(fail(format!(
+                    "Unit {} already had a promotion order this turn; extra order ignored",
+                    id.0
+                )));
+                continue;
+            }
+            match super::promotion::check_promote(state, player, *id, *perk) {
+                Ok(()) if !state.units.contains_key(id) => {
+                    // A based aircraft (`rules::air`): its perks, name and record live in the hangar.
+                    let plane = state
+                        .aircraft
+                        .iter_mut()
+                        .find(|a| a.id == *id)
+                        .expect("validated aircraft");
+                    plane.promotions.push(*perk);
+                    let took_third = plane.promotions.len()
+                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                        && plane.name.is_none();
+                    let (kind, city) = (plane.kind, plane.city);
+                    let pos = state.cities[&city].pos;
+                    events.push(Event::UnitSpecialized {
+                        unit: *id,
+                        owner: player,
+                        unit_kind: kind,
+                        perk: *perk,
+                        at: pos,
+                    });
+                    if took_third
+                        && let Some((name, deed, place)) =
+                            super::battle_record::earned_air_name(state, *id)
+                    {
+                        if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                            a.name = Some(name.clone());
+                        }
+                        events.push(Event::UnitNamed {
+                            unit: *id,
+                            owner: player,
+                            unit_kind: kind,
+                            name,
+                            deed,
+                            place,
+                            at: pos,
+                        });
+                    }
+                }
+                Ok(()) => {
+                    let u = state.units.get_mut(id).expect("unit");
+                    let kind = u.kind;
+                    let pos = u.pos;
+                    u.promotions.push(*perk);
+                    let took_third = u.promotions.len()
+                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                        && u.name.is_none();
+                    u.moves_left += super::promotion::movement_bonus(&[*perk]);
+                    events.push(Event::UnitSpecialized {
+                        unit: *id,
+                        owner: player,
+                        unit_kind: kind,
+                        perk: *perk,
+                        at: pos,
+                    });
+                    if took_third
+                        && let Some((name, deed, place)) =
+                            super::battle_record::earned_name(state, *id)
+                    {
+                        state.units.get_mut(id).expect("unit").name = Some(name.clone());
+                        events.push(Event::UnitNamed {
+                            unit: *id,
+                            owner: player,
+                            unit_kind: kind,
+                            name,
+                            deed,
+                            place,
+                            at: pos,
+                        });
+                    }
+                }
+                Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
+            }
+        }
+    }
+    // Free-action veteran renames resolve right after promotions so a unit picking its 3rd perk
+    // and receiving a custom name on the same turn keeps the player's chosen name.
+    for (&player, os) in orders {
+        let mut renamed = BTreeSet::new();
+        for order in os.iter() {
+            let Order::RenameUnit { unit: id, name } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            match super::promotion::check_rename(state, player, *id, name) {
+                Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
+                Ok(_) if !renamed.insert(*id) => {
+                    events.push(fail(format!(
+                        "Unit {} already had a rename order this turn; extra order ignored",
+                        id.0
+                    )));
+                }
+                Ok(clean) => {
+                    if let Some(u) = state.units.get_mut(id) {
+                        u.name = Some(clean);
+                    } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                        a.name = Some(clean);
+                    }
+                }
+            }
+        }
+    }
+    // Campaign membership is a free action (`campaigns`): it resolves before the unit orders and
+    // never uses the unit's one order this turn.
+    for (&player, os) in orders {
+        let team = state.team_of(player);
+        let at_war_now: BTreeSet<TeamId> = declared
+            .iter()
+            .filter_map(|(a, b)| (*a == team).then_some(*b))
+            .collect();
+        let mut joined = BTreeSet::new();
+        for order in os.iter() {
+            let Order::SetCampaign { unit, city } = order else {
+                continue;
+            };
+            let fail = |reason: String| Event::OrderFailed { player, reason };
+            if !joined.insert(*unit) {
+                events.push(fail(format!(
+                    "Unit {} already had a campaign order this turn; extra order ignored",
+                    unit.0
+                )));
+                continue;
+            }
+            match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
+                Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
+                Err(reason) => events.push(fail(reason)),
+            }
+        }
+    }
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
         for order in os.iter() {
             let Some(id) = order_unit(order) else {
+                if let Some(plane) = super::air::mission_plane(order)
+                    && super::air::own_plane(state, player, plane).is_ok()
+                {
+                    acted.insert(plane);
+                }
                 continue;
             };
             let fail = |reason: String| Event::OrderFailed { player, reason };
+            let unit = state.units.get(&id).filter(|u| u.owner == player);
+            if unit.is_none()
+                && !(matches!(order, Order::DisbandUnit { .. })
+                    && super::air::own_plane(state, player, id).is_ok())
+            {
+                events.push(fail(NO_SUCH_UNIT.into()));
+                continue;
+            }
             if !acted.insert(id) {
                 events.push(fail(format!(
                     "Unit {} already had an order this turn; extra order ignored",
@@ -881,8 +1151,8 @@ pub fn apply_unit_orders(
                 )));
                 continue;
             }
-            let Some(u) = state.units.get(&id).filter(|u| u.owner == player) else {
-                events.push(fail(NO_SUCH_UNIT.into()));
+            let Some(u) = unit else {
+                disband(state, player, id, events);
                 continue;
             };
             if let Some(reason) = occupation_refusal(state, u, order) {
@@ -905,16 +1175,8 @@ pub fn apply_unit_orders(
                 Order::SetAutoFire {
                     enabled, target, ..
                 } => {
-                    if *enabled
-                        && (data::unit_stats(kind).ranged <= 0
-                            || !state
-                                .cities
-                                .values()
-                                .any(|c| c.owner == player && c.pos == pos))
-                    {
-                        events.push(fail(
-                            "automatic fire needs a ranged unit in one of your cities".into(),
-                        ));
+                    if let Err(reason) = check_auto_fire(state, &state.units[&id], *enabled) {
+                        events.push(fail(reason));
                         continue;
                     }
                     let u = state.units.get_mut(&id).expect("unit");
@@ -986,7 +1248,7 @@ pub fn apply_unit_orders(
                         });
                     }
                 }
-                Order::MoveUnit { to, .. } => match check_move(state, pos, *to) {
+                Order::MoveUnit { to, .. } => match check_move(state, player, pos, *to) {
                     Ok(()) => {
                         let target = explicit_attack_target(state, player, kind, *to, &declared);
                         plan.note_attack(state, id, *to, target, &declared);
@@ -1043,14 +1305,7 @@ pub fn apply_unit_orders(
                         events.push(fail(format!("Unit {} cannot found a city", id.0)));
                     }
                 }
-                Order::DisbandUnit { .. } => {
-                    state.units.remove(&id);
-                    events.push(Event::UnitDisbanded {
-                        unit: id,
-                        owner: player,
-                        reason: "Disbanded by order".into(),
-                    });
-                }
+                Order::DisbandUnit { .. } => disband(state, player, id, events),
                 Order::RangedAttack { target, .. } => {
                     let u = state.units.get_mut(&id).expect("unit");
                     u.goto = None;
@@ -1212,26 +1467,38 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
             RuinReward::FreeScout { unit: scout }
         }
         _ => {
-            let amount = RUIN_GOLD;
-            let before = state.player(owner).gold;
-            let balance = crate::validation::credit_gold(before, amount);
-            let affordable = state
-                .cities_of(owner)
-                .filter(|c| c.resistance == 0)
-                .filter_map(|c| {
-                    let cost = crate::economy::buy_cost(state, c)?;
-                    (cost > before && cost <= balance).then_some(RuinBuy {
-                        city: c.id,
-                        item: c.producing?,
-                        cost,
+            if data::no_gold_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(owner).faction,
+            ) {
+                state.player_mut(owner).science_stored =
+                    crate::validation::add_stored(state.player(owner).science_stored, RUIN_SCIENCE);
+                RuinReward::Science {
+                    amount: RUIN_SCIENCE,
+                    research: None,
+                }
+            } else {
+                let amount = RUIN_GOLD;
+                let before = state.player(owner).gold;
+                let balance = crate::validation::credit_gold(before, amount);
+                let affordable = state
+                    .cities_of(owner)
+                    .filter(|c| c.resistance == 0)
+                    .filter_map(|c| {
+                        let cost = crate::economy::buy_cost(state, c)?;
+                        (cost > before && cost <= balance).then_some(RuinBuy {
+                            city: c.id,
+                            item: c.producing?,
+                            cost,
+                        })
                     })
-                })
-                .min_by_key(|b| (b.cost, b.city));
-            state.player_mut(owner).gold = balance;
-            RuinReward::Gold {
-                amount,
-                balance,
-                affordable,
+                    .min_by_key(|b| (b.cost, b.city));
+                state.player_mut(owner).gold = balance;
+                RuinReward::Gold {
+                    amount,
+                    balance,
+                    affordable,
+                }
             }
         }
     };
@@ -1317,19 +1584,25 @@ pub fn found_city_candidates(
     out
 }
 
-/// An empire with no cities and no settlers is eliminated and its units removed.
+/// An empire with no city left is eliminated (rules 134: Settlers no longer keep it alive, since
+/// every empire starts with a city). Its military units turn rebel
+/// (`barbarians::raise_rebels`); its Settlers, other civilians, Scouts and any unit that could
+/// not rise are removed.
 pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
     for i in 0..state.players.len() {
         let p = state.players[i].id;
         if !state.players[i].alive {
             continue;
         }
-        let has_city = state.cities_of(p).next().is_some();
-        let has_settler = state.units_of(p).any(|u| u.kind == UnitKind::Settler);
-        if !has_city && !has_settler {
+        if state.cities_of(p).next().is_none() {
             state.player_mut(p).alive = false;
+            // A defeated empire's campaigns end with it; its units are gone or rebel.
+            state.player_mut(p).campaigns.clear();
+            // An unpaid Food Tribute dies with the empire: no VP, nothing returned.
+            state.player_mut(p).food_tribute = None;
+            let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);
-            events.push(Event::PlayerEliminated { player: p });
+            events.push(Event::PlayerEliminated { player: p, rebels });
         }
     }
 }
@@ -1358,6 +1631,39 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
+    // Replaceable Parts: field repairs away from home.
+    if !home
+        && state
+            .player(u.owner)
+            .techs
+            .contains(&TechId::ReplaceableParts)
+    {
+        result.add("Replaceable Parts", data::REPLACEABLE_PARTS_FIELD_HEAL);
+    }
+    // Mass Mobilisation: replacements reach a unit at home.
+    if home
+        && state
+            .player(u.owner)
+            .techs
+            .contains(&TechId::MassMobilisation)
+    {
+        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    }
+    let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
+    if perk_heal > 0 {
+        result.add("Stalwart", perk_heal);
+    }
+    if let Some(city) = state.city_at(u.pos)
+        && state.same_team(u.owner, city.owner)
+        && data::has_building(&city.buildings, BuildingKind::Roadworks)
+        && data::is_tambos_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(city.owner).faction,
+            BuildingKind::Roadworks,
+        )
+    {
+        result.add("Tambos", data::TAMBOS_HEAL_BONUS);
+    }
     result
 }
 
@@ -1457,24 +1763,34 @@ pub fn heal_and_fortify(state: &mut GameState) {
         .filter(|u| !state.unit_in_open_land(u))
         .map(|u| u.id)
         .collect();
+    let on_water: BTreeSet<_> = state
+        .units
+        .values()
+        .filter(|u| state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()))
+        .map(|u| u.id)
+        .collect();
     for u in state.units.values_mut() {
         if closed.contains(&u.id) {
             u.fortify = 0;
             continue;
+        }
+        if on_water.contains(&u.id) {
+            u.fortify = 0;
         }
         if u.acted {
             continue;
         }
         let heal = heals[&u.id];
         u.hp = (u.hp + heal).min(UNIT_HP);
-        if is_military(u.kind) {
+        if is_military(u.kind) && !on_water.contains(&u.id) {
             u.fortify = (u.fortify + FORTIFY_PER_TURN).min(FORTIFY_MAX);
         }
     }
 }
 
-/// A unit on a heal order wakes the turn its HP is full: the order ends, it asks for orders
-/// again and its owner's team is told. Runs right after `heal_and_fortify`.
+/// A unit on a heal order wakes the turn its HP is full (`Event::UnitHealed`), or when it can no
+/// longer heal where it stands (`Event::HealStopped`, e.g. closed foreign territory). The order
+/// ends, it asks for orders again and its owner's team is told. Runs right after `heal_and_fortify`.
 pub fn wake_healed(state: &mut GameState, events: &mut Vec<Event>) {
     for u in state.units.values_mut() {
         if u.standing_order == Some(StandingOrder::Heal) && u.hp >= UNIT_HP {
@@ -1487,6 +1803,34 @@ pub fn wake_healed(state: &mut GameState, events: &mut Vec<Event>) {
                 at: u.pos,
             });
         }
+    }
+    wake_unhealable(state, events);
+}
+
+/// Wakes any damaged unit on a heal order that can no longer heal where it stands
+/// (`resting_heal <= 0`, such as when peace or expanding borders close foreign territory).
+/// Leaves ordinary `StandingOrder::Sleep` untouched.
+pub fn wake_unhealable(state: &mut GameState, events: &mut Vec<Event>) {
+    let blocked: Vec<_> = state
+        .units
+        .values()
+        .filter(|u| {
+            u.standing_order == Some(StandingOrder::Heal)
+                && u.hp < UNIT_HP
+                && resting_heal(state, u).total <= 0
+        })
+        .map(|u| u.id)
+        .collect();
+    for id in blocked {
+        let u = state.units.get_mut(&id).expect("healing unit");
+        u.standing_order = None;
+        u.needs_orders = true;
+        events.push(Event::HealStopped {
+            unit: u.id,
+            owner: u.owner,
+            unit_kind: u.kind,
+            at: u.pos,
+        });
     }
 }
 
@@ -2042,8 +2386,79 @@ mod tests {
             }]
         );
         assert_eq!(s.units[&id].fortify, FORTIFY_MAX);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::HealStopped { .. }))
+        );
         let (_, events) = resolve_units(&s, &no_orders());
         assert!(!events.iter().any(|e| matches!(e, Event::UnitHealed { .. })));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::HealStopped { .. }))
+        );
+    }
+
+    #[test]
+    fn a_heal_order_wakes_when_closed_borders_stop_healing_while_sleep_and_full_hp_keep_their_rules()
+     {
+        let mut s = game(&[0, 1]);
+        // Switzerland avoids Byzantium camping and Celts attrition.
+        s.player_mut(PlayerId(0)).faction = crate::Faction::Switzerland;
+        s.player_mut(PlayerId(1)).faction = crate::Faction::Switzerland;
+        // Put 0 and 1 at Peace so tiles owned by 1 are closed foreign territory.
+        s.diplomacy = Some(crate::diplomacy::DiplomacyState::new(
+            s.players.iter().map(|p| p.team),
+        ));
+        for pos in [hex(4, 4), hex(5, 4), hex(6, 4)] {
+            s.map.get_mut(pos).unwrap().owner = Some(PlayerId(1));
+        }
+        let wounded = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        let full = unit(&mut s, 0, UnitKind::Spearman, hex(5, 4));
+        let sleeper = unit(&mut s, 0, UnitKind::Spearman, hex(6, 4));
+        s.units.get_mut(&wounded).unwrap().hp = 65;
+        s.units.get_mut(&wounded).unwrap().standing_order = Some(StandingOrder::Heal);
+        s.units.get_mut(&wounded).unwrap().needs_orders = false;
+        s.units.get_mut(&full).unwrap().hp = UNIT_HP;
+        s.units.get_mut(&full).unwrap().standing_order = Some(StandingOrder::Heal);
+        s.units.get_mut(&full).unwrap().needs_orders = false;
+        s.units.get_mut(&sleeper).unwrap().hp = 65;
+        s.units.get_mut(&sleeper).unwrap().standing_order = Some(StandingOrder::Sleep);
+        s.units.get_mut(&sleeper).unwrap().needs_orders = false;
+
+        let (s, events) = resolve_units(&s, &no_orders());
+        assert_eq!(s.units[&wounded].hp, 65);
+        assert_eq!(s.units[&wounded].standing_order, None);
+        assert!(s.units[&wounded].needs_orders);
+        assert!(events.contains(&Event::HealStopped {
+            unit: wounded,
+            owner: PlayerId(0),
+            unit_kind: UnitKind::Spearman,
+            at: hex(4, 4),
+        }));
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            Event::UnitHealed { unit, .. } if *unit == wounded
+        )));
+
+        // Already-full HP control wakes with UnitHealed, not HealStopped.
+        assert_eq!(s.units[&full].standing_order, None);
+        assert!(s.units[&full].needs_orders);
+        assert!(events.contains(&Event::UnitHealed {
+            unit: full,
+            owner: PlayerId(0),
+            unit_kind: UnitKind::Spearman,
+            at: hex(5, 4),
+        }));
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            Event::HealStopped { unit, .. } if *unit == full
+        )));
+
+        // Ordinary Sleep stays asleep.
+        assert_eq!(s.units[&sleeper].standing_order, Some(StandingOrder::Sleep));
+        assert!(!s.units[&sleeper].needs_orders);
     }
 
     #[test]
@@ -2414,23 +2829,20 @@ mod tests {
     }
 
     #[test]
-    fn blocked_automated_route_stops_instead_of_becoming_a_persistent_goto() {
+    fn blocked_automated_route_stays_automated_without_a_persistent_goto() {
         let mut s = game(&[0, 1]);
         let u = unit(&mut s, 0, UnitKind::Scout, hex(4, 4));
         unit(&mut s, 0, UnitKind::Spearman, hex(5, 4));
         crate::visibility::update_explored(&mut s);
         let (s, events) = resolve_units(&s, &orders(0, vec![auto(u, vec![hex(5, 4)])]));
-        assert_eq!(s.units[&u].automation, None);
+        assert_eq!(s.units[&u].automation, Some(Automation::Explore));
         assert_eq!(s.units[&u].goto, None);
-        assert_eq!(s.units[&u].fortify, FORTIFY_PER_TURN);
-        assert!(s.units[&u].needs_orders);
-        assert!(events.iter().any(|e| matches!(
-            e,
-            Event::AutomationStopped {
-                reason: ExploreStopReason::Blocked,
-                ..
-            }
-        )));
+        assert!(!s.units[&u].needs_orders);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::AutomationStopped { .. }))
+        );
     }
 
     #[test]
@@ -2739,6 +3151,7 @@ mod tests {
         let existing = city(&mut s, 0, Hex::new(4, 4), 1);
         let city_index = s.map.index(Hex::new(4, 4)).unwrap();
         s.players[1].explored.set(city_index);
+        city(&mut s, 1, Hex::new(0, 9), 1);
         let invalid = unit(&mut s, 1, UnitKind::Settler, Hex::new(7, 4));
         let legal = unit(&mut s, 0, UnitKind::Settler, Hex::new(8, 4));
         let mut submitted = orders(0, vec![Order::FoundCity { unit: legal }]);
@@ -2821,22 +3234,95 @@ mod tests {
     }
 
     #[test]
-    fn elimination_removes_empires_without_cities_or_settlers() {
+    fn elimination_removes_empires_without_cities_even_with_settlers() {
         let mut s = game(&[0, 1, 2]);
         city(&mut s, 0, hex(2, 2), 1);
-        unit(&mut s, 1, UnitKind::Settler, hex(6, 6));
+        let settler = unit(&mut s, 1, UnitKind::Settler, hex(6, 6));
         let doomed = unit(&mut s, 2, UnitKind::Spearman, hex(9, 9));
         let mut events = Vec::new();
         check_elimination(&mut s, &mut events);
-        assert!(s.player(PlayerId(0)).alive && s.player(PlayerId(1)).alive);
-        assert!(!s.player(PlayerId(2)).alive);
-        assert!(!s.units.contains_key(&doomed));
+        assert!(s.player(PlayerId(0)).alive);
+        assert!(!s.player(PlayerId(1)).alive && !s.player(PlayerId(2)).alive);
+        // Barbarians off: nothing turns rebel, every unit goes.
+        assert!(!s.units.contains_key(&settler) && !s.units.contains_key(&doomed));
+        assert_eq!(
+            events,
+            vec![
+                Event::PlayerEliminated {
+                    player: PlayerId(1),
+                    rebels: 0
+                },
+                Event::PlayerEliminated {
+                    player: PlayerId(2),
+                    rebels: 0
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_defeated_empires_army_turns_rebel_against_its_lost_city() {
+        let mut s = game(&[0, 1]);
+        s.barbarians = Some(super::super::barbarians::BarbarianState::default());
+        let taken = city(&mut s, 0, hex(2, 2), 1);
+        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        let veteran = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
+        {
+            let u = s.units.get_mut(&veteran).unwrap();
+            u.hp = 70;
+            u.xp = 40;
+            u.goto = Some(hex(2, 3));
+            u.standing_order = Some(StandingOrder::Sleep);
+            u.campaign = Some(taken);
+            u.prepared = true;
+        }
+        let archer = unit(&mut s, 1, UnitKind::Archer, hex(8, 8));
+        let scout = unit(&mut s, 1, UnitKind::Scout, hex(9, 9));
+        let settler = unit(&mut s, 1, UnitKind::Settler, hex(5, 5));
+        let mut events = Vec::new();
+        check_elimination(&mut s, &mut events);
+        assert!(!s.player(PlayerId(1)).alive);
         assert_eq!(
             events,
             vec![Event::PlayerEliminated {
-                player: PlayerId(2)
+                player: PlayerId(1),
+                rebels: 2
             }]
         );
+        let v = &s.units[&veteran];
+        assert!(v.owner.is_barbarian());
+        assert_eq!((v.hp, v.xp, v.pos), (70, 40, hex(5, 5)));
+        assert_eq!((v.goto, v.standing_order), (None, None));
+        assert_eq!((v.campaign, v.prepared), (None, false));
+        assert!(s.units[&archer].owner.is_barbarian());
+        assert!(!s.units.contains_key(&scout) && !s.units.contains_key(&settler));
+        let b = s.barbarians.as_ref().unwrap();
+        assert_eq!(b.uprisings.get(&veteran), Some(&taken));
+        assert_eq!(b.uprisings.get(&archer), Some(&taken));
+    }
+
+    #[test]
+    fn a_hurt_rebel_or_one_facing_bare_walls_gives_up_its_uprising() {
+        let mut s = game(&[0, 1]);
+        s.barbarians = Some(super::super::barbarians::BarbarianState::default());
+        let taken = city(&mut s, 0, hex(2, 2), 1);
+        s.cities.get_mut(&taken).unwrap().occupied_from = Some(PlayerId(1));
+        let fresh = unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
+        let hurt = unit(&mut s, 1, UnitKind::Spearman, hex(6, 6));
+        s.units.get_mut(&hurt).unwrap().hp = 30;
+        check_elimination(&mut s, &mut Vec::new());
+        super::super::barbarians::plan_turn(&mut s, &mut Vec::new());
+        let b = s.barbarians.as_ref().unwrap();
+        assert_eq!(b.uprisings.get(&fresh), Some(&taken));
+        assert!(!b.uprisings.contains_key(&hurt));
+        // Walls that can fire and no improvement to pillage: the siege is over.
+        s.cities
+            .get_mut(&taken)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Walls);
+        super::super::barbarians::plan_turn(&mut s, &mut Vec::new());
+        assert!(s.barbarians.as_ref().unwrap().uprisings.is_empty());
     }
 
     #[test]
@@ -2921,6 +3407,67 @@ mod tests {
         // Next turn with no orders: archer stays put instead of walking toward the city.
         let (s2, _) = resolve_units(&s1, &no_orders());
         assert_eq!(s2.units[&archer].pos, archer_pos);
+    }
+
+    #[test]
+    fn move_unit_path_allows_direct_river_crossing_even_when_detour_ties_cost() {
+        let mut s = game(&[0, 1]);
+        let from = hex(2, 2);
+        let to = hex(3, 2);
+        let _u = unit(&mut s, 0, UnitKind::Infantry, from);
+        // Put an unbridged river on the direct edge from -> to (cost 2) so a 2-step
+        // open-ground detour around the river has equal cost (2).
+        s.map.set_river_edge(from, from.direction_to(to).unwrap());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(view.can_step_borders(PlayerId(0), UnitKind::Infantry, from, to));
+        assert!(
+            check_known_path(&view, UnitKind::Infantry, from, to, &[to]).is_ok(),
+            "direct open-border river crossing must not be rejected as closed borders"
+        );
+        // Closed foreign territory across the river is still rejected when at peace.
+        if let Some(d) = s.diplomacy.as_mut() {
+            for r in &mut d.relations {
+                r.state = crate::diplomacy::RelationState::Peace;
+            }
+        }
+        if let Some(t) = s.map.get_mut(to) {
+            t.owner = Some(PlayerId(1));
+        }
+        let closed_view = crate::view::player_view(&s, PlayerId(0));
+        assert!(!closed_view.can_step_borders(PlayerId(0), UnitKind::Infantry, from, to));
+        assert!(check_known_path(&closed_view, UnitKind::Infantry, from, to, &[to]).is_err());
+    }
+
+    #[test]
+    fn auto_explore_rejects_turn_limited_unbridged_river_crossing() {
+        let mut s = game(&[0, 1]);
+        let start = hex(2, 2);
+        let mid = hex(3, 2);
+        let end = hex(4, 2);
+        let u = unit(&mut s, 0, UnitKind::Infantry, start);
+        // Infantry has 2 moves: start -> mid (1) -> end (1 + 1 unbridged river = 2) exceeds
+        // the 1 move left after entering mid, so auto-explore must reject the 2-step route.
+        s.map.set_river_edge(mid, mid.direction_to(end).unwrap());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(
+            check_automation(&view, u, Some(Automation::Explore), &[mid, end], None,).is_err(),
+            "auto-explore must reject a turn-limited route that runs out of moves at an unbridged river"
+        );
+        // Bridging both sides removes the extra move, making the 2-step route legal this turn.
+        s.map.get_mut(mid).unwrap().road = 1;
+        s.map.get_mut(end).unwrap().road = 1;
+        let bridged_view = crate::view::player_view(&s, PlayerId(0));
+        assert!(
+            check_automation(
+                &bridged_view,
+                u,
+                Some(Automation::Explore),
+                &[mid, end],
+                None,
+            )
+            .is_ok(),
+            "bridged river removes the extra move so the 2-step auto-explore route fits in 2 moves"
+        );
     }
 }
 

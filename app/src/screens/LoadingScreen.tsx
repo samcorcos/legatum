@@ -6,7 +6,7 @@ import { Star, Wordmark } from '../brand/ornaments';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 const TIPS = [
-  'Eight peoples from across history meet on one map.',
+  'Eleven peoples from across history meet on one map.',
   'The victory race is public: every empire’s points are on the board, every turn.',
   'Reaching the VP target is only the start: hold it for 10 turns to win, and every rival will see the countdown.',
   'Swiss wealth buys buildings and troops cheaply, but the reserve can be lost.',
@@ -18,12 +18,16 @@ const TIPS = [
   'A city’s forecast shows what it will make before you commit to it.',
   'A Mongol Keshig shoots or charges each turn, never both.',
   'Scored Age cards are kept for good; world wonders, held goals and rival capitals can be lost.',
-  'Spartan soldiers train hard, but peace can empty their ranks.',
+  'Spartan soldiers start as veterans, but Settlers and non-military buildings cost Sparta 50% more.',
 ];
 
 /** Fades in over what's behind it; `leaving` fades it out before it unmounts. */
 export function LoadingScreen({ task, leaving }: { task: string; leaving?: boolean }) {
-  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  // A touch screen has nothing to hover: the tip says tap there.
+  const [tip] = useState(() => {
+    const t = TIPS[Math.floor(Math.random() * TIPS.length)] ?? TIPS[0]!;
+    return globalThis.matchMedia?.('(hover: none)').matches ? t.replace(/^Hover /, 'Tap ') : t;
+  });
   return (
     // While it fades out the game is already live (pointer-events: none), so keys and panning work too.
     <div className={`loading-screen ${leaving ? 'leaving' : ''}`} role="status" aria-live="polite" aria-busy={leaving ? undefined : true} data-game-overlay={leaving ? undefined : ''}>

@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
 
@@ -27,6 +28,16 @@ test.use({ meetings: 'show' });
 
 const alarm = (page: Page) => page.getByRole('alertdialog', { name: 'The Spartans declare war on you' });
 const report = (page: Page) => page.getByRole('complementary', { name: 'Turn report' });
+
+async function expectThreatFocus(page: Page) {
+  const focus = await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+    const hex = s.focus!.hex;
+    return { hex, theirs: v.units.some((u) => u.owner === 1 && u.pos.q === hex.q && u.pos.r === hex.r) };
+  });
+  expect(focus.theirs).toBe(true);
+  return focus;
+}
 
 test('War declared on you: a full-screen declaration before the report; Return centres the map on the threat', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -57,12 +68,7 @@ test('War declared on you: a full-screen declaration before the report; Return c
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('alarm-screen')).toHaveCount(0);
   // The map centres on their nearest force in sight.
-  const focus = await page.evaluate(() => {
-    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-    const hex = s.focus!.hex;
-    return { hex, theirs: v.units.some((u) => u.owner === 1 && u.pos.q === hex.q && u.pos.r === hex.r) };
-  });
-  expect(focus.theirs).toBe(true);
+  const focus = await expectThreatFocus(page);
   await expect.poll(() => page.evaluate((hex) => {
     const p = (window as unknown as GameWindow).legatumMap.toScreen(hex);
     const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
@@ -70,19 +76,25 @@ test('War declared on you: a full-screen declaration before the report; Return c
   }, focus.hex)).toBeLessThan(4);
   // The first-contact plate comes after the alarm; Esc closes it without moving the map.
   await expect(page.getByTestId('meeting-takeover')).toBeVisible();
+  await expect(page.getByTestId('moment-lane').locator('[data-settling="true"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('meeting-takeover')).toHaveCount(0);
 
-  // The event stays reachable: the report line (red, down arrow) and a new red war pin in the race.
-  await expect.poll(async () => {
-    // A moment card holds the report back; L opens it (the card has no Turn report button).
-    if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
-    return report(page).isVisible();
-  }).toBe(true);
+  // Show on map keeps the Turn report closed, so nothing opens over the threat it centred on.
+  expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
+  await expect(report(page)).toHaveCount(0);
+
+  // The event stays reachable: L opens the report line (red, down arrow), and the race has a new red war pin.
+  await page.keyboard.press('l');
+  await expect(report(page)).toBeVisible();
   const line = report(page).locator('.rline', { hasText: /Sparta declared war/ });
   await expect(line).toHaveAttribute('data-tone', 'bad');
   await expect(line.locator('.rline-tone .rm.bad .rm-sign .mask-icon')).toHaveCount(1);
-  await expect(page.locator('.rv-row .rv-rel.war.new')).toHaveAttribute('data-relation', /War/);
+  await openRivals(page);
+  const rivals = page.getByTestId('leader-ribbon-popover');
+  await expect(rivals.locator('.rv-row .rv-rel.war.new')).toHaveAttribute('data-relation', /War/);
+  await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
+  await expect(rivals).toBeHidden();
   // Once seen, it does not come back this turn.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('alarm-screen')).toHaveCount(0);
@@ -111,4 +123,22 @@ test('War declared on you: Esc closes it where it is; Open diplomacy opens Spart
   await expect(other.getByTestId('alarm-screen')).toHaveCount(0);
   await expect(other.getByRole('dialog', { name: 'Diplomacy', exact: true })).toBeVisible();
   await other.close();
+});
+
+test.describe('Phone declaration of war', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+
+  test('the footer shows the nearest force and the separate city stays reachable', async ({ page }) => {
+    await load(page);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().toggleReady());
+    const screen = alarm(page);
+    const where = screen.locator('.alarm-where');
+    await expect(where).toContainText('Pikeman');
+    await expect(where.getByRole('button', { name: 'Show on map' })).toHaveCount(1);
+    await expect(where.locator('dd', { hasText: 'Oathhold' }).getByRole('button')).toBeVisible();
+    await expect(screen).toHaveAttribute('data-armed', '');
+    await screen.locator('.alarm-primary').tap();
+    await expect(screen).toHaveCount(0);
+    await expectThreatFocus(page);
+  });
 });

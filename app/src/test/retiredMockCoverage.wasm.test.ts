@@ -32,6 +32,10 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Silicon",
         ],
         [
+          90,
+          "Fish",
+        ],
+        [
           101,
           "Wheat",
         ],
@@ -104,6 +108,10 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Wheat",
         ],
         [
+          214,
+          "Fish",
+        ],
+        [
           230,
           "Wheat",
         ],
@@ -114,6 +122,10 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
         [
           237,
           "Wheat",
+        ],
+        [
+          267,
+          "Fish",
         ],
         [
           276,

@@ -60,6 +60,10 @@ describe('alarmsForTurn', () => {
     expect(alarms[1].broke).toBeDefined();
     // Someone else's betrayal is not yours to be alarmed by.
     expect(alarmsForTurn([betrayed(1, 2)], prev, view)).toEqual([]);
+    // A GPT war-default betrayal without an Alliance break uses a generic betrayal headline.
+    const defaultBetrayal = alarmsForTurn([betrayed(1, 0)], prev, view);
+    expect(defaultBetrayal).toMatchObject([{ kind: 'breach', team: 1, allianceBreach: false }]);
+    expect(alarmHeadline(view, defaultBetrayal)).toMatch(/ betrayed you$/);
   });
 
   it('every declaration on you shares one screen', () => {
@@ -81,7 +85,7 @@ describe('alarmsForTurn', () => {
   });
 
   it('headline: the faction as a people, always "declare"', () => {
-    const faction = ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans' } as const)[named(1).faction];
+    const faction = ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans', Russia: 'Russians', Inca: 'Inca' } as const)[named(1).faction];
     expect(alarmHeadline(view, alarmsForTurn([war(0, 1, [1])], prev, view))).toBe(`The ${faction} declare war on you`);
   });
 
@@ -166,7 +170,7 @@ describe('victory hold alarm', () => {
   };
   const faction = (team: number) => {
     const f = named(team).faction;
-    return ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans' } as const)[f];
+    return ({ Switzerland: 'Swiss', India: 'Indians', Byzantium: 'Byzantines', Germany: 'Germans', Celts: 'Celts', Mongols: 'Mongols', Sparta: 'Spartans', Athens: 'Athenians', Aztecs: 'Aztecs', Egypt: 'Egyptians', Rome: 'Romans', Russia: 'Russians', Inca: 'Inca' } as const)[f];
   };
 
   it('every viewer gets one: yours, your ally\'s and a rival\'s, each worded from their side', () => {
@@ -283,7 +287,7 @@ describe('near-victory alarm', () => {
     expect(alarms.map((a) => a.kind)).toEqual(['victoryHold', 'victoryNear']);
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
     expect(facts.some((t) => /Gain 4 cities/.test(t))).toBe(true);
-    expect(facts.at(-1)).toBe('World wonders and some faction goals score for whoever holds them. Capture the city that holds one to take its VP.');
+    expect(facts.at(-1)).toBe('Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.');
   });
 
   it('Peace signed after War with an unmet enemy treats them as met and names them instead of an unknown empire (#521)', () => {

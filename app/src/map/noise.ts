@@ -282,12 +282,45 @@ export function blurCanvas(c: AnyCanvas, sigma: number) {
     g.restore();
     return;
   }
+  // No canvas filter (iPhone WebKit): blur the pixels in JS. A blur of radius 4 or more runs on a copy scaled down
+  // by half the radius (at most a quarter) and is drawn back smoothed: the result is the same soft field at a fraction of
+  // the work (on an iPhone the full-size blurs held the first map frame for about 2.6 s).
+  const f = sigma >= 4 ? Math.min(4, Math.floor(sigma / 2)) : 1;
+  if (f > 1) {
+    const sw = Math.max(1, Math.ceil(c.width / f)), sh = Math.max(1, Math.ceil(c.height / f));
+    const key = `js:${sw}x${sh}`;
+    let tmp = tmpCanvases.get(key);
+    if (!tmp) {
+      tmp = makeCanvas(sw, sh);
+      if (tmpCanvases.size > 6) tmpCanvases.clear();
+      tmpCanvases.set(key, tmp);
+    }
+    const t = ctx2d(tmp);
+    t.setTransform(1, 0, 0, 1, 0, 0);
+    t.globalCompositeOperation = 'copy';
+    t.imageSmoothingEnabled = true;
+    t.imageSmoothingQuality = 'high';
+    t.drawImage(c, 0, 0, c.width, c.height, 0, 0, c.width / f, c.height / f);
+    t.globalCompositeOperation = 'source-over';
+    const small = t.getImageData(0, 0, sw, sh);
+    boxBlurRGBA(small.data, sw, sh, sigma / f);
+    t.putImageData(small, 0, 0);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'copy';
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(tmp, 0, 0, c.width / f, c.height / f, 0, 0, c.width, c.height);
+    g.restore();
+    return;
+  }
   const img = g.getImageData(0, 0, c.width, c.height);
   boxBlurRGBA(img.data, c.width, c.height, sigma);
   g.putImageData(img, 0, 0);
 }
 
-function boxBlurRGBA(px: Uint8ClampedArray, w: number, h: number, sigma: number) {
+/** Three box passes (close to a gaussian) over RGBA pixels, in place. Exported for tests. */
+export function boxBlurRGBA(px: Uint8ClampedArray, w: number, h: number, sigma: number) {
   // Three box passes with widths from the standard sigma-to-boxes formula.
   const n = 3;
   const wIdeal = Math.sqrt((12 * sigma * sigma) / n + 1);
@@ -295,39 +328,53 @@ function boxBlurRGBA(px: Uint8ClampedArray, w: number, h: number, sigma: number)
   if (wl % 2 === 0) wl--;
   const m = Math.round((12 * sigma * sigma - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4));
   const sizes = Array.from({ length: n }, (_, i) => (i < m ? wl : wl + 2));
-  const a = new Float32Array(px.length);
-  for (let i = 0; i < px.length; i++) a[i] = px[i];
+  const a = Float32Array.from(px);
   const b = new Float32Array(px.length);
+  const acc = new Float32Array(w * 4);
   for (const size of sizes) {
     const r = (size - 1) / 2;
+    if (r <= 0) continue;
     boxH(a, b, w, h, r);
-    boxV(b, a, w, h, r);
+    boxV(b, a, w, h, r, acc);
   }
-  for (let i = 0; i < px.length; i++) px[i] = a[i];
+  px.set(a);
 }
+/** Horizontal pass: one sliding sum per channel along each row, edges clamped. */
 function boxH(src: Float32Array, dst: Float32Array, w: number, h: number, r: number) {
   const inv = 1 / (2 * r + 1);
-  for (let y = 0; y < h; y++)
-    for (let ch = 0; ch < 4; ch++) {
-      let acc = 0;
-      const at = (x: number) => src[4 * (y * w + (x < 0 ? 0 : x >= w ? w - 1 : x)) + ch];
-      for (let x = -r; x <= r; x++) acc += at(x);
-      for (let x = 0; x < w; x++) {
-        dst[4 * (y * w + x) + ch] = acc * inv;
-        acc += at(x + r + 1) - at(x - r);
-      }
+  const last = w - 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w * 4;
+    let a0 = (r + 1) * src[row]!, a1 = (r + 1) * src[row + 1]!, a2 = (r + 1) * src[row + 2]!, a3 = (r + 1) * src[row + 3]!;
+    for (let x = 1; x <= r; x++) {
+      const k = row + 4 * (x < last ? x : last);
+      a0 += src[k]!; a1 += src[k + 1]!; a2 += src[k + 2]!; a3 += src[k + 3]!;
     }
+    for (let x = 0; x < w; x++) {
+      const o = row + 4 * x;
+      dst[o] = a0 * inv; dst[o + 1] = a1 * inv; dst[o + 2] = a2 * inv; dst[o + 3] = a3 * inv;
+      const xa = x + r + 1, xs = x - r;
+      const ka = row + 4 * (xa < last ? xa : last), ks = row + 4 * (xs > 0 ? xs : 0);
+      a0 += src[ka]! - src[ks]!; a1 += src[ka + 1]! - src[ks + 1]!; a2 += src[ka + 2]! - src[ks + 2]!; a3 += src[ka + 3]! - src[ks + 3]!;
+    }
+  }
 }
-function boxV(src: Float32Array, dst: Float32Array, w: number, h: number, r: number) {
+/** Vertical pass, row by row over a running sum of whole rows, so memory is read in order. */
+function boxV(src: Float32Array, dst: Float32Array, w: number, h: number, r: number, acc: Float32Array) {
   const inv = 1 / (2 * r + 1);
-  for (let x = 0; x < w; x++)
-    for (let ch = 0; ch < 4; ch++) {
-      let acc = 0;
-      const at = (y: number) => src[4 * ((y < 0 ? 0 : y >= h ? h - 1 : y) * w + x) + ch];
-      for (let y = -r; y <= r; y++) acc += at(y);
-      for (let y = 0; y < h; y++) {
-        dst[4 * (y * w + x) + ch] = acc * inv;
-        acc += at(y + r + 1) - at(y - r);
-      }
+  const n = w * 4, last = h - 1;
+  for (let i = 0; i < n; i++) acc[i] = (r + 1) * src[i]!;
+  for (let y = 1; y <= r; y++) {
+    const row = (y < last ? y : last) * n;
+    for (let i = 0; i < n; i++) acc[i]! += src[row + i]!;
+  }
+  for (let y = 0; y < h; y++) {
+    const out = y * n;
+    const ya = y + r + 1, ys = y - r;
+    const add = (ya < last ? ya : last) * n, sub = (ys > 0 ? ys : 0) * n;
+    for (let i = 0; i < n; i++) {
+      dst[out + i] = acc[i]! * inv;
+      acc[i]! += src[add + i]! - src[sub + i]!;
     }
+  }
 }

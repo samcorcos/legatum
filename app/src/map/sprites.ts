@@ -6,6 +6,7 @@ import type { LookId } from '../brand/look';
 import { iconEpoch, tintedIcon } from '../icons';
 import { unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage, roundelImage } from '../unitArt';
+import type { FigureClass, UnitAnimFrame } from '../unitAnim';
 import { healthColor, playerInk, rgba } from '../theme';
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
 import type { Rect } from './compass';
@@ -106,8 +107,20 @@ export function drawToken(
   owner: number,
   alpha = 1,
   faction?: Faction,
+  animFrame?: UnitAnimFrame | null,
 ) {
   const q = Math.round(w * 2) / 2;
+  if (animFrame) {
+    const stoneBase = !!animFrame.meta.stoneBase;
+    const base = cached(`animbase|${look}|${color}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
+      animatedTokenBase(color, q, dpr, stoneBase),
+    );
+    drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
+    ctx.globalAlpha = alpha;
+    drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, faction);
+    ctx.globalAlpha = 1;
+    return;
+  }
   const icon = unitIconName(kind, faction);
   // Normal zoom: the painted miniature on a base washed in the owner's colour; the engraved glyph counter until its image loads.
   const art = miniatureImage(kind, faction);
@@ -192,6 +205,99 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 
+/**
+ * Body height of each figure class as a fraction of the token side (#1475). Foot is the usual standing soldier's body
+ * (most foot units drew there already); a long spear or pike may rise above it. Riders stand about 15% taller, kneeling
+ * and prone figures lower, and guns and vehicles stay grounded (wide hulls are capped by the token's width first).
+ */
+export const FIGURE_BODY_HEIGHT: Record<FigureClass, number> = { foot: 0.8, kneel: 0.6, prone: 0.3, mounted: 0.92, gun: 0.6, armour: 0.68 };
+
+/** Screen-space destination rectangle for an animated unit sprite's atlas cell at anchor `(x, y)` and token half-width `w`. */
+export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: number, w: number): { x: number; y: number; w: number; h: number } {
+  const q = Math.round(w * 2) / 2;
+  const S = miniSide(q);
+  const [cw, ch] = meta.cell;
+  const [px, py] = meta.pivot;
+  const footY = y + S * 0.4;
+  // Size the body (weapons excluded) by figure class, so units compare by body rather than by how far a spear sticks up;
+  // sheets without a body measure fall back to matching the bbox to the static miniature. Wide bodies stay inside its width.
+  const heightScale = meta.bodyHeightFrac
+    ? Math.min(2.1, FIGURE_BODY_HEIGHT[meta.figureClass ?? 'foot'] / meta.bodyHeightFrac)
+    : meta.figureHeightFrac
+      ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
+      : 1;
+  const widthFrac = meta.bodyWidthFrac ?? meta.figureWidthFrac;
+  const widthScale = widthFrac ? 1 / widthFrac : Infinity;
+  const drawW = S * Math.min(heightScale, widthScale);
+  const drawH = drawW * (ch / Math.max(1, cw));
+  return {
+    x: x - (px / Math.max(1, cw)) * drawW,
+    y: footY - (py / Math.max(1, ch)) * drawH,
+    w: drawW,
+    h: drawH,
+  };
+}
+
+/** Draw an animated unit sprite over its cached ground base (#1042). */
+function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
+  const r = animatedFigureRect(animFrame.meta, x, y, q);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
+  if (animFrame.meta.mode === 'pixel') ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+/** Cached vellum pool + ground contact ellipse / owner ring beneath an opt-in animated unit sprite (#1042). */
+function animatedTokenBase(color: string, w: number, dpr: number, stoneBase: boolean, notch?: string): Sprite {
+  const S = miniSide(w);
+  const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
+  const size = S + 2 * pad;
+  const [c, g] = canvas(size, size, dpr);
+  const cx = pad + S / 2, top = pad;
+  {
+    const hr = S * MINI.haloR;
+    g.save();
+    g.translate(cx, top + S * 0.56);
+    g.scale(1, 0.92);
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, hr);
+    grad.addColorStop(0, rgba(ATLAS.seat.plate, MINI.halo));
+    grad.addColorStop(0.6, rgba(ATLAS.seat.plate, MINI.halo * 0.62));
+    grad.addColorStop(1, rgba(ATLAS.seat.plate, 0));
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(0, 0, hr, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
+  const ring = MINI.ring;
+  if (stoneBase) {
+    const shadedStone = mixInk(color, 0.46);
+    const ellipse = (rx: number, ry: number, fill: string) => { g.beginPath(); g.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
+    g.beginPath(); g.ellipse(cx + 1, baseY + 1.6, baseRx + 3 + ring, baseRy + 2.4 + ring * 0.4, 0, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
+    ellipse(baseRx + 2.4 + ring + 1, baseRy + 1.8 + ring * 0.4 + 0.8, INK.atlas.ink);
+    ellipse(baseRx + 2.4 + ring, baseRy + 1.8 + ring * 0.4, color);
+    ellipse(baseRx + 2.4, baseRy + 1.8, rgba(shadedStone, 0.82));
+    g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
+    if (notch) {
+      g.beginPath(); g.ellipse(cx, baseY, baseRx + 2.4 + ring / 2, baseRy + 1.8 + ring * 0.2, 0, Math.PI * 0.8, Math.PI * 1.12);
+      g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
+    }
+  } else {
+    // Base-free animated unit: subtle drawn umber contact ellipse + owner colour ground ring so ownership stays unmistakable.
+    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 1.5, baseRy + 1.2, 0, 0, Math.PI * 2);
+    g.fillStyle = rgba(INK.atlas.ink, 0.22); g.fill();
+    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, 0, Math.PI * 2);
+    g.strokeStyle = INK.atlas.ink; g.lineWidth = ring + 1.2; g.stroke();
+    g.strokeStyle = color; g.lineWidth = ring; g.stroke();
+    if (notch) {
+      g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, Math.PI * 0.8, Math.PI * 1.12);
+      g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
+    }
+  }
+  return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
+}
+
 /** `hex` mixed toward ink by `t`, as a hex string. */
 function mixInk(hex: string, t: number): string {
   const ink = ATLAS.tone.ink;
@@ -258,6 +364,81 @@ export function drawTokenHealth(ctx: CanvasRenderingContext2D, _look: LookId, hp
   ctx.strokeStyle = INK.atlas.ink;
   ctx.lineWidth = 0.8;
   ctx.strokeRect(bx, by, bw, bh);
+}
+
+/** The ribbon's top: under the health bar's slot (`drawTokenHealth`), so it never jumps when the unit is hurt. */
+export const veteranNameTop = (y: number, w: number, drop = 0) => y + w * 1.04 + 3 + drop + 4.5 + 2;
+const ribbonHeight = (w: number) => Math.round(Math.max(15, Math.min(18, w * 0.95)));
+/** The widest a name may run: about two hexes (ribbons draw over neighbouring tokens), never less than five token widths. */
+const ribbonTextMax = (w: number, hexPx: number) => Math.max(w * 5, hexPx * 3.4);
+/** The most room a name ribbon can take (before the base's plaque drop), for keeping it clear of city banners. */
+export function veteranNameBox(x: number, y: number, w: number, hexPx: number): Rect {
+  const h = ribbonHeight(w), width = ribbonTextMax(w, hexPx) + h * 1.4;
+  return { x: x - width / 2, y: veteranNameTop(y, w, w * 0.8), w: width, h };
+}
+
+interface RibbonLayout { text: string; font: string; spacing: string; rect: Rect }
+
+/** Fit a name to its ribbon: a long name first sets a little tighter (unspaced, up to 2 px smaller, never under 8 px), then is cut at a word. */
+export function veteranNameLayout(ctx: CanvasRenderingContext2D, look: LookId, name: string, x: number, top: number, w: number, hexPx: number): RibbonLayout {
+  const h = ribbonHeight(w);
+  const maxText = ribbonTextMax(w, hexPx);
+  const full = name.toUpperCase();
+  ctx.save();
+  let size = Math.round(h * 0.58);
+  const fit = (spaced: boolean) => {
+    ctx.font = `600 ${size}px ${FONTS[look].display}`;
+    ctx.letterSpacing = spaced ? `${(size * 0.07).toFixed(1)}px` : '0px';
+    return ctx.measureText(full).width <= maxText;
+  };
+  const floor = Math.max(8, size - 2);
+  if (!fit(true)) while (!fit(false) && size > floor) size -= 1;
+  let text = full;
+  if (ctx.measureText(text).width > maxText) {
+    const words = full.split(' ');
+    while (words.length > 1 && ctx.measureText(`${words.join(' ')}\u2026`).width > maxText) words.pop();
+    text = `${words.join(' ')}\u2026`;
+    while (text.length > 2 && ctx.measureText(text).width > maxText) text = `${text.slice(0, -2).trimEnd()}\u2026`;
+  }
+  const rw = ctx.measureText(text).width + h * 1.4;
+  const layout = { text, font: ctx.font, spacing: String(ctx.letterSpacing), rect: { x: x - rw / 2, y: top, w: rw, h } };
+  ctx.restore();
+  return layout;
+}
+
+/**
+ * A named veteran's earned name on a narrow vellum ribbon under its base: swallowtail ends, an ink rule, a gilt hairline
+ * inside it, the name in spaced display capitals (`veteranNameLayout`). Close zoom only (the far tier keeps the rank badge alone).
+ */
+export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLayout, open = 1) {
+  const S = ATLAS.tone;
+  const { x: l, y: top, w: rw, h } = layout.rect;
+  const r = l + rw, b = top + h, x = l + rw / 2;
+  const notch = h * 0.32;
+  ctx.save();
+  // Unfurling (ribbonUnfurl.ts): only the middle `open` share shows, growing out to both swallowtails.
+  if (open < 1) { const half = (rw / 2 + 2) * Math.max(0, open); ctx.beginPath(); ctx.rect(x - half, top - 2, half * 2, h + 4); ctx.clip(); }
+  ctx.font = layout.font;
+  ctx.letterSpacing = layout.spacing;
+  const ribbon = () => {
+    ctx.beginPath();
+    ctx.moveTo(l, top); ctx.lineTo(r, top); ctx.lineTo(r - notch, top + h / 2); ctx.lineTo(r, b);
+    ctx.lineTo(l, b); ctx.lineTo(l + notch, top + h / 2); ctx.closePath();
+  };
+  ctx.translate(0.6, 0.9); ribbon(); ctx.fillStyle = S.shadow; ctx.fill(); ctx.translate(-0.6, -0.9);
+  ribbon(); ctx.fillStyle = S.vellum; ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1; ctx.strokeStyle = S.ink; ctx.stroke();
+  // The gilt hairline just inside the top and bottom edges: the one touch of gold, the capital seal's gilt.
+  ctx.beginPath();
+  ctx.moveTo(l + notch * 0.9, top + 2); ctx.lineTo(r - notch * 0.9, top + 2);
+  ctx.moveTo(l + notch * 0.9, b - 2); ctx.lineTo(r - notch * 0.9, b - 2);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = CAPITAL_GILT; ctx.stroke();
+  ctx.fillStyle = S.ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(layout.text, x, top + h / 2 + 0.5);
+  ctx.restore();
 }
 
 /** The enlisted badge straddles the token's lower-left edge, below its owner roundel. */
@@ -396,8 +577,16 @@ const barb = () => ATLAS.barb;
  * A barbarian unit at normal zoom: its painted raider (`barbarian-*` in `assets/units`) on a charred ink stone base in an ink ring
  * with a blood-red notch (a red ring read as the crimson seat), never a seat colour and with no owner roundel. The torn engraved counter stands in only while the painting loads.
  */
-export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number) {
+export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, animFrame?: UnitAnimFrame | null) {
   const q = Math.round(w * 2) / 2;
+  if (animFrame) {
+    const stoneBase = !!animFrame.meta.stoneBase;
+    const base = cached(`barbanimbase|${look}|${q}|${dpr}|${stoneBase ? 1 : 0}`, () =>
+      animatedTokenBase(barb().ink, q, dpr, stoneBase, barb().blood),
+    );
+    drawAnimatedFigure(ctx, base, animFrame, x, y, q, 1);
+    return;
+  }
   const art = barbarianMiniatureImage(kind);
   const sp = art
     ? cached(`barbmini|${kind}|${q}|${dpr}`, () => miniatureToken(art, barb().ink, q, dpr, barb().ink, barb().blood))

@@ -10,6 +10,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { RULES } from '../data';
 import { loadFromFile } from '../platform/files';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
+import * as gameUpload from '../platform/gameUpload';
 
 vi.mock('./TitleArt', () => ({ TitleArt: () => null }));
 vi.mock('../platform/files', async (orig) => ({ ...(await orig<typeof import('../platform/files')>()), loadFromFile: vi.fn() }));
@@ -30,9 +31,19 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+it.each([['?playtest=astra', false], ['?playtest=other', true], ['', true]] as const)(
+  'sets the hosted upload notice for %s based on the exact playtest value', async (query, visible) => {
+    vi.spyOn(gameUpload, 'uploadsGames').mockReturnValue(true);
+    window.history.replaceState(null, '', `/${query}`);
+    await show(<TitleScreen />);
+    expect(Boolean(host.querySelector('.title-upload-note'))).toBe(visible);
+  },
+);
 
 async function twoHumanAutosave() {
   const client = new FixtureClient();

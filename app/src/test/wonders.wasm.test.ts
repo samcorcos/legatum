@@ -6,7 +6,7 @@ import { WONDER_INFO } from '../wonders';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 
 import { cityYields, refreshVision } from './fixtureEngine';
 
@@ -56,7 +56,7 @@ it.skipIf(!available)('matches WASM wonder visibility, city bonus and one-time d
   spawnUnit(s, 0, 'Scout', fromOffset(7, 6), false);
   const rival = fromOffset(20, 8);
   s.terrain[tileIndex(rival, s.width, s.height)] = 'Grassland';
-  spawnUnit(s, 1, 'Settler', rival, false);
+  keepAliveCity(s, 1, rival);
   for (const p of s.players) p.explored.fill(0);
   s.knownOwner = {}; s.knownTerrain = {}; s.knownRuins = {};
   refreshVision(s);

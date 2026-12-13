@@ -9,7 +9,7 @@ import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState, MUnit } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -26,7 +26,7 @@ function fixture(rival: Faction = 'Switzerland', players = 2) {
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
   s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
-  for (const p of s.players) { p.explored.fill(0); spawnUnit(s, p.id, 'Settler', at(2 + 6 * p.id, 11), false); }
+  for (const p of s.players) { p.explored.fill(0); keepAliveCity(s, p.id, at(2 + 6 * p.id, 11)); }
   return s;
 }
 function unit(s: MState, owner: number, kind: UnitKind, pos: Hex, goto: Hex | null = null): MUnit {

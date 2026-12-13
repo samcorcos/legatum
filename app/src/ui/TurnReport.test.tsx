@@ -72,7 +72,7 @@ it('Last turn in This Turn shows how the turn went and reopens the report', () =
 
 it('shows the shared insignia on a promotion report line', () => {
   const mine = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
-  const promoted = report(3, [{ type: 'UnitPromoted', unit: mine.id, owner: 0, unit_kind: 'Spearman', level: 4, at: mine.pos }]);
+  const promoted = report(3, [{ type: 'UnitPromoted', unit: mine.id, owner: 0, unit_kind: 'Spearman', level: 4, healed: 0, at: mine.pos }]);
   useGame.setState({ report: promoted, reportHistory: pushReport([], promoted), reportOpen: true });
   render();
   const mark = $('.report .rline-main .rank-insignia');

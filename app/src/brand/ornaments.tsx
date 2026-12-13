@@ -60,15 +60,13 @@ export function Fan({ width = 48 }: { width?: number }) {
 /**
  * Panel header with a centered display title and an italic subtitle.
  */
-export function PanelHead({ title, sub, right, kicker }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; kicker?: ReactNode }) {
+export function PanelHead({ title, sub }: { title: ReactNode; sub?: ReactNode }) {
   return (
     <header className="ph">
-      {kicker && <div className="ph-kicker">{kicker}</div>}
       <div className="ph-title">
         <h3>{title}</h3>
       </div>
       {sub && <p className="ph-sub">{sub}</p>}
-      {right && <div className="ph-right">{right}</div>}
     </header>
   );
 }
@@ -83,6 +81,12 @@ const smallPortraits = import.meta.glob<string>('../assets/art/people-*-112.jpg'
  * roundel offers beside it so the browser picks by device pixels (a 22 px roundel must not fetch a 70 KB painting). */
 export function leaderPortraitUrl(faction: string, small = false): string | null {
   return (small ? pick(smallPortraits, faction) : null) ?? pick(portraits, faction);
+}
+
+const largePortraits = import.meta.glob<string>('../assets/art/people-*-512.png', { eager: true, query: '?url', import: 'default' });
+/** The 512 px portrait (served as WebP), for art shown wide on a dense phone screen: the phone faction sheet's banner. */
+export function largePortraitUrl(faction: string): string | null {
+  return pick(largePortraits, faction);
 }
 
 function crestUrl(faction: string): string | null {

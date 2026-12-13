@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setObserver, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setSlot, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed } from './randomSeed';
+import { usePhoneLayout } from '../../ui/usePhoneLayout';
 
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', HardExperimental: 'Plans ahead', Training: 'Research tool' };
+const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
 
 function Segmented<T extends string>({
   label,
@@ -55,21 +56,27 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   if (typeof lobby.mapSize !== 'string') sizes.push({ id: 'Custom', label: mapSizeLabel(lobby.mapSize) });
   const anyAi = lobby.slots.some((s) => s.kind === 'ai');
   const change = onChange ? (p: Partial<Lobby>) => onChange({ ...lobby, ...p }) : undefined;
+  // A phone shows a guest the host's choices as plain lines: a greyed segment and select look like controls.
+  const phone = usePhoneLayout();
+  const plain = phone && !onChange;
+  const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
+  const size = sizes.find((x) => x.id === (typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'));
   return (
     <>
     <section className="lobby-card">
       <div className="lobby-card-head">
         <h3>Game settings</h3>
       </div>
-      <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
-        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
-      {lobby.mode === 'host' && <div className="lobby-field">
+      {plain ? <><dl className="lobby-plain-settings" data-testid="lobby-plain-settings">
+        <div><dt>Map size</dt><dd>{size?.label}{size?.sub ? <span className="muted"> · {size.sub}</span> : null}</dd></div>
+        {lobby.mode === 'host' && <div><dt>Turn timer</dt><dd>{timerText(lobby.turnTimerSeconds ?? 0)}</dd></div>}
+      </dl>{lobby.mode === 'host' && !!lobby.turnTimerSeconds && <p className="muted lobby-plain-note">When time runs out, the turn ends with your queued orders.</p>}</> : <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
+        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />}
+      {lobby.mode === 'host' && !plain && <div className="lobby-field">
         <label className="lbl" htmlFor="turn-timer">Turn timer</label>
         <select className="lobby-select" id="turn-timer" value={lobby.turnTimerSeconds ?? 0} disabled={!onChange}
           onChange={(e) => change?.({ turnTimerSeconds: Number(e.target.value) })}>
-          {[0, 30, 60, 120, 180, 300, 600].map((seconds) => <option key={seconds} value={seconds}>
-            {seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`}
-          </option>)}
+          {[0, 30, 60, 120, 180, 300, 600].map((seconds) => <option key={seconds} value={seconds}>{timerText(seconds)}</option>)}
         </select>
         <div className="muted">When time runs out, the turn ends with your queued orders.</div>
       </div>}
@@ -86,20 +93,14 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
           onChange={(d) => onChange(setDifficulty(lobby, d))}
         />
       )}
-      {anyAi && (levelOf(lobby) === 'Training' || levelOf(lobby) === 'HardExperimental') && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO[levelOf(lobby)]}</div>}
+      {anyAi && levelOf(lobby) === 'Training' && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO.Training}</div>}
       {/* Rarely needed: closed by default. Hidden from a viewer who can't change it (a guest). */}
       {onChange && <details className="lobby-advanced" open={advancedOpen || seedNeedsFix} onToggle={(e) => {
         // A seed that needs fixing keeps the section open, so its red field stays beside the error.
         if (seedNeedsFix && !e.currentTarget.open) e.currentTarget.open = true;
         else setAdvancedOpen(e.currentTarget.open);
       }}>
-        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.observer ? <span className="lobby-advanced-on"> · AI vs AI observer</span> : lobby.training ? <span className="lobby-advanced-on"> · Coach questions on</span> : null}</summary>
-        {change && lobby.mode !== 'host' && (
-          <Segmented label="AI vs AI observer" value={lobby.observer ? 'On' : 'Off'} options={[
-            { id: 'Off', label: 'Off', sub: 'Play normally' },
-            { id: 'On', label: 'On', sub: 'Watch all AI empires' },
-          ]} onChange={(value: 'On' | 'Off') => onChange(setObserver(lobby, value === 'On'))} />
-        )}
+        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.training ? <span className="lobby-advanced-on"> · Coach questions on</span> : null}</summary>
         {change && lobby.mode !== 'host' && !lobby.observer && (
           <Segmented label="Coach questions" value={lobby.training ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },
@@ -107,6 +108,13 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
           ]} onChange={(value: 'On' | 'Off') => onChange?.(value === 'On' ? { ...setDifficulty(lobby, 'Hard'), training: true } : { ...lobby, training: false })} />
         )}
         {change && lobby.mode !== 'host' && !lobby.observer && lobby.training && <div className="muted lobby-level-note" data-testid="training-note">The AI empires play Hard. In the background Hard also plays your seat; when you do something very different from it, a question asks why and you answer in a text box. Answers are saved on this computer.</div>}
+        {/* The phone setup has no seat-type select: watching an all-AI game is chosen here instead. */}
+        {phone && onChange && lobby.mode === 'solo' && (
+          <Segmented label="Your seat" value={lobby.slots[0]?.kind === 'ai' ? 'Watch' : 'Play'} options={[
+            { id: 'Play', label: 'Play', sub: 'You lead an empire' },
+            { id: 'Watch', label: 'Watch', sub: 'Every empire is AI' },
+          ]} onChange={(v: 'Play' | 'Watch') => onChange(setSlot(lobby, 0, { kind: v === 'Watch' ? 'ai' : 'you' }))} />
+        )}
         <div className="lobby-field">
           <div className="lbl">Map seed</div>
           <div className="seed">

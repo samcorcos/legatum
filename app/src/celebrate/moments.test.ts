@@ -188,6 +188,18 @@ describe('barbarian camp clearing', () => {
     expect(lines[0].text).not.toContain('Science');
   });
 
+  it('the Inca, with no Gold, see the Food and the city it went to, never +0 Gold', () => {
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const events: Event[] = [{ ...cleared(0, 0), food: { city: city.id, food: 50 } } as Event];
+    const [m] = map(events);
+    expect(m.effect).toBe(`+50 Food in ${city.name}`);
+    expect(m.gains).toEqual([{ icon: 'yield-food', text: `+50 Food in ${city.name}` }]);
+    expect(m.deltas).toEqual([]);
+    const lines = formatEvents(events, contextFromViews(view, view));
+    expect(lines[0].text).toContain(`+50 Food in ${city.name}`);
+    expect(lines[0].text).not.toContain('Gold');
+  });
+
   it('borders growing over an empty camp pays nothing and earns no celebration', () => {
     const dispersed: Event = { type: 'BarbarianCampCleared', camp: 1, at: campAt, by: 0, unit: null, gold: 0 };
     expect(map([dispersed])).toEqual([]);
@@ -494,14 +506,43 @@ describe('reward emblems and gain lists', () => {
       expect(map([retired(1)]).map((m) => [m.tier, m.title, m.effect])).toEqual([['major', 'A veteran retires with honour', '1 of 3 retired']]);
       expect(map([retired(3), { type: 'FactionGoalCompleted', player: 0, faction: 'Sparta', vp: 2 }]).map((m) => [m.tier, m.title, m.building])).toEqual([['legendary', 'The veterans are honoured', 'Agoge']]);
     });
-    it('the Celts’ first call is legendary, a lost camp is a sober major card', () => {
+    it('the Celts’ first call is legendary, a lost camp names confirmed clearances and stays neutral otherwise', () => {
       expect(map([{ type: 'FactionGoalCompleted', player: 0, faction: 'Celts', vp: 2 }]).map((m) => [m.tier, m.title])).toEqual([['legendary', 'The warbands gather']]);
+      // Hidden or non-clearance coverage loss stays neutral and does not blame a rival.
       const lost = map([{ type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 }]);
-      expect(lost.map((m) => [m.tier, m.title, m.loss])).toEqual([['major', 'A warband camp is cleared', true]]);
-      // With the clearing in view, the card names the empire and the city, and wears the camp emblem.
-      const named = map([{ type: 'BarbarianCampCleared', camp: 1, at: { q: 1, r: 1 }, by: 2, unit: null, gold: 0 }, { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 }]);
-      expect(named[0].effect).toMatch(/^−2 VP · .+ cleared the camp near /);
-      expect(named[0].emblem).toBe('camp');
+      expect(lost.map((m) => [m.tier, m.title, m.effect, m.loss])).toEqual([['major', 'Warbands coverage lost', '−2 VP · not every city has a warband camp', true]]);
+      // Founding a new uncovered city stays neutral and does not blame a rival.
+      const ownCity = view.cities.find((c) => c.owner === 0)!;
+      const founded = map([
+        { type: 'CityFounded', city: 99, owner: 0, name: 'Emain Macha', at: { q: ownCity.pos.q + 4, r: ownCity.pos.r } },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ]).find((m) => m.loss)!;
+      expect([founded.title, founded.effect]).toEqual(['Warbands coverage lost', '−2 VP · not every city has a warband camp']);
+      // A neutral camp cleared before founding claims that tile is not blamed on a rival.
+      const foreignIdx = view.tiles.findIndex((t) => t.owner !== 0);
+      const foreignAt = { q: (foreignIdx % view.width) - Math.floor(Math.floor(foreignIdx / view.width) / 2), r: Math.floor(foreignIdx / view.width) };
+      const afterClaim = structuredClone(view);
+      afterClaim.tiles[foreignIdx] = { ...afterClaim.tiles[foreignIdx], owner: 0 };
+      const claimedAfter = momentsForTurn([
+        { type: 'BarbarianCampCleared', camp: 1, at: foreignAt, by: 2, unit: null, gold: 0 },
+        { type: 'CityFounded', city: 99, owner: 0, name: 'Emain Macha', at: { q: foreignAt.q + 1, r: foreignAt.r } },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ], 0, view, afterClaim).find((m) => m.loss)!;
+      expect([claimedAfter.title, claimedAfter.effect]).toEqual(['Warbands coverage lost', '−2 VP · not every city has a warband camp']);
+      // An unrelated camp clearance outside Celtic borders is ignored.
+      const unrelated = map([
+        { type: 'BarbarianCampCleared', camp: 1, at: foreignAt, by: 2, unit: null, gold: 0 },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ]).find((m) => m.loss)!;
+      expect([unrelated.title, unrelated.effect]).toEqual(['Warbands coverage lost', '−2 VP · not every city has a warband camp']);
+      // A confirmed rival clearance on a tile inside Celtic borders before the turn names the empire and nearest city.
+      const named = map([
+        { type: 'BarbarianCampCleared', camp: 1, at: ownCity.pos, by: 2, unit: null, gold: 0 },
+        { type: 'FactionGoalLost', player: 0, faction: 'Celts', vp: 2 },
+      ]).find((m) => m.loss)!;
+      expect(named.title).toBe('A warband camp is cleared');
+      expect(named.effect).toMatch(/^−2 VP · .+ cleared the camp near /);
+      expect(named.emblem).toBe('camp');
     });
   });
 
@@ -586,52 +627,65 @@ describe('world wonder moments', () => {
     const c = city();
     const [card] = momentsForTurn([
       { type: 'ProductionCompleted', city: c.id, owner: 0, item: { kind: 'Wonder', building, tile: c.pos } },
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 2, again: false },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 1, again: false },
     ], 0, view, view);
     expect(card.wonder).toBe(building);
     expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
     expect(worldWonderHistory(building)?.title).toBe(card.title);
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
   });
 
-  it('capturing a wonder city is one card naming the wonder and the VP gained', () => {
+  it('regaining your own wonder city is one card naming the wonder and the 1 VP regained', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
-      { type: 'GreatWorkLost', player: r.id, of: r.id, building: 'MaribDam', vp: 2 },
-      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
-    ], 0, view, withWonder(c.id, r.id));
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
+    ], 0, view, withWonder(c.id, 0));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder taken', place: c.name, effect: `+2 VP · captured from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder regained', place: c.name, effect: `+1 VP · regained from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 1 }] });
+    expect(moments[0].details).toContain(`Hold ${c.name} to keep your builder point.`);
+    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
     expect(moments[0].loss).toBeFalsy();
   });
 
-  it('a wonder taken with a city names that city even when its tile is out of sight', () => {
+  it('capturing a rival wonder city denies their VP and awards the captor no wonder VP', () => {
+    const c = city(), r = rival();
+    const moments = momentsForTurn([
+      { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
+      { type: 'GreatWorkLost', player: r.id, of: r.id, building: 'MaribDam', vp: 1 },
+    ], 0, view, withWonder(c.id, r.id));
+    expect(moments).toHaveLength(1);
+    expect(moments[0]).toMatchObject({ tier: 'major', title: c.name, kicker: 'A city taken', deltas: [] });
+  });
+
+  it('a wonder regained with a city names that city even when its tile is out of sight', () => {
     const c = city(), r = rival();
     const [card] = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
-      { type: 'GreatWorkCompleted', player: 0, of: r.id, building: 'MaribDam', vp: 2, again: true },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
     ], 0, view, view);
-    expect(card).toMatchObject({ kicker: 'World wonder taken', title: 'Marib Dam', place: c.name });
+    expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
   });
 
-  it('losing a wonder city is one loss card with the signed VP', () => {
+  it('losing your own wonder city is one loss card with the signed 1 VP', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
       { type: 'CityCaptured', city: c.id, from: 0, to: r.id },
-      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
-      { type: 'GreatWorkCompleted', player: r.id, of: 0, building: 'MaribDam', vp: 2, again: true },
+      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 1 },
     ], 0, view, withWonder(c.id, 0));
     expect(moments).toHaveLength(1);
-    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Marib Dam', kicker: 'World wonder lost', place: c.name, effect: `−2 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -2 }] });
+    expect(moments[0]).toMatchObject({ tier: 'major', loss: true, title: 'Marib Dam', kicker: 'World wonder lost', place: c.name, effect: `−1 VP · taken by ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: -1 }] });
+    expect(moments[0].details).toContain(`Retake ${c.name} to restore your builder point.`);
   });
 
   it('a wonder destroyed with a razed city is a loss card that says it cannot be built again', () => {
     const c = city();
     const [loss] = momentsForTurn([
       { type: 'CityRazed', city: c.id, from: 0, by: rival().id, at: c.pos, ordered: true },
-      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 2 },
+      { type: 'GreatWorkLost', player: 0, of: 0, building: 'MaribDam', vp: 1 },
     ], 0, view, view).filter((m) => m.title === 'Marib Dam');
-    expect(loss).toMatchObject({ tier: 'major', loss: true, kicker: 'World wonder destroyed', effect: '−2 VP · destroyed with its city' });
+    expect(loss).toMatchObject({ tier: 'major', loss: true, kicker: 'World wonder destroyed', effect: '−1 VP · destroyed with its city' });
     expect(loss.details).toContain('It can never be built again.');
   });
 });
@@ -706,4 +760,35 @@ describe('a lost same-turn tile purchase', () => {
       effect: `${empireOfPlayer(view, 1)} bought it the same turn, and its city is closer. You keep your Gold and can buy another tile next turn.`, details: [] });
     expect(map([{ ...lost, owner: 1, winner: 0 }])).toEqual([]);
   });
+});
+
+it('an accepted standalone Trade deal keeps borders and relations unchanged instead of claiming Open Borders', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const accepted: Event = {
+    type: 'ProposalAccepted',
+    proposal: {
+      id: 42,
+      kind: 'Trade',
+      from: rival.team,
+      to: view.team,
+      proposer: rival.id,
+      gold: 0,
+      gold_per_turn: -5,
+      resources: [{ resource: 'Iron', amount: 1 }],
+      created_turn: view.turn - 1,
+      respond_by: view.turn + 1,
+      relation_version: 0,
+      required_teams: [view.team],
+      consents: [rival.team, view.team],
+    },
+    effective_turn: view.turn,
+  };
+  const [card] = map([accepted]);
+  expect(card).toMatchObject({
+    tier: 'notable',
+    effect: 'Trade terms are now active; borders and relations are unchanged.',
+    treaty: { kind: 'Trade' },
+  });
+  expect(card.title).toMatch(/^Trade deal with /);
+  expect(card.effect).not.toContain('enter each other');
 });

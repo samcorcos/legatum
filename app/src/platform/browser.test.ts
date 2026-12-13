@@ -17,9 +17,9 @@ describe('browser note', () => {
     expect(browserNote({ userAgent: SAFARI, platform: 'MacIntel', maxTouchPoints: 0 })).toBe('Runs best in Chrome');
     expect(browserNote({ userAgent: FIREFOX, platform: 'Win32' })).toBe('Runs best in Chrome');
   });
-  it('points an iPhone or iPad at a computer, whatever the browser is called', () => {
-    expect(browserNote({ userAgent: CHROME_IPHONE, platform: 'iPhone', maxTouchPoints: 5 })).toBe('Runs best in Chrome on a computer');
-    expect(browserNote({ userAgent: SAFARI, platform: 'MacIntel', maxTouchPoints: 5 })).toBe('Runs best in Chrome on a computer');
+  it('shows no note on an iPhone or iPad, whatever the browser is called (no other engine to choose)', () => {
+    expect(browserNote({ userAgent: CHROME_IPHONE, platform: 'iPhone', maxTouchPoints: 5 })).toBeNull();
+    expect(browserNote({ userAgent: SAFARI, platform: 'MacIntel', maxTouchPoints: 5 })).toBeNull();
   });
   it('says nothing where there is no browser', () => { expect(browserNote(null)).toBeNull(); });
 });

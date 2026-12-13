@@ -17,6 +17,42 @@ async function expectResultFits(card: Locator, viewport: { width: number; height
   }
 }
 
+/** Mirrors the portrait rules at the end of celebrate/eraTakeover.css. */
+async function expectFilmFraming(film: Locator, viewport: { width: number; height: number }) {
+  const video = film.locator('video');
+  const caption = film.locator('.et-cine-cap');
+  const skip = (await film.getByRole('button', { name: /^Skip/ }).boundingBox())!;
+  expect(skip.y).toBeGreaterThanOrEqual(0);
+  expect(skip.y + skip.height).toBeLessThanOrEqual(viewport.height);
+  if (viewport.height < viewport.width) {
+    expect(await video.evaluate((v) => getComputedStyle(v).objectFit)).toBe('cover');
+    await expect(caption).toBeHidden();
+    return;
+  }
+  // Upright: the whole landscape frame shows edge to edge, letterboxed, with Skip below it.
+  const frame = (await video.boundingBox())!;
+  expect(frame.width).toBeCloseTo(viewport.width, 0);
+  expect(frame.height).toBeCloseTo(viewport.width * 9 / 16, 0);
+  expect(frame.y).toBeGreaterThanOrEqual(0);
+  expect(await video.evaluate((v) => getComputedStyle(v).objectFit)).toBe('contain');
+  expect(skip.y).toBeGreaterThanOrEqual(frame.y + frame.height);
+  if (viewport.height * 3 < viewport.width * 4) { await expect(caption).toBeHidden(); return; }
+  // Tall: the title sits above the frame, whole, even when it wraps to several lines.
+  const title = film.locator('.et-cine-title');
+  const original = await title.textContent();
+  for (const text of [null, 'You meet the Byzantine Empire · Constantine the Great']) {
+    if (text) await title.evaluate((el, t) => { el.textContent = t; }, text);
+    const cap = (await caption.boundingBox())!;
+    const now = (await video.boundingBox())!;
+    expect(cap.y).toBeGreaterThanOrEqual(0);
+    expect(cap.y + cap.height).toBeLessThanOrEqual(now.y + 1);
+    expect(now.y + now.height).toBeLessThanOrEqual(skip.y + 1);
+    expect(await film.getByRole('button', { name: /^Skip/ }).evaluate((b) => b.getBoundingClientRect().bottom)).toBeLessThanOrEqual(viewport.height);
+  }
+  // The tour's screenshots are the record of what players see: put the film's own title back.
+  await title.evaluate((el, t) => { el.textContent = t; }, original);
+}
+
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test.describe(`cinematics ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
@@ -40,6 +76,8 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       const box = (await skip.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      await page.waitForTimeout(800);
+      await expectFilmFraming(film, viewport);
       await page.mouse.move(2, 2);
       await page.screenshot({ path: info.outputPath(`${kind}-film.png`) });
       await page.keyboard.press('Tab');
@@ -60,10 +98,10 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       }
       await page.screenshot({ path: info.outputPath(`${kind}-card.png`), animations: 'disabled' });
       if (kind === 'opening') {
-        const title = (await card.locator('.pi-title').boundingBox())!;
+        const title = (await card.locator('.et-title').boundingBox())!;
         expect(title.x).toBeGreaterThanOrEqual(0);
         expect(title.x + title.width).toBeLessThanOrEqual(viewport.width);
-        expect(await card.locator('.pi-title').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await card.locator('.et-title').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       }
       await page.keyboard.press('Escape');
       await expect(card).toHaveCount(0);
@@ -92,6 +130,23 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       await expectResultFits(card, viewport);
       await page.mouse.move(2, 2);
       await page.screenshot({ path: info.outputPath('observer-card.png'), animations: 'disabled' });
+    });
+  });
+}
+
+// Edge shapes for the portrait rule: a short landscape window, a near-square upright one and the smallest phone.
+for (const viewport of [{ width: 600, height: 500 }, { width: 600, height: 700 }, { width: 320, height: 568 }]) {
+  test.describe(`film framing ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+    test('victory film keeps its frame, title and Skip on screen', async ({ page }, info) => {
+      test.setTimeout(90_000);
+      await loadFixture(page, gameOverCoreSave('victory'), 164);
+      const film = page.getByTestId('victory-cinematic');
+      await expect(film).toBeVisible({ timeout: 60_000 });
+      await expect.poll(() => film.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+      await page.waitForTimeout(800);
+      await expectFilmFraming(film, viewport);
+      await page.screenshot({ path: info.outputPath('victory-film.png') });
     });
   });
 }

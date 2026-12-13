@@ -14,6 +14,8 @@ preference: a lean toward each faction's style was measured and left out
 (`docs/sim-results/start-lean-2026-11-02.md`). This changes generated maps for a seed; rules version
 10 rejects old saves without migration.
 
+**Rivers (rules 106, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
+
 **Ruins**: trigger on landing for empires, never barbarians (`crates/core/src/rules/units.rs::explore_ruin`).
 The 24 equally likely roll slots pay Gold (9 slots, 40), Science (9 slots, 25), +1 population
 (2 slots, if a city exists), or a free Scout (4 slots, if a spawn tile exists); unavailable
@@ -33,7 +35,7 @@ with no worthwhile founding site may take a nearby own-border ruin on a short, s
 threatened city garrison retains its high defensive value (`crates/ai/src/military.rs::collect_ruins`,
 `crates/ai/src/civilians.rs::idle_settler_ruin`, `crates/ai/src/civilians.rs::choose_frontier`).
 
-**Vision**: unit sight is 2 by default, city sight 3; Hills give either source +1 sight. The Mongol
+**Vision**: unit sight is 2 by default, city sight 3 (4 with Flight); Hills give either source +1 sight. The Mongol
 Scout no longer sees further (the Mongol Outrider and its sight 3 were removed with the Keshig, 2026-10-17):
 every unit sees `data::UNIT_SIGHT` (2). No technology extends sight (Salvage Protocols was removed).
 Each team always sees every tile owned by any of its members and every tile within one hex of that
@@ -45,7 +47,7 @@ tile adjacent to the sight source is always visible. This governs fog, including
 block beyond themselves from low ground; a Hills viewer sees over Forest and Hills. Edge-aligned
 lines are blocked only when both edge tiles block. The line uses integer cube-coordinate
 interpolation and opposite fixed tie-break nudges (`crates/core/src/los.rs::blocker,rounded_step`,
-`visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT`, `view.rs::unit_view`). On every explored
+`visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT` (one more for an empire that knows Flight, rules 120, `visibility::city_sight`), `view.rs::unit_view`). On every explored
 tile, `view.rs::player_view_detail` shows current territory ownership and current city existence,
 owner and name: founding appears, capture changes the banner and razing removes it even under fog.
 `CityView.great_works` also lists the city's completed world wonders on visible and explored city tiles,
@@ -58,10 +60,16 @@ including through fog once its city is explored; the owner's private production 
 the exact cost and stored production (`view.rs::player_view_detail`, `app/src/map/constructionSites.ts`).
 `CityView.walls_building` likewise tells every viewer that a city is building Walls, through fog too
 (no progress; the map draws the era's Walls footings for the whole build, 2026-11-22).
-`TileMemory` retains last-seen private facts
+Walls are public through fog as well (2026-12-11, no `RULES_VERSION` bump: a view change only; hidden Walls led the AI
+to march on remembered open cities that had walled since): `view.rs::player_view_detail` overlays the
+city's current `walls`, `walls_level`, `walls_upgrades`, Citadel, Star Fort and Walls of Constantinople
+on the remembered observation, and the map draws the Walls ring on fogged cities (`data.ts::wallTierOf`).
+The Walls' damage stays as last seen, but a remembered breach (`walls_breached_by`) ends once the city has no breach now
+(rebuilt Walls are public too). `TileMemory` itself is unchanged (state hashes and saves are not
+affected). `TileMemory` retains last-seen private facts
 (improvements and city population, HP and defenses); a newly public city with no observation
 uses a neutral 1-population, full-HP estimate until sighted. Units remain sight-limited. Fogged city
-banners and cards omit population, defenses, HP and production (`app/src/map/render.ts::cityBanners`,
+banners and cards omit population, HP and production (the Walls ring still shows) (`app/src/map/render.ts::cityBanners`,
 `app/src/ui/CityPanel.tsx`, `app/src/ui/TileCard.tsx`).
 `visibility.rs::contact_pairs` still uses native sight only: public changes under fog never create
 contact. The AI reads this same `PlayerView`.

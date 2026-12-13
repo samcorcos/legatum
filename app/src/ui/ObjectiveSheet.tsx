@@ -9,6 +9,7 @@ import './objectiveSheet.css';
 /** The sheet itself: a modal dialog over the map, opened from the race panel. */
 export function ObjectiveSheet() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const observerActive = useGame((s) => s.observer.active);
   const open = useGame((s) => s.vpExpanded);
   const set = useGame((s) => s.set);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -23,7 +24,7 @@ export function ObjectiveSheet() {
     return () => { if (el.open) el.close(); };
   }, [shown]);
   if (!shown || !view) return null;
-  const model = buildVpModel(view);
+  const model = buildVpModel(view, { neutral: observerActive });
   const close = () => set({ vpExpanded: false });
   return (
     <dialog ref={dialog} className="vh-sheet sl-sheet paper-grain" aria-labelledby="vh-sheet-title" data-dismissible="victory" data-testid="objective-sheet"

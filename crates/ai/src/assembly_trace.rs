@@ -1,7 +1,7 @@
-//! Diagnostics only: how far each waiting operation gets towards the safe target capture
-//! behind gene `operation_assembly_capture` (`operation.rs`). Off unless a measurement
+//! Diagnostics only: how far each waiting operation (`operation.rs`) gets towards safely
+//! occupying its empty 0 HP target while it assembles. Off unless a measurement
 //! (`crates/sim/examples/rush_ladder.rs --assembly-trace 1`) turns it on for its thread; it
-//! never changes an order and it counts the same way whatever the gene's value.
+//! never changes an order.
 use legatum_core::{CityId, PlayerId};
 use std::cell::RefCell;
 

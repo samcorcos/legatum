@@ -6,9 +6,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { withScoreCheck, withWorldAges } from '../test/vpV2Fixture';
+import { withScoreCheck, withV2, withWorldAges } from '../test/vpV2Fixture';
 import { momentsForTurn, planMoments } from './moments';
 import { scoreCheckFor } from './scoreCheckCards';
+import { ageEra } from './ageCardFixture';
 import { cardRule } from './ageCardText';
 import { ScoreCheck } from './ScoreCheck';
 import { EraUpTakeover } from './EraUpTakeover';
@@ -70,10 +71,10 @@ describe('the score check model', () => {
     expect(capitals.boxes).toHaveLength(view.players.filter((p) => p.team !== view.team).length);
     expect(capitals.how).toBe('Take a rival’s original capital');
     const wonders = card.lines.find((l) => l.key === 'wonders')!;
-    // One box per wonder, two cells wide (2 VP), drawing the wonder's icon; capitals draw their star.
+    // One box per wonder, one cell wide (1 VP), drawing the wonder's icon; capitals draw their star.
     const held = wonders.boxes.filter((b) => b.state === 'held');
     expect(held).toHaveLength(1);
-    expect(held[0]).toMatchObject({ span: 2, icon: expect.stringMatching(/^building-/) });
+    expect(held[0]).toMatchObject({ span: 1, icon: expect.stringMatching(/^building-/) });
     expect(capitals.boxes.every((b) => b.star)).toBe(true);
     const goal = card.lines.find((l) => l.key === 'goal')!;
     expect(goal.boxes.reduce((n, b) => n + (b.span ?? 1), 0)).toBe(2);
@@ -107,6 +108,37 @@ describe('when it plays', () => {
     expect(theirs[0].scoreCheck?.opener).toBe('Mongols reached the Medieval era first.');
   });
 
+  it('pairs both live checks with their era-ups and prices each card from the resolved turn', () => {
+    const view = withWorldAges(base);
+    const { shown } = planMoments(momentsForTurn([
+      { type: 'EraEntered', player: view.me, era: 2, first: true },
+      { type: 'AgeBegan', era: 2, first: view.me },
+      { type: 'EraEntered', player: view.me, era: 3, first: true },
+      { type: 'AgeBegan', era: 3, first: view.me },
+    ], view.me, base, view));
+    expect(shown.map((m) => m.scoreCheck?.era ?? m.eraUp?.eraName)).toEqual(['Classical', 2, 'Medieval', 3]);
+    const [, classical, , medieval] = shown;
+    act(() => root.render(<ScoreCheck moment={classical} dismiss={vi.fn()} />));
+    const fresh = () => host.querySelector('[data-testid=age-new-card]')!;
+    expect(fresh().textContent).toContain('New card · Classical Age');
+    expect(fresh().querySelector('h3')?.textContent).toBe('Tribute');
+    expect(fresh().querySelector('p')?.textContent).toBe('Pay 450 Gold.');
+    expect(fresh().querySelector('.sc-rise')?.textContent).toBe('Costs 600 Gold in the Renaissance Age.');
+    expect(host.querySelector('[data-testid=age-older] [data-era]')).toBeNull();
+    act(() => root.render(<ScoreCheck moment={medieval} dismiss={vi.fn()} />));
+    expect(fresh().textContent).toContain('New card · Medieval Age');
+    expect(fresh().querySelector('h3')?.textContent).toBe('Triumph');
+    expect(fresh().querySelector('p')?.textContent).toBe('Retire a unit with 3 promotions.');
+    expect(host.querySelector('[data-testid=age-older] [data-era="2"] .sc-price b')?.textContent).toBe('450 Gold');
+  });
+
+  it('points to the Victory race for extra unpaid cards without claiming G opens it', () => {
+    const view = withV2(base, { era: 7 });
+    const [m] = momentsForTurn([{ type: 'AgeBegan', era: 7, first: view.me }], view.me, base, view);
+    act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
+    expect(host.querySelector('.sc-older-foot')?.textContent).toContain('2 more unpaid cards in the Victory race.');
+  });
+
   it('the era-up no longer repeats the points in a World Ages game', () => {
     const view = withWorldAges(base);
     useGame.setState({ views: [view], seat: 0 });
@@ -121,22 +153,43 @@ describe('shown again from the report', () => {
   it('marks the newest Age begun as new and says the sheet is the score now', () => {
     const view = withScoreCheck(base);
     // Replaying the Classical Age (II) on turn 92, after the Medieval Age (III) has begun.
-    const card = { ...scoreCheckFor(view, 2, view.me), replay: true };
+    const [m] = momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, null, view, 'replay');
+    const card = m.scoreCheck!;
     const ages = card.lines.find((l) => l.key === 'ages')!;
     expect(ages.boxes.slice(0, 3).map((b) => b.state)).toEqual(['kept', 'new', 'later']);
     expect(ages.how.startsWith(`New card: ${view.eras.find((e) => e.era === 3)!.objectives[0].name}: `)).toBe(true);
-    const m = { ...momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, base, view)[0] };
-    m.scoreCheck = card;
     act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
     expect(host.querySelector('.sc-kicker')?.textContent).toBe('The score now · Turn 92');
     expect(host.querySelector('.sc-title')?.textContent).toBe('The Classical Age');
     expect(host.querySelector('[data-testid=age-new-card] .sc-nc-eyebrow')?.textContent).toContain('Newest card · Medieval Age');
   });
 
+  it.each(['Science', 'Food'] as const)('keeps an active %s price on replay and after the next Age', (price) => {
+    const view = withWorldAges(base);
+    const kind = price === 'Science' ? 'Treatise' : 'Tribute';
+    const payment = { era: 2, price: 320, paid: 150 };
+    const me = view.players.find((p) => p.id === view.me)!;
+    if (price === 'Science') me.treatise = payment;
+    else me.food_tribute = payment;
+    const medieval = view.eras.find((e) => e.era === 3)!;
+    view.eras = [ageEra(2, 'Classical', kind, kind, `${kind}: pay 320 ${price}`, { price, amount: 320 }, { price, amount: 450 })];
+    const [m] = momentsForTurn([{ type: 'AgeBegan', era: 2, first: view.me }], view.me, null, view, 'replay');
+    act(() => root.render(<ScoreCheck moment={m} dismiss={vi.fn()} />));
+    expect(host.querySelector('.sc-nc-price')?.textContent).toBe(`150 of 320 ${price} paid`);
+    expect(host.querySelector('.sc-rise')).toBeNull();
+
+    const before = structuredClone(view);
+    view.eras[0].objectives[0].price = { price, amount: 450 };
+    view.eras.push(medieval);
+    expect(scoreCheckFor(view, 3, view.me, before).board.unpaid[0]).toMatchObject({
+      price: `320 ${price}`, status: `150 of 320 ${price} paid`, later: null, was: null,
+    });
+  });
+
   it('never says an older card is open when none is', () => {
     const card = scoreCheckFor(withScoreCheck(base), 3, 0);
     const ages = card.lines.find((l) => l.key === 'ages')!;
-    expect(ages.detail).toBe('A card never expires, but its price rises with each new Age.');
+    expect(ages.detail).toBe('A card never expires. Its price can rise until you start paying.');
   });
 });
 
@@ -163,7 +216,7 @@ describe('the takeover', () => {
     // The boxes draw the thing that scores: the wonder's icon, the capital's star.
     expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held .mask-icon')).not.toBeNull();
     expect(t.querySelector('.sc-row[data-line=capitals] .sc-box svg path')).not.toBeNull();
-    expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held')?.getAttribute('data-span')).toBe('2');
+    expect(t.querySelector('.sc-row[data-line=wonders] .sc-box.held')?.getAttribute('data-span')).toBe('1');
     expect(t.querySelectorAll('[data-primary-action]')).toHaveLength(1);
     act(() => t.querySelector<HTMLButtonElement>('[data-primary-action]')!.click());
     expect(dismiss).toHaveBeenCalledOnce();

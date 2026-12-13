@@ -1,6 +1,6 @@
-import { eraName, eraNumeral } from '../ui/eraResearch';
-import { BUILDING_STATS, FACTION_PIECES, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, uniquePieceGain } from '../data';
-import { addsText, pieceComparison, standardText } from '../pieceCompare';
+import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
+import { BUILDING_STATS, FACTION_PIECES, RULES, buildingStatsFor, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
 import { vowelSound } from '../plural';
@@ -53,9 +53,12 @@ export interface UnlockCard {
 /** Plural-form names read without an article ("Build Walls", never "a Walls"). */
 const PLURAL_NAMES = new Set(['Walls']);
 const withArticle = (name: string) => PLURAL_NAMES.has(name) ? name : `${vowelSound(name) ? 'an' : 'a'} ${name}`;
-const firstSentence = (text: string) => text.split(/\.\s/)[0].replace(/\.$/, '');
+const firstSentence = (text: string) => (text.split(/\.\s/)[0] ?? '').replace(/\.$/, '');
 /** A faction replacement's prose restates its name, price and tech; the sentence keeps only what it does. */
 const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\s*/, '').replace(/^\d+ Production,\s*/, '').replace(/;\s*requires [^;.]+\.?$/, '').replace(/\b1 moves\b/, '1 move');
+
+/** Whether `line` already states `rule`: it holds the rule's opening words ("Upgrading a melee unit ..."), ignoring case. */
+const statesRule = (line: string, rule: string) => line.toLowerCase().includes(rule.toLowerCase().split(/\s+/).slice(0, 4).join(' '));
 
 /** What a building or unit does, in one plain sentence, in the faction's own words and numbers. */
 export function unlockSentence(item: ProductionItem, faction: Faction): string {
@@ -63,16 +66,23 @@ export function unlockSentence(item: ProductionItem, faction: Faction): string {
   // A faction piece also says how it differs from the standard item it replaces.
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
+  // A unique piece's own line already states its rules. When every rule the comparison adds is one of those (Rome's Castrum),
+  // the card says once that its numbers match instead of repeating the rule. A comparison rule the line lacks (India's
+  // Revenue Office pays no upkeep) keeps the full comparison, so the card never drops a benefit.
+  const unique = FACTION_PIECES[faction];
+  if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
+    return plainSentence(item, faction, `same as ${theName(c.against)}`);
+  }
   return c.mode === 'adds' ? `${sentence}. ${addsText(c).replace(/\.$/, '')}` : `${sentence}. ${standardText(c)}`;
 }
 
 const WONDER_YIELDS = [['food', 'Food'], ['production', 'Production'], ['gold', 'Gold'], ['science', 'Science']] as const;
 
-/** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its holder scores +2 VP. Needs a Library in the same city." */
+/** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it. Needs a Library in the same city." */
 export function wonderSentence(building: BuildingKind, faction: Faction): string {
-  const yields = BUILDING_STATS[building].yields as Partial<Record<(typeof WONDER_YIELDS)[number][0], number>>;
+  const yields = buildingStatsFor(faction, building).yields as Partial<Record<(typeof WONDER_YIELDS)[number][0], number>>;
   const gain = WONDER_YIELDS.filter(([k]) => (yields[k] ?? 0) > 0).map(([k, name]) => `+${yields[k]} ${name}`).join(', ');
-  const base = `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its holder scores +2 VP.`;
+  const base = `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its builder scores +${GREAT_WORK_VP} VP while holding it.`;
   const req = greatWorkRequirement(building);
   if (!req) return base;
   const [needs, count] = req;
@@ -80,14 +90,21 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
 }
 
-function plainSentence(item: ProductionItem, faction: Faction): string {
+/** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
+const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, () => string>> = {
+  ImperialDiwan: () => `Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
+  WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: stronger Walls, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
+};
+
+function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string): string {
   const name = itemName(item, faction);
   const description = itemDescription(item, faction);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
+  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!();
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const unique = FACTION_PIECES[faction];
   if (unique && sameItem(item, unique.item)) {
-    const gain = uniquePieceGain(faction);
+    const gain = uniquePieceGain(faction, sameAs);
     if (item.kind === 'Unit') return `Train ${withArticle(name)} in any city: ${gain}`;
     const stats = BUILDING_STATS[item.building];
     if (stats.predecessor) {
@@ -149,6 +166,6 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     tiles, keys: tiles.flatMap((t) => t.key ? [t.key] : []),
     show, primary: show ? 'show' : chooseNext ? 'research' : 'continue',
     chooseNext,
-    next: current ? { name: TECH_NAME[current], turns: view.research.turns_left, unlocks: nextUnlocks.length ? nextUnlocks.join(', ') : null } : null,
+    next: current ? { name: TECH_NAME[current], turns: techTurns(view, current), unlocks: nextUnlocks.length ? nextUnlocks.join(', ') : null } : null,
   };
 }

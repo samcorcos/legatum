@@ -50,11 +50,9 @@ const DOOR_STRIKER_LOSS: u32 = 30;
 
 /// Parts of the door (gene `door_parts`, a bit mask), so each can be measured alone.
 pub(crate) const DOOR_BUY: i32 = 1;
-pub(crate) const DOOR_UPGRADE: i32 = 2;
 pub(crate) const DOOR_PRODUCTION: i32 = 4;
 pub(crate) const DOOR_STRIKE: i32 = 8;
 pub(crate) const DOOR_REINFORCE: i32 = 16;
-pub(crate) const DOOR_RETAKE: i32 = 32;
 
 /// One threatened city.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,19 +256,6 @@ impl Planner<'_> {
         self.modernization_power(kind, level, hp, false, pos)
     }
 
-    /// Whether `u` has a visible enemy it could strike this turn (then it fights, not refits).
-    fn door_engaged(&self, u: &UnitView) -> bool {
-        let reach = if u.ranged > 0 && u.range > 0 {
-            u.range
-        } else {
-            u.max_moves.max(1)
-        };
-        self.ctx
-            .enemy_units
-            .iter()
-            .any(|e| e.military && e.pos.distance(u.pos) <= reach)
-    }
-
     /// Gold and Production for the threatened cities, sized to each front's gap.
     /// Runs in `plan_cities` after the existing rescue purchases, before optional spending.
     pub(crate) fn plan_door_defense(&mut self) {
@@ -329,7 +314,12 @@ impl Planner<'_> {
                         let ProductionItem::Unit { unit } = o.item else {
                             continue;
                         };
-                        if !composition::is_combat(unit) || o.buy_block.is_some() {
+                        if !composition::is_combat(unit)
+                            || o.buy_block.is_some()
+                            || (self.faction == legatum_core::Faction::Byzantium
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
+                        {
                             continue;
                         }
                         let Some(cost) = o.buy_cost.filter(|c| *c > 0) else {
@@ -363,29 +353,6 @@ impl Planner<'_> {
                         );
                     }
                 }
-                for u in self.ctx.own_units.iter().copied() {
-                    if !self.door_part(DOOR_UPGRADE)
-                        || u.pos.distance(c.pos) > DOOR_GUARD_RADIUS
-                        || !composition::is_combat(u.kind)
-                        || self.has_acted(u.id)
-                        || u.upgrade_supply_blocker.is_some()
-                        || self.door_engaged(u)
-                    {
-                        continue;
-                    }
-                    let Some(cost) = u.upgrade_cost.filter(|c| *c > 0) else {
-                        continue;
-                    };
-                    let Some(to) = data::unit_stats(u.kind).upgrades_to else {
-                        continue;
-                    };
-                    if self.gold_left - cost < floor {
-                        continue;
-                    }
-                    let gain = self.door_power(to, u.level, u.hp, u.pos)
-                        - self.door_power(u.kind, u.level, u.hp, u.pos);
-                    consider(gain, cost, None, Order::UpgradeUnit { unit: u.id });
-                }
             }
             let Some((_, fi, gain, cost, order)) = best else {
                 break;
@@ -398,15 +365,7 @@ impl Planner<'_> {
             }
             self.gold_left -= cost;
             fronts[fi].defense += gain;
-            match order {
-                Order::UpgradeUnit { unit } => {
-                    if let Some(u) = self.ctx.own_units.iter().copied().find(|u| u.id == unit) {
-                        self.mil_dest.insert(u.pos);
-                    }
-                    self.unit_order(unit, order);
-                }
-                _ => self.orders.push(order),
-            }
+            self.orders.push(order);
         }
         if self.door_part(DOOR_PRODUCTION) {
             self.door_production(&fronts);
@@ -430,19 +389,12 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let fall_turn = (self.decisions.siege_survival_clock > 0 && self.hard_defense())
-                .then(|| self.defense_risk(c, None).production_deadline())
-                .flatten();
             let producing_unit = matches!(d.producing, Some(ProductionItem::Unit { unit })
                 if composition::is_combat(unit));
             let walls_under_way = self.decisions.keep_walls > 0
                 && matches!(d.producing, Some(ProductionItem::Building { building })
                     if data::building_family(building) == BuildingKind::Walls);
-            let current_finishes =
-                fall_turn.is_none_or(|fall| d.turns_to_complete.is_some_and(|turns| turns < fall));
-            if (producing_unit || walls_under_way) && current_finishes
-                || self.keep_committed_settler(c) && fall_turn.is_none()
-            {
+            if producing_unit || walls_under_way || self.keep_committed_settler(c) {
                 self.door_cities.push(c.id);
                 continue;
             }
@@ -454,7 +406,6 @@ impl Planner<'_> {
                 .filter(|o| {
                     o.turns > 0
                         && o.turns <= horizon
-                        && fall_turn.is_none_or(|fall| o.turns < fall)
                         && o.resource_blocker.is_none()
                         && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
                 })
@@ -466,7 +417,10 @@ impl Planner<'_> {
             let best = candidates
                 .into_iter()
                 .filter(|o| match o.item {
-                    ProductionItem::Unit { unit } => data::unit_era_tier(unit) >= floor,
+                    ProductionItem::Unit { unit } => {
+                        data::unit_era_tier(unit) >= floor
+                            || self.obsolete_defender_saves_city(c, unit, o.turns)
+                    }
                     _ => true,
                 })
                 .max_by_key(|o| {
@@ -474,43 +428,11 @@ impl Planner<'_> {
                         unreachable!()
                     };
                     (
-                        i64::from(self.door_power(unit, level, data::UNIT_HP, c.pos))
-                            * i64::from(fall_turn.map_or(1, |fall| (fall - o.turns).max(1)))
-                            * 1000
+                        i64::from(self.door_power(unit, level, data::UNIT_HP, c.pos)) * 1000
                             / i64::from(o.turns + 1),
                         std::cmp::Reverse(o.cost),
                         std::cmp::Reverse(o.item),
                     )
-                })
-                .or_else(|| {
-                    (self.decisions.imminent_city_defense > 0
-                        && f.arrival <= 2
-                        && fall_turn.is_none())
-                    .then(|| {
-                        d.options
-                            .iter()
-                            .filter(|o| {
-                                o.turns > 0
-                                    && o.resource_blocker.is_none()
-                                    && matches!(o.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
-                            })
-                            .min_by_key(|o| {
-                                let ProductionItem::Unit { unit } = o.item else {
-                                    unreachable!()
-                                };
-                                (
-                                    o.turns,
-                                    std::cmp::Reverse(self.door_power(
-                                        unit,
-                                        level,
-                                        data::UNIT_HP,
-                                        c.pos,
-                                    )),
-                                    o.cost,
-                                    o.item,
-                                )
-                            })
-                    })?
                 });
             if let Some(o) = best {
                 self.door_cities.push(c.id);
@@ -527,10 +449,6 @@ impl Planner<'_> {
     pub(crate) fn door_military(&mut self, army: &[&UnitView]) {
         if !self.door_active() {
             return;
-        }
-        // A lost city is retaken whether or not an army stands at our other cities.
-        if self.door_part(DOOR_RETAKE) {
-            self.door_retake(army);
         }
         let fronts = self.door_fronts();
         if fronts.is_empty() {
@@ -906,164 +824,6 @@ impl Planner<'_> {
                 .min_by_key(|u| ((u.ranged > 0) != shooter_first, u.pos.distance(c.pos), u.id));
             if let Some(u) = unit {
                 self.go_to(u, c.pos);
-            }
-        }
-    }
-
-    /// A weakened enemy city beside ours whose visible garrison our nearby force outweighs.
-    fn door_retake(&mut self, army: &[&UnitView]) {
-        let target = self
-            .ctx
-            .enemy_cities
-            .iter()
-            .filter(|city| {
-                city.visible
-                    && city.hp * 2 <= city.max_hp
-                    && self.attack_view().at_war(self.view().me, city.owner)
-                    && self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|home| home.pos.distance(city.pos) <= 6)
-            })
-            .filter(|city| {
-                let held: i64 = self
-                    .ctx
-                    .enemy_units
-                    .iter()
-                    .filter(|e| e.military && e.pos.distance(city.pos) <= 1)
-                    .map(|e| i64::from(unit_value(e)))
-                    .sum::<i64>()
-                    + i64::from(city_value(city));
-                let ours: i64 = self
-                    .free(army)
-                    .into_iter()
-                    .filter(|u| {
-                        composition::is_combat(u.kind)
-                            && u.hp >= 50
-                            && strike_turns(u, city.pos) <= 1
-                    })
-                    .map(|u| i64::from(unit_value(u)))
-                    .sum();
-                ours > held
-                    && army.iter().any(|u| {
-                        composition::charges(u.kind)
-                            && u.kind != UnitKind::Scout
-                            && u.hp >= 50
-                            && u.pos.distance(city.pos) <= 2 * u.max_moves.max(1)
-                    })
-            })
-            .min_by_key(|city| (city.hp, city.pos))
-            .map(|city| city.pos);
-        if let Some(pos) = target {
-            self.assault_city_at(army, pos);
-        }
-    }
-}
-
-#[cfg(test)]
-mod siege_deadline_tests {
-    use super::*;
-    use crate::Knobs;
-    use legatum_core::{AiDifficulty, GameState, PlayerId, player_view};
-
-    #[test]
-    fn door_credits_a_fast_defender_and_rejects_a_unit_due_on_the_fall_turn() {
-        let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-            &include_bytes!("../tests/fixtures/gergovia-t30.json.gz")[..],
-        ))
-        .unwrap();
-        let state = crate::fixture::with_rules61_walls(state);
-        let mut view = player_view(&state, PlayerId(5));
-        let city = view
-            .cities
-            .iter_mut()
-            .find(|c| c.name == "Gergovia")
-            .unwrap();
-        let detail = city.detail.as_mut().unwrap();
-        detail.producing = None;
-        let front = DoorFront {
-            city: city.id,
-            pos: city.pos,
-            threat: 1000,
-            defense: 0,
-            arrival: 1,
-        };
-        let mut probe = Planner::new(
-            &view,
-            Knobs::for_faction(view.faction_of(view.me)),
-            view.faction_of(view.me),
-            7,
-        );
-        probe.difficulty = AiDifficulty::Hard;
-        probe.decisions.siege_survival_clock = 1;
-        probe.decisions.production_threat_agreement = 1;
-        probe.decisions.walled_defense_percent = 100;
-        let fall = probe
-            .defense_risk(
-                view.cities.iter().find(|c| c.id == front.city).unwrap(),
-                None,
-            )
-            .turns_to_fall
-            .unwrap();
-        assert!(fall > 1 && fall <= 4);
-        drop(probe);
-        let detail = view
-            .cities
-            .iter_mut()
-            .find(|c| c.id == front.city)
-            .unwrap()
-            .detail
-            .as_mut()
-            .unwrap();
-        detail.options.retain(|o| {
-            matches!(
-                o.item,
-                ProductionItem::Unit {
-                    unit: UnitKind::Spearman | UnitKind::Archer
-                }
-            )
-        });
-        for o in &mut detail.options {
-            o.turns = if o.item
-                == (ProductionItem::Unit {
-                    unit: UnitKind::Spearman,
-                }) {
-                1
-            } else {
-                fall
-            };
-        }
-        for gene in [0, 1] {
-            let mut p = Planner::new(
-                &view,
-                Knobs::for_faction(view.faction_of(view.me)),
-                view.faction_of(view.me),
-                7,
-            );
-            p.difficulty = AiDifficulty::Hard;
-            p.decisions.siege_survival_clock = gene;
-            p.decisions.production_threat_agreement = 1;
-            p.decisions.walled_defense_percent = 100;
-            p.decisions.keep_walls = 1;
-            p.door_production(std::slice::from_ref(&front));
-            let started: Vec<_> = p
-                .orders
-                .iter()
-                .filter_map(|o| match o {
-                    Order::SetProduction { city, item } if *city == front.city => Some(*item),
-                    _ => None,
-                })
-                .collect();
-            if gene == 1 {
-                assert_eq!(
-                    started,
-                    vec![ProductionItem::Unit {
-                        unit: UnitKind::Spearman
-                    }]
-                );
-            } else {
-                assert_eq!(started.len(), 1);
             }
         }
     }

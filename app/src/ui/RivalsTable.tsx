@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { PlayerView } from '../types';
-import type { VpModel, VpRow } from '../vpModel';
+import { unmetFolds, type VpModel, type VpRow } from '../vpModel';
 import { empireOfPlayer, empireTitle } from '../empires';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
@@ -65,12 +65,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
   const myArmy = mine ? teamStats(view, mine).army : 0;
   const target = model.rows[0]?.target ?? 10;
   // Unmet empires with no VP fold together, but only with others that share their target (team sizes can differ).
-  const unmetGroups = new Map<number, typeof model.rows>();
-  if (!observing) for (const row of model.rows) {
-    if (!row.unmet || row.vp !== 0 || row.isMine || relationOf(row)?.declared) continue;
-    unmetGroups.set(row.target, [...(unmetGroups.get(row.target) ?? []), row]);
-  }
-  const foldOf = (row: (typeof model.rows)[number]) => { const group = unmetGroups.get(row.target); return group && group.length > 1 && group.includes(row) ? group : null; };
+  const foldOf = observing ? () => null : unmetFolds(model.rows, (row) => !!relationOf(row)?.declared);
   return (
     <div className="rivals" role="table" aria-label="Rivals">
       <div className="rv-grid rv-head" role="row">
@@ -130,7 +125,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         </span>;
         // Public chips get their own line across the row, so a long one never runs into the numbers.
         const chips = !unmet && <span className="rv-status">
-          {!row.isMine && bordersOpen(view, row.team) && <Tip hoverOnly content="Open Borders: your units may enter each other’s land."><span className="rv-borders" data-testid="rivals-open-borders"
+          {!observing && !row.isMine && bordersOpen(view, row.team) && <Tip hoverOnly content="Open Borders: your units may enter each other’s land."><span className="rv-borders" data-testid="rivals-open-borders"
             ><TreatyEmblem kind="OpenBorders" size={12} />Open Borders</span></Tip>}
           <ClosedChip members={row.members} />
           <TombChip members={row.members} />
@@ -139,18 +134,17 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           <DecadenceChip members={row.members} rules={model.raceRules.rules} />
           {!row.capitalStands && <CapitalChip row={row} nameOf={(e) => !observing && e.isMe ? 'You' : empireOfPlayer(view, e.id)} />}
         </span>;
-        const bar = <span className="rv-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (row.vp / Math.max(1, row.target)) * 100)}%` }} /></span>;
         const highlight = observing ? inspected : row.isMine;
         const cls = `rv-grid rv-row${highlight ? ' mine' : ''}${unmet ? ' unmet' : ''}${rel?.kind === 'war' ? ' at-war' : ''}${row.hold ? ' holding' : ''}`;
         const aria = `${label}: ${row.vp} of ${row.target} VP${rel && !unmet ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}`;
         const style = unmet ? undefined : empireVars(row.members[0]);
         if (observing) {
-          return <button key={row.team} type="button" className={cls} style={style} role="row" aria-label={`${aria}. ${inspected ? 'Return to God view' : 'Inspect view'}`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}{bar}</button>;
+          return <button key={row.team} type="button" className={cls} style={style} role="row" aria-label={`${aria}. ${inspected ? 'Return to God view' : 'Inspect view'}`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}</button>;
         }
         // A met rival's row opens Diplomacy with it; your own row and an unmet one are not buttons.
         const el = row.isMine || unmet
-          ? <div className={cls} style={style} role="row" aria-label={aria}>{who}{vp}{cells}{chips}{bar}</div>
-          : <button type="button" className={cls} style={style} role="row" data-rival-team={String(row.team)} aria-label={`${aria}. Open Diplomacy`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}{bar}</button>;
+          ? <div className={cls} style={style} role="row" aria-label={aria}>{who}{vp}{cells}{chips}</div>
+          : <button type="button" className={cls} style={style} role="row" data-rival-team={String(row.team)} aria-label={`${aria}. Open Diplomacy`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}</button>;
         return <Fragment key={row.team}>{el}{below?.team === row.team && below.node}</Fragment>;
       })}
     </div>

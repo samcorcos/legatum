@@ -1,0 +1,6 @@
+## 2026-12-11: Phone final review: emoji arrows, a padding rule that lost on specificity, one fold rule
+
+- iOS draws a bare `▶`/`◀` (U+25B6/U+25C0) as a red emoji button, so the turn report's steppers looked live even when disabled. Follow the glyph with U+FE0E (text presentation) and give a disabled stepper muted ink with no frame or fill (`.report-step:disabled`, styles.css).
+- The phone score ledger lost its side padding because `html .slp-body` (0,1,1) in phonePolishViews.css lost to `dialog.vh-sheet .sl-body` (0,2,1) in phoneLayout.css and `html .sl-body` in phoneViews.css, which zero it for the desktop-style table. The fix needs a selector that names both classes (`:root:root dialog .sl-body.slp-body`). When a phone rule "does nothing", check which older phone file zeroes the same box.
+- Unmet 0-VP rivals fold by one rule in both Rivals and the phone ledger: `unmetFolds` in vpModel.ts (two or more sharing a target; Rivals also keeps an empire at War apart).
+- A unit with a promotion waiting leads with Promote before the turn's "leads" check: the promotion is free and the unit's own, so the peek and the full card agree even when the turn's call to action is elsewhere (`unitLead`).

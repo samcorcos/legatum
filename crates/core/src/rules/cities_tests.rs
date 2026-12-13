@@ -91,7 +91,7 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
         economy::production_blocker(&state, city(&state, id), upgrade, true),
         Some("Build Walls first.".into())
     );
-    // Before Walls, the forecast quotes the first upgrade (to level II), not a level-I price.
+    // Before Walls, the forecast quotes the first upgrade (240 Production).
     assert_eq!(
         economy::city_production_cost(&state, city(&state, id), upgrade),
         240
@@ -103,15 +103,11 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
         &mut Vec::new()
     ));
     assert_eq!(city(&state, id).wall_tier(), 1);
+    assert_eq!(city(&state, id).walls_upgrades, 0);
+    assert_eq!(city(&state, id).walls_max_hp(), 100);
     state.player_mut(P0).gold = 10_000;
-    for level in 2..=9_u8 {
-        for tech in TechId::ALL {
-            if crate::eras::era_of_tech(tech) < level - 1 {
-                state.player_mut(P0).techs.insert(tech);
-            }
-        }
-        assert_eq!(state.era_of(P0), level - 1);
-        let cost = 80 * (i32::from(level) + 1);
+    for stack in 0..data::MAX_WALL_UPGRADES {
+        let cost = 80 * (i32::from(stack) + 3);
         assert_eq!(
             economy::city_production_cost(&state, city(&state, id), upgrade),
             cost
@@ -124,31 +120,155 @@ fn walls_upgrade_one_level_at_a_time_with_era_caps_and_gold_quotes() {
             cost
         );
         let gold_cost = economy::buy_cost_for(&state, city(&state, id), upgrade);
-        assert_eq!(gold_cost, Some(cost * 2));
+        assert_eq!(
+            gold_cost,
+            Some(cost * economy::buy_percent(&state, P0) / 100)
+        );
         assert!(
             economy::buy_check::<String>(&state, city(&state, id), upgrade, gold_cost).is_none()
         );
         assert!(complete_item(&mut state, id, upgrade, &mut Vec::new()));
-        assert_eq!(city(&state, id).wall_tier(), level);
+        assert_eq!(city(&state, id).walls_upgrades, stack + 1);
         assert_eq!(
-            economy::production_blocker(&state, city(&state, id), upgrade, true),
-            Some(if level == data::MAX_WALL_TIER {
-                format!(
-                    "Walls are at level {}, the top level.",
-                    data::wall_level_label(level)
-                )
-            } else {
-                format!(
-                    "Walls are at level {}, the most you can have until you reach the next era.",
-                    data::wall_level_label(level)
-                )
-            })
+            city(&state, id).walls_max_hp(),
+            100 * (100 + 10 * i32::from(stack + 1)) / 100
         );
     }
+    assert_eq!(
+        economy::production_blocker(&state, city(&state, id), upgrade, true),
+        Some("Walls are at maximum fortification (+50%).".into())
+    );
+    // Advancing to Future era auto-scales the base tier while keeping the +50% upgrade bonus.
+    for tech in TechId::ALL {
+        state.player_mut(P0).techs.insert(tech);
+    }
+    scale_walls_to_era(&mut state);
+    assert_eq!(city(&state, id).wall_tier(), 9);
+    assert_eq!(city(&state, id).walls_max_hp(), 500 * 150 / 100);
     assert!(!city(&state, id).buildings.contains(&BuildingKind::Castle));
     assert!(!city(&state, id).buildings.contains(&BuildingKind::StarFort));
     crate::rules::battle::capture_city(&mut state, id, P1, &mut Vec::new());
     assert_eq!(city(&state, id).wall_tier(), 9);
+}
+
+#[test]
+fn walls_sync_on_research_era_advance_and_ownership_change_before_next_combat() {
+    use crate::rules::resolve_turn;
+    use crate::view::player_view;
+    use std::collections::BTreeMap;
+
+    // Part A: Researching a Classical tech inside resolve_turn syncs standing Walls immediately
+    // in the returned planning view (without healing damaged Walls) AND before next turn's combat.
+    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Byzantium, 1)]);
+    let c0 = found(&mut s, P0, at(5, 5));
+    let c1 = found(&mut s, P1, at(14, 5));
+    let turn = s.turn;
+    {
+        let c = city_mut(&mut s, c0);
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 1;
+        c.walls_damage = 30; // 70/100 HP remaining in Ancient era
+        c.last_attacked_turn = Some(turn); // mid-siege: no passive quiet repair
+    }
+    // Grant all Ancient-era techs so IronWorking (Classical) is unlocked and completes this turn.
+    for tech in TechId::ALL {
+        if data::tech_era(tech) == "Ancient" {
+            s.player_mut(P0).techs.insert(tech);
+        }
+    }
+    s.player_mut(P0).researching = Some(TechId::IronWorking);
+    s.player_mut(P0).science_stored = 10_000;
+
+    let (after_research, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(after_research.era_of(P0), 1, "P0 entered Classical era");
+    let c_after = city(&after_research, c0);
+    assert_eq!(
+        c_after.wall_tier(),
+        2,
+        "Walls scaled immediately after research"
+    );
+    assert_eq!(c_after.walls_max_hp(), 150);
+    assert_eq!(
+        c_after.walls_hp(),
+        70,
+        "damaged Walls must keep remaining HP (no free heal on era advance)"
+    );
+    let v0 = player_view(&after_research, P0);
+    let cv0 = v0.cities.iter().find(|c| c.id == c0).unwrap();
+    assert_eq!(cv0.walls_level, 2);
+    assert_eq!(cv0.walls_max_hp, 150);
+    assert_eq!(cv0.walls_hp, 70);
+
+    // Next turn's combat sees the era-2 Walls tier immediately (not stale tier 1).
+    let mut combat_state = after_research.clone();
+    // Place a healthy at-war Archer from P1 2 hexes away to fire at c0 on the very next turn.
+    let archer = spawn_unit(&mut combat_state, P1, UnitKind::Archer, at(7, 5));
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P1,
+        vec![Order::RangedAttack {
+            unit: archer,
+            target: at(5, 5),
+        }],
+    );
+    let (after_shot, _) = resolve_turn(&combat_state, &orders);
+    let c_shot = city(&after_shot, c0);
+    assert_eq!(c_shot.wall_tier(), 2);
+    assert_eq!(c_shot.walls_max_hp(), 150);
+    assert!(
+        c_shot.walls_hp() < 70,
+        "Archer shot damaged the era-2 Walls"
+    );
+
+    // Part B: Late ownership transfer (Byzantium buying a walled city from a more advanced owner)
+    // drops the city's Walls to the buyer's era immediately in the returned planning view.
+    let mut buy_state = after_research.clone();
+    // Give P0 a second non-capital walled city 4 tiles from Constantinople, with touching borders.
+    let c_sold = found(&mut buy_state, P0, at(10, 5));
+    buy_state.map.get_mut(at(12, 5)).unwrap().owner = Some(P1);
+    let _ = c1;
+    {
+        let c = city_mut(&mut buy_state, c_sold);
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 2; // Classical (150 max HP)
+        c.walls_damage = 120; // 30 HP left
+    }
+    // Ensure Peace so BuyCity settles cleanly and P1 (Byzantium, Ancient era = 0) has enough Gold.
+    buy_state.diplomacy = Some(crate::diplomacy::DiplomacyState::new(
+        buy_state.players.iter().map(|p| p.team),
+    ));
+    buy_state.player_mut(P1).gold = 50_000;
+    spawn_unit(&mut buy_state, P1, UnitKind::Scout, at(12, 5));
+    crate::rules::visibility::update_explored(&mut buy_state);
+    let mut buy_orders = BTreeMap::new();
+    buy_orders.insert(P1, vec![Order::BuyCity { city: c_sold }]);
+    assert_eq!(
+        crate::buy_city::blocker(&buy_state, P1, c_sold),
+        None,
+        "BuyCity must be legal"
+    );
+    let (after_buy, _) = resolve_turn(&buy_state, &buy_orders);
+    assert_eq!(
+        city(&after_buy, c_sold).owner,
+        P1,
+        "Byzantium bought the city"
+    );
+    assert_eq!(after_buy.era_of(P1), 0, "Byzantium is still in Ancient era");
+    let sold_after = city(&after_buy, c_sold);
+    assert_eq!(
+        sold_after.wall_tier(),
+        1,
+        "Walls scaled down immediately to buyer's Ancient era"
+    );
+    assert_eq!(sold_after.walls_max_hp(), 100);
+    assert!(
+        sold_after.walls_hp() >= 1,
+        "damaged Walls stay intact when scaling down on transfer"
+    );
+    let v1 = player_view(&after_buy, P1);
+    let cv1 = v1.cities.iter().find(|c| c.id == c_sold).unwrap();
+    assert_eq!(cv1.walls_level, 1);
+    assert_eq!(cv1.walls_max_hp, 100);
 }
 
 /// An online guest's order: the pick is stored on the city unchecked, and a tile off the map there made
@@ -516,10 +636,14 @@ fn captured_city_raze_pays_loot_releases_land_and_preserves_celtic_sack() {
     s.cities.get_mut(&target).unwrap().population = 4;
     s.map.get_mut(tile).unwrap().improved = true;
     crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
-    let order = Order::Raze { city: target };
+    let order = Order::Raze {
+        city: target,
+        razing: true,
+    };
     assert!(raze_blocker(&s, P0, target).unwrap().contains("turn after"));
     s.cities.get_mut(&target).unwrap().resistance = 5;
-    let pop = s.cities[&target].population;
+    let pop = s.cities[&target].population; // 2 after capture halving
+    assert_eq!(pop, 2);
     assert!(validate_city_order(&s, P0, &order).is_ok());
     let view = crate::view::player_view(&s, P0);
     let detail = view
@@ -532,32 +656,28 @@ fn captured_city_raze_pays_loot_releases_land_and_preserves_celtic_sack() {
         .unwrap();
     assert!(detail.captured);
     assert!(detail.raze_blocker.is_none());
-    assert_eq!(
-        validate_city_orders(
-            &s,
-            P0,
-            &[
-                Order::SetProduction {
-                    city: target,
-                    item: spearman(),
-                },
-                order.clone()
-            ]
-        )
-        .iter()
-        .map(|e| e.index)
-        .collect::<Vec<_>>(),
-        vec![1]
-    );
-    let (next, events) = crate::resolve_turn(&s, &BTreeMap::from([(P0, vec![order])]));
-    let (control, _) = crate::resolve_turn(&s, &BTreeMap::new());
-    assert!(!next.cities.contains_key(&target));
-    assert_eq!(next.player(P0).gold, control.player(P0).gold + pop * 10);
-    assert_eq!(next.map.get(tile).unwrap().owner, None);
-    assert!(!next.map.get(tile).unwrap().improved);
-    assert!(events.iter().any(|e| matches!(e, Event::CityRazed {
-        city, sack_gold: Some(g), ordered: true, ..
-    } if *city == target && *g == pop * 10)));
+
+    // First active tick: population 2 -> 1, +10 Gold, city still stands with razing = true.
+    let (turn1, events1) = crate::resolve_turn(&s, &BTreeMap::from([(P0, vec![order])]));
+    let (control1, _) = crate::resolve_turn(&s, &BTreeMap::new());
+    assert!(turn1.cities.contains_key(&target));
+    assert_eq!(turn1.cities[&target].population, 1);
+    assert!(turn1.cities[&target].razing);
+    assert_eq!(turn1.player(P0).gold, control1.player(P0).gold + 10);
+    assert!(events1.iter().any(|e| matches!(
+        e,
+        Event::CityRazeTick { city, owner, population_left: 1, gold: 10, .. }
+            if *city == target && *owner == P0
+    )));
+
+    // Second active tick (no new order needed — toggle persists): 1 -> 0, destroyed, +10 Gold, land released.
+    let (turn2, events2) = crate::resolve_turn(&turn1, &BTreeMap::new());
+    assert!(!turn2.cities.contains_key(&target));
+    assert_eq!(turn2.map.get(tile).unwrap().owner, None);
+    assert!(!turn2.map.get(tile).unwrap().improved);
+    assert!(events2.iter().any(|e| matches!(e, Event::CityRazed {
+        city, sack_gold: Some(10), ordered: true, ..
+    } if *city == target)));
 }
 
 #[test]
@@ -593,7 +713,13 @@ fn raze_allows_original_capitals_and_goal_buildings() {
     assert_eq!(crate::scoring::capitals_held(&s, P0).len(), 1);
     let (next, events) = crate::resolve_turn(
         &s,
-        &BTreeMap::from([(P0, vec![Order::Raze { city: capital }])]),
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: capital,
+                razing: true,
+            }],
+        )]),
     );
     assert!(!next.cities.contains_key(&capital));
     assert!(crate::scoring::capitals_held(&next, P0).is_empty());
@@ -620,11 +746,900 @@ fn razing_a_great_work_city_destroys_its_site() {
     assert!(raze_blocker(&s, P0, target).is_none());
     let (next, _) = crate::resolve_turn(
         &s,
-        &BTreeMap::from([(P0, vec![Order::Raze { city: target }])]),
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
     );
     assert!(!next.cities.contains_key(&target));
     assert_eq!(next.map.get(site).unwrap().landmark, None);
     assert_eq!(next.map.get(site).unwrap().owner, None);
+}
+
+#[test]
+fn gradual_raze_size_four_progression_on_off_on_and_growth_pause() {
+    let mut s = two_players();
+    found(&mut s, P0, at(3, 3));
+    found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(10, 5));
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 4;
+        // Pack enough stored food to grow immediately if growth were NOT paused.
+        c.food_stored = 500;
+    }
+
+    // Turn 1: toggle ON -> 4 -> 3, +10 Gold, growth paused (food_stored stays 500, no CityGrew).
+    let (t1, ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    let (c1, _) = crate::resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(t1.cities[&target].population, 3);
+    assert!(t1.cities[&target].razing);
+    assert_eq!(t1.cities[&target].food_stored, 500);
+    assert!(
+        !ev1.iter()
+            .any(|e| matches!(e, Event::CityGrew { city, .. } if *city == target))
+    );
+    assert_eq!(t1.player(P0).gold, c1.player(P0).gold + 10);
+    // CityDetail reports turns_to_grow == None while razing.
+    let v1 = crate::view::player_view(&t1, P0);
+    let cv1 = v1.cities.iter().find(|c| c.id == target).unwrap();
+    assert!(cv1.razing);
+    assert_eq!(cv1.detail.as_ref().unwrap().turns_to_grow, None);
+
+    // Save/load JSON round-trip mid-raze preserves razing state.
+    let json = serde_json::to_string(&t1).unwrap();
+    let loaded: GameState = serde_json::from_str(&json).unwrap();
+    assert!(loaded.cities[&target].razing);
+    assert_eq!(loaded.cities[&target].population, 3);
+
+    // Turn 2: leave ON -> 3 -> 2, +10 Gold.
+    let (t2, _) = crate::resolve_turn(&loaded, &BTreeMap::new());
+    assert_eq!(t2.cities[&target].population, 2);
+    assert!(t2.cities[&target].razing);
+
+    // Turn 3: toggle OFF -> stops razing without restoring pop, 0 raze Gold, growth resumes!
+    let (t3, ev3) = crate::resolve_turn(
+        &t2,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: false,
+            }],
+        )]),
+    );
+    assert!(!t3.cities[&target].razing);
+    assert!(
+        !ev3.iter()
+            .any(|e| matches!(e, Event::CityRazeTick { city, .. } if *city == target))
+    );
+    assert!(
+        ev3.iter()
+            .any(|e| matches!(e, Event::CityGrew { city, .. } if *city == target)),
+        "growth should resume once razing is turned off"
+    );
+    assert_eq!(t3.cities[&target].population, 3);
+
+    // Turn 4..6: toggle ON again -> 3 -> 2 -> 1 -> gone.
+    let (mut cur, _) = crate::resolve_turn(
+        &t3,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    assert_eq!(cur.cities[&target].population, 2);
+    let (next, _) = crate::resolve_turn(&cur, &BTreeMap::new());
+    cur = next;
+    assert_eq!(cur.cities[&target].population, 1);
+    let (gone, ev_final) = crate::resolve_turn(&cur, &BTreeMap::new());
+    assert!(!gone.cities.contains_key(&target));
+    assert!(ev_final.iter().any(|e| matches!(
+        e,
+        Event::CityRazed { city, sack_gold: Some(10), ordered: true, .. } if *city == target
+    )));
+}
+
+#[test]
+fn recapture_before_raze_tick_cancels_pop_loss_and_gold_on_first_and_final_tick() {
+    for initial_pop in [1, 3] {
+        let mut s = two_players();
+        found(&mut s, P0, at(3, 3));
+        found(&mut s, P1, at(16, 16));
+        let target = found(&mut s, P1, at(10, 5));
+        let pos = s.cities[&target].pos;
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.population = initial_pop;
+            c.hp = 0; // Ready for immediate melee recapture by P1.
+            c.razing = initial_pop == 1; // Final tick already armed; first tick armed via order.
+        }
+        // P1 unit adjacent to city attacks/enters to recapture on the same turn.
+        let attacker = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, pos.neighbor(0));
+        let p0_gold_before = s.player(P0).gold;
+
+        let mut orders = BTreeMap::new();
+        if initial_pop > 1 {
+            orders.insert(
+                P0,
+                vec![Order::Raze {
+                    city: target,
+                    razing: true,
+                }],
+            );
+        }
+        orders.insert(
+            P1,
+            vec![Order::MoveUnit {
+                unit: attacker,
+                to: pos,
+            }],
+        );
+        let (next, events) = crate::resolve_turn(&s, &orders);
+        // City survived, belongs to P1 (its founder), razing cleared, full population preserved,
+        // and P0 received 0 raze Gold.
+        let c = next
+            .cities
+            .get(&target)
+            .expect("recaptured city must survive");
+        assert_eq!(c.owner, P1);
+        assert!(!c.razing, "recapture must clear razing toggle");
+        assert_eq!(
+            c.population, initial_pop,
+            "recapture must cancel that turn's raze pop loss"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::CityRazeTick { .. } | Event::CityRazed { .. })),
+            "no raze tick or destruction should fire after recapture: {events:?}"
+        );
+        // Compare against a control turn with no raze order to confirm 0 raze gold.
+        let mut control_orders = BTreeMap::new();
+        control_orders.insert(
+            P1,
+            vec![Order::MoveUnit {
+                unit: attacker,
+                to: pos,
+            }],
+        );
+        let mut s_ctrl = s.clone();
+        s_ctrl.cities.get_mut(&target).unwrap().razing = false;
+        let (ctrl, _) = crate::resolve_turn(&s_ctrl, &control_orders);
+        assert_eq!(next.player(P0).gold, ctrl.player(P0).gold);
+        assert!(next.player(P0).gold >= p0_gold_before);
+    }
+}
+
+#[test]
+fn razing_state_is_visible_to_rivals_with_sight_and_releases_occupation_lock_on_destruction() {
+    let mut s = two_players();
+    found(&mut s, P0, at(3, 3));
+    found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(10, 5));
+    let pos = s.cities[&target].pos;
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.occupied_from = Some(P1);
+    }
+    // Occupation-locked garrison inside `target`.
+    let garrison = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, pos);
+    assert!(crate::rules::occupation::lock(&s, &s.units[&garrison]).is_some());
+    // P1 scout within sight of `target`.
+    crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, pos.neighbor(0));
+    crate::visibility::update_explored(&mut s);
+
+    // Tick 1: pop 2 -> 1, rival with vision sees `razing: true`, pop 1, and receives CityRazeTick.
+    let before_p1 = crate::event_visibility::event_visibility_view(&s, P1);
+    let (t1, ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    let after_p1 = crate::event_visibility::event_visibility_view(&t1, P1);
+    let p1_view = crate::view::player_view(&t1, P1);
+    let seen = p1_view.cities.iter().find(|c| c.id == target).unwrap();
+    assert!(seen.visible);
+    assert!(seen.razing, "rival with sight must see razing state");
+    assert_eq!(seen.population, 1);
+    let p1_events = crate::event_visibility::visible_events(&ev1, &before_p1, &after_p1);
+    assert!(
+        p1_events.iter().any(|e| matches!(
+            e,
+            crate::event_visibility::VisibleEvent::Complete(Event::CityRazeTick {
+                city,
+                population_left: 1,
+                ..
+            }) if *city == target
+        )),
+        "rival with sight must receive CityRazeTick"
+    );
+
+    // Tick 2: pop 1 -> 0, city destroyed, garrison survives and is released from occupation lock.
+    let (t2, _) = crate::resolve_turn(&t1, &BTreeMap::new());
+    assert!(!t2.cities.contains_key(&target));
+    assert!(t2.units.contains_key(&garrison));
+    assert!(crate::rules::occupation::lock(&t2, &t2.units[&garrison]).is_none());
+}
+
+#[test]
+fn byzantine_city_purchase_clears_razing_and_cancels_tick_while_war_veto_still_ticks() {
+    for initial_pop in [1, 2] {
+        // P0 = Byzantium (buyer), P1 = seller holding a captured non-capital P2 city out of resistance.
+        let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+        s.players[0].faction = Faction::Byzantium;
+        s.players[1].faction = Faction::Switzerland;
+        s.players[2].faction = Faction::Rome;
+        // Meet P0 and P1 at Peace (no war) so Byzantium can legally buy P1's bordering city.
+        let teams = s.teams();
+        if let Some(d) = &mut s.diplomacy {
+            d.meet_all(&teams);
+            for r in &mut d.relations {
+                r.state = crate::diplomacy::RelationState::Peace;
+            }
+        }
+        let byz_city = found(&mut s, P0, at(2, 5));
+        let _p1_cap = found(&mut s, P1, at(11, 5));
+        let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+        // Captured non-capital city at (6, 5); give Byzantium tile (4, 5) so territories border.
+        let target = found(&mut s, PlayerId(2), at(6, 5));
+        if let Some(tile) = s.map.get_mut(at(4, 5)) {
+            tile.owner = Some(P0);
+            tile.city = Some(byz_city);
+        }
+        crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.population = initial_pop;
+            c.is_capital = false;
+            c.original_capital = false;
+            c.occupied_from = None;
+            c.razing = true;
+        }
+        assert!(byz_city != target);
+        s.player_mut(P0).gold = 5000;
+        assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+        // 1. Legal Byzantine purchase settles before process_razing: ownership transfers,
+        //    razing is cleared, population is intact, and seller gets 0 raze Gold.
+        let buy_orders = BTreeMap::from([(P0, vec![Order::BuyCity { city: target }])]);
+        let (bought, ev_bought) = crate::resolve_turn(&s, &buy_orders);
+        let c_bought = bought
+            .cities
+            .get(&target)
+            .expect("purchased city must survive");
+        assert_eq!(c_bought.owner, P0);
+        assert!(!c_bought.razing);
+        assert_eq!(c_bought.population, initial_pop);
+        assert!(
+            ev_bought
+                .iter()
+                .any(|e| matches!(e, Event::CityBought { city, buyer: P0, .. } if *city == target))
+        );
+        assert!(
+            !ev_bought
+                .iter()
+                .any(|e| matches!(e, Event::CityRazeTick { .. } | Event::CityRazed { .. })),
+            "bought city must not tick raze: {ev_bought:?}"
+        );
+
+        // 2. War declared on the same turn vetoes the purchase, so the city stays with P1
+        //    and its raze tick still fires!
+        let war_orders = BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::DeclareWar {
+                    against: TeamId(0),
+                    breach: false,
+                }],
+            ),
+        ]);
+        let (vetoed, ev_vetoed) = crate::resolve_turn(&s, &war_orders);
+        assert!(
+            !ev_vetoed
+                .iter()
+                .any(|e| matches!(e, Event::CityBought { .. })),
+            "war must veto city purchase"
+        );
+        if initial_pop == 1 {
+            assert!(!vetoed.cities.contains_key(&target));
+            assert!(ev_vetoed.iter().any(|e| matches!(
+                e,
+                Event::CityRazed { city, by: P1, ordered: true, sack_gold: Some(10), .. } if *city == target
+            )));
+        } else {
+            assert_eq!(vetoed.cities[&target].owner, P1);
+            assert_eq!(vetoed.cities[&target].population, initial_pop - 1);
+            assert!(ev_vetoed.iter().any(|e| matches!(
+                e,
+                Event::CityRazeTick { city, owner: P1, population_left: 1, gold: 10, .. } if *city == target
+            )));
+        }
+    }
+}
+
+#[test]
+fn call_to_arms_acceptance_vetoes_byzantine_purchase_and_lets_raze_tick() {
+    // P0 = Byzantium (buyer), P1 = Switzerland (seller, allied to P2), P2 = Rome (calls P1 to arms vs P0).
+    let mut s = crate::rules::test_support::game(&[0, 1, 2, 3]);
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        // Ally Team 1 and Team 2.
+        if let Some(r) = d
+            .relations
+            .iter_mut()
+            .find(|r| (r.a, r.b) == (TeamId(1), TeamId(2)) || (r.a, r.b) == (TeamId(2), TeamId(1)))
+        {
+            r.state = crate::diplomacy::RelationState::Alliance;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let _p3_cap = found(&mut s, PlayerId(3), at(2, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 1;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P1).gold = 500;
+    s.player_mut(PlayerId(2)).gold = 500;
+
+    // P2 calls P1 into two wars. Only the second answer should veto the sale.
+    let (mut s, ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            PlayerId(2),
+            vec![
+                Order::DeclareWar {
+                    against: TeamId(3),
+                    breach: false,
+                },
+                Order::DeclareWar {
+                    against: TeamId(0),
+                    breach: false,
+                },
+            ],
+        )]),
+    );
+    let call_id_for = |enemy| {
+        ev1.iter()
+            .find_map(|e| match e {
+                Event::CallToArms { call }
+                    if call.team == TeamId(1) && call.target == TeamId(enemy) =>
+                {
+                    Some(call.id)
+                }
+                _ => None,
+            })
+            .expect("P1 must receive a CallToArms against each enemy")
+    };
+    // P1 enables razing on target (still at Peace with P0, so BuyCity is legal to reserve).
+    s.cities.get_mut(&target).unwrap().razing = true;
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    // Turn 2: P0 reserves BuyCity while P1 accepts the CallToArms via RespondToProposal.
+    // Authoritative diplomacy::resolve_boundary puts P1 at War with P0, vetoing BuyCity
+    // and allowing process_razing to finish destroying the size-1 city.
+    let (next, ev2) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![
+                    Order::RespondToProposal {
+                        proposal: call_id_for(3),
+                        accept: false,
+                        explanation: None,
+                    },
+                    Order::RespondToProposal {
+                        proposal: call_id_for(0),
+                        accept: true,
+                        explanation: None,
+                    },
+                ],
+            ),
+        ]),
+    );
+    assert!(
+        !ev2.iter().any(|e| matches!(e, Event::CityBought { .. })),
+        "accepted Call to Arms must veto reserved Byzantine purchase: {ev2:?}"
+    );
+    assert!(
+        !next.cities.contains_key(&target),
+        "vetoed purchase must let the raze tick destroy the size-1 city"
+    );
+    assert!(ev2.iter().any(|e| matches!(
+        e,
+        Event::CityRazed { city, by: P1, ordered: true, sack_gold: Some(10), .. } if *city == target
+    )));
+}
+
+#[test]
+fn transfer_city_evacuates_aircraft_past_final_tick_razing_hangar_to_safe_hangar() {
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.map = crate::state::Map::new(18, 10, Terrain::Grassland);
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let sold = found(&mut s, P1, at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    // Nearest P1 city (distance 4 from sold) is a captured size-1 city on its final raze tick.
+    let burning_near = found(&mut s, PlayerId(2), at(10, 5));
+    crate::rules::battle::capture_city(&mut s, burning_near, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&burning_near).unwrap();
+        c.resistance = 0;
+        c.population = 1;
+        c.razing = true;
+    }
+    // Farther P1 city (distance 8 from sold) is safe and has a free hangar slot.
+    let safe_far = found(&mut s, P1, at(14, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(14, 1));
+    s.cities.get_mut(&sold).unwrap().is_capital = false;
+    s.cities.get_mut(&sold).unwrap().original_capital = false;
+    s.cities.get_mut(&safe_far).unwrap().is_capital = true;
+    crate::rules::air::base_new(&mut s, sold, UnitKind::Fighter);
+    let plane_id = s.aircraft[0].id;
+    s.player_mut(P0).gold = 5000;
+    assert_eq!(crate::buy_city::blocker(&s, P0, sold), None);
+
+    let (next, _) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(P0, vec![Order::BuyCity { city: sold }])]),
+    );
+    assert!(!next.cities.contains_key(&burning_near));
+    let plane = next
+        .aircraft
+        .iter()
+        .find(|a| a.id == plane_id)
+        .expect("aircraft must survive by evacuating to the safe hangar");
+    assert_eq!(plane.city, safe_far);
+}
+
+#[test]
+fn raze_tick_territory_shrink_refreshes_resource_supply_without_deals() {
+    let mut s = two_players();
+    let _home = found(&mut s, P0, at(2, 2));
+    let _p1_cap = found(&mut s, P1, at(16, 16));
+    let target = found(&mut s, P1, at(10, 6));
+    // Place an improved Iron tile in ring 2 and make it the city's single grown tile at pop 2.
+    let iron_hex = at(12, 6);
+    {
+        let t = s.map.get_mut(iron_hex).unwrap();
+        t.resource = Some(crate::resources::Resource::Iron);
+        t.improved = true;
+        t.owner = Some(P1);
+        t.city = Some(target);
+    }
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.population = 2;
+        c.grown_tiles = vec![iron_hex];
+        c.tiles_claimed = 1;
+    }
+    crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.grown_tiles = vec![iron_hex];
+        c.tiles_claimed = 1;
+    }
+    s.map.get_mut(iron_hex).unwrap().owner = Some(P0);
+    s.map.get_mut(iron_hex).unwrap().city = Some(target);
+    s.player_mut(P0).techs.insert(TechId::IronWorking);
+    let sword = crate::game::spawn_unit(&mut s, P0, UnitKind::Knight, at(3, 2));
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+    assert!(
+        crate::resources::supplied(&s, P0, crate::resources::Resource::Iron) > 0,
+        "P0 must start with Iron supply from the grown ring-2 tile"
+    );
+    assert!(
+        s.player(P0)
+            .supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: sword } && !r.idle),
+        "Legionary must be supplied before the raze tick"
+    );
+
+    // Raze tick 2 -> 1 shrinks territory, releasing `iron_hex`, and must refresh supply even
+    // though the city was not destroyed and no resource deals exist.
+    let (next, _) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::Raze {
+                city: target,
+                razing: true,
+            }],
+        )]),
+    );
+    assert_eq!(next.cities[&target].population, 1);
+    assert_eq!(next.map.get(iron_hex).unwrap().owner, None);
+    assert_eq!(
+        crate::resources::supplied(&next, P0, crate::resources::Resource::Iron),
+        0,
+        "Iron supply must drop to 0 immediately after 2 -> 1 raze tick releases the only Iron tile"
+    );
+    assert!(
+        next.player(P0)
+            .supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: sword } && r.idle),
+        "update_supply must mark the Legionary idle immediately after the 2 -> 1 raze shrink"
+    );
+}
+
+#[test]
+fn city_sale_proceeds_cannot_fund_breach_war_that_should_veto_the_sale() {
+    // P0 = Byzantium (buyer), P1 = Switzerland (seller, allied to P0 inside protected window).
+    // P1 starts 1 Gold short of the Alliance breach cost before the sale: the sale's Gold
+    // proceeds must NOT fund P1's breach war on the same turn (CityBought and WarDeclared
+    // must never both occur for the same pair).
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        if let Some(r) = d
+            .relations
+            .iter_mut()
+            .find(|r| (r.a, r.b) == (TeamId(0), TeamId(1)) || (r.a, r.b) == (TeamId(1), TeamId(0)))
+        {
+            r.state = crate::diplomacy::RelationState::Alliance;
+            r.security = Some(crate::diplomacy::SecurityTreaty {
+                id: 1,
+                started_turn: s.turn,
+                protected_until: s.turn + 10,
+                coalition_target: None,
+            });
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    let rel = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(1))
+        .unwrap();
+    let breach_cost = crate::diplomacy::leave_cost(rel, s.turn + 1);
+    let p1_income = crate::view::player_view(&s, P1).economy.gold_per_turn.total;
+    // Start P1 1 Gold short of the breach cost after turn income (before any city sale proceeds).
+    s.player_mut(P1).gold = (breach_cost - p1_income - 1).max(0);
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    let (_next, events) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::DeclareWar {
+                    against: TeamId(0),
+                    breach: true,
+                }],
+            ),
+        ]),
+    );
+    let bought = events
+        .iter()
+        .any(|e| matches!(e, Event::CityBought { city, .. } if *city == target));
+    let war_declared = events
+        .iter()
+        .any(|e| matches!(e, Event::WarDeclared { .. }));
+    assert!(
+        !(bought && war_declared),
+        "CityBought and WarDeclared must never both occur for the same pair on the same turn: {events:?}"
+    );
+}
+
+#[test]
+fn city_sale_proceeds_cannot_fund_paid_alliance_defensive_war() {
+    // P0 = Byzantium (buyer, at War with P2 Rome), P1 = Switzerland (seller, at Peace with P0),
+    // P2 = Rome (proposes a 100-Gold Alliance to P1 that would pull P1 into defensive war vs P0).
+    // P1 ends economy with < 100 Gold before the city sale: the sale proceeds must NOT fund
+    // P1's Alliance acceptance on the same turn (CityBought and War with P1 must never both happen).
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.setup.deals = true;
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P1).gold = 500;
+    s.player_mut(PlayerId(2)).gold = 500;
+
+    // Turn 1: Byzantium declares War on Rome (so Rome is the defender), and Rome offers a
+    // 100-Gold Alliance to Switzerland (Switzerland pays 100 Gold on acceptance).
+    let (mut s, _ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (
+                P0,
+                vec![Order::DeclareWar {
+                    against: TeamId(2),
+                    breach: false,
+                }],
+            ),
+            (
+                PlayerId(2),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: crate::diplomacy::TreatyKind::Alliance,
+                    gold: -100,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            ),
+        ]),
+    );
+    let prop_id = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.kind == crate::diplomacy::TreatyKind::Alliance)
+        .map(|p| p.id)
+        .expect("Switzerland must receive Rome's 100-Gold Alliance proposal");
+
+    // Set Switzerland's treasury so it ends economy short of 100 Gold BEFORE any city sale.
+    let p1_income = crate::view::player_view(&s, P1).economy.gold_per_turn.total;
+    s.player_mut(P1).gold = (82 - p1_income).max(0);
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    // Turn 2: Byzantium buys Switzerland's city while Switzerland accepts Rome's 100-Gold Alliance.
+    let (next, ev2) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::RespondToProposal {
+                    proposal: prop_id,
+                    accept: true,
+                    explanation: None,
+                }],
+            ),
+        ]),
+    );
+    let bought = ev2
+        .iter()
+        .any(|e| matches!(e, Event::CityBought { city, .. } if *city == target));
+    let at_war = next
+        .diplomacy
+        .as_ref()
+        .and_then(|d| d.relation(TeamId(0), TeamId(1)))
+        .is_some_and(|r| r.state == crate::diplomacy::RelationState::War);
+    assert!(
+        !(bought && at_war),
+        "CityBought and defensive War from a sale-funded Alliance must never both occur: {ev2:?}"
+    );
+}
+
+#[test]
+fn accepting_two_paid_alliances_with_pending_city_sale_cannot_double_spend_gold() {
+    // 4 teams: P0 = Byzantium (buys P1's city), P1 = Switzerland (sells city to P0),
+    // P2 = Rome & P3 = Athens (each offers a 100-Gold Alliance to P1).
+    // P1 has 150 Gold before the sale: accepting BOTH 100-Gold Alliances on the same turn as
+    // the city sale must only allow one Alliance to activate (debiting funding snapshot), never both!
+    let mut s = crate::rules::test_support::game(&[0, 1, 2, 3]);
+    s.setup.deals = true;
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    s.players[3].faction = Faction::Athens;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let _p3_cap = found(&mut s, PlayerId(3), at(2, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P1).gold = 500;
+    s.player_mut(PlayerId(2)).gold = 500;
+    s.player_mut(PlayerId(3)).gold = 500;
+
+    // Turn 1: P2 and P3 each propose a 100-Gold Alliance to P1 (P1 pays 100 Gold on acceptance).
+    let (mut s, _) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (
+                PlayerId(2),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: crate::diplomacy::TreatyKind::Alliance,
+                    gold: -100,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            ),
+            (
+                PlayerId(3),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: crate::diplomacy::TreatyKind::Alliance,
+                    gold: -100,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            ),
+        ]),
+    );
+    let prop_ids: Vec<_> = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .filter(|p| p.kind == crate::diplomacy::TreatyKind::Alliance)
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(prop_ids.len(), 2, "P1 must receive both Alliance proposals");
+
+    // Set P1 so it ends economy at 150 Gold before the city sale (enough for ONE 100-Gold Alliance,
+    // NOT two!).
+    let p1_income = crate::view::player_view(&s, P1).economy.gold_per_turn.total;
+    s.player_mut(P1).gold = (150 - p1_income).max(0);
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    // Turn 2: P0 buys P1's city while P1 accepts BOTH 100-Gold Alliance offers.
+    let (next, ev2) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![
+                    Order::RespondToProposal {
+                        proposal: prop_ids[0],
+                        accept: true,
+                        explanation: None,
+                    },
+                    Order::RespondToProposal {
+                        proposal: prop_ids[1],
+                        accept: true,
+                        explanation: None,
+                    },
+                ],
+            ),
+        ]),
+    );
+    let alliances_activated = ev2
+        .iter()
+        .filter(|e| matches!(e, Event::TreatyActivated { .. }))
+        .count();
+    assert_eq!(
+        alliances_activated, 1,
+        "150 pre-sale Gold must fund at most one 100-Gold Alliance: {ev2:?}"
+    );
+    assert!(
+        next.player(P1).gold >= 0,
+        "P1 treasury must never go negative"
+    );
 }
 
 #[test]
@@ -695,6 +1710,78 @@ fn set_production_switch_banks_progress_and_checks_tech() {
 }
 
 #[test]
+fn switching_to_a_newer_form_of_the_unit_keeps_its_progress() {
+    let unit = |unit| ProductionItem::Unit { unit };
+    let mut s = two_players();
+    let c = found(&mut s, P0, at(5, 5));
+    // A Tank 421 Production in, then the Main Battle Tank is researched: switching keeps it.
+    city_mut(&mut s, c).producing = Some(unit(UnitKind::Tank));
+    city_mut(&mut s, c).production_stored = 421;
+    let mbt = unit(UnitKind::MainBattleTank);
+    assert_eq!(city(&s, c).production_for(mbt), 421);
+    city_mut(&mut s, c).switch_production(Some(mbt));
+    assert_eq!(city(&s, c).production_stored, 421);
+    assert_eq!(city(&s, c).banked(unit(UnitKind::Tank)), 0);
+
+    // Any number of steps, and the Biplane's branch to the Bomber.
+    for (old, new) in [
+        (UnitKind::Biplane, UnitKind::Bomber),
+        (UnitKind::Biplane, UnitKind::JetFighter),
+        (UnitKind::Spearman, UnitKind::Pikeman),
+    ] {
+        let c = city_mut(&mut s, c);
+        c.producing = Some(unit(old));
+        c.production_stored = 300;
+        c.switch_production(Some(unit(new)));
+        assert_eq!(c.production_stored, 300, "{old:?} -> {new:?}");
+        assert_eq!(c.banked(unit(old)), 0);
+    }
+
+    // Another line, or an older form, banks as before.
+    for (old, new) in [
+        (UnitKind::Tank, UnitKind::Biplane),
+        (UnitKind::MainBattleTank, UnitKind::Tank),
+    ] {
+        let c = city_mut(&mut s, c);
+        c.production_banked.clear();
+        c.producing = Some(unit(old));
+        c.production_stored = 300;
+        c.switch_production(Some(unit(new)));
+        assert_eq!(c.production_stored, 0, "{old:?} -> {new:?}");
+        assert_eq!(c.banked(unit(old)), 300);
+    }
+}
+
+#[test]
+fn newer_unit_preview_excludes_legacy_purchased_progress() {
+    let mut s = two_players();
+    let id = found(&mut s, P0, at(5, 5));
+    s.player_mut(P0).techs.insert(TechId::Mathematics);
+    let newer = ProductionItem::Unit {
+        unit: UnitKind::Phalangite,
+    };
+    let c = city_mut(&mut s, id);
+    c.producing = Some(spearman());
+    c.production_stored = 60;
+    c.bought = Some(crate::state::ProductionPurchase {
+        item: spearman(),
+        cost: 80,
+        progress: 40,
+    });
+    c.bank(newer, 10);
+    crate::validation::check_state(&s).unwrap();
+
+    let c = city_mut(&mut s, id);
+    assert_eq!(c.production_for(spearman()), 60);
+    let preview = c.production_for(newer);
+    c.switch_production(Some(newer));
+    assert_eq!(c.production_stored, 30); // 20 earned on the Spearman plus 10 banked for the Phalangite.
+    assert_eq!(preview, c.production_stored);
+    assert!(c.bought.is_none());
+    assert_eq!(c.banked(newer), 0);
+}
+
+#[test]
 fn megaproject_start_is_announced_once() {
     let mut s = two_players();
     let c = found(&mut s, P0, at(5, 5));
@@ -732,14 +1819,15 @@ fn buy_any_item_preserves_construction_and_spends_full_price_once() {
     };
     let mut events = Vec::new();
     apply_city_orders(&mut s, P0, &[buy.clone(), buy.clone()], &mut events);
-    assert_eq!(s.player(P0).gold, 256);
+    // The Spearman at 180% of its Production price (Banking is known): 129 Gold, paid once.
+    assert_eq!(s.player(P0).gold, 271);
     assert_eq!(city(&s, c).producing, Some(market));
     assert_eq!(city(&s, c).production_stored, 10);
     assert_eq!(s.units_at(at(5, 5)).next().unwrap().moves_left, 0);
     assert_eq!(
         events
             .iter()
-            .filter(|e| matches!(e, Event::ItemBought { gold: 144, .. }))
+            .filter(|e| matches!(e, Event::ItemBought { gold: 129, .. }))
             .count(),
         1
     );
@@ -2365,39 +3453,40 @@ fn research_queue_runs_across_eras_behind_the_rest_of_each_era() {
     use TechId::*;
     let mut s = two_players();
     let queue = |techs| Order::SetResearchQueue { techs };
-    // Mathematics requires Writing and Irrigation ahead of it in the queue.
+    // Philosophy requires Writing ahead of it in the queue.
     let short = queue(vec![
         Irrigation,
         Masonry,
         BronzeWorking,
         Currency,
-        Mathematics,
+        Philosophy,
         Writing,
     ]);
     let err = validate_city_order(&s, P0, &short).unwrap_err();
     assert!(err.contains("requires Writing queued before it"), "{err}");
-    assert!(validate_city_order(&s, P0, &queue(vec![Mathematics, Irrigation])).is_err());
+    assert!(validate_city_order(&s, P0, &queue(vec![Philosophy, Irrigation])).is_err());
     let path = vec![
         Irrigation,
         Masonry,
         BronzeWorking,
+        Sailing,
         Currency,
         Writing,
-        Mathematics,
+        Philosophy,
     ];
     assert!(validate_city_order(&s, P0, &queue(path.clone())).is_ok());
     apply_city_orders(&mut s, P0, &[queue(path.clone())], &mut Vec::new());
     assert_eq!(s.player(P0).researching, Some(Irrigation));
     // It survives the era-up and goes on into the Classical era.
     s.player_mut(P0).science_stored = 100_000;
-    for _ in 0..5 {
+    for _ in 0..6 {
         process_research(&mut s, &mut Vec::new());
     }
     assert_eq!(crate::eras::current_era(&s.player(P0).techs), 1);
-    assert_eq!(s.player(P0).research_queue, vec![Mathematics]);
-    assert_eq!(s.player(P0).researching, Some(Mathematics));
+    assert_eq!(s.player(P0).research_queue, vec![Philosophy]);
+    assert_eq!(s.player(P0).researching, Some(Philosophy));
     process_research(&mut s, &mut Vec::new());
-    assert!(s.player(P0).techs.contains(&Mathematics));
+    assert!(s.player(P0).techs.contains(&Philosophy));
 }
 
 #[test]
@@ -2981,15 +4070,16 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
 }
 
 #[test]
-fn city_upkeep_is_paid_and_forecast_and_no_tech_discounts_it() {
+fn city_upkeep_is_paid_and_forecast_and_only_code_of_laws_moves_it() {
     let mut s = two_players();
     for (x, y) in [(5, 5), (12, 5), (5, 12), (12, 12)] {
         found(&mut s, P0, at(x, y));
     }
     // Four cities are within the free six: nothing to pay.
     assert_eq!(economy::upkeep(&s, P0), 0);
-    // With two free cities, each of the four costs 4 - 2 = 2 Gold.
-    s.setup.rule_experiments.city_upkeep_free = Some(2);
+    // With two free cities (one, and one more from Code of Laws), each of the four costs
+    // 4 - 2 = 2 Gold. No other technology moves the bill.
+    s.setup.rule_experiments.city_upkeep_free = Some(1);
     s.player_mut(P0).gold = 100;
     s.player_mut(P0).techs.extend(TechId::ALL);
     assert_eq!(economy::upkeep(&s, P0), 8);
@@ -3047,7 +4137,7 @@ fn city_upkeep_rate_caps_at_five_gold_per_city() {
     assert_eq!(economy::city_upkeep(&s, P0), 55);
     assert_eq!(economy::added_city_upkeep(&s, P0), 5);
     assert_eq!(
-        economy::city_upkeep_label(&s),
+        economy::city_upkeep_label(&s, P0),
         "City upkeep (free up to 5 cities, max 5 Gold/city)"
     );
     assert_eq!(
@@ -3957,12 +5047,12 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
     assert!(validate_city_order(&s, P0, &known_goal).is_err());
     // A later-era goal with an empty queue fills it with its prerequisite + foundation path.
     let goal = Order::SetResearchGoal {
-        tech: Some(Mathematics),
+        tech: Some(Philosophy),
     };
     assert!(validate_city_order(&s, P0, &goal).is_ok());
     apply_city_orders(&mut s, P0, &[goal], &mut Vec::new());
-    assert_eq!(s.player(P0).research_goal, Some(Mathematics));
-    assert_eq!(s.player(P0).research_queue, vec![Writing, Mathematics]);
+    assert_eq!(s.player(P0).research_goal, Some(Philosophy));
+    assert_eq!(s.player(P0).research_queue, vec![Writing, Philosophy]);
     assert_eq!(s.player(P0).researching, Some(Writing));
     // A queue the player set is never touched.
     apply_city_orders(
@@ -3976,14 +5066,14 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
     s.player_mut(P0).science_stored = 100_000;
     process_research(&mut s, &mut Vec::new());
     assert!(s.player(P0).techs.contains(&Writing));
-    // The queue ran out, so the goal refilled it directly with Mathematics (now unlocked).
-    assert_eq!(s.player(P0).research_queue, vec![Mathematics]);
-    assert_eq!(s.player(P0).researching, Some(Mathematics));
+    // The queue ran out, so the goal refilled it directly with Philosophy (now unlocked).
+    assert_eq!(s.player(P0).research_queue, vec![Philosophy]);
+    assert_eq!(s.player(P0).researching, Some(Philosophy));
     let saved = serde_json::to_string(&s).unwrap();
     let loaded: GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(loaded, s);
     process_research(&mut s, &mut Vec::new());
-    assert!(s.player(P0).techs.contains(&Mathematics));
+    assert!(s.player(P0).techs.contains(&Philosophy));
     assert_eq!(s.player(P0).research_goal, None, "a known goal is cleared");
     // Clearing a goal is always allowed.
     let clear = Order::SetResearchGoal { tech: None };
@@ -4016,4 +5106,158 @@ fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
             .iter()
             .any(|(label, _)| label.contains("regional court"))
     );
+}
+
+// The second lines on nine technology cards (rules 106): each reuses an existing rule.
+
+#[test]
+fn horsemanship_adds_one_production_to_a_pasture() {
+    use crate::resources::Resource;
+    let without = crate::improvements::resource_yields(Resource::Cattle, |_| false);
+    let with =
+        crate::improvements::resource_yields(Resource::Cattle, |t| t == TechId::Horsemanship);
+    assert_eq!(with.production, without.production + 1);
+    assert_eq!(with.food, without.food);
+    // Steam Power's Mine bonus is separate.
+    assert_eq!(
+        crate::improvements::production_bonus_tech(Resource::Iron),
+        Some(TechId::SteamPower)
+    );
+    assert_eq!(
+        crate::improvements::production_bonus_tech(Resource::Wheat),
+        None
+    );
+}
+
+#[test]
+fn code_of_laws_frees_one_more_city_of_upkeep() {
+    let mut s = two_players();
+    for (x, y) in [(3, 3), (9, 3), (15, 3), (3, 9), (9, 9), (15, 9)] {
+        found(&mut s, P0, at(x, y));
+    }
+    assert_eq!(economy::city_upkeep_free(&s, P0), data::CITY_UPKEEP_FREE);
+    assert_eq!(economy::city_upkeep(&s, P0), 6);
+    s.player_mut(P0).techs.insert(TechId::CodeOfLaws);
+    assert_eq!(
+        economy::city_upkeep_free(&s, P0),
+        data::CITY_UPKEEP_FREE + 1
+    );
+    assert_eq!(economy::city_upkeep(&s, P0), 0);
+    assert_eq!(
+        economy::city_upkeep_label(&s, P0),
+        "City upkeep (free up to 6 cities, max 5 Gold/city)"
+    );
+    // The rival's bill does not move.
+    assert_eq!(economy::city_upkeep_free(&s, P1), data::CITY_UPKEEP_FREE);
+}
+
+#[test]
+fn education_takes_a_further_five_percent_off_a_technology_a_rival_knows() {
+    let mut s = two_players();
+    let tech = TechId::Banking;
+    let listed = data::tech_stats(tech).cost;
+    s.player_mut(P0).techs.insert(TechId::Education);
+    // Nobody else knows it: nothing to learn from abroad.
+    assert_eq!(economy::tech_cost(&s, P0, tech).total, listed);
+    s.player_mut(P1).techs.insert(tech);
+    assert_eq!(
+        economy::tech_cost(&s, P0, tech).total,
+        listed * (100 - data::TECH_DIFFUSION_PER_EMPIRE - data::EDUCATION_DIFFUSION_PERCENT) / 100
+    );
+    s.player_mut(P0).techs.remove(&TechId::Education);
+    assert_eq!(
+        economy::tech_cost(&s, P0, tech).total,
+        listed * (100 - data::TECH_DIFFUSION_PER_EMPIRE) / 100
+    );
+}
+
+#[test]
+fn banking_takes_a_tenth_off_gold_purchases() {
+    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Switzerland, 1)]);
+    assert_eq!(economy::buy_percent(&s, P0), data::BUY_COST_PERCENT);
+    assert_eq!(economy::buy_discount_percent(&s, P0), 0);
+    assert_eq!(economy::buy_price_for(&s, P0, 200), 400);
+    assert_eq!(economy::buy_percent(&s, P1), data::SWISS_BUY_PERCENT);
+    assert_eq!(economy::buy_discount_percent(&s, P1), 0);
+    assert_eq!(economy::buy_price_for(&s, P1, 200), 350);
+
+    s.player_mut(P0).techs.insert(TechId::Banking);
+    s.player_mut(P1).techs.insert(TechId::Banking);
+    assert_eq!(economy::buy_discount_percent(&s, P0), 10);
+    assert_eq!(economy::buy_discount_percent(&s, P1), 10);
+    assert_eq!(economy::buy_price_for(&s, P0, 200), 360);
+    // Swiss 175% × 90% = 157.5%: exact final rounding gives 315, not 314 from truncating to 157%.
+    assert_eq!(economy::buy_price_for(&s, P1, 200), 315);
+
+    // Also verify `buy_cost_for` and `buy_quote` agree on an actual city purchase item.
+    let swiss_city = found(&mut s, P1, at(5, 5));
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let city = city(&s, swiss_city);
+    let quote = economy::buy_quote(&s, city, item).unwrap();
+    assert_eq!(quote.gold_percent, data::SWISS_BUY_PERCENT);
+    assert_eq!(quote.discount_percent, 10);
+    assert_eq!(
+        economy::buy_cost_for(&s, city, item),
+        Some(quote.gold_price(0))
+    );
+}
+
+#[test]
+fn ballistics_adds_one_xp_to_a_shot() {
+    use crate::rules::promotion::{unit_fight_xp, unit_fight_xp_with};
+    assert_eq!(
+        unit_fight_xp_with(20, 20, false, true, true, data::BALLISTICS_XP_BONUS),
+        unit_fight_xp(20, 20, false, true, true) + 1
+    );
+    // The cap on one fight still holds.
+    assert_eq!(
+        unit_fight_xp_with(5, 44, true, true, true, data::BALLISTICS_XP_BONUS),
+        data::XP_UNIT_FIGHT_CAP as u32
+    );
+}
+
+#[test]
+fn replaceable_parts_and_mass_mobilisation_speed_healing() {
+    let mut s = two_players();
+    found(&mut s, P0, at(5, 5));
+    let home = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
+    let away = spawn_unit(&mut s, P0, UnitKind::Spearman, at(15, 15));
+    let heal = |s: &GameState, id| crate::rules::units::resting_heal(s, &s.units[&id]).total;
+    assert_eq!(heal(&s, home), data::HEAL_TERRITORY);
+    assert_eq!(heal(&s, away), data::HEAL_FIELD);
+    s.player_mut(P0).techs.insert(TechId::ReplaceableParts);
+    assert_eq!(heal(&s, home), data::HEAL_TERRITORY);
+    assert_eq!(heal(&s, away), data::HEAL_FIELD + 5);
+    s.player_mut(P0).techs.insert(TechId::MassMobilisation);
+    assert_eq!(heal(&s, home), data::HEAL_TERRITORY + 10);
+    assert_eq!(heal(&s, away), data::HEAL_FIELD + 5);
+}
+
+#[test]
+fn flight_lets_a_city_see_one_tile_farther() {
+    let mut s = two_players();
+    found(&mut s, P0, at(10, 10));
+    assert_eq!(visibility::city_sight(&s, P0), data::CITY_SIGHT);
+    let far = at(10, 10 + data::CITY_SIGHT + 1);
+    let idx = s.map.index(far).unwrap();
+    assert!(!visibility::visible_tiles(&s, TeamId(0)).get(idx));
+    s.player_mut(P0).techs.insert(TechId::Flight);
+    assert_eq!(visibility::city_sight(&s, P0), data::CITY_SIGHT + 1);
+    assert!(visibility::visible_tiles(&s, TeamId(0)).get(idx));
+    assert_eq!(visibility::city_sight(&s, P1), data::CITY_SIGHT);
+}
+
+#[test]
+fn electricity_adds_one_science_to_a_university_city() {
+    let mut s = two_players();
+    let id = found(&mut s, P0, at(5, 5));
+    city_mut(&mut s, id)
+        .buildings
+        .extend([BuildingKind::Library, BuildingKind::University]);
+    let science = |s: &GameState| economy::city_yields(s, city(s, id)).total.science;
+    let before = science(&s);
+    s.player_mut(P0).techs.insert(TechId::Electricity);
+    assert_eq!(science(&s), before + 1);
 }

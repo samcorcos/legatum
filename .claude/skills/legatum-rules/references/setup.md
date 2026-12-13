@@ -8,7 +8,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 In the app lobby, explicit faction choices are kept and every Random seat is resolved in player
 seat order from factions no seat has chosen or already received. The seeded draw is deterministic;
 once all factions are in use, a repeated draw is limited to the least-used factions
-(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Core
+(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Paid-faction lock (#1589, off unless the build sets `VITE_LEGATUM_PAYWALL=1`, `app/src/purchases.ts::paywallOn`): a human seat's Random draws only factions the host owns, `problems` blocks a start with a paid faction chosen for a human seat or more than 6 empires without a purchase, and AI seats may be given any faction by hand (Random excludes Beta factions for every seat); the lock is lobby-only and never checked in a turn or a loaded game. Online rooms resolve in Rust (`crates/wasm/src/host/staging.rs`) without the lock yet. Core
 `GameSetup::all_ai` seats eight distinct factions from the original nine-faction pool, rotating the omitted faction with the seed; Egypt is selected explicitly in the app or test setups so established seeded tapes do not change
 (`crates/core/src/state.rs::GameSetup::all_ai`).
 
@@ -18,14 +18,16 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
-**AI levels (2026-11-21; Hard (experimental) added 2026-12-03):** players are offered **Easy,
-Normal, Hard and Hard (experimental)**, and all four plan only from the seat's own `PlayerView`.
-Hard stays the default. **Hard (experimental)** is saved as `PlayerSetup::experimental` on a Hard
-AI seat (omitted when false: no rules, save-shape or hash change); `make_brain` gives that seat
+**AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018):**
+players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
+`PlayerView`. Hard is the default: `make_brain` wraps every non-Training Hard seat in
 `SearchBrain` with `SearchConfig::experimental_full()` (win plan, joint army tactics and the fitted
-position value, `crates/ai/src/search/`), and the online host relays the flag like `search`. The
-public view carries it, so Diplomacy and the race label the seat "Hard (experimental)", and an
-uploaded game with such a seat is marked `mode: experimental` (`crates/wasm/src/history.rs`).
+position value, `crates/ai/src/search/`). A browser that remembers the retired `HardExperimental`
+preference opens on Hard. `PlayerSetup::experimental` stays as a retired `serde(default,
+skip_serializing_if)` compatibility field (omitted on new setups, ignored by `make_brain`):
+historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve their `initial_hash` and
+replay their recorded orders bit-identically, while continuing a loaded old Hard save adopts the
+promoted Hard opponent policy for subsequent turns.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
@@ -78,7 +80,7 @@ The UI shows a calendar year beside the turn number (in the top bar as "1130 AD 
 
 ## 2. Game start
 
-Every empire starts with a population-1 capital founded on its balanced start hex, its centre and first ring claimed, and no production selected. A Scout and Spearman stand on the first two passable neighbors in hex order; no faction, including Rome, starts with a Settler (`crates/core/src/game.rs::try_new_game`, `rules/cities.rs::found_city_at`). The capital gets the ordinary founding name, capital and original-capital flags, Palace yield, and a turn-1 `Chronicle::Founded` entry. It does not train a Settler or raise its price. Extra `rule_experiments.start_settlers` Settlers are placed around the capital. `blank_game` remains empty for tests. Mapgen balances the sites with `balance_founding_sites`. **Every empire starts with a treasury of `data::START_GOLD` = 60 Gold** (`game.rs::try_new_game`; `blank_game`, used by tests, still starts at 0; `rules.generated.json` `startGold`). It is below Swiss interest's first step (100 Gold) and far under the 5,000-Gold hoard goal.
+Every empire starts with a population-1 capital founded on its balanced start hex, its centre and first ring claimed, and no production selected. A Scout and Spearman (or a Scout and Horseman for the Mongols, rules 124 / #1204, `game::starting_units`, ablation `FactionRule::MongolsStartHorseman`) stand on the first two passable neighbors in hex order; no faction, including Rome, starts with a Settler (`crates/core/src/game.rs::try_new_game`, `rules/cities.rs::found_city_at`). The capital gets the ordinary founding name, capital and original-capital flags, Palace yield, and a turn-1 `Chronicle::Founded` entry. It does not train a Settler or raise its price. Extra `rule_experiments.start_settlers` Settlers are placed around the capital. `blank_game` remains empty for tests. Mapgen balances the sites with `balance_founding_sites`. **Every empire starts with a treasury of `data::START_GOLD` = 60 Gold** (`game.rs::try_new_game`; `blank_game`, used by tests, still starts at 0; `rules.generated.json` `startGold`). It is below Swiss interest's first step (100 Gold) and far under the 5,000-Gold hoard goal.
 
 **Turn-1 legality**: an item needs its tech prereq met (`economy.rs::production_blocker`). At turn 1 no techs are
 known, so the already-founded capital can choose Scout, Spearman, Archer, Horseman or the Granary (+2 Food, 50 Production); a

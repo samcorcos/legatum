@@ -17,7 +17,7 @@ class Socket extends FakeSocket {
 let view: PlayerView;
 beforeEach(async () => {
   vi.useFakeTimers();
-    const storage = new Map([['legatum.lan.seat', JSON.stringify({ seat: 0, name: 'Ana', gameId: 'g1', token: 'seat-token' })]]);
+    const storage = new Map([['legatum.lan.seat', JSON.stringify({ seat: 0, name: 'Ana', gameId: 'g1', token: 'seat-token', room: '' })]]);
     vi.stubGlobal('sessionStorage', {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),

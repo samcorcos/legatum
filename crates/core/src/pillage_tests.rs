@@ -557,3 +557,70 @@ fn yield_cache_invalidates_when_same_hex_blocker_changes_from_barbarian_to_rival
         "stale Barbarians denial note must not persist: {rival_sources:?}"
     );
 }
+
+/// The pillage preview promises exactly what the resolved pillage pays: a faction that never
+/// uses Gold (the Inca) gets the same amount as Food in its nearest city (rules 144), unless its
+/// faction rule is switched off.
+#[test]
+fn pillage_preview_gold_matches_the_resolved_payout() {
+    for (raider_faction, rule_off, expected, expected_food) in [
+        (Faction::Inca, false, 0, 25),
+        (Faction::Rome, false, 25, 0),
+        (Faction::Inca, true, 25, 0),
+    ] {
+        let mut s = war_game(&[Faction::Germany, raider_faction]);
+        if rule_off {
+            s.setup
+                .rule_experiments
+                .faction_rules_off
+                .insert(crate::experiments::FactionRule::IncaMita);
+        }
+        add_city(&mut s, 1, PlayerId(0), at(4, 4), true);
+        add_city(&mut s, 2, PlayerId(1), at(12, 10), true);
+        let mine = at(5, 4);
+        {
+            let t = s.map.get_mut(mine).unwrap();
+            t.terrain = Terrain::Hills;
+            t.resource = None;
+            t.improved = true;
+        }
+        let raider = spawn_unit(&mut s, PlayerId(1), UnitKind::Horseman, mine);
+        let preview =
+            crate::rules::units::pillage_preview(&s, PlayerId(1), &s.units[&raider]).unwrap();
+        assert_eq!(
+            preview.gold, expected,
+            "{raider_faction:?} rule_off={rule_off}"
+        );
+        assert_eq!(preview.heal, 0);
+        assert_eq!(
+            preview.food.map_or(0, |f| f.food),
+            expected_food,
+            "{raider_faction:?} rule_off={rule_off}"
+        );
+        if let Some(f) = preview.food {
+            assert_eq!(f.city, Some(CityId(2)), "the raider's own (only) city");
+        }
+        let (next, events) = resolve_turn(
+            &s,
+            &orders_map(&[(PlayerId(1), vec![Order::Pillage { unit: raider }])]),
+        );
+        let paid = events.iter().find_map(|e| match e {
+            Event::TilePillaged { gold, food, .. } => Some((*gold, *food)),
+            _ => None,
+        });
+        assert_eq!(
+            paid,
+            Some((preview.gold, preview.food)),
+            "{raider_faction:?} rule_off={rule_off}"
+        );
+        if expected_food > 0 {
+            // The Food lands in the city's store before growth: it grows from 1 (65 Food) or
+            // keeps the 25 plus this turn's surplus.
+            let c = &next.cities[&CityId(2)];
+            assert!(
+                c.population > 1 || c.food_stored >= expected_food,
+                "Food paid into the city: {c:?}"
+            );
+        }
+    }
+}

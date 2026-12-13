@@ -5,10 +5,10 @@ import { counted } from './plural';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
 /** From this Age on a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`). */
-const TWO_VP_FROM_ERA = 6;
+export const TWO_VP_FROM_ERA = 8;
 /** What an Age's card is worth (core `objectives::card_vp`): 1 VP, or 2 VP for the later Ages. */
 export const cardVp = (era: number): number => (era >= TWO_VP_FROM_ERA ? 2 : 1);
-/** The first Age whose card is worth 2 VP, by name ("Machine Age"). */
+/** The first Age whose card is worth 2 VP, by name ("Modern Age"). */
 export const TWO_VP_AGE = ageName(eraName(TWO_VP_FROM_ERA - 1));
 /** A unit without its resource fights this much weaker. Read from the rules directly: importing it from `resources.ts` makes an import cycle through the order list. */
 export const UNSUPPLIED_PERCENT: number = RULES.supply.unsuppliedStrengthPercent;
@@ -29,10 +29,11 @@ export function cardHint(kind: string | undefined): string {
 export const cardName = (text: string): string => text.split(':')[0];
 
 /** The card's rule as a sentence: "Pay 320 Gold." */
-export function cardAsk(text: string): string {
+export function cardAsk(text: string, kind?: string): string {
   const ask = text.includes(':') ? text.slice(text.indexOf(':') + 1).trim() : text;
   const sentence = ask.charAt(0).toUpperCase() + ask.slice(1);
-  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+  const rule = /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+  return kind === 'HumbleTheMighty' ? `${rule} If first or tied for first, target your top rival.` : rule;
 }
 
 const resourceWords = (resources: readonly Resource[]): string => (resources.length === 1 ? resources[0] : 'strategic resource');
@@ -41,6 +42,7 @@ const resourceWords = (resources: readonly Resource[]): string => (resources.len
 export function priceWords(price: AgePrice): string {
   switch (price.price) {
     case 'Gold': return `${price.amount} Gold`;
+    case 'Food': return `${price.amount} Food`;
     case 'Science': return `${price.amount} Science`;
     case 'Veterans': return counted(price.units, 'veteran');
     case 'Supply': return price.resources.length === 1 ? `all your ${price.resources[0]}` : 'every strategic resource';
@@ -130,17 +132,43 @@ export function payAgeCard(orders: Order[], era: number, units: readonly UnitId[
 /** Drop this turn's payment order. */
 export const cancelAgePayment = (orders: Order[]): Order[] => orders.filter((o) => !(o.type === 'Action' && o.action.action === 'PayAgeCard'));
 
-const unitPlace = (view: PlayerView, id: UnitId): string | null => {
-  const u = view.units.find((x) => x.id === id);
-  if (!u) return null;
-  return view.cities.find((c) => c.pos.q === u.pos.q && c.pos.r === u.pos.r)?.name ?? null;
-};
+function veteranOf(view: PlayerView, id: UnitId, faction: PlayerPublic['faction'] | undefined): AgeCardVeteran {
+  const ground = view.units.find((unit) => unit.id === id);
+  const aircraft = ground ? undefined : view.aircraft?.find((plane) => plane.id === id);
+  const unit = ground ?? aircraft;
+  const city = aircraft
+    ? view.cities.find((c) => c.id === aircraft.city)
+    : ground && view.cities.find((c) => c.pos.q === ground.pos.q && c.pos.r === ground.pos.r);
+  return {
+    id,
+    name: unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Unit',
+    level: unit?.level ?? 0,
+    place: city?.name ?? null,
+  };
+}
+
+/** Food each person eats a turn (core `data::FOOD_PER_POP`). */
+const FOOD_PER_POP = 2;
+
+/** The Food a turn an Inca Tribute takes: each city's Food beyond what its people eat (core `rules::cities::process_cities`). */
+export function tributeFoodPerTurn(view: PlayerView): number {
+  return view.cities
+    .filter((c) => c.owner === view.me && c.detail && (c.detail.resistance ?? 0) === 0)
+    .reduce((sum, c) => sum + Math.max(0, c.detail!.yields.total.food - FOOD_PER_POP * c.population), 0);
+}
 
 function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
   const price = card.price;
   if (!price || card.status === 'scored') return [];
   switch (price.price) {
     case 'Gold': return card.status === 'open' ? [] : [`You have ${card.current} Gold.`];
+    case 'Food': {
+      const perTurn = tributeFoodPerTurn(view);
+      const left = Math.max(0, card.target - card.current);
+      const turns = perTurn > 0 ? Math.ceil(left / perTurn) : null;
+      if (card.status === 'paying') return turns === null ? [] : [`About ${counted(turns, 'more turn')} to pay it.`];
+      return [`Your cities make ${perTurn} surplus Food a turn${turns === null ? '' : `: about ${counted(turns, 'turn')} to pay it`}.`];
+    }
     case 'Science': {
       const perTurn = view.economy.science_per_turn.total;
       if (card.status === 'paying') {
@@ -166,6 +194,19 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
   return [];
 }
 
+/** Core locks the price when payment starts, even if another Age begins before it finishes. */
+export function activeAgePayment(player: PlayerPublic | undefined, era: number) {
+  if (player?.treatise?.era === era) {
+    const { price, paid } = player.treatise;
+    return { price: { price: 'Science', amount: price }, paid, rule: `Spend ${price} Science. Research waits until it is paid.` } as const;
+  }
+  if (player?.food_tribute?.era === era) {
+    const { price, paid } = player.food_tribute;
+    return { price: { price: 'Food', amount: price }, paid, rule: `Pay ${price} Food. Your cities don't grow until it is paid.` } as const;
+  }
+  return null;
+}
+
 /** Every Age begun so far as a card for the viewer, oldest Age first. `orders` and `errors` mark a payment ordered this turn. */
 export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []): AgeCard[] {
   const me = view.players.find((p) => p.id === view.me);
@@ -176,22 +217,19 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     const p = view.objective_progress?.find((x) => x.era === ev.era && x.slot === o.slot);
     const scored = ev.scored_by.find((s) => s.player === view.me);
     const paid = o.family === 'Pay';
-    const paying = me?.treatise?.era === ev.era;
+    const paying = activeAgePayment(me, ev.era);
     const status: AgeCardStatus = scored ? 'scored' : paying ? 'paying' : queued?.action.era === ev.era ? 'queued' : p?.ready ? (paid ? 'ready' : 'met') : 'open';
-    const price = o.price ?? null;
-    const veterans = (p?.veterans ?? []).map((id): AgeCardVeteran => {
-      const u = view.units.find((x) => x.id === id);
-      return { id, name: u ? itemName({ kind: 'Unit', unit: u.kind }, me?.faction) : 'Unit', level: u?.level ?? 0, place: unitPlace(view, id) };
-    });
+    const price = paying?.price ?? o.price ?? null;
+    const rule = paying?.rule ?? cardAsk(o.text, o.objective.kind);
+    const veterans = (p?.veterans ?? []).map((id) => veteranOf(view, id, me?.faction));
     const cities = (p?.cities ?? []).map(([id, lost]): AgeCardCity => {
       const c = view.cities.find((x) => x.id === id);
       return { id, name: c?.name ?? 'City', population: c?.population ?? 0, lost };
     });
     const base: Omit<AgeCard, 'facts'> = {
       era: ev.era, slot: o.slot, age: ageName(ev.name), name: o.name || cardName(o.text), kind: o.objective.kind, vp: o.vp ?? cardVp(ev.era), paid, status,
-      rule: cardAsk(o.text), price, nextPrice: o.next_price ?? null,
-      current: paying ? me!.treatise!.paid : p?.current ?? 0, target: paying ? me!.treatise!.price : p?.target ?? o.target,
-      // The Gold meter and the veteran count already say what is missing, in the player's own numbers.
+      rule, price, nextPrice: o.next_price ?? null,
+      current: paying?.paid ?? p?.current ?? 0, target: paying?.price.amount ?? p?.target ?? o.target,
       blocker: status === 'open' && paid && price?.price !== 'Gold' && !(price?.price === 'Veterans' && veterans.length < price.units) ? p?.blocker ?? null : null,
       veterans, need: price?.price === 'Veterans' ? price.units : 0, cities, unitsHit: p?.units_hit ?? 0,
       scoredTurn: scored?.turn ?? null, scoredBy: ev.scored_by.map((s) => s.player),
@@ -205,8 +243,9 @@ export function readyCard(cards: readonly AgeCard[]): AgeCard | null {
   return [...cards].filter((c) => c.status === 'ready').sort((a, b) => b.vp - a.vp || a.era - b.era)[0] ?? null;
 }
 
-/** "1 point ready", "2 points ready": what the top bar says beside your VP while a card can be paid. */
-export const pointsReady = (card: AgeCard): string => `${counted(card.vp, 'point')} ready`;
+/** Show the choice of cards, or the payout when only one card is ready. */
+export const pointsReady = (card: AgeCard, readyCount: number): string =>
+  readyCount > 1 ? `${readyCount} cards ready` : `${counted(card.vp, 'point')} ready`;
 
 /** The button that pays: "Pay 450 Gold". */
 export const payLabel = (card: AgeCard): string => (card.price ? `Pay ${priceWords(card.price)}` : 'Pay');
@@ -221,6 +260,7 @@ export function riskLine(card: AgeCard): string {
   if (!price) return seen;
   switch (price.price) {
     case 'Gold': return `You will have ${Math.max(0, card.current - price.amount)} Gold left. ${seen}`;
+    case 'Food': return seen;
     case 'Science': return `Your research stops until the Science is paid. ${seen}`;
     case 'Veterans': return `${price.units === 1 ? 'The unit leaves' : 'The units leave'} your army for good. ${seen}`;
     case 'Supply': return `Your ${price.resources.length === 1 ? `${price.resources[0]} units` : 'units that use a strategic resource'} fight at ${UNSUPPLIED_PERCENT}% less for ${price.turns} turns. ${seen}`;
@@ -235,21 +275,24 @@ export function paymentWords(card: AgeCard): string {
 }
 
 /** A public effect of a paid card on an empire: its short label and the sentence behind it. */
-export interface AgeEffect { kind: 'levy' | 'treatise'; label: string; title: string }
+export interface AgeEffect { kind: 'levy' | 'treatise' | 'tribute'; label: string; title: string }
 
 /** The Levy and Treatise an empire is under (public). `own` words them for the viewer's own empire. */
-export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise'>, name: string, own = false): AgeEffect[] {
+export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise' | 'food_tribute'>, name: string, own = false): AgeEffect[] {
   const out: AgeEffect[] = [];
   const whose = own ? 'Your' : `${name}’s`;
   if (p.levy) {
     const what = p.levy.resources.length === 1 ? p.levy.resources[0] : 'strategic resources';
-    out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
+    out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until + 1}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });
   }
   if (p.treatise) {
     out.push({ kind: 'treatise', label: 'Treatise', title: `Treatise: ${p.treatise.paid} of ${p.treatise.price} Science paid. ${own ? 'Your' : 'Its'} research waits until it is paid.` });
   }
+  if (p.food_tribute) {
+    out.push({ kind: 'tribute', label: 'Tribute', title: `Tribute: ${p.food_tribute.paid} of ${p.food_tribute.price} Food paid. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.` });
+  }
   return out;
 }
 
-/** How many turns an effect that lasts until `until` still has, counting this one. */
-export const turnsLeft = (until: number, turn: number): number => Math.max(1, until - turn);
+/** How many turns an effect that lasts through turn `until` still has, counting this one (core lifts a Levy as `until` ends). */
+export const turnsLeft = (until: number, turn: number): number => Math.max(1, until - turn + 1);

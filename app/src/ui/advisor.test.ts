@@ -9,9 +9,9 @@ import { ownerName } from '../barbarians';
 import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
-async function opening() {
+async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
   const client = new FixtureClient();
-  await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  await client.newGame(await client.standardSetup('4545', faction, 'India', 'Ada', 'Bo'));
   const view = client.view(0);
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me)!;
@@ -288,6 +288,17 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(unitDone), ['welcome'], [])?.title).toBeTruthy();
   });
 
+  it('names Egypt’s Grow button and rings it on touch and desktop', async () => {
+    const { city, ctx } = await opening('Egypt');
+    const grow: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Grow' } };
+    const selected = ctx([], { kind: 'city', id: city.id }, [grow]);
+    for (const touch of [true, false]) {
+      const card = advisorSuggestion({ ...selected, touch }, ['welcome'], []);
+      expect(card).toMatchObject({ title: `Grow ${city.name}`, why: `${city.name} uses its surplus Food to grow.`, current: 1 });
+      expect(card?.steps[1]).toMatchObject({ instruction: touch ? 'Tap Grow.' : 'Click Grow.', target: { kind: 'control', name: 'build', value: 'p:Grow' } });
+    }
+  });
+
   it('never lets a discovery cooldown suppress core onboarding', async () => {
     const { view, city, unit, tech, plan, ctx } = await opening();
     const paused = (context: AdvisorContext) => ({ ...context, discoveryTurn: view.turn });
@@ -320,6 +331,9 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([{ type: 'SetResearch', tech }]), ['welcome'], [])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), techOpen: true }, ['welcome'], ['closeResearch'])?.id).not.toBe('closeResearch');
     expect(advisorSuggestion({ ...ctx([]), techOpen: true }, ['welcome'], [])?.id).not.toBe('closeResearch');
+    // A phone closes Research with its Done button, not Esc or Close.
+    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }]), touch: true, phone: true, techOpen: true }, ['welcome', 'researchQueue'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
   it('accepts a different build and research choice as that decision made', async () => {
@@ -341,10 +355,47 @@ describe('one decision at a time', () => {
 
   it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when Hard chooses %s', async (type) => {
     const { unit, plan, ctx } = await opening();
+    unit.kind = 'Spearman';
+    unit.military = true;
     const choice: Order = type === 'SetAutoFire' ? { type, unit: unit.id, enabled: true } : { type, unit: unit.id };
     const suggestion = advisorSuggestion({ ...ctx([plan[0]]), plan: [choice] }, ['welcome'], []);
     expect(suggestion).toMatchObject({ id: `unit:${unit.id}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'fortify' } }] });
     expect(suggestion?.steps[1].instruction).toContain('Fortify, or move it');
+  });
+
+  it.each([
+    ['Coast', 'Sleep', 'Put your Spearman to sleep', 'Sleeping keeps this unit in place. A nearby enemy can wake it.'],
+    ['Grassland', 'Fortify', 'Fortify your Spearman', 'Fortified units defend better and heal.'],
+  ] as const)('teaches %s idle orders with the actual unit control', async (terrain, action, title, why) => {
+    const { view, unit, plan, ctx } = await opening();
+    unit.kind = 'Spearman';
+    unit.military = true;
+    const index = tileIndex(unit.pos, view.width, view.height);
+    view.tiles[index] = { ...view.tiles[index]!, terrain };
+    const selection = { kind: 'unit', id: unit.id };
+    const planned = ctx([plan[0]], selection, [{ type: 'SleepUnit', unit: unit.id }]);
+    const seen = ['welcome'];
+
+    const suggestion = advisorSuggestion(planned, seen, []);
+    expect(suggestion).toMatchObject({ id: `unit:${unit.id}`, title, why, current: 1 });
+    expect(suggestion?.steps[1]).toEqual({ instruction: `Click ${action}.`, key: 'F', target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, touch: true }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Tap ${action}.`, key: undefined, target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, plan: null }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Click ${action}, or move it, or press Space to skip.`, target: { kind: 'control', name: 'fortify' } });
+    expect(advisorSuggestion({ ...planned, plan: null, touch: true }, seen, [])?.steps[1])
+      .toEqual({ instruction: `Tap ${action}, or move it, or tap Skip this turn.`, target: { kind: 'control', name: 'fortify' } });
+  });
+
+  it('teaches the welcome and the Turn report in touch words on a touch screen', async () => {
+    const { view, ctx } = await opening();
+    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.why).toContain('where to tap');
+    view.turn = 2;
+    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
+    expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
+    // A phone's This Turn names the row; under Research (a takeover) the tip waits.
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe("Tap This Turn, then Last turn's report.");
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
@@ -353,6 +404,38 @@ describe('one decision at a time', () => {
     const suggestion = advisorSuggestion({ ...ctx(), turnLabel: 'Choose 1 free technology' }, ['welcome'], []);
     expect(suggestion).toMatchObject({ title: 'Answer this first', why: 'Choose 1 free technology',
       steps: [{ instruction: 'Click Choose 1 free technology.', target: { kind: 'control', name: 'turn' } }] });
+    // Inside Research the turn's button is under the takeover: the step names its Close instead.
+    expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Free tech' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+  });
+
+  it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
+    const { view, city, ctx } = await opening();
+    const targetUnit = view.units.find((u) => u.owner === view.me && u.military)!;
+    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] },
+      disband: { unit: targetUnit.id, kind: targetUnit.kind, pos: targetUnit.pos, city: null } };
+    // Before selection: rings the turn button with the human-readable unit label (no #id).
+    const before = advisorSuggestion({ ...ctx(), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
+    expect(before).toMatchObject({ title: 'Answer this first',
+      steps: [{ instruction: 'Tap Next: Treasury.', target: { kind: 'control', name: 'turn' } }] });
+    expect(before!.why).not.toMatch(/#\d+/);
+    // Once the endangered unit sheet is open, stop telling the player to tap Next: Treasury again.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
+    // With Research open over the selection, still tell the player to leave Research.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: targetUnit.id }), touch: true, phone: true, techOpen: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
+    // Queuing DisbandUnit clears the treasury prompt; cancelling and deselecting restores the ring.
+    expect(advisorSuggestion({ ...ctx([{ type: 'DisbandUnit', unit: targetUnit.id }]), touch: true, phone: true, turnLabel: 'Next: Unit' }, ['welcome', 'report'], [])?.id).not.toBe('answer:treasury:');
+    const restored = advisorSuggestion({ ...ctx([]), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], []);
+    expect(restored).toMatchObject({ id: 'answer:treasury:', steps: [{ instruction: 'Tap Next: Treasury.', target: { kind: 'control', name: 'turn' } }] });
+    // Completing unit: suppresses the navigation prompt once the completing city opens.
+    city.detail!.producing = { kind: 'Unit', unit: 'Archer' };
+    city.detail!.production_queue = [];
+    view.economy.bankruptcy = { gold: { total: -2, parts: [] },
+      disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), touch: true, phone: true, turnLabel: 'Next: Treasury' }, ['welcome', 'report'], [])).toBeNull();
   });
 
   it('answers an incoming Open Borders offer by its own name, never as a Peace (advisor review of PR 184)', async () => {
@@ -386,18 +469,17 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
-    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds 50 to ${city.name}'s Walls.`);
-    const walled = { ...city, walls: true, walls_level: 2 };
+    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% to ${city.name}'s Walls.`);
+    const walled = { ...city, walls: true, walls_level: 2, walls_upgrades: 2 };
     view.cities = view.cities.map((c) => (c.id === city.id ? walled : c));
-    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (to III) in ${city.name}`);
-    // Breakable Walls (rules 62): a damaged bar below the era cap still upgrades, and the build restores it.
-    const era = view.players.find((p) => p.id === view.me)!.era;
-    const damaged = { ...walled, walls_level: Math.max(1, era - 1), walls_hp: 60, walls_max_hp: 100 };
+    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
+    // Breakable Walls: a damaged bar below max fortification (+50%) still upgrades, and the build restores it.
+    const damaged = { ...walled, walls_hp: 60, walls_max_hp: 100 };
     view.cities = view.cities.map((c) => (c.id === city.id ? damaged : c));
     expect(advisorWhy(upgrade, view, damaged)).toBe(`${city.name}'s Walls are damaged. This build restores them right away.`);
-    if (era > 1) expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toMatch(/^Build Upgrade Walls \(to [IVX]+\) in /);
-    // At the era cap the same build is Repair Walls.
-    const capped = { ...damaged, walls_level: era };
+    expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
+    // At max fortification (+50%) the same build is Repair Walls.
+    const capped = { ...damaged, walls_upgrades: 5 };
     view.cities = view.cities.map((c) => (c.id === city.id ? capped : c));
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.
@@ -406,6 +488,10 @@ describe('one decision at a time', () => {
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
+    expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
+    expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)
+      .toBe('Sailing lets your land units cross Coast tiles.');
   });
 
   it('guides the tile click during wonder placement while keeping terrain improvements two-step', async () => {
@@ -483,6 +569,27 @@ describe('one decision at a time', () => {
     expect(why).not.toMatch(/%/);
   });
 
+  it('uses the city name alone, but keeps the article for units and marked tiles', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const to = neighbors(unit.pos)[0];
+    const lastStep = (order: Order, touch: boolean) => {
+      const selected = ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]);
+      return advisorSuggestion({ ...selected, touch }, ['welcome', 'autoExplore'], [])?.steps.at(-1);
+    };
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    expect(lastStep(move, true)?.instruction).toBe('Tap the marked tile, then tap it again.');
+    view.units.push({ ...unit, id: 9999, kind: 'Horseman', owner: rival.id, pos: to });
+    expect(lastStep(move, true)?.instruction).toBe('Tap the Horseman, then tap it again.');
+    expect(lastStep(shot, false)?.instruction).toBe('Click the Horseman.');
+    view.cities.push({ ...city, id: 9998, owner: rival.id, pos: to, name: 'Karakorum' });
+    expect(lastStep(move, true)).toEqual({ instruction: 'Tap Karakorum, then tap it again.', target: { kind: 'tile', hex: to } });
+    expect(lastStep(move, false)?.instruction).toBe('Right-click Karakorum. On a trackpad, click with two fingers.');
+    expect(lastStep(shot, true)?.instruction).toBe('Tap Karakorum.');
+    expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
+  });
+
   it('says the exact outcome of an attack, never a chance', async () => {
     const { view, unit } = await opening();
     const to = neighbors(unit.pos)[0];
@@ -508,7 +615,19 @@ describe('one decision at a time', () => {
     // An empty city at 0 health: walking in captures it, it is never "destroyed".
     view.cities[view.cities.length - 1].hp = 0;
     expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} has no health left to shoot at.`);
+    view.cities[view.cities.length - 1].population = 3;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
+    view.cities[view.cities.length - 1].population = 1;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+  });
+
+  it('says why to move into your own undefended city at 0 health', async () => {
+    const { view } = await opening();
+    const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+    const to = neighbors(unit.pos)[0];
+    view.cities.push({ ...view.cities[0], id: 9997, owner: view.me, pos: to, hp: 0, visible: true, name: 'Ostia' });
+    const order: Order = { type: 'MoveUnit', unit: unit.id, to };
+    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population. A unit inside takes the hits first.');
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {
@@ -551,11 +670,11 @@ describe('research queue advice', () => {
     expect(first?.steps).toEqual([
       { instruction: 'Click Research at the top.', key: 'T', target: { kind: 'control', name: 'research', value: undefined } },
       { instruction: `Click ${names[0]}.`, target: { kind: 'control', name: 'tech', value: techs[0] } },
-      { instruction: `Click ${names[1]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
-      { instruction: `Click ${names[2]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
+      { instruction: `Click + on ${names[1]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[1] } },
+      { instruction: `Click + on ${names[2]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: techs[2] } },
     ]);
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
-      .toBe(`Tap ${names[1]} to queue it next.`);
+      .toBe(`Tap + on ${names[1]} to queue it next.`);
     const one = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 1) }];
     expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2 });
     const two = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 2) }];
@@ -586,11 +705,11 @@ describe('research queue advice', () => {
     const chosen: Order[] = [{ type: 'SetResearchQueue', techs: [tech] }];
     const lesson = advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], []);
     expect(lesson).toEqual({ id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 1,
-      why: 'Queued technologies keep research moving. Clicking a later technology queues everything it needs first.',
+      why: 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
+        { instruction: `Click + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } }] });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true, touch: true }, ['welcome'], [])?.steps[1])
-      .toEqual({ instruction: `Tap ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
+      .toEqual({ instruction: `Tap + on ${nextName} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: nextTech } });
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion({ ...ctx(chosen), techOpen: true }, ['welcome'], ['researchQueue'])?.id).not.toBe('researchQueue');
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.id).not.toBe('researchQueue');
@@ -599,7 +718,7 @@ describe('research queue advice', () => {
       id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: 0,
       why: 'Choose a technology to resume research.',
       steps: [{ instruction: 'Click Research at the top.', target: { kind: 'control', name: 'research', value: undefined } },
-        { instruction: `Click ${TECH_NAME[tech]} to queue it next.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
+        { instruction: `Click ${TECH_NAME[tech]} to research it next.`, target: { kind: 'control', name: 'queueTech', value: tech } }],
     });
     expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, ['welcome', 'report', 'researchQueue'], [])?.id).not.toBe('researchQueue');
     view.research.available = [view.research.available[0]];
@@ -764,4 +883,32 @@ it('a Settler with no planned order still gets a card when moving is learned', a
   view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
   const s = advisorSuggestion({ ...ctx([plan[0], plan[2]]), plan: [] }, ['welcome'], [], { move: PRACTICE_TURNS });
   expect(s?.id).toBe(`unit:${settler.id}`);
+});
+
+it('never tells the player to skip: a planned skip falls back to an order card, and a Settler card holds without a Best spot', async () => {
+  const { view, plan, unit, ctx } = await opening();
+  const skipPlan: Order[] = [plan[0], { type: 'SkipUnit', unit: unit.id }, plan[2]];
+  const garrison = advisorSuggestion(ctx([plan[0], plan[2]], null, skipPlan), ['welcome'], []);
+  expect(garrison).toMatchObject({ id: `unit:${unit.id}`, why: 'Each unit needs an order this turn.' });
+  expect(garrison?.title).toMatch(/^Give your .+ an order$/);
+  expect(garrison?.steps[1]).toMatchObject({ target: { kind: 'control', name: 'fortify' } });
+  // Skip practice is not what hides a planned skip's card.
+  expect(advisorSuggestion(ctx([plan[0], plan[2]], null, skipPlan), ['welcome'], [], { skip: PRACTICE_TURNS })?.id).toBe(`unit:${unit.id}`);
+
+  const settler = { ...unit, id: 9102, kind: 'Settler' as const, military: false };
+  view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
+  const card = advisorSuggestion(ctx([plan[0], plan[2]], null, [plan[0], { type: 'SkipUnit', unit: settler.id }, plan[2]]), ['welcome'], []);
+  expect(card).toMatchObject({ id: `unit:${settler.id}`, title: 'Move your Settler to a city site', why: 'A Settler founds a new city, and more cities grow your empire.',
+    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] });
+});
+
+it('the Settler card never promises a Best spot marker, since the map shows none when no safe site is reachable', async () => {
+  const { view, plan, unit, ctx } = await opening();
+  const settler = { ...unit, id: 9103, kind: 'Settler' as const, military: false };
+  view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
+  for (const p of [[plan[0], { type: 'SkipUnit', unit: settler.id } as Order, plan[2]], []]) {
+    const step = advisorSuggestion(ctx([plan[0], plan[2]], null, p), ['welcome'], [])?.steps[1];
+    expect(step?.target).toBeNull();
+    expect(step?.instruction).toMatch(/^Move it to a safe city site and found a city there\. If the map marks a Best spot/);
+  }
 });

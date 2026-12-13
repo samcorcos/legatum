@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
+import { PhoneSheet } from './PhoneSheet';
 import { UnitPanel } from './UnitPanel';
 import { TechTree } from './TechTree';
 
@@ -63,27 +64,44 @@ it('protects a held city while the garrison card points at Diplomacy', () => {
   expect(garrisonCardCity('garrisonLock', view)).toBeNull();
 });
 
-it.each([false, true])('rings the card itself: a click on it queues the technology or its path (touch: %s)', (touch) => {
+it.each([false, true])('rings the card itself: plain click replaces research, Shift+click queues next (touch: %s)', (touch) => {
   vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
-  const onQueue = vi.fn(), onResearch = vi.fn();
+  const onReplace = vi.fn(), onQueue = vi.fn(), onResearch = vi.fn();
   render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[]} schedule={[]} goal={null} locked={false}
-    onResearchNow={onResearch} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+    onResearchNow={onResearch} onReplace={onReplace} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
   const tech = view.research.available[1].tech;
   const pick = (value: string) => targetElement({ kind: 'control', name: 'queueTech', value });
   expect(pick(tech)?.classList.contains('tree-node')).toBe(true);
   fireEvent.click(pick(tech)!);
-  expect(onQueue).toHaveBeenCalledWith(tech);
+  expect(onReplace).toHaveBeenCalledWith(tech);
   expect(onResearch).not.toHaveBeenCalled();
+  fireEvent.click(pick(tech)!, { shiftKey: true });
+  expect(onQueue).toHaveBeenCalledWith(tech);
   const later = document.querySelector<HTMLElement>('.tree-node.locked')!;
   expect(pick(later.dataset.tech!)).toBe(later);
-  fireEvent.click(later); expect(onQueue).toHaveBeenCalledWith(later.dataset.tech);
+  fireEvent.click(later); expect(onReplace).toHaveBeenCalledWith(later.dataset.tech);
 });
 
 it('rings the card itself for a research step, even when it is already queued', () => {
   const [first, second] = view.research.available;
   render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech, second.tech]} schedule={[]} goal={null} locked={false}
-    onResearchNow={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+    onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} /></dialog>);
   for (const name of ['tech', 'queueTech'] as const) expect(targetElement({ kind: 'control', name, value: second.tech })?.classList.contains('tree-node')).toBe(true);
+});
+
+it.each([false, true])('targets the + button, not the card, when teaching queue append (touch: %s)', (touch) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
+  const [first, second] = view.research.available;
+  const onReplace = vi.fn(), onQueue = vi.fn();
+  render(<dialog className="tech-modal" open><TechTree view={view} faction="Athens" queue={[first.tech]} schedule={[]} goal={null} locked={false}
+    onResearchNow={() => {}} onReplace={onReplace} onQueue={onQueue} onRemove={() => {}} onGoal={() => {}} /></dialog>);
+  // A plain click on the card would replace the path, so the ring sits on + for mouse and touch alike.
+  const target = targetElement({ kind: 'control', name: 'queueTech', value: second.tech });
+  expect(target?.classList.contains('tn-add-queue')).toBe(true);
+  expect(target?.dataset.techAdd).toBe(second.tech);
+  fireEvent.click(target!);
+  expect(onQueue).toHaveBeenCalledWith(second.tech);
+  expect(onReplace).not.toHaveBeenCalled();
 });
 
 it('finds real unit action buttons on mounted panels', () => {
@@ -108,6 +126,22 @@ it('finds Build on the chosen item in a mounted city panel', () => {
   render(<CityPanel city={city} view={view} />);
   expect(control('build', itemKey(item))).toBeInstanceOf(HTMLButtonElement);
   expect(control('build', itemKey(item))?.getAttribute('aria-label')).toMatch(/^Build /);
+});
+
+it.each([true, false])('keeps the Build ring clear of the effect and More row on phones (phone: %s)', (phone) => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: phone && q.includes('699px') }));
+  render(<div className="city-panel"><div className="production-choice" data-item="b:Granary">
+    <button className="prod">Build Granary</button>
+    <details className="production-more"><summary>+2 Food · More</summary></details>
+  </div></div>);
+  const button = screen.getByText('Build Granary');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 406, 366, 60));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<AdvisorRing target={{ kind: 'control', name: 'build', value: 'b:Granary' }} still />);
+  const ring = screen.getByTestId('advisor-ring');
+  // The phone summary begins at the bottom of the button. Desktop keeps the usual 6px gap.
+  expect(parseFloat(ring.style.top) + parseFloat(ring.style.height)).toBe(phone ? 466 : 472);
+  expect(ring.classList.contains('advisor-ring--inset')).toBe(phone);
 });
 
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
@@ -141,6 +175,15 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
   overlay.remove();
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByTestId('advisor')).not.toBeNull();
+  for (const cls of ['campaign-launch', 'campaign-dispatch']) {
+    const card = document.body.appendChild(document.createElement('div'));
+    card.className = cls;
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('advisor')).toBeNull();
+    card.remove();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('advisor')).not.toBeNull();
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
@@ -436,3 +479,73 @@ it('hides discovery lessons during unrelated wonder placement', () => {
   expect(screen.queryByTestId('advisor')).toBeNull();
 });
 
+
+it('opens the unit sheet only for a missing phone control and releases only its own expansion', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener: () => {}, removeEventListener: () => {} }));
+  const sheet = (name: 'heal' | 'diplomacy' | 'upgrade' | null) => <div className="game">
+    <PhoneSheet label="Hoplite" onClose={() => {}} peek={<div className="phone-primary-actions"><button>Upgrade to Pikeman</button></div>}>
+      <div className="unit-panel"><button>Heal</button></div>
+    </PhoneSheet>
+    {name && <AdvisorRing target={{ kind: 'control', name }} still />}
+  </div>;
+  const mounted = render(sheet('heal'));
+  const grip = document.querySelector<HTMLButtonElement>('.phone-sheet-grip')!;
+  const advance = (ms = 700) => act(async () => { vi.advanceTimersByTime(ms); });
+  try {
+    await advance();
+    expect(targetElement({ kind: 'control', name: 'heal' })).toBeInstanceOf(HTMLButtonElement);
+    mounted.rerender(sheet('diplomacy'));
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    // An Upgrade already present on the peek needs no expansion.
+    mounted.rerender(sheet('upgrade'));
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    mounted.rerender(sheet('heal'));
+    await advance();
+    mounted.rerender(sheet(null));
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    // A player shrinking the sheet before the second scroll check keeps it short.
+    mounted.rerender(sheet('heal'));
+    await advance(180);
+    fireEvent.click(grip);
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(grip);
+    mounted.rerender(sheet(null));
+    expect(grip.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(grip);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    mounted.rerender(sheet('heal'));
+    await advance();
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reveals Heal again when Next selects another wounded unit for the same lesson', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') }));
+  vi.useFakeTimers();
+  function Selection() {
+    const selection = useGame((s) => s.selection);
+    return <PhoneSheet key={selection?.id} label="Hoplite" onClose={() => {}} peek={<button>Move</button>}>
+      <div className="unit-panel"><button>Heal</button></div>
+    </PhoneSheet>;
+  }
+  try {
+    useGame.setState({ selection: { kind: 'unit', id: 1 } });
+    render(<div className="game"><Selection /><AdvisorRing target={{ kind: 'control', name: 'heal' }} still /></div>);
+    await act(async () => { vi.advanceTimersByTime(700); });
+    const first = screen.getByRole('button', { name: 'Heal' });
+    act(() => useGame.setState({ selection: { kind: 'unit', id: 2 } }));
+    expect(first.isConnected).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(700); });
+    expect(screen.getByRole('button', { name: 'Heal' })).toBeInstanceOf(HTMLButtonElement);
+  } finally {
+    vi.useRealTimers();
+  }
+});

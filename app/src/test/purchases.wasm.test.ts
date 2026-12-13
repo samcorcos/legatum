@@ -8,7 +8,7 @@ import { fromOffset, hexEq, neighbors, within } from '../hex';
 import type { BuildingKind, Event, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { FixtureClient } from './fixtureEngine';
-import { developmentForecast } from './fixtureEngine';
+import { developmentForecast, keepAliveCity } from './fixtureEngine';
 import { buildingBlocker, buyCost, canProduce, cityYields, growthThreshold, IDLE_PRODUCTION_CAP, idxOf, productionCost, swissInterest, upkeepBreakdown } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -250,10 +250,13 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const item = { kind: 'Building' as const, building: 'UpgradeWalls' as const };
     const core = makeCore(); core.load(coreFixture(s));
     const option = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'UpgradeWalls')!;
-    expect([option.cost, option.buy_cost]).toEqual([240, 480]);
+    // Every technology is known: Banking takes a tenth off the 200%.
+    expect([option.cost, option.buy_cost]).toEqual([240, 432]);
     expect(core.validate(0, [{ type: 'BuyItem', city: a.id, item }])).toHaveLength(0);
     core.endTurn({ 0: [{ type: 'BuyItem', city: a.id, item }] });
-    expect(core.view(0).cities.find((c) => c.id === a.id)!.walls_level).toBe(2);
+    const updated = core.view(0).cities.find((c) => c.id === a.id)!;
+    expect(updated.walls_upgrades).toBe(1);
+    expect(updated.walls_level).toBe(6);
   });
 
   it.each(['Switzerland', 'India', 'Mongols'] as const)('Great Work purchase quotes in the city option list match native for %s', (faction) => {
@@ -351,13 +354,13 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     }));
     s.nextCityId = count;
     s.players[0].hallCity = 2;
-    spawnUnit(s, 2, 'Settler', fromOffset(19, 19), false);
     s.owner.fill(-1);
     s.tileCity.fill(-1);
     for (const c of s.cities) for (const h of within(c.pos, 1)) {
       s.owner[idxOf(s, h)] = 0;
       s.tileCity[idxOf(s, h)] = c.id;
     }
+    keepAliveCity(s, 2, fromOffset(19, 19));
     const result = play(s, [{}, {}]);
     expect(result.reports.flat().filter((e) => e.type === 'FactionGoalCompleted')).toEqual([
       { type: 'FactionGoalCompleted', player: 0, faction, vp: factionGoalVp(faction) },
@@ -375,7 +378,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       s.tileCity.fill(-1);
       const first = spawnUnit(s, 0, 'Settler', fromOffset(4, 4), false);
       const second = spawnUnit(s, 0, 'Settler', fromOffset(13, 4), false);
-      spawnUnit(s, 2, 'Settler', fromOffset(13, 13), false);
+      keepAliveCity(s, 2, fromOffset(13, 13));
       const { state } = play(s, [{ 0: [{ type: 'FoundCity', unit: first.id }] }, { 0: [{ type: 'FoundCity', unit: second.id }] }]);
       const cities = state.cities.filter((c) => c.owner === 0);
       expect(cities.map((c) => cityYields(state, c).total.science)).toEqual([2, 0]);
@@ -390,6 +393,10 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     enemy.hp = 0;
     const attacker = spawnUnit(s, 0, 'Spearman', { q: enemy.pos.q - 1, r: enemy.pos.r }, false);
     const settler = spawnUnit(s, 2, 'Settler', fromOffset(13, 8), false);
+    // A far city keeps the Enemy alive after its capital falls (not an original capital, so no
+    // empire is left holding the only one). Not Byzantium, whose fallen capital takes every city.
+    keepAliveCity(s, 2, fromOffset(19, 19)).originalCapital = false;
+    s.players[2].faction = s.setup.players[2].faction = 'Germany';
     const { reports, state } = play(s, [
       { 0: [{ type: 'MoveUnit', unit: attacker.id, to: enemy.pos }] },
       { 2: [{ type: 'FoundCity', unit: settler.id }] }, {}, {},
@@ -399,7 +406,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(captured.resistance).toBeGreaterThan(0);
     expect(captured.isCapital).toBe(false);
     expect(cityYields(state, captured).sources.some((source) => source.label === 'Capital')).toBe(false);
-    const replacement = state.cities.find((c) => c.owner === 2)!;
+    const replacement = state.cities.find((c) => c.owner === 2 && hexEq(c.pos, fromOffset(13, 8)))!;
     expect(replacement.isCapital).toBe(true);
     expect(cityYields(state, replacement).sources.find((source) => source.label === 'Capital')!.yields.science).toBe(2);
   });
@@ -446,7 +453,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(fixtureClient.view(0).research.queue).toEqual([]);
   });
 
-  it.each(FACTIONS.filter((f) => f !== 'Egypt'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
+  it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
     const { s, a, b } = fixture();
     s.players[0].faction = faction;
     // Keep the unit line at Musketman while retaining the Research Lab unlocks.
@@ -648,7 +655,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a } = fixture();
     const market = { kind: 'Building', building: 'Workshop' } as const;
     const monument = { kind: 'Building', building: 'Granary' } as const;
-    const price = productionCost(s, 0, spearman) * 2;
+    // The fixture knows every technology: Banking makes it 180%.
+    const price = Math.floor(productionCost(s, 0, spearman) * 180 / 100);
     const { reports: [events], state } = play(s, [{ 0: [
       { type: 'SetProductionQueue', city: a.id, queue: [market, monument] },
       { type: 'BuyItem', city: a.id, item: spearman },
@@ -753,9 +761,9 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     ]);
     expect(reports.flatMap(completions)).toEqual([{ type: 'ProductionCompleted', city: a.id, owner: 0, item }]);
     expect(nativeReports.flat().filter((e) => e.type === 'GreatWorkCompleted')).toEqual([
-      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 2, again: false },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building, vp: 1, again: false },
     ]);
-    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 2]);
+    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
     expect(failures(reports[1])).toHaveLength(1);
     expect(state.players[0].greatWorkCompleted).toBe(building);
   });
@@ -775,8 +783,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const { s, a, b } = fixture();
     if (blocked) block(s, a, 0, 'Settler');
     const { reports, state } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: settler }, { type: 'BuyItem', city: b.id, item: settler }] }]);
-    // 2 cities -> scale 1 (216, then 306); blocking city a with 7 friendly Settlers -> scale 8 (846), with Military Science -10%.
-    expect(purchases(reports[0]).map((e) => e.gold)).toEqual(blocked ? [846] : [216, 306]);
+    // 2 cities -> scale 1 (194, then 275); blocking city a with 7 friendly Settlers -> scale 8 (761), with Military Science -10% and Banking's 180%.
+    expect(purchases(reports[0]).map((e) => e.gold)).toEqual(blocked ? [761] : [194, 275]);
     expect(state.players[0].settlersTrained).toBe(blocked ? 1 : 2);
   });
 
@@ -787,7 +795,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { type: 'BuyItem', city: a.id, item: settler },
       { type: 'BuyItem', city: b.id, item: settler },
     ] }]);
-    expect(purchases(reports[0]).map((e) => e.gold)).toEqual([324, 458]);
+    expect(purchases(reports[0]).map((e) => e.gold)).toEqual([291, 412]);
     expect(state.players[0].settlersTrained).toBe(2);
   });
 
@@ -833,7 +841,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       { 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'BuyItem', city: a.id, item: spearman }] },
     ]);
     expect(failures(reports[0])[0].reason).toContain('resisting');
-    expect(purchases(reports[1])[0].gold).toBe(144);
+    expect(purchases(reports[1])[0].gold).toBe(129);
     expect(failures(reports[1])).toHaveLength(1);
     expect(state.cities[0].prod).toBe(33);
   });
@@ -858,8 +866,14 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     s.players[0].faction = s.setup.players[0].faction = 'Switzerland';
     spawnUnit(s, 0, 'Spearman', a.pos, false);
     spawnUnit(s, 0, 'Spearman', fromOffset(5, 4), false);
-    const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }] }]);
-    expect(purchases(events)[0].gold).toBe(Math.floor(productionCost(s, 0, spearman) * 1.75));
+    // Scout (54 Production after Military Science) distinguishes exact 175% × 90% (= 157.5%, 85 Gold)
+    // from truncated 157% (84 Gold).
+    const scout = { kind: 'Unit', unit: 'Scout' } as const;
+    const prod = productionCost(s, 0, scout);
+    const exact = Math.floor(prod * 175 * 90 / 10_000);
+    expect(exact).not.toBe(Math.floor(prod * 157 / 100));
+    const { reports: [events] } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: scout }] }]);
+    expect(purchases(events)[0].gold).toBe(exact);
     expect(completions(events)).toHaveLength(1);
   });
   // A Settler needs population 2 even to continue: at population 1 it is banked and dropped

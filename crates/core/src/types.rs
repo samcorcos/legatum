@@ -171,10 +171,12 @@ pub enum Faction {
     Aztecs,
     Egypt,
     Rome,
+    Russia,
+    Inca,
 }
 
 impl Faction {
-    pub const ALL: [Faction; 11] = [
+    pub const ALL: [Faction; 13] = [
         Self::Switzerland,
         Self::India,
         Self::Byzantium,
@@ -186,6 +188,8 @@ impl Faction {
         Self::Aztecs,
         Self::Egypt,
         Self::Rome,
+        Self::Russia,
+        Self::Inca,
     ];
 }
 
@@ -312,6 +316,40 @@ pub enum UnitClass {
     Ranged,
     Mounted,
     Air,
+}
+
+/// Binary A/B veteran specialization chosen at tiers 1, 2 and 3 (`rules::promotion`).
+/// Persists across unit upgrades within the same combat class (aircraft have their own ladder).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum VeteranPerk {
+    // Melee (Tier 1: Bulwark vs Shock, Tier 2: HoldTheLine vs Breacher, Tier 3: Stalwart vs Vanguard)
+    Bulwark,
+    Shock,
+    HoldTheLine,
+    Breacher,
+    Stalwart,
+    Vanguard,
+    // Ranged (Tier 1: Volley vs Siegecraft, Tier 2: Overwatch vs Deadeye, Tier 3: FieldBattery vs Bombardment)
+    Volley,
+    Siegecraft,
+    Overwatch,
+    Deadeye,
+    FieldBattery,
+    Bombardment,
+    // Mounted (Tier 1: Charge vs Raider, Tier 2: HeavyArmour vs Breakthrough, Tier 3: Pursuit vs Outflank)
+    Charge,
+    Raider,
+    HeavyArmour,
+    Breakthrough,
+    Pursuit,
+    Outflank,
+    // Air (Tier 1: Dogfighter vs DiveBomber, Tier 2: PrecisionBombing vs GroundCrew, Tier 3: Ace vs Pathfinder)
+    Dogfighter,
+    DiveBomber,
+    PrecisionBombing,
+    GroundCrew,
+    Ace,
+    Pathfinder,
 }
 
 /// Where an empire directs Science after its last technology.
@@ -457,6 +495,7 @@ pub enum TechId {
     Irrigation,
     BronzeWorking,
     Masonry,
+    Sailing,
     Currency,
     Writing,
     Mathematics,
@@ -508,10 +547,11 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 49] = [
+    pub const ALL: [TechId; 50] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
+        TechId::Sailing,
         TechId::Currency,
         TechId::Writing,
         TechId::Mathematics,
@@ -567,6 +607,7 @@ impl TechId {
             "Irrigation" => TechId::Irrigation,
             "BronzeWorking" => TechId::BronzeWorking,
             "Masonry" => TechId::Masonry,
+            "Sailing" => TechId::Sailing,
             "Currency" => TechId::Currency,
             "Writing" => TechId::Writing,
             "Mathematics" => TechId::Mathematics,
@@ -703,6 +744,9 @@ pub enum ImprovementKind {
     /// Silicon's improvement (Future era resource).
     #[serde(alias = "LithiumMine")]
     QuartzMine,
+    /// Fish's improvement (turn 1, 30 Production; upgrades to Aquaculture at Green Revolution).
+    /// Appended last so existing `ImprovementKind as u64` AI production tie-break IDs stay stable.
+    FishingBoats,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

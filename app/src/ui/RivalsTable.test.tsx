@@ -31,6 +31,7 @@ beforeEach(async () => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   act(() => root.render(<div className="game"><div className="seatbar" /><VpTrack /></div>));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -226,7 +227,7 @@ it('marks a rival under a Levy, with the resource and the last turn in the hover
   act(() => useGame.setState({ views: [marked] }));
   const chips = [...host.querySelectorAll<HTMLElement>('[data-testid=age-effect-chip]')];
   expect(chips.map((c) => [c.dataset.owner, c.dataset.kind, c.textContent])).toEqual([[String(rival.id), 'levy', 'Levy']]);
-  expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 143\. .+ units that use it fight 25% weaker\.$/);
+  expect(chips[0].getAttribute('aria-label')).toMatch(/: Levy: no Iron until turn 144\. .+ units that use it fight 25% weaker\.$/);
   expect(chips[0].closest('.rv-status')).not.toBeNull();
 });
 
@@ -245,4 +246,21 @@ it('folds unmet 0-VP rivals into one row per shared VP target, never under anoth
   const single = [...host.querySelectorAll<HTMLElement>('.rv-row.unmet:not(.rv-unmet-fold)')];
   expect(single).toHaveLength(1);
   expect(single[0].querySelector('.rv-vp')!.textContent).toBe('0/14');
+});
+
+it('in observer empire-perspective mode, never labels the inspected empire at war with itself in ribbon or rivals table', () => {
+  act(() => useGame.setState({
+    observer: { ...useGame.getState().observer, active: true, perspective: view.me },
+  }));
+
+  const inspectedRibbon = host.querySelector<HTMLElement>(`[data-testid="leader-ribbon-team-${view.team}"]`);
+  expect(inspectedRibbon).not.toBeNull();
+  expect(inspectedRibbon!.classList.contains('war')).toBe(false);
+  expect(inspectedRibbon!.getAttribute('aria-label') ?? '').not.toMatch(/\bWar\b/);
+
+  const inspectedRow = host.querySelector<HTMLElement>('.rv-row.mine');
+  expect(inspectedRow).not.toBeNull();
+  expect(inspectedRow!.classList.contains('at-war')).toBe(false);
+  expect(inspectedRow!.querySelector('.rv-rel.war')).toBeNull();
+  expect(inspectedRow!.textContent).not.toContain('War');
 });

@@ -208,10 +208,11 @@ impl Observer {
                     ordered: false,
                     ..
                 } if !from.is_barbarian() => self.city_losses.push((resolved_turn, from.0)),
-                Event::PlayerEliminated { player } => {
+                Event::PlayerEliminated { player, .. } => {
                     self.eliminated.entry(player.0).or_insert(resolved_turn);
                 }
-                Event::TreatiseBegun { player, era, .. } => {
+                Event::TreatiseBegun { player, era, .. }
+                | Event::TributeBegun { player, era, .. } => {
                     self.treatises
                         .insert((player.0, *era), (resolved_turn, newest));
                 }

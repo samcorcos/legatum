@@ -1,0 +1,5 @@
+## 2026-12-11: A story card can't dodge its map target by moving; glide the map
+
+- Finding: the campaign offer first tried to stand at the free map's left or right edge when its target city sat under the centred card. In probe runs at 1000x600 and 1440x900 (city at 30/50/70% across the card, with and without a unit card open) an edge place never cleared the city: the free map between the side panels is barely wider than the card (about 296 px for a 280 px card at 1000x600 with a unit card open), and a city's banner is about three tiles wide.
+- Gotcha met on the way: `--story-right` can be a `calc()` string (`calc(320px + 32px)` with This Turn open), so `parseFloat` of the computed custom property misreads it by 32 px. Measure such insets with a probe element if you need them.
+- Rule: to keep a card off a map target, glide the map once (`centerOnWorld(..., true)`, which respects the motion setting) so the target stands beside the card on a side no panel covers, as the advisor and the campaign offer (`useClearOf` in `app/src/ui/Campaigns.tsx`) do.

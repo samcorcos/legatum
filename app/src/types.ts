@@ -24,7 +24,7 @@ export type Terrain =
   | 'Tundra'
   | 'Mountains';
 
-export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome';
+export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome' | 'Russia' | 'Inca';
 export type UnitKind =
   | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman'
   | 'Horseman' | 'Knight' | 'Cavalry' | 'Tank' | 'AutonomousArmour'
@@ -36,6 +36,20 @@ export type UnitKind =
   | 'MechanisedInfantry' | 'MainBattleTank' | 'RocketArtillery' | 'JetFighter' | 'JetBomber';
 /** A military unit's class (core `UnitClass`): melee beats mounted, ranged beats melee, mounted beats ranged. */
 export type UnitClass = 'Melee' | 'Ranged' | 'Mounted' | 'Air';
+/** A unit's battle record (core `state::BattleRecord`); zero counts are omitted. */
+export interface BattleRecord { battles?: number; kills?: number; cities?: number; site?: Hex | null; city_site?: Hex | null }
+/** The deed an earned name honours (core `battle_record::NameDeed`). */
+export type NameDeed = 'TookCity' | 'Destroyed' | 'HeldGround';
+export type VeteranPerk =
+  | 'Bulwark' | 'Shock' | 'HoldTheLine' | 'Breacher' | 'Stalwart' | 'Vanguard'
+  | 'Volley' | 'Siegecraft' | 'Overwatch' | 'Deadeye' | 'FieldBattery' | 'Bombardment'
+  | 'Charge' | 'Raider' | 'HeavyArmour' | 'Breakthrough' | 'Pursuit' | 'Outflank'
+  | 'Dogfighter' | 'DiveBomber' | 'PrecisionBombing' | 'GroundCrew' | 'Ace' | 'Pathfinder';
+
+export interface PendingPromotion {
+  unit: UnitId;
+  perk: VeteranPerk;
+}
 export type AttackMode = 'Melee' | 'Ranged';
 /** Core `forecast::AlongsideAttack`: another of your units already ordered to attack the same tile this turn. */
 export interface AlongsideAttack { unit: number; mode: AttackMode }
@@ -76,6 +90,46 @@ export interface CityAssaultForecast {
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
 }
+export type CombinedAttackKind = 'Air' | 'Ranged' | 'Melee';
+export interface CombinedAttackInput {
+  unit: number;
+  kind: CombinedAttackKind;
+  /** Confirmed movement waypoints for a queued MoveUnitPath melee order. */
+  path?: Hex[];
+}
+export interface CombinedAttacker {
+  unit: number;
+  kind: UnitKind;
+  attack_kind: CombinedAttackKind;
+  hp: number;
+  damage_to_defender: number;
+  damage_to_attacker: number;
+  damage_before_contact?: number;
+  killed_before_contact?: boolean;
+  skipped_after_lethal_volley?: boolean;
+}
+export interface CombinedCityFire {
+  city: number;
+  city_name: string;
+  damage: number;
+}
+/** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
+export interface CombinedUnitForecast {
+  defender: number;
+  defender_owner: number;
+  defender_kind: UnitKind;
+  defender_hp: number;
+  hp_after_ranged: number;
+  hp_after: number;
+  ranged_damage: number;
+  city_fire_damage: number;
+  melee_damage: number;
+  killed_in_ranged: boolean;
+  killed: boolean;
+  total_reply: number;
+  attacks: CombinedAttacker[];
+  city_fire?: CombinedCityFire[];
+}
 export type BuildingKind =
   | 'RiceStorehouse'
   | 'Granary'
@@ -113,6 +167,7 @@ export type TechId =
   | 'Irrigation'
   | 'BronzeWorking'
   | 'Masonry'
+  | 'Sailing'
   | 'Currency'
   | 'Writing'
   | 'Mathematics'
@@ -170,7 +225,7 @@ export type ProductionItem =
   | { kind: 'Improvement'; improvement: ImprovementKind; tile: Hex };
 
 /** A tile improvement (core `ImprovementKind`); it upgrades by itself with technology. */
-export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
+export type ImprovementKind = 'Farm' | 'Pasture' | 'Quarry' | 'Mine' | 'LumberMill' | 'Aquaculture' | 'FishingBoats' | 'SaltpetreWorks' | 'OilWell' | 'QuartzMine';
 
 export interface Yields {
   food: number;
@@ -221,6 +276,8 @@ export interface TileView {
   improvement?: TileImprovement | null;
   /** The tile's road links (core `Tile::road`): bit d links to the neighbour in direction d, 64 marks a road tile. Public and always current on explored tiles. Absent = no road. */
   road?: number;
+  /** River edges along this tile's hex borders (core `Tile::river`): bit d marks a river along the edge shared with neighbour d. Public on explored tiles. Absent = no river. */
+  river?: number;
   /** Own non-city-centre tile occupied by an enemy military unit or barbarian camp: yields and strategic supply from this tile are 0 while occupied. */
   blocked?: boolean;
 }
@@ -238,6 +295,15 @@ export interface PillagePreview {
   improvement: ImprovementKind;
   heal?: number;
   gold?: number;
+  /** An empire with no Gold (the Inca): the payout as Food in this city. */
+  food?: FoodReward | null;
+}
+
+/** A one-off Gold reward paid as Food to an empire that uses no Gold (the Inca). */
+export interface FoodReward {
+  /** Absent for a rival's reward when the city is out of sight. */
+  city?: CityId | null;
+  food: number;
 }
 
 /** What building an improvement does, shown with its production option. */
@@ -255,7 +321,7 @@ export interface WonderPreview { tile: Hex; lost: Yields }
 
 // ---- resources.rs (G11) ----
 
-export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
+export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Fish' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
 export type ResourceClass = 'Bonus' | 'Strategic';
 
 /** One supplying deposit (core `resources::DepositView`). */
@@ -316,6 +382,10 @@ export interface UnitView {
   goto: Hex | null;
   path?: Hex[];
   automation?: Automation | null;
+  /** Owner-only: the enemy city this unit's campaign targets (core `campaigns`). */
+  campaign?: CityId | null;
+  /** Owner-only: this turn's attacks gain the Prepared assault bonus. */
+  prepared?: boolean;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
   needs_orders?: boolean;
@@ -332,6 +402,14 @@ export interface UnitView {
   xp?: number | null;
   /** Own military units only: cumulative XP for the next level; absent at the maximum level. */
   xp_next?: number | null;
+  /** Chosen A/B veteran specializations (public, like `level`). */
+  promotions?: VeteranPerk[];
+  /** Deterministic or player-chosen veteran name (visible only where the unit is visible). */
+  name?: string | null;
+  /** Own units only: battles fought, enemy units destroyed, cities taken (core `Unit::record`). */
+  record?: BattleRecord | null;
+  /** Own ground combat units only: binary A/B specializations ready to pick via `PromoteUnit`. */
+  promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Own units only, occupation lock: the civ this unit is locked in its city against. */
   occupation_lock?: PlayerId | null;
   /** Gold to upgrade now, if possible. */
@@ -390,7 +468,7 @@ export interface ProductionOption {
   buy_blocker?: string | null;
   /** Why buying is blocked, as data (core `economy::BuyBlock`); absent when it isn't blocked. */
   buy_block?: BuyBlock;
-  buy_quote?: { production: Breakdown; gold_percent: number; additional_settler_production: number } | null;
+  buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
   turns: number;
   /** Strategic supply the item uses (1 of this resource) for as long as it exists. */
@@ -403,6 +481,8 @@ export interface ProductionOption {
   improvement?: ImprovementPreview | null;
   /** The current tile income this wonder replaces on completion. */
   wonder?: WonderPreview | null;
+  /** True when completing or buying this item consumes 1 city population (Settlers, and Russian land military under Mass Conscription). */
+  consumes_population?: boolean;
 }
 
 /** Progress a city put into an item it switched away from; it waits for that item only. */
@@ -448,6 +528,8 @@ export interface CityDetail {
   food_construction_paused?: string | null;
   production_stall: ProductionStall | null;
   idle_production_cap: number;
+  /** Progress a building gains here per turn at current yields (core `CityDetail::building_rate`). */
+  building_rate?: number;
   /** Lost next turn if this city stays idle. */
   idle_production_waste: number;
   buy_cost: number | null;
@@ -478,7 +560,7 @@ export interface CityDetail {
   turns_to_heal?: number | null;
   /** An at-war military unit is adjacent, so the city regains no HP at the end of this turn; absent otherwise. */
   heal_blocked?: boolean;
-  /** The city took battle damage on the turn that just resolved (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
+  /** The city took battle damage on the turn that just resolved and was already held by its owner then (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
   attacked_last_turn?: boolean;
   /** Walls, Upgrade Walls and Repair Walls cannot finish or be bought now: the city is under attack (core `rules::cities::walls_work_blocked`). */
   walls_blocked?: boolean;
@@ -532,6 +614,7 @@ export interface CityView {
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
   walls_level?: number;
+  walls_upgrades?: number;
   /** Last observed Walls bar and its full size at this level (core `combat::walls_hp`). Hits land on it before the city's HP; it never heals. */
   walls_hp?: number;
   walls_max_hp?: number;
@@ -551,6 +634,8 @@ export interface CityView {
   constantinople_walls?: boolean;
   /** The Walls of Constantinople under construction here (public through fog): 1 footings, 2 half built, 3 nearly done. */
   constantinople_walls_stage?: number;
+  /** Voluntary raze toggle is active on this city (last observed; cleared on ownership transfer). */
+  razing?: boolean;
   visible: boolean;
   detail: CityDetail | null;
 }
@@ -559,7 +644,7 @@ export interface CityView {
 export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId } | { kind: 'CapitalSacked'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
-export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb';
+export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
 
 export interface PlayerPublic {
   id: PlayerId;
@@ -568,8 +653,6 @@ export interface PlayerPublic {
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;
-  /** Hard (experimental): the opt-in search AI. Omitted when false. */
-  experimental?: boolean;
   team: TeamId;
   is_human: boolean;
   alive: boolean;
@@ -590,6 +673,8 @@ export interface PlayerPublic {
   levy?: { until: number; resources: Resource[] } | null;
   /** A Treatise being paid (public): this empire's Science goes to it, not to research. */
   treatise?: { era: number; price: number; paid: number } | null;
+  /** An Inca Tribute being paid in Food (public): this empire's cities don't grow until it is paid. */
+  food_tribute?: { era: number; price: number; paid: number } | null;
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
@@ -724,6 +809,8 @@ export type ObjectiveFamily = 'Pay' | 'Fight';
 /** What a World Age card costs (core `objectives::Price`). */
 export type AgePrice =
   | { price: 'Gold'; amount: number }
+  /** The Inca (no Gold) pay a Tribute in Food: their cities don't grow until it is paid. */
+  | { price: 'Food'; amount: number }
   | { price: 'Science'; amount: number }
   | { price: 'Veterans'; units: number; level: number }
   | { price: 'Supply'; resources: Resource[]; turns: number }
@@ -819,7 +906,7 @@ export interface Relation {
   declarers: TeamId[];
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
-export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders';
+export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders' | 'Trade';
 
 export interface DealSuggestion {
   acceptable: boolean;
@@ -829,6 +916,10 @@ export interface DealSuggestion {
   affordable: boolean;
   /** True when Easy's seeded inattention would drop the AI's response order this turn. */
   no_answer?: boolean;
+  /** True when this AI policy does not support live deal quoting. */
+  unavailable?: boolean;
+  /** Plain-language explanation when the AI refuses the deal for a public/mutual reason. */
+  reason?: string;
 }
 /** What `BreakTreaty` ends: `Security` an Alliance, `OpenBorders` Open Borders (deals). */
 export type Agreement = 'Security' | 'OpenBorders';
@@ -849,8 +940,10 @@ export interface PeaceProposal {
   relation_version: number;
   /** Deals: Gold that changes hands when the treaty takes effect. Positive: the proposer pays it; negative: the accepting empire pays its absolute value. Omitted when 0. */
   gold?: number;
-  /** Deals: Gold per turn paid for 10 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
+  /** Deals: Gold per turn paid for 30 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
   gold_per_turn?: number;
+  /** Deals: strategic resource supply leased for 30 turns after the deal takes effect. Positive: proposer supplies recipient; negative: recipient supplies proposer. Omitted when empty. */
+  resources?: ResourceTerm[];
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
   consents?: TeamId[];
   /** Views only: the teams whose answer is still awaited (never the proposer). */
@@ -858,11 +951,24 @@ export interface PeaceProposal {
   /** Views and Peace events only: the core's two named teams, including one that already agreed. */
   required_teams?: TeamId[];
 }
-/** An active 10-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
+/** One strategic resource supply lease term in a diplomatic offer (core `diplomacy::ResourceTerm`). */
+export interface ResourceTerm {
+  resource: Resource;
+  amount: number;
+}
+/** An active 30-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
 export interface ActiveGptDeal {
   from: PlayerId;
   to: PlayerId;
   gold_per_turn: number;
+  turns_left: number;
+}
+/** An active 30-turn strategic resource supply lease from a signed diplomatic deal (core `diplomacy::ActiveResourceDeal`). */
+export interface ActiveResourceDeal {
+  from: PlayerId;
+  to: PlayerId;
+  resource: Resource;
+  amount: number;
   turns_left: number;
 }
 /** A war that begins for `team` against `enemy` because Alliances make each side one. */
@@ -958,6 +1064,10 @@ export interface DiplomacyView {
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
   gpt_deals?: ActiveGptDeal[];
+  /** Active strategic resource supply leases involving this team. Omitted when none. */
+  resource_deals?: ActiveResourceDeal[];
+  /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
+  spare_supply?: Record<number, Partial<Record<Resource, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -967,6 +1077,15 @@ interface BarbarianCampView {
   pos: Hex;
   /** Currently in sight (otherwise city identity and owner are current, private facts remembered). */
   visible: boolean;
+}
+
+/** Russia's Scorched Earth action (core `rules::actions::ScorchedEarthView`; own view only). */
+export interface ScorchedEarthView {
+  required: number;
+  standing?: number;
+  improvements: number;
+  strategic_deposits: number;
+  blocker?: string | null;
 }
 
 /** One city's share of the New Fire (core `events::SwarmLoss`). */
@@ -1065,6 +1184,8 @@ interface WildView {
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */
 export interface ActionsView {
   swarm?: SwarmView | null;
+  /** Russia: Scorched Earth (absent once enacted or for other empires). */
+  scorched_earth?: ScorchedEarthView | null;
   sakoku?: SakokuView | null;
   /** Egypt: the Royal Tomb (absent for every other empire). */
   tomb?: TombView | null;
@@ -1092,7 +1213,21 @@ export interface ArmyContribution {
   value: number;
 }
 
+/** Core `campaigns::CampaignView`: one of this player's open campaigns. */
+export interface CampaignView {
+  city: CityId;
+  started: number;
+  /** Members that joined and have died. */
+  lost: number;
+  gathered: boolean;
+  /** Turns of Prepared assault still to come. */
+  prepared_left: number;
+}
+export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
+
 export interface PlayerView {
+  /** Only this player's open campaigns. */
+  campaigns?: CampaignView[];
   /** Extra Gold per turn if this empire gains one city. */
   added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
@@ -1158,6 +1293,8 @@ export interface PlayerView {
   continued_after_victory?: boolean;
   /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
   history?: GameHistory | null;
+  /** Full map terrain in row-major tile order for the post-game map replay (present only when finished). */
+  replay_terrain?: Terrain[];
 }
 
 // ---- buy_city.rs ----
@@ -1193,6 +1330,12 @@ export interface CapitalFallView {
 
 // ---- history.rs ----
 
+/** One city's lifecycle change on the map (core `history::CityHistoryEvent`), for the post-game map replay. */
+export type CityHistoryEvent =
+  | { kind: 'Founded'; turn: number; tile: number; owner: PlayerId; name: string; capital?: boolean }
+  | { kind: 'Transferred'; turn: number; tile: number; owner: PlayerId }
+  | { kind: 'Removed'; turn: number; tile: number };
+
 /** One record per empire per resolved turn plus the landmark events (core `history`). Entry i of a
  *  series describes the state after turn `first_turn + i`. Shown only after the game ends. */
 export interface GameHistory {
@@ -1200,6 +1343,10 @@ export interface GameHistory {
   /** Indexed by player id. */
   empires: EmpireHistory[];
   chronicle?: Chronicle[];
+  /** Per-turn `[tileIndex, newOwner]` ownership deltas, parallel to `empires[p].vp`. */
+  owner_deltas?: [number, PlayerId | null][][];
+  /** City foundings, captures/transfers, and razes in turn order. */
+  city_events?: CityHistoryEvent[];
 }
 
 export interface EmpireHistory {
@@ -1224,7 +1371,7 @@ export interface EmpireHistory {
 export type Chronicle =
   | { kind: 'Founded'; turn: number; player: PlayerId; city: string }
   | { kind: 'Captured'; turn: number; by: PlayerId; from: PlayerId; city: string }
-  | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean }
+  | { kind: 'Razed'; turn: number; by: PlayerId; from: PlayerId; city: string; ordered?: boolean; bombed?: boolean }
   | { kind: 'War'; turn: number; a: TeamId; b: TeamId; by?: TeamId | null }
   | { kind: 'Peace'; turn: number; a: TeamId; b: TeamId }
   | { kind: 'Era'; turn: number; player: PlayerId; era: number; first: boolean }
@@ -1247,12 +1394,14 @@ export type Order =
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
-  /** `gold` / `gold_per_turn` (deals only): positive, the proposer pays; negative, the other team is asked to pay. Omitted when 0. */
-  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number }
+  /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
+  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; resources?: ResourceTerm[] }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
   | { type: 'SetAutoFire'; unit: UnitId; enabled: boolean; target?: Hex | null }
+  /** Free action: join a campaign against an enemy city (`city`) or leave it (`null`); the unit keeps its one order. */
+  | { type: 'SetCampaign'; unit: UnitId; city: CityId | null }
   | { type: 'MoveUnit'; unit: UnitId; to: Hex }
   | { type: 'MoveUnitPath'; unit: UnitId; to: Hex; path: Hex[]; stop_on_block?: boolean }
   /** `until_healed`: rest like Sleep, then wake and ask for orders the turn HP is full. */
@@ -1260,7 +1409,7 @@ export type Order =
   | { type: 'SkipUnit'; unit: UnitId }
   | { type: 'FoundCity'; unit: UnitId }
   | { type: 'DisbandUnit'; unit: UnitId }
-  | { type: 'Raze'; city: CityId }
+  | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }
@@ -1282,6 +1431,10 @@ export type Order =
   | { type: 'BuyTile'; city: CityId; tile: Hex }
   /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, for good (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
+  /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
+  | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
+  /** Rename a level 3+ ground combat veteran (core `Order::RenameUnit`). */
+  | { type: 'RenameUnit'; unit: UnitId; name: string }
   /** Land military unit pillages an at-War empire's improved resource tile (core `Order::Pillage`). */
   | { type: 'Pillage'; unit: UnitId }
   | { type: 'Action'; action: GameAction }
@@ -1299,6 +1452,8 @@ export type Order =
 export type GameAction =
   /** The New Fire (Swarm): offer `goals::AZTEC_NEW_FIRE_POPULATION`, biggest cities first. */
   | { action: 'Swarm' }
+  /** Russia, Scorched Earth: destroy all owned tile improvements (min 20) for +2 permanent VP. */
+  | { action: 'ScorchedEarth' }
   /** Japan, Sakoku: close the country (`close: true`) or reopen it. */
   | { action: 'Sakoku'; close: boolean }
   /** Egypt, the Royal Tomb: start (or resume) the work (`build: true`) or pause it. */
@@ -1370,7 +1525,10 @@ export type Event =
   | { type: 'OrderSuperseded'; decision: SupersededOrder }
   | { type: 'UnitAwakened'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'UnitHealed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
+  | { type: 'HealStopped'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'AutomationStopped'; unit: UnitId; owner: PlayerId; at: Hex; reason: ExploreStopReason }
+  | { type: 'CampaignEnded'; owner: PlayerId; city: CityId; city_name: string; reason: CampaignEnd; turns: number; lost: number; army?: UnitId[] }
+  | { type: 'CampaignStalled'; owner: PlayerId; city: CityId; city_name: string }
   | { type: 'UnitMoved'; unit: UnitId; owner: PlayerId; from: Hex | null; to: Hex | null }
   | { type: 'MoveBlocked'; unit: UnitId; owner: PlayerId; at: Hex | null; toward: Hex | null; reason: string }
   | { type: 'CityReinforced'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; at: Hex }
@@ -1403,7 +1561,7 @@ export type Event =
       /** A melee hit on a unit moving away (G21): no fortification; if it survived, it went on. */
       defender_leaving?: boolean;
     }
-  | { type: 'UnitDestroyed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
+  | { type: 'UnitDestroyed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex; unit_name?: string | null }
   | { type: 'UnitDisbanded'; unit: UnitId; owner: PlayerId; reason: string; }
   | { type: 'SettlerCaptured'; unit: UnitId; from: PlayerId; to: PlayerId; at: Hex }
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }
@@ -1417,7 +1575,10 @@ export type Event =
   /** Team only: Gold one empire gave a teammate, after this turn's purchases. */
   | { type: 'GoldGiven'; from: PlayerId; to: PlayerId; amount: number }
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
-  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean }
+  /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
+  | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
+  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
+  | { type: 'CityRazeTick'; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
@@ -1432,7 +1593,7 @@ export type Event =
   /** A same-turn purchase of this tile lost to another empire's city, decided by `rule`; no Gold was spent. */
   | { type: 'TileBuyLost'; city: CityId; owner: PlayerId; tile: Hex; winner: PlayerId; winner_city: CityId; rule: TileContestRule }
   | { type: 'CityLooted'; city: CityId; owner: PlayerId; at: Hex; gold: number; population_lost: number }
-  | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number }
+  | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number; food?: FoodReward | null }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }
   | { type: 'RuinExplored'; unit: UnitId; owner: PlayerId; at: Hex; reward: RuinReward }
@@ -1445,6 +1606,7 @@ export type Event =
   | { type: 'EraObjectiveScored'; player: PlayerId; era: number; slot: number; objective: string; vp?: number; how?: string }
   /** An empire starts paying a Treatise: its Science goes to the card until `price` is paid. Public. */
   | { type: 'TreatiseBegun'; player: PlayerId; era: number; price: number; paid: number }
+  | { type: 'TributeBegun'; player: PlayerId; era: number; price: number }
   /** An empire's Levy ended. Public. */
   | { type: 'LevyEnded'; player: PlayerId }
   /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
@@ -1454,6 +1616,7 @@ export type Event =
   | { type: 'FactionGoalLost'; player: PlayerId; faction: Faction; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
   | { type: 'SwarmUnleashed'; player: PlayerId; cities: SwarmLoss[] }
+  | { type: 'ScorchedEarth'; player: PlayerId; improvements_destroyed: number; strategic_destroyed: number }
   /** A legacy Sakoku scenario closed the country. Public. */
   | { type: 'SakokuClosed'; player: PlayerId }
   /** India reopened the country after `turns` turn ends closed. Public. */
@@ -1476,16 +1639,19 @@ export type Event =
   | { type: 'BarbarianCampDiscovered'; camp: number; team: TeamId; at: Hex }
   | { type: 'BarbarianScoutSpotted'; unit: UnitId; city: CityId; owner: PlayerId; at: Hex }
   | { type: 'BarbarianRaidLaunched'; camp: number; city: CityId; owner: PlayerId; direction: string }
-  | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number }
+  /** `bombed` (rules 141): blown up by a shot or air strike on the empty camp, for no Gold. */
+  | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean; food?: FoodReward | null }
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
-  | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; at: Hex }
+  | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
+  | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
+  | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
   | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
-  | { type: 'PlayerEliminated'; player: PlayerId }
+  | { type: 'PlayerEliminated'; player: PlayerId; rebels?: number }
   /** A team reached its VP target and now has to hold it for `turns_needed` turns. Public to every player. */
   | { type: 'VictoryHoldStarted'; team: TeamId; vp: number; target: number; turns_needed: number }
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
@@ -1524,6 +1690,18 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
+  /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
+  bombard?: BombardForecast;
+  /** Rules 147: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
+  spill?: BombardForecast;
+}
+
+/** Core `forecast::BombardForecast`: one population per hit, the city destroyed by the hit on its last; an empty camp destroyed outright. No XP, no Gold. */
+export interface BombardForecast {
+  population: number;
+  population_lost: number;
+  destroys: boolean;
+  camp?: boolean;
 }
 
 /** Core `forecast::AirDefenceForecast`: the duel an Air Defence fights in a Fighter's place. The Air Defence takes no damage. */
@@ -1582,8 +1760,6 @@ export interface PlayerSetup {
   difficulty?: AiDifficulty;
   /** Training (AI at Hard only): its battles are searched. Omitted when false. */
   search?: boolean;
-  /** Hard (experimental) (AI at Hard only): the opt-in search AI. Omitted when false. */
-  experimental?: boolean;
 }
 
 export interface GameSetup {
@@ -1639,7 +1815,12 @@ export interface DevelopmentForecast {
 /** An aircraft in a city's hangar (core `view::AircraftView`). */
 /** Core `view::AircraftUpgradeOption`: a line the aircraft can upgrade along now (`via`, the order's `to`), the form it becomes and the Gold. */
 export interface AircraftUpgradeOption { via: UnitKind; to: UnitKind; cost: number }
-export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null; upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null }
+export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; city: CityId; hp: number; level?: number; xp?: number | null; xp_next?: number | null;
+  /** Chosen air veteran specializations (core `rules::promotion`). */ promotions?: VeteranPerk[];
+  /** The two air promotions ready to choose, if any (`Order::PromoteUnit`, a free action). */ promotion_choices?: [VeteranPerk, VeteranPerk] | null;
+  /** Its nose-art name, earned with its third air promotion or chosen by its owner. */ name?: string | null;
+  /** Strikes and air duels fought, enemy units destroyed. */ record?: BattleRecord;
+  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

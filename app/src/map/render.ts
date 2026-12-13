@@ -5,6 +5,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // unit tokens and city banners. Tokens, banners and text are drawn in screen space so they stay
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
+import { noteGameMapDrawn } from '../perfTelemetry';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
@@ -17,7 +18,7 @@ import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, to
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
-import { SELECT_HALO, SELECT_INK, selectionBreath, selectionBurst } from './selectionMark';
+import { SELECT_HALO, SELECT_INK, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
 import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
@@ -27,13 +28,15 @@ import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, bound
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
 import type { MapCue, ReportArrow } from './cues';
-import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
+import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
+import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
-import { miniatureImage } from '../unitArt';
+import { embarkHullImage, miniatureImage } from '../unitArt';
+import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
-import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -47,11 +50,12 @@ import { drawRoads } from './roadArt';
 import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { drawBehindTowns, drawWonderArt, drawWonderBadges } from './wonderArt';
-import { deathPos, hpAt, type CombatPlan, type FxGhost } from './combatFx';
+import { deathPos, hpAt, type CombatPlan, type FxGhost, type FxUnitMotion } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox } from './combatFxDraw';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
-import { drawWaterGlints, idleBoxes, type IdleView } from './idleLife';
+import { drawWaterGlints, embarkedSwellOffset, idleBoxes, type IdleView } from './idleLife';
+import { fogRevealAlpha } from './fogReveal';
 import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
@@ -125,6 +129,14 @@ export function unitOverlapRect(
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
+interface VeteranRibbon { id: number; pos: Hex; name: string; x: number; top: number; w: number; hexPx: number }
+/** True when a veteran's name ribbon would lie over another unit's drawn footprint (`unitOverlapRect`). */
+export function ribbonCoversUnit(rect: Rect, own: number, units: readonly DrawnUnitBox[]): boolean {
+  return units.some((u) => u.id !== own && rectsMeet(rect, u.rect));
+}
+const grow = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m });
+const rectsMeet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 /**
  * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
  * A unit on the city's own tile sits below the banner and does not fade it; hovering or
@@ -137,6 +149,7 @@ export function bannerUnitOverlapAlpha(
   units: readonly DrawnUnitBox[],
   hover: Hex | null,
   selectedUnit: number | null,
+  touch = false,
 ): number {
   let overlapped = false;
   let focused = false;
@@ -145,14 +158,17 @@ export function bannerUnitOverlapAlpha(
     const r = u.rect;
     if (r.x + r.w <= cover.x || r.x >= cover.x + cover.w || r.y + r.h <= cover.y || r.y >= cover.y + cover.h) continue;
     overlapped = true;
-    if (u.id === selectedUnit || (hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
+    // A touch screen has no hover: only a selected unit behind the banner fades it.
+    if (u.id === selectedUnit || (!touch && hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
       focused = true;
       break;
     }
   }
   if (!overlapped) return 1;
   if (focused) return BANNER_FOCUS_ALPHA;
-  if (citySelected) return 1;
+  // On a touch screen no hover can lift the fade again, so a banner a unit merely stands behind stays whole (a phone's
+  // zoom put the capital's name at 42% beside its own starting units).
+  if (citySelected || touch) return 1;
   return BANNER_OVERLAP_ALPHA;
 }
 
@@ -160,8 +176,11 @@ export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, ow
   return isBarbarian(owner) && view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
 
+/** A campaign on the map: the army's tiles, its city, its name and its stage. */
+export interface CampaignArrow { from: Hex[]; to: Hex; label: string; tag: string }
+
 /** `invalid`: the queued order will fail (shown on the unit instead of its order line). */
-export type PendingMark = 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
+export type PendingMark = 'campaign' | 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
 
 export interface RenderInput {
   view: PlayerView;
@@ -177,6 +196,10 @@ export interface RenderInput {
   pulseTime?: number;
   /** Milliseconds since the selection changed, while its burst plays (null with motion off or once it is over). */
   selectBurstMs?: number | null;
+  /** Quiet ground ripples when a move/attack order is newly queued. */
+  orderConfirms?: readonly { hex: Hex; attack: boolean; ms: number }[];
+  /** Parchment veils lifting off newly explored hexes after discovery. */
+  fogReveals?: readonly { hex: Hex; ms: number }[];
   hover: Hex | null;
   lens?: MapLens;
   lensTiles?: LensTile[];
@@ -192,6 +215,8 @@ export interface RenderInput {
   reportArrow?: ReportArrow | null;
   /** Teammates' map pings (teamPing.ts), with each ring's age for its pulse. */
   pings?: PingMark[];
+  /** Name ribbons unfurling (ribbonUnfurl.ts): unit id to how far open (0 closed, 1 open); absent means open. */
+  ribbonUnfurl?: ReadonlyMap<number, number>;
   celebration?: MapCelebration;
   /** The hovered tile holds the player's own unit or city: draw a select ring, not a path. */
   hoverSelect?: boolean;
@@ -206,6 +231,8 @@ export interface RenderInput {
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
   pendingLines: { from: Hex; to: Hex; attack: boolean }[];
+  /** This seat's campaigns: a broad arrow from the army to its city (drawn under units). */
+  campaigns?: CampaignArrow[];
   pendingMarks: Map<number, PendingMark>;
   /** Stops the player placed on the selected unit's exact route (Shift+right-click), marked where the drawn route passes them. */
   routeStops?: Hex[];
@@ -228,6 +255,12 @@ export interface RenderInput {
   unitPos: Map<number, { x: number; y: number }>;
   /** Combat playback (combatFx.ts): world-pixel offsets for lunges and flinches, units that fell this turn, and the effects at `t` ms. */
   unitShift?: Map<number, { x: number; y: number }>;
+  /** Opt-in animated spritesheet motion state per unit (combatFx.ts / MapCanvas.tsx). */
+  unitMotion?: Map<number, FxUnitMotion>;
+  /** Resolved opt-in spritesheet experiment mode (resolved once per mount; omitted / 'off' in static playtests). */
+  spriteMode?: UnitSpriteMode;
+  /** Whether opt-in looping idle animation is enabled. */
+  spriteIdle?: boolean;
   ghosts?: FxGhost[];
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
@@ -300,6 +333,18 @@ export function terrainStats(): TerrainCache['lastStats'] | null {
   let last: TerrainCache | null = null;
   for (const c of caches.values()) last = c;
   return last ? { ...last.lastStats } : null;
+}
+
+/**
+ * Audit cached terrain backing stores across every live `TerrainCache` (called on `visibilitychange`
+ * return or `contextrestored`). Returns true when any cache dropped or rebuilt canvases.
+ */
+export function recoverTerrainCaches(forceReset = false): boolean {
+  let recovered = false;
+  for (const c of caches.values()) {
+    if (c.auditBackingStores(forceReset)) recovered = true;
+  }
+  return recovered;
 }
 
 function labelsFor(view: PlayerView): MapLabel[] {
@@ -485,7 +530,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; ring: SelectionRing | null; ambient: Rect[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -516,6 +561,24 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const idleView: IdleView | null = inp.idle ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
   const idleT = inp.idleT ?? inp.time;
   const idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
+  // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts).
+  if (inp.fogReveals?.length) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = S.unexplored;
+    for (const r of inp.fogReveals) {
+      const a = fogRevealAlpha(r.ms);
+      if (a === null) continue;
+      const wp = hexToPixel(r.hex, HEX_SIZE);
+      const p = worldToScreen(cam, w, h, wp.x, wp.y);
+      if (p.x < -hexPx * 2 || p.x > w + hexPx * 2 || p.y < -hexPx * 2 || p.y > h + hexPx * 2) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      hexPath(ctx, p.x, p.y, hexPx * 1.03);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   const siege = inp.siege ?? NO_SIEGE;
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
@@ -987,6 +1050,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
   }
 
+  for (const c of inp.campaigns ?? []) drawCampaignArrow(ctx, S, look, c, hxCenter, (x, y) => worldToScreen(cam, w, h, x, y), hexPx);
+
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
     const a = S2(l.from);
@@ -1003,6 +1068,27 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2);
     ctx.fillStyle = l.attack ? S.ink.attack : S.ink.route;
     ctx.fill();
+  }
+
+  // Quiet ground confirmation ripples when a move/attack order is newly queued.
+  for (const c of inp.orderConfirms ?? []) {
+    const ring = orderConfirmRing(c.ms);
+    if (!ring) continue;
+    const p = S2(c.hex);
+    const rad = hexPx * ring.scale;
+    const stroke = c.attack ? S.ink.attack : SELECT_INK;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+    ctx.globalAlpha = ring.alpha * 0.52;
+    ctx.strokeStyle = SELECT_HALO;
+    ctx.lineWidth = Math.max(2.0, hexPx * 0.064);
+    ctx.stroke();
+    ctx.globalAlpha = ring.alpha;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(1.2, hexPx * 0.036);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Painted ruins sit on the land beneath counters and banners; remembered art is authored at 60%.
@@ -1053,6 +1139,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Selection mark under the token (unit or hangar aircraft), else city.
   const pulse = selectionBreath(inp.pulseTime ?? inp.time, !inp.pulseTime);
+  const orbit = selectionOrbit(inp.pulseTime ?? inp.time, !inp.pulseTime);
   const burst = inp.selectBurstMs != null ? selectionBurst(inp.selectBurstMs) : null;
   let ring: SelectionRing | null = null;
   const ringAt = (x: number, y: number): void => { ring = { x, y, r: selectionReach(hexPx, inp.selectBurstMs != null) }; };
@@ -1063,15 +1150,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const wp = inp.unitPos.get(selUnit.id) ?? hxCenter(selUnit.pos);
     const p = worldToScreen(cam, w, h, wp.x, wp.y);
     if (!isFar(hexPx)) p.y -= liftOf(selUnit, p.x, p.y);
-    drawSelection(ctx, p.x, p.y, hexPx, pulse, burst);
+    drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst);
     ringAt(p.x, p.y);
   } else if (inp.selectedAir != null && !inp.fx?.plan.shots.some((s) => s.shooter === inp.selectedAir && aircraftPassProgress(s, inp.fx!.t) != null)) {
     const plane = view.aircraft?.find((a) => a.id === inp.selectedAir);
     const home = plane && view.cities.find((c) => c.id === plane.city);
-    if (home) { const p = S2(home.pos); drawSelection(ctx, p.x, p.y, hexPx, pulse, burst); ringAt(p.x, p.y); }
+    if (home) { const p = S2(home.pos); drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst); ringAt(p.x, p.y); }
   } else if (selCity) {
     const p = S2(selCity.pos);
-    drawSelection(ctx, p.x, p.y, hexPx, pulse, burst);
+    drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst);
     ringAt(p.x, p.y);
   }
 
@@ -1116,7 +1203,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (motion && motion.sx !== 1) ctx.restore();
     if (siege.has(c.id)) {
       const bar = cityBar(c);
-      drawSiegeBar(ctx, far.x, far.y - far.seal.ay + far.seal.h + 2, Math.max(30, far.seal.w), bar.value, bar.max, FONTS[look].sans, false, bar.walls);
+      drawSiegeBar(ctx, far.x, far.y - far.seal.ay + far.seal.h + 2, Math.max(30, far.seal.w), bar.value, bar.max, FONTS[look].sans, false, bar.walls, cityExposed(view, c) ? c.population : 0);
     }
   }
 
@@ -1161,6 +1248,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const drawnUnits: DrawnUnitBox[] = [];
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
+  // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
+  const ribbons: VeteranRibbon[] = [];
   let order: UnitView[];
   const selAir = inp.selectedAir ?? null;
   const uoc = vc.unitOrder;
@@ -1177,6 +1266,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
   if (inp.march?.size && !far) drawMarchDust(ctx, inp.march, (p) => worldToScreen(cam, w, h, p.x, p.y), tw, z, dpr);
+  let spriteIdleVisible = false;
   for (const unit of order) {
     const fxHp = fxNow ? hpAt(fxNow.plan, `u${unit.id}`, fxNow.t) : undefined;
     const u = fxHp !== undefined && fxHp !== unit.hp ? { ...unit, hp: fxHp } : unit;
@@ -1208,8 +1298,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }
+    const faction = factionOf.get(u.owner);
+    const animFrame = !far ? resolveUnitAnimFrame(u, faction, inp) : null;
+    if (animFrame && inp.spriteIdle && inp.idle && !inp.unitMotion?.has(u.id)) {
+      const r = animatedFigureRect(animFrame.meta, x, y, tw);
+      if (r.x + r.w > 0 && r.x < w && r.y + r.h > 0 && r.y < h) spriteIdleVisible = true;
+    }
     const stride = inp.march?.get(u.id);
-    if (stride) y += stride.lift * z;
+    // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
+    if (stride && !animFrame) y += stride.lift * z;
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     if (far) {
@@ -1235,9 +1332,16 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       continue;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, factionOf.get(u.owner));
+    const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
     drawnUnits.push({ id: u.id, pos: u.pos, rect: unitOverlapRect(x, y, tw, hasMini, u.military, u.hp < 100) });
-    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), factionOf.get(u.owner), strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id));
+    const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+    const embarked = unitTile?.terrain === 'Coast';
+    if (embarked && inp.idle && !inp.unitPos.has(u.id)) {
+      y += embarkedSwellOffset(u.id, idleT, hexPx, false);
+    }
+    // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
+    const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
+    drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, strengthCue, siegePropFor(view, u), hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null);
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   }
   // A natural wonder's bonus pill that a resting counter would hide goes above the units (still under the banners).
@@ -1259,6 +1363,19 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.restore();
   }
 
+  // A ribbon that would cover another unit (its roundel or figure) waits for open ground, like one under a city banner;
+  // the selected or hovered veteran shows its name over a neighbour, drawn last (a city banner still hides it: `nameRoom`).
+  // The ribbons drawn this frame (ids), so a newly named veteran's unfurl starts when it is first on screen.
+  const ribbonIds: number[] = [];
+  const focusRibbon = (r: VeteranRibbon) => r.id === inp.selectedUnit || (inp.hover != null && r.pos.q === inp.hover.q && r.pos.r === inp.hover.r);
+  for (const r of [...ribbons].sort((a, b) => Number(focusRibbon(a)) - Number(focusRibbon(b)))) {
+    const layout = veteranNameLayout(ctx, look, r.name, r.x, r.top, r.w, r.hexPx);
+    if (!focusRibbon(r) && ribbonCoversUnit(layout.rect, r.id, drawnUnits)) continue;
+    ribbonIds.push(r.id);
+    const open = inp.ribbonUnfurl?.get(r.id) ?? 1;
+    if (open > 0) drawVeteranName(ctx, layout, open);
+  }
+
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
   if (inp.pingArmed && inp.hover && tileIndex(inp.hover, W, H) >= 0) drawPingGhost(ctx, S2(inp.hover), hexPx, S.tone.vellum);
@@ -1272,6 +1389,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // Zoomed in, every banner above the units; a city under attack also wears its alarm: a ring
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
+  const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   for (const { c, spec, x, y, fs, alpha, meters, cover, far: city } of banners) {
     const level = siege.get(c.id);
     if (city) {
@@ -1282,7 +1400,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       drawSiegeBadge(ctx, city.x + rad * 0.85, city.y - rad * 0.85, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
-      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit);
+      const overlapAlpha = bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit, touchBanners);
       const baseAlpha = alpha * (motion?.alpha ?? 1);
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
@@ -1294,7 +1412,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
         ctx.globalAlpha = healthAlpha;
-        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls);
+        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0);
         if (meters.length) {
           ctx.globalAlpha = drawAlpha;
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
@@ -1318,6 +1436,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           // A Walls bar sits on a dark track with a small tower at its left end, so a rival's stone fill never reads as empty (UI review, PR 212).
           ctx.fillStyle = bar.walls ? WALLS_TRACK : TOKEN_INK.atlas.paper; ctx.fillRect(bx, by, bw, 4);
           ctx.fillStyle = bar.walls ? WALLS_STONE : healthColor(f); ctx.fillRect(bx, by, bw * f, 4);
+          // Rules 141: at 0 health with nobody inside, the empty bar shows the population the next hits kill.
+          if (!bar.walls && cityExposed(view, c)) drawPopulationNotches(ctx, bx, by, bw, 4, c.population);
           ctx.strokeStyle = TOKEN_INK.atlas.ink; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 4);
           if (bar.walls) {
             // The banner's own Walls icon, not a second drawing of it (art review, PR 212).
@@ -1526,6 +1646,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   perf.frames++;
   perf.drawMs += ms;
   noteMapDraw(ms, terrain.lastWorkMs);
+  noteGameMapDrawn();
   perf.workMs += terrain.lastWorkMs;
   perf.maxMs = Math.max(perf.maxMs, ms);
   // City banners, so hover cards can keep clear of them (a card over your own city's banner hides it).
@@ -1539,13 +1660,22 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits,
-    idle: idleLive > 0, ring, ambient };
+    idle: idleLive > 0, spriteIdle: spriteIdleVisible, ring, ambient, ribbonIds };
 }
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
 export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null): BannerMeter[] {
+  if (c.razing) {
+    return [{
+      kind: 'production',
+      fraction: 1,
+      text: `Raze ${c.population}t`,
+      bad: true,
+      icon: 'goal-new-fire',
+    }];
+  }
   const growth = growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb stops every city: growth is paused, and the production meter is the tomb's mark and count.
@@ -1558,7 +1688,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
     out.push({ kind: 'production', fraction: q24(tomb.turns / Math.max(1, tomb.target)), text: tombChip(tomb), paused: true, icon: GOAL_CITY_ICON.tomb, inkIcon: true });
     return out;
   }
-  const production = productionProgress(c);
+  const production = productionProgress(c, faction);
   // Occupation lock experiment: a frozen city shows the seal of a held city, not the red Build prompt.
   if (production && c.occupation_lock != null) out.push({ kind: 'production', fraction: 0, text: 'Held', paused: true, icon: 'fortify', inkIcon: true });
   else if (production && chosen && !sameItem(chosen, c.detail?.producing ?? null)) {
@@ -1625,10 +1755,15 @@ function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: n
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
       return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity }];
     }
-    // Own cities only (rivals' Food, borders and production are private): growth, border and
-    // production meters, readable from normal zoom in, so the player can watch them without
-    // opening the city.
-    const meters = mine && c.visible && hexPx >= 20 ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb) : [];
+    // Own cities get growth & production meters; any visible city being razed (own or rival)
+    // shows its razing countdown so everyone with sight sees it (Pillar 5).
+    const meters = c.visible && hexPx >= 20
+      ? (mine
+        ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb)
+        : c.razing
+          ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
+          : [])
+      : [];
     const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population))));
     return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null }];
   });
@@ -1767,6 +1902,30 @@ export function idleClipBoxes(view: PlayerView, cam: Camera, w: number, h: numbe
   return idleBoxes(view, t, { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr: 1 });
 }
 
+/** Screen-space CSS pixel boxes covering active ground order-confirmation ripples for clipped repaints. */
+export function orderConfirmClipBoxes(confirms: readonly { hex: Hex }[], cam: Camera, w: number, h: number): Rect[] {
+  if (!confirms.length) return [];
+  const hexPx = HEX_SIZE * cam.zoom;
+  const half = hexPx * 1.15 + 6;
+  return confirms.map((c) => {
+    const wp = hexToPixel(c.hex, HEX_SIZE);
+    const p = worldToScreen(cam, w, h, wp.x, wp.y);
+    return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+  });
+}
+
+/** Screen-space CSS pixel boxes covering newly explored hexes while their parchment veil lifts. */
+export function fogRevealClipBoxes(reveals: readonly { hex: Hex }[], cam: Camera, w: number, h: number): Rect[] {
+  if (!reveals.length) return [];
+  const hexPx = HEX_SIZE * cam.zoom;
+  const half = hexPx * 1.08 + 4;
+  return reveals.map((r) => {
+    const wp = hexToPixel(r.hex, HEX_SIZE);
+    const p = worldToScreen(cam, w, h, wp.x, wp.y);
+    return { x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 };
+  });
+}
+
 /**
  * Where the hover mark and the route preview draw, in CSS pixels: what a frame repaints when only the tile under
  * the pointer changed (MapCanvas clips to these boxes for the old and the new hover instead of redrawing the map).
@@ -1809,16 +1968,18 @@ export function ambientClipRects(ring: SelectionRing | null, ambient: readonly R
   return out;
 }
 
-/** How far the selection mark reaches from its centre (screen CSS pixels), halo included; while the burst plays, its widest ring. */
+/** How far the selection mark reaches from its centre (screen CSS pixels), halo and orbiting bead included; while the burst plays, its widest ring. */
 function selectionReach(hexPx: number, bursting: boolean): number {
   const edge = hexPx * 0.97 + selectionHalo(hexPx) / 2;
-  return Math.max(selectionRadius(hexPx) + 4, bursting ? edge * 2.4 + 2 : edge) + 1;
+  const orbPad = Math.max(2.3, Math.min(3.8, hexPx * 0.085)) + 3.5;
+  return Math.max(selectionRadius(hexPx) + 1.5 + orbPad, bursting ? edge * 2.4 + 2 : edge) + 1;
 }
 const selectionHalo = (hexPx: number) => Math.max(3, Math.min(6, hexPx * 0.2));
 
-/** The selection: a bright white tile edge on a dark halo, a breathing wash, a ring round the token, and the burst when it changes (see selectionMark.ts). */
-function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexPx: number, pulse: number, burst: { scale: number; alpha: number } | null) {
+/** The selection: a bright white tile edge on a dark halo, a calm breathing wash, a ring with a slow orbiting compass bead, and the burst when it changes (see selectionMark.ts). */
+function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexPx: number, pulse: number, orbit: number | null, burst: { scale: number; alpha: number } | null) {
   const r = selectionRadius(hexPx);
+  const ringR = r + 1.5;
   const halo = selectionHalo(hexPx), line = halo * 0.5;
   ctx.save();
   ctx.translate(x, y);
@@ -1826,27 +1987,64 @@ function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexP
   ctx.beginPath();
   hexPath(ctx, 0, 0, hexPx * 0.97);
   ctx.fillStyle = SELECT_INK;
-  ctx.globalAlpha = 0.12 + 0.16 * pulse;
+  ctx.globalAlpha = 0.09 + 0.11 * pulse;
   ctx.fill();
   ctx.globalAlpha = 0.9;
   ctx.strokeStyle = SELECT_HALO;
   ctx.lineWidth = halo;
   ctx.stroke();
-  ctx.globalAlpha = 0.8 + 0.2 * pulse;
+  ctx.globalAlpha = 0.82 + 0.18 * pulse;
   ctx.strokeStyle = SELECT_INK;
   ctx.lineWidth = line;
   ctx.stroke();
   // A ring round the token itself, so the unit (not just its tile) is marked.
   ctx.beginPath();
-  ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, ringR, 0, Math.PI * 2);
   ctx.globalAlpha = 0.85;
   ctx.strokeStyle = SELECT_HALO;
   ctx.lineWidth = line + 1.6;
   ctx.stroke();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.92;
   ctx.strokeStyle = SELECT_INK;
   ctx.lineWidth = line;
   ctx.stroke();
+  // A slow orbiting white compass bead with a fine tapered tail along the ring.
+  if (orbit !== null) {
+    const tail = 0.62;
+    const steps = 6;
+    ctx.lineCap = 'round';
+    // Pass 1: continuous dark halo behind the tail, then Pass 2: smooth tapered white ink on top (no seam lines).
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, orbit - tail, orbit);
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = SELECT_HALO;
+    ctx.lineWidth = line + 2.4;
+    ctx.stroke();
+    for (let s = 0; s < steps; s++) {
+      const a0 = orbit - tail * ((steps - s) / steps);
+      const a1 = orbit - tail * ((steps - s - 1) / steps);
+      const frac = (s + 1) / steps;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, a0, a1);
+      ctx.globalAlpha = frac * 0.95;
+      ctx.strokeStyle = SELECT_INK;
+      ctx.lineWidth = line + 0.8 * frac;
+      ctx.stroke();
+    }
+    const ox = Math.cos(orbit) * ringR;
+    const oy = Math.sin(orbit) * ringR;
+    const orbR = Math.max(2.3, Math.min(3.8, hexPx * 0.085));
+    ctx.beginPath();
+    ctx.arc(ox, oy, orbR + 1.4, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = SELECT_HALO;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ox, oy, orbR, 0, Math.PI * 2);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = SELECT_INK;
+    ctx.fill();
+  }
   if (burst) {
     ctx.beginPath();
     hexPath(ctx, 0, 0, hexPx * 0.97 * burst.scale);
@@ -1866,7 +2064,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, x: number, y: number, hexP
 interface StrengthCue { sel: UnitView; selFaction?: Faction; targets: Set<number>; neutralBarbarians: boolean }
 
 /** Pending-order badges are icons (the same ones the panels use), each with a plain-text label for accessibility tooling. */
-export const MARK_ICON: Record<PendingMark, string> = { explore: 'unit-scout', move: 'mark-move', sleep: 'mark-sleep', heal: 'mark-heal', skip: 'mark-skip', found: 'mark-found', disband: 'ui-cross', ranged: 'unit-archer', upgrade: 'ui-trend-up', invalid: 'mark-invalid' };
+export const MARK_ICON: Record<PendingMark, string> = { campaign: 'mark-campaign', explore: 'unit-scout', move: 'mark-move', sleep: 'mark-sleep', heal: 'mark-heal', skip: 'mark-skip', found: 'mark-found', disband: 'ui-cross', ranged: 'unit-archer', upgrade: 'ui-trend-up', invalid: 'mark-invalid' };
 
 /** Occupation lock experiment: a padlock on the token's top-left shoulder (the right is the order badge, the left foot the rank), so a unit a rule holds in place looks held before it is asked to move. */
 function drawLockMark(ctx: CanvasRenderingContext2D, look: LookId, x: number, y: number, w: number) {
@@ -1889,9 +2087,45 @@ export function drawFortifyMark(ctx: CanvasRenderingContext2D, x: number, y: num
   if (ic) ctx.drawImage(ic, x, y, 12, 12);
 }
 
-function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false) {
-  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr);
-  else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction);
+function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: RenderInput): UnitAnimFrame | null {
+  const mode = inp.spriteMode;
+  if (!mode || mode === 'off' || inp.reducedMotion) return null;
+  const kind = u.kind as UnitKind;
+  const barb = isBarbarian(u.owner);
+  const meta = unitAnimMeta(kind, faction, mode, barb);
+  if (!meta) return null;
+  const m = inp.unitMotion?.get(u.id);
+  if (m?.kind === 'attack' && m.dtFromContactMs !== undefined) {
+    const reqKind = meta.cycles.attack?.attackKind;
+    if (reqKind && m.attackKind && reqKind !== m.attackKind) return null;
+    const elapsed = syncedAttackElapsedMs(meta, m.facing, m.dtFromContactMs);
+    if (elapsed !== null) {
+      return unitAnimFrame(kind, faction, { cycle: 'attack', facing: m.facing, elapsedMs: elapsed }, mode, barb);
+    }
+  }
+  if (m?.kind === 'move') {
+    return unitAnimFrame(kind, faction, { cycle: 'move', facing: m.facing, elapsedMs: m.elapsedMs }, mode, barb);
+  }
+  if (inp.spriteIdle && inp.idle) {
+    const clock = inp.idleT ?? inp.time;
+    const phase = (u.id * 373) % 4000;
+    return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode, barb);
+  }
+  return null;
+}
+
+function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null) {
+  if (embarked) {
+    const hull = embarkHullImage();
+    if (hull) {
+      const g = miniatureGeometry(w);
+      const hullSize = g.S * 1.15;
+      // Align the open midship deck right beneath the miniature's feet so the unit rides inside the boat.
+      ctx.drawImage(hull, x - hullSize / 2, y + g.baseDy - hullSize * 0.48, hullSize, hullSize);
+    }
+  }
+  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, u.kind as UnitKind, u.military, x, y, w, dpr, animFrame);
+  else drawToken(ctx, look, u.kind as UnitKind, mapPlayerColor(u.owner), u.military, x, y, w, dpr, u.owner, 1, faction, animFrame);
   // A unit an Engineer covers wears its siege gear in front of its feet, on the hex's right side and always inside the hex: the
   // stack already fills the hex, so the gear overlaps its own figure rather than the unit on the next hex (user, 2026-10-19).
   const gear = prop && hexBox ? siegePropImage(prop) : null;
@@ -1911,6 +2145,8 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   }
   if (u.hp < 100) drawTokenHealth(ctx, look, u.hp, x, y, w, drop);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x, y, w, faction);
+  // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.
+  if (names && u.name && u.military) names.out.push({ id: u.id, pos: u.pos, name: u.name, x, top: veteranNameTop(y, w, drop), w, hexPx: names.hexPx });
   // Rome: a veteran that founds the Colonia Victrix wears its laurel on a gilt-ringed seal over the token's head (16 px or more),
   // clear of the owner roundel (upper left) and the order badge (upper right).
   if (colonia) drawColoniaSeal(ctx, x, y - w * 1.12, w, dpr);
@@ -2061,4 +2297,118 @@ export function cityArtCovers(view: PlayerView, toScreen: (p: { x: number; y: nu
     const footprintScale = hasWall ? p.ringScale : p.townScale;
     return [{ ...townCover(toScreen({ x: base.x + p.dx, y: base.y + p.dy }), HEX_SIZE * zoom, footprintScale), tile }];
   });
+}
+
+let campaignHatch: { size: number; pattern: CanvasPattern } | null = null;
+/** The atlas hatching of a campaign arrow: the accent, crossed with darker diagonal strokes. */
+function hatchPattern(ctx: CanvasRenderingContext2D, size: number): CanvasPattern | string {
+  if (campaignHatch?.size === size) return campaignHatch.pattern;
+  if (typeof document === 'undefined') return CAMPAIGN_INK;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return CAMPAIGN_INK;
+  g.fillStyle = CAMPAIGN_INK;
+  g.fillRect(0, 0, size, size);
+  g.strokeStyle = CAMPAIGN_HATCH;
+  g.lineWidth = size * 0.3;
+  for (const o of [-size, 0, size]) { g.beginPath(); g.moveTo(o, size); g.lineTo(o + size, 0); g.stroke(); }
+  const pattern = ctx.createPattern(c, 'repeat');
+  if (!pattern) return CAMPAIGN_INK;
+  campaignHatch = { size, pattern };
+  return pattern;
+}
+const CAMPAIGN_INK = '#9a3322';
+const CAMPAIGN_HATCH = '#7a2719';
+const CAMPAIGN_PAPER = '#f2ead8';
+
+/** A campaign on the map, in the atlas manner of a war map: a broad hatched arrow from the army's centre to its
+ * city, stopping short of the city, with the campaign's name along it and its stage on a paper tag by the head. */
+function drawCampaignArrow(ctx: CanvasRenderingContext2D, S: MapStyle, look: LookId, c: CampaignArrow,
+  world: (hx: Hex) => { x: number; y: number }, screen: (x: number, y: number) => { x: number; y: number }, hexPx: number) {
+  if (!c.from.length) return;
+  const pts = c.from.map(world);
+  const a0 = screen(pts.reduce((t, p) => t + p.x, 0) / pts.length, pts.reduce((t, p) => t + p.y, 0) / pts.length);
+  const bw = world(c.to);
+  const b0 = screen(bw.x, bw.y);
+  const dx = b0.x - a0.x, dy = b0.y - a0.y;
+  const len = Math.hypot(dx, dy);
+  // At the walls the standards and the card say it all: no arrow.
+  if (len < hexPx * 1.6) return;
+  const ux = dx / len, uy = dy / len;
+  const a = { x: a0.x + ux * hexPx * 0.45, y: a0.y + uy * hexPx * 0.45 };
+  const b = { x: b0.x - ux * hexPx * 0.7, y: b0.y - uy * hexPx * 0.7 };
+  // A gentle bend, so the straight name stays on the band.
+  const bend = Math.min(len * 0.06, hexPx * 0.6);
+  const ctl = { x: (a.x + b.x) / 2 - uy * bend, y: (a.y + b.y) / 2 + ux * bend };
+  const far = isFar(hexPx);
+  const band = Math.max(far ? 5 : 10, Math.min(28, hexPx * 0.34));
+  const head = band * 1.7;
+  // The body ends where the head begins, along the curve's last tangent.
+  const tx = b.x - ctl.x, ty = b.y - ctl.y, tl = Math.hypot(tx, ty) || 1;
+  const hx = tx / tl, hy = ty / tl;
+  const neck = { x: b.x - hx * head * 0.8, y: b.y - hy * head * 0.8 };
+  ctx.save();
+  ctx.lineCap = 'butt';
+  const body = () => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(ctl.x, ctl.y, neck.x, neck.y); };
+  const tip = (grow: number) => {
+    const w = head * 0.62 + grow;
+    ctx.beginPath();
+    ctx.moveTo(b.x + hx * grow, b.y + hy * grow);
+    ctx.lineTo(neck.x - hx * grow - hy * w, neck.y - hy * grow + hx * w);
+    ctx.lineTo(neck.x - hx * grow + hy * w, neck.y - hy * grow - hx * w);
+    ctx.closePath();
+  };
+  ctx.globalAlpha = 0.88;
+  ctx.strokeStyle = CAMPAIGN_PAPER;
+  ctx.lineWidth = band + 6;
+  body(); ctx.stroke();
+  ctx.fillStyle = CAMPAIGN_PAPER;
+  tip(3); ctx.fill();
+  ctx.globalAlpha = 0.92;
+  ctx.strokeStyle = hatchPattern(ctx, Math.max(5, Math.round(band * 0.42)));
+  ctx.lineWidth = band;
+  body(); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = CAMPAIGN_INK;
+  tip(0); ctx.fill();
+  if (!far) {
+    // The name rides the middle of the band, kept upright.
+    const m = { x: 0.25 * a.x + 0.5 * ctl.x + 0.25 * neck.x, y: 0.25 * a.y + 0.5 * ctl.y + 0.25 * neck.y };
+    let angle = Math.atan2(neck.y - a.y, neck.x - a.x);
+    if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
+    const size = Math.max(9, Math.min(13, band * 0.55));
+    ctx.font = `700 ${size}px ${FONTS[look].sans}`;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(size * 0.2).toFixed(1)}px`;
+    const text = c.label.toUpperCase();
+    if (ctx.measureText(text).width + band * 2 < Math.hypot(neck.x - a.x, neck.y - a.y)) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(angle);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f7f1e3';
+      ctx.fillText(text, 0, 1);
+      ctx.restore();
+    }
+    // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
+    ctx.font = `600 11px ${FONTS[look].sans}`;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
+    const tag = c.tag;
+    const tw = ctx.measureText(tag).width + 16, th = 22;
+    const nx = -uy, ny = ux;
+    const off = band / 2 + th / 2 + 6;
+    const cx = m.x - nx * off, cy = m.y - ny * off;
+    const tx0 = cx - tw / 2, ty0 = cy - th / 2;
+    ctx.fillStyle = '#f7f1e3';
+    ctx.strokeStyle = S.ink.marker;
+    ctx.lineWidth = 1;
+    ctx.fillRect(tx0, ty0, tw, th);
+    ctx.strokeRect(tx0 + 0.5, ty0 + 0.5, tw - 1, th - 1);
+    ctx.fillStyle = S.ink.marker;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, tx0 + tw / 2, ty0 + th / 2 + 0.5);
+  }
+  ctx.restore();
 }

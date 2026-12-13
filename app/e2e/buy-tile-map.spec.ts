@@ -110,6 +110,7 @@ for (const size of SIZES) {
       await panel.getByRole('button', { name: /^Buy a tile/ }).click();
       const point = await hexPoint(page, before.tile);
       await page.mouse.move(point.x, point.y);
+      // gate-allow: desktop still says Click to buy for; a touch screen says Tap
       await expect(page.locator('.tilecard')).toContainText(`Click to buy for ${before.price} Gold`);
       await page.mouse.click(point.x, point.y);
       expect(await placing(page)).toBeNull();

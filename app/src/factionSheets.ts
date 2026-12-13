@@ -40,6 +40,17 @@ export interface FactionSheet {
   identity: string;
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
+  /**
+   * Who may play it as a human seat once paid factions are switched on (`purchases.ts`): `starter` is free to
+   * everyone; `paid` is sold separately or in a bundle. AI seats may always use every faction. Required, so a new
+   * faction has to choose (issue #1589).
+   */
+  tier: 'starter' | 'paid';
+  /**
+   * Marked Beta on the picker tile and sheet. Random skips beta factions for every seat.
+   * Manual picks require host ownership for human seats. AI seats can always use them.
+   */
+  beta?: true;
   /** 2-3 sentence lore paragraph in the existing voice. */
   lore: string;
   /** 1-5 pips each. */
@@ -71,6 +82,8 @@ const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Rome: ['Walls'],
   Sparta: ['Agoge'],
   Athens: ['Library'],
+  Russia: ['Mill'],
+  Inca: ['Roadworks'],
 };
 
 /** Rules a card must state because its numbers cannot: the Agoge's levels. */
@@ -96,6 +109,7 @@ export function sheetCards(faction: Faction): SheetCard[] {
 
 export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Egypt: {
+    tier: 'paid',
     identity: 'The river builds everything',
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',
     ratings: { aggression: 2, economy: 5, complexity: 5 },
@@ -107,17 +121,33 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Strike while it grows or builds the Royal Tomb, take its Food-rich sites, and fight its Chariot Archers in Forest or Hills.',
   },
   Rome: {
+    tier: 'paid',
     identity: 'Veterans found cities',
     lore: 'Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field.',
     ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
       { strength: 'A melee veteran at full health can found a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
+      { strength: `Roman units gain +${RULES.romeBarbarianBonusPercent}% combat strength when fighting barbarians.`, strengthIcon: 'ui-camp' },
       specialRow('Rome', 'unit-legionary'),
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
     ],
     counteredBy: 'Wound a founder before the city appears, claim the site first, or attack the army left behind.',
   },
+  Inca: {
+    tier: 'paid',
+    identity: 'Moneyless labour economy',
+    beta: true,
+    lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
+    ratings: { aggression: 3, economy: 5, complexity: 4 },
+    pairs: [
+      { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
+      { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
+      specialRow('Inca', 'unit-archer'),
+    ],
+    counteredBy: `Raid undefended cities (Inca cannot emergency rush-buy with Gold) and force army builds or take Food cities to knock Inca below +${RULES.incaGranariesNetFood} net Food.`,
+  },
   Aztecs: {
+    tier: 'starter',
     identity: 'War feeds cities',
     lore: 'From Tenochtitlan, a city of canals and causeways, the Mexica fought to take captives. At the New Fire ceremony, torches carried a renewed flame to the cities.',
     ratings: { aggression: 5, economy: 3, complexity: 2 },
@@ -126,6 +156,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Keep your soldiers alive; contest the smaller cities after the rite.',
   },
   Switzerland: {
+    tier: 'starter',
     identity: 'Alpine stewards of coin',
     lore: 'Swiss communities guarded Alpine passes and later developed strong traditions of banking and public finance. In play, that wealth buys buildings and units cheaply but is exposed when a city falls.',
     ratings: { aggression: 1, economy: 5, complexity: 1 },
@@ -137,6 +168,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Capture their cities to take a share of their treasury.',
   },
   India: {
+    tier: 'starter',
     identity: 'The regional courts',
     lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces resist the centre.',
     ratings: { aggression: 2, economy: 4, complexity: 4 },
@@ -149,6 +181,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Capture the Imperial Diwan to take its points. Contest the compact city network.',
   },
   Byzantium: {
+    tier: 'paid',
     identity: 'Buys its empire',
     lore: 'The eastern Roman Empire held Constantinople for a thousand years. It took the Armenian kingdoms of Vaspurakan in 1021 and Ani in 1045 when their kings ceded them for estates and titles.',
     ratings: { aggression: 2, economy: 3, complexity: 4 },
@@ -159,6 +192,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War. Take Constantinople and you take every Byzantine city.',
   },
   Germany: {
+    tier: 'starter',
     identity: 'Industry shapes the land',
     lore: 'Nineteenth-century German-speaking lands became centres of engineering, coal and steel. Their workshops and foundries draw workers from farms to drive industry.',
     ratings: { aggression: 2, economy: 5, complexity: 1 },
@@ -173,6 +207,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Attack early, before their Production builds up.',
   },
   Celts: {
+    tier: 'paid',
     identity: 'Communities of the land',
     lore: 'Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take.',
     ratings: { aggression: 4, economy: 3, complexity: 5 },
@@ -184,18 +219,20 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Garrison your cities and build Walls: a sacked city is gone, but a held one costs the Celts their army.',
   },
   Mongols: {
+    tier: 'paid',
     identity: 'Riders of the steppe',
     lore: 'Mongol horse archers shot at full gallop; the yam relay network linked an empire.',
     ratings: { aggression: 4, economy: 2, complexity: 3 },
     pairs: [
       { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence. You never build or upgrade Walls.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
-      { strength: 'Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
+      { strength: 'Start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Your starting military unit is a Horseman instead of a Spearman. Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
       { strength: `Horsemanship unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
       { strength: 'A city with a Market at least 8 tiles from your capital earns +2 Gold more.', strengthIcon: 'building-market' },
     ],
     counteredBy: 'Attack their cities, which never have Walls. Hold behind Walls with Spearmen and Archers.',
   },
   Sparta: {
+    tier: 'starter',
     identity: 'Raised for war',
     lore: 'Spartan citizens trained for war through the agoge and fought in disciplined hoplite formations, supported by coerced helot labour.',
     ratings: { aggression: 5, economy: 1, complexity: 3 },
@@ -207,6 +244,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Hold behind Walls and deny them kills, so their wounded infantry stay wounded.',
   },
   Athens: {
+    tier: 'starter',
     identity: 'Learning in the agora',
     lore: 'Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury.',
     ratings: { aggression: 1, economy: 4, complexity: 1 },
@@ -217,5 +255,28 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       specialRow('Athens', 'unit-peltast'),
     ],
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
+  },
+  Russia: {
+    tier: 'paid',
+    beta: true,
+    identity: 'Endless land, endless levies',
+    lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',
+    ratings: { aggression: 4, economy: 3, complexity: 3 },
+    pairs: [
+      {
+        strength: 'Mass Conscription: land military units cost 50% Production and 50% Gold.',
+        strengthDetail: 'Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).',
+        price: 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.',
+        strengthIcon: 'unit-spearman',
+        priceIcon: 'milestone-twenty-population',
+      },
+      {
+        strength: 'Zemstvo replaces the Mill and gives +4 Food and +1 Production.',
+        strengthIcon: 'building-mill',
+        onCard: true,
+      },
+      specialRow('Russia', 'unit-cavalry'),
+    ],
+    counteredBy: 'Strike size-1 frontier cities that cannot conscript defenders, pillage their Farms and Zemstvos, and avoid fighting Cossacks beside Russian borders.',
   },
 };

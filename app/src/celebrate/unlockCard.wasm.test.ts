@@ -9,6 +9,7 @@ import type { Faction, PlayerView, TechId } from '../types';
 import { momentsForTurn } from './moments';
 import { contextFromViews, formatEvent } from '../format';
 import { unlockCardFor } from './unlockCard';
+import { queueSchedule } from '../ui/eraResearch';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 const views = new Map<Faction, PlayerView>();
@@ -36,7 +37,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       if (!techHasBenefit(faction, tech)) continue;
       const card = unlockCardFor(view, tech);
       expect(card.tiles.length, `${faction} ${tech}`).toBeGreaterThan(0);
-      for (const tile of card.tiles) if (tile.key && !tile.locked) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it on a chosen tile: .+its holder scores \+2 VP\..*)/);
+      for (const tile of card.tiles) if (tile.key && !tile.locked) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it on a chosen tile: .+its builder scores \+1 VP while holding it\..*)/);
     }
   });
 
@@ -44,9 +45,15 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const sentence = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.sentence).filter(Boolean);
     expect(sentence('India', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Switzerland', 'Masonry')).toEqual([
-      'Build it on a chosen tile: +1 Food in its city, and its holder scores +2 VP.',
+      'Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it.',
       'Build an Alpine Redoubt in any city: +15 city strength in the Ancient era, adjusted by era. Walls cost 100 Production and give +10 city strength',
     ]);
+    // Rome's Castrum only adds a rule to Walls: the card states that rule once and says its numbers match Walls.
+    const castrum = sentence('Rome', 'Masonry').filter((line) => line?.includes('Castrum'));
+    expect(castrum).toEqual(['Build a Castrum in any city: +10 city strength, same as Walls. Upgrading a melee unit here restores 50 health']);
+    expect(sentence('Rome', 'Masonry').join(' ').match(/restores 50 health/g)).toHaveLength(1);
+    // India's Revenue Office card keeps its no-upkeep benefit, which only the comparison states.
+    expect(TECHS.flatMap((tech) => sentence('India', tech)).find((line) => line?.includes('Revenue Office'))).toMatch(/Same as the Market, plus its city pays no city upkeep$/);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
     expect(sentence('Germany', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Germany', 'IronWorking').some((line) => line?.includes('Ruhr Foundry'))).toBe(true);
@@ -60,8 +67,10 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
-      expect.stringMatching(/^Build an Imperial Diwan/),
+      'Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores 2 VP',
     ]);
+    // A goal building says where it is built, never "in any city", and never chains two colons.
+    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital: stronger Walls, worth 2 VP while they stand');
     // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
     expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
       '+1 Food in every city',
@@ -71,9 +80,9 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('India', 'IronWorking')).toEqual(['Upgrade a Workshop to a Forge in a city of 4 or more: +3 Production']);
     expect(sentence('India', 'Horsemanship')).toEqual(['Train a Cataphract in any city: 31 strength, 4 moves']);
     expect(sentence('India', 'Feudalism')[1]).toMatch(/^Train a Pikeman in any city: 29 strength, 2 moves/);
-    expect(sentence('India', 'Philosophy')[0]).toBe('Build it on a chosen tile: +1 Science in its city, and its holder scores +2 VP. Needs a Library in the same city.');
-    expect(sentence('India', 'SteamPower')).toContain('Build it on a chosen tile: +2 Gold in its city, and its holder scores +2 VP. Needs a Bank in the same city and a second in another city.');
-    expect(sentence('India', 'AssemblyLine')).toContain('Build it on a chosen tile: +3 Production in its city, and its holder scores +2 VP. Needs a Factory in the same city.');
+    expect(sentence('India', 'Philosophy')[0]).toBe('Build it on a chosen tile: +1 Science in its city, and its builder scores +1 VP while holding it. Needs a Library in the same city.');
+    expect(sentence('India', 'SteamPower')).toContain('Build it on a chosen tile: +2 Gold in its city, and its builder scores +1 VP while holding it. Needs a Bank in the same city and a second in another city.');
+    expect(sentence('India', 'AssemblyLine')).toContain('Build it on a chosen tile: +3 Production in its city, and its builder scores +1 VP while holding it. Needs a Factory in the same city.');
     // A tech that upgrades an improvement says so, as an effect tile (no item behind it).
     const names = (faction: Faction, tech: TechId) => unlockCardFor(views.get(faction)!, tech).tiles.map((t) => t.name);
     expect(names('India', 'CropRotation')).toContain('Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food)');
@@ -87,9 +96,11 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
 
   it('names the research that continues and the city that builds the unlock', () => {
     const view = structuredClone(views.get('India')!);
-    view.research.current = 'Currency'; view.research.turns_left = 12;
+    view.research.current = 'Currency';
     const card = unlockCardFor(view, 'BronzeWorking');
-    expect(card.next).toEqual({ name: 'Currency', turns: 12, unlocks: 'Revenue Office, Imperial Diwan' });
+    // The same forecast as the research queue (it counts a Treatise being paid).
+    const turns = queueSchedule(view.research, ['Currency'], view.economy.science_per_turn.total, view.turn)[0].turns;
+    expect(card.next).toEqual({ name: 'Currency', turns, unlocks: 'Revenue Office, Imperial Diwan' });
     // The fixture knows BronzeWorking, so its capital can build the Workshop now.
     const cityName = view.cities.find((city) => city.owner === view.me)!.name;
     expect(card.show).toMatchObject({ itemName: 'Workshop', cityName });

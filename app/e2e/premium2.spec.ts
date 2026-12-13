@@ -24,7 +24,6 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // The race headline exists only while a team holds its target: stage a rival's hold so it shows.
     await stageHold(page);
     // The sidebar has one scroll area, with the race headline pinned above its details.
-    const race = page.locator('.panel.vp');
     const scroll = page.locator('.right-sidebar .sidebar-scroll');
     await scroll.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const headlineFit = await scroll.evaluate((el) => {
@@ -34,7 +33,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     expect(headlineFit.top).toBeGreaterThanOrEqual(-1);
     expect(headlineFit.bottom).toBeLessThanOrEqual(1);
     await scroll.evaluate((el) => { el.scrollTop = 0; });
-    await race.getByRole('button', { name: 'Score ledger', exact: true }).click();
+    await page.getByTestId('leader-ribbon-ledger').click();
     const sheet = page.getByTestId('objective-sheet');
     await expect(sheet).toBeVisible();
     const head = sheet.locator('.sl-head'), body = sheet.locator('.sl-body');

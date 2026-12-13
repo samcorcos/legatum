@@ -39,7 +39,7 @@ UH_CREDIT = f'from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.
 
 # Eras are 1-based (1 Ancient .. 9 Future). The ancient-world music holds the first three; from the
 # Renaissance the age-of-sail pieces take over, for two eras (a people's opening track stays in rotation all
-# game). The Machine Age and the World War era have their own music (tools/audio/build_gpl.py).
+# game). The Machine Age and the World War era have their own music (tools/audio/build_pd_audio.py).
 LATER = [4, 5]
 # The Modern and Future eras have electronic scores of their own (Warzone 2100's community soundtracks).
 MODERN = [8, 9]
@@ -161,7 +161,7 @@ def sea():
 
 manifest = json.loads((AUDIO / 'manifest.json').read_text())
 mine = {f'music/{m[0]}.m4a' for m in MUSIC} | {f'fx/{f[1]}.m4a' for f in FX} | {'fx/aircraft.m4a', 'fx/jet.m4a', 'ambience/sea.m4a'}
-manifest = [e for e in manifest if e['file'] not in mine]  # build_gpl.py's entries are kept
+manifest = [e for e in manifest if e['file'] not in mine]  # build_pd_audio.py's entries are kept
 for e in manifest:
     if '0ad/0ad' in e['source'] and e.get('mood'):
         e['eras'] = ANCIENT_ONLY

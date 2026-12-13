@@ -179,7 +179,7 @@ fn a_keshig_shoots_from_where_it_stands_or_charges_but_never_both() {
 fn a_keshig_charge_can_take_a_city_and_its_shot_cannot() {
     let mut s = game(&[0, 1]);
     mongols(&mut s, 0);
-    let c = city(&mut s, 1, hex(5, 4), 1);
+    let c = city(&mut s, 1, hex(5, 4), 2);
     s.cities.get_mut(&c).unwrap().hp = 0;
     let keshig = unit(&mut s, 0, KESHIG_KIND, hex(4, 4));
     let (next, _) = resolve_units(
@@ -204,6 +204,10 @@ fn a_keshig_charge_can_take_a_city_and_its_shot_cannot() {
         ),
     );
     assert_eq!(next.cities[&c].owner, PlayerId(1), "a shot never captures");
+    assert_eq!(
+        next.cities[&c].population, 1,
+        "it kills population (rules 141)"
+    );
 }
 
 #[test]
@@ -348,4 +352,38 @@ fn mongols_horse_discount_exact_integer_costs_and_early_tank_boundary() {
     );
     let quote = economy::buy_quote(&s, &s.cities[&mongol_city], cavalry).expect("quote");
     assert_eq!(quote.production.total, 227);
+}
+
+#[test]
+fn auto_fire_requires_the_mongol_bow_and_an_own_city() {
+    let mut s = game(&[0, 1]);
+    let pos = hex(4, 4);
+    let rider = unit(&mut s, 0, KESHIG_KIND, pos);
+    let order = Order::SetAutoFire {
+        unit: rider,
+        enabled: true,
+        target: None,
+    };
+    let check = |state: &GameState, allowed: bool| {
+        let errors = validate_orders(state, PlayerId(0), std::slice::from_ref(&order));
+        assert_eq!(errors.is_empty(), allowed, "{errors:?}");
+        let (next, events) = resolve_units(state, &orders(0, vec![order.clone()]));
+        assert_eq!(
+            next.units[&rider].standing_order,
+            allowed.then_some(StandingOrder::AutoFire),
+            "{events:?}"
+        );
+    };
+    mongols(&mut s, 0);
+    check(&s, false);
+    city(&mut s, 0, pos, 2);
+    check(&s, true);
+    s.player_mut(PlayerId(0)).faction = Faction::Athens;
+    check(&s, false);
+    mongols(&mut s, 0);
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::MongolsKeshig);
+    check(&s, false);
 }

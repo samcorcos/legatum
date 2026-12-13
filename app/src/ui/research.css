@@ -141,9 +141,9 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .research-takeover .research-head-main > .muted { font: 12px/1.4 var(--sans); }
 .research-takeover .modal-foot { display: none; }
 .tech-tree { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.tree-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 38px; padding: 0 24px; background: var(--field); border-bottom: 1px solid var(--rule-2); font: 12px/1.35 var(--sans); }
+.tree-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 0 24px; background: var(--field); border-bottom: 1px solid var(--rule-2); font: 12px/1.35 var(--sans); }
 .tree-toolbar nav { display: flex; align-items: center; flex: none; }
-.tree-toolbar .btn { padding: 5px 10px; min-height: 30px; font-size: 12px; }
+.tree-toolbar .btn { font-size: 12px; }
 .tree-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; flex: 1; }
 .tree-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .tree-canvas { position: relative; isolation: isolate; }
@@ -151,23 +151,24 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-era.current { background: rgba(190, 160, 90, .07); }
 .tree-era-head { position: sticky; top: 0; z-index: 2; padding: 6px 24px; background: var(--panel); height: 44px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
 .tree-era-head b { font: 600 20px/1 var(--display); }
-.tree-era-head span { font: 11px/1.3 var(--sans); color: var(--ink-2); }
+.tree-era-head > span { font: 11px/1.3 var(--sans); color: var(--ink-2); }
+.tree-era-head .tree-era-pips { display: inline-flex; margin-left: 10px; vertical-align: middle; pointer-events: auto; } /* the era band ignores the pointer; its count tip must not */
+.tree-era-head .tree-era-pips .vh-pips { --pip: 7px; --pip-gap: 3px; }
+.tree-era.current .tree-era-pips .vh-pips i.on, .tree-list-era.current .tree-era-pips .vh-pips i.on { background: var(--gilt); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
 .tree-era.current .tree-era-head { border-bottom: 2px solid var(--gold, #a98b43); }
 .tree-links { position: absolute; inset: 0; pointer-events: none; }
-.tree-links path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; opacity: .28; }
-.tree-node { position: absolute; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-align: left; cursor: pointer; font-family: var(--sans); scroll-margin: 62px 24px 24px; }
+.tree-links path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; }
+.tree-node { position: absolute; display: flex; flex-direction: column; align-items: stretch; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink); text-align: left; cursor: pointer; font-family: var(--sans); scroll-margin: 62px 24px 24px; }
 .tree-node:hover { border-color: var(--ink); }
 .tree-node:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.tree-node.selected { border: 2px solid var(--ink); padding: 11px 13px; box-shadow: 3px 3px 0 var(--rule-2); }
-.tree-node.locked { background: var(--panel); color: var(--ink-2); border-style: dashed; }
-.tree-node.known { background: var(--panel); color: var(--ink-2); }
+.tree-node.locked { color: var(--ink-2); border-style: dashed; }
+.tree-node.known { color: var(--ink-2); }
 .tree-node.known img { opacity: .6; }
-.tree-node.researching { border: 2px solid #3c697b; padding: 11px 13px; background: #e4ebdf; }
+.tree-node.researching { border: 2px solid #3c697b; background: #e4ebdf; }
 .tree-node.queued { border-color: #3c697b; }
-.tn-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tn-head b { font: 600 22px/1.05 var(--display); }
+.tn-head { display: flex; justify-content: space-between; gap: 8px; }
 
-.tn-badge { position: absolute; top: -4px; right: -12px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #3c697b; color: #fff; border: 2px solid var(--panel); font: 700 14px/1 var(--sans); box-shadow: 0 0 0 1px #3c697b; }
+.tn-badge { position: absolute; display: grid; place-items: center; border-radius: 50%; background: #3c697b; color: #fff; border: 2px solid var(--panel); font: 700 14px/1 var(--sans); box-shadow: 0 0 0 1px #3c697b; }
 .tn-bar { height: 3px; position: absolute; bottom: 0; left: 0; right: 0; background: #cad7d5; }
 .tn-bar i { display: block; height: 100%; background: #3c697b; }
 .tree-inspector { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--rule-2); background: var(--field); }
@@ -205,7 +206,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   .tree-action:has(> b) > b { flex: 1; white-space: nowrap; }
   .tree-action:has(> b) .btn { width: auto; min-height: 34px; }
 }
-.tree-note { flex: none; padding: 5px 24px; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
+.tree-note { flex: none; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
 @media (max-width: 700px) {
   .research-takeover .modal-head { padding: 8px 12px; }
   .research-takeover .modal-head h2 { font-size: 24px; }
@@ -222,7 +223,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   .tree-action { padding: 8px 12px; flex-direction: row; align-items: center; }
   .tree-action > b { flex: 1; }
   .tree-action .btn { flex: 1; width: auto; font-size: 10px; }
-  .tree-era-head b, .tree-era-head span { position: sticky; left: 12px; align-self: flex-start; max-width: calc(100vw - 36px); }
+  .tree-era-head > b, .tree-era-head > span { position: sticky; left: 12px; align-self: flex-start; max-width: calc(100vw - 36px); }
   .tree-note { padding: 4px 12px; font-size: 9px; }
 }
 
@@ -235,13 +236,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .research-takeover .advisor-card.in-dialog { position: static; order: 3; flex: none; box-shadow: none; border: 0; border-top: 1px solid var(--rule-2); }
 .research-takeover .advisor-card.in-dialog .advisor-dialog-why { display: none; }
 .research-takeover .advisor-card.in-dialog .advisor-step { white-space: normal; overflow: visible; }
-
-/* Branching cards keep text readable; smaller windows scroll instead of shrinking the benefits. */
-.tree-node { gap: 4px; padding: 9px 12px; border-radius: 2px; }
-.tree-node.selected, .tree-node.researching { padding: 8px 11px; }
-.tn-head b { font-size: 20px; }
-
-.tree-links path { opacity: .48; stroke-linejoin: round; }
+.tree-links path { opacity: .48; stroke-linejoin: round; transition: opacity 150ms ease, stroke 150ms ease, stroke-width 150ms ease; }
 .tree-links path.selected-path { opacity: 1; stroke: #9b732c; stroke-width: 2.5; }
 .tree-requirements { margin-top: 14px; font: 12px/1.5 var(--sans); }
 .tree-requirements h4 { margin-bottom: 4px; }
@@ -251,7 +246,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 
 /* Cards fit the window: five rows always fit the tree's height (techTreeLayout::treeMetrics), and every
    benefit is on its card. A card whose list overflows steps down to denser type (data-density). */
-.tree-node { gap: 3px; padding: 6px 10px; overflow: visible; }
+.tree-node { border-radius: 2px; gap: 3px; padding: 6px 10px; overflow: visible; }
 .tree-node.selected, .tree-node.researching { padding: 5px 9px; }
 .tn-head { align-items: baseline; flex: none; }
 .tn-head b { font: 600 19px/1.05 var(--display); }
@@ -259,22 +254,19 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node.queued .tn-meta, .tree-node.researching .tn-meta { margin-right: 16px; }
 .tn-benefits { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px 10px; flex: 1; min-height: 0; overflow: hidden; font: 12px/1.25 var(--sans); }
 .tn-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
-.tn-chip img { width: 24px; height: 24px; flex: none; object-fit: contain; border-radius: 50%; background: var(--panel); }
-.tree-node.known .tn-chip img { opacity: .6; }
-.tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
-.tree-node[data-density='dense'] .tn-chip img { width: 18px; height: 18px; }
-.tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
-.tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
+.tn-chip :is(img, .tn-chip-icon) { width: 24px; height: 24px; flex: none; object-fit: contain; border-radius: 50%; background: var(--panel); }
+.tn-chip-icon { display: grid; place-items: center; }
+.tree-node.known .tn-chip :is(img, .tn-chip-icon) { opacity: .6; }
 .tn-badge { top: -9px; right: -9px; width: 26px; height: 26px; font-size: 13px; z-index: 1; }
 .tree-canvas[data-size='roomy'] .tn-head b { font-size: 21px; }
 .tree-canvas[data-size='roomy'] .tn-benefits { font-size: 13px; gap: 4px 10px; }
-.tree-canvas[data-size='roomy'] .tn-chip img { width: 26px; height: 26px; }
+.tree-canvas[data-size='roomy'] .tn-chip :is(img, .tn-chip-icon) { width: 26px; height: 26px; }
 .tree-canvas[data-size='roomy'] .tree-node { padding: 9px 12px; gap: 6px; }
 .tree-canvas[data-size='roomy'] .tree-node.selected, .tree-canvas[data-size='roomy'] .tree-node.researching { padding: 8px 11px; }
 .tree-canvas .tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
-.tree-canvas .tree-node[data-density='dense'] .tn-chip img { width: 18px; height: 18px; }
+.tree-canvas .tree-node[data-density='dense'] .tn-chip :is(img, .tn-chip-icon) { width: 18px; height: 18px; }
 .tree-canvas .tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
-.tree-canvas .tree-node[data-density='tight'] .tn-chip img { width: 15px; height: 15px; }
+.tree-canvas .tree-node[data-density='tight'] .tn-chip :is(img, .tn-chip-icon) { width: 15px; height: 15px; }
 /* The tree gets the height: a slimmer toolbar and footer line. */
 .tree-toolbar { min-height: 32px; }
 .tree-toolbar .btn { min-height: 26px; padding: 3px 10px; }
@@ -287,17 +279,16 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas .tree-node[data-density='packed'] { padding-block: 3px; gap: 1px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-head b { font-size: 16px; }
 .tree-canvas .tree-node[data-density='packed'] .tn-benefits { font-size: 10.5px; line-height: 1.12; gap: 0 8px; }
-.tree-canvas .tree-node[data-density='packed'] .tn-chip img { display: none; }
+.tree-canvas .tree-node[data-density='packed'] .tn-chip :is(img, .tn-chip-icon) { display: none; }
 /* Hover preview: the order a click would give each card on its path, drawn as an outline of the real badge. */
 .tn-badge.preview { background: var(--panel); color: #3c697b; border: 2px dashed #3c697b; box-shadow: none; }
-.tree-node.previewed { border: 2px solid #3c697b; }
 [data-testid="tree-status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Details put away: the tree takes the whole width. */
 .tree-workspace.details-hidden { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 700px) { .tree-details-toggle { display: none; } }
 /* Three states at a glance: available cards are raised and bright (click me), researched cards are sunk,
    flat and checked in green (done), later cards are flat, dashed and quiet (not yet). */
-.tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); }
+.tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
 .tree-node.available:hover { box-shadow: 0 3px 0 var(--ink); border-color: var(--ink); }
 .tree-node.known { background: #e3dccb; border-color: #cfc5ae; box-shadow: inset 4px 0 0 #4f7d43; cursor: default; }
 .tree-node.known:hover { border-color: #cfc5ae; }
@@ -308,3 +299,36 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node.selected { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--rule-2); }
 .tree-node.known.selected { box-shadow: inset 4px 0 0 #4f7d43, 3px 3px 0 var(--rule-2); }
 .tree-node.previewed { border: 2px solid #3c697b; }
+
+/* Card wrapper keeps the main card button valid HTML while hosting a subtle top-right + Add to queue action. */
+.tree-node-wrap { position: absolute; }
+.tree-node-wrap > .tree-node { position: relative; inset: auto; width: 100%; height: 100%; }
+.tree-node-wrap.can-add:hover,
+.tree-node-wrap.can-add:focus-within { z-index: 4; }
+.tree-node-wrap.can-add:hover .tn-meta,
+.tree-node-wrap.can-add:focus-within .tn-meta { margin-right: 14px; }
+.tn-badge.preview.offset-add { top: auto; bottom: -9px; right: -9px; }
+.tn-add-queue {
+  position: absolute; top: -10px; right: -10px; z-index: 3;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; min-width: 24px; padding: 0 5px; border-radius: 999px;
+  border: 1.5px solid #3c697b; background: var(--field); color: #2b5262;
+  font: 600 11px/1 var(--sans); white-space: nowrap; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(34, 28, 18, .18);
+  opacity: 0; pointer-events: none; transform: scale(.92);
+  transition: opacity .14s ease, transform .14s ease, padding .16s ease, background-color .14s ease, color .14s ease;
+}
+.tree-node-wrap.can-add:hover .tn-add-queue,
+.tree-node-wrap.can-add:focus-within .tn-add-queue,
+.tree-node-wrap.can-add .tn-add-queue[data-advisor-target] { opacity: 1; pointer-events: auto; transform: scale(1); }
+.tn-add-plus { font: 700 15px/1 var(--sans); }
+.tn-add-label { display: inline-block; max-width: 0; overflow: hidden; opacity: 0; transition: max-width .18s ease, opacity .14s ease, margin-left .16s ease; }
+.tn-add-queue:hover,
+.tn-add-queue:focus-visible { background: #3c697b; color: #fff; padding: 0 9px 0 7px; }
+.tn-add-queue:hover .tn-add-label,
+.tn-add-queue:focus-visible .tn-add-label { max-width: 96px; opacity: 1; margin-left: 4px; }
+.tn-add-queue:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: none), (pointer: coarse) {
+  .tree-node-wrap.can-add .tn-add-queue { opacity: 1; pointer-events: auto; transform: scale(1); }
+  .tree-node-wrap.can-add .tn-meta { margin-right: 14px; }
+}

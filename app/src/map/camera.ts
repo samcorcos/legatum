@@ -12,8 +12,8 @@ export interface MapViewport {
 
 interface Host {
   viewport(): MapViewport;
-  /** Snap the camera center to a world point, cancelling any focus animation. */
-  center(x: number, y: number): void;
+  /** Move the camera center to a world point (`smooth`: brief ease-out glide when motion is on; false snaps 1:1). */
+  center(x: number, y: number, smooth?: boolean): void;
 }
 
 let host: Host | null = null;
@@ -41,7 +41,7 @@ export function onMapCamera(fn: () => void): () => void {
   return () => { listeners.delete(fn); };
 }
 
-/** Snap the main map to a world point (world px). */
-export function centerOnWorld(x: number, y: number): void {
-  host?.center(x, y);
+/** Move the main map to a world point (world px). Set `smooth` for a short ease-out glide on click. */
+export function centerOnWorld(x: number, y: number, smooth = false): void {
+  host?.center(x, y, smooth);
 }

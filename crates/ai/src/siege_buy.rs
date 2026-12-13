@@ -380,6 +380,17 @@ impl<'a> Planner<'a> {
                     continue;
                 }
             }
+            // Leave a favorable counterattack against a damaged city's attackers
+            // to plan_military. Buying Siege would spend the defender's turn.
+            if crate::composition::charges(u.kind)
+                && self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                    c.hp < c.max_hp
+                        && self.ctx.threat[i] > self.ctx.barbarian_threat[i]
+                        && self.counterattack_target(u, Some(c.pos)).is_some()
+                })
+            {
+                continue;
+            }
             self.gold_left -= cost;
             iron -= 1;
             have += 1;
@@ -392,6 +403,84 @@ impl<'a> Planner<'a> {
             self.gold_left + SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0);
         if saving > 0 && saving <= reachable {
             self.siege_savings = saving;
+        }
+    }
+
+    /// Hard Rome only: Siege costs 0 Gold (1 spare Iron, equipped in own land once Mathematics
+    /// is known). Runs after `plan_settlers` so viable Roman melee founders claim their turns
+    /// first (`self.rome_founders_now` and `self.has_acted`), then pre-equips up to 3 remaining
+    /// military units standing in own territory at Peace so Roman armies march out already able
+    /// to ignore Walls instead of waiting until war is declared.
+    pub(crate) fn plan_rome_peace_siege_buys(&mut self) {
+        if self.faction != legatum_core::Faction::Rome
+            || !self.hard_defense()
+            || self.decisions.siege_for_walls == 0
+            || !self.siege_useful()
+            || self.walled_war_target().is_some()
+        {
+            return;
+        }
+        let mut have = self.own_siege().len() as i32;
+        if have >= 3 {
+            return;
+        }
+        let mut iron = self.siege_iron_spare();
+        if iron < 1 {
+            return;
+        }
+        let keep = self.ordinary_gold_reserve();
+        let mut buyers: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                u.military
+                    && u.kind != UnitKind::Scout
+                    && !data::has_siege(u.kind, u.siege)
+                    && !self.has_acted(u.id)
+                    && !self.rome_founders_now.contains(&u.id)
+                    && u.occupation_lock.is_none()
+                    && u.siege_offer.as_ref().is_some_and(|o| o.blocker.is_none())
+            })
+            .filter(|u| {
+                !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                    || self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .filter(|o| o.military && o.pos == u.pos && o.id != u.id)
+                        .count()
+                        > 0
+            })
+            .collect();
+        buyers.sort_by_key(|u| {
+            (
+                !crate::composition::charges(u.kind),
+                std::cmp::Reverse(
+                    data::unit_stats_for(legatum_core::Faction::Rome, u.kind).strength,
+                ),
+                u.id,
+            )
+        });
+        for u in buyers {
+            let reserve_iron = if self.view().turn < 45 && have >= 1 {
+                1
+            } else {
+                0
+            };
+            if have >= 3 || iron <= reserve_iron {
+                break;
+            }
+            let cost = u.siege_offer.as_ref().map_or(0, |o| o.price.total);
+            if cost > 0 && (self.gold_left - cost < keep || !self.affordable_beyond_runway(cost)) {
+                continue;
+            }
+            self.gold_left -= cost;
+            iron -= 1;
+            have += 1;
+            self.mil_dest.insert(u.pos);
+            self.unit_order(u.id, Order::UpgradeSiege { unit: u.id });
         }
     }
 }
@@ -560,6 +649,54 @@ mod tests {
     }
 
     #[test]
+    fn siege_leaves_the_elephant_that_can_stop_a_bombardment_free_to_attack() {
+        for (cannon, defender, buyer) in [
+            (off(14, 11), UnitId(1), UnitId(2)),
+            (off(6, 11), UnitId(2), UnitId(1)),
+        ] {
+            let mut view = ViewBuilder::new(30, 16)
+                .faction(legatum_core::Faction::India)
+                .known_techs(&[TechId::Masonry, TechId::Mathematics])
+                .gold(2000)
+                .city(1, ME, off(16, 10), 3)
+                .city(2, ME, off(8, 10), 3)
+                .city(9, ENEMY, off(12, 6), 3)
+                .walled(9)
+                .unit(1, ME, UnitKind::Knight, off(16, 12))
+                .unit(2, ME, UnitKind::Knight, off(8, 12))
+                .unit_hp(20, ENEMY, UnitKind::FieldCannon, cannon, 20)
+                .build();
+            for c in view.cities.iter_mut().filter(|c| c.owner == ME) {
+                c.hp = 33;
+            }
+            for u in view.units.iter_mut().filter(|u| u.owner == ME) {
+                u.siege_offer = Some(SiegeOffer {
+                    price: Breakdown {
+                        total: 160,
+                        parts: vec![],
+                    },
+                    blocker: None,
+                    waits_for_gold: false,
+                });
+            }
+            let mut p = planner(&view);
+            marching(&mut p, 0);
+            p.plan_siege_buys();
+            assert_eq!(siege_bought(&p), vec![buyer]);
+            assert_eq!(p.gold_left, 2000 - 160);
+            p.plan_military();
+            assert!(
+                p.orders.contains(&Order::MoveUnit {
+                    unit: defender,
+                    to: cannon
+                }),
+                "{:?}",
+                p.orders
+            );
+        }
+    }
+
+    #[test]
     fn a_refit_that_brings_siege_keeps_its_gold_from_siege_purchases() {
         // Spearmen 4 and 5 (nearest the city, bought first) can refit to Riflemen (Siege built in) for 300 Gold each.
         let mut view = staged(160, 700);
@@ -687,5 +824,133 @@ mod tests {
             "equips up to spare Iron even with 0 Gold"
         );
         assert_eq!(p.siege_savings, 0);
+    }
+
+    #[test]
+    fn hard_rome_pre_equips_zero_gold_siege_at_peace_and_normal_rome_does_not() {
+        let mut view = staged(0, 0);
+        // Set Rome at Peace (no walled_war_target), turn 50, with 2 spare Iron.
+        view.players[0].faction = legatum_core::Faction::Rome;
+        view.turn = 50;
+        view.diplomacy.relations.clear();
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::resources::Resource::Iron,
+            revealed_by: Some(TechId::BronzeWorking),
+            revealed: true,
+            supplied: Breakdown::default(),
+            deposits: Vec::new(),
+            used: Breakdown::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 2,
+        });
+
+        let mut normal = Planner::new(
+            &view,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            1,
+        );
+        normal.difficulty = legatum_core::AiDifficulty::Normal;
+        normal.decisions.siege_for_walls = 1;
+        normal.plan_rome_peace_siege_buys();
+        assert!(
+            siege_bought(&normal).is_empty(),
+            "Normal Rome must not pre-equip Siege at Peace: {:?}",
+            normal.orders
+        );
+
+        let mut hard = Planner::new(
+            &view,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            1,
+        );
+        hard.difficulty = legatum_core::AiDifficulty::Hard;
+        hard.decisions.siege_for_walls = 1;
+        hard.plan_rome_peace_siege_buys();
+        assert_eq!(
+            siege_bought(&hard).len(),
+            2,
+            "Hard Rome should pre-equip 0-Gold Siege at Peace up to spare Iron: {:?}",
+            hard.orders
+        );
+    }
+
+    #[test]
+    fn hard_rome_peace_siege_yields_to_viable_founder_and_equips_alternate_recruit() {
+        use crate::Brain;
+        let home = off(6, 5);
+        let site = off(6, 9);
+        let recruit_pos = off(7, 5);
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(legatum_core::Faction::Rome)
+            .known_techs(&[TechId::BronzeWorking, TechId::Mathematics])
+            .city(1, ME, home, 3)
+            .unit(1, ME, UnitKind::Spearman, site)
+            .unit(2, ME, UnitKind::Spearman, recruit_pos)
+            .build();
+        view.turn = 50;
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations.clear();
+        // Give the veteran (unit 1) Level 1 at full HP on a valid founding site,
+        // and give both units a free 0-Gold Siege offer so peace Siege would steal unit 1's turn
+        // if it ran before `plan_settlers`.
+        view.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(1))
+            .unwrap()
+            .level = 1;
+        for id in [UnitId(1), UnitId(2)] {
+            view.units
+                .iter_mut()
+                .find(|u| u.id == id)
+                .unwrap()
+                .siege_offer = Some(SiegeOffer {
+                price: Breakdown::default(),
+                blocker: None,
+                waits_for_gold: false,
+            });
+        }
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: legatum_core::resources::Resource::Iron,
+            revealed_by: Some(TechId::BronzeWorking),
+            revealed: true,
+            supplied: Breakdown::default(),
+            deposits: Vec::new(),
+            used: Breakdown::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 2,
+        });
+
+        let mut brain = crate::ScriptedBrain::with_difficulty(
+            legatum_core::Faction::Rome,
+            1,
+            ME,
+            AiDifficulty::Hard,
+        );
+        let orders = brain.plan(&view);
+        assert!(
+            orders
+                .iter()
+                .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1))),
+            "viable Roman veteran founder must found instead of losing its turn to peace Siege: {:?}",
+            orders
+        );
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { unit } if *unit == UnitId(1))),
+            "viable Roman veteran founder must not receive UpgradeSiege: {:?}",
+            orders
+        );
+        assert!(
+            orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { unit } if *unit == UnitId(2))),
+            "alternate recruit in own land should still receive 0-Gold peace UpgradeSiege: {:?}",
+            orders
+        );
     }
 }

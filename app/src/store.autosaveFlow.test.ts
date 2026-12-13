@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
+import type { Window as HappyWindow } from 'happy-dom';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from './gameSetup';
 import { FixtureClient } from './test/fixtureEngine';
-import { parseAutosave, useGame } from './store';
+import { onlineSaveFile, parseAutosave, useGame } from './store';
 import { setProductionQueue } from './orders';
+import { getPerfSummary, resetGamePerf } from './perfTelemetry';
 import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreForTests, writePendingOrders } from './platform/autosaveStore';
+import * as archive from './platform/archive';
 
 vi.mock('./client', async (orig) => ({
   ...(await orig<typeof import('./client')>()),
@@ -19,6 +22,8 @@ class MemoryStorage {
   setItem = (k: string, v: string) => { if (this.failWrites) throw new Error('Quota exceeded'); this.items.set(k, v); };
   removeItem = (k: string) => { this.items.delete(k); };
 }
+const viewport = (window as unknown as HappyWindow).happyDOM;
+const initialWidth = window.innerWidth;
 let local: MemoryStorage;
 
 beforeEach(() => {
@@ -30,6 +35,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await autosavesSettled();
+  viewport.setViewport({ width: initialWidth });
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -57,6 +64,86 @@ const continueNewest = async () => {
   const [record] = await listAutosaves();
   await useGame.getState().continueAutosave(record, parseAutosave(record.text)!);
 };
+
+it.each([
+  ['?playtest=astra', '', 'astra'],
+  ['?playtest=ASTRA', '?playtest=astra', undefined],
+] as const)('keeps the upload setting from %s through Continue, rewind and file load', async (startQuery, restoredQuery, marker) => {
+  const checkpoint = vi.spyOn(archive, 'recordGameHistory');
+  window.history.replaceState(null, '', `/${startQuery}`);
+  const starting = start();
+  window.history.replaceState(null, '', `/${restoredQuery}`);
+  await starting;
+  await autosavesSettled();
+  const [record] = await listAutosaves();
+  const turnOne = parseAutosave(record.text)!;
+  expect(turnOne.archivePlaytest).toBe(marker);
+
+  reload();
+  await continueNewest();
+  await endTurn();
+  expect(parseAutosave((await listAutosaves())[0].text)?.archivePlaytest).toBe(marker);
+
+  await useGame.getState().rewindTo(record.campaign, turnOne);
+  await autosavesSettled();
+  const rewound = parseAutosave((await listAutosaves())[0].text)!;
+  expect(rewound.turn).toBe(1);
+  expect(rewound.archivePlaytest).toBe(marker);
+  expect(rewound.rewinds).toMatchObject([{ from_turn: 2, to_turn: 1 }]);
+
+  await useGame.getState().loadSave(turnOne, true);
+  await autosavesSettled();
+  const loaded = parseAutosave((await listAutosaves())[0].text)!;
+  expect(loaded.archivePlaytest).toBe(marker);
+  expect(onlineSaveFile(loaded.game, useGame.getState().views!)).not.toHaveProperty('archivePlaytest');
+  expect(checkpoint).toHaveBeenCalledTimes(5);
+  for (const [recorded] of checkpoint.mock.calls) expect(JSON.parse(recorded).playtest).toBe(marker);
+  await archive.retryGameHistory();
+});
+
+it.each([699, 700])('retains the starting width at %ipx through setup, reload, and rewind', async (width) => {
+  viewport.setViewport({ width });
+  const starting = start();
+  viewport.setViewport({ width: width === 699 ? 1200 : 390 });
+  await starting;
+  await autosavesSettled();
+
+  const [record] = await listAutosaves();
+  const save = parseAutosave(record.text)!;
+  expect(save.turn).toBe(1);
+  expect(save.startedAtPhoneWidth).toBe(width === 699);
+  expect(getPerfSummary().load.startedAtPhoneWidth).toBe(width === 699);
+
+  reload();
+  resetGamePerf();
+  await continueNewest();
+  expect(getPerfSummary().load.startedAtPhoneWidth).toBe(width === 699);
+  await endTurn();
+  await useGame.getState().rewindTo(record.campaign, save);
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+  expect(getPerfSummary().load.startedAtPhoneWidth).toBe(width === 699);
+});
+
+it('keeps the original width unknown for a legacy save and for a fresh archive forked from a known save', async () => {
+  viewport.setViewport({ width: 390 });
+  await start();
+  await autosavesSettled();
+  const [record] = await listAutosaves();
+  const save = parseAutosave(record.text)!;
+  expect(save.startedAtPhoneWidth).toBe(true);
+  const legacy = { ...save };
+  delete legacy.startedAtPhoneWidth;
+  reload();
+  await useGame.getState().continueAutosave(record, legacy);
+  expect(useGame.getState().views?.[0].turn).toBe(1);
+  expect(getPerfSummary().load).not.toHaveProperty('startedAtPhoneWidth');
+
+  await useGame.getState().loadSave(save, true);
+  expect(useGame.getState().error).toBeNull();
+  expect(getPerfSummary().load).not.toHaveProperty('startedAtPhoneWidth');
+  await autosavesSettled();
+  expect(parseAutosave((await listAutosaves())[0].text)).not.toHaveProperty('startedAtPhoneWidth');
+});
 
 it('saves each turn as its own slot and keeps the game\'s earlier turns', async () => {
   await start();

@@ -18,12 +18,11 @@ const PATTERNS: [string, RegExp][] = [
 ];
 
 /** Every artifact found in one block of text, each as "reason: text". */
-export function artifactsIn(block: string): string[] {
+export function artifactsIn(text: string): string[] {
   // A lone dash is the deliberate empty-value mark ("—" for no value), not a dangling separator.
-  if (/^[\s\-–—]+$/.test(block)) return [];
+  if (/^[\s\-–—]+$/.test(text)) return [];
   // A fraction split across elements ("7" then "/10") reads as one: its halves are not artifacts.
-  if (/^\/\d+$|^\d+\/$/.test(block.trim())) return [];
-  const text = block.replace(/ /g, ' ');
+  if (/^\/\d+$|^\d+\/$/.test(text.trim())) return [];
   const found: string[] = [];
   for (const [reason, re] of PATTERNS) {
     const m = re.exec(text);
@@ -66,8 +65,7 @@ const sentencesOf = (block: string): string[] =>
   block.split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"“(+−-])|\n+/u).map((s) => s.trim()).filter(Boolean);
 
 /** Every plain-language problem in one block of player text, each as "reason: excerpt". */
-export function copyIssuesIn(block: string): string[] {
-  const text = block.replace(/ /g, ' ');
+export function copyIssuesIn(text: string): string[] {
   const found: string[] = [];
   const near = (i: number, len: number) => JSON.stringify(text.slice(Math.max(0, i - 20), i + len + 20));
   const excused = (rule: string) => EXCEPTIONS.some((e) => e.rule.toLowerCase() === rule.toLowerCase() && text.includes(e.text));

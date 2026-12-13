@@ -13,8 +13,11 @@ import type { TeamTrack } from '../vp';
 import { Amounts } from './Amounts';
 import { PortraitFrame, PortraitRoundel, Ribbon, StarDivider } from './premium';
 import { useReducedMotion } from './useReducedMotion';
+import { useCoarsePointer } from './useCoarsePointer';
+import { usePhoneLayout } from './usePhoneLayout';
 import { useCombatFx } from '../feel';
 import { motionStill } from './motion';
+import { keepNameTogether } from './nameWrap';
 
 export type RevealTone = 'victory' | 'lost' | 'fallen' | 'draw';
 
@@ -55,6 +58,8 @@ export function GameReveal({
   const reduced = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const still = motionStill(reduced, animationsOn) || settled;
+  const touch = useCoarsePointer();
+  const phone = usePhoneLayout();
   const [count, setCount] = useState(still ? 1 : 0);
   const sang = useRef(false);
   // The count-up runs on its own clock so the numbers land with the bars; settling jumps to the end.
@@ -85,6 +90,8 @@ export function GameReveal({
   const art = eraArt(heroEra - 1);
   const fallen = tone === 'fallen';
   const primary = actions.find((a) => a.primary);
+  const button = (a: (typeof actions)[number]) => <button key={a.label} className={`btn${a.primary ? ' primary' : ''}`} data-go-primary={a === primary ? '' : undefined}
+    disabled={a.disabled} onClick={a.onClick}>{a.label}</button>;
   return (
     <div className={`gr gr-${tone}${still ? ' still' : ''}`} data-testid="game-reveal" data-tone={tone} data-settled={still ? 'true' : 'false'}
       onClick={(e) => { if (!still && !(e.target as HTMLElement).closest('button')) onSettle(); }}>
@@ -120,7 +127,7 @@ export function GameReveal({
           {fallen ? (
             <div className="gr-reason">
               <p>Your empire has fallen</p>
-              <p>{reason ?? 'No cities or settlers remain.'}{finish && <span className="gr-finish"> {finish}</span>}</p>
+              <p>{reason ?? 'No cities remain.'}{finish && <span className="gr-finish"> {finish}</span>}</p>
             </div>
           ) : (
             <p className="gr-reason">{reason && <Amounts text={reason} />}{finish && <span className="gr-finish"> {finish}</span>}</p>
@@ -138,7 +145,7 @@ export function GameReveal({
                   </span>
                   {/* Same name as the victory race: the player's own row says You. */}
                   <span className="go-name">
-                    {t.isMine ? (t.members.length > 1 ? `Your team (${t.label})` : 'You') : t.label}
+                    {t.isMine ? (t.members.length > 1 ? `Your team (${keepNameTogether(t.label)})` : 'You') : keepNameTogether(t.label)}
                     {t === winner && <Star size={9} className="go-win-star" />}
                     {!t.alive && <small>Eliminated</small>}
                   </span>
@@ -151,12 +158,11 @@ export function GameReveal({
           </div>
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}
-            {actions.map((a) => (
-              <button key={a.label} className={`btn${a.primary ? ' primary' : ''}`} data-go-primary={a === primary ? '' : undefined}
-                disabled={a.disabled} onClick={a.onClick}>{a.label}</button>
-            ))}
+            {(phone && primary ? [primary] : actions).map(button)}
           </div>
-          {!still && <div className="gr-skip" aria-hidden="true">Click to skip</div>}
+          {/* A phone pins only the primary at the thumb; the other ways out sit under it, at the end of the standings. */}
+          {phone && primary && actions.length > 1 && <div className="gr-more-actions">{actions.filter((a) => a !== primary).map(button)}</div>}
+          {!still && <div className="gr-skip" aria-hidden="true">{touch ? 'Tap to skip' : 'Click to skip'}</div>}
         </div>
       </div>
     </div>

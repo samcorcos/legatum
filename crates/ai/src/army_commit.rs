@@ -17,15 +17,6 @@
 //! held it there while he killed the wounded or exposed enemy beside it. With the gene a force
 //! unit that can kill a visible field unit alone this turn for more than it risks is left to the
 //! attack passes (focus fire, counterattack, routine attacks) instead of staging.
-//!
-//! **`shot_sweep`** (decision audit round 4). A shooter fires only on an explicit order, and the
-//! passes that run before the fire passes (the routine garrison, leaving a city's strike range,
-//! the wounded's retreat, staging) gave twelve of the shooters he killed with a move instead: the
-//! fire passes see only units nothing has ordered yet. The sweep runs after every pass: a shooter
-//! ordered to move (not onto an enemy) that can kill a visible enemy field unit from where it
-//! stands, given the shots already ordered (kill chance at least 50%, the target's cost times
-//! the kill chance above its own cost times the chance the visible enemy kills it if it stays),
-//! fires instead, unless it is the holder that keeps an own city from falling this turn.
 use crate::purchase_defense::{city_attacks, city_risk_with};
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, UnitView};
@@ -165,93 +156,5 @@ impl Planner<'_> {
                 f.win_chance >= 50
                     && their_cost * i64::from(f.win_chance) > own_cost * i64::from(f.loss_chance)
             })
-    }
-}
-
-impl Planner<'_> {
-    /// Gene `shot_sweep` (see the module doc): turn a shooter's move into a lethal shot from
-    /// where it stands when that is worth more than the move.
-    pub(crate) fn shot_sweep(&mut self) {
-        use legatum_core::{AttackMode, Order, forecast_attack_mode};
-        if self.decisions.shot_sweep == 0 || !self.hard_defense() {
-            return;
-        }
-        let mut committed = self.committed_fire();
-        for i in 0..self.orders.len() {
-            let (unit, to) = match self.orders[i] {
-                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => (unit, to),
-                _ => continue,
-            };
-            let Some(u) = self.ctx.own_units.iter().copied().find(|u| u.id == unit) else {
-                continue;
-            };
-            if !u.military
-                || !crate::composition::shooter_only(u.kind, u.ranged)
-                || u.range <= 0
-                || self.ctx.enemy_units.iter().any(|e| e.pos == to)
-                || self.ctx.enemy_cities.iter().any(|c| c.pos == to)
-            {
-                continue;
-            }
-            let v = self.view();
-            let own_cost = i64::from(
-                self.view()
-                    .rule_experiments
-                    .unit_stats_for(self.faction, u.kind)
-                    .cost,
-            );
-            let view = self.attack_view();
-            let mut best: Option<(i64, legatum_core::UnitId, legatum_core::Hex, i32)> = None;
-            for e in self.ctx.enemy_units.iter().filter(|e| e.military) {
-                let remaining = e.hp - committed.get(&e.pos).copied().unwrap_or(0);
-                if remaining <= 0
-                    || u.pos.distance(e.pos) > u.range
-                    || self.ctx.enemy_cities.iter().any(|c| c.pos == e.pos)
-                    || !self.ranged_unit_clear(u, u.pos, e.pos)
-                {
-                    continue;
-                }
-                let Some(f) = forecast_attack_mode(&view, u.id, e.pos, AttackMode::Ranged) else {
-                    continue;
-                };
-                if f.garrison.as_ref().is_some_and(|g| g.shielded) {
-                    continue;
-                }
-                let kill = crate::focus::shot_kill_chance(remaining, &f);
-                if kill < 5_000 {
-                    continue;
-                }
-                // If it stays, the rest of the visible enemy (the target gone) may finish it.
-                let incoming = self.incoming_at(u, u.pos, u.hp, Some(e.id));
-                let loss = if incoming >= u.hp {
-                    10_000
-                } else {
-                    10_000 * i64::from(incoming) / i64::from(u.hp.max(1)) / 2
-                };
-                let their_cost = i64::from(
-                    v.rule_experiments
-                        .unit_stats_for(v.faction_of(e.owner), e.kind)
-                        .cost,
-                );
-                let value = their_cost * kill - own_cost * loss;
-                if value > 0 && best.is_none_or(|(b, ..)| value > b) {
-                    best = Some((value, e.id, e.pos, f.expected_damage_to_defender));
-                }
-            }
-            let Some((_, _, target, damage)) = best else {
-                continue;
-            };
-            // The holder that keeps an own city from falling this turn keeps its move.
-            if let Some(city) = self.ctx.own_cities.iter().copied().find(|c| c.pos == to) {
-                let attacks = city_attacks(v, city, &|a, h| self.arrives(a, h));
-                if city_risk_with(v, city, None, &attacks).falls
-                    && !city_risk_with(v, city, Some(u.clone()), &attacks).falls
-                {
-                    continue;
-                }
-            }
-            *committed.entry(target).or_default() += damage;
-            self.orders[i] = Order::RangedAttack { unit, target };
-        }
     }
 }

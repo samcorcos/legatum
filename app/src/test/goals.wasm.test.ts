@@ -5,10 +5,8 @@ import { RULES } from '../data';
 import type { Faction } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { newBarbarians } from './fixtureEngine';
-import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
+import { BARBARIAN, idxOf, loadFixturePair } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -37,12 +35,7 @@ function city(s: MState, owner: number, col: number, row: number, radius = 1) {
   return c;
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const goalEvents = (events: { type: string }[]) => events.filter((e) => e.type.startsWith('FactionGoal'));
 

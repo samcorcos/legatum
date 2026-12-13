@@ -31,14 +31,14 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
     // The research screen loads on first open: wait for it rather than counting at once.
     await expect(dialog.locator('.tree-node.available').first()).toBeVisible();
     await expect(dialog.locator('.benefit-ledger')).toHaveCount(1);
-    // A click queues a technology and Return on a focused card queues it next, before the walk below queues the era.
+    // A click starts a technology and Return on a focused card switches to it, before the walk below inspects the era.
     const [first, second] = await dialog.locator('.tree-node.available').evaluateAll(nodes => nodes.slice(0, 2).map(node => (node as HTMLElement).dataset.tech!));
     expect(first).toBeTruthy(); expect(second).toBeTruthy();
     await dialog.locator(`.tree-node[data-tech="${first}"]`).click();
     await dialog.locator(`.tree-node[data-tech="${second}"]`).focus();
     await page.keyboard.press('Enter');
     await expect(dialog.locator('.tree-inspector')).toHaveAttribute('data-tech', second);
-    await expect(dialog.locator(`.tree-node[data-tech="${second}"]`).getByTestId('tree-order-badge')).toHaveText('2');
+    await expect(dialog.locator(`.tree-node[data-tech="${second}"]`).getByTestId('tree-order-badge')).toHaveText('1');
     for (const tech of eraTechs(era)) {
       const node = dialog.locator(`.tree-node[data-tech="${tech}"]`);
       await node.scrollIntoViewIfNeeded();

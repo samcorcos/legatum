@@ -458,6 +458,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::DisbandUnit { unit: u } => (unit(u), "disband".into()),
         Order::UpgradeUnit { unit: u } => (unit(u), "upgrade".into()),
         Order::UpgradeSiege { unit: u } => (unit(u), "buy Siege".into()),
+        Order::PromoteUnit { unit: u, perk } => (unit(u), format!("promote {perk:?}")),
+        Order::RenameUnit { unit: u, name } => (unit(u), format!("rename to {name}")),
+        Order::SetCampaign { unit: u, city } => (unit(u), format!("campaign {city:?}")),
         Order::Pillage { unit: u } => (unit(u), "pillage".into()),
         Order::SetAutomation {
             unit: u,
@@ -483,7 +486,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
                 |focus| format!("build automatically: {focus:?}"),
             ),
         ),
-        Order::Raze { city: c } => (city(c), "raze".into()),
+        Order::Raze { city: c, razing } => {
+            (city(c), if *razing { "raze" } else { "stop raze" }.into())
+        }
         Order::SetProductionQueue { city: c, queue } => (
             city(c),
             format!(

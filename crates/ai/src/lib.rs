@@ -26,13 +26,13 @@ mod capitals;
 mod celts_playbook;
 mod civilians;
 mod composition;
+mod cover_fallen;
 mod decisive_buy;
 mod economic_automation;
 mod exploration;
 mod funding;
 mod goal_actions;
 mod goal_cities;
-mod goal_colonia;
 mod goal_forge_heir;
 mod goal_hall;
 mod goal_sakoku;
@@ -51,7 +51,7 @@ pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
 mod contest;
 pub mod deals;
-pub use deals::DealSuggestion;
+pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
 pub mod designer;
 mod development;
@@ -63,10 +63,8 @@ mod focus;
 mod hard_defense;
 pub mod hard_v2;
 pub mod hold;
-mod hollow_march;
 mod investment;
 mod knobs;
-pub mod learned_macro;
 mod military;
 mod modernization;
 mod movement;
@@ -82,7 +80,6 @@ mod proxy_playbook;
 mod proxy_v4;
 mod proxy_v5;
 mod purchase_defense;
-pub use purchase_defense::city_siege_times;
 mod random;
 mod raze;
 mod research;
@@ -94,7 +91,6 @@ mod rome_second_war;
 mod runaway;
 mod scripted;
 pub mod search;
-mod short_objective;
 mod siege_buy;
 mod site_strategy;
 mod strategy;
@@ -104,7 +100,6 @@ mod tactics;
 pub mod threat;
 pub mod training;
 pub mod tuned_openings;
-pub mod value_net;
 mod victory;
 mod war_diagnosis;
 pub mod why;
@@ -177,7 +172,10 @@ pub use proxy_playbook::{
 pub use proxy_v4::{PROXY_VERSION, ProxyBrain};
 pub use proxy_v5::{HumanPlaybookBrain, PROXY_V5_VERSION};
 pub use random::RandomBrain;
-pub use scripted::{OrderStage, OrderTrace, RejectedOrder, ScriptedBrain};
+pub use scripted::{
+    CampaignPhase, CampaignPlan, OrderStage, OrderTrace, RejectedOrder, ScriptedBrain,
+    campaign_search_config,
+};
 pub use strategy::Strategy;
 
 /// View-derived opponent observations and strategic adjustments retained in session saves.
@@ -271,7 +269,41 @@ pub trait Brain: Send {
         _max_payer_gold: i32,
         _max_receiver_gold: i32,
     ) -> DealSuggestion {
-        DealSuggestion::Refused
+        DealSuggestion::Unavailable
+    }
+
+    /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
+    /// `kind` offer from `from_team` carrying `gold_per_turn` and `resources`.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        if resources.is_empty() {
+            self.suggest_deal_gold(
+                view,
+                from_team,
+                kind,
+                gold_per_turn,
+                max_payer_gold,
+                max_receiver_gold,
+            )
+        } else {
+            DealSuggestion::Unavailable
+        }
+    }
+
+    /// Decision parameters and Hard-mode flag for goal actions in the shared `Brain::orders`
+    /// pipeline. Defaults to shared non-Hard defaults; wrapper brains override only where
+    /// difficulty-scoped goal actions are enabled.
+    fn goal_action_context(&self) -> (DecisionParams, bool) {
+        (DecisionParams::default(), false)
     }
 
     /// Every brain sees only production it has strategic supply for and never starts more
@@ -279,11 +311,13 @@ pub trait Brain: Send {
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
-        goal_actions::with_goal_actions(
+        let (decisions, hard) = self.goal_action_context();
+        goal_actions::with_goal_actions_for_difficulty(
             &view,
             &mut orders,
-            DecisionParams::default().goal_open_end > 0,
-            &DecisionParams::default(),
+            decisions.goal_open_end > 0,
+            &decisions,
+            hard,
         );
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);
@@ -475,6 +509,80 @@ mod automatic_garrison_tests {
         let mut peaceful = view.clone();
         peaceful.diplomacy.legacy = false;
         assert_eq!(automatic_garrison_target(&peaceful, UnitId(10)), None);
+    }
+
+    /// Rules 141: a shot at a fallen enemy city with nobody in it kills population. The planner
+    /// takes it when nothing better is in reach; a garrison's standing auto-fire never does.
+    #[test]
+    fn the_planner_bombards_an_empty_fallen_city_but_auto_fire_does_not() {
+        let home = crate::fixture::off(5, 5);
+        let theirs = crate::fixture::off(7, 5);
+        let mut view = crate::fixture::ViewBuilder::new(12, 12)
+            .city(1, crate::fixture::ME, home, 3)
+            .city(2, crate::fixture::ENEMY, theirs, 2)
+            .unit(10, crate::fixture::ME, UnitKind::Archer, home)
+            .build();
+        view.cities.iter_mut().find(|c| c.pos == theirs).unwrap().hp = 0;
+        assert_eq!(automatic_garrison_target(&view, UnitId(10)), None);
+        let faction = view.faction_of(view.me);
+        let planner = scripted::Planner::new(&view, knobs::Knobs::for_faction(faction), faction, 0);
+        let archer = view.units.iter().find(|u| u.id == UnitId(10)).unwrap();
+        assert_eq!(
+            planner.best_shot(archer, &std::collections::BTreeMap::new()),
+            Some(theirs)
+        );
+        // A real target in reach comes first.
+        let mut both = view.clone();
+        let spear = crate::fixture::ViewBuilder::new(12, 12)
+            .unit(
+                20,
+                crate::fixture::ENEMY,
+                UnitKind::Spearman,
+                crate::fixture::off(6, 4),
+            )
+            .build()
+            .units[0]
+            .clone();
+        both.units.push(spear);
+        let planner = scripted::Planner::new(&both, knobs::Knobs::for_faction(faction), faction, 0);
+        assert_eq!(
+            planner.best_shot(archer, &std::collections::BTreeMap::new()),
+            Some(crate::fixture::off(6, 4))
+        );
+    }
+
+    /// Rules 141, the other side: a fallen city of ours with nobody in it and an enemy archer in
+    /// range would lose population to every shot, so a free unit nearby goes in to shield it.
+    #[test]
+    fn a_free_unit_covers_our_empty_fallen_city_from_bombardment() {
+        let fallen = crate::fixture::off(6, 6);
+        let mut view = crate::fixture::ViewBuilder::new(20, 14)
+            .city(1, crate::fixture::ME, crate::fixture::off(2, 6), 3)
+            .city(2, crate::fixture::ME, fallen, 4)
+            .city(3, crate::fixture::ENEMY, crate::fixture::off(16, 6), 3)
+            .unit(
+                10,
+                crate::fixture::ME,
+                UnitKind::Spearman,
+                crate::fixture::off(4, 6),
+            )
+            .unit(
+                20,
+                crate::fixture::ENEMY,
+                UnitKind::Archer,
+                crate::fixture::off(8, 6),
+            )
+            .build();
+        view.cities.iter_mut().find(|c| c.pos == fallen).unwrap().hp = 0;
+        let mut p = crate::fixture::planner(&view, 1);
+        p.plan_military();
+        assert!(
+            p.orders.iter().any(|o| matches!(o,
+                legatum_core::Order::MoveUnit { unit, to } | legatum_core::Order::MoveUnitPath { unit, to, .. }
+                    if *unit == UnitId(10) && *to == fallen)),
+            "orders: {:?}",
+            p.orders
+        );
     }
 
     /// Barbarians never attack the Celts, so a Celtic garrison's standing auto-fire passes them

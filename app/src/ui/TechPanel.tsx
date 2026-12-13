@@ -8,7 +8,8 @@ import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
 import { Amount, Amounts } from './Amounts';
 import { TechTree } from './TechTree';
-import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, researchFirst } from './eraResearch';
+import { usePhoneLayout } from './usePhoneLayout';
+import { legalQueue, queueThrough, removeFromQueue, queueSchedule, researchCatalog, unpaidTreatise, researchFirst, withOrderedTreatise } from './eraResearch';
 import './research.css';
 
 export function TechPanel() {
@@ -16,10 +17,13 @@ export function TechPanel() {
   const observerActive = useGame(isReadOnlyObserver);
   const view = useGame((s) => s.views ? s.views[s.seat] : null);
   const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
   const set = useGame((s) => s.set);
   const editOrders = useGame((s) => s.editOrders);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  // A phone closes the tree with Done at the thumb (TechTree), so the head has no second Close.
+  const phone = usePhoneLayout();
   const closing = useRef(false);
   const titleId = useId();
   const visible = open && !!view;
@@ -53,7 +57,8 @@ export function TechPanel() {
   if (!visible || !view) return null;
   const r = view.research;
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
-  const queue = effectiveResearchQueue(orders, r);
+  const seatOrders = orders ?? [];
+  const queue = effectiveResearchQueue(seatOrders, r);
   const science = view.economy.science_per_turn.total;
   const conversionOrder = orders?.findLast((o) => o.type === 'SetScienceConversion');
   const conversion = conversionOrder?.type === 'SetScienceConversion' ? conversionOrder.to : r.science_conversion ?? 'Gold';
@@ -69,15 +74,21 @@ export function TechPanel() {
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
   const locked = view.finished || observerActive;
   const complete = knownCount === catalog.length;
-  const schedule = queueSchedule(r, queue, science, view.turn);
+  // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
+  const forecastView = withOrderedTreatise(view, seatOrders, errors ?? []);
+  const schedule = queueSchedule(forecastView.research, queue, science, view.turn, unpaidTreatise(forecastView));
   const editQueue = (techs: TechId[]) => editOrders((o) => setResearchQueue(o, techs, r), 'queue');
   const researchNow = (tech: TechId) => {
     if (locked || queue[0] === tech) return;
     editQueue(legalQueue(r, researchFirst(queue, tech)));
   };
   const remove = (tech: TechId) => { if (!locked) editQueue(removeFromQueue(r, queue, tech)); };
-  // The tree's Queue: a later technology goes in behind every technology it waits for.
-  // Shift+click does the same: it adds to the end of the queue.
+  // Plain click replaces the queue with the chosen technology (and its prerequisite path);
+  // Shift+click or the card's + button appends to the existing queue.
+  const replaceOnTree = (tech: TechId) => {
+    if (locked || r.known.includes(tech)) return;
+    editQueue(queueThrough(r, [], tech));
+  };
   const queueOnTree = (tech: TechId) => {
     if (locked) return;
     if (!queue.includes(tech)) editQueue(queueThrough(r, queue, tech));
@@ -113,11 +124,11 @@ export function TechPanel() {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     }}>
       <div className="modal-head">
-        <div className="research-head-main"><h2 id={titleId}>Research</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored · {knownCount} of {catalog.length} technologies known</div>
+        <div className="research-head-main"><h2 id={titleId}>Research</h2><div className="muted"><Amount n={science} unit="Science" /> per turn · <Amount n={r.progress} unit="Science" /> stored{unpaidTreatise(forecastView) !== null ? ', going to your Treatise' : ''} · {knownCount} of {catalog.length} technologies known</div>
           {noScience && <p className="research-no-science"><Amounts text={noScience} /></p>}</div>
-        <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>
+        {!(phone && !complete) && <div className="research-head-actions"><button ref={closeButton} className="btn quiet" onClick={() => set({ techOpen: false })} aria-label="Close research">Close <kbd>Esc</kbd></button></div>}
       </div>
-      {!complete ? <TechTree view={view} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(orders) !== null} onResearchNow={researchNow} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} /> :
+      {!complete ? <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} onClose={() => set({ techOpen: false })} /> :
       <div className="research-scroll">
         {knownCount === catalog.length && <section className="science-conversion" aria-label="Science after research">
           <h3>After the last technology</h3>

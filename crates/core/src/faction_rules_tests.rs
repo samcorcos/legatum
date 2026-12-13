@@ -135,6 +135,10 @@ fn every_empire_runs_projects_below_germanys_rate() {
     let rules = crate::experiments::RuleExperiments::default();
     for faction in Faction::ALL {
         for p in [IndustryProject::Gold, IndustryProject::Science] {
+            if faction == Faction::Inca && p == IndustryProject::Gold {
+                assert!(!data::available_to_faction(faction, project(p)));
+                continue;
+            }
             assert!(
                 data::available_to_faction(faction, project(p)),
                 "{faction:?} {p:?}"
@@ -695,6 +699,26 @@ fn mongols_horse_discount_off_restores_full_horse_cost() {
     };
     assert_eq!(crate::economy::production_cost(&on, P0, horse), 73);
     assert_eq!(crate::economy::production_cost(&ablated, P0, horse), 110);
+}
+
+#[test]
+fn mongols_start_horseman_off_restores_starting_spearman() {
+    let mut setup = crate::GameSetup::standard(1, [Faction::Mongols, Faction::Germany]);
+    let on = crate::game::new_game(&setup);
+    let mut on_kinds: Vec<_> = on.units_of(P0).map(|u| u.kind).collect();
+    on_kinds.sort();
+    let mut expected_on = vec![UnitKind::Scout, UnitKind::Horseman];
+    expected_on.sort();
+    assert_eq!(on_kinds, expected_on);
+
+    setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::MongolsStartHorseman);
+    let ablated = crate::game::new_game(&setup);
+    let mut off_kinds: Vec<_> = ablated.units_of(P0).map(|u| u.kind).collect();
+    off_kinds.sort();
+    assert_eq!(off_kinds, vec![UnitKind::Scout, UnitKind::Spearman]);
 }
 
 #[test]

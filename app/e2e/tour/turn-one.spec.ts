@@ -146,8 +146,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // The Settle lens still advises from the capital when no Settler is on the map.
     const lensToggle = page.getByRole('button', { name: /^Lens: / });
     if (await lensToggle.isVisible()) await lensToggle.click();
-    await page.getByRole('radio', { name: 'Settle', exact: true }).click();
-    await expect(page.getByRole('button', { name: /^Lens: Settle/ })).toBeVisible();
+    const settleRadio = page.getByRole('radio', { name: 'Settle', exact: true });
+    await settleRadio.click();
+    await expect(settleRadio).toBeChecked();
     await shot(page, size, '05b-settle-lens-capital');
 
     if (opening.scout !== null) {
@@ -416,15 +417,27 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const target = view.units.find((u) => u.id === enemy)!.pos;
       s.editOrders((o) => [...o, { type: 'RangedAttack', unit: archer, target }]);
     }, { archer: setup.archer, enemy: setup.enemy });
+    const deferPromo = async () => {
+      const promoDismiss = page.getByTestId('promo-modal-dismiss');
+      if (await promoDismiss.isVisible()) {
+        await promoDismiss.click();
+        await expect(page.getByTestId('promotion-modal')).toHaveCount(0);
+      }
+    };
+    await deferPromo();
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('3');
+    await deferPromo();
     await openReport(page);
     await closeReportIfOpen(page);
+    await deferPromo();
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('4');
     await dismissCelebrations(page);
+    await deferPromo();
     await closeReportIfOpen(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await deferPromo();
     await page.locator('.seatbar .last-turn').click();
     const report = page.getByRole('complementary', { name: 'Turn report' });
     await expect(report).toBeVisible();
@@ -569,6 +582,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.getByTestId('city-placement')).toBeVisible();
     const point = await hexPoint(page, target.tile);
     await page.mouse.move(point.x, point.y);
+    // gate-allow: desktop still says Click to buy for; a touch screen says Tap
     await expect(page.locator('.tilecard')).toContainText(`Click to buy for ${target.price} Gold`);
     await shot(page, size, '11e-city-buy-tile-placement');
     await page.mouse.click(point.x, point.y);
@@ -623,6 +637,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '11h-buy-tile-mixed-affordability-refusal');
     const cheap = await hexPoint(page, info.cheap);
     await page.mouse.move(cheap.x, cheap.y);
+    // gate-allow: desktop still says Click to buy for; a touch screen says Tap
     await expect(page.locator('.tilecard')).toContainText('Click to buy for');
     await shot(page, size, '11i-buy-tile-mixed-affordability-hover');
     await page.keyboard.press('Escape');

@@ -371,6 +371,37 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }) {
             return fail("a Gold-per-turn deal has invalid empires, amount or duration");
         }
+        let bad_proposal_resources = |p: &crate::diplomacy::PeaceProposal| {
+            let mut seen = BTreeSet::new();
+            p.resources.iter().any(|t| {
+                !crate::resources::is_strategic(t.resource)
+                    || t.amount == 0
+                    || !(-crate::diplomacy::MAX_DEAL_RESOURCE..=crate::diplomacy::MAX_DEAL_RESOURCE)
+                        .contains(&t.amount)
+                    || !seen.insert(t.resource)
+            })
+        };
+        if d.proposals.iter().any(bad_proposal_resources)
+            || d.replies
+                .iter()
+                .any(|r| bad_proposal_resources(&r.proposal))
+        {
+            return fail("a treaty offer has invalid strategic resource terms");
+        }
+        if d.resource_deals.iter().any(|r| {
+            !player(r.from)
+                || !player(r.to)
+                || r.from == r.to
+                || !crate::resources::is_strategic(r.resource)
+                || r.amount <= 0
+                || r.amount > crate::diplomacy::MAX_DEAL_RESOURCE
+                || r.turns_left == 0
+                || r.turns_left > crate::diplomacy::RESOURCE_DEAL_TURNS
+        }) {
+            return fail(
+                "a strategic resource lease has invalid empires, resource, amount or duration",
+            );
+        }
     }
     use crate::history::Chronicle;
     let chronicle_ok = |c: &Chronicle| match c {
@@ -809,5 +840,64 @@ mod tests {
         check_state(&valid).expect("valid gpt_deal passes check_state");
         let (next, _) = crate::resolve_turn(&valid, &BTreeMap::new());
         check_state(&next).expect("resolved state with valid gpt_deal stays valid");
+    }
+
+    #[test]
+    fn rejects_invalid_resource_deals() {
+        use crate::diplomacy::{ActiveResourceDeal, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS};
+        use crate::resources::Resource;
+
+        let base = crate::new_game(&GameSetup::all_ai(1));
+        let bad_cases = [
+            (
+                "same player",
+                ActiveResourceDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(0),
+                    resource: Resource::Iron,
+                    amount: 1,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "non-strategic resource",
+                ActiveResourceDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    resource: Resource::Wheat,
+                    amount: 1,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "amount above cap",
+                ActiveResourceDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    resource: Resource::Iron,
+                    amount: MAX_DEAL_RESOURCE + 1,
+                    turns_left: 5,
+                },
+            ),
+            (
+                "turns_left above cap",
+                ActiveResourceDeal {
+                    from: PlayerId(0),
+                    to: PlayerId(1),
+                    resource: Resource::Iron,
+                    amount: 1,
+                    turns_left: RESOURCE_DEAL_TURNS + 1,
+                },
+            ),
+        ];
+        for (name, deal) in bad_cases {
+            let mut s = base.clone();
+            s.diplomacy.as_mut().unwrap().resource_deals.push(deal);
+            let err = check_state(&s).expect_err(name);
+            assert!(
+                err.starts_with("The save is damaged: "),
+                "{name}: unexpected error {err}"
+            );
+        }
     }
 }

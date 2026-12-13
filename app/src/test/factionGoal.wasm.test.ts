@@ -5,9 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { BuildingKind, Faction } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, loadFixturePair } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -35,12 +33,7 @@ function city(s: MState, owner: number, col: number, row: number, population: nu
   return c;
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const FACTIONS: Faction[] = ['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens'];
 
@@ -93,7 +86,7 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
     expect(core.view(0).faction_goal ?? null).toBeNull();
     expect(fixtureClient.view(0).faction_goal ?? null).toBeNull();
     const sources = core.view(0).players[0].vp_sources;
-    expect(sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 2]);
+    expect(sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
     expect(sources).toContainEqual([{ kind: 'FactionGoal', of: 0 }, expect.any(Number)]);
     expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot();
   });

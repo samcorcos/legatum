@@ -14,7 +14,6 @@
 
 mod determinize;
 pub mod joint_tactics;
-pub mod tactics;
 pub mod value_fn;
 pub mod win_plan;
 
@@ -84,15 +83,6 @@ pub struct SearchConfig {
     pub stances: bool,
     #[serde(default)]
     pub stance_horizon: u32,
-    /// `x`: move-level tactical search on city attacks (`tactics.rs`), resolved this turn
-    /// and scored by `material` after `tactic_horizon` Standard turns (`xh=`, default 3).
-    #[serde(default)]
-    pub tactics: bool,
-    #[serde(default)]
-    pub tactic_horizon: u32,
-    /// `xc`: tactical rollouts scored by `material_captures` instead of `material`.
-    #[serde(default)]
-    pub tactic_captures: bool,
     /// `z`: the first plan's review is delayed by the seat number (modulo the review interval),
     /// so several search seats don't all search on the same turn (the app, pillar 7).
     #[serde(default)]
@@ -158,9 +148,6 @@ impl Default for SearchConfig {
             fronts: false,
             stances: false,
             stance_horizon: 4,
-            tactics: false,
-            tactic_horizon: 3,
-            tactic_captures: false,
             stagger: false,
             rollout_policy: 0,
             proxy_rivals: 0,
@@ -181,17 +168,6 @@ impl SearchConfig {
         Self {
             candidates: 0,
             joint_tactics: true,
-            ..Self::default()
-        }
-    }
-
-    /// Opt-in Hard (experimental) Layer 2 + Layer 3 config: Joint-Army Tactical Search
-    /// calibrated with the offline-fitted Position Value Function + macro production scorer.
-    pub fn experimental_value_fn() -> Self {
-        Self {
-            candidates: 0,
-            joint_tactics: true,
-            value_fn: true,
             ..Self::default()
         }
     }
@@ -259,9 +235,6 @@ impl SearchConfig {
                 "f" => c.fronts = true,
                 "s" => c.stances = true,
                 "sh" => c.stance_horizon = num()?.clamp(1, 40),
-                "x" => c.tactics = true,
-                "xh" => c.tactic_horizon = num()?.clamp(1, 40),
-                "xc" => c.tactic_captures = true,
                 "z" => c.stagger = true,
                 "r" => c.rollout_policy = num()?.min(4) as u8,
                 "a" => c.proxy_rivals = num()?.min(16) as u8,
@@ -274,7 +247,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, x, xh, xc, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
                     ));
                 }
             }
@@ -317,12 +290,6 @@ impl SearchConfig {
         }
         if self.stances {
             s += &format!("-s{}", self.stance_horizon);
-        }
-        if self.tactics {
-            s += &format!("-x{}", self.tactic_horizon);
-            if self.tactic_captures {
-                s += "c";
-            }
         }
         if self.stagger {
             s += "-z";
@@ -771,12 +738,6 @@ pub fn material(state: &GameState, me: PlayerId) -> i32 {
     material_weighted(state, me, 200, 1)
 }
 
-/// `material` with cities and city HP weighted three and four times as much: a capture or a
-/// battered city outweighs the units it cost (tactical option `xc`).
-pub fn material_captures(state: &GameState, me: PlayerId) -> i32 {
-    material_weighted(state, me, 600, 4)
-}
-
 /// Material with `city` points per city and `hp_x2` half-points per city HP.
 fn material_weighted(state: &GameState, me: PlayerId, city: i32, hp_x2: i32) -> i32 {
     let team = state.team_of(me);
@@ -909,10 +870,7 @@ enum Inner {
 }
 
 impl SearchBrain {
-    pub fn new(hard: ScriptedBrain, mut config: SearchConfig) -> Self {
-        if matches!(hard.decisions.learned_macro, 1 | 3) {
-            config.openings = true;
-        }
+    pub fn new(hard: ScriptedBrain, config: SearchConfig) -> Self {
         Self {
             inner: Inner::Hard(Box::new(hard.with_search(config))),
             config,
@@ -957,55 +915,7 @@ impl SearchBrain {
 
     fn choose_opening(&mut self, view: &PlayerView) {
         self.decided = true;
-        // The oracle training set covers four- and eight-player Standard games. The few
-        // two-player benchmark openings are not enough to replace the duel policy.
-        if view.players.len() < 4 && matches!(self.hard().decisions.learned_macro, 1 | 3) {
-            return;
-        }
         let hard = self.hard();
-        if matches!(hard.decisions.learned_macro, 1 | 3) {
-            let per: Vec<i32> = Opening::ALL
-                .iter()
-                .map(|o| {
-                    let f = crate::learned_macro::features(view, &PlanKind::Economy, Some(*o));
-                    crate::learned_macro::value(&f, &PlanKind::Economy, Some(*o))
-                })
-                .collect();
-            let chosen = (0..per.len())
-                .max_by_key(|i| (per[*i], std::cmp::Reverse(*i)))
-                .expect("openings");
-            self.log.push(SearchEvent {
-                turn: view.turn,
-                chance: crate::winchance::WinFacts::of(view).chance(),
-                options: Opening::ALL
-                    .iter()
-                    .zip(&per)
-                    .map(|(o, mean)| SearchOption {
-                        kind: PlanKind::Economy,
-                        opening: Some(*o),
-                        posture: None,
-                        value: 0,
-                        mean: *mean,
-                        samples: Vec::new(),
-                        beyond: 0,
-                    })
-                    .collect(),
-                chosen,
-                analytic: 0,
-                omniscient: false,
-                trigger: "learned:opening".into(),
-                horizon: 0,
-            });
-            if Opening::ALL[chosen] != Opening::Default
-                && let Inner::Hard(base) = std::mem::replace(&mut self.inner, Inner::Empty)
-            {
-                let mut b = OpeningBrain::new(*base, crate::hard_v2::policy(Opening::ALL[chosen]))
-                    .with_handoff();
-                b.primitives_enabled = true;
-                self.inner = Inner::Opening(Box::new(b));
-            }
-            return;
-        }
         let oracle = hard.oracle.as_deref().filter(|_| self.config.omniscient);
         let horizon = SearchConfig::turns(self.config.opening_horizon);
         let starts = starts(&self.config, hard, oracle, view);
@@ -1077,6 +987,20 @@ impl SearchBrain {
 }
 
 impl Brain for SearchBrain {
+    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
+        let h = self.hard();
+        if h.difficulty == AiDifficulty::Hard
+            && matches!(
+                h.faction,
+                legatum_core::Faction::Aztecs | legatum_core::Faction::Celts
+            )
+        {
+            (h.planner_decisions(), true)
+        } else {
+            (crate::DecisionParams::default(), false)
+        }
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         if self.hard().decisions.air_wrapper_orders > 0 {
             self.hard().add_air_orders(view, orders);
@@ -1101,6 +1025,9 @@ impl Brain for SearchBrain {
     fn plan_events(&self) -> &[crate::plan::PlanEvent] {
         self.hard().plan_events()
     }
+    fn war_diagnosis(&self, view: &PlayerView) -> Vec<String> {
+        self.dyn_brain().war_diagnosis(view)
+    }
     fn blocked_expenses(&self) -> u32 {
         self.hard().blocked_expenses()
     }
@@ -1109,6 +1036,9 @@ impl Brain for SearchBrain {
     }
     fn opening_handoff(&self) -> Option<crate::openings::OpeningHandoff> {
         self.dyn_brain().opening_handoff()
+    }
+    fn primitive_coalition_march(&self) -> Option<&crate::openings::CoalitionMarch> {
+        self.dyn_brain().primitive_coalition_march()
     }
     fn opening_phase_switches(&self) -> &[crate::openings::PhaseSwitch] {
         self.dyn_brain().opening_phase_switches()
@@ -1121,6 +1051,44 @@ impl Brain for SearchBrain {
     }
     fn observe_true_state(&mut self, state: std::sync::Arc<GameState>) {
         self.hard_mut().observe_true_state(state);
+    }
+    fn suggest_deal_gold(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.dyn_brain().suggest_deal_gold(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.dyn_brain().suggest_deal_gold_with_resources(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            max_payer_gold,
+            max_receiver_gold,
+        )
     }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
         if !self.decided && !view.finished {
@@ -1138,6 +1106,26 @@ impl Brain for SearchBrain {
             self.log.extend(new);
         }
         orders
+    }
+    fn orders_with_decision_trace(
+        &mut self,
+        view: &PlayerView,
+    ) -> (Vec<legatum_core::Order>, Option<crate::OrderTrace>) {
+        if !self.decided && !view.finished {
+            self.choose_opening(view);
+        }
+        let (orders, trace) = match &mut self.inner {
+            Inner::Hard(b) => b.orders_with_decision_trace(view),
+            Inner::Opening(b) => b.orders_with_decision_trace(view),
+            Inner::Empty => unreachable!("opening chosen"),
+        };
+        let events = &self.hard().search_log;
+        if events.len() > self.copied {
+            let new = events[self.copied..].to_vec();
+            self.copied = events.len();
+            self.log.extend(new);
+        }
+        (orders, trace)
     }
 }
 

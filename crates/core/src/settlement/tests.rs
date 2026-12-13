@@ -289,8 +289,8 @@ fn travel_handles_turn_boundaries_impassable_unknown_and_expensive_steps() {
         });
     }
     let f = travel_field(&v, &u, true, i32::MAX);
-    assert_eq!(f[v.index(hex(4, 4)).unwrap()], 4); // 1, then wait, then 2
-    assert_eq!(f[v.index(hex(5, 4)).unwrap()], 5);
+    assert_eq!(f[v.index(hex(4, 4)).unwrap()], 2); // turn 1: (3,4), wait, turn 2: (4,4)
+    assert_eq!(f[v.index(hex(5, 4)).unwrap()], 3); // turn 3: (5,4)
     u.max_moves = 1;
     assert_eq!(
         travel_field(&v, &u, true, i32::MAX)[v.index(hex(4, 4)).unwrap()],
@@ -378,7 +378,7 @@ fn settlement_travel_matches_closed_borders_and_stranded_egress() {
     assert!(v.movement_path(u.owner, u.kind, u.pos, goal).is_some());
     assert_eq!(
         travel_field(&v, &u, true, i32::MAX)[v.index(goal).unwrap()],
-        2
+        1
     );
 
     v.diplomacy.relations[0].state = crate::diplomacy::RelationState::Peace;
@@ -579,4 +579,210 @@ fn an_egyptian_settler_values_land_by_its_nile_food_and_no_production() {
     assert_eq!(pct, 150);
     assert_eq!(grass.food, 75);
     assert!(grass.food < ordinary * pct / 100);
+}
+
+#[test]
+fn site_potential_counts_coast_and_fish_yields() {
+    let (mut v, u) = fixture();
+    for t in &mut v.tiles {
+        t.terrain = Some(Terrain::Mountains);
+        t.resource = None;
+    }
+    let center = v.index(u.pos).unwrap();
+    v.tiles[center].terrain = Some(Terrain::Grassland);
+    let base = site_potential(&v, u.pos).0;
+
+    // Adding a Coast tile in ring 1 adds 1 Food, 1 Gold.
+    let coast = u.pos.neighbor(0);
+    let ci = v.index(coast).unwrap();
+    v.tiles[ci].terrain = Some(Terrain::Coast);
+    let with_coast = site_potential(&v, u.pos).0;
+    assert_eq!(with_coast, base + Yields::new(1, 0, 1, 0));
+
+    // Adding Fish on that Coast tile adds +2 Food.
+    v.tiles[ci].resource = Some(resources::Resource::Fish);
+    let with_fish = site_potential(&v, u.pos).0;
+    assert_eq!(with_fish, base + Yields::new(3, 0, 1, 0));
+
+    let site = settlement_site(&v, &u, &[], u.pos).unwrap();
+    assert_eq!(
+        site.potential_yields, with_fish,
+        "memoised SiteBasics agrees"
+    );
+}
+
+#[test]
+fn egypt_nile_applies_once_to_river_city_center_in_preview_and_score() {
+    let (mut v, u) = fixture();
+    let me = v.me;
+    v.players.iter_mut().find(|p| p.id == me).unwrap().faction = Faction::Egypt;
+    for t in &mut v.tiles {
+        t.terrain = Some(Terrain::Mountains);
+        t.resource = None;
+        t.river = 0;
+    }
+    let center = v.index(u.pos).unwrap();
+    v.tiles[center].terrain = Some(Terrain::Grassland);
+
+    // Dry Grassland city center: 2 Food * 150% = 3 Food.
+    let dry_pot = site_potential(&v, u.pos).0;
+    let dry_site = settlement_site(&v, &u, &[], u.pos).unwrap();
+    assert_eq!(dry_pot.food, 3);
+    assert_eq!(dry_site.center_yields.food, 3);
+    assert_eq!(dry_site.potential_yields.food, 3);
+
+    // River Grassland city center: (2 + 2) Food * 150% = 6 Food (NOT floor(3*1.5) + floor(1*1.5) = 5).
+    v.tiles[center].river = 1;
+    let river_pot = site_potential(&v, u.pos).0;
+    let river_site = settlement_site(&v, &u, &[], u.pos).unwrap();
+    assert_eq!(
+        river_pot.food, 6,
+        "Nile must scale full river city-center Food once"
+    );
+    assert_eq!(
+        river_site.center_yields.food, 6,
+        "preview center_yields must match"
+    );
+    assert_eq!(
+        river_site.potential_yields.food, 6,
+        "memoized SiteBasics sums must match"
+    );
+    assert!(river_site.score > dry_site.score);
+}
+
+#[test]
+fn travel_turns_matches_path_turns_across_flat_rough_river_road_and_coast() {
+    let assert_matches_path = |v: &PlayerView, u: &UnitView, path: &[Hex], expected_turns: i32| {
+        let goal = *path.last().unwrap();
+        let start_bonus = turn_start_bonus(v, u, v.index(u.pos).unwrap());
+        let expected_path_turns = crate::path::path_turns_by_step(
+            path,
+            |a, b| v.unit_step_cost_from(u, a, b).unwrap(),
+            (u.pos, u.max_moves + start_bonus, u.max_moves),
+            |h| v.tile(h).is_some_and(|t| t.road != 0),
+            |_| false,
+        );
+        assert_eq!(expected_path_turns, expected_turns);
+        let site = settlement_site(v, u, &[], goal).expect("legal goal");
+        assert_eq!(site.travel_turns, Some(expected_path_turns));
+    };
+
+    let corridor = |terrains: &[(i32, Terrain)]| {
+        let (mut v, mut u) = fixture();
+        for t in &mut v.tiles {
+            t.terrain = Some(Terrain::Mountains);
+            t.river = 0;
+            t.road = 0;
+        }
+        for &(col, terrain) in terrains {
+            let i = v.index(hex(col, 4)).unwrap();
+            v.tiles[i].terrain = Some(terrain);
+        }
+        u.pos = hex(2, 4);
+        u.max_moves = 2;
+        u.moves_left = 0; // Leftover from previous turn; coming turn resets to max_moves + bonus.
+        v.units = vec![u.clone()].into();
+        (v, u)
+    };
+
+    // 1. Flat ground: 4 grassland steps = 2 turns for a 2-move settler.
+    let (v_flat, u_flat) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Grassland),
+        (4, Terrain::Grassland),
+        (5, Terrain::Grassland),
+        (6, Terrain::Grassland),
+    ]);
+    let path4 = [hex(3, 4), hex(4, 4), hex(5, 4), hex(6, 4)];
+    assert_matches_path(&v_flat, &u_flat, &path4, 2);
+
+    // 2. Hills/Forest turn-boundary rounding: 1 -> 2 (Forest) -> 1 -> 1 = 3 turns.
+    let (v_rough, u_rough) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Grassland),
+        (4, Terrain::Forest),
+        (5, Terrain::Grassland),
+        (6, Terrain::Grassland),
+    ]);
+    assert_matches_path(&v_rough, &u_rough, &path4, 3);
+
+    // 3. Unbridged river crossing (+1 cost) on flat ground: turns 2 -> 3 (#1694 repro 1).
+    let (mut v_river, u_river) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Grassland),
+        (4, Terrain::Grassland),
+        (5, Terrain::Grassland),
+        (6, Terrain::Grassland),
+    ]);
+    let dir = hex(3, 4).direction_to(hex(4, 4)).unwrap();
+    let i3 = v_river.index(hex(3, 4)).unwrap();
+    let i4 = v_river.index(hex(4, 4)).unwrap();
+    v_river.tiles[i3].river |= 1 << dir;
+    assert_matches_path(&v_river, &u_river, &path4, 3);
+
+    // Bridging both sides of the river with roads waives the +1 river penalty AND grants +1
+    // start-of-turn move on road tiles (turn 1: (3,4),(4,4) = 2 moves; turn 2 starts on road at
+    // (4,4) with 3 moves -> (5,4),(6,4) = 2 turns).
+    v_river.tiles[i3].road = 1;
+    v_river.tiles[i4].road = 1;
+    assert_matches_path(&v_river, &u_river, &path4, 2);
+
+    // 4. Starting on a city/road (+1 move on turn 1): 5 grassland steps take 2 turns (3 + 2),
+    // not 3 (#1694 repro 2, opposite-direction error).
+    let (mut v_road, u_road) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Grassland),
+        (4, Terrain::Grassland),
+        (5, Terrain::Grassland),
+        (6, Terrain::Grassland),
+        (7, Terrain::Grassland),
+    ]);
+    let i2 = v_road.index(hex(2, 4)).unwrap();
+    v_road.tiles[i2].road = 1;
+    let path5 = [hex(3, 4), hex(4, 4), hex(5, 4), hex(6, 4), hex(7, 4)];
+    assert_matches_path(&v_road, &u_road, &path5, 2);
+
+    // 5. Continuous movement with Railways (no strategic mid-turn stop): 5 flat steps with
+    // only step 1 on a road. Stopping early on step 1 would yield 4 moves next turn (2 turns),
+    // but continuous movement (matching turn execution, and `path_turns_by_step` on this route)
+    // steps through step 2 on turn 1, steps 3-4 on turn 2, and step 5 on turn 3 (3 turns).
+    let (mut v_rail, u_rail) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Grassland),
+        (4, Terrain::Grassland),
+        (5, Terrain::Grassland),
+        (6, Terrain::Grassland),
+        (7, Terrain::Grassland),
+    ]);
+    v_rail.research.known.push(crate::TechId::Railways);
+    let r3 = v_rail.index(hex(3, 4)).unwrap();
+    v_rail.tiles[r3].road = 1;
+    assert_matches_path(&v_rail, &u_rail, &path5, 3);
+
+    // 6. Embarked Coast crossing with Sailing: shore transitions cost 1, starting a turn on
+    // Coast gives +1 move (turn 1: (3,4) Coast, (4,4) Coast; turn 2 starts on Coast with 3
+    // moves -> (5,4) Coast, (6,4) Coast, (7,4) Grassland = 2 turns).
+    let (mut v_coast, u_coast) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Coast),
+        (4, Terrain::Coast),
+        (5, Terrain::Coast),
+        (6, Terrain::Coast),
+        (7, Terrain::Grassland),
+    ]);
+    assert_eq!(
+        settlement_site(&v_coast, &u_coast, &[], hex(7, 4))
+            .unwrap()
+            .travel_turns,
+        None,
+        "cannot cross Coast before Sailing"
+    );
+    v_coast.research.known.push(crate::data::EMBARK_TECH);
+    assert_eq!(
+        settlement_site(&v_coast, &u_coast, &[], hex(7, 4))
+            .unwrap()
+            .travel_turns,
+        Some(2),
+        "Coast embarkation and +1 Coast start-of-turn bonus reach in 2 turns"
+    );
 }

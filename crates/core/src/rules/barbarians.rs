@@ -39,7 +39,8 @@
 //!   become barbarian and walk to a camp; clearing the camp (or catching them on the way)
 //!   captures them back. Barbarians never explore ruins and never keep a city.
 //! - **Clearing**: an empire's military unit ending its move on a camp destroys it and its
-//!   owner gets [`CAMP_CLEAR_GOLD`] Gold (Civ 6's Prince value). Borders growing over a camp disperse it with no reward.
+//!   owner gets [`CAMP_CLEAR_GOLD`] Gold (Civ 6's Prince value); the Inca, who use no Gold, get
+//!   as much Food in their city nearest the camp (rules 144). Borders growing over a camp disperse it with no reward.
 //! - **Units by era**: barbarians advance through the melee and ranged lines through Modern
 //!   when half the living empires know each kind's required technology (Civ 6's
 //!   `BARBARIAN_TECH_PERCENT` = 50). The two early intermediate kinds stay skipped.
@@ -341,7 +342,7 @@ fn place_near(state: &GameState, camp: Hex, military: bool) -> Option<Hex> {
     })
 }
 
-fn spawn(state: &mut GameState, kind: UnitKind, at: Hex) -> UnitId {
+pub(crate) fn spawn(state: &mut GameState, kind: UnitKind, at: Hex) -> UnitId {
     crate::game::spawn_unit(state, PlayerId::BARBARIAN, kind, at)
 }
 
@@ -354,6 +355,10 @@ fn prune(state: &GameState, barb: &mut BarbarianState) {
     for camp in &mut barb.camps {
         camp.guard = camp.guard.filter(|id| alive_barbarian(state, *id));
         camp.scout = camp.scout.filter(|id| alive_barbarian(state, *id));
+        // A scout's report dies with it: killing it on the way home stops the raid.
+        if camp.scout.is_none() {
+            camp.scout_report = None;
+        }
         camp.raiders.retain(|id| alive_barbarian(state, *id));
     }
 }
@@ -447,7 +452,12 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
     barb.looted
         .retain(|c, until| state.cities.contains_key(c) && *until > state.turn);
     barb.uprisings.retain(|u, c| {
-        alive_barbarian(state, *u) && state.cities.contains_key(c) && !barb.looted.contains_key(c)
+        alive_barbarian(state, *u)
+            && !barb.looted.contains_key(c)
+            && state
+                .cities
+                .get(c)
+                .is_some_and(|city| !uprising_spent(state, *u, city))
     });
     adopt_orphans(state, &mut barb);
     let sight = visibility::native_visible_tiles(state, TeamId::BARBARIAN);
@@ -533,6 +543,26 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
     }
     state.barbarians = Some(barb);
     plan
+}
+
+/// An uprising ends for a unit that is hurt (below `RETREAT_HP`) or whose city's Walls can fire
+/// with nothing of its land left to pillage: the unit then joins a camp like any homeless
+/// barbarian (`adopt_orphans`), where it can heal, instead of besieging a walled city for good.
+fn uprising_spent(state: &GameState, unit: UnitId, city: &City) -> bool {
+    if state.units[&unit].hp < RETREAT_HP {
+        return true;
+    }
+    let walled = combat::city_can_fire(
+        data::has_building(&city.buildings, BuildingKind::Walls),
+        city.hp,
+    );
+    walled
+        && !state
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .any(|(i, t)| t.city == Some(city.id) && pillageable(state, state.map.hex_at(i)))
 }
 
 /// Military units whose camp is gone (or captured freed ones) join the nearest camp with room,
@@ -635,20 +665,27 @@ fn melee_odds(state: &GameState, u: &crate::state::Unit, d: &crate::state::Unit)
         0,
     );
     let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
-    let def = combat::unit_defense_total_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(d.owner).faction,
-        state.made_by(d),
-        d.kind,
-        d.hp,
-        terrain,
-        d.fortify,
-        super::promotion::level_for_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(d.owner).faction,
-            d.xp,
-        ),
-    );
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let def_faction = state.player(d.owner).faction;
+    let def_made_by = state.made_by(d);
+    let def =
+        combat::unit_defense_total_rules(
+            off,
+            def_faction,
+            def_made_by,
+            d.kind,
+            d.hp,
+            terrain,
+            d.fortify,
+            super::promotion::level_for_rules(off, def_faction, d.xp),
+        ) + combat::rome_barbarian_bonus_rules(off, def_faction, def_made_by, d.kind, false, true)
+            + combat::cossack_homeland_bonus_rules(
+                off,
+                def_faction,
+                def_made_by,
+                d.kind,
+                combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
+            );
     (combat::base_damage(atk, def), combat::base_damage(def, atk))
 }
 
@@ -683,8 +720,12 @@ pub fn pillageable(state: &GameState, h: Hex) -> bool {
         && !t.pillaged
         && !spares(state, owner)
         && state.city_at(h).is_none()
-        && crate::improvements::tile_kind(state, t)
-            .is_some_and(|k| k != ImprovementKind::Aquaculture)
+        && crate::improvements::tile_kind(state, t).is_some_and(|k| {
+            !matches!(
+                k,
+                ImprovementKind::Aquaculture | ImprovementKind::FishingBoats
+            )
+        })
 }
 
 /// Whether pillaging `h` heals (a Farm or Pasture).
@@ -789,7 +830,10 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
     }
     // Hurt: a Farm or Pasture underfoot heals; otherwise fall back to the camp and heal there.
     if hurt {
-        if pillageable(state, u.pos) && pillage_heals(state, u.pos) {
+        if super::units::pillage_capable(u.kind)
+            && pillageable(state, u.pos)
+            && pillage_heals(state, u.pos)
+        {
             return Act::Pillage;
         }
         return match r.home {
@@ -810,7 +854,7 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
         .and_then(|c| state.cities.get(&c))
         .filter(|c| !spares(state, c.owner))
     {
-        return raid_plan(state, u, c, claimed);
+        return raid_plan(state, u, c, seen(c.pos), claimed);
     }
     // Roam near home (or wander if homeless), away from cities.
     let center = r.home.unwrap_or(u.pos);
@@ -857,13 +901,15 @@ fn clear_shot(state: &GameState, u: &crate::state::Unit, to: Hex) -> bool {
 }
 
 /// A raider on its raid, healthy. A city whose Walls can't fire (none, or breached) is
-/// attacked: melee units break in when the odds allow, ranged units shoot it. A walled city is
+/// attacked: melee units break in when the odds allow, ranged units shoot it once barbarians
+/// can see it (`city_seen`; otherwise they close to the prowl distance first). A walled city is
 /// bled instead: raiders pillage its improved tiles, out of its Walls' reach where they can,
 /// and wait just outside that reach otherwise.
 fn raid_plan(
     state: &GameState,
     u: &crate::state::Unit,
     city: &City,
+    city_seen: bool,
     claimed: &mut BTreeSet<Hex>,
 ) -> Act {
     let stats = data::unit_stats(u.kind);
@@ -874,7 +920,11 @@ fn raid_plan(
     if !walled {
         let d = city.pos.distance(u.pos);
         if stats.ranged > 0 {
-            if city.hp > 0 && (1..=stats.range).contains(&d) && clear_shot(state, u, city.pos) {
+            if city_seen
+                && city.hp > 0
+                && (1..=stats.range).contains(&d)
+                && clear_shot(state, u, city.pos)
+            {
                 return Act::Shoot(city.pos);
             }
         } else if d <= stats.moves {
@@ -897,29 +947,31 @@ fn raid_plan(
             }
         }
     }
-    // Pillage underfoot when it is safe from the Walls (or it heals).
-    if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
-        return Act::Pillage;
-    }
-    // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
-    let target = state
-        .map
-        .tiles
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.city == Some(city.id))
-        .map(|(i, _)| state.map.hex_at(i))
-        .filter(|h| {
-            !claimed.contains(h)
-                && pillageable(state, *h)
-                && passable(state, *h)
-                && !under_fire(state, *h)
-                && state.units_at(*h).next().is_none()
-        })
-        .min_by_key(|h| (h.distance(u.pos), *h));
-    if let Some(t) = target {
-        claimed.insert(t);
-        return Act::Goto(t);
+    if super::units::pillage_capable(u.kind) {
+        // Pillage underfoot when it is safe from the Walls (or it heals).
+        if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
+            return Act::Pillage;
+        }
+        // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
+        let target = state
+            .map
+            .tiles
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.city == Some(city.id))
+            .map(|(i, _)| state.map.hex_at(i))
+            .filter(|h| {
+                !claimed.contains(h)
+                    && pillageable(state, *h)
+                    && passable(state, *h)
+                    && !under_fire(state, *h)
+                    && state.units_at(*h).next().is_none()
+            })
+            .min_by_key(|h| (h.distance(u.pos), *h));
+        if let Some(t) = target {
+            claimed.insert(t);
+            return Act::Goto(t);
+        }
     }
     // Nothing left to take: prowl just outside the Walls' reach (or at the old distance).
     let prowl = if walled {
@@ -1170,6 +1222,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         sack_gold: Some(gold),
         camp: None,
         ordered: false,
+        bombed: false,
         prize,
         walled,
     });
@@ -1243,8 +1296,64 @@ pub fn raise_uprising(state: &mut GameState, city: CityId, count: usize) -> Vec<
     raised
 }
 
+/// A defeated empire's army turns rebel (rules 134): when `p` loses its last city, each of its
+/// military units (Scouts excepted) standing on open land passes to the barbarians where it
+/// stands, keeping its kind, HP, experience, promotions and name, with its orders cleared. Each
+/// rebel rises against the nearest city taken from `p` (`City::occupied_from`; ties by city id),
+/// so it raids that city like an uprising (`raise_uprising`) until the city falls, is looted or
+/// the uprising is spent (`uprising_spent`), then joins a camp like any homeless barbarian. A city held by
+/// the Celts is never a target (barbarians spare them); with no target a rebel joins the nearest
+/// camp with room, or roams. A unit standing in a city or sharing a tile with another empire's
+/// unit (a teammate's) is not raised. Returns the rebels; none when barbarians are off.
+pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
+    if state.barbarians.is_none() || p.is_barbarian() {
+        return Vec::new();
+    }
+    let targets: Vec<(CityId, Hex)> = state
+        .cities
+        .values()
+        .filter(|c| c.occupied_from == Some(p) && !spares(state, c.owner))
+        .map(|c| (c.id, c.pos))
+        .collect();
+    let mut rebels: Vec<UnitId> = state
+        .units
+        .values()
+        .filter(|u| u.owner == p && is_military(u.kind) && u.kind != UnitKind::Scout)
+        .filter(|u| passable(state, u.pos) && state.city_at(u.pos).is_none())
+        .filter(|u| state.units_at(u.pos).all(|v| v.owner == p))
+        .map(|u| u.id)
+        .collect();
+    rebels.sort();
+    let mut uprisings = Vec::new();
+    for id in &rebels {
+        let u = state.units.get_mut(id).expect("rebel");
+        u.owner = PlayerId::BARBARIAN;
+        u.goto = None;
+        u.path.clear();
+        u.path_stop_on_block = false;
+        u.automation = None;
+        u.standing_order = None;
+        u.needs_orders = false;
+        u.blocked_turns = 0;
+        u.attack_target = None;
+        u.fortify = 0;
+        u.attack_revealed_to.clear();
+        u.attack_revealed_turn = None;
+        u.campaign = None;
+        u.prepared = false;
+        let pos = u.pos;
+        if let Some((city, _)) = targets.iter().min_by_key(|(c, h)| (h.distance(pos), *c)) {
+            uprisings.push((*id, *city));
+        }
+    }
+    let barb = state.barbarians.as_mut().expect("barbarians on");
+    barb.uprisings.extend(uprisings);
+    rebels
+}
+
 /// After movement: an empire's military unit standing on a camp clears it, and its owner
-/// collects the Gold.
+/// collects the Gold (an empire with no Gold, the Inca, the same amount as Food in its city
+/// nearest the camp).
 pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
     let Some(mut barb) = state.barbarians.take() else {
         return;
@@ -1260,10 +1369,23 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
         match clearer {
             Some((unit, by)) => {
                 // The Celts (and their team) get nothing for a camp their own rite raised.
-                let gold = match camp.rite {
+                let reward = match camp.rite {
                     Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
                     _ => gold,
                 };
+                // An empire with no Gold (the Inca) takes it as Food in its nearest city.
+                let food = super::gold_as_food_target(state, by, camp.pos, reward);
+                let gold = if crate::data::no_gold_rules(
+                    state.setup.rule_experiments.faction_rules_off,
+                    state.player(by).faction,
+                ) {
+                    0
+                } else {
+                    reward
+                };
+                if let Some(f) = food {
+                    super::credit_food_reward(state, f);
+                }
                 let p = state.player_mut(by);
                 p.gold = crate::validation::credit_gold(p.gold, gold);
                 events.push(Event::BarbarianCampCleared {
@@ -1272,6 +1394,8 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
                     by,
                     unit: Some(unit),
                     gold,
+                    bombed: false,
+                    food,
                 });
             }
             None => kept.push(camp),
@@ -1319,6 +1443,8 @@ pub fn end_of_turn(before: &GameState, state: &mut GameState, events: &mut Vec<E
                 by,
                 unit: None,
                 gold: 0,
+                bombed: false,
+                food: None,
             }),
             None => kept.push(camp),
         }

@@ -26,6 +26,11 @@ fn walls(level: u8) -> ProductionItem {
 }
 
 fn walled(s: &mut GameState, level: u8) -> CityId {
+    for era in 0..level.saturating_sub(1) {
+        for tech in crate::eras::era_techs(era) {
+            s.player_mut(P1).techs.insert(tech);
+        }
+    }
     let id = city(s, 1, hex(5, 3), 3);
     let c = s.cities.get_mut(&id).unwrap();
     c.buildings.insert(BuildingKind::Walls);
@@ -325,13 +330,124 @@ fn upgrade_walls_repairs_the_bar_and_repairs_at_the_era_cap() {
     s.player_mut(P1).techs.insert(TechId::Masonry);
     let c = walled(&mut s, 1);
     s.cities.get_mut(&c).unwrap().walls_damage = 60;
-    // Ancient era: level I is the cap, so Upgrade Walls repairs instead.
+    // Below MAX_WALL_UPGRADES: Upgrade Walls adds +10% HP (100 -> 110) and repairs immediately.
     assert!(economy::can_produce(&s, &s.cities[&c], walls(1)));
     let cost = economy::city_production_cost(&s, &s.cities[&c], walls(1));
     s.cities.get_mut(&c).unwrap().producing = Some(walls(1));
     cities::produce(&mut s, c, cost, &mut Vec::new());
     assert_eq!(s.cities[&c].wall_tier(), 1);
-    assert_eq!(s.cities[&c].walls_hp(), 100);
-    // Undamaged at the cap: nothing to do.
+    assert_eq!(s.cities[&c].walls_upgrades, 1);
+    assert_eq!(s.cities[&c].walls_hp(), 110);
+    // At MAX_WALL_UPGRADES: undamaged cannot build; damaged can repair back to full.
+    s.cities.get_mut(&c).unwrap().walls_upgrades = data::MAX_WALL_UPGRADES;
     assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
+    s.cities.get_mut(&c).unwrap().walls_damage = 50;
+    assert!(economy::can_produce(&s, &s.cities[&c], walls(1)));
+    let cap_cost = economy::city_production_cost(&s, &s.cities[&c], walls(1));
+    s.cities.get_mut(&c).unwrap().producing = Some(walls(1));
+    cities::produce(&mut s, c, cap_cost, &mut Vec::new());
+    assert_eq!(s.cities[&c].walls_upgrades, data::MAX_WALL_UPGRADES);
+    assert_eq!(s.cities[&c].walls_hp(), 150);
+    assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
+}
+
+#[test]
+fn standing_walls_auto_scale_with_owner_era_without_healing_damage() {
+    let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    let c = walled(&mut s, 1);
+    s.cities.get_mut(&c).unwrap().walls_upgrades = 2; // +20% -> 120 max HP in Ancient
+    assert_eq!(s.cities[&c].walls_max_hp(), 120);
+    s.cities.get_mut(&c).unwrap().walls_damage = 40; // 80 HP remaining
+    s.cities.get_mut(&c).unwrap().last_attacked_turn = Some(s.turn);
+    // Advance P1 to Classical era (era 1 -> wall level 2, base 150, +20% = 180 max HP).
+    for tech in crate::eras::era_techs(0) {
+        s.player_mut(P1).techs.insert(tech);
+    }
+    assert_eq!(s.era_of(P1), 1);
+    quiet_turn(&mut s);
+    assert_eq!(s.cities[&c].wall_tier(), 2);
+    assert_eq!(s.cities[&c].walls_max_hp(), 180);
+    // Remaining HP stays 80: era-up never repairs damaged walls mid-siege.
+    assert_eq!(s.cities[&c].walls_hp(), 80);
+}
+
+#[test]
+fn a_queue_can_hold_every_remaining_walls_upgrade_and_no_more() {
+    let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    let queue = |c: CityId, items: Vec<ProductionItem>| Order::SetProductionQueue {
+        city: c,
+        queue: items,
+    };
+    // Unwalled city: Walls, then all five upgrades, each starting when the one before completes.
+    let bare = city(&mut s, 1, hex(8, 3), 3);
+    let mut plan = vec![walls(0)];
+    plan.extend(std::iter::repeat_n(
+        walls(1),
+        data::MAX_WALL_UPGRADES as usize,
+    ));
+    assert!(crate::validate_orders(&s, P1, &[queue(bare, plan.clone())]).is_empty());
+    plan.push(walls(1));
+    assert_eq!(
+        crate::validate_orders(&s, P1, &[queue(bare, plan)]).len(),
+        1,
+        "a sixth upgrade passes the +50% cap"
+    );
+    // Walled city with two upgrades: three more fit, a fourth does not.
+    let c = walled(&mut s, 1);
+    s.cities.get_mut(&c).unwrap().walls_upgrades = 2;
+    let three = vec![walls(1); 3];
+    assert!(crate::validate_orders(&s, P1, &[queue(c, three.clone())]).is_empty());
+    assert_eq!(
+        crate::validate_orders(&s, P1, &[queue(c, vec![walls(1); 4])]).len(),
+        1
+    );
+    // The queued upgrades build one after another, each at its own rising price.
+    let walled_city = s.cities.get_mut(&c).unwrap();
+    walled_city.producing = Some(walls(1));
+    walled_city.production_queue = vec![walls(1); 2];
+    for done in 3..=5 {
+        let cost = economy::city_production_cost(&s, &s.cities[&c], walls(1));
+        assert_eq!(cost, data::upgrade_walls_cost(done - 1));
+        cities::produce(&mut s, c, cost, &mut Vec::new());
+        assert_eq!(s.cities[&c].walls_upgrades, done);
+    }
+    assert!(s.cities[&c].production_queue.is_empty());
+}
+
+#[test]
+fn buying_one_queued_walls_upgrade_keeps_the_other_copies() {
+    let spear = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    for active_upgrade in [false, true] {
+        let mut s = fixture(&[0, 1]);
+        s.player_mut(P1).techs.insert(TechId::Masonry);
+        s.player_mut(P1).gold = 5000;
+        let c = walled(&mut s, 1);
+        let city = s.cities.get_mut(&c).unwrap();
+        city.producing = Some(if active_upgrade { walls(1) } else { spear });
+        city.production_queue = vec![walls(1); 2];
+        let buy = Order::BuyItem {
+            city: c,
+            item: walls(1),
+        };
+        assert!(crate::validate_orders(&s, P1, std::slice::from_ref(&buy)).is_empty());
+        let (next, _) =
+            crate::resolve_turn(&s, &std::collections::BTreeMap::from([(P1, vec![buy])]));
+        let city = &next.cities[&c];
+        assert_eq!(city.walls_upgrades, 1);
+        let plan: Vec<_> = city
+            .producing
+            .into_iter()
+            .chain(city.production_queue.iter().copied())
+            .collect();
+        let copies = plan.iter().filter(|item| **item == walls(1)).count();
+        assert_eq!(
+            copies,
+            if active_upgrade { 2 } else { 1 },
+            "active upgrade {active_upgrade}: {plan:?}"
+        );
+    }
 }

@@ -27,7 +27,7 @@ export interface QualityPart { id: 'land' | 'strategic' | 'foreign' | 'wonder'; 
 export function qualityParts(site: SettlementSite, faction?: string): QualityPart[] {
   const y = site.potential_yields;
   // The Nile: Egypt's site numbers already hold +50% Food and no Production, so its formula names no Production.
-  const formula = faction === 'Egypt' ? `Food ×4 + Gold ×2 (includes the Nile’s +${RULES.egyptNileFoodPercent - 100}% Food)` : 'Food ×4 + Production ×3 + Gold ×2';
+  const formula = faction === 'Egypt' ? `Food ×4 + Gold ×2 (includes the Nile’s +${RULES.egyptNileFoodPercent - 100}% Food)` : faction === 'Inca' ? 'Food ×4 + Production ×3 (no Gold)' : 'Food ×4 + Production ×3 + Gold ×2';
   const parts: QualityPart[] = [{ id: 'land', label: `Land within ${WORK_RADIUS} tiles, outer ring at half: ${formula}`, points: y.food * 4 + y.production * 3 + y.gold * 2 }];
   const strategic = site.resources.filter((r) => isStrategic(r.resource));
   if (strategic.length) parts.push({ id: 'strategic', label: `${strategic.map((r) => RESOURCE_INFO[r.resource].name).join(' and ')}: ${STRATEGIC_SITE_VALUE} each`, points: strategic.length * STRATEGIC_SITE_VALUE });

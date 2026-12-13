@@ -1,0 +1,9 @@
+Grand Canyon (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow majestic forward glide along the towering layered red-ochre and terracotta sandstone cliffs of the Grand Canyon in warm golden dawn light, with the winding Colorado River glinting far below in the deep shadowed gorge and a thin veil of pale morning haze drifting across the distant mesas. Refined painterly cinematic realism, rich warm ochre, sienna, amber and cool slate shadows. Completely untamed ancient wilderness: no railings, trails, bridges, boats, helicopters, people, buildings, signs, text, logos, or fantasy. Native ambient sound only: dry canyon wind sweeping past sandstone cliffs and distant faint river rush; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-grand-canyon-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart grand-canyon.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

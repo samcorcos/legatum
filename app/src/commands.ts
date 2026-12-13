@@ -1,11 +1,14 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
+import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
-import type { Hex, Order, PlayerView, TeamId, UnitView } from './types';
-import { clearUnitOrder, pendingUnitOrder, setAirOrder, setUnitOrder, unitsNeedingOrders } from './orders';
-import { distance, hexEq } from './hex';
+import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
+import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
+import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
+import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
 import { joinRoute, previewPath, suresToClear } from './path';
@@ -33,6 +36,14 @@ export function selectedOwnUnit(): UnitView | null {
   return u && u.owner === v.me ? u : null;
 }
 
+function selectedOwnAircraft() {
+  const s = st();
+  const v = seatView();
+  if (!v || v.finished || isReadOnlyObserver(s) || s.selection?.kind !== 'air') return undefined;
+  const id = s.selection.id;
+  return v.aircraft?.find((plane) => plane.id === id && plane.owner === v.me);
+}
+
 /** Enemy (other team) unit or city at a hex, if any is known. */
 export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: number } | null {
   const c = v.cities.find((c) => hexEq(c.pos, h) && atWar(v, c.owner));
@@ -44,11 +55,7 @@ export function enemyAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: 
 
 export { peacefulAt, peacefulRangedAt, warDeclaration, warQueuedNow };
 
-/** A target a ranged attack can hit now: a military unit or city of a team at War (or barbarians). */
-export function rangedEnemyAt(v: PlayerView, h: Hex): boolean {
-  return v.cities.some((c) => hexEq(c.pos, h) && atWar(v, c.owner))
-    || v.units.some((u) => hexEq(u.pos, h) && u.military && atWar(v, u.owner));
-}
+export { emptyCampAt, rangedEnemyAt } from './rangedTargets';
 
 /** Ask before attacking a team at Peace (Civ-style). `unit` null: declaring from a city card. */
 export function promptWar(team: TeamId, unit: number | null = null, target: Hex | null = null, ranged = false, air = false) {
@@ -144,6 +151,18 @@ function lockedRefusal(u: UnitView): boolean {
   return true;
 }
 
+/**
+ * Walled-city fire destroys this unit before anyone moves: no order can save it, so its card offers none (#1632)
+ * and the keys queue none either. Says why, like a refused button.
+ */
+function doomedRefusal(u: UnitView): boolean {
+  const view = seatView();
+  if (!view || !cityFireIsLethal(view, u)) return false;
+  // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
+  return true;
+}
+
 /** Occupation lock: a locked unit cannot shoot or auto-fire out of its city. */
 function lockedRangedRefusal(u: UnitView): boolean {
   const view = seatView();
@@ -167,12 +186,13 @@ export function moveSelected(to: Hex, waypoint = false) {
     st().editOrders((o) => clearUnitOrder(o, u.id));
     return;
   }
-  if (st().mode === 'ranged') {
+  const view = seatView()!;
+  // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
+  if (st().mode === 'ranged' || (st().mode === 'normal' && shootsOnTap(view, u, to))) {
     rangedSelected(to);
     return;
   }
   if (lockedRefusal(u)) return;
-  const view = seatView()!;
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
@@ -268,7 +288,7 @@ export function rangedSelected(target: Hex) {
   if (lockedRangedRefusal(u)) return;
   if (distance(u.pos, target) > u.range) {
     // A mounted archer (the Keshig) can ride at the target instead: say so, never leave the player at a dead end.
-    st().set({ error: `Target is out of range: this unit reaches ${u.range} ${u.range === 1 ? 'tile' : 'tiles'}.${attacksInMelee(u.kind) ? ' Right-click it to charge instead.' : ''}` });
+    st().set({ error: `Target is out of range: this unit reaches ${u.range} ${u.range === 1 ? 'tile' : 'tiles'}.${attacksInMelee(u.kind) ? (coarsePointer() ? ' Cancel the shot and tap it to charge instead.' : ' Right-click it to charge instead.') : ''}` });
     feel.invalid();
     return;
   }
@@ -287,7 +307,7 @@ export function rangedSelected(target: Hex) {
     return;
   }
   const order: Order = { type: 'RangedAttack', unit: u.id, target };
-  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit or city in range.' : orderProblem(order);
+  const problem = !enemy && !peace ? 'Nothing to fire on there: pick an enemy military unit, city or camp in range.' : orderProblem(order);
   if (problem) {
     // Nothing is queued, and targeting stays on so another tile can be picked.
     st().set({ error: `${problem.charAt(0).toUpperCase()}${problem.slice(1)}${/[.!?]$/.test(problem) ? '' : '.'}` });
@@ -300,7 +320,7 @@ export function rangedSelected(target: Hex) {
 
 export function sleepSelected() {
   const u = selectedOwnUnit();
-  if (u) issue({ type: 'SleepUnit', unit: u.id });
+  if (u && !doomedRefusal(u)) issue({ type: 'SleepUnit', unit: u.id });
 }
 
 /**
@@ -333,7 +353,7 @@ export function healForecast(u: UnitView): string | null {
 /** Rest like Fortify or Sleep, but wake and ask for orders the turn HP is full (H). */
 export function healSelected() {
   const u = selectedOwnUnit();
-  if (!u) return;
+  if (!u || doomedRefusal(u)) return;
   const blocked = healBlocker(u);
   if (blocked) {
     st().set({ error: blocked });
@@ -359,6 +379,7 @@ export function foundCitySelected() {
   const u = selectedOwnUnit();
   const v = seatView();
   // The button shows why it is disabled; the B key and map menu follow the same rule and say the same reason.
+  if (u && doomedRefusal(u)) return;
   const blocked = u && v ? foundCityUnitBlocker(v, u) : null;
   if (blocked) { refuse(blocked); return; }
   if (u && v) {
@@ -378,10 +399,16 @@ export function foundCitySelected() {
   }
 }
 
-export function disbandSelected() {
+export function disbandSelected(advance = true) {
+  const aircraft = selectedOwnAircraft();
+  if (aircraft) {
+    st().editOrders((orders) => setAirOrder(orders, { type: 'DisbandUnit', unit: aircraft.id }), 'commit');
+    st().set({ air: { plane: null, what: null, hover: null } });
+    return;
+  }
   const u = selectedOwnUnit();
   if (!u || lockedRefusal(u)) return;
-  issue({ type: 'DisbandUnit', unit: u.id });
+  issue({ type: 'DisbandUnit', unit: u.id }, advance);
 }
 
 /** A key that would act on a greyed-out button says the button's reason instead of doing nothing. */
@@ -393,7 +420,7 @@ function refuse(why: string): void {
 export function upgradeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  if (!u || !v) return;
+  if (!u || !v || (!upgradeSaves(v, u) && doomedRefusal(u))) return;
   // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
   const s = st();
   const orders = s.orders[s.seat] ?? [];
@@ -410,18 +437,57 @@ export function upgradeSelected() {
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (!u?.siege_offer) return;
+  if (!u?.siege_offer || doomedRefusal(u)) return;
   if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
   issue({ type: 'UpgradeSiege', unit: u.id }, false);
+}
+
+/** Choose a binary A/B veteran specialization for the selected unit (core `Order::PromoteUnit`). */
+/** Queue a free-action veteran specialization for a specific own unit without touching its normal order. */
+export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
+  const s = st();
+  const v = seatView();
+  if (!v || v.finished || isReadOnlyObserver(s)) return false;
+  // A based aircraft climbs its own air ladder through the same free action.
+  const u = v.units.find((x) => x.id === unitId && x.owner === v.me) ?? v.aircraft?.find((a) => a.id === unitId && a.owner === v.me);
+  if (!u?.promotion_choices?.includes(perk)) return false;
+  s.editOrders((orders) => setPromoteOrder(orders, u.id, perk), 'commit');
+  return true;
+}
+
+/** Choose a binary A/B veteran specialization for the selected ground combat unit (free action). */
+export function promoteSelected(perk: VeteranPerk) {
+  const u = selectedOwnUnit();
+  if (!u?.promotion_choices?.includes(perk)) return;
+  promoteUnit(u.id, perk);
+}
+
+/** Queue a free-action veteran rename for a specific own level 3+ combat unit or aircraft. */
+export function renameUnit(unitId: number, rawName: string): boolean {
+  const s = st();
+  const v = seatView();
+  if (!v || v.finished || isReadOnlyObserver(s)) return false;
+  const u = v.units.find((x) => x.id === unitId && x.owner === v.me);
+  const plane = u ? undefined : v.aircraft?.find((a) => a.id === unitId && a.owner === v.me);
+  if (plane ? (plane.level ?? 0) < 3 : !u || !u.military || (u.level ?? 0) < 3) return false;
+  const cleaned = rawName.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return false;
+  s.editOrders((orders) => setRenameOrder(orders, unitId, cleaned), 'commit');
+  return true;
 }
 
 /** Pillage the enemy improved resource tile the selected unit stands on (core `Order::Pillage`). */
 export function pillageSelected() {
   const u = selectedOwnUnit();
-  if (u && u.pillage) issue({ type: 'Pillage', unit: u.id }, false);
+  if (u && u.pillage && !doomedRefusal(u)) issue({ type: 'Pillage', unit: u.id }, false);
 }
 
 export function cancelSelected() {
+  const aircraft = selectedOwnAircraft();
+  if (aircraft) {
+    st().editOrders((orders) => clearAirOrder(orders, aircraft.id));
+    return;
+  }
   const u = selectedOwnUnit();
   if (u) st().editOrders((o) => clearUnitOrder(o, u.id));
 }
@@ -429,13 +495,20 @@ export function cancelSelected() {
 export function skipSelected() {
   const u = selectedOwnUnit();
   if (!u) return;
-  issue({ type: 'SkipUnit', unit: u.id }, false);
+  // A doomed unit has nothing to skip (it never asks for orders), so Space just moves on; a last shot can still be declined.
+  const v = seatView();
+  if (!v || !cityFireIsLethal(v, u) || hasRangedShot(v, u)) issue({ type: 'SkipUnit', unit: u.id }, false);
   st().nextUnit();
 }
 
 export function toggleRangedMode() {
   const u = selectedOwnUnit();
   if (!u || u.ranged <= 0 || (st().mode !== 'ranged' && lockedRangedRefusal(u))) return;
+  const v = seatView();
+  if (st().mode !== 'ranged' && v && v.tiles[tileIndex(u.pos, v.width, v.height)]?.terrain === 'Coast') {
+    refuse('Embarked units cannot make ranged attacks');
+    return;
+  }
   st().setMode(st().mode === 'ranged' ? 'normal' : 'ranged');
 }
 
@@ -457,7 +530,7 @@ export function toggleAutoExploreSelected() {
   const u = selectedOwnUnit();
   if (!u || !canAutoExplore(u.kind) || st().busy) return;
   const exploring = isExploring(u, st().orders[st().seat]);
-  if (!exploring && lockedRefusal(u)) return;
+  if (!exploring && (lockedRefusal(u) || doomedRefusal(u))) return;
   const automation = exploring ? null : 'Explore';
   st().editOrders((orders) => setUnitOrder(orders, { type: 'SetAutomation', unit: u.id, automation }));
   feel.select();

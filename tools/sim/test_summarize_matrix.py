@@ -76,6 +76,38 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertIn("1/3 (33.33%)", md_search_vs_plain)
         self.assertIn("+0 / -2", md_search_vs_plain)
 
+    def test_stock_tactical_events_do_not_select_an_experimental_seat(self) -> None:
+        factions = ["Athens", "Sparta", "Rome"]
+        base = make_game(1, None, factions, winner_seat=1, ms=[5])
+        candidate = make_game(1, None, factions, winner_seat=0, ms=[5])
+        base["players"][1]["search_events"] = [{"kind": "joint_tactics"}]
+        candidate["players"][0]["search_events"] = [{"kind": "joint_tactics"}]
+
+        report = summarize({1: base}, {1: candidate}, "base", "candidate")
+        self.assertIn("| Sparta | 1 | 1/1 (100.0%) | 0/1 (0.0%) |", report)
+
+    def test_explicit_search_seats_still_need_to_match(self) -> None:
+        factions = ["Athens", "Sparta", "Rome"]
+        base = make_game(1, 1, factions, winner_seat=1, ms=[5])
+        candidate = make_game(1, 2, factions, winner_seat=2, ms=[5])
+        base["players"][0]["search_events"] = [{"kind": "joint_tactics"}]
+        candidate["players"][0]["search_events"] = [{"kind": "joint_tactics"}]
+
+        with self.assertRaisesRegex(ValueError, r"mismatched search seat \(1 vs 2\)"):
+            summarize({1: base}, {1: candidate}, "base", "candidate")
+
+    def test_reports_without_brain_labels_still_infer_search_from_events(self) -> None:
+        factions = ["Athens", "Sparta", "Rome"]
+        base = make_game(1, None, factions, winner_seat=0, ms=[5])
+        candidate = make_game(1, 1, factions, winner_seat=1, ms=[5])
+        for game in (base, candidate):
+            for player in game["players"]:
+                del player["brain"]
+
+        report = summarize({1: base}, {1: candidate}, "base", "candidate")
+        self.assertIn("0/1 (0.00%)", report)
+        self.assertIn("1/1 (100.00%)", report)
+
     def test_missing_shards_and_duplicate_seeds_fail(self) -> None:
         factions = ["Mongols", "Rome"]
         with tempfile.TemporaryDirectory() as tmp:
@@ -132,6 +164,41 @@ class SummarizeMatrixTest(unittest.TestCase):
         self.assertIn("n/a rel (+100.00 pp)", md)
         self.assertNotIn("+0.0% rel", md)
         self.assertIn("same 7-opponent lineup", md)
+
+    def test_plain_vs_plain_rotate_factions_counts_all_seats_per_faction(self) -> None:
+        # Both arms are plain Hard with --rotate-factions: Rome shifts 0 -> 1 -> 2,
+        # matching index % 3. Plain-vs-plain omits the single-seat headline win rate
+        # (which would silently track Rome alone) and counts every seat appearance.
+        rotations = [
+            ["Rome", "Sparta", "Egypt"],
+            ["Egypt", "Rome", "Sparta"],
+            ["Sparta", "Egypt", "Rome"],
+        ]
+        base = {
+            i + 1: make_game(i + 1, None, rot, winner_seat=0, ms=[4], index=i)
+            for i, rot in enumerate(rotations)
+        }
+        cand = {
+            i + 1: make_game(i + 1, None, rot, winner_seat=i, ms=[4], index=i)
+            for i, rot in enumerate(rotations)
+        }
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1, 2, 3])
+        self.assertNotIn("| **Win rate** |", md)
+        self.assertIn("Full-lobby plain-vs-plain (all seats)", md)
+        self.assertIn("| Faction | Seat appearances | Baseline | Candidate | Delta |", md)
+        self.assertIn("| Rome | 3 | 1/3 (33.3%) | 3/3 (100.0%) | +66.7 pp |", md)
+        self.assertIn("| Sparta | 3 | 1/3 (33.3%) | 0/3 (0.0%) | -33.3 pp |", md)
+        self.assertIn("| Egypt | 3 | 1/3 (33.3%) | 0/3 (0.0%) | -33.3 pp |", md)
+
+    def test_plain_vs_plain_duplicate_factions_report_seat_appearances(self) -> None:
+        roster = ["Rome", "Rome", "Egypt"]
+        base = {1: make_game(1, None, roster, winner_seat=2, ms=[4], index=0)}
+        cand = {1: make_game(1, None, roster, winner_seat=0, ms=[4], index=0)}
+        md = summarize(base, cand, "base", "cand", expected_seeds=[1])
+        self.assertIn("| Faction | Seat appearances | Baseline | Candidate | Delta |", md)
+        self.assertIn("duplicate factions in a roster contribute one seat appearance per seat per game", md)
+        self.assertIn("| Rome | 2 | 0/2 (0.0%) | 1/2 (50.0%) | +50.0 pp |", md)
+        self.assertIn("| Egypt | 1 | 1/1 (100.0%) | 0/1 (0.0%) | -100.0 pp |", md)
 
 
 if __name__ == "__main__":

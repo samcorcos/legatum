@@ -4,7 +4,7 @@ use crate::{
     session::OrderMap,
     tape::{TAPE_VERSION, Tape, TapeTurn},
 };
-use legatum_core::{AiDifficulty, Faction, GameState, scoring};
+use legatum_core::{AiDifficulty, Faction, GameState, TeamId, scoring};
 use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -98,8 +98,7 @@ pub struct Metadata {
     pub complete_history: bool,
     pub parent_game_id: Option<String>,
     /// `training` for a game with a Training-mode AI seat (searched battles): it is training
-    /// data, kept out of the coach's "Hard in his seat" and verdict tables. `experimental` for a
-    /// game with a Hard (experimental) AI seat, which is not shipped Hard either. Omitted otherwise.
+    /// data, kept out of the coach's "Hard in his seat" and verdict tables. Omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
 }
@@ -209,6 +208,35 @@ impl TurnFrameTime {
 /// The last era in a turn play time's 1-based `era` (`objectives::era_of`): Future.
 const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
 
+/// Counts from a single human planning a turn. No event stream or user-supplied strings.
+/// Absent on old recordings and when the client cannot attribute the turn to one player.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnWorkload {
+    /// A load or Continue can miss earlier inputs on the same turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
+    pub cities: u32,
+    pub units: u32,
+    pub clicks: u32,
+    pub taps: u32,
+    pub key_presses: u32,
+    pub city_inputs: u32,
+    pub unit_inputs: u32,
+    pub map_inputs: u32,
+    pub report_inputs: u32,
+    pub city_opens: u32,
+    pub order_edits: u32,
+    pub production_edits: u32,
+    pub purchase_edits: u32,
+    pub unit_edits: u32,
+    pub skips: u32,
+    pub cancellations: u32,
+    pub invalid_edits: u32,
+    pub end_turn_prompts: u32,
+    pub automated_orders: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnPlayTime {
@@ -218,6 +246,8 @@ pub struct TurnPlayTime {
     pub era: u8,
     /// A fresh id is generated when the app opens; it groups resumed play sessions.
     pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workload: Option<TurnWorkload>,
 }
 
 mod tape_json {
@@ -285,6 +315,22 @@ mod tape_json {
     }
 }
 
+fn is_elimination_win(state: &GameState, winner: TeamId) -> bool {
+    let teams = state.teams();
+    if teams.len() <= 1 {
+        return false;
+    }
+    let mut living_rivals = teams
+        .into_iter()
+        .filter(|&team| team != winner && state.players.iter().any(|p| p.team == team && p.alive))
+        .peekable();
+
+    // Match core's last-team and last-capital victories, which share one archive outcome.
+    living_rivals.peek().is_none()
+        || (scoring::holds_own_capital(state, winner)
+            && living_rivals.all(|team| !scoring::holds_own_capital(state, team)))
+}
+
 impl Recording {
     pub fn new(state: &GameState) -> Self {
         let humans = state.players.iter().filter(|p| p.is_human).count();
@@ -325,8 +371,6 @@ impl Recording {
                     let seats = || state.setup.players.iter().filter(hard_ai);
                     if seats().any(|p| p.search) {
                         Some("training".to_string())
-                    } else if seats().any(|p| p.experimental) {
-                        Some("experimental".to_string())
                     } else {
                         None
                     }
@@ -433,15 +477,7 @@ impl Recording {
             self.metadata.finished_at.get_or_insert_with(timestamp);
             self.metadata.outcome = match state.winner {
                 None => "draw",
-                Some(t)
-                    if state
-                        .players
-                        .iter()
-                        .filter(|p| p.alive)
-                        .all(|p| p.team == t) =>
-                {
-                    "elimination"
-                }
+                Some(t) if is_elimination_win(state, t) => "elimination",
                 Some(t)
                     if state
                         .vp_holds
@@ -790,6 +826,61 @@ mod tests {
         assert_eq!(recording.metadata.outcome, "vp");
     }
 
+    #[test]
+    fn capturing_the_last_rival_capital_records_elimination_while_the_rival_still_lives() {
+        use legatum_core::{
+            Hex, Terrain, UnitKind,
+            game::{blank_game, spawn_unit},
+            rules::{battle::capture_city, cities::found_city},
+            state::Map,
+        };
+
+        let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
+        setup.players.truncate(2);
+        setup.players[1].team = TeamId(1);
+        setup.width = 16;
+        setup.height = 10;
+        let mut state = blank_game(
+            &setup,
+            Map::new(setup.width, setup.height, Terrain::Grassland),
+        );
+        let mut events = Vec::new();
+        let mut found = |owner, col| {
+            let settler = spawn_unit(
+                &mut state,
+                owner,
+                UnitKind::Settler,
+                Hex::from_offset(col, 5),
+            );
+            found_city(&mut state, settler, &mut events).unwrap()
+        };
+        found(PlayerId(0), 2);
+        let capital = found(PlayerId(1), 7);
+        let other_city = found(PlayerId(1), 12);
+
+        capture_city(&mut state, capital, PlayerId(0), &mut events);
+        scoring::update(&mut state, &mut events);
+
+        assert!(state.finished);
+        assert_eq!(state.winner, Some(TeamId(0)));
+        assert!(state.player(PlayerId(1)).alive);
+        assert_eq!(state.cities[&other_city].owner, PlayerId(1));
+        assert_eq!(Recording::new(&state).metadata.outcome, "elimination");
+    }
+
+    #[test]
+    fn a_single_team_at_the_turn_limit_records_a_turn_limit_win() {
+        let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
+        setup.players.truncate(2);
+        setup.turn_limit = Some(1);
+        let mut state = legatum_core::new_game(&setup);
+        scoring::update(&mut state, &mut Vec::new());
+
+        assert!(state.finished);
+        assert_eq!(state.winner, Some(TeamId(0)));
+        assert_eq!(Recording::new(&state).metadata.outcome, "turn-limit");
+    }
+
     /// A saved archive's tape may hold `HireCompany` (Mercenary Companies, retired 2026-11-26):
     /// it is dropped on load, as `PayTribute` was.
     #[test]
@@ -819,6 +910,7 @@ mod tests {
         let setup = GameSetup::standard(42, [Faction::India, Faction::Byzantium]);
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         session.step(&OrderMap::new());
+        let before = session.state.hash();
         let history = session.history.as_mut().unwrap();
         history
             .record_turn_time(TurnPlayTime {
@@ -827,6 +919,12 @@ mod tests {
                 active_seconds: 74,
                 era: 1,
                 session_id: "playtest-a".into(),
+                workload: Some(TurnWorkload {
+                    partial: true,
+                    clicks: 4,
+                    production_edits: 2,
+                    ..Default::default()
+                }),
             })
             .unwrap();
         let saved = session.save_json();
@@ -839,10 +937,29 @@ mod tests {
                 active_seconds: 74,
                 era: 1,
                 session_id: "playtest-a".into(),
+                workload: Some(TurnWorkload {
+                    partial: true,
+                    clicks: 4,
+                    production_edits: 2,
+                    ..Default::default()
+                }),
             }]
         );
 
         let mut old_save: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.state.hash(), before);
+        let row = &mut old_save["archive"]["turn_times"][0];
+        row["workload"]["clicks"] = serde_json::json!(-1);
+        assert!(serde_json::from_value::<TurnPlayTime>(row.clone()).is_err());
+        row.as_object_mut().unwrap().remove("workload");
+        let legacy =
+            Session::from_save_json(&old_save.to_string(), |_| BrainKind::Scripted).unwrap();
+        assert!(
+            legacy.history.as_ref().unwrap().turn_times[0]
+                .workload
+                .is_none()
+        );
+        assert!(!legacy.save_json().contains("\"workload\""));
         old_save["archive"]
             .as_object_mut()
             .unwrap()
@@ -863,6 +980,7 @@ mod tests {
             active_seconds: 74,
             era,
             session_id: "playtest-a".into(),
+            workload: None,
         };
         let last = LAST_ERA_1_BASED;
         assert!(history.record_turn_time(time(0)).is_err());
@@ -976,6 +1094,7 @@ mod tests {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    resources: Vec::new(),
                 },
             ),
             (
@@ -1101,6 +1220,7 @@ mod tests {
         let archive_at_victory = session.history.as_ref().unwrap().clone();
         assert_eq!(archive_at_victory.metadata.turn_count, 1);
         assert_eq!(archive_at_victory.metadata.winner, Some(0));
+        assert_eq!(archive_at_victory.metadata.outcome, "turn-limit");
         assert!(archive_at_victory.metadata.finished_at.is_some());
 
         session.continue_after_victory().unwrap();

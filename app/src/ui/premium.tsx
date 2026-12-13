@@ -76,7 +76,7 @@ export function PortraitFrame({
 }
 
 /** A round oil-painting thumbnail in an ink ring and a paper ring, the faction's seal pinned at its lower right. */
-export function PortraitRoundel({ faction, size = 38, color, fallen, className }: { faction: Faction | 'Random'; size?: number; color?: string; fallen?: boolean; className?: string }) {
+export function PortraitRoundel({ faction, size = 38, color, fallen, className, eager }: { faction: Faction | 'Random'; size?: number; color?: string; fallen?: boolean; className?: string; eager?: boolean }) {
   const style = { '--rs': `${size}px`, ...(color ? { '--ring': inkOfColor(color) } : {}) } as CSSProperties;
   if (faction === 'Random') {
     return (
@@ -91,7 +91,7 @@ export function PortraitRoundel({ faction, size = 38, color, fallen, className }
   const srcSet = url && large && url !== large ? `${url} 112w, ${large} 360w` : undefined;
   return (
     <span className={`pf-roundel ${fallen ? 'fallen' : ''} ${className ?? ''}`} style={style}>
-      {url && <img src={url} srcSet={srcSet} sizes={srcSet ? `${size}px` : undefined} alt="" loading="lazy" draggable={false} />}
+      {url && <img src={url} srcSet={srcSet} sizes={srcSet ? `${size}px` : undefined} alt="" loading={eager ? 'eager' : 'lazy'} draggable={false} />}
       <span className="pf-roundel-seal" aria-hidden="true">
         <FactionSeal faction={faction} size={Math.round(size * 0.34)} color="var(--accent)" />
       </span>
@@ -174,7 +174,7 @@ function pieceStats(item: ProductionItem, faction: Faction): PieceStat[] {
   const stats: PieceStat[] = [{ id: 'cost', ...costStat(faction, b.cost) }];
   for (const k of YIELD_KEYS) {
     const n = (b.yields as Partial<Yields>)[k];
-    if (n) stats.push({ id: k, yieldKey: k, value: n > 0 ? `+${n}` : `−${Math.abs(n)}`, label: k[0].toUpperCase() + k.slice(1) });
+    if (n) stats.push({ id: k, yieldKey: k, value: n > 0 ? `+${n}` : `−${Math.abs(n)}`, label: k.charAt(0).toUpperCase() + k.slice(1) });
   }
   if (b.cityStrength) stats.push({ id: 'cityStrength', icon: 'fortify', value: `+${b.cityStrength}`, label: 'city strength' });
   return stats;
@@ -209,44 +209,46 @@ export function PieceCard({
       <span className={`pc-icon${art ? ' painted' : ''}`}>
         {art ? <img src={art} alt="" width={256} height={256} draggable={false} /> : <Icon name={itemIcon(piece, faction)} size={40} />}
       </span>
-      <div className="pc-head">
-        <div className="pc-title">
-          <span className="pc-name">{name}</span>
-          <span className="pc-replaces">
-            {replacedIcon ? (
-              <>
-                <span className="pc-struck"><Icon name={replacedIcon} size={14} /></span>
-                replaces {replaces}
-              </>
-            ) : (
-              <>
-                <FactionSeal faction={faction} size={14} color="var(--accent)" />
-                only {factionName} can build it
-              </>
-            )}
-          </span>
+      <div className="pc-body">
+        <div className="pc-head">
+          <div className="pc-title">
+            <span className="pc-name">{name}</span>
+            <span className="pc-replaces">
+              {replacedIcon ? (
+                <>
+                  <span className="pc-struck"><Icon name={replacedIcon} size={14} /></span>
+                  replaces {replaces}
+                </>
+              ) : (
+                <>
+                  <FactionSeal faction={faction} size={14} color="var(--accent)" />
+                  only {factionName} can build it
+                </>
+              )}
+            </span>
+          </div>
+          <div className="pc-stats">
+            {stats.map((st) => {
+              const d = comparison?.diffs.find((x) => x.id === st.id);
+              return (
+                <span className={`pc-stat${d ? ` ${d.tone}` : ''}`} key={st.id} data-diff={d ? d.tone : undefined}>
+                  {st.yieldKey ? <YieldIcon k={st.yieldKey} size={15} /> : <Icon name={st.icon!} size={15} />}
+                  <b>{st.value}</b>
+                  {st.label && <small>{st.label}</small>}
+                  {d && (
+                    <span className="pc-diff">
+                      <small className="pc-was"> ({comparison!.against}: {diffWas(d)})</small>
+                      <ToneIcon tone={d.tone} size={10} />
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+          </div>
         </div>
-        <div className="pc-stats">
-          {stats.map((st) => {
-            const d = comparison?.diffs.find((x) => x.id === st.id);
-            return (
-              <span className={`pc-stat${d ? ` ${d.tone}` : ''}`} key={st.id} data-diff={d ? d.tone : undefined}>
-                {st.yieldKey ? <YieldIcon k={st.yieldKey} size={15} /> : <Icon name={st.icon!} size={15} />}
-                <b>{st.value}</b>
-                {st.label && <small>{st.label}</small>}
-                {d && (
-                  <span className="pc-diff">
-                    <small className="pc-was"> ({comparison!.against}: {diffWas(d)})</small>
-                    <ToneIcon tone={d.tone} size={10} />
-                  </span>
-                )}
-              </span>
-            );
-          })}
-        </div>
+        {comparison && <PieceVsNotes comparison={comparison} unpaired={unpaired} />}
+        {text && <p className="pc-text"><Amounts text={text} /></p>}
       </div>
-      {comparison && <PieceVsNotes comparison={comparison} unpaired={unpaired} />}
-      {text && <p className="pc-text"><Amounts text={text} /></p>}
     </div>
   );
 }

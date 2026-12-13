@@ -9,7 +9,7 @@
 //  captured:  you are Sparta and own the Mongols rival's Station city (you took it)
 import { fromOffset, within } from '../hex';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import { refreshRoads } from './fixtureEngine';
 import type { Faction } from '../types';
@@ -29,8 +29,10 @@ export function hallFixture(mode: HallMode) {
   for (const p of s.players) p.explored.fill(1);
   // The Mongols empire (seat 0 or 1) owns A, B, C; the other empire has two cities east of them.
   const g = glass ? 0 : 1, o = glass ? 1 : 0;
-  const mine: [number, number, number][] = [[g, 5, 5], [g, 12, 7], [g, 6, 10], [o, 22, 5], [o, 23, 10], [2, 28, 3]];
+  const mine: [number, number, number][] = [[g, 5, 5], [g, 12, 7], [g, 6, 10], [o, 22, 5], [o, 23, 10]];
   for (const [owner, col, row] of mine) spawnUnit(s, owner, 'Settler', fromOffset(col, row), false);
+  // The third empire holds a city in the far corner: an empire with no city is eliminated at turn end.
+  keepAliveCity(s, 2, fromOffset(28, 3));
   refreshVision(s);
   const client = new FixtureClient();
   client.load(JSON.stringify(s));

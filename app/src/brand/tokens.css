@@ -50,15 +50,12 @@
   --btn-border: #2b2419;
   --btn-ink: #2b2419;
   --btn-track: 0.1em;
-  --notch: 0px;
   --btn-notch: 0px;
   /* Yields, deepened for paper */
   --y-food: #4e762e;
   --y-production: #965020;
   --y-gold: #80620d;
   --y-science: #236b92;
-  /* Border growth (city panel bar, banner meter): territory teal, apart from the four yields. */
-  --border-growth: #2e7a70;
   /* Type */
   --display: 'Cormorant', 'Cormorant Garamond', Garamond, serif;
   --sans: 'Libre Franklin', 'Franklin Gothic Book', system-ui, sans-serif;
@@ -72,7 +69,6 @@
   --head-transform: none;
   --head-color: var(--ink);
   --kicker-color: var(--accent);
-  --caps-font: 700 15px/1 var(--display);
   /* Frames: outer ink rule, 3 px paper, inner rule (the double rule). Slice 5. */
   --frame-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Crect width='12' height='12' fill='%232b2419'/%3E%3Crect x='1' y='1' width='10' height='10' fill='%23f2ead8'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%239d8c6c'/%3E%3Crect x='5' y='5' width='2' height='2' fill='%23f2ead8'/%3E%3C/svg%3E")
     5 fill / 5px / 0 stretch;
@@ -81,6 +77,5 @@
   --slip-border: 1px solid #2b2419;
   --topbar-bg: #f2ead8;
   --topbar-rule: 0 1px 0 #2b2419, 0 4px 0 -2px #f2ead8, 0 4px 0 -1px #9d8c6c;
-  --paper-grain: 0.5;
   color-scheme: light;
 }

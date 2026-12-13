@@ -8,11 +8,13 @@
 # 0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5). Every run checks ENGINE out into a new, empty
 # directory outside this checkout, so no earlier worktree, local engine edit or Cargo
 # configuration under this checkout can reach the build. It never reuses or touches an existing
-# worktree. It copies the runner in, refuses to go on unless the new tree is exactly ENGINE plus
+# worktree. It extracts the measured runner from commit 0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5
+# into the new tree, refuses to go on unless the new tree is exactly ENGINE plus
 # the measured runner, builds there, and ends by checking the raw files against the committed
 # raw.sha256. The new tree is removed when the script ends.
 set -eu
 ENGINE=d85c40ab0dedc8a746e8a0c70afb56a53e360fa7
+RUNNER_COMMIT=0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5
 RUNNER=crates/sim/examples/trailing_science.rs
 RUNNER_SHA256=a377b2d5a7acbd14db2c65cf140370da835431e490a7ef71a4bc78da5f66e145
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -21,17 +23,21 @@ OUT=${1:-raw}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
-if ! echo "$RUNNER_SHA256  $ROOT/$RUNNER" | sha256sum -c --quiet -; then
-  echo "This checkout's $RUNNER is not the measured runner." >&2
-  echo "Restore it first: git fetch origin refs/pull/575/head &&" >&2
-  echo "  git checkout 0ad64e2fb147ee17ec3bbec8bd69837a0c4d5eb5 -- $RUNNER" >&2
+if ! git -C "$ROOT" cat-file -e "$RUNNER_COMMIT:$RUNNER" 2>/dev/null; then
+  echo "Measured runner commit $RUNNER_COMMIT is not in this clone." >&2
+  echo "Fetch it first: git fetch origin refs/pull/575/head" >&2
+  exit 1
+fi
+ACTUAL_SHA256=$(git -C "$ROOT" show "$RUNNER_COMMIT:$RUNNER" | sha256sum | awk '{print $1}')
+if [ "$ACTUAL_SHA256" != "$RUNNER_SHA256" ]; then
+  echo "$RUNNER_COMMIT:$RUNNER does not match expected SHA-256 $RUNNER_SHA256." >&2
   exit 1
 fi
 TREE=$(mktemp -d "${TMPDIR:-/tmp}/trailing-science-src.XXXXXX")
 trap 'git -C "$ROOT" worktree remove --force "$TREE" 2>/dev/null; rm -rf "$TREE"' EXIT
 trap 'exit 1' HUP INT TERM
 git -C "$ROOT" worktree add --detach "$TREE" "$ENGINE"
-cp "$ROOT/$RUNNER" "$TREE/$RUNNER"
+git -C "$ROOT" show "$RUNNER_COMMIT:$RUNNER" > "$TREE/$RUNNER"
 echo "$RUNNER_SHA256  $TREE/$RUNNER" | sha256sum -c --quiet -
 [ "$(git -C "$TREE" rev-parse HEAD)" = "$ENGINE" ] &&
   [ "$(git -C "$TREE" status --porcelain --ignored --untracked-files=all)" = " M $RUNNER" ] ||

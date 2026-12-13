@@ -7,6 +7,7 @@ import {
   nextUnitNeedingOrders,
   pendingProduction,
   pendingUnitOrder,
+  queueAfterBuild,
   removeOrderAt,
   setProductionQueue,
   setUnitOrder,
@@ -168,6 +169,62 @@ describe('next unit needing orders', () => {
   });
 });
 
+describe('pending orders name an attack (#1597)', () => {
+  // Rome (player 0, team 0) at War with Sparta (player 1, team 1), at Peace with India (player 2, team 2).
+  const war = (units: UnitView[], cities: { id: number; owner: number; name: string; pos: { q: number; r: number }; hp?: number; visible?: boolean }[] = []) =>
+    ({
+      me: 0,
+      team: 0,
+      players: [{ id: 0, team: 0, faction: 'Rome' }, { id: 1, team: 1, faction: 'Sparta' }, { id: 2, team: 2, faction: 'India' }],
+      empires: [{ team: 1, name: 'Sparta' }, { team: 2, name: 'India' }],
+      diplomacy: { relations: [{ a: 0, b: 1, state: 'War' }, { a: 0, b: 2, state: 'Peace' }], proposals: [], actions: [] },
+      units,
+      cities: cities.map((c) => ({ hp: 200, ...c })),
+      tiles: [],
+      width: 20,
+      height: 20,
+    }) as unknown as PlayerView;
+  const spear = (id: number) => unit(id, { pos: { q: 4, r: 4 } });
+  const hoplite = unit(9, { owner: 1, kind: 'Spearman', pos: { q: 5, r: 4 } });
+
+  it('names the enemy unit for a direct attack and a path, and keeps the place', () => {
+    const v = war([spear(1), spear(2), hoplite]);
+    const direct = describeOrder({ type: 'MoveUnit', unit: 1, to: hoplite.pos }, v);
+    const path = describeOrder({ type: 'MoveUnitPath', unit: 2, to: hoplite.pos, path: [hoplite.pos] } as Order, v);
+    expect(direct).toMatch(/^Spearman: attack Spartan Hoplite \(.+\)$/);
+    expect(path).toBe(direct);
+    expect(direct).not.toContain('move to');
+  });
+
+  it('names a city with HP, and its garrison once the city is at 0 HP', () => {
+    const at = { q: 5, r: 4 };
+    const garrison = { ...hoplite, pos: at };
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, war([spear(1), garrison], [{ id: 3, owner: 1, name: 'Sparta', pos: at }])))
+      .toBe('Spearman: attack Sparta');
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, war([spear(1), garrison], [{ id: 3, owner: 1, name: 'Sparta', pos: at, hp: 0 }])))
+      .toBe('Spearman: attack Spartan Hoplite (Sparta)');
+  });
+
+  it('keeps movement wording for friendly, peaceful, empty and unseen destinations, and for civilians', () => {
+    const friend = unit(5, { pos: { q: 5, r: 4 } });
+    const indian = unit(6, { owner: 2, pos: { q: 6, r: 4 } });
+    const v = war([spear(1), friend, indian, hoplite, unit(7, { kind: 'Settler', military: false, pos: { q: 4, r: 5 } })]);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: friend.pos }, v)).toMatch(/: move to /);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: indian.pos }, v)).toMatch(/: move to /);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 9, r: 9 } }, v)).toMatch(/: move to /);
+    expect(describeOrder({ type: 'MoveUnit', unit: 7, to: hoplite.pos }, v)).toMatch(/: move to /);
+    // An enemy the viewer no longer sees is not in the view: the line stays a move.
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: hoplite.pos }, war([spear(1)]))).toMatch(/: move to /);
+    // A hostile city remembered through fog is still in the view, but it is not a seen target.
+    const at = { q: 5, r: 4 };
+    const fogged = war([spear(1), spear(2)], [{ id: 3, owner: 1, name: 'Sparta', pos: at, visible: false }]);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, fogged)).toBe('Spearman: move to Sparta');
+    expect(describeOrder({ type: 'MoveUnitPath', unit: 2, to: at, path: [at] } as Order, fogged)).toBe('Spearman: move to Sparta');
+    const seen = war([spear(1)], [{ id: 3, owner: 1, name: 'Sparta', pos: at, visible: true }]);
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, seen)).toBe('Spearman: attack Sparta');
+  });
+});
+
 describe('errors, pruning, descriptions', () => {
   it('maps validation errors to the orders they belong to', () => {
     const o: Order[] = [
@@ -182,7 +239,8 @@ describe('errors, pruning, descriptions', () => {
   it('describes orders in plain words', () => {
     const v = view([unit(1)], [{ id: 5, owner: 0, name: 'Tithe' }]);
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 0, r: 2 } }, v)).toBe('Spearman: move to 2 tiles SE of Tithe');
-    expect(describeOrder({ type: 'Raze', city: 5 }, v)).toBe('Raze Tithe');
+    expect(describeOrder({ type: 'Raze', city: 5, razing: true }, v)).toBe('Raze Tithe');
+    expect(describeOrder({ type: 'Raze', city: 5, razing: false }, v)).toBe('Stop razing Tithe');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'GreatLibrary' } }, v)).toBe(
       'Tithe: build Library of Alexandria',
     );
@@ -198,5 +256,45 @@ describe('errors, pruning, descriptions', () => {
     expect(describeOrder({ type: 'RangedAttack', unit: 1, target: { q: 0, r: 0 } }, v)).toBe('Archer: ranged attack on Harmonia');
     expect(describeOrder({ type: 'RangedAttack', unit: 1, target: { q: 4, r: 0 } }, v)).toMatch(/^Archer: ranged attack on \S.* Scout$/);
     expect(describeOrder({ type: 'RangedAttack', unit: 1, target: { q: 2, r: 0 } }, v)).toBe('Archer: ranged attack on 2 tiles E of Harmonia');
+  });
+});
+
+describe('queueAfterBuild with Upgrade Walls copies', () => {
+  const walls = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+  it('replaces the build and keeps every other queued copy', () => {
+    expect(queueAfterBuild([spear, walls, walls, walls, walls, walls], spear, walls)).toEqual([walls, walls, walls, walls, walls]);
+  });
+  it('leaves the plan alone when an upgrade is already the head', () => {
+    expect(queueAfterBuild([walls, walls, walls], walls, walls)).toEqual([walls, walls, walls]);
+  });
+  it('still drops a duplicate of an ordinary building', () => {
+    const granary = { kind: 'Building', building: 'Granary' } as const;
+    expect(queueAfterBuild([spear, granary], spear, granary)).toEqual([granary]);
+  });
+});
+
+describe('pending orders date a declaration of war (#1644)', () => {
+  // Rome (team 0) at plain Peace with Sparta (team 1), allied with India (team 2), on turn 42.
+  const v = {
+    me: 0,
+    team: 0,
+    turn: 42,
+    players: [{ id: 0, team: 0, faction: 'Rome' }, { id: 1, team: 1, faction: 'Sparta' }, { id: 2, team: 2, faction: 'India' }],
+    empires: [{ team: 1, name: 'Sparta' }, { team: 2, name: 'India' }],
+    diplomacy: { relations: [{ a: 0, b: 1, state: 'Peace' }, { a: 0, b: 2, state: 'Alliance' }], proposals: [], actions: [] },
+    units: [],
+    cities: [],
+  } as unknown as PlayerView;
+
+  it('a surprise war on a team at Peace begins this turn', () => {
+    const text = describeOrder({ type: 'DeclareWar', against: 1 }, v);
+    expect(text).toMatch(/^Declare War on .+ · begins this turn$/);
+    expect(text).not.toContain('turn 43');
+  });
+
+  it('breaking an Alliance still waits a turn and is a betrayal', () => {
+    const text = describeOrder({ type: 'DeclareWar', against: 2 }, v);
+    expect(text).toMatch(/^Declare War on your ally .+ · betrayal · begins turn 43$/);
   });
 });

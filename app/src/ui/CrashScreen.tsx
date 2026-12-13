@@ -8,12 +8,28 @@
 // from the old localStorage slot, the way platform/autosaveStore.ts writes them: that module's database
 // name, store name, record shape and skipped-slots key are duplicated below on purpose. It names the file
 // the way platform/files.ts does.
+import { isAppleWebKit, settingsAppName } from '../platform/slowEngine';
 import { Component, useEffect, useRef, useState, type ErrorInfo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { buildLabel } from '../buildLabel';
 import './crash.css';
 
 /** store.ts AUTOSAVE_KEY (the single slot older builds wrote). Duplicated on purpose: this screen must not import the store. */
 export const CRASH_AUTOSAVE_KEY = 'legatum.autosave.v1';
+/** loadTelemetry.ts CRASHED_GLOBAL, VISIT_GLOBAL and CRASH_KEY: this visit ends at the crash card, counted with a later uploaded game. Duplicated on purpose. */
+const CRASH_KEY = 'legatum.bootCrashes.v1';
+function markBootCrashed() {
+  try {
+    const g = globalThis as Record<string, unknown>;
+    const mark = g.__legatumBootCrashed;
+    if (typeof mark === 'function') { (mark as () => void)(); return; }
+    // Boot tracking's function is gone (should not happen): write the crash entry it reads at the next boot.
+    const id = g.__legatumVisit;
+    if (typeof id !== 'string') return;
+    const crashes = JSON.parse(localStorage.getItem(CRASH_KEY) ?? '{}') as Record<string, unknown>;
+    if (!crashes[id]) crashes[id] = { at: Date.now(), counted: false };
+    localStorage.setItem(CRASH_KEY, JSON.stringify(crashes));
+  } catch { /* no storage */ }
+}
 /** platform/autosaveStore.ts AUTOSAVE_DB, its saves store, and SKIPPED_SLOTS_KEY. */
 const AUTOSAVE_DB = 'legatum-autosave-v1';
 const SKIPPED_KEY = 'legatum.autosave.skipped.v1';
@@ -215,7 +231,8 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
   useEffect(() => {
     if (counted.current) return;
     counted.current = true;
-    void readAutosaves().then((all) => setSaved({ any: all.length > 0, again: kind === 'crash' && all.length > 0 && noteCrash(all[0].turn) >= 2, earlier: all.length > 1 }));
+    markBootCrashed();
+    void readAutosaves().then((all) => setSaved({ any: all.length > 0, again: kind === 'crash' && all[0] !== undefined && noteCrash(all[0].turn) >= 2, earlier: all.length > 1 }));
   }, [kind]);
 
   // When copying failed, the text to copy by hand takes focus (its onFocus selects it all).
@@ -236,7 +253,7 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
     const at = stops.indexOf(document.activeElement as HTMLElement);
     const next = event.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at === -1 || at === stops.length - 1 ? 0 : at + 1);
     event.preventDefault();
-    stops[next].focus();
+    stops[next]?.focus();
   };
 
   const onSave = async () => {
@@ -251,9 +268,20 @@ export function CrashCard({ error, kind = 'crash', handlers }: { error: unknown;
 
   const hasSave = !!saved?.any;
   const engine = kind === 'engine';
-  const heading = engine ? 'The game could not load' : 'Something went wrong';
+  // Lockdown Mode on iPhone, iPad and Mac switches WebAssembly off, so the engine can't start at all;
+  // nothing else in a current Apple browser removes it, so there the card names the setting the player can change.
+  // Elsewhere the cause is unknown (an old browser, a policy), so the card states the symptom. Excluding
+  // the app from Lockdown Mode brings WebAssembly back but not the fast compilers, so the card says to turn it off
+  // (the Guide explains the per-app setting).
+  const noWasm = engine && typeof WebAssembly === 'undefined';
+  const lockdown = noWasm && isAppleWebKit();
+  const heading = lockdown ? 'Turn off Lockdown Mode to play' : noWasm ? 'This browser cannot run the game' : engine ? 'The game could not load' : 'Something went wrong';
   const goBack = !engine && !!saved?.again && saved.earlier;
-  const sentence = engine
+  const sentence = noWasm && !lockdown
+    ? 'Open the game in a current version of Chrome, Safari, Edge or Firefox.'
+    : lockdown
+    ? `Lockdown Mode blocks the game. Turn it off in ${settingsAppName()}\u00a0> Privacy & Security\u00a0> Lockdown Mode, then reopen the game.`
+    : engine
     ? 'The game did not finish loading. Check your connection, then reload the page.'
     : goBack
       ? 'The game hit the same error again. Choose Reload on the previous turn, then Continue, to go back one turn.'

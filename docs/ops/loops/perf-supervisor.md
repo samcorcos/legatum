@@ -1,0 +1,29 @@
+# Performance supervisor (nightly lean check, weekly lean improvement)
+
+Registry entries: [README.md](README.md#nightly-lean-check) and [README.md](README.md#weekly-lean-improvement). Both scheduled tasks wake the same long-lived session and run on Fable. The method lives in [`.claude/agents/legatum-perf-supervisor.md`](../../../.claude/agents/legatum-perf-supervisor.md); the prompts below only pick the steps and the budget gate. Each task holds only its stub, so it reads this file from `origin/master` on every run: a merged change here is live from the next run.
+
+## Stubs (the whole scheduled prompts)
+
+```text
+Run the Legatum loop "Nightly lean check" for samcorcos/legatum. Fetch origin, then read docs/ops/loops/perf-supervisor.md from origin/master and follow its "Nightly" section exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+```
+
+```text
+Run the Legatum loop "Weekly lean improvement" for samcorcos/legatum. Fetch origin, then read docs/ops/loops/perf-supervisor.md from origin/master and follow its "Weekly" section exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
+```
+
+## Nightly (2:13 AM US Eastern)
+
+```text
+Budget gate first: run `python3 /mnt/project-files/budget/claude_budget.py status` (it reads how much of the weekly Claude budget is used and when it resets). If it prints `"mode": "daily"` (10% or less of the weekly budget left) or `"mode": "4h"` (usage unreadable), or the script is missing or crashes, skip tonight's run entirely and end with no reply; it resumes by itself after the weekly reset. Otherwise continue:
+
+Nightly run of the faster-and-leaner supervisor. Follow `.claude/agents/legatum-perf-supervisor.md` "Nightly" and "Real players' games: telemetry" on samcorcos/legatum `master`. Steps: (1) in /home/user/legatum, `git fetch origin master` and `git checkout -q --detach origin/master` (clone fresh if missing). (2) Players' telemetry: run `LEGATUM_GAMES_READ_TOKEN=set-by-proxy LEGATUM_GAMES_URL=https://games.playlegatum.com python3 tools/games/analyse_games.py telemetry --hours 26 --min-turns 30 > <scratchpad file>` (the placeholder is not a secret: the cloud environment's network secret makes the proxy replace the Authorization header, so this session never sees the real key; never print or ask for it). A 404 means the secret is missing: note it in the ledger and skip. The first line counts the day's uploads; each later line is one game, newest first, with its engine commit and `stages` (long tasks by stage of the game and what filled them). Summarise per the agent file (keep records inside the container; numbers only). Judge Chrome-family games only (a game with long_task_ms 0 everywhere is another browser: do not judge or flag it). Compare builds by the MEDIAN game per stage, never the mean (about one game in ten has over a second of long tasks per turn), and compare each game's engine commit with the commits of perf fixes before calling a game a regression: a game played on an older build shows the old behaviour. (3) If the last row of /mnt/project-files/perf/ledger.jsonl has `head` equal to origin/master's short sha, skip the benchmarks; otherwise run `LEGATUM_WASM_NO_OPT=1 LEGATUM_PERF_LEDGER=/mnt/project-files/perf/ledger.jsonl python3 tools/perf/lean_check.py --base <last head, or origin/master if that commit isn't in this repo> --head origin/master` (about 25 minutes; differing game hashes or digests mean a different game, not a speed change). (4) Flag regressions per the agent file (cloud timing noise is about 5% even best of 3, so confirm a speed flag with a re-run, and time the suspect directly, before reporting), and flag any build or turn range clearly worse than the rest. Append a note row to the ledger. Where something looks off and the records can't say why, open a small PR adding the missing telemetry (agent rules). Use only this cloud container: never the Mac, the AWS box or Codex lanes. Post to this thread only if something regressed, looks off in players' games, or broke, numbered if the maintainer must decide; otherwise end with no reply.
+```
+
+## Weekly (Sunday 3:41 AM US Eastern)
+
+```text
+Budget gate first: run `python3 /mnt/project-files/budget/claude_budget.py status` (it reads how much of the weekly Claude budget is used and when it resets). If it prints `"mode": "daily"` (10% or less of the weekly budget left) or `"mode": "4h"` (usage unreadable), or the script is missing or crashes, skip this week's run entirely and end with no reply. Otherwise continue:
+
+Weekly run of the faster-and-leaner supervisor. Follow `.claude/agents/legatum-perf-supervisor.md` "Weekly" and "Real players' games: telemetry" on samcorcos/legatum `master` (fetch and detach to origin/master first; new work goes on a branch cut from it). Read the ledger at /mnt/project-files/perf/ledger.jsonl (benchmarks and the nightly players'-telemetry summaries) and `docs/status/tech-debt.md`. Pick the single biggest win, weighing the worst real-player hotspot (reproduced from that game's tape first) against the known candidates: about 143 MB app build output (mostly 1254 px building-stage PNGs), playtest files to move out of the repo into Cloudflare/object storage, about 26 minutes of CI on 4 cores, about 3 MB of always-loadable instructions. Open at most one or two small behaviour-identical PRs per the agent's rules (local CI green with its summary as a PR comment, gates and the reviewers the paths need, then merge per CLAUDE.md), plus any telemetry PR the agent file calls for. Ask threads that run long jobs (the hill climb) before deleting tooling they might use. Use only this cloud container. Post one short reply here with what changed, by how much, and the next target; number anything the maintainer must decide.
+```

@@ -6,14 +6,17 @@ import { endPlanning } from './turnActions';
 import { auditLayout } from './layoutAudit';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
+import { spawnUnit, refreshVision } from '../src/test/fixtureEngine';
+import { fromOffset } from '../src/hex';
 import { TECHS, TECH_ERA } from '../src/data';
 import type { useGame } from '../src/store';
 
 type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 
-async function startOnTheLastResearchTurn(page: Page) {
+async function startOnTheLastResearchTurn(page: Page, settler = false) {
   const state = researchFixture('India');
+  if (settler) { spawnUnit(state, 0, 'Settler', fromOffset(7, 6), false); refreshVision(state); }
   state.players[0].research = 'Currency';
   state.players[0].science = 5000;
   await page.addInitScript((game) => {
@@ -69,7 +72,18 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(card(page)).toContainText('Imperial Diwan');
     await expect(card(page).getByRole('button', { name: /^Show Revenue Office in / })).toBeVisible();
     // Nothing is queued behind Currency: the card offers the idle decision as a button too.
-    await expect(card(page)).toContainText('No research is set.');
+    const nextLine = card(page).getByTestId('unlock-choose-next');
+    await expect(nextLine).toContainText('No research is set.');
+    // The "No research is set." line has breathing room under the last unlock, aligns with the card body, and fits without scrolling.
+    const [bodyBox, tilesBox, lastTileBox, nextBox] = await Promise.all([
+      card(page).locator('.unlock-body').boundingBox(),
+      card(page).locator('.unlock-tiles').boundingBox(),
+      card(page).locator('.unlock-tile').last().boundingBox(),
+      nextLine.boundingBox(),
+    ]);
+    expect(nextBox!.y - (lastTileBox!.y + lastTileBox!.height)).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(nextBox!.x - tilesBox!.x)).toBeLessThanOrEqual(1);
+    expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height + 1);
     await expect(card(page).getByRole('button', { name: /^Choose research/ })).toBeVisible();
     await expect(card(page).getByRole('button', { name: /^Later/ })).toBeVisible();
     // One live Return primary: the dock omits its badge while the card owns Return.
@@ -85,6 +99,80 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(page.getByTestId('just-unlocked')).toHaveCount(0);
     await expect(page.locator('.city-panel [data-item="b:Market"]')).toHaveCount(1);
     await expect(page.locator('.seatbar .cta .kbd').first()).toHaveCSS('visibility', 'visible');
+  });
+
+  test('a selected Settler\'s legend and the minimap stay behind the card, and come back after it', async ({ page }) => {
+    await startOnTheLastResearchTurn(page, true);
+    const settler = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const id = s.views![0]!.units.find((u) => u.kind === 'Settler' && u.owner === 0)!.id;
+      s.select({ kind: 'unit', id });
+      return id;
+    });
+    const legend = page.locator('.lens-legend');
+    await expect(legend).toBeVisible();
+    await endPlanning(page);
+    await expect(card(page)).toBeVisible();
+    await page.mouse.move(size.width - 2, size.height - 2);
+    // Every button on the card takes the pointer: nothing from the map controls paints over it.
+    for (const button of await card(page).getByRole('button').all()) {
+      const covered = await button.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return [[b.left + 3, b.top + 3], [b.right - 3, b.bottom - 3], [b.left + b.width / 2, b.top + b.height / 2]]
+          .some(([x, y]) => { const hit = document.elementFromPoint(x, y); return !!hit && !el.contains(hit); });
+      });
+      expect(covered, `${await button.textContent()} is not covered`).toBe(false);
+    }
+    await page.screenshot({ path: `test-results/unlock-over-settle-legend-${size.width}x${size.height}.png`, animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: settler });
+    await expect(legend).toBeVisible();
+    // The new turn's report is open too, so the legend sits under it; closed, the legend is back on top.
+    await page.getByRole('button', { name: 'Close report' }).click();
+    expect(Number(await page.locator('.minimap:has(.lens-legend), .map-lenses:has(.lens-legend)').first().evaluate((el) => getComputedStyle(el).zIndex))).toBe(67);
+    await page.screenshot({ path: `test-results/settle-legend-after-unlock-${size.width}x${size.height}.png`, animations: 'disabled' });
+  });
+
+  test('an open Turn report stays readable over a selected Settler\'s legend', async ({ page }) => {
+    await startOnTheLastResearchTurn(page, true);
+    await endPlanning(page);
+    await expect(card(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const id = s.views![0]!.units.find((u) => u.kind === 'Settler' && u.owner === 0)!.id;
+      s.select({ kind: 'unit', id });
+    });
+    const legend = page.locator('.lens-legend');
+    await expect(legend).toBeVisible();
+    // The new turn's report opens by itself after the card.
+    const report = page.getByRole('complementary', { name: 'Turn report' });
+    await expect(report).toBeVisible();
+    await expect(legend).toBeVisible();
+    await page.mouse.move(size.width - 2, size.height - 2);
+    // Where the report and the legend overlap, the report's rows take the pointer.
+    const covered = await report.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const l = document.querySelector('.lens-legend')!.getBoundingClientRect();
+      const left = Math.max(r.left, l.left) + 2, right = Math.min(r.right, l.right) - 2;
+      const top = Math.max(r.top, l.top) + 2, bottom = Math.min(r.bottom, l.bottom) - 2;
+      if (left >= right || top >= bottom) return [];
+      const points = [[left, top], [right, bottom], [(left + right) / 2, (top + bottom) / 2]];
+      return points.filter(([x, y]) => { const hit = document.elementFromPoint(x, y); return !!hit && !el.contains(hit); });
+    });
+    expect(covered).toEqual([]);
+    // At 1440x900 there is room beside the report, so the legend fits cleanly to its left without clipping.
+    if (size.width >= 1400) {
+      const [reportBox, legendBox] = await Promise.all([report.boundingBox(), legend.boundingBox()]);
+      expect(legendBox!.x + legendBox!.width).toBeLessThanOrEqual(reportBox!.x);
+    }
+    await page.screenshot({ path: `test-results/report-over-settle-legend-${size.width}x${size.height}.png`, animations: 'disabled' });
+    await page.getByRole('button', { name: 'Close report' }).click();
+    await expect(report).toHaveCount(0);
+    await expect(legend).toBeVisible();
+    expect(Number(await page.locator('.minimap:has(.lens-legend), .map-lenses:has(.lens-legend)').first().evaluate((el) => getComputedStyle(el).zIndex))).toBe(67);
   });
 
   test('Later (Esc) puts it off and the research card stays readable', async ({ page }) => {

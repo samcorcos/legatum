@@ -291,3 +291,40 @@ it('with another unit selected, "Treasury runs dry" goes to the endangered unit'
   act(() => host.querySelector<HTMLButtonElement>('.seatbar .cta')!.click());
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: endangered.id });
 });
+
+it('on phones, a treasury shortfall labels the dock "Next: Treasury", never issues orders on tap, and routes to the unit or completing city', () => {
+  const client = soloFixture();
+  const v = structuredClone(client.view(0));
+  const endangered = v.units.find((u) => u.owner === v.me && u.military)!;
+  const city = v.cities.find((c) => c.owner === v.me)!;
+  v.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: endangered.id, kind: endangered.kind, pos: endangered.pos, city: null } };
+  act(() => root.unmount());
+  vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
+  root = createRoot(host);
+  act(() => { useGame.setState({ views: [v], seat: 0, selection: null, orders: [[]] }); root.render(<SeatBar />); });
+  const next = () => host.querySelector<HTMLButtonElement>('.phone-turn-dock button[aria-label^="Next decision"]')!;
+  expect(next().textContent).toBe('Next: Treasury');
+  expect(next().getAttribute('aria-label')).toBe('Next decision: Treasury runs dry');
+  act(() => next().click());
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: endangered.id });
+  expect(useGame.getState().orders[0]).toEqual([]);
+  // Ordinary unit orders cannot silently dismiss the treasury warning.
+  act(() => useGame.getState().editOrders(() => [{ type: 'SkipUnit', unit: endangered.id }]));
+  expect(next().textContent).toBe('Next: Treasury');
+  // Queuing Disband resolves it; cancelling restores it.
+  act(() => useGame.getState().editOrders(() => [{ type: 'DisbandUnit', unit: endangered.id }]));
+  expect(next().textContent).not.toBe('Next: Treasury');
+  act(() => useGame.getState().editOrders(() => []));
+  expect(next().textContent).toBe('Next: Treasury');
+  // A completing unit routes Next: Treasury to the city's production sheet without issuing an order.
+  const vCity = structuredClone(v);
+  const c = vCity.cities.find((x) => x.id === city.id)!;
+  c.detail!.producing = { kind: 'Unit', unit: 'Archer' };
+  c.detail!.production_queue = [];
+  vCity.economy.bankruptcy = { gold: { total: -2, parts: [['Unit upkeep', -2]] }, disband: { unit: null, kind: 'Archer', pos: c.pos, city: c.id } };
+  act(() => useGame.setState({ views: [vCity], selection: null, orders: [[]] }));
+  expect(next().textContent).toBe('Next: Treasury');
+  act(() => next().click());
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: c.id });
+  expect(useGame.getState().orders[0]).toEqual([]);
+});

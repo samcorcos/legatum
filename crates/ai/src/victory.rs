@@ -63,7 +63,7 @@ impl Planner<'_> {
         {
             0
         } else {
-            2
+            legatum_core::scoring::GREAT_WORK_VP
         }
     }
 
@@ -141,27 +141,31 @@ impl Planner<'_> {
             })
     }
 
-    /// A built Great Work's two public points move with its tile. City capture normally takes
-    /// that tile too; a Celtic sack only denies the holder the points.
+    /// A built Great Work's 1 VP scores only for its builder while held (rules 106, #1010):
+    /// capturing a rival's own wonder denies their 1 VP; recapturing our own restores our 1 VP.
     pub(crate) fn work_in_city_value(&self, city: &legatum_core::view::CityView) -> i32 {
         if self.view().same_team(self.view().me, city.owner) {
             return 0;
         }
-        self.view()
-            .tiles
-            .iter()
-            .filter(|t| {
-                t.owner == Some(city.owner)
-                    && t.landmark.is_some_and(|s| {
-                        s.city == city.id && legatum_core::data::is_great_work(s.building)
-                    })
-            })
-            .count() as i32
-            * if self.faction == Faction::Celts {
-                100
-            } else {
-                200
+        let mut value = 0;
+        for t in &self.view().tiles {
+            if t.owner != Some(city.owner) {
+                continue;
             }
+            let Some(s) = t.landmark else {
+                continue;
+            };
+            if s.city != city.id || !legatum_core::data::is_great_work(s.building) {
+                continue;
+            }
+            if s.of == city.owner {
+                value += 50;
+            }
+            if s.of == self.ctx.me && !self.sacks_city(city) {
+                value += 100;
+            }
+        }
+        value
     }
 
     pub(crate) fn wonder_guard_city(&self, city: &legatum_core::view::CityView) -> bool {
@@ -180,7 +184,7 @@ impl Planner<'_> {
             .any(|d| d.holder == self.ctx.me && d.city == city.id)
     }
 
-    /// Live goal points a city capture actually transfers or removes. Permanent points stay
+    /// Live points a city capture actually transfers or removes. Permanent points stay
     /// scored. This is kept separate from the tactical capture bounty: the win model needs
     /// the two teams' VP changed, not a single blended city value.
     pub(crate) fn capture_goal_swing(&self, city: &CityView) -> (i32, i32) {
@@ -194,7 +198,13 @@ impl Planner<'_> {
         let rules = self.view().rule_experiments;
         let goal_vp = |faction| legatum_core::goals::spec_in(rules, faction).vp as i32;
         let mut own = 0;
-        let mut denied = 0;
+        // Taking back our own capital can end a rival's hold even though we earn
+        // nothing. The captor's gain is already counted by capital_capture_vp.
+        let mut denied = v.players.iter().find(|p| p.id == city.owner)
+            .and_then(|p| p.vp_sources.iter().find_map(|(source, vp)| {
+                matches!(source, legatum_core::VpSource::CapitalTaken { capital } if *capital == city.id)
+                    .then_some(*vp as i32)
+            })).unwrap_or(0);
         if self.forge_denial_value(city) > 0 {
             denied += goal_vp(Faction::Germany);
         }
@@ -233,19 +243,23 @@ impl Planner<'_> {
         if city.constantinople_walls && v.team_of(city.owner) != v.team {
             denied += goal_vp(Faction::Byzantium);
         }
-        let works = v
-            .tiles
-            .iter()
-            .filter(|t| {
-                t.owner == Some(city.owner)
-                    && t.landmark.is_some_and(|s| {
-                        s.city == city.id && legatum_core::data::is_great_work(s.building)
-                    })
-            })
-            .count() as i32;
-        denied += works * 2;
-        if !self.sacks_city(city) {
-            own += works * 2;
+        let gw_vp = legatum_core::scoring::GREAT_WORK_VP as i32;
+        for t in &v.tiles {
+            if t.owner != Some(city.owner) {
+                continue;
+            }
+            let Some(s) = t.landmark else {
+                continue;
+            };
+            if s.city != city.id || !legatum_core::data::is_great_work(s.building) {
+                continue;
+            }
+            if s.of == city.owner {
+                denied += gw_vp;
+            }
+            if s.of == self.ctx.me && !self.sacks_city(city) {
+                own += gw_vp;
+            }
         }
         (own, denied)
     }
@@ -367,17 +381,36 @@ impl Planner<'_> {
     pub(crate) fn swarm_weakness_value(&self, city: &legatum_core::view::CityView) -> i32 {
         let v = self.view();
         // A working Egypt's cities build nothing until its tomb stands (`goal_cities.rs`).
-        let retired = self.retired_army_weakness_value(city) + self.tomb_weakness_value(city);
-        if v.team_of(city.owner) == v.team
-            || !v.players.iter().any(|p| {
-                p.id == city.owner
-                    && p.rule() == legatum_core::goals::GoalRule::Swarm
-                    && p.faction_goal_done
-            })
-        {
-            return retired;
+        let mut weakness = self.retired_army_weakness_value(city) + self.tomb_weakness_value(city);
+        if v.team_of(city.owner) == v.team {
+            return weakness;
         }
-        retired + (8 - city.population).max(0) * 15
+        if v.faction_of(city.owner) == Faction::Russia {
+            // A pop-1 Russian city cannot conscript defenders; post-Scorched-Earth Russia has
+            // destroyed its improvements.
+            if city.population <= 1
+                && !v
+                    .rule_experiments
+                    .rule_off(legatum_core::experiments::FactionRule::RussiaConscription)
+            {
+                weakness += 60;
+            }
+            if v.players.iter().any(|p| {
+                p.id == city.owner
+                    && p.rule() == legatum_core::goals::GoalRule::ScorchedEarth
+                    && p.faction_goal_done
+            }) {
+                weakness += 45;
+            }
+        }
+        if v.players.iter().any(|p| {
+            p.id == city.owner
+                && p.rule() == legatum_core::goals::GoalRule::Swarm
+                && p.faction_goal_done
+        }) {
+            weakness += (8 - city.population).max(0) * 15;
+        }
+        weakness
     }
 
     pub(crate) fn saving_wins(&self) -> bool {

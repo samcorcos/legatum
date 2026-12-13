@@ -38,7 +38,7 @@ exports[`fogged public borders and cities: core behavior > shows a new city on e
 }
 `;
 
-exports[`fogged public borders and cities: core behavior > updates a captured city and border without revealing private facts or units 1`] = `
+exports[`fogged public borders and cities: core behavior > updates a captured city, its border and Walls without revealing private facts or units 1`] = `
 {
   "cities": [
     {
@@ -48,7 +48,7 @@ exports[`fogged public borders and cities: core behavior > updates a captured ci
       "owner": 2,
       "population": 3,
       "visible": false,
-      "walls": false,
+      "walls": true,
     },
   ],
   "tile": {

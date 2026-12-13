@@ -74,7 +74,7 @@ fn ui_rules_match_core() {
                 json!({
                     "kind": legatum_core::improvements::kind_for(r),
                     "upgradeYields": legatum_core::improvements::upgrade_yields(r),
-                    "railwaysBonus": legatum_core::improvements::railways_boosts_resource(r),
+                    "productionBonusTech": legatum_core::improvements::production_bonus_tech(r),
                 }),
             )
         })
@@ -341,6 +341,13 @@ fn ui_rules_match_core() {
         "coloniaLevel": goals::COLONIA_LEVEL,
         "coloniaBorderReach": goals::COLONIA_BORDER_REACH,
         "tombTurns": goals::TOMB_TURNS,
+        "incaGranariesNetFood": goals::INCA_GRANARIES_NET_FOOD,
+        "incaMitaProductionPercent": data::INCA_MITA_PRODUCTION_PERCENT,
+        "incaMitaArmyFoodUpkeep": data::INCA_MITA_ARMY_FOOD_UPKEEP,
+        "tambosCost": data::TAMBOS_COST,
+        "tambosRange": data::TAMBOS_RANGE,
+        "railwaysTambosRange": data::RAILWAYS_TAMBOS_RANGE,
+        "tambosHealBonus": data::TAMBOS_HEAL_BONUS,
         "wildCooldownTurns": goals::WILD_COOLDOWN_TURNS,
         "buyCity": {
             "base": legatum_core::buy_city::BASE,
@@ -387,6 +394,7 @@ fn ui_rules_match_core() {
             "panzerMoves": data::unit_stats_for(Faction::Germany, UnitKind::Tank).moves,
             "chariotArcherMoves": data::unit_stats_for(Faction::Egypt, UnitKind::Archer).moves,
             "chariotArcherVolleyPercent": data::CHARIOT_ARCHER_VOLLEY_PERCENT,
+            "warakaqHillsBonusPercent": data::WARAKAQ_HILLS_BONUS_PERCENT,
         },
         "indiaCapitalRadius": data::INDIA_CAPITAL_RADIUS,
         "indiaNetworkRadius": data::INDIA_NETWORK_RADIUS,
@@ -447,6 +455,10 @@ fn ui_rules_match_core() {
         "wallsHpPerLevel": legatum_core::combat::WALLS_HP_PER_LEVEL,
         "wallsRepairPerTurn": legatum_core::combat::WALLS_REPAIR_PER_TURN,
         "wallsQuietTurns": legatum_core::combat::WALLS_QUIET_TURNS,
+        "campaignGatherRadius": legatum_core::campaigns::GATHER_RADIUS,
+        "campaignStallTurns": legatum_core::campaigns::STALL_TURNS,
+        "campaignPreparedPercent": legatum_core::campaigns::PREPARED_PERCENT,
+        "campaignPreparedTurns": legatum_core::campaigns::PREPARED_TURNS,
         "constantinopleWallsHp": legatum_core::combat::CONSTANTINOPLE_WALLS_HP,
         "constantinopleWallsRecoveryPercent": legatum_core::combat::CONSTANTINOPLE_WALLS_RECOVERY_PERCENT,
         "constantinopleWallsQuietTurns": legatum_core::combat::CONSTANTINOPLE_WALLS_QUIET_TURNS,
@@ -478,6 +490,10 @@ fn ui_rules_match_core() {
         "mountedMoves": data::MOUNTED_MOVES,
         "mongolWallsReason": data::MONGOL_WALLS_REASON,
         "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
+        "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
+        "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
+        "cossackHomelandPercent": data::COSSACK_HOMELAND_PERCENT,
+        "russiaScorchedEarthMinImprovements": goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
         "indirectFire": ui_units()
@@ -533,6 +549,24 @@ fn ui_rules_match_core() {
             "spartaMaxLevel": promotion::SPARTA_MAX_LEVEL,
             "spartaXpPercent": 150,
             "strengthPercent": data::PROMOTION_STRENGTH_PERCENT,
+            "maxVeteranTiers": promotion::MAX_VETERAN_TIERS,
+            "healHp": promotion::PROMOTION_HEAL_HP,
+            "groundCrewHeal": promotion::GROUND_CREW_HEAL,
+            "maxUnitNameChars": promotion::MAX_UNIT_NAME_CHARS,
+            "slayerKills": legatum_core::rules::battle_record::SLAYER_KILLS,
+            "perks": promotion::ALL_PERKS
+                .iter()
+                .map(|&perk| {
+                    let key = serde_json::to_value(perk).unwrap().as_str().unwrap().to_string();
+                    (
+                        key,
+                        json!({
+                            "name": promotion::perk_name(perk),
+                            "summary": promotion::perk_summary(perk),
+                        }),
+                    )
+                })
+                .collect::<BTreeMap<_, _>>(),
             "meleeXp": data::XP_MELEE_BONUS,
             "rangedXp": data::XP_RANGED_BONUS,
             "initiatorXp": data::XP_INITIATOR_BONUS,

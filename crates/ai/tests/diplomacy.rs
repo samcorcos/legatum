@@ -89,11 +89,16 @@ fn campaign_ai_does_not_declare_during_a_saved_peace_truce() {
     );
 }
 
-/// The pre-8.8.1 plain-Hard Sparta policy (`sparta_search_only` = 1): no forced
+/// The pre-8.8.1 plain-Hard Sparta war policy: no forced
 /// campaign or follow-up targets, so peace is judged on strength and danger alone.
 fn legacy_choices(view: &PlayerView) -> Vec<Order> {
     let mut brain = ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0));
-    brain.decisions.sparta_search_only = 1;
+    brain.decisions.sparta_conquest_bundle = 0;
+    brain.decisions.sparta_force_campaign = 0;
+    brain.decisions.sparta_strike_min_hp = 50;
+    brain.decisions.sparta_expedition_min_hp = 60;
+    brain.decisions.sparta_march_min_hp = 30;
+    brain.decisions.sparta_capture_heal_forecast = 0;
     brain
         .orders(view)
         .into_iter()
@@ -232,6 +237,7 @@ fn peace_acceptance_is_deterministic_from_public_strength_and_own_city_danger() 
                 kind: TreatyKind::Peace,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -507,6 +513,7 @@ fn peace_uses_eight_turn_age_ratio_gate_and_five_turn_kind_cooldown() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     s.turn = 8;
     assert!(!choices(&view(&s)).contains(&offer));
@@ -544,7 +551,8 @@ fn peace_ratio_is_assessed_separately_for_each_opponent() {
             to: TeamId(2),
             kind: TreatyKind::Peace,
             gold: 0,
-            gold_per_turn: 0
+            gold_per_turn: 0,
+            resources: Vec::new(),
         }]
     );
 }
@@ -560,6 +568,7 @@ fn healthy_active_siege_does_not_sign_a_timed_truce() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     assert!(!choices(&v).contains(&offer)); // A dominant army does not qualify for the 130% peace gate.
     v.cities
@@ -682,6 +691,7 @@ fn alliance_view() -> PlayerView {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -704,6 +714,100 @@ fn response(v: &PlayerView) -> Order {
 }
 fn accepts(v: &PlayerView) -> bool {
     matches!(response(v), Order::RespondToProposal { accept: true, .. })
+}
+
+fn alliance_reasons(v: &PlayerView) -> Vec<String> {
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Russia, 99, v.me, AiDifficulty::Hard);
+    let order = brain
+        .orders(v)
+        .into_iter()
+        .find(|o| matches!(o, Order::RespondToProposal { .. }))
+        .unwrap();
+    let Order::RespondToProposal {
+        accept,
+        explanation: Some(e),
+        ..
+    } = order
+    else {
+        panic!("missing alliance explanation")
+    };
+    let score = e.score.unwrap();
+    let sum: i32 = e
+        .reasons
+        .iter()
+        .filter_map(|r| r.rsplit_once(": "))
+        .filter(|(_, value)| value.starts_with(['+', '-']))
+        .map(|(_, value)| value.parse::<i32>().unwrap())
+        .sum();
+    assert_eq!(sum, score, "{e:?}");
+    assert_eq!(accept, score >= 0);
+    e.reasons
+}
+
+#[test]
+fn two_city_alliance_explains_shared_vision() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    let mut second = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    second.id = CityId(4);
+    second.pos = h(4, 12);
+    v.cities.push(second);
+    let reasons = alliance_reasons(&v);
+    assert!(reasons.iter().any(|r| r == "Shared vision: -10"));
+    assert!(reasons.last().unwrap().starts_with("Final score -22;"));
+}
+
+#[test]
+fn forced_alliance_refusal_is_not_a_deal_bonus() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    v.diplomacy.deals = true;
+    let city = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    // Twenty cities make the neutral offer worth -130, below the refusal score.
+    for i in 1..20 {
+        let mut extra = city.clone();
+        extra.id = CityId(3 + i);
+        extra.pos = h((i % 5) as i32 * 3, (i / 5) as i32 * 4);
+        v.cities.push(extra);
+    }
+    let reasons = alliance_reasons(&v);
+    assert!(
+        reasons.last().unwrap().starts_with("Final score -130;"),
+        "{reasons:?}"
+    );
+    v.diplomacy.proposals[0].gold = -10;
+    let forced = alliance_reasons(&v);
+    assert!(
+        forced.iter().any(|r| r == "Deal terms force refusal: -100"),
+        "{forced:?}"
+    );
+    // The same total can also be a genuine +30 payment.
+    v.diplomacy.proposals[0].gold = 300;
+    let paid = alliance_reasons(&v);
+    assert!(paid.iter().any(|r| r == "Deal terms: +30"), "{paid:?}");
+}
+
+#[test]
+fn nearby_alliance_explains_passage_and_discounted_security() {
+    let mut v = alliance_view();
+    v.players[0].faction = Faction::Russia;
+    v.cities
+        .iter_mut()
+        .find(|c| c.owner == PlayerId(1))
+        .unwrap()
+        .pos = h(10, 6);
+    v.players[1].army = v.players[0].army;
+    let reasons = alliance_reasons(&v);
+    assert!(
+        reasons.iter().any(|r| r == "Military passage: -15"),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r == "Security after the exit discount: +10"),
+        "{reasons:?}"
+    );
 }
 
 #[test]
@@ -898,6 +1002,7 @@ fn an_alliance_that_joins_a_war_on_the_visible_leader_needs_a_reachable_target()
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -973,6 +1078,7 @@ fn an_alliance_into_a_war_nobody_wants_is_refused() {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             }],
         )]),
     );
@@ -1008,6 +1114,7 @@ fn an_alliance_offer_to_a_peaceful_empire_says_it_would_join_our_war() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     };
     let action = v
         .diplomacy

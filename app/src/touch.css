@@ -21,6 +21,11 @@
 .map-touch-card .confirm-order { width: 100%; }
 /* Confirm stays in view while the forecast scrolls under it (UI review, PR 157: at 1000x600 it fell below the card's fold). */
 .map-touch-card .confirm-order { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 6px 0 var(--tip-bg), 0 -6px 12px var(--tip-bg); }
+/* The Settle site card's "Preview move" stays in view while the site's explanation scrolls (#1541). A sticky footer, not a
+   shadow (.btn's clip-path clips shadows), covers the card's 12px bottom padding so no scrolled text shows under the button. */
+.map-touch-card .settle-preview { position: sticky; bottom: -12px; z-index: 1; padding: 8px 0 12px; background: var(--tip-bg); }
+.map-touch-card .settle-preview:last-child { margin-bottom: -12px; }
+.map-touch-card .settle-preview .btn { width: 100%; }
 /* The summary above Confirm already gives the head: the full card below starts at the sides. */
 .map-touch-card .forecast .forecast-head { display: none; }
 .map-touch-card .forecast, .map-touch-card .tilecard {
@@ -33,6 +38,13 @@
   animation: none;
 }
 .map-touch-card .forecast { max-height: none; overflow: visible; }
+/* In an order preview the tile's details fold under one row: open, the nested tile card sits flush below it. */
+.map-touch-card .touch-tile-details { margin-top: 8px; border-top: 1px solid var(--rule); }
+.map-touch-card .touch-tile-details > .tilecard { margin-top: 4px; }
+/* Right after the forecast card's own rule, a second rule would double it. */
+.map-touch-card .forecast + .touch-tile-details { border-top: 0; }
+/* The good-style reinforcement promise, as the tile card shows it on hover. */
+.map-touch-card .reinforce-good { color: var(--good); font-weight: 600; }
 .map-touch-card .bd { min-width: 0; }
 .map-context-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
@@ -120,6 +132,12 @@
 
 @media (pointer: coarse) and (min-width: 861px) {
   .seat-row { grid-template-columns: 4px 140px minmax(90px, 1fr) 180px 98px 108px 44px; }
+  .seat-table.compact .seat-row { grid-template-columns: 4px minmax(190px, 260px) minmax(180px, 1fr) 120px 44px; }
+}
+/* Narrow touch screens: the remove × keeps its 44px touch target in the compact seats grid. */
+@media (pointer: coarse) and (max-width: 860px) {
+  .seat-table.compact { --seat-x: 44px; }
+  .seat-table.compact .seat-row { grid-template-columns: 4px minmax(0, 1fr) 140px 44px; }
 }
 
 /* Tablet production owns two rows: Build + its explanation, then Queue / Buy + its
@@ -152,6 +170,19 @@
   .topbar .science-stat { flex: 0 0 44px; }
   .topbar .research-slot { flex: 0 1 92px; }
   .topbar .gold-hoard-readout { display: none; }
+  /* Egypt's tomb count ("6/15", short form via TombReadout's `short`) keeps its own width between Gold and Science. */
+  .topbar .tomb-stat { flex: none; padding: 0 4px; }
+  .topbar .tomb-stat .tomb-readout { gap: 3px; }
+  .topbar .tomb-stat .tomb-readout.is-short .tomb-short { font-size: 13px; }
+  /* Under 360 px (iPhone SE) the count would squeeze Research: the icon and its progress underline stay, the
+     count is in the tap tip. */
+  @media (max-width: 359px) { .topbar .tomb-stat .tomb-readout.is-short .tomb-short { display: none; } }
+  /* The phone Gold figure: grouped ("1,234", "12k"); under 360 px with the tomb cell on, the short "1.2k" (#1585). */
+  .topbar .gold-stat .gold-tiny { display: none; }
+  @media (max-width: 359px) {
+    .topbar:has(.tomb-stat) .gold-stat .gold-full { display: none; }
+    .topbar:has(.tomb-stat) .gold-stat .gold-tiny { display: inline; }
+  }
   /* Every resource keeps its own 44 px tap target in a second top-bar row. */
   .topbar .supplies { position: absolute; top: 52px; left: 0; right: 0; height: 44px; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rule); background: var(--topbar-bg); }
   .topbar .supplies .supply-stat { height: 44px; min-width: 44px; padding: 0 7px; border-left: 1px solid var(--rule); flex: none; flex-wrap: nowrap; }
@@ -189,8 +220,7 @@
   .game { --race-top: calc(var(--hud-height) + 8px); --race-width: calc(100% - 16px); --story-left: 8px; --story-right: 8px; --story-top: calc(var(--race-top) + 108px); }
   .game .vp { right: 8px; }
   .game .vp:not(.open) { height: 100px; max-height: 100px; border-width: 2px; }
-  .game .vp:not(.open) > .ph, .game .vp:not(.open) > .hint { display: none; }
-  .game .vp:not(.open) .vhc-holds, .game .vp:not(.open) .vhc-head { display: none; }
+  .game .vp:not(.open) .vhc-head { display: none; }
   .game .vp:not(.open) .vp-foot { padding: 0; }
   .game .vp:not(.open) .vp-foot .link { min-height: 44px; }
   .game .advisor-card, .game .report { width: calc(100% - 16px); }
@@ -202,3 +232,10 @@
 }
 /* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }
+
+.touch-card-content { display: contents; }
+/* The action has its own row so no forecast text scrolls behind it. */
+.game .map-touch-card:has(> .phone-forecast-body) { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.phone-forecast-body { overflow-y: auto; overscroll-behavior: contain; }
+:root .game .map-touch-card > .phone-forecast-body + .confirm-order { position: static; flex: none; box-shadow: none; }
+.game:has(.phone-forecast-body) .advisor-ring.map-target { z-index: 5; }

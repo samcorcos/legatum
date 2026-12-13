@@ -1,7 +1,7 @@
 // Which sounds a battle makes, and when: read off the same plan the map animates (map/combatFx.ts),
 // so a volley is heard as it leaves the bow and a clash as the lines meet. Only weapons we have a
 // recording for make a sound (docs/design/sound-sources.md). Pure, so it is tested without audio.
-import type { CombatPlan } from '../map/combatFx';
+import { INTERCEPT_BURSTS, INTERCEPT_FALL_MS, FIGHTER_CLIMB_MS, type CombatPlan } from '../map/combatFx';
 import type { UnitKind } from '../types';
 import type { BattleCue, BattleSound } from './sound';
 
@@ -13,7 +13,7 @@ export const MAX_BATTLE_CUES = 10;
  * volleys open every turn and would leave the clash, the deaths and the collapse silent.
  */
 export const CUE_QUOTA: [BattleSound, number][] = [
-  ['collapse', MAX_BATTLE_CUES], ['death', 2], ['fall', 2], ['explosion', 2], ['clash', 2], ['gunshot', 2], ['cannon', 2], ['musket', 2], ['shellFire', 1], ['aircraft', 1], ['jet', 1], ['drone', 1],
+  ['collapse', MAX_BATTLE_CUES], ['death', 2], ['fall', 2], ['explosion', 2], ['airGuns', 3], ['clash', 2], ['gunshot', 2], ['cannon', 2], ['musket', 2], ['shellFire', 2], ['rocketLaunch', 2], ['aircraft', 2], ['jet', 2], ['drone', 1],
   ['siegeHit', 2], ['arrowHit', 2], ['bow', 2], ['siegeLaunch', 1], ['hooves', 1],
 ];
 /** The same sound twice inside this window reads as one. */
@@ -42,10 +42,15 @@ export function battleSoundCues(plan: CombatPlan | null | undefined): BattleCue[
       add(s.launch, 'siegeLaunch', s.seed);
       add(s.launch + s.flight, 'siegeHit', s.seed);
     } else if (s.kind === 'shot') add(s.launch, 'musket', s.seed);
-    else if (s.kind === 'drone') add(s.launch, 'drone', s.seed);
-    else if (s.kind === 'ball') add(s.launch, 'cannon', s.seed);
+    else if (s.kind === 'drone') {
+      add(s.launch, 'drone', s.seed);
+      add(s.launch + s.flight, 'explosion', s.seed);
+    } else if (s.kind === 'ball') add(s.launch, 'cannon', s.seed);
     else if (s.kind === 'shell') {
       add(s.launch, 'shellFire', s.seed);
+      add(s.launch + s.flight, 'explosion', s.seed);
+    } else if (s.kind === 'rocket') {
+      add(s.launch, 'rocketLaunch', s.seed);
       add(s.launch + s.flight, 'explosion', s.seed);
     } else if (s.kind === 'bombs') {
       // An aircraft is heard on its way in, a propeller one and a jet each by its own recording; the bombs when they land.
@@ -53,9 +58,20 @@ export function battleSoundCues(plan: CombatPlan | null | undefined): BattleCue[
       add(s.launch + s.flight, 'explosion', s.seed);
     }
   }
+  // An interception is heard as aircraft, never as a melee: the striker's engine on its way in, the Fighter's as it
+  // climbs to meet it (or the Air Defence's guns), bursts of machine-gun fire, and a blast where a shot-down one lands.
+  for (const x of plan.intercepts ?? []) {
+    const engine = (craft: string) => (JETS.has(craft) ? 'jet' : 'aircraft');
+    add(x.t0, engine(x.striker), x.seed);
+    if (x.fighter) add(x.tMeet - FIGHTER_CLIMB_MS, engine(x.fighter), x.seed + 1);
+    else add(x.tMeet - 120, 'shellFire', x.seed + 1);
+    INTERCEPT_BURSTS.forEach((b, i) => add(x.tMeet + b, 'airGuns', x.seed + i));
+    if (x.strikerDown || x.fighterDown) add(x.tOut + INTERCEPT_FALL_MS, 'explosion', x.seed);
+  }
   for (const c of plan.clashes) {
-    if (c.guns) { add(c.t, c.rifles ? 'gunshot' : 'musket', c.seed); continue; }
+    if (c.armour) { add(c.t, 'shellFire', c.seed); continue; }
     if (c.mounted) add(c.t - HOOVES_LEAD_MS, 'hooves', c.seed);
+    if (c.guns) { add(c.t, c.rifles ? 'gunshot' : 'musket', c.seed); continue; }
     add(c.t, 'clash', c.seed);
   }
   for (const d of plan.deaths) {

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { improvementReason, upgradeGain } from './UnitImprovements';
-import { UnitPanel, disbandTip, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
+import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { tileIndex } from '../hex';
@@ -199,7 +199,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reasons = container.querySelectorAll('.improve-reason');
   expect(reasons).toHaveLength(1);
-  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. Your 6 Iron are all in use: claim another Iron deposit or build a Mine (+1).');
+  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. Your 6 Iron are all in use: bring another Iron deposit inside your borders, or build a Mine on one (+1 Iron).');
   expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron supply');
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
   expect(buttons.length).toBeGreaterThan(0);
@@ -215,8 +215,13 @@ it('does not compact unrelated engine refusals or call reserved/idle supply in u
   view.supply![0].held = ['Forge in Kyoto'];
   expect(improvementReason(NO_IRON, 'Iron', view)).toContain('reserved for construction');
   view.supply![0].idle = ['Pikeman'];
-  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: claim another Iron deposit or build a Mine (+1).');
+  expect(improvementReason(NO_IRON, 'Iron', view)).toContain('You are already 1 Iron short: bring another Iron deposit inside your borders, or build a Mine on one (+1 Iron).');
   expect(improvementReason(`Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}`, 'Iron', view)).toMatch(/^Siege needs 1 Iron\. You are already 1 Iron short: /);
+  // No supply at all: a Mine helps only on a deposit, so the deposit is the only step named.
+  view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const none = improvementReason('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Iron', view);
+  expect(none).toBe('Upgrade needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(none).not.toContain('Mine');
 });
 
 it('computes promotion-aware upgrade gains and preserves a lost bow in the visible effect', async () => {
@@ -431,6 +436,23 @@ it('a military unit has Auto-explore (E) as a secondary action, a Settler has no
   expect(explore()).toBeUndefined();
 });
 
+// A hurt unit on auto-explore rests before it explores again: the card says so instead of a bare Auto-exploring.
+it('an auto-exploring unit says when it is healing first and offers no Heal', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  for (const [hp, text] of [[100, 'Auto-exploring'], [60, 'Auto-exploring: healing first']] as const) {
+    act(() => root.render(<UnitPanel unit={{ ...unit, hp, automation: 'Explore' }} view={view} />));
+    expect(container.textContent).toContain(text);
+    if (hp === 100) expect(container.textContent).not.toContain('healing first');
+    // Auto-explore heals by itself: no Heal button or its hint while it does.
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Heal'))).toBe(false);
+    expect(container.querySelector('[data-testid="heal-blocked"]')).toBeNull();
+    expect(container.textContent).not.toContain('Rest here');
+  }
+  act(() => root.render(<UnitPanel unit={{ ...unit, hp: 60, automation: null }} view={view} />));
+  expect([...container.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Heal'))).toBe(true);
+});
+
 it('shows Sparta Fortify enabled at the ordinary rest-heal rate', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 60 });
   view.players.find((p) => p.id === unit.owner)!.faction = 'Sparta';
@@ -642,3 +664,169 @@ it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on f
   }
 });
 
+it('shows inline A/B veteran promotion picker and queues PromoteUnit', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  unit.hp = 72;
+  unit.level = 2;
+  unit.xp = 50;
+  unit.promotions = ['Bulwark'];
+  unit.promotion_choices = ['HoldTheLine', 'Breacher'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+
+  // Chosen perk pill renders under rank.
+  expect(container.querySelector('[data-testid="unit-veteran-perks"]')?.textContent).toContain('Bulwark');
+
+  // Inline A/B picker shows Tier 2 and both binary choices (promotion heal already happened on level-up).
+  const picker = container.querySelector('[data-testid="veteran-promotion-picker"]');
+  expect(picker?.textContent).toContain('Promotion · Tier 2');
+  expect(picker?.textContent).not.toContain('+20 health');
+  const choiceB = container.querySelector<HTMLButtonElement>('[data-testid="promote-choice-Breacher"]')!;
+  expect(choiceB.textContent).toContain('Breacher');
+  expect(choiceB.textContent).toContain('+20% attack vs cities');
+
+  act(() => choiceB.click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Breacher' });
+});
+
+it('shows veteran name and inline rename only at level 3+, queues RenameUnit, and cancels cleanly on Escape', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  // Level 2: zero rename clutter.
+  unit.level = 2;
+  unit.name = null;
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-rename-btn"]')).toBeNull();
+  expect(container.querySelector('[data-testid="unit-veteran-name"]')).toBeNull();
+
+  // Level 3 with default veteran name: displays name and inline rename control.
+  unit.level = 3;
+  unit.name = '1st Legio';
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="unit-veteran-name"]')?.textContent).toBe('1st Legio');
+  const editBtn = container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!;
+  expect(editBtn).not.toBeNull();
+
+  // Open inline editor and cancel with Escape (does not queue order).
+  act(() => editBtn.click());
+  const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  expect(input.value).toBe('1st Legio');
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(container.querySelector('[data-testid="unit-rename-input"]')).toBeNull();
+  expect(useGame.getState().orders[0]).toEqual([]);
+
+  // Open inline editor, type a new name, and submit -> queues RenameUnit.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());
+  const input2 = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    setter.call(input2, '  Iron Cohort  ');
+    input2.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => {
+    container.querySelector<HTMLFormElement>('[data-testid="unit-rename-form"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: 'Iron Cohort' });
+  expect(container.querySelector('[data-testid="unit-veteran-name"]')?.textContent).toBe('Iron Cohort');
+});
+
+it('counts normalized Unicode scalar values in the rename editor so supplementary characters up to 32 are accepted', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 100 });
+  unit.level = 3;
+  unit.name = '1st Legio';
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());
+
+  const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
+  expect(input.hasAttribute('maxlength')).toBe(false);
+
+  // 20 supplementary characters = 40 UTF-16 code units, but only 20 Unicode scalar values (<= 32).
+  const astralName = '🛡'.repeat(20);
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    setter.call(input, astralName);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(input.value).toBe(astralName);
+
+  // 33 scalar values exceeds the engine limit and is rejected by the editor.
+  act(() => {
+    setter.call(input, '🛡'.repeat(33));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(input.value).toBe(astralName);
+
+  act(() => {
+    container.querySelector<HTMLFormElement>('[data-testid="unit-rename-form"]')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: astralName });
+});
+
+it('names one primary order for both the phone peek and the full card', () => {
+  const base = { leads: true, scout: false, roleAction: false, canFound: false, coloniaHere: false, improvePrimary: null, movePrimary: true, canExplore: true, locked: false } as const;
+  expect(unitLead(base)).toBe('move');
+  expect(unitLead({ ...base, leads: false })).toBeNull();
+  expect(unitLead({ ...base, improvePrimary: 'upgrade', movePrimary: false })).toBe('upgrade');
+  expect(unitLead({ ...base, scout: true, roleAction: true, movePrimary: false })).toBe('explore');
+  expect(unitLead({ ...base, roleAction: true, canFound: true, movePrimary: false })).toBe('found');
+  expect(unitLead({ ...base, locked: true })).toBeNull();
+  // A Colonia site leads even while another decision holds the turn's call to action.
+  expect(unitLead({ ...base, leads: false, canFound: true, coloniaHere: true })).toBe('found');
+  // A promotion waiting to be chosen leads both (it is free), ahead of an upgrade or a move.
+  expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
+  expect(unitLead({ ...base, promote: true, leads: false })).toBe('promote');
+});
+
+it('phone peek surfaces Disband and Cancel order for the bankruptcy-targeted unit without changing ordinary turns', async () => {
+  vi.useFakeTimers();
+  try {
+    const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
+    const other = { ...unit, id: unit.id + 50 };
+    view.units = [...view.units, other];
+    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    const btn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
+    // Ordinary turn: no Disband in the short peek sheet.
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')).toBeUndefined();
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
+    // Bankruptcy targeting a different unit still leaves this unit's peek unchanged.
+    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: other.id, kind: other.kind, pos: other.pos, city: null } };
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')).toBeUndefined();
+    // Bankruptcy targeting this unit surfaces the warning and Disband without scrolling.
+    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null } };
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
+    expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('false');
+    expect(btn('Cancel order')).toBeUndefined();
+    // Queuing a valid disband on another paid unit clears the forced-disband promise here; undoing restores it.
+    act(() => useGame.getState().editOrders(() => [{ type: 'DisbandUnit', unit: other.id }]));
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
+    expect(btn('Disband')).toBeUndefined();
+    act(() => useGame.getState().editOrders(() => []));
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')).toBeDefined();
+    // Tapping Disband queues DisbandUnit and keeps selection on this unit past the 120ms auto-advance window.
+    act(() => btn('Disband')!.click());
+    act(() => vi.advanceTimersByTime(250));
+    expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'DisbandUnit', unit: unit.id }]);
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('true');
+    expect(btn('Cancel order')).toBeDefined();
+    expect(container.querySelector('.btn.primary')).toBeNull();
+    // Cancelling removes DisbandUnit and restores the treasury warning.
+    act(() => btn('Cancel order')!.click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
+  } finally {
+    vi.useRealTimers();
+  }
+});

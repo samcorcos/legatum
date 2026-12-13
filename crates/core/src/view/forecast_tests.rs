@@ -25,7 +25,7 @@ fn queue(state: &mut GameState, id: CityId, unit: UnitKind) {
 #[test]
 fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
     let mut s = test_state(24, 16);
-    spawn_unit(&mut s, P2, UnitKind::Settler, at(20, 12));
+    add_city(&mut s, P2, at(20, 12), 1);
     let first = add_city(&mut s, P0, at(5, 5), 2);
     let second = add_city(&mut s, P0, at(12, 5), 2);
     s.turn = 100;
@@ -89,7 +89,7 @@ fn concurrent_settler_forecasts_use_costs_in_city_resolution_order() {
 #[test]
 fn growth_forecast_uses_food_retained_after_settler_completion() {
     let mut s = test_state(16, 12);
-    spawn_unit(&mut s, P2, UnitKind::Settler, at(14, 10));
+    add_city(&mut s, P2, at(14, 10), 1);
     let pos = at(5, 5);
     let id = add_city(&mut s, P0, pos, 3);
     // Grassland center plus desert ring one: four food. The Settler's pop 3 to 2 loses nothing
@@ -279,7 +279,7 @@ fn idle_waste_uses_the_idle_cap_and_preserves_existing_overflow() {
 fn starvation_forecast_matches_the_turn_a_population_is_lost() {
     for stored in [0, 3, 7] {
         let mut s = test_state(16, 12);
-        spawn_unit(&mut s, P2, UnitKind::Settler, at(14, 10));
+        add_city(&mut s, P2, at(14, 10), 1);
         let id = add_city(&mut s, P0, at(5, 5), 3);
         for t in &mut s.map.tiles {
             t.terrain = Terrain::Desert;
@@ -358,6 +358,41 @@ fn a_city_hit_on_the_turn_that_just_resolved_says_so() {
     assert!(
         !detail(&s, id).attacked_last_turn,
         "this turn has not resolved yet"
+    );
+}
+
+#[test]
+fn a_city_taken_on_the_turn_that_just_resolved_is_not_under_attack() {
+    // The hits that won the city were the new owner's own (issue #1645).
+    let mut s = test_state(16, 12);
+    let id = add_city(&mut s, P0, at(5, 5), 2);
+    s.turn = 7;
+    s.cities.get_mut(&id).unwrap().last_attacked_turn = Some(6);
+    let name = s.cities[&id].name.clone();
+    s.history
+        .chronicle
+        .push(crate::history::Chronicle::Captured {
+            turn: 6,
+            by: P0,
+            from: P1,
+            city: name.clone(),
+        });
+    assert!(
+        !detail(&s, id).attacked_last_turn,
+        "captured on turn 6: its own hits"
+    );
+    s.history.chronicle.pop();
+    s.history
+        .chronicle
+        .push(crate::history::Chronicle::Captured {
+            turn: 4,
+            by: P0,
+            from: P1,
+            city: name,
+        });
+    assert!(
+        detail(&s, id).attacked_last_turn,
+        "held since turn 4, hit on turn 6"
     );
 }
 

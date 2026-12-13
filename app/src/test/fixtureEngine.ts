@@ -108,9 +108,32 @@ export function spawnUnit(s: MState, owner: number, kind: UnitKind, pos: Hex, fr
   s.units.push(u);
   return u;
 }
+/** A population-1 city that only keeps `owner` alive: an empire with no city is eliminated at turn
+ *  end even if it still has Settlers. Put it far from the scene. It is the empire's original capital
+ *  (so a rival's lone capital doesn't win the capitals victory at once) but not its seat
+ *  (`isCapital`), which stays free for the scene's own cities. Ids follow core: it takes
+ *  `nextCityId + 1`. */
+export function keepAliveCity(s: MState, owner: number, pos: Hex): MCity {
+  s.nextCityId += 1;
+  const c: MCity = { id: s.nextCityId, owner, founder: owner, name: `Keep ${owner}`, pos: { ...pos }, population: 1, food: 0, prod: 0,
+    producing: null, bought: null, buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: false, originalCapital: true,
+    foundedTurn: 1, resistance: 0 };
+  s.cities.push(c); s.owner[idxOf(s, pos)] = owner; s.tileCity[idxOf(s, pos)] = c.id;
+  return c;
+}
 export function meetAll(s: MState): void {
   const teams = [...new Set(s.players.map((p) => p.team))].sort((a, b) => a - b);
   if (s.diplomacy) s.diplomacy.contacts = teams.flatMap((a, i) => teams.slice(i + 1).map((b): [number, number] => [a, b]));
+}
+
+/** Load one arranged state through the editable fixture and the raw WASM save paths. */
+export function loadFixturePair(s: MState, makeCore: () => WasmClient) {
+  refreshVision(s);
+  const fixtureClient = new FixtureClient();
+  fixtureClient.load(JSON.stringify(s));
+  const core = makeCore();
+  core.load(coreFixture(s));
+  return { fixtureClient, core };
 }
 
 /** Resolve an arranged scene in Rust; callers may copy only the derived field they need. */
@@ -217,8 +240,9 @@ export class FixtureClient extends WasmClient {
   }
   override view(player: number): PlayerView { this.sync(); return { ...super.view(player) }; }
   override validate(player: number, orders: Order[]): OrderError[] { this.sync(); return super.validate(player, orders); }
-  override forecast(player: number, unit: number, target: Hex, mode: AttackMode): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode); }
-  override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside); }
+  override forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: import('../types').PendingPromotion[]): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode, pendingPromotions); }
+  override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: import('../types').PendingPromotion[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside, pendingPromotions); }
+  override combinedForecast(player: number, target: Hex, attacks: import('../types').CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: import('../types').PendingPromotion[]): import('../types').CombinedUnitForecast | null { this.sync(); return super.combinedForecast(player, target, attacks, queueRevision, departing, pendingPromotions); }
   override endTurn(orders: Record<number, Order[]>): TurnResult {
     this.sync();
     const players = this.fixture?.players ?? (JSON.parse(super.save()) as { players: { is_human: boolean }[] }).players.map((p, id) => ({ id, isHuman: p.is_human }));

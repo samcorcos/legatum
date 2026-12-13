@@ -3,7 +3,7 @@
 //! visibility iterator or observation helper.
 
 use legatum_core::bitset::BitSet;
-use legatum_core::data::{CITY_SIGHT, UNIT_SIGHT};
+use legatum_core::data::UNIT_SIGHT;
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::los;
 use legatum_core::rng::Rng;
@@ -27,7 +27,7 @@ fn original_visible_tiles(state: &GameState, team: TeamId) -> BitSet {
                 .cities
                 .values()
                 .filter(|c| state.team_of(c.owner) == team)
-                .map(|c| (c.pos, CITY_SIGHT)),
+                .map(|c| (c.pos, legatum_core::visibility::city_sight(state, c.owner))),
         );
     for (pos, base_radius) in sources {
         let radius = base_radius
@@ -304,7 +304,12 @@ fn shared_vision_updates_public_founding_capture_and_raze_without_private_fog() 
         let v = player_view(&s, p);
         let c = v.cities.iter().find(|c| c.id == city).unwrap();
         assert_eq!(c.owner, p3);
-        assert!(!c.visible && !c.walls);
+        assert!(!c.visible);
+        assert_eq!(
+            c.walls,
+            s.cities[&city].wall_tier() > 0,
+            "Walls are public through fog"
+        );
         assert!(v.tiles[index].ruin);
     }
     s.units.get_mut(&scout).unwrap().pos = site;
@@ -459,6 +464,7 @@ fn tape_order(n: &[i32]) -> Order {
             },
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         },
         11 => Order::RespondToProposal {
             proposal: ProposalId(n[1] as u32),
@@ -493,6 +499,7 @@ fn numeric_diplomacy_rows_preserve_alliances_and_response_receipts() {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                resources: Vec::new(),
             },
         ),
         (

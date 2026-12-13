@@ -20,6 +20,8 @@ export const FACTION_PALETTE: Record<Faction, { color: string; ink: string }> = 
   Switzerland: { color: '#1fa3a8', ink: '#12858c' }, // deep teal
   Egypt: { color: '#3aa774', ink: '#1e6549' }, // Nile green
   Rome: { color: '#b87f67', ink: '#84462d' }, // terracotta
+  Russia: { color: '#5c70e6', ink: '#3043b2' }, // imperial cobalt
+  Inca: { color: '#c43b78', ink: '#8f1f52' }, // Andean cochineal plum
 };
 
 /**
@@ -96,7 +98,7 @@ export const YIELD_COLORS = {
   science: 'var(--y-science)',
 } as const;
 
-function hexToRgb(c: string): [number, number, number] {
+export function hexToRgb(c: string): [number, number, number] {
   const n = parseInt(c.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }

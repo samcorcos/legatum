@@ -63,3 +63,76 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
     assert!(planner.orders.iter().any(|order| matches!(order,
         Order::SetProduction { item, .. } if *item == diwan)));
 }
+
+#[test]
+fn hard_india_routes_final_missing_offices_through_faction_goal() {
+    use crate::Knobs;
+    use crate::fixture::{ME, ViewBuilder, off};
+    use legatum_core::{
+        AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TechId, UnitKind,
+    };
+
+    let mut view = ViewBuilder::new(24, 16)
+        .faction(Faction::India)
+        .city(1, ME, off(4, 4), 3)
+        .city(2, ME, off(8, 4), 3)
+        .city(3, ME, off(12, 4), 3)
+        .unit(1, ME, UnitKind::Spearman, off(4, 4))
+        .unit(2, ME, UnitKind::Spearman, off(8, 4))
+        .unit(3, ME, UnitKind::Spearman, off(12, 4))
+        .unit(4, ME, UnitKind::Spearman, off(4, 5))
+        .build();
+    view.turn = 60;
+    view.players[0].faction_goal_done = false;
+    view.research.known.push(TechId::Currency);
+    view.economy.gold = 500;
+    view.economy.gold_per_turn.total = 20;
+    let office = ProductionItem::Building {
+        building: BuildingKind::Market,
+    };
+    view.cities[0]
+        .detail
+        .as_mut()
+        .unwrap()
+        .buildings
+        .push(BuildingKind::Market);
+    view.cities[1]
+        .detail
+        .as_mut()
+        .unwrap()
+        .buildings
+        .push(BuildingKind::Market);
+    let detail = view.cities[2].detail.as_mut().unwrap();
+    let mut option = detail.options[0].clone();
+    option.item = office;
+    option.cost = 60;
+    option.turns = 10;
+    option.buy_cost = Some(120);
+    option.buy_block = None;
+    detail.options.push(option);
+
+    let mut normal =
+        crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
+    normal.difficulty = AiDifficulty::Normal;
+    normal.decisions.india_diwan_commit = 1;
+    normal.plan_faction_goal();
+    assert!(
+        normal.orders.is_empty(),
+        "Normal India must not route missing Revenue Offices through plan_faction_goal"
+    );
+
+    let mut hard =
+        crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
+    hard.difficulty = AiDifficulty::Hard;
+    hard.decisions.india_diwan_commit = 1;
+    hard.plan_faction_goal();
+    assert!(
+        hard.orders.iter().any(|order| matches!(
+            order,
+            Order::BuyItem { city, item } | Order::SetProduction { city, item }
+                if *city == view.cities[2].id && *item == office
+        )),
+        "Hard India should buy or build the final missing Revenue Office: {:?}",
+        hard.orders
+    );
+}

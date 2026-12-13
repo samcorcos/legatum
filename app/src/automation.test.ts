@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { addCityAutomatedOrders, AUTOMATION_NO_CHOICE, cityAutomationPreview, cityAutomationFocus, setCityAutomation } from './automation';
+import { addAutomatedOrders, addCityAutomatedOrders, AUTOMATION_NO_CHOICE, cityAutomationPreview, cityAutomationFocus, setCityAutomation } from './automation';
+import type { Order } from './types';
 import { loadWasmModule } from './wasmClient';
 import { FixtureClient } from './test/fixtureEngine';
 import { coreFixture } from './test/coreFixture';
@@ -29,4 +30,22 @@ it('uses the exact loaded chooser for preview and preserves a manual order when 
   expect(await addCityAutomatedOrders(view, [])).toEqual({ orders: [], unchosen_cities: [city.id] });
   const manual = [{ type: 'SetProduction' as const, city: city.id, item: { kind: 'Unit' as const, unit: 'Spearman' as const } }];
   expect(await addCityAutomatedOrders(view, manual)).toEqual({ orders: manual, unchosen_cities: [] });
+});
+
+it('keeps free veteran orders (PromoteUnit, RenameUnit) when auto-explore builds its move (#1535)', async () => {
+  await loadWasmModule();
+  const setup = wallsFixture();
+  const client = new FixtureClient();
+  client.load(coreFixture(setup.fixture));
+  const view = client.view(0);
+  const unit = view.units.find((u) => u.owner === 0)!;
+  const queued: Order[] = [
+    { type: 'SetAutomation', unit: unit.id, automation: 'Explore' },
+    { type: 'PromoteUnit', unit: unit.id, perk: 'Shock' },
+    { type: 'RenameUnit', unit: unit.id, name: 'First Phalanx' },
+  ];
+  const submitted = await addAutomatedOrders(view, queued);
+  expect(submitted).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Shock' });
+  expect(submitted).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: 'First Phalanx' });
+  expect(submitted.some((o) => (o.type === 'MoveUnitPath' || o.type === 'MoveUnit' || o.type === 'SetAutomation') && 'unit' in o && o.unit === unit.id)).toBe(true);
 });

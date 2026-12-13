@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
@@ -56,10 +57,10 @@ async function mapPoint(page: Page, hex: Hex) {
 test('declining Switzerland’s Alliance, then declaring War and attacking, never brings the offer back or drops the attack', async ({ page }) => {
   await open(page);
   const cta = page.locator('.seatbar .cta').first();
-  const inboxButton = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ });
+  const incomingBadge = page.getByTestId('leader-ribbon-toggle').locator('.lr-diplo-badge');
   const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(cta).toContainText('Respond to offer');
-  await expect(inboxButton).toHaveText('Diplomacy (1)');
+  await expect(incomingBadge).toHaveText('1');
 
   // 1. Decline the offer: it is answered.
   await cta.click();
@@ -84,8 +85,9 @@ test('declining Switzerland’s Alliance, then declaring War and attacking, neve
 
   // The war ends the offer: no "Respond to offer", no inbox count, and the card says why.
   await expect(cta).not.toContainText('Respond to offer');
-  await expect(inboxButton).toHaveText('Diplomacy');
-  await inboxButton.click();
+  await expect(incomingBadge).toHaveCount(0);
+  await openRivals(page);
+  await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: 'Diplomacy', exact: true }).click();
   await expect(inbox).toContainText('Ended by your War on');
   await expect(inbox.getByRole('button', { name: 'Decline', exact: true })).toHaveCount(0);
   // D (decline) in the inbox no longer answers anything, so it can't cancel the war.

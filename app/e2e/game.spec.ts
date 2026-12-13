@@ -83,8 +83,8 @@ test('Single Player: choose capital production and play six turns with VP visibl
   for (let turn = 3; turn <= 7; turn++) {
     await endTurn(page, turn);
     await expect(vp).toBeVisible();
-    await expect(vp.locator('.rivals .rv-row.mine')).toBeVisible();
-    await expect(vp).toContainText('/10');
+    await expect(vp.getByTestId('leader-ribbon-mine')).toBeVisible();
+    await expect(vp.getByTestId('leader-ribbon-mine').getByRole('img', { name: /^\d+ of 10 VP$/ })).toBeVisible();
     if (turn === 3) await expect(page.getByRole('button', { name: `Build ${first}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
   expect(await autosave(page)).toMatchObject({ client: 'wasm', turn: 7 });
@@ -234,13 +234,14 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
   await page.locator('.topbar .research-chip').click();
   const dialog = page.getByRole('dialog', { name: 'Research', exact: true });
   await dialog.locator('.tree-node[data-tech="BronzeWorking"]').click();
-  await dialog.locator('.tree-node[data-tech="Writing"]').click();
+  await dialog.locator('.tree-node[data-tech="Writing"]').click({ modifiers: ['Shift'] });
   await expect(dialog.locator('.tree-node[data-tech="BronzeWorking"] [role="progressbar"]')).toBeVisible();
   await expect(dialog.locator('.tree-node[data-tech="Writing"] [data-testid="tree-order-badge"]')).toHaveText('2');
   await dialog.locator('.tree-plan summary').click();
   await expect(dialog.locator('.tree-plan')).toContainText('Writing');
-  // A third tech queued, then dropped again from its card.
-  await dialog.locator('.tree-node[data-tech="Irrigation"]').click();
+  // A third tech queued via the card's + button, then dropped again from its card.
+  await dialog.locator('.tree-node[data-tech="Irrigation"]').hover();
+  await dialog.locator('[data-tech-add="Irrigation"]').click();
   await expect(dialog.locator('.tree-node[data-tech="Irrigation"] [data-testid="tree-order-badge"]')).toHaveText('3');
   await dialog.getByRole('button', { name: 'Remove Irrigation from the queue' }).click();
   await expect(dialog.getByTestId('tree-order-badge')).toHaveCount(2);

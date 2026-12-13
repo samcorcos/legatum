@@ -1,0 +1,226 @@
+{
+ "master": {
+  "all": {
+   "campaign": {
+    "capture_rate": 0.6979166666666666,
+    "units_lost": 1.3090277777777777,
+    "mean_capture_turns": 5.325870646766169,
+    "fights": 2304,
+    "half_lost_no_capture": 204,
+    "wander_orders": 0
+   }
+  },
+  "ratio<2": {
+   "campaign": {
+    "capture_rate": 0.5243055555555556,
+    "units_lost": 2.1979166666666665,
+    "mean_capture_turns": 6.19205298013245,
+    "fights": 1152,
+    "half_lost_no_capture": 204,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2": {
+   "campaign": {
+    "capture_rate": 0.8715277777777778,
+    "units_lost": 0.4201388888888889,
+    "mean_capture_turns": 4.804780876494024,
+    "fights": 1152,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,bystander": {
+   "campaign": {
+    "capture_rate": 0.8680555555555556,
+    "units_lost": 0.4305555555555556,
+    "mean_capture_turns": 4.824,
+    "fights": 576,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,hills": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,no bystander": {
+   "campaign": {
+    "capture_rate": 0.875,
+    "units_lost": 0.4097222222222222,
+    "mean_capture_turns": 4.785714285714286,
+    "fights": 576,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,river": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,screen": {
+   "campaign": {
+    "capture_rate": 1.0,
+    "units_lost": 0.2777777777777778,
+    "mean_capture_turns": 5.277777777777778,
+    "fights": 144,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,screen4": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,start 6 out": {
+   "campaign": {
+    "capture_rate": 0.875,
+    "units_lost": 0.4027777777777778,
+    "mean_capture_turns": 5.253968253968254,
+    "fights": 576,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "screen4": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  }
+ },
+ "strict_leash": {
+  "all": {
+   "campaign": {
+    "capture_rate": 0.7274305555555556,
+    "units_lost": 1.546875,
+    "mean_capture_turns": 5.39618138424821,
+    "fights": 2304,
+    "half_lost_no_capture": 324,
+    "wander_orders": 460
+   }
+  },
+  "ratio<2": {
+   "campaign": {
+    "capture_rate": 0.5798611111111112,
+    "units_lost": 2.6597222222222223,
+    "mean_capture_turns": 6.323353293413174,
+    "fights": 1152,
+    "half_lost_no_capture": 316,
+    "wander_orders": 444
+   }
+  },
+  "ratio>=2": {
+   "campaign": {
+    "capture_rate": 0.875,
+    "units_lost": 0.4340277777777778,
+    "mean_capture_turns": 4.781746031746032,
+    "fights": 1152,
+    "half_lost_no_capture": 8,
+    "wander_orders": 16
+   }
+  },
+  "ratio>=2,bystander": {
+   "campaign": {
+    "capture_rate": 0.8680555555555556,
+    "units_lost": 0.4513888888888889,
+    "mean_capture_turns": 4.792,
+    "fights": 576,
+    "half_lost_no_capture": 8,
+    "wander_orders": 4
+   }
+  },
+  "ratio>=2,hills": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,no bystander": {
+   "campaign": {
+    "capture_rate": 0.8819444444444444,
+    "units_lost": 0.4166666666666667,
+    "mean_capture_turns": 4.771653543307087,
+    "fights": 576,
+    "half_lost_no_capture": 0,
+    "wander_orders": 12
+   }
+  },
+  "ratio>=2,river": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,screen": {
+   "campaign": {
+    "capture_rate": 1.0,
+    "units_lost": 0.2222222222222222,
+    "mean_capture_turns": 5.166666666666667,
+    "fights": 144,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,screen4": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  },
+  "ratio>=2,start 6 out": {
+   "campaign": {
+    "capture_rate": 0.8888888888888888,
+    "units_lost": 0.4236111111111111,
+    "mean_capture_turns": 5.265625,
+    "fights": 576,
+    "half_lost_no_capture": 4,
+    "wander_orders": 8
+   }
+  },
+  "screen4": {
+   "campaign": {
+    "capture_rate": 0.0,
+    "units_lost": -0.0,
+    "mean_capture_turns": 0.0,
+    "fights": 0,
+    "half_lost_no_capture": 0,
+    "wander_orders": 0
+   }
+  }
+ }
+}

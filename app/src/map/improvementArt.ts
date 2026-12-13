@@ -12,6 +12,11 @@ import { improvementWorldScale } from './worldScale';
 import { improvementGroundTexture } from './groundTerrain';
 import { millPiecesReady } from './millPieces';
 import { minePiecesReady } from './minePieces';
+import { quarryPiecesReady } from './quarryPieces';
+import { pasturePiecesReady } from './pasturePieces';
+import { saltpetrePiecesReady } from './saltpetrePieces';
+import { oilPiecesReady } from './oilPieces';
+import { quartzPiecesReady } from './quartzPieces';
 import { isOrganic } from './terrainVariant';
 
 const ART_MIN = 22;
@@ -29,6 +34,7 @@ export function improvementStem(kind: ImprovementKind, upgraded: boolean): strin
     case 'Mine': return upgraded ? 'deep-mine' : 'mine';
     case 'LumberMill': return 'lumber-mill';
     case 'Aquaculture': return 'aquaculture';
+    case 'FishingBoats': return upgraded ? 'aquaculture' : 'fishing-boats';
     case 'SaltpetreWorks': return 'saltpetre-works';
     case 'OilWell': return 'oil-well';
     case 'QuartzMine': return 'quartz-mine';
@@ -114,9 +120,19 @@ export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = 
   // A Lumber Mill is drawn into the forest itself (sawmill and log stacks among the trees, `millPieces.ts`).
   // The forest pass that draws it runs only on the organic terrain (not with `?terrain=current` or `?organic=0`).
   if (kind === 'LumberMill') return terrain === 'Forest' && millPiecesReady() && isOrganic();
-  // A Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`); a Deep Mine keeps its disc
-  // until it has pieces of its own.
-  if (kind === 'Mine') return !upgraded && terrain === 'Hills' && minePiecesReady() && isOrganic();
+  // A Mine or Deep Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`);
+  // off-Hills mines keep their disc.
+  if (kind === 'Mine') return terrain === 'Hills' && minePiecesReady() && isOrganic();
+  // A Quarry or Deep Quarry is drawn into its land as loose pieces (cut face, stone blocks and working, `quarryPieces.ts`).
+  if (kind === 'Quarry') return quarryPiecesReady() && isOrganic();
+  // A Pasture or Ranch is drawn into its meadow as loose pieces (fenced pen, low details and shelter, `pasturePieces.ts`).
+  if (kind === 'Pasture') return pasturePiecesReady(upgraded) && isOrganic();
+  // A Saltpetre Works is drawn into its land as loose pieces (nitre bed, boiling house and vats/casks, `saltpetrePieces.ts`).
+  if (kind === 'SaltpetreWorks') return saltpetrePiecesReady() && isOrganic();
+  // An Oil Well is drawn into its land as loose pieces (derrick, storage tank/shack and details, `oilPieces.ts`).
+  if (kind === 'OilWell') return oilPiecesReady() && isOrganic();
+  // A Quartz Mine is drawn into its land as loose pieces (silica stockpile/conveyor, shed/silo and details, `quartzPieces.ts`).
+  if (kind === 'QuartzMine') return quartzPiecesReady() && isOrganic();
   return false;
 }
 
@@ -126,7 +142,7 @@ export function hasPaintedImprovementArt(kind: ImprovementKind, upgraded = false
 }
 
 export function missingImprovementArt(): string[] {
-  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'saltpetre-works', 'oil-well', 'quartz-mine']
+  return ['farm', 'irrigated-farm', 'pasture', 'ranch', 'quarry', 'deep-quarry', 'mine', 'deep-mine', 'lumber-mill', 'aquaculture', 'fishing-boats', 'saltpetre-works', 'oil-well', 'quartz-mine']
     .filter((stem) => !urls.has(stem) || !urls.has(`${stem}-128`) || !urls.has(`${stem}-64`));
 }
 

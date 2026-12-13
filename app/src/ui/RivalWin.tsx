@@ -23,7 +23,7 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
 /** Opens the Declare War dialog for `team` (the same confirmation as an attack on its city), with no attack attached. */
 export function openDeclareWar(view: PlayerView, team: number) {
   const s = useGame.getState();
-  s.set({ warPrompt: { seat: s.seat, view, unit: null, target: null, team } });
+  s.set({ vpExpanded: false, warPrompt: { seat: s.seat, view, unit: null, target: null, team } });
 }
 
 /** The plain facts and the actions against a team close to winning: who it is, who fights it, and what you may do about it. */
@@ -70,7 +70,7 @@ export function useCoalitionAllies(view: PlayerView | null, rival: { offers: { t
 /** Opens the Declare War dialog for `team` with Alliance offers to `allies` queued alongside: joining the coalition against it. */
 export function openJoinCoalition(view: PlayerView, team: number, allies: number[]) {
   const s = useGame.getState();
-  s.set({ warPrompt: { seat: s.seat, view, unit: null, target: null, team, allies } });
+  s.set({ vpExpanded: false, warPrompt: { seat: s.seat, view, unit: null, target: null, team, allies } });
 }
 
 /**
@@ -87,7 +87,8 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
   const allies = useCoalitionAllies(view, rival);
   const others = rival.atWar.filter((t) => t !== view.team);
-  const atWar = others.length ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, others[0])) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
+  const firstOther = others[0];
+  const atWar = firstOther !== undefined ? `${others.map((t) => headNameIfMet(view, t)).join(', ').replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, firstOther)) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
   const declared = orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team);
   const offered = (team: number) => orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
   const justJoined = useJustQueued(declared);

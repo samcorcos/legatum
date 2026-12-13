@@ -1,7 +1,7 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName, pluralUnit } from './data';
-import { improvementGain, improvementKindFor, improvementRailwaysBonus, improvementUpgradeYields } from './improvements';
+import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
@@ -15,7 +15,7 @@ export interface ResourceInfo {
   revealedBy: TechId | null;
 }
 
-export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
+export const RESOURCES: Resource[] = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Fish', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
 /** The strategic resources in era order (core `Resource::STRATEGIC`). */
 export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource[];
 /** Strategic resources begin in the Classical era; Ancient has no supply requirement. */
@@ -39,7 +39,7 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: 'your Classical and Medieval units, Forges and Universities',
   Niter: 'your gunpowder units and Banks',
   Coal: 'your Industrial units and Factories',
-  Oil: 'your Machine Age, World War and Modern units, aircraft and Research Labs',
+  Oil: 'your Machine Age, World War and Modern units, aircraft, Stock Exchanges and Research Labs',
   Silicon: 'your Future units',};
 
 /** Who needs a resource, in the viewer's faction's building names. */
@@ -54,15 +54,15 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
       : `${forges}, Universities, Siege and Iron units from earlier eras`;
   if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers, Cuirassiers and Banks' : 'Banks and gunpowder units from earlier eras';
   if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and Industrial units from earlier eras';
-  if (resource === 'Oil') return era === 5 ? 'Trench Infantry, Howitzers, Early Tanks and Biplanes'
-    : era === 6 ? 'Infantry, Artillery, Tanks, Fighters, Bombers and Research Labs'
-      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers and Research Labs' : 'Research Labs and Oil units from earlier eras';
+  if (resource === 'Oil') return era === 5 ? 'Trench Infantry, Howitzers, Early Tanks, Biplanes and Stock Exchanges'
+    : era === 6 ? 'Infantry, Artillery, Tanks, Fighters, Bombers, Stock Exchanges and Research Labs'
+      : era === 7 ? 'Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters, Jet Bombers, Stock Exchanges and Research Labs' : 'Stock Exchanges, Research Labs and Oil units from earlier eras';
   if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft';
   return 'bonus Gold on a worked Copper tile';
 }
 
 /** The building tiers that use supply, lowest era first (core `SUPPLY_TIERS`; also the order of `SupplyUser`). */
-export const SUPPLY_TIERS: BuildingKind[] = (['Market', 'Forge', 'University', 'Bank', 'Factory', 'ResearchLab'] as BuildingKind[]).filter((b) => b in BUILDING_NEEDS);
+export const SUPPLY_TIERS: BuildingKind[] = (['Market', 'Forge', 'University', 'Bank', 'Factory', 'StockExchange', 'ResearchLab'] as BuildingKind[]).filter((b) => b in BUILDING_NEEDS);
 
 export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 'Strategic';
 
@@ -76,11 +76,6 @@ const YIELD_WORD: [keyof Yields, string][] = [
   ['science', 'Science'],
 ];
 
-/** "+1 Production" */
-function bonusText(r: Resource, b: Yields = RESOURCE_INFO[r].bonus): string {
-  return YIELD_WORD.filter(([k]) => b[k]).map(([k, w]) => `+${b[k]} ${w}`).join(', ');
-}
-
 /** "Uses 1 Iron" */
 export const needText = (r: Resource): string => `Uses 1 ${RESOURCE_INFO[r].name}`;
 
@@ -90,8 +85,11 @@ export const withArticle = (name: string): string => `${/^[AEIOU]/.test(name) ? 
 /** The improvement a deposit of this resource takes, named by the data ("Mine", "Oil Well"; core `improvements::kind_for`). */
 const worksName = (r: Resource): string => IMPROVEMENT_INFO[improvementKindFor(r)].name;
 
-/** The same with its article: "a Mine", "an Oil Well". */
-export const aWorks = (r: Resource): string => withArticle(worksName(r));
+/** The same with its article: "a Mine", "an Oil Well", or "Fishing Boats". */
+export const aWorks = (r: Resource): string => {
+  const name = worksName(r);
+  return name.endsWith('s') ? name : withArticle(name);
+};
 
 /**
  * The fix for a shortage, said the same way everywhere (core `fix_clause`): "Bring another Iron deposit
@@ -104,6 +102,19 @@ export function fixClause(r: Resource, any: boolean, faction?: string): string {
   const name = RESOURCE_INFO[r].name;
   return `Bring ${any ? `another ${name} deposit` : `${withArticle(name)} deposit`} inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
 }
+
+/**
+ * The turn a Levy in force stops taking this resource from the viewer, or null (core `levy_text`; the Levy
+ * row in the supply table says the same turn). Only while the Levy takes some supply: a deposit's or an import's
+ * row before the Levy's own negative row.
+ */
+export function levyUntil(view: Pick<PlayerView, 'players' | 'me'>, s: Pick<SupplyView, 'resource' | 'supplied'>): number | null {
+  const levy = view.players.find((p) => p.id === view.me)?.levy;
+  return levy && levy.resources.includes(s.resource) && s.supplied.parts.some(([, v]) => v > 0) ? levy.until + 1 : null;
+}
+
+/** In place of the shortage fix while a Levy holds the supply: "The Levy takes all your Coal until turn 170." */
+export const levyClause = (r: Resource, until: number): string => `The Levy takes all your ${RESOURCE_INFO[r].name} until turn ${until}.`;
 
 /** How much of a supply is at work: everything that wants it, less what is idle. */
 export const supplyAtWork = (s: SupplyView): number => s.used.total - (s.idle?.length ?? 0);
@@ -201,14 +212,27 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
- * and, for strategic ones, the supply a deposit inside your borders gives.
+ * and, for strategic ones, the supply a deposit inside your borders gives and what uses it.
  */
 export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
-  const lines = YIELD_WORD.some(([k]) => gain[k]) ? [`${bonusText(r, gain)} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : ['Nothing to build here: you have no Production'];
-  if (info.class === 'Strategic') lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+  const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
+  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction)];
+  if (info.class === 'Strategic') {
+    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
+    const users = resourceUsers(r, faction);
+    if (users) lines.push(`Used by ${users}`);
+  }
   return lines;
+}
+
+/** Why a resource gives this faction nothing to build: Egypt has no Production, the Inca use no Gold (core `improvements::gives_nothing`). */
+function emptyBonusLine(r: Resource, faction?: string): string {
+  // Steam Power gives every Mine +1 Production, so a Copper Mine is worth building for the Inca from then on.
+  if (faction === 'Inca') return r === 'Copper' ? `Nothing to build here until ${TECH_NAME.SteamPower}: the Inca use no Gold` : 'Nothing to build here: the Inca use no Gold';
+  return 'Nothing to build here: you have no Production';
 }
 
 /** "Coal: revealed by Machine Tools" for strategic resources the viewer can't see yet. */
@@ -222,10 +246,10 @@ const ZERO: Yields = { food: 0, production: 0, gold: 0, science: 0 };
 /** A resource's worked-tile bonus (the view only lists resources the viewer knows). */
 const resourceBonus = (r: Resource | null | undefined): Yields => (r ? RESOURCE_INFO[r].bonus : ZERO);
 
-/** An improved resource's bonus, with the upgrade's extra yield and Steam Power's Mine bonus when applicable. */
+/** An improved resource's bonus, with the upgrade's extra yield and a technology's +1 Production (Steam Power on Mines, Horsemanship on Pastures) when applicable. */
 function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yields {
   const b = resourceBonus(r), up = upgraded ? improvementUpgradeYields(r) : ZERO;
-  const rails = railways && improvementRailwaysBonus(r) ? 1 : 0;
+  const rails = railways && improvementProductionBonusTech(r) ? 1 : 0;
   return { food: b.food + up.food, production: b.production + up.production + rails, gold: b.gold + up.gold, science: b.science + up.science };
 }
 
@@ -241,23 +265,26 @@ export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, _
  * The Yields overlay and the tile card both read this, so the glance and the detail agree. For Egypt
  * that is the Nile's +50% Food and no Production.
  */
-export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark'>): Yields {
+export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'resource' | 'improvement' | 'landmark' | 'river'>): Yields {
   if (tile.landmark) return { food: 0, production: 0, gold: 0, science: 0 };
   if (!tile.terrain) return ZERO;
   // An improvement yields its bonus once built and not pillaged (plus upgrade and Steam Power on Mines).
   const t = terrainYields(faction, tile.terrain);
+  const riverFood = tile.river && tile.terrain !== 'Ocean' && tile.terrain !== 'Coast' && tile.terrain !== 'Mountains' ? 1 : 0;
   const imp = tile.improvement;
   const b = !imp || imp.pillaged
     ? ZERO
     : tile.resource && imp.kind === improvementKindFor(tile.resource)
       ? improvedTileBonus(tile.resource, !!imp.upgraded, !!imp.railways)
       : improvedTerrainBonus(imp.kind, !!imp.upgraded, !!imp.railways);
-  return nileYields(faction, { food: t.food + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
+  return nileYields(faction, { food: t.food + riverFood + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 
-/** The Nile (core `economy::nile`): Egypt's Food gains 50% and it has no Production. Other factions' yields pass through. */
+/** The Nile (core `economy::nile`) and Inca Mit'a (core `economy::mita_city`): Egypt has no Production (+50% Food); Inca has no Gold (+25% Production). */
 export function nileYields(faction: Faction | string | undefined, y: Yields): Yields {
-  return faction === 'Egypt' ? { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 } : y;
+  if (faction === 'Egypt') return { ...y, food: Math.floor((y.food * RULES.egyptNileFoodPercent) / 100), production: 0 };
+  if (faction === 'Inca') return { ...y, production: y.production + Math.floor((y.production * RULES.incaMitaProductionPercent) / 100), gold: 0 };
+  return y;
 }
 
 /** What the viewer has seen of a resource's deposits that it could still take: held by another empire, or nobody's. */

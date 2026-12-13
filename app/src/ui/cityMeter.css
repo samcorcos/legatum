@@ -1,0 +1,7 @@
+/* City Walls and health meters (CityMeter.tsx): a slim ruled track, whole-pixel height. */
+.city-meter { display: inline-block; flex: none; width: 56px; height: 5px; border-radius: 1px; overflow: hidden; vertical-align: middle;
+  background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule); }
+.city-meter i { display: block; height: 100%; }
+.city-meter.walls i { background: #7d7a72; }
+.co-hp { width: 44px; height: 4px; margin-left: 4px; }
+.city-panel .cp-meta .city-meter { width: 40px; }

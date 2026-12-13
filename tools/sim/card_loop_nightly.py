@@ -124,7 +124,7 @@ First divergence, turn {turn}, same position (training seed 1):
 
 Task: find which valuation in `crates/ai` makes Hard choose its order over the line's here (start from the passes named), and change it as a general rule, not a card-specific one: Hard does not see the card's objective, so the fix must hold in a real game. Never tune on held-out cards (`docs/sim-results/scenario-gate/split.json`).
 
-Accept only if: this card moves to at least 15/50 on the held-out dice (`legatum-sim card-loop scenarios/lab/{card_id}.json --score-only --out <dir>`), no other training card drops by more than 2 wins, the held-out mean in `tools/sim/card-loop.sh --score-only` does not fall, and the designer-seat gate passes noninferiority.
+Accept only if: this card moves to at least 15/50 on the held-out dice (`legatum-sim card-loop scenarios/lab/{card_id}.json --score-only --out <dir>`), no other training card drops by more than 2 wins, the held-out mean in `tools/sim/card-loop.sh --score-only` does not fall, and the public checked-in human-win checkpoint comparison (`tools/sim/human_bench.py`) does not regress.
 """
 
 

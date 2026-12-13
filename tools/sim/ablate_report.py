@@ -43,6 +43,8 @@ FACTION_NAMES = {
     "aztecs": "Aztecs",
     "egypt": "Egypt",
     "rome": "Rome",
+    "russia": "Russia",
+    "inca": "Inca",
 }
 
 

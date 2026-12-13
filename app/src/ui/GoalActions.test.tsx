@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
 import { FixtureClient } from '../test/fixtureEngine';
-import { broadcastState, freeTechsState, retireState, sakokuState, swarmState, wildCalledState, wildState } from '../test/goalActionsFixture';
+import { broadcastState, freeTechsState, retireState, sakokuState, scorchedEarthState, swarmState, tombState, wildCalledState, wildState } from '../test/goalActionsFixture';
 import { UnitPanel } from './UnitPanel';
 import { useGame } from '../store';
 import type { MState } from '../test/fixtureState';
@@ -164,7 +164,7 @@ it('a queued Spartan retirement does not ask for the same veteran again', () => 
   expect(pendingDecisions(s.views![0], orders, [], useGame.getState()).some((d) => d.kind === 'goal')).toBe(false);
   render(<GoalActionRow />);
   expect((host.querySelector('[data-goal-action="Retire"] .goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
-  expect(host.querySelector('.goal-action-why')?.textContent).toContain('already have retirement orders');
+  expect(host.querySelector('.goal-action-why')?.textContent).toContain('already retiring with honour this turn');
 });
 
 it('an empire whose goal rule is the Swarm sees The New Fire in the race panel, opens its confirm, and can cancel the order', () => {
@@ -180,6 +180,7 @@ it('an empire whose goal rule is the Swarm sees The New Fire in the race panel, 
   const dialog = host.querySelector('dialog[data-goal-dialog="Swarm"]')!;
   expect(dialog.hasAttribute('open')).toBe(true);
   expect(dialog.querySelector('.new-fire-torches')!.children).toHaveLength(SWARM);
+  expect(dialog.textContent).toContain('Until then you can cancel it from the Victory race.');
   // Each city's loss is named, and the cost is in the spend colour.
   const rows = [...dialog.querySelectorAll('tbody tr')].map((r) => r.textContent);
   expect(rows).toHaveLength(2); // the sacrifice comes off the biggest cities first: Cell and Seed give nothing
@@ -214,6 +215,34 @@ it('Athens see Share the Learning; nobody else sees an action row', () => {
   // The Celts's own action is Raise the Warbands (below); nobody else's goal has a row without an action.
   expect(host.querySelector('[data-goal-action="Broadcast"]')).toBeNull();
   expect(host.querySelector('[data-goal-action="Swarm"]')).toBeNull();
+});
+
+it('Share the Learning hides unmet empires before contact and keeps met ones named (#1692)', () => {
+  seat(broadcastState());
+  const baseView = useGame.getState().views![0];
+  // Before contact: met contains only Athens' own team (0).
+  useGame.setState({ views: [{ ...baseView, diplomacy: { ...baseView.diplomacy, met: [0] } }], goalDialog: 'Broadcast' });
+  render(<GoalActionDialog />);
+  const items = [...host.querySelectorAll('.goal-receivers li')];
+  expect(items.length).toBeGreaterThan(0);
+  for (const li of items) {
+    expect(li.textContent).toContain('Unknown empire');
+    expect(li.querySelector('img')).toBeNull();
+    expect(li.querySelector('.goal-receiver-unknown')?.textContent).toBe('?');
+  }
+  const hiddenReceiver = baseView.actions!.broadcast!.receivers[0];
+  const hiddenTeam = baseView.players.find((p) => p.id === hiddenReceiver)!.team;
+  // With partial contact: met receiver shows its name and portrait; others stay anonymous.
+  act(() => root.render(<div />));
+  useGame.setState({ views: [{ ...baseView, diplomacy: { ...baseView.diplomacy, met: [0, hiddenTeam] } }], goalDialog: 'Broadcast' });
+  render(<GoalActionDialog />);
+  const partial = [...host.querySelectorAll('.goal-receivers li')];
+  expect(partial[0].textContent).not.toContain('Unknown empire');
+  expect(partial[0].querySelector('.goal-receiver-unknown')).toBeNull();
+  for (const li of partial.slice(1)) {
+    expect(li.textContent).toContain('Unknown empire');
+    expect(li.querySelector('img')).toBeNull();
+  }
 });
 
 it('a received broadcast: the prompt comes back each turn, the picker lights eligible techs and orders the choice', () => {
@@ -326,7 +355,31 @@ it('Sparta row shows progress and a direct route to a veteran', () => {
   const row = host.querySelector('[data-goal-action="Retire"]')!;
   expect(row).not.toBeNull();
   expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(false);
-  expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 of 3 veterans retired · 1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 3 in place`);
+  expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 3 in place`);
+  const pips = row.querySelector('[data-testid="retire-pips"]')!;
+  expect(pips.textContent).toBe('Veterans retired1/31 of 3 veterans retired');
+  expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired');
+  expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', '', '']);
+  expect(row.querySelector('button.goal-action-btn')!.textContent).toContain('Retire this veteran');
+  // An ordered retirement shows as an outlined pip after the retired one; the count stays the real one.
+  const veteran = useGame.getState().views![0].actions!.retire!.veterans.find((v) => !v.blocker)!;
+  act(() => useGame.setState({ orders: [[{ type: 'Action', action: { action: 'RetireVeteran', unit: veteran.unit } }]] }));
+  expect([...pips.querySelectorAll('li')].map((li) => li.className)).toEqual(['done', 'next', '']);
+  expect(pips.querySelector('ol')!.getAttribute('aria-label')).toBe('1 of 3 veterans retired, 1 more retiring with honour this turn');
+  expect(pips.querySelector('.pbar-amount')!.textContent).toBe('1/3');
+  // The short window hides the label and the pips; the sentence stays as the count's screen-reader line and hover.
+  expect(pips.querySelector('.goal-pips-compact-name')!.textContent).toBe('1 of 3 veterans retired, 1 more retiring with honour this turn');
+  expect(pips.querySelector('.pbar-amount')!.getAttribute('aria-hidden')).toBe('true');
+  expect(pips.querySelector('.goal-pips-tip')).not.toBeNull();
+  // The veteran already ordered no longer counts as in place, and the button now leads to the next one.
+  expect(row.querySelector('[data-testid="retire-progress"]')!.textContent).toBe(`1 Agoge city · 4 veterans at level ${RETIRE_LEVEL}+, 2 in place`);
+  expect(row.querySelector('button.goal-action-btn')!.textContent).toContain('Retire another veteran');
+  // The This Turn primary names the next retirement the same way.
+  const v = useGame.getState().views![0];
+  expect(readyGoalAction(v, [], {})!.again).toBe(false);
+  expect(readyGoalAction(v, useGame.getState().orders[0], {})).toMatchObject({ kind: 'Retire', again: true });
+  expect(goalDecisionText('Retire', 2).title).toBe('Retire a veteran');
+  expect(goalDecisionText('Retire', 2, null, true).title).toBe('Retire another veteran');
   act(() => root.render(<div />));
   seat(retireState(3));
   render(<GoalActionRow />);
@@ -338,7 +391,10 @@ it('a legacy Sakoku scenario closes the country from the race panel and explains
   render(<><GoalActionRow /><GoalActionDialog /></>);
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
   expect(row).not.toBeNull();
-  expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('Not closed yet · 0 of 30 turns');
+  const open = row.querySelector('[data-testid="sakoku-progress"]')!;
+  expect(open.textContent).toContain('Not closed yet');
+  expect(open.textContent).toContain('0/30');
+  expect(open.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Sakoku: Not closed yet · 0 of 30 turns');
   const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
   expect(button.textContent).toContain('Close the country');
   press(button);
@@ -360,7 +416,8 @@ it('a closed India sees its count and reopens after a confirm that says what is 
   seat(sakokuState(12));
   render(<><GoalActionRow /><GoalActionDialog /></>);
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
-  expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('12 of 30 turns closed');
+  expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).toContain('Turns closed12/30');
+  expect(row.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Sakoku: 12 of 30 turns closed');
   expect(row.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('12');
   const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
   expect(button.textContent).toContain('Reopen the country');
@@ -380,6 +437,24 @@ it('a legacy Sakoku scenario holds after the countdown even when enemy units sta
   expect(row.querySelector('[data-testid="sakoku-progress"]')!.textContent).not.toContain('enemy');
 });
 
+it.each([
+  ['not started', 0, false, 'Turns of work', '0/15', null, 'The Royal Tomb: 0 of 15 turns of work'],
+  ['building', 6, true, 'Building', '6/15', '9 turns', 'The Royal Tomb: 6 of 15 turns of work'],
+  ['paused', 6, false, 'Paused', '6/15', null, 'The Royal Tomb: paused at 6 of 15 turns of work'],
+] as const)('Egypt sees the Royal Tomb\'s turns of work as a bar under its button (%s)', (_state, turns, working, label, amount, left, name) => {
+  seat(tombState(turns, working));
+  render(<GoalActionRow />);
+  const meter = host.querySelector('[data-goal-action="Tomb"] [data-testid="tomb-progress"]')!;
+  expect(meter.querySelector('.pbar-label')!.textContent).toBe(label);
+  expect(meter.querySelector('.pbar-amount')!.textContent).toBe(amount);
+  expect(meter.querySelector('.pbar-turns')?.textContent ?? null).toBe(left);
+  const bar = meter.querySelector('[role="progressbar"]')!;
+  expect(bar.getAttribute('aria-label')).toBe(name);
+  expect(bar.getAttribute('aria-valuenow')).toBe(String(turns));
+  expect(bar.getAttribute('aria-valuemax')).toBe('15');
+  expect(meter.querySelector('.pbar')!.classList.contains('paused')).toBe(label === 'Paused');
+});
+
 it('India in an Alliance sees a disabled button and is told to leave it first', () => {
   const s = sakokuState();
   for (const r of s.diplomacy?.relations ?? []) if (r.a === 0 && r.b === 1) { r.state = 'Alliance'; r.security = { id: 1, started_turn: 1, protected_until: 11 } as never; }
@@ -388,4 +463,27 @@ it('India in an Alliance sees a disabled button and is told to leave it first', 
   const row = host.querySelector('[data-goal-action="Sakoku"]')!;
   expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
   expect(row.querySelector('.goal-action-why')!.textContent).toContain('Leave your Alliance with');
+});
+
+it('Russia opens the Scorched Earth confirm dialog, explains improvement and supply removal, and submits the action', () => {
+  seat(scorchedEarthState());
+  render(<><GoalActionRow /><GoalActionDialog /></>);
+  const row = host.querySelector('[data-goal-action="ScorchedEarth"]')!;
+  expect(row).not.toBeNull();
+  expect(row.querySelector('[data-testid="scorched-earth-progress"]')!.textContent).toContain('20 of 20 standing tile improvements');
+  const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  press(button);
+  expect(useGame.getState().goalDialog).toBe('ScorchedEarth');
+  const dialog = host.querySelector('dialog[data-goal-dialog="ScorchedEarth"]')!;
+  expect(dialog).not.toBeNull();
+  expect(dialog.hasAttribute('open')).toBe(true);
+  expect(dialog.querySelector('[data-testid="scorched-earth-count"]')!.textContent).toBe('20 tile improvements');
+  expect(dialog.querySelector('[data-testid="scorched-earth-strategic"]')!.textContent).toBe('1 strategic resource deposit');
+  expect(dialog.textContent).toContain('removing the improvement supply bonus from 1 strategic resource deposit until rebuilt');
+  expect(dialog.textContent).not.toContain('(including 1 strategic resource deposit) will be destroyed');
+  press([...dialog.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Enact Scorched Earth') ?? null);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'Action', action: { action: 'ScorchedEarth' } }]);
+  expect(useGame.getState().goalDialog).toBeNull();
+  expect(host.querySelector('[data-goal-action="ScorchedEarth"]')!.textContent).toContain('Ordered');
 });

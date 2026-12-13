@@ -103,6 +103,18 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
             result.total * economy::MONGOLS_HORSE_COST_PERCENT / 100 - result.total,
         );
     }
+    if economy::russia_conscription_applies(state, player, item) {
+        result.add(
+            "Russia: Mass Conscription -50%",
+            result.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - result.total,
+        );
+    }
+    if economy::military_science_discount(state, player, item) {
+        result.add(
+            "Military Science: land units -10%",
+            result.total * 90 / 100 - result.total,
+        );
+    }
     result
 }
 
@@ -121,7 +133,6 @@ pub(crate) fn tech_unlocks_for(
     cache: &mut crate::yields_cache::ViewCache,
 ) -> Vec<TechUnlock> {
     let p = state.player(player);
-    let buy_percent = economy::buy_percent(state, player);
     let items = data::production_items();
     // Per-city previews shared across items: a build's Production depends on the item only
     // through its auto focus, and a unit leaves the city's buildings (so its after-yields)
@@ -147,13 +158,16 @@ pub(crate) fn tech_unlocks_for(
         .filter_map(|item| {
             let tech = data::item_requires_for_rules(state.setup.rule_experiments, item)?;
             let cost = economy::production_cost(state, player, item);
+            let no_gold =
+                data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, p.faction);
             let mut unlock = TechUnlock {
                 tech,
                 item,
                 name: String::new(),
                 cost,
                 cost_breakdown: cost_breakdown(state, player, item),
-                buy_cost: (!economy::is_unbuyable(item)).then_some(cost * buy_percent / 100),
+                buy_cost: (!no_gold && !economy::is_unbuyable(item))
+                    .then_some(economy::buy_price_for(state, player, cost)),
                 yields: Yields::ZERO,
                 city_strength: 0,
                 unit_strength: 0,
@@ -205,6 +219,9 @@ pub(crate) fn tech_unlocks_for(
                         .upgrade_from
                         .and_then(|base| upgrade_price(state, player, base, false))
                         .map(|c| c.total);
+                    if economy::consumes_population(state, player, item) {
+                        unlock.min_population = 2;
+                    }
                 }
             }
             unlock.cities = bases
@@ -224,9 +241,20 @@ pub(crate) fn tech_unlocks_for(
                             economy::building_check::<economy::Blocked>(state, city, building, true)
                                 .map(|_| String::new())
                         }
-                        ProductionItem::Unit { .. }
-                        | ProductionItem::Project { .. }
-                        | ProductionItem::Improvement { .. } => None,
+                        ProductionItem::Unit { .. } => {
+                            if economy::consumes_population(state, city.owner, item)
+                                && city.population < 2
+                            {
+                                Some(if full {
+                                    "Needs population 2".into()
+                                } else {
+                                    String::new()
+                                })
+                            } else {
+                                None
+                            }
+                        }
+                        ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => None,
                     };
                     if city.resistance > 0 {
                         blocker = Some(if full {

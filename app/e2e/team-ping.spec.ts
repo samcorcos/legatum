@@ -41,6 +41,9 @@ async function startOnline(host: Page, guest: Page) {
   }
 }
 
+// advisorDiscovery.ts's DISCOVERY_IDS (importing it here pulls the app's assets into the test runner).
+const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
+
 const pingCount = (page: Page) => page.evaluate(() => (window as unknown as { legatum: { getState(): { pings: unknown[] } } }).legatum.getState().pings.length);
 
 for (const [w, h] of [[1000, 600], [1440, 900]]) {
@@ -73,6 +76,70 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
     if (SHOTS) await guest.screenshot({ path: `${SHOTS}/ping-teammate-${w}x${h}.png` });
   });
 }
+
+test('on a phone layout, Ping stands over the map uncovered and a ping reaches the teammate', async ({ page: host, guestPage: guest, relay: _relay }) => {
+  test.setTimeout(150_000);
+  await host.setViewportSize({ width: 320, height: 568 });
+  await guest.setViewportSize({ width: 1000, height: 600 });
+  await startOnline(host, guest);
+  const button = host.getByTestId('ping-button');
+  // On a short phone an open sheet leaves no room for the map's corner tools; with nothing selected Ping shows.
+  if (await host.locator('.phone-sheet').count()) {
+    await expect(button).toBeHidden();
+    await host.locator('.phone-sheet-close').click();
+  }
+  await expect(button).toBeInViewport({ ratio: 1 });
+  // Above the world map button, and nothing drawn over it.
+  const ping = (await host.getByTestId('ping-control').boundingBox())!, world = (await host.locator('.minimap-button').boundingBox())!;
+  expect(ping.y + ping.height).toBeLessThanOrEqual(world.y);
+  expect(await button.evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })).toBe(true);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  // A tile in the clear band between the advisor's card and the map tools.
+  const card = (await host.getByTestId('advisor').boundingBox())!;
+  const at = { x: 80, y: card.y + card.height + 30 };
+  expect(await host.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-game-map]'), at)).toBe(true);
+  await host.mouse.click(at.x, at.y);
+  await expect.poll(() => pingCount(host)).toBe(1);
+  await expect(guest.getByTestId('ping-go')).toHaveText(/Ada pinged · Go to ping$/, { timeout: 20_000 });
+});
+
+test('on a short phone the Ping lesson keeps Ping reachable over the This Turn sheet', async ({ page: host, guestPage: guest, relay: _relay }) => {
+  test.setTimeout(150_000);
+  // The advisor on with every other lesson learned (advisorDiscovery.ts's DISCOVERY_IDS), so Ping's lesson is next.
+  await host.addInitScript((seen) => {
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen }));
+  }, ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== 'teamPing')]);
+  await host.setViewportSize({ width: 320, height: 568 });
+  await guest.setViewportSize({ width: 1000, height: 600 });
+  await startOnline(host, guest);
+  // The lesson starts from turn 3 with nothing selected.
+  await host.evaluate(() => {
+    const store = (window as unknown as { legatum: { getState(): { views: { turn: number }[] | null; seat: number; select(s: null): void }; setState(p: object): void } }).legatum;
+    const s = store.getState();
+    store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, turn: 3 } : v)) });
+    s.select(null);
+  });
+  const card = host.getByTestId('advisor');
+  await expect(card).toHaveAttribute('data-advisor-id', 'teamPing', { timeout: 15_000 });
+  await host.getByRole('button', { name: 'This Turn' }).click();
+  await expect(host.locator('.phone-sheet')).toBeVisible();
+  // The lesson holds the sheet short; Ping stays, uncovered and clear of the card.
+  await expect(host.locator('.phone-sheet')).toHaveAttribute('data-held', 'true');
+  await expect(card).toHaveAttribute('data-advisor-id', 'teamPing');
+  const button = host.getByTestId('ping-button');
+  await expect(button).toBeInViewport({ ratio: 1 });
+  expect(await button.evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })).toBe(true);
+  const c = (await card.boundingBox())!, p = (await host.getByTestId('ping-control').boundingBox())!;
+  expect(p.y).toBeGreaterThanOrEqual(c.y + c.height);
+  await expect(host.getByTestId('advisor-ring')).toBeVisible();
+  await button.click();
+  const at = { x: 80, y: c.y + c.height + 20 };
+  expect(await host.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-game-map]'), at)).toBe(true);
+  await host.mouse.click(at.x, at.y);
+  await expect.poll(() => pingCount(host)).toBe(1);
+  await expect(guest.getByTestId('ping-go')).toHaveText(/Ada pinged · Go to ping$/, { timeout: 20_000 });
+});
 
 test('a solo game has no Ping control', async ({ page }) => {
   await page.goto('/?client=wasm');

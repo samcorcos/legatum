@@ -168,7 +168,7 @@ export function withScoreCheck(base: PlayerView): PlayerView {
   }));
   // Just you, one rival from the fixture and the added rivals: eight empires, one each.
   view.players = view.players.filter((p) => p.id === view.me || p.id === rival.id).map((p) => {
-    if (p.id === view.me) return { ...p, vp: 3, vp_sources: [[{ kind: 'EraObjective', era: 2 }, 1], [{ kind: 'GreatWork', of: p.id }, 2]] as [VpSource, number][], capitals_taken: [] };
+    if (p.id === view.me) return { ...p, vp: 3, vp_sources: [[{ kind: 'EraObjective', era: 2 }, 1], [{ kind: 'GreatWork', of: p.id }, 1]] as [VpSource, number][], capitals_taken: [] };
     if (p.id === rival.id) return { ...p, faction: 'Mongols' as Faction, name: 'Mongols', vp: 5, vp_sources: [[{ kind: 'EraObjective', era: 2 }, 1], [{ kind: 'CapitalTaken', capital: 903 }, 1], [{ kind: 'EraObjective', era: 3 }, 1], [{ kind: 'FactionGoal', of: p.id }, 2]] as [VpSource, number][], capitals_taken: [[903, 'Tenochtitlan']] as [number, string][] };
     return p;
   }).concat(added);

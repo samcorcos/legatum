@@ -1,4 +1,4 @@
-import { uploadGameHistory, uploadsGames } from './gameUpload';
+import { uploadGameHistory } from './gameUpload';
 
 interface History {
   metadata: { game_id: string; turn_count: number; finished_at: string | null; outcome: string };
@@ -39,19 +39,13 @@ async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectSt
   });
 }
 
-async function deliver(json: string): Promise<boolean> {
-  // A build with an upload address sends each game to it (gameUpload.ts); otherwise histories stay on this
-  // device (Export game history).
-  return uploadsGames() ? uploadGameHistory(json) : false;
-}
-
 async function flush(): Promise<void> {
   if (!hasDatabase()) return;
   const pending = await transaction<Pending[]>('readonly', (s) => s.getAll());
   const errors: unknown[] = [];
   for (const item of pending) {
     try {
-      if (!await deliver(await unpack(item))) break;
+      if (!await uploadGameHistory(await unpack(item))) break;
       await acknowledge(item);
     } catch (error) { errors.push(error); }
   }
@@ -95,7 +89,7 @@ export function recordGameHistory(json: string): Promise<void> {
       await transaction('readwrite', (s) => s.put(pending));
     } catch (error) {
       // A denied/full browser database must not prevent the upload.
-      if (await deliver(json)) return;
+      if (await uploadGameHistory(json)) return;
       throw new Error(`Could not keep game history: ${String(error)}. Export game history before leaving.`);
     }
     await flush();
@@ -112,11 +106,12 @@ export function retryGameHistory(): Promise<void> {
 
 /** Static-host fallback: gzip when available, plain portable JSON on older browsers. */
 export async function exportGameHistory(json: string): Promise<void> {
-  const recording = JSON.parse(json) as History & { coach_answers?: unknown; rewinds?: unknown; perf?: unknown };
-  if (recording.coach_answers !== undefined || recording.rewinds !== undefined || recording.perf !== undefined) {
+  const recording = JSON.parse(json) as History & { coach_answers?: unknown; rewinds?: unknown; perf?: unknown; playtest?: unknown };
+  if (recording.coach_answers !== undefined || recording.rewinds !== undefined || recording.perf !== undefined || recording.playtest !== undefined) {
     delete recording.coach_answers;
     delete recording.rewinds;
     delete recording.perf;
+    delete recording.playtest;
     json = JSON.stringify(recording);
   }
   let blob = new Blob([json], { type: 'application/json' });

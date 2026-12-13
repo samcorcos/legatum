@@ -1,0 +1,9 @@
+Giant's Causeway (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+
+Prompt:
+Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow dramatic forward glide low along the interlocking dark hexagonal basalt columns of the Giant's Causeway descending into cold slate-blue Atlantic swells under moody silver-gold morning light, with white sea spray breaking gently against the geometric stone steps and misty green coastal cliffs rising beside them. Refined painterly cinematic realism, charcoal basalt, slate-blue sea, white foam, mossy green headlands and pale gold morning clouds. Completely untamed ancient coastline: no paths, railings, visitors, boats, buildings, signs, text, logos, or fantasy. Native ambient sound only: rhythmic Atlantic waves washing over basalt rocks, sea wind and distant gulls; no speech, voices, narration, or music.
+
+Cut:
+ffmpeg -i wonder-giants-causeway-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart giants-causeway.mp4
+
+Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.

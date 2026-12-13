@@ -8,7 +8,7 @@ import { nextDecision, pendingDecisions, type PendingDecision } from '../turnFlo
 /** The decision the dock's call to action names (SeatBar uses the same rule). */
 function ctaDecision(decisions: PendingDecision[], selection: Parameters<typeof nextDecision>[1]): PendingDecision | undefined {
   const following = nextDecision(decisions, selection);
-  return following?.issue ? following : following?.kind !== decisions[0]?.kind ? decisions[0] : following;
+  return following?.issue ? following : following?.kind !== decisions[0]?.kind ? decisions[0] : (following ?? undefined);
 }
 
 export function unitCardLeads(decisions: PendingDecision[], selection: Parameters<typeof nextDecision>[1]): boolean {
@@ -31,5 +31,5 @@ export function useUnitCardLeads(): boolean {
   const report = useGame((s) => s.report);
   const ready = useGame((s) => s.ready[s.seat]);
   if (!view || ready) return true;
-  return unitCardLeads(pendingDecisions(view, orders[seat], errors[seat], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen }), selection);
+  return unitCardLeads(pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen }), selection);
 }

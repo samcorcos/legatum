@@ -11,7 +11,7 @@ import { PEACE_BLOCK_PREFIX } from '../format';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
@@ -27,7 +27,7 @@ function fixture(peace = false) {
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
   s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
-  for (const p of s.players) { p.gold = 10000; p.explored.fill(0); spawnUnit(s, p.id, 'Settler', fromOffset(2 + 12 * p.id, 10), false); }
+  for (const p of s.players) { p.gold = 10000; p.explored.fill(0); keepAliveCity(s, p.id, fromOffset(2 + 12 * p.id, 10)); }
   return s;
 }
 /** Straight line a -> m -> b along direction 0, so the first step toward b is always m. */
@@ -185,10 +185,10 @@ describe.skipIf(!available)('G2 attack pursuit core behavior', () => {
 
   it('G20: declaring War with a move onto their city marches this turn and attacks it once', () => {
     const s = fixture(true); const cityAt = fromOffset(10, 5);
-    s.cities.push({ id: 0, owner: 1, founder: 1, name: 'Redoubt', pos: cityAt, population: 3, food: 0, prod: 0, producing: null, bought: null,
+    const id = ++s.nextCityId;
+    s.cities.push({ id, owner: 1, founder: 1, name: 'Redoubt', pos: cityAt, population: 3, food: 0, prod: 0, producing: null, bought: null,
       buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: true, originalCapital: true, foundedTurn: 1, resistance: 0 });
-    s.nextCityId = 1;
-    for (const h of within(cityAt, 1)) { const i = idxOf(s, h); s.owner[i] = 1; s.tileCity[i] = 0; }
+    for (const h of within(cityAt, 1)) { const i = idxOf(s, h); s.owner[i] = 1; s.tileCity[i] = id; }
     const here = neighbors(neighbors(cityAt)[3])[3];
     const spearman = spawnUnit(s, 0, 'Spearman', here, false);
     const { reports } = play(s, [{ 0: [{ type: 'DeclareWar', against: 1, breach: false }, move(spearman.id, cityAt)] }, {}, {}]);

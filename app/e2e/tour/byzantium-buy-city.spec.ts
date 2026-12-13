@@ -26,7 +26,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await zoom(page, 1.3);
     const card = page.getByTestId('tile-city-buy');
     await aim(page, await cityPos(page, fx.pylos), card);
-    await expect(card).toHaveText(/^ ?Buy for \d+ Gold\. Click the city to buy it\.$/);
+    await expect(card).toHaveText(/^ ?Buy for \d+ Gold\. Select the city to buy it\.$/);
     await shot(page, size, '01-byzantium-tile-card-buyable');
     // The capital's public line, from its own player's side.
     await selectThing(page, 'city', fx.constantinople);

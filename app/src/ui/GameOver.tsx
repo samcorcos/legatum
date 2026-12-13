@@ -79,7 +79,7 @@ export function GameOver() {
   // In AI-vs-AI observer mode, an eliminated watched faction (or faction 0 under God view) never triggers human Defeat.
   const defeated = !observerActive && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
-  const pg = useMemo(() => (view?.finished ? postGame(view) : null), [view]);
+  const pg = useMemo(() => (view?.finished ? postGame(view, { neutral: observerActive }) : null), [view, observerActive]);
   const reporting = visible && !!view?.finished && !!pg && stage === 'report';
   // The reveal settles (every animation finished) on a click, a key or its own timer; the report is always settled.
   const [settled, setSettled] = useState(false);
@@ -123,7 +123,7 @@ export function GameOver() {
   }, [visible, reporting, revealKey, !!pg, film]);
   useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
   if (!visible || !view) return null;
-  const tracks = buildTracks(view);
+  const tracks = buildTracks(view, { neutral: observerActive });
   const winner = tracks.find((t) => t.team === view.winner);
   const myTeam = myId !== null ? view.players.find((p) => p.id === myId)?.team ?? view.team : view.team;
   const won = !observerActive && !defeated && view.winner === myTeam;
@@ -137,11 +137,11 @@ export function GameOver() {
       && view.players.filter((p) => p.is_human).length === 1
     : client?.kind === 'remote' && hostingHere()
       && view.players.some((p) => p.is_human && p.alive && p.team === view.winner));
-  const mine = tracks.find((t) => myId !== null ? t.members.some((m) => m.id === myId) : t.isMine);
+  const mine = observerActive ? undefined : tracks.find((t) => myId !== null ? t.members.some((m) => m.id === myId) : t.isMine);
   const chronicleWon = pg && view.history?.chronicle?.find((c) => c.kind === 'Won');
   const gameWon = reportWon ?? (chronicleWon && chronicleWon.kind === 'Won' ? chronicleWon.reason : undefined);
   // The hero is whoever the moment is about: the winner's leaders, or your own when you have fallen or nobody won.
-  const hero: PlayerPublic[] = defeated || !winner ? (mine?.members ?? []).slice(0, 3) : winner.members.slice(0, 3);
+  const hero: PlayerPublic[] = defeated || !winner ? (mine?.members ?? tracks[0]?.members ?? []).slice(0, 3) : winner.members.slice(0, 3);
   const heroTitle = hero.map((m) => FACTION_INFO[m.faction].name).join(' & ');
   const ribbon = defeated ? 'Fallen'
     : observerActive ? (winner ? 'Game complete' : 'No victor')
@@ -190,12 +190,12 @@ export function GameOver() {
         }
         if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
         if (e.key !== 'Tab') return;
-        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')];
+        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')];
         const first = stops[0], last = stops.at(-1);
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-      {film ? <Cinematic src={film} title={title} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
+      {film ? <Cinematic src={film} title={title} kicker={kicker} done={endFilm} testId={`${filmKind}-cinematic`} /> : reporting && pg ? (
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (

@@ -333,7 +333,7 @@ impl Dist {
     }
 }
 
-/// How often a faction's permanent goal was reached, and when (`faction_goal_turns`).
+/// How often a faction goal's VP was first awarded, and when (`faction_goal_turns`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct GoalProgress {
     /// Seats of this faction in non-panicked games whose record carries telemetry,
@@ -856,7 +856,7 @@ pub struct RunMeta {
     pub proxy_version: Option<u32>,
     pub strategies: Vec<legatum_ai::Strategy>,
     pub strategy_matchups: bool,
-    /// `--all-factions`: the eleven cyclic census rosters. Omitted when off.
+    /// `--all-factions`: the cyclic census rosters over every faction. Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_factions: bool,
     pub safety_cap: u32,
@@ -1052,12 +1052,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         meta.first_setup.height,
         meta.first_setup.players.len(),
         if meta.all_factions {
-            "Games seat the eleven cyclic rosters of eight over all eleven factions \
-             (`--all-factions`), one roster per eight games, turned one seat per game, so \
-             every faction plays every seat equally often"
+            "Games seat the cyclic rosters of eight over every faction (`--all-factions`), \
+             one roster per eight games, turned one seat per game, so every faction plays \
+             every seat equally often"
         } else {
-            "All games use a deterministic shuffle of the original nine factions, taking \
-             eight distinct factions (Egypt and Rome join with `--all-factions` or `--factions`)"
+            "Seat factions follow the recorded command below; with no faction option, \
+             the seeded default draws distinct factions from the original nine"
         },
         serde_json::to_string(&meta.command)
             .expect("argv serializes")
@@ -1135,8 +1135,8 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
 
-    o += "\n## Faction goal progress\n\nPer seat: how often the faction's permanent goal was reached before the game ended, \
-          and the turn its VP was first awarded (over the seats that reached it). Seats are all initial \
+    o += "\n## Faction goal progress\n\nPer seat: how often the faction goal's VP was first awarded before the game ended \
+          (a goal that can later be lost still counts once), and the turn of that first award (over the seats that reached it). Seats are all initial \
           empires of non-panicked games with telemetry, including eliminated empires and cap stops.\n\n\
           | Faction | Seats | Reached | Goal rate | Min | P10 | Median turn | P90 | Max |\n\
           | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";

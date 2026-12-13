@@ -25,7 +25,8 @@ export function DecisionNotice() {
     return () => { clearTimeout(timer); window.removeEventListener('keydown', undoKey, true); };
   }, [notice]);
   if (!notice) return null;
-  return <div className="toast decision-notice" role="status">
+  // Tooltips stay clear of it (Tip's avoid list): a hover in the sidebar must not cover Undo.
+  return <div className="toast decision-notice" role="status" data-tip-avoid>
     <span>{notice.text}</span>
     <button className="btn quiet" aria-label="Undo" onClick={undoNotice}>Undo{!touch && <> <Kbd>Z</Kbd></>}</button>
   </div>;

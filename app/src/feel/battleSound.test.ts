@@ -20,13 +20,22 @@ describe('battle sound cues', () => {
     ] }))).toEqual(['bow@100', 'arrowHit@600', 'bow@900', 'siegeLaunch@1500', 'siegeHit@2300']);
   });
 
-  it('sounds muskets, rifles, cannon, shells, drones and aircraft; a gunpowder-age soldier falls with a cry and a machine with a blast', () => {
+  it('sounds muskets, rifles, cannon, shells, rockets, drones, tanks and aircraft; a gunpowder-age soldier falls with a cry and a machine with a blast', () => {
     expect(names(plan({
-      shots: ['shot', 'ball', 'shell', 'drone'].map((kind) => ({ kind, launch: 0, flight: 300, hit: true, seed: 1 })),
+      shots: ['shot', 'ball', 'shell', 'rocket', 'drone'].map((kind) => ({ kind, launch: 0, flight: 300, hit: true, seed: 1 })),
       clashes: [{ t: 500, mounted: false, guns: true, rifles: true, seed: 1 }, { t: 900, mounted: false, guns: true, seed: 2 }],
       deaths: [{ unit: { kind: 'Rifleman' }, t: 700, seed: 1 }, { unit: { kind: 'Tank' }, t: 900, seed: 1 }],
-    }))).toEqual(['cannon@0', 'musket@0', 'shellFire@0', 'drone@0', 'explosion@300', 'gunshot@500', 'fall@700', 'explosion@900', 'musket@900']);
+    }))).toEqual(['cannon@0', 'musket@0', 'shellFire@0', 'rocketLaunch@0', 'drone@0', 'explosion@300', 'gunshot@500', 'fall@700', 'explosion@900', 'musket@900']);
     expect(names(plan({ deaths: [{ unit: { kind: 'Settler' }, t: 100, seed: 1 }] }))).toEqual([]);
+    // Rocket Artillery fires a rocket launch whoosh (not a cannon/shellFire), followed by an explosion on impact.
+    expect(names(plan({ shots: [{ kind: 'rocket', launch: 100, flight: 700, hit: true, seed: 1 }] }))).toEqual(['rocketLaunch@100', 'explosion@800']);
+    // A Combat Drone hums on launch and explodes on impact.
+    expect(names(plan({ shots: [{ kind: 'drone', launch: 100, flight: 560, hit: true, seed: 1 }] }))).toEqual(['drone@100', 'explosion@660']);
+    // Tanks and autonomous armour fire a tank gun (shellFire), never small arms or hooves.
+    expect(names(plan({ clashes: [{ t: 600, mounted: true, guns: true, rifles: true, armour: true, seed: 1 }] }))).toEqual(['shellFire@600']);
+    // Gunpowder horse units (Cuirassier, Cavalry) lead their charge with hooves before firing.
+    expect(names(plan({ clashes: [{ t: 600, mounted: true, guns: true, rifles: false, armour: false, seed: 1 }] }))).toEqual(['hooves@150', 'musket@600']);
+    expect(names(plan({ clashes: [{ t: 600, mounted: true, guns: true, rifles: true, armour: false, seed: 1 }] }))).toEqual(['hooves@150', 'gunshot@600']);
     // An aircraft is heard before its bombs land: a propeller one and a jet each by its own recording.
     expect(names(plan({ shots: [{ kind: 'bombs', craft: 'Bomber', launch: 2000, flight: 600, hit: true, seed: 1 }] }))).toEqual(['aircraft@500', 'explosion@2600']);
     expect(names(plan({ shots: [{ kind: 'bombs', craft: 'JetBomber', launch: 2000, flight: 600, hit: true, seed: 1 }] }))).toEqual(['jet@500', 'explosion@2600']);

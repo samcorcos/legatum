@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "description": "Curated recorded-game checkpoints for validating Hard AI against real human winning lines alongside 6p Hard FFA benchmarks (#1104).",
+  "categories": {
+    "stop_leader": "Interrupt a runaway human/leader VP hold or punish an exposed leader.",
+    "defense": "Hold cities under human-style timing pushes, sieges, or late-game air strikes.",
+    "timing_push": "Execute or counter decisive timing pushes (Keshig rush, pre-wall strikes, hollow-leader punishes)."
+  },
+  "checkpoints": [
+    {
+      "id": "war-break-the-hold-t168",
+      "path": "scenarios/war/war-break-the-hold-t168.json",
+      "category": "stop_leader",
+      "split": "train",
+      "smoke": true,
+      "source_playtest": "Break the Hold (T168): capture an Athenian city to interrupt a VP hold."
+    },
+    {
+      "id": "athens-take-german-city",
+      "path": "scenarios/lab/athens-take-german-city.json",
+      "category": "stop_leader",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "Contest Germany (T160-T170): take any German city to slow a runaway German human line."
+    },
+    {
+      "id": "war-sparta-next-door-t101",
+      "path": "scenarios/war/war-sparta-next-door-t101.json",
+      "category": "stop_leader",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "Sparta Next Door (T101): punish an adjacent expanding Athens instead of sitting idle at war."
+    },
+    {
+      "id": "war-swiss-tepid-t220",
+      "path": "scenarios/war/war-swiss-tepid-t220.json",
+      "category": "stop_leader",
+      "split": "held_out",
+      "smoke": true,
+      "source_playtest": "The Tepid Swiss (T220): take lightly defended Athens before the VP hold completes."
+    },
+    {
+      "id": "hold-athens",
+      "path": "scenarios/lab/hold-athens.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "Hold Athens (T10–T35): defend the capital against the scripted Spartan rush from a recorded game."
+    },
+    {
+      "id": "aztecs-hold-chalco-texcoco",
+      "path": "scenarios/lab/aztecs-hold-chalco-texcoco.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "The Two Empty Walls (T115–T127): keep Chalco and Texcoco against German Cavalry."
+    },
+    {
+      "id": "germany-defend-essen",
+      "path": "scenarios/lab/germany-defend-essen.json",
+      "category": "defense",
+      "split": "held_out",
+      "smoke": false,
+      "source_playtest": "Spend to Save Essen (T134-T143): spend treasury to hold all 8 cities under pressure."
+    },
+    {
+      "id": "swiss-hold-biel",
+      "path": "scenarios/lab/swiss-hold-biel.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": true,
+      "source_playtest": "Hold Biel (T132-T140): defend a wide 11-city empire against a focused mid-game push."
+    },
+    {
+      "id": "war-german-air-early",
+      "path": "scenarios/war/war-german-air-early.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "Germany Before the Bombers Land (T210): hold at least 4 of 6 cities against late-game bomber pressure."
+    },
+    {
+      "id": "war-india-sparta-t142",
+      "path": "scenarios/war/war-india-sparta-t142.json",
+      "category": "defense",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "India Against the Veteran (T142): hold 9 of 10 cities against a veteran timing push."
+    },
+    {
+      "id": "war-mongol-rush",
+      "path": "scenarios/war/war-mongol-rush.json",
+      "category": "timing_push",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "The Mongol Storm (T25-T52): execute the Mongol Keshig/rush timing window cleanly."
+    },
+    {
+      "id": "war-hollow-swiss-t76",
+      "path": "scenarios/war/war-hollow-swiss-t76.json",
+      "category": "timing_push",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "The Hollow Mongols, Swiss Side (T76): punish a wide, lightly garrisoned Mongol expansion."
+    },
+    {
+      "id": "sparta-before-the-walls",
+      "path": "scenarios/lab/sparta-before-the-walls.json",
+      "category": "timing_push",
+      "split": "train",
+      "smoke": false,
+      "source_playtest": "Before the Walls (T28-T40): strike Dyrrachium before defensive walls complete."
+    },
+    {
+      "id": "mongols-turn-on-the-banker",
+      "path": "scenarios/lab/mongols-turn-on-the-banker.json",
+      "category": "timing_push",
+      "split": "held_out",
+      "smoke": false,
+      "source_playtest": "Turn on the Banker (T135-T150): pivot decisively onto Bern against a rich economic rival."
+    }
+  ]
+}

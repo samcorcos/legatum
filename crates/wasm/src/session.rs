@@ -43,32 +43,24 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
     let seed = brain_seed(state.setup.seed, player);
     let faction = state.player(player).faction;
     match kind {
-        // Hard (experimental): the opt-in search stack on top of Hard, from the seat's own view.
-        // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
-        BrainKind::Scripted
-            if state.setup.players.get(player.0 as usize).is_some_and(|p| {
-                p.experimental && !p.search && !p.is_human && p.difficulty == AiDifficulty::Hard
-            }) =>
-        {
-            Box::new(legatum_ai::search::SearchBrain::new(
-                ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
-                legatum_ai::search::SearchConfig::experimental_full(),
-            ))
-        }
-        BrainKind::Scripted => match state
-            .setup
-            .players
-            .get(player.0 as usize)
-            .map(|p| p.difficulty)
-            .unwrap_or_default()
-        {
-            AiDifficulty::Hard if state.setup.rule_experiments.hard_v2_ai => {
-                legatum_ai::hard_v2::brain(faction, seed, player)
+        BrainKind::Scripted => {
+            let setup = state.setup.players.get(player.0 as usize);
+            let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
+            let training = setup.is_some_and(|p| p.search);
+            match difficulty {
+                AiDifficulty::Hard if state.setup.rule_experiments.hard_v2_ai => {
+                    legatum_ai::hard_v2::brain(faction, seed, player)
+                }
+                // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
+                AiDifficulty::Hard if !training => Box::new(legatum_ai::search::SearchBrain::new(
+                    ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
+                    legatum_ai::search::SearchConfig::experimental_full(),
+                )),
+                difficulty => Box::new(ScriptedBrain::with_difficulty(
+                    faction, seed, player, difficulty,
+                )),
             }
-            difficulty => Box::new(ScriptedBrain::with_difficulty(
-                faction, seed, player, difficulty,
-            )),
-        },
+        }
         #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Random => Box::new(legatum_ai::RandomBrain::new(seed, player)),
         #[cfg(not(target_arch = "wasm32"))]
@@ -613,10 +605,13 @@ mod tests {
 
     #[test]
     fn saved_auto_fire_uses_the_ai_target_and_holds_without_orders() {
-        let setup = GameSetup::standard(
-            51,
-            [legatum_core::Faction::Athens, legatum_core::Faction::India],
-        );
+        use legatum_core::{Faction, UnitKind};
+        check_saved_auto_fire(Faction::Athens, UnitKind::Archer);
+        check_saved_auto_fire(Faction::Mongols, UnitKind::Cataphract);
+    }
+
+    fn check_saved_auto_fire(faction: legatum_core::Faction, kind: legatum_core::UnitKind) {
+        let setup = GameSetup::standard(51, [faction, legatum_core::Faction::India]);
         let mut session = Session::new(&setup, |_| BrainKind::Scripted);
         let me = PlayerId(0);
         let city_pos = session
@@ -626,12 +621,7 @@ mod tests {
             .find(|c| c.owner == me)
             .unwrap()
             .pos;
-        let bow = legatum_core::game::spawn_unit(
-            &mut session.state,
-            me,
-            legatum_core::UnitKind::Archer,
-            city_pos,
-        );
+        let bow = legatum_core::game::spawn_unit(&mut session.state, me, kind, city_pos);
         let mut session = Session::from_state(session.state, |_| BrainKind::Scripted);
         session.step(&OrderMap::from([(
             me,
@@ -670,7 +660,15 @@ mod tests {
         let before = state.clone();
         let mut session = Session::from_state(state, |_| BrainKind::Scripted);
         let events = session.step(&OrderMap::new());
-        assert!(events.iter().any(|e| matches!(e, Event::Battle { attacker, ranged: true, .. } if attacker.unit() == Some(bow))));
+        let shots = |events: &[Event]| {
+            events
+                .iter()
+                .filter(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: true, .. } if attacker.unit() == Some(bow))
+                })
+                .count()
+        };
+        assert_eq!(shots(&events), 1);
         assert!(
             session.last_orders()[&me]
                 .iter()
@@ -690,6 +688,17 @@ mod tests {
             Some(legatum_core::StandingOrder::AutoFire)
         );
         assert!(!session.state.units[&bow].needs_orders);
+
+        let events = session.step(&OrderMap::from([(
+            me,
+            vec![Order::SetAutoFire {
+                unit: bow,
+                enabled: false,
+                target: None,
+            }],
+        )]));
+        assert_eq!(shots(&events), 0);
+        assert_eq!(session.state.units[&bow].standing_order, None);
     }
 
     #[test]
@@ -755,34 +764,49 @@ mod tests {
     }
 
     #[test]
-    fn an_experimental_seat_plays_the_search_stack_and_replays_exactly() {
-        let plain = duel_setup(false);
-        assert!(
-            !serde_json::to_string(&plain)
-                .unwrap()
-                .contains("experimental"),
-            "an off flag must leave saves and hashes unchanged"
-        );
-        let mut setup = duel_setup(false);
-        setup.players[1].experimental = true;
-        let json = serde_json::to_string(&setup).unwrap();
-        assert!(json.contains("\"experimental\":true"));
-        assert_eq!(serde_json::from_str::<GameSetup>(&json).unwrap(), setup);
+    fn hard_seat_plays_the_search_stack_and_replays_exactly() {
+        let setup = duel_setup(false);
         let run = |setup: &GameSetup| {
             let mut s = Session::new(setup, |_| BrainKind::Scripted);
             play(&mut s, 40);
             s.state.hash()
         };
-        let experimental = run(&setup);
+        let hard_hash = run(&setup);
         assert_eq!(
-            experimental,
+            hard_hash,
             run(&setup),
-            "an experimental seat replays exactly"
+            "default Hard (search stack) must replay deterministically"
         );
+        // Plain ScriptedBrain without the search stack should diverge from default Hard.
+        let mut plain_state = legatum_core::new_game(&setup);
+        let mut plain_brains: BTreeMap<_, Box<dyn Brain>> = plain_state
+            .players
+            .iter()
+            .map(|p| {
+                let seed = brain_seed(setup.seed, p.id);
+                let b: Box<dyn Brain> = Box::new(ScriptedBrain::with_difficulty(
+                    p.faction,
+                    seed,
+                    p.id,
+                    setup.players[p.id.0 as usize].difficulty,
+                ));
+                (p.id, b)
+            })
+            .collect();
+        for _ in 0..40 {
+            let orders: OrderMap = plain_brains
+                .iter_mut()
+                .map(|(&pid, b)| {
+                    let view = legatum_core::player_view(&plain_state, pid);
+                    (pid, b.orders(&view))
+                })
+                .collect();
+            plain_state = legatum_core::resolve_turn(&plain_state, &orders).0;
+        }
         assert_ne!(
-            experimental,
-            run(&plain),
-            "the experimental seat must not play plain Hard"
+            hard_hash,
+            plain_state.hash(),
+            "default Hard must run the search stack, not plain ScriptedBrain"
         );
     }
 

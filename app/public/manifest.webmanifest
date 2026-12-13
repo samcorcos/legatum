@@ -1,7 +1,7 @@
 {
   "name": "Legatum",
   "short_name": "Legatum",
-  "description": "A historical 4X on a hex map. Free and open source.",
+  "description": "A historical 4X on a hex map. Free to play in your browser.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -2,6 +2,7 @@
 
 mod assault;
 mod cities;
+mod combined;
 
 pub use assault::{
     AlongsideAttack, AssaultGarrison, AssaultSupporter, CityAssaultForecast, forecast_city_assault,
@@ -9,6 +10,10 @@ pub use assault::{
 };
 pub(crate) use cities::forecast_cities;
 pub use cities::{BankruptcyForecast, DisbandForecast, ProductionStall};
+pub use combined::{
+    CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
+    CombinedUnitForecast, forecast_combined_attack, forecast_combined_attack_with_departing,
+};
 
 use crate::combat;
 use crate::data;
@@ -18,6 +23,55 @@ use crate::los;
 use crate::types::*;
 use crate::view::PlayerView;
 use serde::{Deserialize, Serialize};
+
+/// A queued free-action veteran promotion to project onto a player's `PlayerView` before running
+/// combat forecasts, matching turn resolution where `Order::PromoteUnit` applies first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingPromotion {
+    pub unit: UnitId,
+    pub perk: VeteranPerk,
+}
+
+/// Apply valid queued `Order::PromoteUnit` choices onto `view.me`'s own units and aircraft in `view`
+/// (adding the perk and any movement bonus; promotion healing already applies on level-up).
+pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromotion]) {
+    let mut seen = std::collections::BTreeSet::new();
+    for p in pending {
+        if !seen.insert(p.unit) {
+            continue;
+        }
+        let me = view.me;
+        if let Some(a) = view
+            .aircraft
+            .iter_mut()
+            .find(|a| a.id == p.unit && a.owner == me)
+        {
+            if a.promotion_choices.is_some_and(|c| c.contains(&p.perk)) {
+                a.promotions.push(p.perk);
+                a.promotion_choices = None;
+            }
+            continue;
+        }
+        let Some(u) = view
+            .units
+            .iter_mut()
+            .find(|u| u.id == p.unit && u.owner == view.me)
+        else {
+            continue;
+        };
+        let Some(choices) = u.promotion_choices else {
+            continue;
+        };
+        if !choices.contains(&p.perk) {
+            continue;
+        }
+        u.promotions.push(p.perk);
+        let move_delta = crate::rules::promotion::movement_bonus(&[p.perk]);
+        u.max_moves += move_delta;
+        u.moves_left += move_delta;
+        u.promotion_choices = None;
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
@@ -59,6 +113,46 @@ pub struct BattleForecast {
     /// (`rules::air`). Omitted for every other attack, and for a Stealth Bomber, which passes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air_defence: Option<AirDefenceForecast>,
+    /// What a shot or strike does to what has no defence left (rules 141, `rules::bombard`): a
+    /// hostile city seen at 0 HP with no garrison loses population, or an empty barbarian camp
+    /// is destroyed. Omitted for every other attack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bombard: Option<BombardForecast>,
+    /// Overkill carried over (rules 147, `rules::bombard`): this air strike kills the visible
+    /// garrison of a city at 0 HP with damage to spare, so it also kills population as if the
+    /// city stood empty (the city is destroyed by the strike that kills its last). Counted alone:
+    /// another strike that kills the garrison first leaves this one the same result. Omitted for
+    /// every other attack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spill: Option<BombardForecast>,
+}
+
+/// A bombarding hit (rules 141): one population killed per hit, the city destroyed by the hit
+/// that kills its last; an empty camp destroyed outright. No XP, no Gold. A ground shot at an
+/// empty city still waits for a defender who slips in that turn (`rules::battle::HeldShot`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BombardForecast {
+    /// The city's population before the hit (0 for a camp).
+    pub population: i32,
+    /// Population the hit kills.
+    pub population_lost: i32,
+    /// The hit destroys the city (its last population) or the camp.
+    pub destroys: bool,
+    /// The target is an empty barbarian camp.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camp: bool,
+}
+
+impl BombardForecast {
+    fn city(population: i32) -> Self {
+        let lost = crate::rules::bombard::POPULATION_PER_HIT.min(population.max(0));
+        BombardForecast {
+            population,
+            population_lost: lost,
+            destroys: population - lost <= 0,
+            camp: false,
+        }
+    }
 }
 
 /// What an Air Defence does to one air strike on its city: it takes a Fighter's place in the duel
@@ -178,6 +272,16 @@ pub fn forecast_city_strike(
         if pos == unit.pos { unit.fortify } else { 0 },
         unit.level,
     );
+    combat::add_defense_perk_bonuses(
+        &mut attacker_defense,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(unit.owner),
+        view.made_by(unit),
+        unit.kind,
+        &unit.promotions,
+        terrain,
+        view.cities.iter().any(|c| c.pos == pos),
+    );
     if pos == unit.pos {
         combat::add_phalanx_rules(
             &mut attacker_defense,
@@ -187,6 +291,14 @@ pub fn forecast_city_strike(
             phalanx_neighbour(view, unit),
         );
     }
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_defense,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(unit.owner),
+        view.made_by(unit),
+        unit.kind,
+        view_in_or_adjacent_own_territory(view, unit.owner, pos),
+    );
     crate::resources::add_unsupplied(
         &mut attacker_defense,
         view.made_by(unit),
@@ -215,6 +327,19 @@ fn phalanx_neighbour(view: &PlayerView, u: &crate::view::UnitView) -> bool {
                     && crate::data::is_hoplite_rules(off, view.made_by(o), o.kind)
             })
         })
+}
+
+/// Whether `pos` is in `owner`'s territory or adjacent to a tile owned by `owner` in the view.
+pub(crate) fn view_in_or_adjacent_own_territory(
+    view: &PlayerView,
+    owner: PlayerId,
+    pos: Hex,
+) -> bool {
+    view.tile(pos).is_some_and(|t| t.owner == Some(owner))
+        || pos
+            .neighbors()
+            .into_iter()
+            .any(|h| view.tile(h).is_some_and(|t| t.owner == Some(owner)))
 }
 
 /// Whether a known city fires in the ranged phase: it has Walls (any tier) and HP left
@@ -261,6 +386,7 @@ pub fn city_attack_target(view: &PlayerView, target: Hex) -> Option<combat::City
 /// Who defends the target hex, as the viewer knows it.
 enum Defender {
     Unit {
+        owner: PlayerId,
         faction: Faction,
         made_by: Faction,
         kind: UnitKind,
@@ -305,6 +431,7 @@ fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
 pub fn forecast_attack(view: &PlayerView, attacker: UnitId, target: Hex) -> Option<BattleForecast> {
     let att = view.units.iter().find(|u| u.id == attacker)?;
     let mode = if att.ranged > 0
+        && view.tile(att.pos).and_then(|t| t.terrain) != Some(Terrain::Coast)
         && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
         && los::ranged_clear_with_tech(
             att.kind,
@@ -362,6 +489,8 @@ pub fn forecast_air_strike(
         goto: None,
         path: Vec::new(),
         automation: None,
+        campaign: None,
+        prepared: false,
         standing_order: None,
         needs_orders: false,
         attack_target: None,
@@ -374,6 +503,10 @@ pub fn forecast_air_strike(
         level: a.level,
         xp: None,
         xp_next: None,
+        promotions: a.promotions.clone(),
+        name: None,
+        record: Default::default(),
+        promotion_choices: None,
         occupation_lock: None,
         upgrade_cost: None,
         upgrade_to: None,
@@ -399,7 +532,25 @@ pub fn forecast_air_strike(
     with_plane.units = units.into();
     let mut forecast = forecast_attack_mode(&with_plane, plane, target, AttackMode::Ranged)?;
     forecast.air_defence = air_defence_forecast(view, &temporary, target);
+    forecast.spill = spill_forecast(view, &forecast, target);
     Some(forecast)
+}
+
+/// Rules 147: an air strike whose damage outlasts the visible garrison of a fallen city kills
+/// population too (`rules::battle::Carry::spill`). Combat has no roll, so this is exact for the
+/// strike alone.
+fn spill_forecast(view: &PlayerView, f: &BattleForecast, target: Hex) -> Option<BombardForecast> {
+    let g = f.garrison.as_ref().filter(|g| !g.shielded)?;
+    let city = view
+        .cities
+        .iter()
+        .find(|c| c.pos == target && c.hp <= 0 && is_enemy(view, c.owner))?;
+    let damage = combat::damage(
+        f.attacker_strength.total,
+        f.defender_strength.total,
+        combat::ROLL_MIN,
+    );
+    (damage > g.hp).then(|| BombardForecast::city(city.population))
 }
 
 /// The Air Defence duel an aircraft's strike on `target` would meet, if a visible enemy city
@@ -430,6 +581,17 @@ fn air_defence_forecast(
         false,
         false,
         plane.unsupplied,
+        false,
+    );
+    combat::add_attack_perk_bonuses(
+        &mut striker,
+        off,
+        view.faction_of(plane.owner),
+        view.made_by(plane),
+        plane.kind,
+        &plane.promotions,
+        false,
+        false,
         false,
     );
     combat::add_fight_class_bonus_rules(
@@ -513,6 +675,8 @@ pub fn forecast_attack_mode(
     let ranged = mode == AttackMode::Ranged;
     if ranged
         && (att.ranged <= 0
+            || (crate::data::unit_class(att.kind) != Some(crate::UnitClass::Air)
+                && view.tile(att.pos).and_then(|t| t.terrain) == Some(Terrain::Coast))
             || (!crate::data::has_unlimited_air_range(att.kind)
                 && att.pos.distance(target) > att.range)
             || !los::ranged_clear_with_tech(
@@ -576,6 +740,7 @@ pub fn forecast_attack_mode(
     };
     let defender = match (enemy_unit.filter(|_| unit_defends), city) {
         (Some(u), _) => Defender::Unit {
+            owner: u.owner,
             faction: view.faction_of(u.owner),
             made_by: view.made_by(u),
             kind: u.kind,
@@ -592,7 +757,40 @@ pub fn forecast_attack_mode(
             walls_hp: c.walls_hp,
             era: view.era_of(c.owner),
         },
-        (None, None) => return None,
+        (None, None) => {
+            // Rules 141: an empty barbarian camp in sight can be shot to pieces.
+            let camp = ranged
+                && view
+                    .barbarian_camps
+                    .iter()
+                    .any(|c| c.pos == target && c.visible)
+                && !att.owner.is_barbarian()
+                && !view.units.iter().any(|u| u.pos == target);
+            return camp.then(|| BattleForecast {
+                attacker_strength: Breakdown::default(),
+                defender_strength: Breakdown::default(),
+                win_chance: 100,
+                loss_chance: 0,
+                expected_damage_to_attacker: 0,
+                expected_damage_to_defender: 0,
+                attacker_hp: att.hp,
+                defender_hp: 0,
+                ranged: true,
+                city_strike: None,
+                garrison: None,
+                sack_gold: None,
+                walls: None,
+                city_hp_percent: None,
+                air_defence: None,
+                spill: None,
+                bombard: Some(BombardForecast {
+                    population: 0,
+                    population_lost: 0,
+                    destroys: true,
+                    camp: true,
+                }),
+            });
+        }
     };
 
     let defeated_city = matches!(defender, Defender::City { hp: 0, .. });
@@ -609,6 +807,43 @@ pub fn forecast_attack_mode(
         att.unsupplied,
         matches!(defender, Defender::City { .. }),
     );
+    let target_wounded = match defender {
+        Defender::Unit { hp, .. } => hp < crate::data::UNIT_HP,
+        Defender::City { .. } => false,
+    };
+    combat::add_attack_perk_bonuses(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(att.owner),
+        view.made_by(&att),
+        att.kind,
+        &att.promotions,
+        ranged,
+        matches!(defender, Defender::City { .. }),
+        target_wounded,
+    );
+    let attacker_terrain = view
+        .tile(att.pos)
+        .and_then(|t| t.terrain)
+        .unwrap_or(Terrain::Grassland);
+    combat::add_warakaq_hills_bonus_rules(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.made_by(&att),
+        att.kind,
+        ranged,
+        attacker_terrain,
+    );
+    if !ranged {
+        combat::add_river_crossing_penalty_rules(
+            &mut attacker_strength,
+            view.rule_experiments.faction_rules_off,
+            view.made_by(&att),
+            att.kind,
+            false,
+            view.has_river_between(att.pos, target),
+        );
+    }
     let wall_tier = match defender {
         Defender::City { walls, fort, .. } => u8::from(walls) + fort,
         Defender::Unit { .. } => 0,
@@ -632,7 +867,15 @@ pub fn forecast_attack_mode(
         expected_damage: 0,
         break_chance: 0,
     });
-    if let Defender::Unit { kind, .. } = defender {
+    combat::add_cossack_homeland_bonus_rules(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(att.owner),
+        view.made_by(&att),
+        att.kind,
+        view_in_or_adjacent_own_territory(view, att.owner, att.pos),
+    );
+    if let Defender::Unit { owner, kind, .. } = defender {
         combat::add_fight_class_bonus_rules(
             &mut attacker_strength,
             view.rule_experiments.faction_rules_off,
@@ -642,7 +885,25 @@ pub fn forecast_attack_mode(
             true,
             ranged,
         );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut attacker_strength,
+            view.rule_experiments.faction_rules_off,
+            view.faction_of(att.owner),
+            view.made_by(&att),
+            att.kind,
+            ranged,
+            owner.is_barbarian(),
+        );
     }
+    crate::campaigns::add_prepared_bonus(
+        &mut attacker_strength,
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(att.owner),
+        view.made_by(&att),
+        att.kind,
+        ranged,
+        att.prepared,
+    );
     let (mut defender_strength, defender_hp) = match defender {
         Defender::Unit {
             faction,
@@ -651,6 +912,7 @@ pub fn forecast_attack_mode(
             hp,
             fortify,
             level,
+            ..
         } => {
             // A visible unit stands on an explored tile; unknown terrain gives no bonus.
             let terrain = view
@@ -668,12 +930,30 @@ pub fn forecast_attack_mode(
                 level,
             );
             if let Some(u) = enemy_unit {
+                combat::add_defense_perk_bonuses(
+                    &mut strength,
+                    view.rule_experiments.faction_rules_off,
+                    faction,
+                    made_by,
+                    kind,
+                    &u.promotions,
+                    terrain,
+                    city.is_some(),
+                );
                 combat::add_phalanx_rules(
                     &mut strength,
                     view.rule_experiments.faction_rules_off,
                     made_by,
                     kind,
                     phalanx_neighbour(view, u),
+                );
+                combat::add_cossack_homeland_bonus_rules(
+                    &mut strength,
+                    view.rule_experiments.faction_rules_off,
+                    faction,
+                    made_by,
+                    kind,
+                    view_in_or_adjacent_own_territory(view, u.owner, target),
                 );
                 crate::resources::add_unsupplied(&mut strength, made_by, kind, false, u.unsupplied);
             }
@@ -701,7 +981,13 @@ pub fn forecast_attack_mode(
         ),
     };
 
-    if let Defender::Unit { made_by, kind, .. } = defender {
+    if let Defender::Unit {
+        faction,
+        made_by,
+        kind,
+        ..
+    } = defender
+    {
         combat::add_fight_class_bonus_rules(
             &mut defender_strength,
             view.rule_experiments.faction_rules_off,
@@ -710,6 +996,15 @@ pub fn forecast_attack_mode(
             att.kind,
             false,
             ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut defender_strength,
+            view.rule_experiments.faction_rules_off,
+            faction,
+            made_by,
+            kind,
+            false,
+            att.owner.is_barbarian(),
         );
     }
     let city_hp_percent = (matches!(defender, Defender::City { .. })
@@ -758,6 +1053,13 @@ pub fn forecast_attack_mode(
         walls,
         city_hp_percent,
         air_defence: None,
+        spill: None,
+        bombard: match defender {
+            Defender::City { hp, population, .. } if ranged && hp <= 0 => {
+                Some(BombardForecast::city(population))
+            }
+            _ => None,
+        },
     })
 }
 

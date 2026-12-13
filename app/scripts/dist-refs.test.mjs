@@ -91,4 +91,105 @@ describe('carry-assets', () => {
     expect(history['assets/kept-RECENT.png']).toBe(day(5));
     expect(history['assets/gone-OLD.png']).toBeUndefined();
   });
+
+  it('retries transient 429 and 5xx responses when carrying assets from the live site', async () => {
+    const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const prior = { files: { 'assets/flaky-ASSET.js': day(2) } };
+    let hits = 0;
+    const server = createServer((q, r) => {
+      if (q.url === '/asset-history.json') return r.end(JSON.stringify(prior));
+      if (q.url === '/assets/flaky-ASSET.js') {
+        hits++;
+        if (hits === 1) { r.statusCode = 503; return r.end('busy'); }
+        if (hits === 2) { r.statusCode = 429; return r.end('slow down'); }
+        r.setHeader('content-type', 'application/javascript');
+        return r.end('export const ok = 1;');
+      }
+      r.statusCode = 404; r.end();
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const dist = site({ 'index.html': '<p>' });
+    try {
+      const out = await new Promise((ok, fail) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), dist, '--from', `http://127.0.0.1:${server.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, stdout) => (e ? fail(e) : ok(stdout))));
+      expect(out).toContain('1 files carried');
+    } finally {
+      server.close();
+    }
+    expect(hits).toBe(3);
+    expect(readFileSync(join(dist, 'assets/flaky-ASSET.js'), 'utf8')).toBe('export const ok = 1;');
+  });
+
+  it('retries when a 200 response disconnects mid-transfer', async () => {
+    const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const prior = { files: { 'assets/cut-ASSET.js': day(1) } };
+    let hits = 0;
+    const server = createServer((q, r) => {
+      if (q.url === '/asset-history.json') return r.end(JSON.stringify(prior));
+      if (q.url === '/assets/cut-ASSET.js') {
+        hits++;
+        if (hits === 1) {
+          r.writeHead(200, { 'content-type': 'application/javascript', 'content-length': '64' });
+          r.write('partial');
+          r.socket?.destroy();
+          return;
+        }
+        r.setHeader('content-type', 'application/javascript');
+        return r.end('export const full = 2;');
+      }
+      r.statusCode = 404; r.end();
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const dist = site({ 'index.html': '<p>' });
+    try {
+      const out = await new Promise((ok, fail) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), dist, '--from', `http://127.0.0.1:${server.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, stdout) => (e ? fail(e) : ok(stdout))));
+      expect(out).toContain('1 files carried');
+    } finally {
+      server.close();
+    }
+    expect(hits).toBe(2);
+    expect(readFileSync(join(dist, 'assets/cut-ASSET.js'), 'utf8')).toBe('export const full = 2;');
+  });
+
+  it('exits nonzero when the live origin is unreachable, while still allowing a genuine 404 first deploy', async () => {
+    // Unreachable port (closed immediately): must fail rather than write an empty history.
+    const dead = createServer(() => {});
+    await new Promise((ok) => dead.listen(0, '127.0.0.1', ok));
+    const deadPort = dead.address().port;
+    await new Promise((ok) => dead.close(ok));
+    const distDead = site({ 'index.html': '<p>' });
+    const deadErr = await new Promise((resolve) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), distDead, '--from', `http://127.0.0.1:${deadPort}`],
+      { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e) => resolve(e)));
+    expect(deadErr).not.toBeNull();
+    expect(deadErr.code).not.toBe(0);
+
+    // HTTP 403 denial: must fail immediately (1 hit, nonzero exit) rather than look like a first deploy.
+    let deniedHits = 0;
+    const denied = createServer((_q, r) => { deniedHits++; r.statusCode = 403; r.end('forbidden'); });
+    await new Promise((ok) => denied.listen(0, '127.0.0.1', ok));
+    const distDenied = site({ 'index.html': '<p>' });
+    try {
+      const deniedRes = await new Promise((resolve) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), distDenied, '--from', `http://127.0.0.1:${denied.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, _out, stderr) => resolve({ e, stderr })));
+      expect(deniedRes.e).not.toBeNull();
+      expect(deniedRes.e.code).not.toBe(0);
+      expect(deniedRes.stderr).toContain('HTTP 403');
+      expect(deniedHits).toBe(1);
+    } finally {
+      denied.close();
+    }
+
+    // Genuine first deploy (404 on asset-history.json and index.html): succeeds cleanly.
+    const empty = createServer((_q, r) => { r.statusCode = 404; r.end(); });
+    await new Promise((ok) => empty.listen(0, '127.0.0.1', ok));
+    const distFirst = site({ 'index.html': '<p>', 'assets/first-A.js': 'js' });
+    try {
+      const out = await new Promise((ok, fail) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), distFirst, '--from', `http://127.0.0.1:${empty.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, stdout) => (e ? fail(e) : ok(stdout))));
+      expect(out).toContain('nothing at');
+    } finally {
+      empty.close();
+    }
+  });
 });

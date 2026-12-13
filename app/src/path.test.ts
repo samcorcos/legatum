@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, chariotTerrainNote, isChariotArcher, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
+import { comingTurnMoves, findPath, chariotTerrainNote, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
 import { chariotStepCost } from './data';
 import { fromOffset, distance, tileIndex } from './hex';
-import type { PlayerView, Terrain, TileView } from './types';
+import type { Order, PlayerView, Terrain, TileView, UnitView } from './types';
 import { reachTiles } from './map/reach';
 
 function grid(w: number, h: number, fill: Terrain) {
@@ -201,6 +201,12 @@ describe('the road bonus is said where the route is previewed (Railways, hidden 
     // Too short to matter: the same single turn either way.
     expect(roadBonusNote(rail, planTurns(rail, path(2), from, 2), from, 2)).toBeNull();
   });
+  it('counts the coming turn\'s moves, not what last turn left over (#1536)', () => {
+    const marched = { id: 1, owner: 0, pos: from, moves_left: 0, max_moves: 2 } as UnitView;
+    expect(comingTurnMoves(corridor([]), marched)).toBe(3);
+    expect(comingTurnMoves(corridor(['Railways']), marched)).toBe(4);
+    expect(comingTurnMoves(corridor([]), { ...marched, pos: fromOffset(3, 0) })).toBe(2);
+  });
 });
 
 describe('Egypt’s Chariot Archer: Forest and Hills take its whole turn (core data::chariot_step_cost)', () => {
@@ -232,5 +238,129 @@ describe('Egypt’s Chariot Archer: Forest and Hills take its whole turn (core d
     const road = corridor('Egypt');
     road.tiles[4] = { ...road.tiles[4], road: 1 } as TileView;
     expect(chariotTerrainNote(road, chariot, fromOffset(4, 0))).toBeUndefined();
+  });
+  it('omits the whole-turn note when disembarking from Coast onto adjacent rough ground, but keeps it for land-to-rough', () => {
+    const shore = corridor('Egypt');
+    shore.tiles[3] = { ...shore.tiles[3], terrain: 'Coast' } as TileView;
+    const embarked = { kind: 'Archer', owner: 0, max_moves: 3, pos: fromOffset(3, 0) } as const;
+    // Embarked on Coast (3,0) disembarking onto adjacent Hills (4,0): 1-move landing, no whole-turn note.
+    expect(chariotTerrainNote(shore, embarked, fromOffset(4, 0))).toBeUndefined();
+    // Embarked on Coast (3,0) hovering non-adjacent inland Hills (5,0): still warns.
+    expect(chariotTerrainNote(shore, embarked, fromOffset(5, 0))).toContain('whole turn');
+    // Land-to-land control: on Grassland (3,0) entering adjacent Hills (4,0) keeps the whole-turn note.
+    const onLand = { kind: 'Archer', owner: 0, max_moves: 3, pos: fromOffset(3, 0) } as const;
+    expect(chariotTerrainNote(corridor('Egypt'), onLand, fromOffset(4, 0))).toContain('whole turn');
+  });
+});
+
+describe('Inca’s Warak’aq: Hills and Forest cost 1 move (core GameState::unit_step_cost_from)', () => {
+  function roughCorridor(faction: 'Inca' | 'Rome') {
+    const w = 5;
+    const terrains = ['Grassland', 'Hills', 'Forest', 'Hills', 'Forest'] as const;
+    const tiles = terrains.map((terrain) => ({ explored: true, visible: true, terrain, owner: null, ruin: false } satisfies TileView));
+    return { width: w, height: 1, me: 0, team: 0, units: [], cities: [], players: [{ id: 0, team: 0, faction }], research: { known: [] }, tiles } as unknown as PlayerView;
+  }
+
+  it('crosses two consecutive rough tiles in a single turn while a standard Archer takes two turns', () => {
+    const from = fromOffset(0, 0);
+    const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
+    const mover = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
+    const incaView = roughCorridor('Inca');
+    const romeView = roughCorridor('Rome');
+
+    expect(isWarakaq(incaView, mover)).toBe(true);
+    expect(isWarakaq(romeView, mover)).toBe(false);
+
+    // Warak'aq pays 1 move each for Hills -> Forest: both steps resolve on turn 1.
+    expect(planTurns(incaView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 1]);
+    // Standard Archer pays 2 moves each for Hills -> Forest: turn 1, then turn 2.
+    expect(planTurns(romeView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
+  });
+
+  it('uses ordinary movement costs when inca_warakaq is ablated in rule_experiments.faction_rules_off', () => {
+    const from = fromOffset(0, 0);
+    const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
+    const mover = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
+    const ablatedView = { ...roughCorridor('Inca'), rule_experiments: { faction_rules_off: ['inca_warakaq'] } } as PlayerView;
+
+    expect(isWarakaq(ablatedView, mover)).toBe(false);
+    expect(planTurns(ablatedView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
+  });
+});
+
+describe('free-action promotions do not shadow route orders', () => {
+  function openBoard(units: Partial<UnitView>[]): PlayerView {
+    const w = 6;
+    const h = 4;
+    const tiles = Array.from({ length: w * h }, () => ({
+      explored: true,
+      visible: true,
+      terrain: 'Grassland',
+      owner: null,
+      ruin: false,
+    } satisfies TileView));
+    return {
+      width: w,
+      height: h,
+      me: 0,
+      team: 0,
+      units: units.map((u, i) => ({
+        id: i + 1,
+        owner: 0,
+        kind: 'Warrior',
+        pos: fromOffset(0, 1),
+        hp: 100,
+        max_moves: 2,
+        moves_left: 2,
+        military: true,
+        ...u,
+      })) as UnitView[],
+      cities: [],
+      players: [{ id: 0, team: 0, faction: 'Rome' }],
+      research: { known: [] },
+      tiles,
+    } as unknown as PlayerView;
+  }
+
+  it('keeps the exact committed MoveUnitPath whether PromoteUnit is queued before or after it', () => {
+    const start = fromOffset(1, 1);
+    const detour = fromOffset(1, 2);
+    const goal = fromOffset(2, 2);
+    const committedPath = [detour, goal];
+    const view = openBoard([{ id: 1, pos: start }]);
+    const promote: Order = { type: 'PromoteUnit', unit: 1, perk: 'Shock' };
+    const move: Order = { type: 'MoveUnitPath', unit: 1, to: goal, path: committedPath };
+
+    expect(previewRoute(view, start, goal, [promote, move], 1).path).toEqual(committedPath);
+    expect(previewRoute(view, start, goal, [move, promote], 1).path).toEqual(committedPath);
+  });
+
+  it('does not treat a promoted friendly unit with a queued move as stationary', () => {
+    const moverPos = fromOffset(1, 1);
+    const friendPos = fromOffset(2, 1);
+    const friendGoal = fromOffset(3, 1);
+    const view = openBoard([
+      { id: 1, pos: moverPos },
+      { id: 2, pos: friendPos },
+    ]);
+    const orders: Order[] = [
+      { type: 'PromoteUnit', unit: 2, perk: 'Shock' },
+      { type: 'MoveUnitPath', unit: 2, to: friendGoal, path: [friendGoal] },
+    ];
+
+    const preview = previewRoute(view, moverPos, friendPos, orders, 1);
+    expect(preview.path).toEqual([friendPos]);
+    expect(preview.risk).toBeNull();
+  });
+
+  it('preserves a standing goto route when only PromoteUnit is queued', () => {
+    const start = fromOffset(1, 1);
+    const detour = fromOffset(1, 2);
+    const goal = fromOffset(2, 2);
+    const standingPath = [detour, goal];
+    const view = openBoard([{ id: 1, pos: start, goto: goal, path: standingPath }]);
+    const orders: Order[] = [{ type: 'PromoteUnit', unit: 1, perk: 'Shock' }];
+
+    expect(previewRoute(view, start, goal, orders, 1).path).toEqual(standingPath);
   });
 });

@@ -87,12 +87,15 @@ it('names every unit owner in the tile card and shows the matching faction emble
   const rows = [...host.querySelectorAll('.tilecard-unit')];
   expect(rows.map((row) => row.textContent)).toEqual([
     expect.stringContaining('Your Scout · Ancient\u00a0era · 100 health · strength 5'),
-    expect.stringContaining('Byzantine Scout · Ancient\u00a0era · 100 health · strength 5'),
+    expect.stringContaining('Byzantine Scout · War · Ancient\u00a0era · 100 health · strength 5'),
     expect.stringContaining('Barbarian Scout · Ancient\u00a0era · 100 health · strength 5'),
   ]);
   expect(rows[0].querySelector('.faction-mark')?.getAttribute('aria-label')).toBe('Mongols');
   expect(rows[1].querySelector('.faction-mark')?.getAttribute('aria-label')).toBe('Byzantium');
   expect(rows[2].querySelector('.faction-mark')).toBeNull();
+  // War or Peace beside a rival unit's name; barbarians carry no badge (their name says it).
+  expect(rows[1].querySelector('[data-relation]')?.getAttribute('data-relation')).toBe('War');
+  expect(rows[2].querySelector('[data-relation]')).toBeNull();
   await act(async () => root.unmount());
 });
 
@@ -113,7 +116,7 @@ it('shows a painted natural wonder, its bonus in plain words and the open discov
   expect(text).toContain('Grand Canyon');
   expect(text).toContain('The city that owns this tile gets +25% Science');
   expect(text).toContain("Unclaimed: grow a city's borders over it to own it.");
-  expect(text).toContain('Discovery reward: 50 Science, paid once to the first empire to see it.');
+  expect(text).toContain('Earn 50 Science if your unit or city sees it first.');
   expect(host.querySelector('.tilecard-lead img')?.getAttribute('src')).toContain('grand-canyon-a-512.png');
   // The wonder leads: the lead block comes before the terrain line.
   expect(host.querySelector('.tilecard')!.firstElementChild!.classList.contains('tilecard-wonder-lead')).toBe(true);
@@ -127,7 +130,7 @@ it('says who holds the wonder, and what it adds to your own city', async () => {
     v.cities = [{ id: 1, owner: 0, name: 'Kyoto', pos: { q: 2, r: 2 }, visible: true, detail: { territory: [{ q: 1, r: 1 }], yields: { total: { food: 0, production: 0, gold: 0, science: 15 }, sources: [{ label: 'Grand Canyon (+25%)', yields: { food: 0, production: 0, gold: 0, science: 3 } }] } } } as never];
   });
   expect(mine.text).toContain('Held by your city Kyoto: +3 Science each turn.');
-  expect(mine.text).toContain('Discovery reward: already paid');
+  expect(mine.text).toContain('Discovery reward already paid');
   await act(async () => mine.root.unmount());
   const theirs = await wonderCard((v) => {
     v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].owner = 1;
@@ -154,7 +157,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
-  expect(benefits).toEqual(['+2 Production with a Mine', 'Supplies 2 Iron inside your borders, 3 with a Mine']);
+  expect(benefits).toEqual(['+2 Production with a Mine', 'Supplies 2 Iron inside your borders, 3 with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');
   // Order: lead, benefits, status, then the terrain name.
   const order = [...card.children].map((c) => c.className.split(' ')[0]);
@@ -215,6 +218,33 @@ it('names the item, stored Production and turns left for your own city', async (
   const { view } = cardWithCity(0, baseDetail);
   const text = await render(view);
   expect(text).toContain('Producing Settler: 12/45, 4 turns');
+});
+
+it('shows a project as a per-turn result, never as a fraction of a zero cost', async () => {
+  const yields = { ...baseDetail.yields, total: { food: 0, production: 11, gold: 0, science: 0 } };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Gold' } as ProductionItem, production_stored: 11, production_cost: null, turns_to_complete: null };
+  const text = await render(cardWithCity(0, detail).view);
+  expect(text).toMatch(/Producing Gold project: \+\d+ Gold\/turn/);
+  expect(text).not.toContain('/0');
+});
+
+it("takes a project's amount from the core's line, not the Production after Science conversion", async () => {
+  const yields = { ...baseDetail.yields, total: { food: 0, production: 40, gold: 5, science: 0 }, sources: [
+    { label: 'Gold project (25% of Production)', yields: { food: 0, production: 0, gold: 5, science: 0 } },
+    { label: 'Science conversion: Production (50%)', yields: { food: 0, production: 20, gold: 0, science: -40 } },
+  ] };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Gold' } as ProductionItem, production_stored: 0, production_cost: null, turns_to_complete: null };
+  expect(await render(cardWithCity(0, detail).view)).toContain('Producing Gold project: +5 Gold/turn');
+});
+
+it('names the item queued after Grow, which starts when the city grows', async () => {
+  const pop = 3;
+  const yields = { ...baseDetail.yields, total: { food: 2 * pop + 5, production: 0, gold: 0, science: 0 } };
+  const detail = { ...baseDetail, yields, producing: { kind: 'Project', project: 'Grow' } as ProductionItem, production_queue: [{ kind: 'Unit', unit: 'Scout' } as ProductionItem],
+    production_stored: 0, production_cost: null, turns_to_complete: null, food_stored: 0, growth_threshold: 10 };
+  const { view } = cardWithCity(0, detail);
+  view.cities[0].population = pop;
+  expect(await render(view)).toMatch(/Producing Grow: Grows in 2 turns, then Scout/);
 });
 
 it('never shows production for a city you do not own (pillar 6: no hidden info)', async () => {
@@ -328,4 +358,23 @@ it('shows terrain improvement status and bonus yields on non-resource improved t
   expect(card.querySelector('.tilecard-yields')!.textContent).toContain('3');
   await act(async () => root.unmount());
 });
+
+it('shows veteran unit name on TileCard when present', async () => {
+  const v = view('Rome');
+  const hex = { q: 1, r: 1 };
+  v.units = [{
+    id: 1, owner: 0, kind: 'Spearman', pos: hex, hp: 100, moves_left: 2, max_moves: 2,
+    strength: 20, ranged: 0, range: 0, military: true, fortify: 0, goto: null, level: 3, name: '1st Legio',
+    upgrade_cost: null,
+  }];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: v, hex })));
+  const card = host.querySelector('.tilecard')!;
+  expect(card.querySelector('[data-testid="tilecard-unit-name"]')!.textContent).toBe('1st Legio');
+  expect(card.textContent).toContain('1st Legio · Your Spearman');
+  await act(async () => root.unmount());
+});
+
 

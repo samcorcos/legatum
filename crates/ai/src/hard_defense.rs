@@ -126,7 +126,7 @@ fn declaration_reach(
     seen
 }
 
-/// Gene `capital_guard`: Settlers this near an empty capital in a rival army's reach go home.
+/// Settlers this near an empty, pressed capital (`capital_pressed`) go home.
 const CAPITAL_RECALL: i32 = 4;
 /// Gene `escort_buy`: how near a Settler (or the city training one) a rival army must stand.
 const SECOND_TROOP_RADIUS: i32 = 6;
@@ -192,7 +192,7 @@ impl Planner<'_> {
                 // Gene `roman_found_first`: a stand staged against a neighbour's visible
                 // units does not recall the veteran founding a city this turn (or walking
                 // to its site); the site's own danger gates already priced them.
-                .filter(|u| Some(u.id) != self.roman_founder && Some(u.id) != self.colonia_founder)
+                .filter(|u| Some(u.id) != self.roman_founder)
                 .filter(|u| !self.rome_founders_now.contains(&u.id))
                 .filter(|u| self.support_path_this_turn(u, city.pos).is_some())
                 .max_by_key(|u| {
@@ -232,7 +232,7 @@ impl Planner<'_> {
                 .copied()
                 .filter(|u| u.military && u.ranged == 0 && u.pos != city.pos)
                 .filter(|u| Some(u.id) != assigned && !staging.contains(&u.id))
-                .filter(|u| Some(u.id) != self.roman_founder && Some(u.id) != self.colonia_founder)
+                .filter(|u| Some(u.id) != self.roman_founder)
                 .filter(|u| !self.rome_founders_now.contains(&u.id))
                 .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
                 .filter(|u| u.pos.distance(city.pos) > 1 && u.pos.distance(city.pos) <= 5)
@@ -636,12 +636,6 @@ impl Planner<'_> {
         }
     }
 
-    pub(crate) fn settler_safety(&self) -> bool {
-        (self.decisions.settler_safety > 0 || self.decisions.peace_settler_capture > 0)
-            && self.difficulty == AiDifficulty::Hard
-            && self.view().players.len() > 2
-    }
-
     pub(crate) fn hard_defense(&self) -> bool {
         self.difficulty == AiDifficulty::Hard && self.opening.is_none()
     }
@@ -705,16 +699,11 @@ impl Planner<'_> {
         // another army. This is avoidance, never permission to attack a neutral unit.
         for u in &rivals {
             // The old policy ignored peaceful Scouts; the new prior includes them only
-            // when a declaration is plausible enough to warrant an escort. The separate
-            // Scout gene can still force caution for every peaceful Scout.
+            // when a declaration is plausible enough to warrant an escort.
             if !v.at_war(v.me, u.owner)
-                && !(u.kind == UnitKind::Scout && self.decisions.peace_scout_danger > 0)
                 // Gene `snipe_read`: a known sniper's Scout takes a Settler like any troop.
                 && !self.recent_surprise_war(u.owner)
-                && (self.decisions.peace_settler_capture > 0
-                    && self.peace_settler_capture_chance(u.owner)
-                        < self.decisions.settler_risk_escort
-                    || self.decisions.peace_settler_capture == 0 && u.kind == UnitKind::Scout)
+                && u.kind == UnitKind::Scout
             {
                 continue;
             }
@@ -746,19 +735,12 @@ impl Planner<'_> {
                 .iter()
                 .filter(|u| {
                     u.military
-                        && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                        && u.kind != UnitKind::Scout
                         && u.pos.distance(c.pos) <= crate::analysis::THREAT_RADIUS
                         && !(u.owner.is_barbarian() && self.view().barbarians_spare_me())
                         && (u.owner.is_barbarian() || aimed(u, c.pos))
                 })
-                .map(|u| {
-                    let weight = if u.kind == UnitKind::Scout {
-                        self.decisions.scout_threat
-                    } else {
-                        100
-                    };
-                    threat_power(v, u) * weight / 100
-                })
+                .map(|u| threat_power(v, u))
                 .sum();
         }
         for (i, c) in self.ctx.own_cities.iter().enumerate() {
@@ -767,46 +749,20 @@ impl Planner<'_> {
                 .filter(|u| {
                     aimed(u, c.pos)
                         && !u.owner.is_barbarian()
-                        && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
-                        && if self.decisions.threat_horizon_turns > 0 {
-                            declaration_arrival_turns(
-                                v,
-                                u,
-                                c.pos,
-                                self.decisions.threat_horizon_turns as u32,
-                            )
-                            .is_some()
-                        } else {
-                            u.pos.distance(c.pos) <= 5 && reachable(u, c.pos)
-                        }
+                        && u.kind != UnitKind::Scout
+                        && v.at_war(v.me, u.owner)
+                        && u.pos.distance(c.pos) <= 5
+                        && reachable(u, c.pos)
                 })
                 .collect();
-            let pressure: i32 = approaching
-                .iter()
-                .map(|u| {
-                    let chance = if v.at_war(v.me, u.owner) {
-                        100
-                    } else {
-                        self.peace_declaration_percent(u.owner, u.pos)
-                            * self.decisions.peace_exposure_percent
-                            / 100
-                    };
-                    let weight = if u.kind == UnitKind::Scout {
-                        self.decisions.scout_threat
-                    } else {
-                        100
-                    };
-                    threat_power(v, u) * chance * weight / 10_000
-                })
-                .sum();
-            threats[i] = threats[i]
-                .max(pressure + self.ctx.barbarian_threat[i])
-                .max(self.early_warning_power(c))
-                .max(if front_ready && self.local_defense(c) > 0 {
+            let pressure: i32 = approaching.iter().map(|u| threat_power(v, u)).sum();
+            threats[i] = threats[i].max(pressure + self.ctx.barbarian_threat[i]).max(
+                if front_ready && self.local_defense(c) > 0 {
                     0
                 } else {
                     self.neighbour_fall_power(c) / 2
-                });
+                },
+            );
         }
         if self.decisions.relieve_radius > 0 {
             self.relief = self
@@ -843,7 +799,7 @@ impl Planner<'_> {
                 .filter(|u| {
                     u.military
                         && !u.owner.is_barbarian()
-                        && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                        && u.kind != UnitKind::Scout
                         && u.pos.distance(c.pos) <= 4
                 })
                 .count();
@@ -854,7 +810,7 @@ impl Planner<'_> {
                 u.military
                     && crate::composition::charges(u.kind)
                     && !u.owner.is_barbarian()
-                    && (u.kind != UnitKind::Scout || self.decisions.scout_threat > 0)
+                    && u.kind != UnitKind::Scout
                     && self.arrives(u, c.pos)
             }) {
                 continue;
@@ -880,11 +836,7 @@ impl Planner<'_> {
             _ => None,
         })?;
         let mut arrival = s.pos;
-        let budget = if self.settler_safety() {
-            self.turn_moves(s)
-        } else {
-            s.max_moves
-        };
+        let budget = s.max_moves;
         let mut moves = budget;
         for h in path {
             let Some(cost) = self.ctx.move_cost(h) else {
@@ -899,35 +851,6 @@ impl Planner<'_> {
         Some(arrival)
     }
 
-    /// A fast raider can intercept an intermediate step even when the Settler
-    /// finishes the movement phase outside its reach.
-    fn settler_route_exposed(&self, s: &UnitView) -> bool {
-        let path = self.orders.iter().find_map(|o| match o {
-            Order::MoveUnitPath { unit, path, .. } if *unit == s.id => Some(path.clone()),
-            Order::MoveUnit { unit, to } if *unit == s.id => {
-                self.view()
-                    .movement_path(self.view().me, s.kind, s.pos, *to)
-            }
-            _ => None,
-        });
-        let Some(path) = path else { return false };
-        let budget = self.turn_moves(s);
-        let mut moves = budget;
-        for h in path {
-            let Some(cost) = self.ctx.move_cost(h) else {
-                return false;
-            };
-            if !can_step(moves, budget, cost) {
-                break;
-            }
-            if self.settler_capturable_this_turn(h) {
-                return true;
-            }
-            moves = (moves - cost).max(0);
-        }
-        false
-    }
-
     /// Whether a rival that could attack a Settler could actually enter this tile during the
     /// current movement phase. `snipe_exposed` adds a step to warn about next-turn danger.
     pub(crate) fn settler_capturable_this_turn(&self, tile: legatum_core::Hex) -> bool {
@@ -939,212 +862,16 @@ impl Planner<'_> {
                     || !u.owner.is_barbarian()
                         && (v.at_war(v.me, u.owner)
                             || crate::opportunity::legal_declaration(v, v.team_of(u.owner))))
-                && (self.decisions.peace_settler_capture == 0
-                    || self.peace_settler_capture_chance(u.owner)
-                        >= self.decisions.settler_risk_escort)
-                && u.pos.distance(tile)
-                    <= if self.settler_safety() {
-                        self.turn_moves(u)
-                    } else {
-                        u.max_moves
-                    }
+                && u.pos.distance(tile) <= u.max_moves
                 && self.ctx.reachable(u.pos, tile)
         })
-    }
-
-    /// When an army appears on a trip, use the Settler's own movement to get back toward
-    /// its nearest city. Confirm the whole escape path so the engine cannot repath through
-    /// the raider after orders resolve.
-    fn recall_exposed_settler(&mut self, s: &UnitView) -> bool {
-        let Some(home) = self.ctx.nearest_own_city(s.pos).map(|c| c.pos) else {
-            return false;
-        };
-        let mut best = None;
-        for h in s.pos.within(self.turn_moves(s)) {
-            if h == s.pos
-                || self.settler_capturable_this_turn(h)
-                || self
-                    .view()
-                    .tile(h)
-                    .is_some_and(|tile| tile.owner.is_some_and(|o| self.view().at_war(s.owner, o)))
-            {
-                continue;
-            }
-            let Some(path) = self.view().movement_path(s.owner, s.kind, s.pos, h) else {
-                continue;
-            };
-            let mut remaining = self.turn_moves(s);
-            if path.iter().any(|step| {
-                let cost = self.ctx.move_cost(*step).unwrap_or(i32::MAX);
-                if !can_step(remaining, self.turn_moves(s), cost)
-                    || self.settler_capturable_this_turn(*step)
-                    || self
-                        .view()
-                        .index(*step)
-                        .is_none_or(|i| self.ctx.hostile_at[i] || self.ctx.neutral_at[i])
-                {
-                    return true;
-                }
-                remaining = (remaining - cost).max(0);
-                false
-            }) {
-                continue;
-            }
-            // Leave the opponent's next-turn reach if possible. A move merely closer to
-            // home can still be captured before the following planning pass.
-            let key = (
-                self.snipe_exposed(h),
-                self.settler_trip_risk(h, h),
-                h.distance(home),
-                s.pos.distance(h),
-                h,
-            );
-            if best.as_ref().is_none_or(|(old, _)| key < *old) {
-                best = Some((key, path));
-            }
-        }
-        let Some(((_, _, _, _, to), path)) = best else {
-            return false;
-        };
-        let recall = Order::MoveUnitPath {
-            unit: s.id,
-            to,
-            path,
-            stop_on_block: true,
-        };
-        if let Some(existing) = self
-            .orders
-            .iter_mut()
-            .find(|order| legatum_core::rules::units::order_unit(order) == Some(s.id))
-        {
-            *existing = recall;
-            true
-        } else {
-            self.unit_order(s.id, recall)
-        }
     }
 
     /// Keep a local escort beside its civilian through the next movement phase.
     /// A distant founding destination is not the settler's actual position this turn.
     pub(crate) fn guard_exposed_settlers(&mut self, army: &[&UnitView]) {
-        if !self.settler_safety() {
-            if self.hard_defense() {
-                self.guard_exposed_settlers_duel(army);
-            }
-            return;
-        }
-        for s in self
-            .ctx
-            .own_units
-            .clone()
-            .into_iter()
-            .filter(|u| u.kind == UnitKind::Settler)
-        {
-            let found = self
-                .orders
-                .iter()
-                .any(|o| matches!(o,Order::FoundCity {unit} if *unit==s.id));
-            // Only commit a guard for exposure in the upcoming movement phase. Distant
-            // threats affect site choice, then are re-evaluated when the Settler nears them.
-            let arrival = self.settler_arrival(s).unwrap_or(s.pos);
-            let route_exposed = self.settler_route_exposed(s);
-            let origin_guarded = self
-                .free(army)
-                .iter()
-                .any(|u| u.pos == s.pos && u.hp >= self.decisions.recover_hp);
-            let origin_capturable = self.settler_capturable_this_turn(s.pos) && !origin_guarded;
-            let threatened = route_exposed
-                || origin_capturable
-                || self.settler_trip_risk(s.pos, arrival) >= self.decisions.settler_risk_escort
-                || self.settler_capturable_this_turn(arrival);
-            if !threatened {
-                continue;
-            }
-            let escort = self
-                .free(army)
-                .into_iter()
-                .filter(|u| {
-                    u.hp >= self.decisions.recover_hp
-                        && (!self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
-                            || u.pos == s.pos
-                                && self
-                                    .ctx
-                                    .own_cities
-                                    .iter()
-                                    .position(|c| c.pos == u.pos)
-                                    .is_some_and(|i| {
-                                        self.ctx.threat[i] == 0
-                                            || (self.ctx.own_cities[i].hp > 0
-                                                && self.ctx.threat_units.iter().all(|enemy| {
-                                                    !enemy.military || enemy.kind == UnitKind::Scout
-                                                })
-                                                && self.ctx.remembered_threats.is_empty())
-                                    }))
-                        && self.free_tile_for(u, s.pos)
-                        && self.reaches_this_turn(u, s.pos)
-                })
-                .min_by_key(|u| {
-                    (
-                        crate::composition::shooter_only(u.kind, u.ranged),
-                        u.pos.distance(s.pos),
-                        u.id,
-                    )
-                });
-            let Some(u) = escort else {
-                if (self.snipe_exposed(s.pos)
-                    || self.settler_trip_risk(s.pos, s.pos) >= self.decisions.settler_risk_escort)
-                    && self.recall_exposed_settler(s)
-                {
-                    continue;
-                }
-                // No escort this turn: rather than end the move where a rival could stand
-                // beside it (and take it next turn), wait on a safe tile for one.
-                // The exposure radius includes next-turn reach, so the current tile may
-                // already be flagged even though a peaceful rival cannot take it this turn.
-                if !found
-                    && !self.settler_capturable_this_turn(s.pos)
-                    && (route_exposed
-                        || self.settler_arrival(s).is_some_and(|a| {
-                            self.settler_trip_risk(a, a) >= self.decisions.settler_risk_escort
-                                || self.settler_capturable_this_turn(a)
-                        }))
-                    && let Some(order) = self.orders.iter_mut().find(|o| {
-                        matches!(o, Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. }
-                            if *unit == s.id)
-                    })
-                {
-                    *order = Order::SkipUnit { unit: s.id };
-                }
-                continue;
-            };
-            if found || origin_capturable {
-                self.go_to(u, s.pos);
-                continue;
-            }
-            // Predict the civilian's position after its whole movement budget, while
-            // leaving its founding destination and confirmed detour intact.
-            if arrival != s.pos
-                && self.free_tile_for(u, arrival)
-                && self.reaches_this_turn(u, arrival)
-                && self.safe_campaign_tile(arrival)
-                && self
-                    .view()
-                    .index(arrival)
-                    .is_some_and(|i| !self.ctx.settler_danger[i])
-            {
-                self.go_to(u, arrival);
-            } else {
-                // An exposed transit step is only safe while the guard can follow.
-                if route_exposed
-                    && let Some(order) = self.orders.iter_mut().find(|o| {
-                        matches!(o, Order::MoveUnit { unit, .. } | Order::MoveUnitPath { unit, .. }
-                            if *unit == s.id)
-                    })
-                {
-                    *order = Order::SkipUnit { unit: s.id };
-                }
-                self.go_to(u, s.pos);
-            }
+        if self.hard_defense() {
+            self.guard_exposed_settlers_duel(army);
         }
     }
 
@@ -1199,50 +926,15 @@ impl Planner<'_> {
         })
     }
 
-    /// Gene `capital_guard`: a rival army stands within the threat radius of the capital and
-    /// can walk to it: two or more troops (not Scouts) of one empire at war or at Peace with a
-    /// legal declaration, or one of an empire at war or with a recent surprise war
-    /// (`recent_surprise_war`). Barbarians never assault a city. A single troop of a quiet
-    /// neighbour is not enough: in the `india-take-the-settler` Lab position a Spartan Spearman
-    /// parked three hexes from Leipzig for twenty turns, and holding the garrison for it froze
-    /// Germany's first Settler (Germany's cities at T36 2.90 to 1.87 over 200 runs).
-    fn capital_in_rival_reach(&self, capital: legatum_core::Hex) -> bool {
-        let v = self.view();
-        let mut troops: BTreeMap<legatum_core::PlayerId, usize> = BTreeMap::new();
-        for u in v.units.iter().filter(|u| {
-            u.military
-                && u.kind != UnitKind::Scout
-                && !u.owner.is_barbarian()
-                && !v.same_team(v.me, u.owner)
-                && !v.allied(v.me, u.owner)
-                && (v.at_war(v.me, u.owner)
-                    || crate::opportunity::legal_declaration(v, v.team_of(u.owner)))
-                && u.pos.distance(capital) <= crate::analysis::THREAT_RADIUS
-                && self.ctx.reachable(u.pos, capital)
-        }) {
-            *troops.entry(u.owner).or_default() += 1;
-        }
-        troops
-            .into_iter()
-            .any(|(owner, n)| n >= 2 || v.at_war(v.me, owner) || self.recent_surprise_war(owner))
-    }
-
-    /// Gene `capital_guard` (8.9.25 India, T12-T22: Germany's only Spearman walked its first
-    /// Settler out of Leipzig with a Spartan and then an Indian Spearman in reach of the empty
-    /// capital; India killed the escort, took the Settler and walked into Leipzig): while a
-    /// rival army is in reach of the capital, its last troop stays home. A lone defender in it
-    /// is held back from escorts. An empty capital calls its Settlers within
+    /// While the capital is pressed (`capital_pressed`: under the capitals victory, rules 37,
+    /// a known rival unit in reach of our original capital), its last troop stays home. A lone
+    /// defender in it is held back from escorts. An empty capital calls its Settlers within
     /// `CAPITAL_RECALL` hexes home (their escorts walk back with them), and the nearest troop
     /// beside a Settler that gets home this turn goes home with it. Returns the troop held.
     fn hold_capital_guard<'u>(&mut self, army: &[&'u UnitView]) -> Option<&'u UnitView> {
         let city = self.ctx.capital()?;
         let capital = city.pos;
-        // The capitals victory (rules 37) makes the capital's fall a loss of the game: a known
-        // rival unit in reach holds the guard whatever the gene says.
-        let pressed = self.capital_pressed(city);
-        if (self.decisions.capital_guard == 0 && !pressed)
-            || !(pressed || self.capital_in_rival_reach(capital))
-        {
+        if !self.capital_pressed(city) {
             return None;
         }
         let troop = |u: &UnitView| u.military && u.kind != UnitKind::Scout;
@@ -1260,6 +952,24 @@ impl Planner<'_> {
             return army.iter().copied().find(|u| u.id == only.id);
         }
         let cities: Vec<legatum_core::Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
+        // A long trip from the empty capital would be recalled on the very next turn
+        // under the same pressure (#1716). Keep short founding trips and moves to safety.
+        for s in self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| u.kind == UnitKind::Settler && u.pos == capital)
+        {
+            if self.settler_arrival(s).is_some_and(|stop| {
+                stop.distance(capital) <= CAPITAL_RECALL && !cities.contains(&stop)
+            }) && let Some(order) = self.orders.iter_mut().find(|o| {
+                matches!(o, Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                    if *unit == s.id && to.distance(capital) > CAPITAL_RECALL && !cities.contains(to))
+            }) {
+                *order = Order::SkipUnit { unit: s.id };
+            }
+        }
         let settlers: Vec<&UnitView> = self
             .ctx
             .own_units
@@ -1306,7 +1016,7 @@ impl Planner<'_> {
         Some(guard)
     }
 
-    /// Gene `capital_guard`: a threatened Settler whose escort holds the capital stays in, or
+    /// A threatened Settler whose escort holds the capital stays in, or
     /// goes back to, the nearest city it reaches this turn instead of travelling alone.
     fn keep_settler_home(&mut self, s: &UnitView) -> bool {
         let Some(home) = self
@@ -1474,34 +1184,7 @@ impl Planner<'_> {
                 let cost = o.buy_cost.filter(|c| *c > 0)?;
                 Some((o.item, cost, o.buy_block.is_none()))
             })
-            .filter(|(_, cost, _)| self.decisions.named_fund > 0 || *cost <= worth)
-            .filter(|(_, cost, _)| {
-                self.decisions.named_fund == 0
-                    || *cost <= self.gold_left - self.ordinary_gold_reserve()
-            })
-            .filter(|(item, _, _)| {
-                if self.decisions.named_fund == 0 {
-                    return true;
-                }
-                let legatum_core::ProductionItem::Unit { unit } = item else {
-                    return false;
-                };
-                let strength = v
-                    .rule_experiments
-                    .unit_stats_for(self.faction, *unit)
-                    .strength;
-                v.units
-                    .iter()
-                    .filter(|enemy| {
-                        enemy.military
-                            && !v.same_team(v.me, enemy.owner)
-                            && enemy.pos.distance(anchor) <= SECOND_TROOP_RADIUS
-                    })
-                    .all(|enemy| {
-                        legatum_core::combat::base_damage(enemy.strength, strength)
-                            < legatum_core::data::UNIT_HP
-                    })
-            })
+            .filter(|(_, cost, _)| *cost <= worth)
             .collect();
         let (item, cost, now) = if self.decisions.hard_purchase_scorer > 0 {
             choices.into_iter().max_by_key(|(item, cost, _)| {
@@ -1509,18 +1192,6 @@ impl Planner<'_> {
                     unreachable!()
                 };
                 (self.military_purchase_score(*unit, *cost, city.pos), -*cost)
-            })?
-        } else if self.decisions.named_fund > 0 {
-            choices.into_iter().min_by_key(|(item, cost, _)| {
-                let legatum_core::ProductionItem::Unit { unit } = item else {
-                    unreachable!()
-                };
-                let stats = v.rule_experiments.unit_stats_for(self.faction, *unit);
-                (
-                    -i32::from(legatum_core::data::unit_era_tier(*unit)),
-                    -stats.strength,
-                    *cost,
-                )
             })?
         } else {
             choices.into_iter().min_by_key(|(_, cost, _)| *cost)?
@@ -1625,10 +1296,7 @@ impl Planner<'_> {
                 || fog >= self.decisions.settler_risk_escort;
             // The threat comes from what we cannot see (fog, a rival's border): the wait tile
             // cannot be judged safe by the units in sight.
-            let fog_driven = near_rival_city
-                || fog >= self.decisions.settler_risk_escort
-                || self.fog_route_risk(s.pos, destination.unwrap_or(s.pos))
-                    >= self.decisions.settler_risk_escort;
+            let fog_driven = near_rival_city || fog >= self.decisions.settler_risk_escort;
             let paired = self
                 .campaigns
                 .settler_escorts
@@ -1668,7 +1336,7 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            // Gene `capital_guard`: the troop that would walk with it is holding the capital.
+            // The troop that would walk with it is holding the capital.
             if escort.is_none() && held_home.is_some() && !found && self.keep_settler_home(s) {
                 continue;
             }
@@ -1712,9 +1380,7 @@ impl Planner<'_> {
             let Some(u) = escort else {
                 let unsafe_next = self
                     .settler_arrival(s)
-                    .is_some_and(|a| self.snipe_exposed(a))
-                    || self.fog_route_risk(s.pos, destination.unwrap_or(s.pos))
-                        >= self.decisions.settler_risk_escort;
+                    .is_some_and(|a| self.snipe_exposed(a));
                 if !found
                     && !self.settler_capturable_this_turn(s.pos)
                     && unsafe_next
@@ -1827,45 +1493,11 @@ mod tests {
         Knobs,
         fixture::{ENEMY, ME, ViewBuilder},
     };
-    use legatum_core::{Hex, PlayerView, TechId, diplomacy::DiplomaticAction};
-
-    #[test]
-    fn hard_named_fund_second_troop_prefers_a_surviving_current_era_escort() {
-        let mut v = ViewBuilder::new(24, 16)
-            .known_techs(&TechId::ALL)
-            .gold(10000)
-            .city(1, ME, Hex::new(6, 6), 4)
-            .unit(1, ME, UnitKind::Settler, Hex::new(7, 6))
-            .unit(2, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-            .build();
-        for option in &mut v.cities[0].detail.as_mut().unwrap().options {
-            if matches!(option.item, legatum_core::ProductionItem::Unit { .. }) {
-                option.buy_cost = Some(2 * option.cost);
-            }
-        }
-        let mut p = planner(&v);
-        p.decisions.named_fund = 0;
-        let old = p.second_troop_buy();
-        let mut p = planner(&v);
-        p.decisions.named_fund = 1;
-        let new = p
-            .second_troop_buy()
-            .expect("escort risk")
-            .expect("affordable");
-        let legatum_core::ProductionItem::Unit { unit: new_unit } = new.1 else {
-            panic!("troop")
-        };
-        assert!(old.is_none_or(|old| old.ok().is_none_or(|buy| buy.1 != new.1)));
-        assert!(legatum_core::data::unit_era_tier(new_unit) > 0);
-        assert!(new.2 <= v.economy.gold);
-    }
+    use legatum_core::{Hex, PlayerView, diplomacy::DiplomaticAction};
 
     fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 1);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.settler_safety = 1;
-        p.decisions.peace_exposure_percent = 100;
-        p.decisions.threat_horizon_turns = 2;
         p
     }
 
@@ -1915,29 +1547,7 @@ mod tests {
             p.ctx.enemy_units.is_empty(),
             "a neutral is not an attack target"
         );
-        assert!(
-            p.ctx.threat[0] > 0,
-            "one peaceful soldier carries weighted declaration risk"
-        );
-        let mut legacy = planner(&v);
-        legacy.decisions.peace_exposure_percent = 0;
-        legacy.prepare_hard_defense();
-        assert_eq!(legacy.ctx.threat[0], 0);
-        v = ViewBuilder { view: v }
-            .unit(6, ENEMY, UnitKind::Archer, Hex::new(10, 5))
-            .build();
-        let mut p = planner(&v);
-        p.prepare_hard_defense();
-        assert!(
-            p.ctx.threat[0] > 0,
-            "an approaching group warrants readiness"
-        );
-        v = ViewBuilder { view: v }
-            .unit(7, ENEMY, UnitKind::Archer, Hex::new(9, 7))
-            .build();
-        let mut p = planner(&v);
-        p.prepare_hard_defense();
-        assert!(p.ctx.threat[0] > 0, "a visible army warrants readiness");
+        assert_eq!(p.ctx.threat[0], 0, "a soldier at Peace is no city threat");
         v.diplomacy.actions[0].blocked_reason = Some("Protected treaty".into());
         let mut p = planner(&v);
         p.prepare_hard_defense();
@@ -1945,7 +1555,7 @@ mod tests {
     }
 
     #[test]
-    fn a_peaceful_scout_endangers_settlers_only_by_gene_or_at_war() {
+    fn a_peaceful_scout_endangers_settlers_only_by_capture_risk() {
         let mut v = ViewBuilder::new(24, 16)
             .city(1, ME, Hex::new(6, 6), 3)
             .owner(Hex::new(10, 6), ENEMY)
@@ -1968,24 +1578,17 @@ mod tests {
             upkeep: 0,
             betrayal: false,
         });
-        let danger = |v: &PlayerView, scout_gene: i32, capture_gene: i32| {
+        let danger = |v: &PlayerView| {
             let mut p = planner(v);
-            p.decisions.peace_scout_danger = scout_gene;
-            p.decisions.peace_settler_capture = capture_gene;
             p.prepare_hard_defense();
             p.ctx.settler_danger[at]
         };
-        assert!(!danger(&v, 0, 0), "the old policy ignored a Scout at Peace");
-        assert!(danger(&v, 1, 0), "the scout gene restores the old caution");
-        assert!(
-            danger(&v, 0, 100),
-            "a cheap surprise war makes the Scout a capture risk"
-        );
+        assert!(!danger(&v), "an unarmed Scout at Peace is no danger");
         // An armed rival at Peace still counts.
         let armed = ViewBuilder { view: v.clone() }
             .unit(6, ENEMY, UnitKind::Spearman, Hex::new(10, 5))
             .build();
-        assert!(danger(&armed, 0, 0));
+        assert!(danger(&armed));
     }
 
     #[test]
@@ -2258,325 +1861,53 @@ mod tests {
     }
 
     #[test]
-    fn a_quiet_city_garrison_escorts_a_settler_a_peaceful_scout_could_take() {
-        let home = Hex::new(6, 6);
-        let at = Hex::new(7, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, home, 3)
-            .unit(1, ME, UnitKind::Settler, at)
-            .unit(2, ME, UnitKind::Spearman, home)
-            .unit(50, ENEMY, UnitKind::Scout, Hex::new(11, 6))
-            .build();
-        for gene in [0, 1] {
-            let mut p = planner(&v);
-            p.decisions.settler_safety = 0;
-            p.decisions.settler_escort = gene;
-            p.unit_order(
-                legatum_core::UnitId(1),
-                Order::MoveUnit {
-                    unit: legatum_core::UnitId(1),
-                    to: Hex::new(8, 6),
-                },
-            );
-            let army = vec![p.ctx.own_units[1]];
-            p.guard_exposed_settlers(&army);
-            let escorted = p.orders.iter().any(|order| {
-                legatum_core::rules::units::order_unit(order) == Some(legatum_core::UnitId(2))
-            });
-            assert_eq!(escorted, gene == 1, "gene {gene}");
-        }
-    }
-
-    /// ME may declare a surprise war on ENEMY, and so (in these fixtures) the other way.
-    fn declarable(mut v: PlayerView) -> PlayerView {
-        v.diplomacy.legacy = false;
-        let team = v.team_of(ENEMY);
-        v.diplomacy.actions.push(DiplomaticAction {
-            new_wars: Vec::new(),
-            calls: Vec::new(),
-            also_agree: Vec::new(),
-            order: Order::DeclareWar {
-                against: team,
-                breach: false,
-            },
-            effective_turn: v.turn,
-            cost: 0,
-            blocked_reason: None,
-            upkeep: 0,
-            betrayal: false,
-        });
-        v
-    }
-
-    /// Gene `settler_escort` 2 (8.9.24 Swiss review, the Mongol Settler past Thun): a route two
-    /// hexes from a rival city calls for an escort with no rival unit in sight; at 1 it does not.
-    #[test]
-    fn a_route_beside_a_rival_city_takes_an_escort_without_a_visible_unit() {
-        let home = Hex::new(6, 6);
-        let v = declarable(
-            ViewBuilder::new(28, 20)
+    fn pressed_capital_does_not_send_a_recalled_settler_straight_back_out() {
+        let home = Hex::new(8, 6);
+        let field = Hex::new(10, 6);
+        let site = Hex::new(16, 6);
+        let refuge = Hex::new(9, 12);
+        let unit = legatum_core::UnitId(1);
+        let plan = |from, enemy, garrison, to| {
+            let mut b = ViewBuilder::new(30, 16)
                 .city(1, ME, home, 3)
-                .city(2, ENEMY, Hex::new(12, 6), 3)
-                .unit(1, ME, UnitKind::Settler, Hex::new(7, 6))
-                .unit(2, ME, UnitKind::Spearman, home)
-                .build(),
-        );
-        for gene in [1, 2] {
+                .city(2, ENEMY, Hex::new(21, 6), 3)
+                .city(3, ME, refuge, 3)
+                .unit(1, ME, UnitKind::Settler, from)
+                .unit(50, ENEMY, UnitKind::Spearman, enemy);
+            if garrison {
+                b = b.unit(2, ME, UnitKind::Spearman, home);
+            }
+            let v = b.build();
             let mut p = planner(&v);
-            p.decisions.settler_safety = 0;
-            p.decisions.settler_escort = gene;
-            p.unit_order(
-                legatum_core::UnitId(1),
-                Order::MoveUnit {
-                    unit: legatum_core::UnitId(1),
-                    to: Hex::new(10, 6),
-                },
-            );
-            let army = vec![p.ctx.own_units[1]];
-            p.guard_exposed_settlers(&army);
-            let escorted = p.orders.iter().any(|order| {
-                legatum_core::rules::units::order_unit(order) == Some(legatum_core::UnitId(2))
-            });
-            assert_eq!(escorted, gene == 2, "gene {gene}");
-        }
-    }
-
-    /// Gene `settler_escort` 2: with no escort in reach this turn but one two turns away, an
-    /// unseen threat sends the Settler back to its city (it no longer waits on open ground).
-    #[test]
-    fn a_settler_with_an_escort_two_turns_away_goes_home_under_an_unseen_threat() {
-        let home = Hex::new(4, 6);
-        let at = Hex::new(8, 6);
-        let v = declarable(
-            ViewBuilder::new(28, 20)
-                .city(1, ME, home, 3)
-                .city(2, ENEMY, Hex::new(14, 6), 3)
-                .unit(1, ME, UnitKind::Settler, at)
-                .unit(2, ME, UnitKind::Spearman, home)
-                .build(),
-        );
-        for gene in [1, 2] {
-            let mut p = planner(&v);
-            p.decisions.settler_safety = 0;
-            p.decisions.settler_escort = gene;
-            p.unit_order(
-                legatum_core::UnitId(1),
-                Order::MoveUnit {
-                    unit: legatum_core::UnitId(1),
-                    to: Hex::new(12, 6),
-                },
-            );
-            let army = vec![p.ctx.own_units[1]];
-            p.guard_exposed_settlers(&army);
-            // Gene 2 reads the rival city beside the route as an unseen threat. The Settler
-            // does not wait for the escort on open ground: it goes back to its city.
-            let home_order = Order::MoveUnit {
-                unit: legatum_core::UnitId(1),
-                to: home,
-            };
-            let goes_home = p.orders.contains(&home_order);
-            let waits = p.orders.iter().any(|order| {
-                matches!(order, Order::SkipUnit { unit } if *unit == legatum_core::UnitId(1))
-            });
-            assert_eq!((goes_home, waits), (gene == 2, false), "gene {gene}");
-        }
-    }
-
-    /// 8.9.37 (his Byzantium game T69-T79): a Settler one step from its site, a peaceful
-    /// Cataphract that could declare three hexes from the site, its Spearman three turns away in a city.
-    /// The Settler waits for an escort, so the escort must be on its way; before, it was too
-    /// far for the two-turn rendezvous and the Settler skipped 11 turns.
-    #[test]
-    fn a_waiting_settler_calls_an_escort_more_than_two_turns_away() {
-        let site = Hex::new(11, 19);
-        let settler = Hex::new(12, 18);
-        let v = declarable(
-            ViewBuilder::new(30, 30)
-                .city(1, ME, Hex::new(12, 22), 3)
-                .city(3, ME, Hex::new(8, 25), 3)
-                .unit(1, ME, UnitKind::Settler, settler)
-                .unit(2, ME, UnitKind::Spearman, Hex::new(12, 22))
-                .unit(50, ENEMY, UnitKind::Cataphract, Hex::new(9, 24))
-                .build(),
-        );
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.decisions.capitals = 0;
-        p.prepare_hard_defense();
-        p.unit_order(
-            legatum_core::UnitId(1),
-            Order::MoveUnitPath {
-                unit: legatum_core::UnitId(1),
-                to: site,
-                path: vec![site],
-                stop_on_block: true,
-            },
-        );
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        let order_of = |p: &Planner<'_>, id| {
-            p.orders
-                .iter()
-                .find(|o| {
-                    legatum_core::rules::units::order_unit(o) == Some(legatum_core::UnitId(id))
-                })
-                .cloned()
+            p.decisions.capitals = 1;
+            let s = v.units.iter().find(|u| u.id == unit).unwrap();
+            assert!(!p.snipe_exposed(s.pos));
+            p.move_settler(s, to);
+            let outbound = p.orders[0].clone();
+            p.guard_exposed_settlers(&[]);
+            (outbound, p.orders[0].clone())
         };
+
+        let rival = Hex::new(2, 6);
+        // The same site is still attractive next turn, but the same recall would undo the trip.
         assert_eq!(
-            order_of(&p, 1),
-            Some(Order::SkipUnit {
-                unit: legatum_core::UnitId(1)
-            }),
-            "{:?}",
-            p.orders
+            plan(field, rival, false, site).1,
+            Order::MoveUnit { unit, to: home }
         );
-        let walks = matches!(
-            order_of(&p, 2),
-            Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) if to == settler
-        );
-        assert!(
-            walks,
-            "the Spearman must walk to the Settler: {:?}",
-            p.orders
-        );
-    }
-
-    #[test]
-    fn settler_moving_away_from_a_distant_threat_does_not_take_an_escort() {
-        let at = Hex::new(8, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, Hex::new(4, 4), 3)
-            .unit(1, ME, UnitKind::Settler, at)
-            .unit(2, ME, UnitKind::Spearman, at)
-            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(12, 6))
-            .build();
-        let mut p = planner(&v);
-        p.unit_order(
-            legatum_core::UnitId(1),
-            Order::MoveUnit {
-                unit: legatum_core::UnitId(1),
-                to: Hex::new(6, 6),
-            },
-        );
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert!(p.orders.contains(&Order::MoveUnit {
-            unit: legatum_core::UnitId(1),
-            to: Hex::new(6, 6)
-        }));
-        assert!(!p.orders.iter().any(|order| {
-            legatum_core::rules::units::order_unit(order) == Some(legatum_core::UnitId(2))
-        }));
-    }
-    #[test]
-    fn occupied_escort_rendezvous_does_not_cancel_a_settlers_safe_path() {
-        let home = Hex::new(6, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, home, 3)
-            .unit(1, ME, UnitKind::Settler, home)
-            .unit(2, ME, UnitKind::Spearman, home)
-            .unit(3, ME, UnitKind::Spearman, Hex::new(5, 6))
-            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-            .build();
-        let mut p = planner(&v);
-        let movement = Order::MoveUnit {
-            unit: legatum_core::UnitId(1),
-            to: Hex::new(3, 6),
-        };
-        p.unit_order(legatum_core::UnitId(1), movement.clone());
-        let army = vec![p.ctx.own_units[1], p.ctx.own_units[2]];
-        p.guard_exposed_settlers(&army);
-        assert!(p.orders.contains(&movement));
-        assert!(!p.orders.contains(&Order::MoveUnit {
-            unit: legatum_core::UnitId(3),
-            to: home,
-        }));
-    }
-
-    #[test]
-    fn a_same_turn_surprise_war_makes_the_settler_wait_when_no_escort_can_follow() {
-        let from = Hex::new(23, 10);
-        let destination = Hex::new(20, 14);
-        let mut v = ViewBuilder::new(28, 20)
-            .faction(legatum_core::Faction::Sparta)
-            .city(1, ME, Hex::new(11, 10), 3)
-            .unit(1, ME, UnitKind::Settler, from)
-            .unit(50, ENEMY, UnitKind::Scout, Hex::new(19, 11))
-            .build();
-        v.turn = 27;
-        v.diplomacy.legacy = false;
-        let enemy_team = v.team_of(ENEMY);
-        v.diplomacy.actions.push(DiplomaticAction {
-            new_wars: Vec::new(),
-            calls: Vec::new(),
-            also_agree: Vec::new(),
-            order: Order::DeclareWar {
-                against: enemy_team,
-                breach: false,
-            },
-            effective_turn: v.turn,
-            cost: 0,
-            blocked_reason: None,
-            upkeep: 0,
-            betrayal: false,
-        });
-
-        let mut p = planner(&v);
-        p.unit_order(
-            legatum_core::UnitId(1),
-            Order::MoveUnitPath {
-                unit: legatum_core::UnitId(1),
-                path: vec![
-                    Hex::new(22, 11),
-                    Hex::new(21, 12),
-                    Hex::new(20, 13),
-                    destination,
-                ],
-                to: destination,
-                stop_on_block: true,
-            },
-        );
-        let arrival = p.settler_arrival(p.ctx.own_units[0]).unwrap();
-        assert!(from.distance(Hex::new(19, 11)) > 3);
-        assert_eq!(arrival, Hex::new(21, 12));
-        assert!(p.settler_capturable_this_turn(arrival));
-        assert!(p.snipe_exposed(arrival));
-        assert!(!p.snipe_exposed(from));
-        assert!(p.safe_campaign_tile(from));
-
-        p.guard_exposed_settlers(&[]);
-
-        assert!(p.orders.contains(&Order::SkipUnit {
-            unit: legatum_core::UnitId(1),
-        }));
-    }
-
-    #[test]
-    fn settler_recalls_toward_home_when_a_raider_reaches_its_current_tile() {
-        let from = Hex::new(8, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, Hex::new(4, 6), 3)
-            .unit(1, ME, UnitKind::Settler, from)
-            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-            .build();
-        let mut p = planner(&v);
-        p.unit_order(
-            legatum_core::UnitId(1),
-            Order::MoveUnit {
-                unit: legatum_core::UnitId(1),
-                to: Hex::new(12, 6),
-            },
-        );
-        assert!(p.settler_capturable_this_turn(from));
-        p.guard_exposed_settlers(&[]);
-        assert!(
-            p.orders.iter().any(|o| matches!(o,
-                Order::MoveUnitPath { unit: legatum_core::UnitId(1), to, stop_on_block: true, .. }
-                    if *to == Hex::new(6, 6)
-            )),
-            "{:?}",
-            p.orders
-        );
+        let (outbound, guarded) = plan(home, rival, false, site);
+        assert!(matches!(
+            outbound,
+            Order::MoveUnitPath { .. } | Order::MoveUnit { .. }
+        ));
+        assert_eq!(guarded, Order::SkipUnit { unit });
+        for to in [Hex::new(12, 6), refuge] {
+            let (outbound, guarded) = plan(home, rival, false, to);
+            assert_eq!(guarded, outbound);
+        }
+        for (enemy, defended) in [(Hex::new(1, 6), false), (rival, true)] {
+            let (outbound, guarded) = plan(home, enemy, defended, site);
+            assert_eq!(guarded, outbound);
+        }
     }
 
     #[test]
@@ -2619,71 +1950,6 @@ mod tests {
     }
 
     #[test]
-    fn road_start_extends_visible_scout_capture_reach() {
-        let scout = Hex::new(11, 6);
-        let settler = Hex::new(7, 6);
-        let mut v = ViewBuilder::new(28, 20)
-            .city(1, ME, Hex::new(4, 6), 3)
-            .unit(1, ME, UnitKind::Settler, settler)
-            .unit(50, ENEMY, UnitKind::Scout, scout)
-            .build();
-        let at = v.index(scout).unwrap();
-        v.tiles[at].road = 1;
-        let p = planner(&v);
-        assert_eq!(
-            p.turn_moves(v.units.iter().find(|u| u.id.0 == 50).unwrap()),
-            4
-        );
-        assert!(p.settler_capturable_this_turn(settler));
-    }
-
-    #[test]
-    fn capital_guard_keeps_settler_safe_near_a_peaceful_scout() {
-        let home = Hex::new(8, 6);
-        for kind in [UnitKind::Spearman, UnitKind::Archer] {
-            let mut v = ViewBuilder::new(24, 16)
-                .faction(legatum_core::Faction::Mongols)
-                .city(1, ME, home, 3)
-                .unit(1, ME, UnitKind::Settler, home)
-                .unit(2, ME, kind, home)
-                .unit(50, ENEMY, UnitKind::Scout, Hex::new(10, 6))
-                .build();
-            v.diplomacy.legacy = false;
-            let enemy_team = v.team_of(ENEMY);
-            v.diplomacy.actions.push(DiplomaticAction {
-                new_wars: Vec::new(),
-                calls: Vec::new(),
-                also_agree: Vec::new(),
-                order: Order::DeclareWar {
-                    against: enemy_team,
-                    breach: false,
-                },
-                effective_turn: v.turn,
-                cost: 0,
-                blocked_reason: None,
-                upkeep: 0,
-                betrayal: false,
-            });
-            let mut p = planner(&v);
-            p.prepare_hard_defense();
-            let settler = (*p.ctx.own_units.iter().find(|u| u.id.0 == 1).unwrap()).clone();
-            let guard = (*p.ctx.own_units.iter().find(|u| u.id.0 == 2).unwrap()).clone();
-            p.move_settler(&settler, Hex::new(4, 6));
-            p.guard_exposed_settlers(&[&guard]);
-            match p.settler_arrival(&settler) {
-                Some(arrival) => {
-                    assert_eq!(p.settler_arrival(&guard), Some(arrival), "{kind:?}");
-                }
-                None => {
-                    assert_eq!(settler.pos, home, "{kind:?}");
-                    assert_eq!(guard.pos, home, "{kind:?}");
-                    assert_eq!(p.settler_arrival(&guard), None, "{kind:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
     fn settler_advances_safely_then_replans_before_a_distant_scout() {
         let from = Hex::new(4, 6);
         let to = Hex::new(14, 6);
@@ -2716,350 +1982,6 @@ mod tests {
             moves -= cost;
         }
         assert!(path.iter().any(|h| p.snipe_exposed(*h)));
-    }
-
-    #[test]
-    fn holding_or_founding_settler_reacts_to_a_new_raider() {
-        let from = Hex::new(8, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, Hex::new(4, 6), 3)
-            .unit(1, ME, UnitKind::Settler, from)
-            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-            .build();
-        for order in [
-            Order::SkipUnit {
-                unit: legatum_core::UnitId(1),
-            },
-            Order::FoundCity {
-                unit: legatum_core::UnitId(1),
-            },
-        ] {
-            let mut p = planner(&v);
-            let policy =
-                crate::openings::OpeningPolicy::builtin(crate::openings::Opening::GreedyExpand);
-            p.opening = Some(crate::openings::OpeningPlan {
-                policy: &policy,
-                phase: crate::openings::Phase::Opening,
-                next_build: None,
-                investment: None,
-            });
-            assert!(!p.hard_defense());
-            assert!(p.settler_safety());
-            p.unit_order(legatum_core::UnitId(1), order);
-            p.guard_exposed_settlers(&[]);
-            assert!(
-                p.orders.iter().any(|o| matches!(o,
-                    Order::MoveUnitPath { unit: legatum_core::UnitId(1), to, .. }
-                        if *to == Hex::new(6, 6)
-                )),
-                "{:?}",
-                p.orders
-            );
-        }
-    }
-
-    #[test]
-    fn sixteen_seeded_surprise_war_trips_avoid_immediate_capture() {
-        for seed in 0..16 {
-            let from = Hex::new(19 + seed % 4, 10 + seed / 4);
-            let scout = Hex::new(from.q - 4, from.r);
-            let destination = Hex::new(from.q - 3, from.r);
-            let mut v = ViewBuilder::new(28, 20)
-                .faction(legatum_core::Faction::Sparta)
-                .city(1, ME, Hex::new(6, 6), 3)
-                .unit(1, ME, UnitKind::Settler, from)
-                .unit(50, ENEMY, UnitKind::Scout, scout)
-                .build();
-            v.turn = 27;
-            v.diplomacy.legacy = false;
-            let enemy_team = v.team_of(ENEMY);
-            v.diplomacy.actions.push(DiplomaticAction {
-                new_wars: Vec::new(),
-                calls: Vec::new(),
-                also_agree: Vec::new(),
-                order: Order::DeclareWar {
-                    against: enemy_team,
-                    breach: false,
-                },
-                effective_turn: v.turn,
-                cost: 0,
-                blocked_reason: None,
-                upkeep: 0,
-                betrayal: false,
-            });
-
-            let mut p = planner(&v);
-            p.decisions.peace_settler_capture = 100;
-            p.unit_order(
-                legatum_core::UnitId(1),
-                Order::MoveUnitPath {
-                    unit: legatum_core::UnitId(1),
-                    path: vec![
-                        Hex::new(from.q - 1, from.r),
-                        Hex::new(from.q - 2, from.r),
-                        destination,
-                    ],
-                    to: destination,
-                    stop_on_block: true,
-                },
-            );
-            assert!(
-                p.settler_trip_risk(from, destination) >= p.decisions.settler_risk_escort,
-                "seed {seed}"
-            );
-            assert!(!p.settler_capturable_this_turn(from), "seed {seed}");
-            p.guard_exposed_settlers(&[]);
-            let arrival = p.settler_arrival(p.ctx.own_units[0]).unwrap_or(from);
-            assert!(
-                !p.settler_capturable_this_turn(arrival),
-                "seed {seed}: {:?}",
-                p.orders
-            );
-            assert_ne!(arrival, destination, "seed {seed}");
-        }
-    }
-    fn order_of(p: &Planner<'_>, id: u32) -> Option<Order> {
-        p.orders
-            .iter()
-            .find(|o| legatum_core::rules::units::order_unit(o) == Some(legatum_core::UnitId(id)))
-            .cloned()
-    }
-
-    /// A rival with a recent surprise war on a third empire, one unseen tile beside the route,
-    /// no unit of it in sight: the 8.9.40 Byzantium T16 position (a fog-only threat).
-    fn fog_threat(mut v: PlayerView, unseen: Hex) -> PlayerView {
-        let (a, b) = (v.team_of(ENEMY), v.team_of(legatum_core::PlayerId(3)));
-        v.diplomacy
-            .relations
-            .push(legatum_core::diplomacy::Relation {
-                a: a.min(b),
-                b: a.max(b),
-                state: legatum_core::diplomacy::RelationState::War,
-                effective_turn: v.turn,
-                guarantee_until: 0,
-                version: 0,
-                security: None,
-                war_id: Some(1),
-                declarers: vec![a],
-            });
-        let i = v.index(unseen).unwrap();
-        v.tiles[i].visible = false;
-        v
-    }
-
-    /// Orders Settler 1 to `to`: east along its row one step per hex, else straight to it.
-    fn settler_trip(p: &mut Planner<'_>, to: Hex) {
-        let from = p.ctx.own_units[0].pos;
-        p.unit_order(
-            legatum_core::UnitId(1),
-            Order::MoveUnitPath {
-                unit: legatum_core::UnitId(1),
-                to,
-                path: if to.q > from.q {
-                    (from.q + 1..=to.q).map(|q| Hex::new(q, from.r)).collect()
-                } else {
-                    vec![to]
-                },
-                stop_on_block: true,
-            },
-        );
-    }
-
-    /// 8.9.40 Byzantium T16: a fog-only threat made the Settler wait in the open, two tiles from
-    /// its city, for an escort three tiles away; his Horseman stood in the fog. It goes back to
-    /// the city instead and never waits on open ground alone.
-    #[test]
-    fn a_fog_threat_never_makes_a_settler_wait_in_the_open() {
-        let home = Hex::new(4, 6);
-        let at = Hex::new(8, 6);
-        let v = fog_threat(
-            declarable(
-                ViewBuilder::new(28, 20)
-                    .city(1, ME, home, 3)
-                    .unit(1, ME, UnitKind::Settler, at)
-                    .unit(2, ME, UnitKind::Spearman, home)
-                    .build(),
-            ),
-            Hex::new(10, 5),
-        );
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.prepare_hard_defense();
-        settler_trip(&mut p, Hex::new(12, 6));
-        assert!(p.snipe_fog_risk(at, Hex::new(12, 6)) >= p.decisions.settler_risk_escort);
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert_eq!(
-            order_of(&p, 1),
-            Some(Order::MoveUnit {
-                unit: legatum_core::UnitId(1),
-                to: home
-            }),
-            "{:?}",
-            p.orders
-        );
-    }
-
-    /// Inside one of our cities the same Settler may wait for its escort.
-    #[test]
-    fn a_fog_threat_lets_a_settler_wait_inside_a_city() {
-        let home = Hex::new(4, 6);
-        let v = fog_threat(
-            declarable(
-                ViewBuilder::new(28, 20)
-                    .city(1, ME, home, 3)
-                    .city(3, ME, Hex::new(1, 6), 3)
-                    .unit(1, ME, UnitKind::Settler, home)
-                    .unit(2, ME, UnitKind::Spearman, Hex::new(1, 6))
-                    .build(),
-            ),
-            Hex::new(8, 5),
-        );
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.prepare_hard_defense();
-        settler_trip(&mut p, Hex::new(10, 6));
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert_eq!(
-            order_of(&p, 1),
-            Some(Order::SkipUnit {
-                unit: legatum_core::UnitId(1)
-            }),
-            "{:?}",
-            p.orders
-        );
-    }
-
-    /// 8.9.40 Byzantium T89: the escort called to a Settler was released the turn nothing was
-    /// in sight. A kept escort walks to where the Settler stops, never to the tile it leaves.
-    #[test]
-    fn an_escort_stays_with_its_settler_when_the_threat_read_falls_to_zero() {
-        let home = Hex::new(6, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, home, 3)
-            .unit(1, ME, UnitKind::Settler, home)
-            .unit(2, ME, UnitKind::Spearman, Hex::new(7, 6))
-            .build();
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.campaigns
-            .settler_escorts
-            .insert(legatum_core::UnitId(1), legatum_core::UnitId(2));
-        settler_trip(&mut p, Hex::new(10, 6));
-        let arrival = p.settler_arrival(p.ctx.own_units[0]).unwrap();
-        assert_ne!(arrival, home);
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert!(matches!(
-            order_of(&p, 2),
-            Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) if to == arrival
-        ));
-        assert_eq!(
-            p.campaigns.settler_escorts.get(&legatum_core::UnitId(1)),
-            Some(&legatum_core::UnitId(2))
-        );
-    }
-
-    /// An escort one step too far behind to keep up: the Settler waits in its city and the
-    /// escort steps onto the city's tile; they leave together next turn.
-    #[test]
-    fn a_kept_escort_that_cannot_keep_up_holds_the_settler_in_its_city() {
-        let home = Hex::new(6, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, home, 3)
-            .unit(1, ME, UnitKind::Settler, home)
-            .unit(2, ME, UnitKind::Spearman, Hex::new(4, 6))
-            .build();
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.campaigns
-            .settler_escorts
-            .insert(legatum_core::UnitId(1), legatum_core::UnitId(2));
-        settler_trip(&mut p, Hex::new(10, 6));
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert_eq!(
-            order_of(&p, 1),
-            Some(Order::SkipUnit {
-                unit: legatum_core::UnitId(1)
-            })
-        );
-        assert!(matches!(
-            order_of(&p, 2),
-            Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) if to == home
-        ));
-    }
-
-    /// The pair ends when the Settler is back in a city with no trip, or has founded.
-    #[test]
-    fn an_escort_is_released_when_its_settler_is_home_or_founds() {
-        let home = Hex::new(6, 6);
-        let v = ViewBuilder::new(28, 20)
-            .city(1, ME, home, 3)
-            .unit(1, ME, UnitKind::Settler, home)
-            .unit(2, ME, UnitKind::Spearman, Hex::new(5, 6))
-            .build();
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.campaigns
-            .settler_escorts
-            .insert(legatum_core::UnitId(1), legatum_core::UnitId(2));
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert!(p.campaigns.settler_escorts.is_empty());
-        assert_eq!(order_of(&p, 2), None);
-
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.campaigns
-            .settler_escorts
-            .insert(legatum_core::UnitId(1), legatum_core::UnitId(2));
-        p.unit_order(
-            legatum_core::UnitId(1),
-            Order::FoundCity {
-                unit: legatum_core::UnitId(1),
-            },
-        );
-        p.guard_exposed_settlers(&army);
-        assert!(p.campaigns.settler_escorts.is_empty());
-    }
-
-    /// 8.9.40 Byzantium T92 to T94: the nearest troop stood seven hexes off, past
-    /// `escort_search_distance` 6, so the waiting Settler called nobody. It calls the nearest
-    /// free troop that can reach it, however far.
-    #[test]
-    fn a_waiting_settler_calls_an_escort_beyond_the_search_distance() {
-        let site = Hex::new(11, 19);
-        let settler = Hex::new(12, 18);
-        let v = declarable(
-            ViewBuilder::new(30, 30)
-                .city(1, ME, Hex::new(12, 28), 3)
-                .city(3, ME, Hex::new(8, 25), 3)
-                .unit(1, ME, UnitKind::Settler, settler)
-                .unit(2, ME, UnitKind::Spearman, Hex::new(12, 28))
-                .unit(50, ENEMY, UnitKind::Cataphract, Hex::new(9, 24))
-                .build(),
-        );
-        let mut p = planner(&v);
-        p.decisions.settler_safety = 0;
-        p.prepare_hard_defense();
-        settler_trip(&mut p, site);
-        assert!(Hex::new(12, 28).distance(settler) > p.decisions.escort_search_distance);
-        let army = vec![p.ctx.own_units[1]];
-        p.guard_exposed_settlers(&army);
-        assert_eq!(
-            order_of(&p, 1),
-            Some(Order::SkipUnit {
-                unit: legatum_core::UnitId(1)
-            }),
-            "{:?}",
-            p.orders
-        );
-        assert!(matches!(
-            order_of(&p, 2),
-            Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) if to == settler
-        ));
     }
 
     /// 8.9.40 Byzantium T96: he took Athens's Settler on T17 and Athens forgot after 20 turns.

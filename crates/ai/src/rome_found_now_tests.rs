@@ -31,7 +31,6 @@ fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
     p.difficulty = AiDifficulty::Hard;
     p.decisions.roman_founders = 1;
     p.decisions.roman_soldier_route = 1;
-    p.decisions.rome_colonia = 0;
     p.decisions.rome_found_now = gene;
     p
 }
@@ -66,29 +65,92 @@ fn sites(v: &PlayerView) -> (Hex, Hex) {
     (a, b)
 }
 
+fn at_peace(mut v: PlayerView) -> PlayerView {
+    v.diplomacy.legacy = false;
+    v
+}
+
 #[test]
-fn every_veteran_founds_in_the_same_turn_at_any_city_count() {
-    // Seven cities, seven guards and two veterans: the old path stops at six cities, sends
-    // one founder a turn and needs more army than cities.
-    let base = rome(7).build();
+fn every_veteran_founds_up_to_six_cities_then_stays_a_soldier() {
+    // Four cities, four guards and two veterans: both veterans found in the same turn up to 6.
+    let base = at_peace(rome(4).build());
     let (a, b) = sites(&base);
-    let v = veteran(veteran(rome(7), 1, a, 100), 2, b, 100).build();
+    let v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
     let mut on = hard(&v, 1);
     on.plan_settlers();
     assert!(founds(&on, 1) && founds(&on, 2), "{:?}", on.orders);
-    let mut off = hard(&v, 0);
-    off.plan_settlers();
-    assert!(!founds(&off, 1) && !founds(&off, 2), "{:?}", off.orders);
+    // At 10+ cities, veterans stay as soldiers instead of founding past the cap.
+    let v10 = at_peace(veteran(veteran(rome(10), 1, a, 100), 2, b, 100).build());
+    let mut capped = hard(&v10, 1);
+    capped.plan_settlers();
+    assert!(
+        !founds(&capped, 1) && !founds(&capped, 2),
+        "{:?}",
+        capped.orders
+    );
+}
+
+#[test]
+fn one_city_rome_keeps_a_standing_army_and_respects_public_war_through_fog() {
+    // 1-city Rome with only 1 soldier (the veteran itself) refuses to spend its last soldier.
+    let base = at_peace(
+        ViewBuilder::new(48, 24)
+            .faction(Faction::Rome)
+            .city(1, ME, HOME, 3)
+            .build(),
+    );
+    let (a, _) = sites(&base);
+    let solo = at_peace(
+        veteran(
+            ViewBuilder::new(48, 24)
+                .faction(Faction::Rome)
+                .city(1, ME, HOME, 3),
+            1,
+            a,
+            100,
+        )
+        .build(),
+    );
+    let mut p_solo = hard(&solo, 1);
+    p_solo.plan_settlers();
+    assert!(
+        !founds(&p_solo, 1),
+        "must not spend only soldier: {:?}",
+        p_solo.orders
+    );
+
+    // Adding a capital guard lets 1-city Rome found at peace (leaving 1 soldier).
+    let peace_two = at_peace(veteran(rome(1), 1, a, 100).build());
+    let mut p_peace = hard(&peace_two, 1);
+    p_peace.plan_settlers();
+    assert!(
+        founds(&p_peace, 1),
+        "should found with guard at peace: {:?}",
+        p_peace.orders
+    );
+
+    // At public War with ENEMY even with zero revealed enemy cities, wartime floor (cities + 1 = 2)
+    // holds back a 2-soldier Rome from founding.
+    let war_fogged = veteran(rome(1), 1, a, 100).build();
+    assert!(war_fogged.at_war(ME, ENEMY));
+    assert!(war_fogged.cities.iter().all(|c| c.owner == ME));
+    let mut p_war = hard(&war_fogged, 1);
+    p_war.plan_settlers();
+    assert!(
+        !founds(&p_war, 1),
+        "must respect public war even when enemy cities are in fog: {:?}",
+        p_war.orders
+    );
 }
 
 #[test]
 fn a_veteran_off_a_site_walks_to_the_nearest_one_and_keeps_it() {
     // One hex short of the tight sites beside the city: it takes one a single march away.
-    let base = rome(2).build();
+    let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let start = Hex::new(a.q, a.r - 1);
     assert!(!legal(&base, start));
-    let v = veteran(rome(2), 1, start, 100).build();
+    let v = at_peace(veteran(rome(2), 1, start, 100).build());
     let mut p = hard(&v, 1);
     p.plan_settlers();
     let to = walks(&p, 1).expect("a march to a site");
@@ -109,10 +171,10 @@ fn a_veteran_off_a_site_walks_to_the_nearest_one_and_keeps_it() {
 
 #[test]
 fn a_remembered_site_that_stops_being_legal_is_replaced() {
-    let base = rome(2).build();
+    let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let start = Hex::new(a.q, a.r - 1);
-    let v = veteran(rome(2), 1, start, 100).build();
+    let v = at_peace(veteran(rome(2), 1, start, 100).build());
     let mut p = hard(&v, 1);
     // A tile inside the first city's spacing: no longer a site.
     let stale = Hex::new(HOME.q, HOME.r + 2);
@@ -125,11 +187,25 @@ fn a_remembered_site_that_stops_being_legal_is_replaced() {
 
 #[test]
 fn two_veterans_never_take_sites_inside_each_others_spacing() {
-    let base = rome(2).build();
+    let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let beside = a.neighbors()[0];
     assert!(legal(&base, beside));
-    let v = veteran(veteran(rome(2), 1, a, 100), 2, beside, 100).build();
+    // Include one extra guard so the peacetime standing-army floor lets both veterans found.
+    let v = at_peace(
+        veteran(
+            veteran(
+                rome(2).unit(99, ME, UnitKind::Spearman, Hex::new(HOME.q + 1, HOME.r)),
+                1,
+                a,
+                100,
+            ),
+            2,
+            beside,
+            100,
+        )
+        .build(),
+    );
     let mut p = hard(&v, 1);
     p.plan_settlers();
     assert!(founds(&p, 1), "{:?}", p.orders);
@@ -169,26 +245,18 @@ fn the_garrison_of_a_city_under_attack_and_a_wounded_veteran_do_not_found() {
 
 #[test]
 fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
-    // The opening siege keeps a lightly wounded veteran at the walls, not a badly hurt one.
-    let rival = Hex::new(HOME.q + 8, HOME.r);
+    // Once Rome has 3 cities, the opening siege keeps a lightly wounded veteran at the walls,
+    // not a badly hurt one (unless the city is already at 0 HP).
+    let rival = Hex::new(HOME.q + 14, HOME.r);
     let at = Hex::new(rival.q - 1, rival.r);
     for (hp, city_hp, stays) in [(70, 100, true), (40, 100, false), (40, 0, true)] {
-        let mut v = veteran(
-            ViewBuilder::new(48, 24)
-                .faction(Faction::Rome)
-                .city(1, ME, HOME, 3)
-                .city(5, ENEMY, rival, 3),
-            1,
-            at,
-            hp,
-        )
-        .build();
+        let mut v = veteran(rome(3).city(50, ENEMY, rival, 3), 1, at, hp).build();
         v.cities.iter_mut().find(|c| c.pos == rival).unwrap().hp = city_hp;
         let mut p = hard(&v, 1);
         p.decisions.rome_opening_march = 1;
         // `rome_opening_finish` rests wounded units at the siege; off, to test this rule alone.
         p.decisions.rome_opening_finish = 0;
-        p.campaigns.rome_opening_target = Some(legatum_core::CityId(5));
+        p.campaigns.rome_opening_target = Some(legatum_core::CityId(50));
         assert!(p.rome_opening_active());
         let u = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         assert_eq!(p.rome_founder_kept(u), Some(Kept::Siege));
@@ -197,23 +265,26 @@ fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
 }
 
 #[test]
-fn replacement_melee_is_trained_past_six_cities_only_with_the_gene() {
-    let melee_orders = |gene: i32| {
-        let v = rome(7).build();
-        let mut p = hard(&v, gene);
-        p.plan_cities();
-        p.orders
-            .iter()
-            .filter(|o| {
-                matches!(o, Order::SetProduction {
-                    item: legatum_core::ProductionItem::Unit { unit },
-                    ..
-                } if data::unit_class(*unit) == Some(UnitClass::Melee))
-            })
-            .count()
-    };
-    let (off, on) = (melee_orders(0), melee_orders(1));
-    assert!(on > off, "melee builds: gene off {off}, on {on}");
+fn replacement_melee_override_stops_past_early_expansion() {
+    // Past 5 cities, Rome stops forcing melee-only replacement builds so cities can invest in
+    // buildings, science, and combined arms.
+    let v = rome(6).build();
+    let mut p = hard(&v, 1);
+    p.plan_cities();
+    let melee_orders = p
+        .orders
+        .iter()
+        .filter(|o| {
+            matches!(o, Order::SetProduction {
+                item: legatum_core::ProductionItem::Unit { unit },
+                ..
+            } if data::unit_class(*unit) == Some(UnitClass::Melee))
+        })
+        .count();
+    assert_eq!(
+        melee_orders, 0,
+        "past 5 cities Rome should not force melee-only spam"
+    );
 }
 
 const FALLEN: Hex = Hex::new(HOME.q + 8, HOME.r);
@@ -242,12 +313,6 @@ fn fallen_city(recruit: Option<i32>) -> PlayerView {
     v
 }
 
-fn recruits(v: &PlayerView, gene: i32) -> Planner<'_> {
-    let mut p = hard(v, 1);
-    p.decisions.rome_recruit_captures = gene;
-    p
-}
-
 fn enter(p: &mut Planner<'_>, unit: u32) -> bool {
     p.unit_order(
         UnitId(unit),
@@ -259,62 +324,428 @@ fn enter(p: &mut Planner<'_>, unit: u32) -> bool {
 }
 
 #[test]
-fn a_recruit_in_reach_takes_the_fallen_city_in_the_veterans_place() {
+fn the_veteran_captures_the_fallen_city_itself_with_a_recruit_in_reach() {
     let v = fallen_city(Some(1));
-    let mut p = recruits(&v, 1);
-    assert!(enter(&mut p, 1));
-    assert_eq!(walks(&p, 2), Some(FALLEN), "{:?}", p.orders);
-    assert!(walks(&p, 1).is_none() && !p.has_acted(UnitId(1)));
-    // A second veteran order on the same city this turn does not follow the recruit in.
-    assert!(!enter(&mut p, 1));
-    // Gene off: the veteran captures and takes the lock.
-    let mut off = recruits(&v, 0);
-    assert!(enter(&mut off, 1));
-    assert_eq!(walks(&off, 1), Some(FALLEN));
-    assert!(walks(&off, 2).is_none());
-}
-
-#[test]
-fn the_capture_waits_one_turn_for_a_recruit_two_turns_away_then_goes_ahead() {
-    let v = fallen_city(Some(4));
-    let mut p = recruits(&v, 1);
-    assert!(!enter(&mut p, 1), "{:?}", p.orders);
-    assert_eq!(p.campaigns.rome_capture_waits, vec![(FALLEN, v.turn)]);
-    // It waited last turn: the veteran takes the city itself.
-    let mut next = recruits(&v, 1);
-    next.campaigns.rome_capture_waits = vec![(FALLEN, v.turn - 1)];
-    assert!(enter(&mut next, 1));
-    assert_eq!(walks(&next, 1), Some(FALLEN));
-}
-
-#[test]
-fn with_no_recruit_the_veteran_captures_and_a_recruit_is_never_held_back() {
-    let v = fallen_city(None);
-    let mut p = recruits(&v, 1);
+    let mut p = hard(&v, 1);
     assert!(enter(&mut p, 1));
     assert_eq!(walks(&p, 1), Some(FALLEN));
-    // The recruit's own capture order stands untouched.
-    let v = fallen_city(Some(1));
-    let mut p = recruits(&v, 1);
-    assert!(enter(&mut p, 2));
-    assert_eq!(walks(&p, 2), Some(FALLEN));
+    assert!(walks(&p, 2).is_none());
 }
 
 #[test]
-fn a_unit_one_fight_from_promotion_and_badly_hurt_counts_as_a_wounded_veteran() {
-    for (xp, hp, hurt) in [(13, 40, true), (13, 60, false), (7, 40, false)] {
-        let mut v = ViewBuilder::new(48, 24)
-            .faction(Faction::Rome)
-            .city(1, ME, HOME, 3)
-            .unit_hp(1, ME, UnitKind::Spearman, Hex::new(HOME.q + 5, HOME.r), hp)
-            .build();
-        v.units[0].xp = Some(xp);
-        let p = recruits(&v, 1);
-        assert_eq!(
-            p.rome_near_veteran_hurt(&v.units[0]),
-            hurt,
-            "xp {xp} hp {hp}"
-        );
-        assert!(!recruits(&v, 0).rome_near_veteran_hurt(&v.units[0]));
+fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
+    // Two eligible Roman Spearman veterans standing on distinct founding sites with enough
+    // Gold for both Legionary upgrades, but only 1 spare Iron: the first upgrades for the
+    // Pop-2 Legionary founding and the second falls back to founding immediately.
+    let base = at_peace(rome(4).build());
+    let (a, b) = sites(&base);
+    let mut v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
+    v.economy.gold = 500;
+    for id in [UnitId(1), UnitId(2)] {
+        let u = v.units.iter_mut().find(|u| u.id == id).unwrap();
+        u.upgrade_to = Some(UnitKind::Phalangite);
+        u.upgrade_cost = Some(100);
+        u.upgrade_need = Some(legatum_core::Resource::Iron);
+        u.upgrade_supply_blocker = None;
     }
+    v.supply.push(legatum_core::resources::SupplyView {
+        resource: legatum_core::Resource::Iron,
+        revealed_by: None,
+        revealed: true,
+        supplied: Default::default(),
+        deposits: Vec::new(),
+        used: Default::default(),
+        idle: Vec::new(),
+        held: Vec::new(),
+        spare: 1,
+    });
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    let upgrades: Vec<UnitId> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::UpgradeUnit { unit } => Some(*unit),
+            _ => None,
+        })
+        .collect();
+    let founds: Vec<UnitId> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::FoundCity { unit } => Some(*unit),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        upgrades.len(),
+        1,
+        "only one veteran should consume the 1 spare Iron: {:?}",
+        p.orders
+    );
+    assert_eq!(
+        founds.len(),
+        1,
+        "the second veteran should fall back to FoundCity: {:?}",
+        p.orders
+    );
+    assert_ne!(
+        upgrades[0], founds[0],
+        "each veteran should receive one order: {:?}",
+        p.orders
+    );
+    assert_eq!(
+        p.gold_left, 400,
+        "gold should only be deducted for the single upgrade"
+    );
+}
+
+#[test]
+fn wounded_veteran_heals_before_founding_in_order_generation_and_turn_resolution() {
+    use crate::Brain;
+    let site = Hex::new(HOME.q, HOME.r + 4);
+    let far_rival = Hex::new(HOME.q + 16, HOME.r);
+    let v = at_peace(veteran(rome(1).city(99, ENEMY, far_rival, 3), 1, site, 85).build());
+    let prior = crate::search::prior_map(&v, 1049);
+    let mut state = crate::search::determinize(&v, &prior, 1049);
+    let mut brain = crate::ScriptedBrain::with_difficulty(
+        Faction::Rome,
+        1,
+        ME,
+        legatum_core::AiDifficulty::Hard,
+    );
+
+    // Turn 1: veteran is wounded (85 HP < 100 HP) — must not issue FoundCity, and turn
+    // resolution heals it without founding a second city yet.
+    let view1 = legatum_core::player_view(&state, ME);
+    let orders1 = brain.plan(&view1);
+    assert!(
+        legatum_core::rules::validate_orders(&state, ME, &orders1).is_empty(),
+        "turn-1 orders must validate: {:?}",
+        orders1
+    );
+    assert!(
+        !orders1
+            .iter()
+            .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1))),
+        "wounded veteran at 85 HP must not issue FoundCity: {:?}",
+        orders1
+    );
+    let (next, _) =
+        legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders1)]));
+    state = next;
+    let cities_after_t1 = state.cities.values().filter(|c| c.owner == ME).count();
+    assert_eq!(
+        cities_after_t1, 1,
+        "wounded veteran must not have founded a city on turn 1"
+    );
+
+    // Once healed to full HP on the founding site, order generation issues FoundCity and
+    // turn resolution creates Rome's second city.
+    let vet = state.units.get_mut(&UnitId(1)).unwrap();
+    vet.hp = data::UNIT_HP;
+    vet.pos = site;
+    let view2 = legatum_core::player_view(&state, ME);
+    let orders2 = brain.plan(&view2);
+    assert!(
+        legatum_core::rules::validate_orders(&state, ME, &orders2).is_empty(),
+        "turn-2 orders must validate: {:?}",
+        orders2
+    );
+    assert!(
+        orders2
+            .iter()
+            .any(|o| matches!(o, Order::FoundCity { unit } if *unit == UnitId(1))),
+        "healed full-HP veteran must issue FoundCity: {:?}",
+        orders2
+    );
+    let (after_found, _) =
+        legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders2)]));
+    let cities_after_t2 = after_found
+        .cities
+        .values()
+        .filter(|c| c.owner == ME)
+        .count();
+    assert_eq!(
+        cities_after_t2, 2,
+        "turn resolution of FoundCity must create Rome's second city"
+    );
+}
+
+#[test]
+fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_enabled() {
+    let base = at_peace(rome(10).build());
+    let (a, _) = sites(&base);
+    // Level-3 veteran on a qualifying Colonia border site founds even at 10 cities (+2 VP).
+    let mut v10 = at_peace(veteran(rome(10), 1, a, 100).build());
+    v10.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .level = legatum_core::goals::COLONIA_LEVEL;
+    // Place an explored rival-owned tile 2 hexes from `a` so `a` is a known Colonia site.
+    let rival_hex = Hex::new(a.q, a.r + 2);
+    let idx = v10.index(rival_hex).unwrap();
+    v10.tiles[idx].explored = true;
+    v10.tiles[idx].owner = Some(ENEMY);
+    let mut p10 = hard(&v10, 1);
+    p10.plan_settlers();
+    assert!(
+        founds(&p10, 1),
+        "level-3 Colonia founder on a border site must found even at 10 cities: {:?}",
+        p10.orders
+    );
+
+    // Custom profile with `rome_found_now = 0`: wounded Level-3 veteran at 10 cities must NOT
+    // be pulled into Colonia-only healing/retreat when the Colonia-aware planner is disabled.
+    let mut v_wounded = v10.clone();
+    v_wounded
+        .units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .hp = 60;
+    let mut p_off = hard(&v_wounded, 1);
+    p_off.decisions.rome_found_now = 0;
+    p_off.plan_settlers();
+    assert!(
+        p_off.orders.is_empty(),
+        "disabled rome_found_now must not reserve a wounded Level-3 veteran at 10 cities: {:?}",
+        p_off.orders
+    );
+
+    // Custom profile with `rome_found_now = 0` at 6 cities: fallback founding stops at 6 cities,
+    // so a wounded Level-2 veteran must NOT be pulled into a healing skip.
+    let mut v6 = at_peace(veteran(rome(6), 1, a, 60).build());
+    v6.units
+        .iter_mut()
+        .find(|u| u.id == UnitId(1))
+        .unwrap()
+        .level = 2;
+    let mut p6_off = hard(&v6, 1);
+    p6_off.decisions.rome_found_now = 0;
+    p6_off.plan_settlers();
+    assert!(
+        p6_off.orders.is_empty(),
+        "disabled rome_found_now must not reserve a wounded Level-2 veteran at 6 cities: {:?}",
+        p6_off.orders
+    );
+
+    // Even with `rome_found_now = 1`, a wounded Level-3 veteran at 10 cities on a map with zero
+    // legal Colonia sites must NOT be pulled out of combat to heal.
+    let mut v10_no_site = v_wounded.clone();
+    v10_no_site.tiles[idx].owner = None;
+    let mut p10_no_site = hard(&v10_no_site, 1);
+    p10_no_site.plan_settlers();
+    assert!(
+        p10_no_site.orders.is_empty(),
+        "wounded Level-3 veteran at 10 cities with no legal Colonia site must stay free: {:?}",
+        p10_no_site.orders
+    );
+}
+
+#[test]
+fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
+    let mut v = at_peace(veteran(rome(2).gold(200), 1, HOME, 60).build());
+    v.cities[0].walls = true;
+    let u = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u.upgrade_to = Some(UnitKind::Phalangite);
+    u.upgrade_cost = Some(40);
+    // Test through the real caller (`plan_settlers`) so Castrum upgrade-heal runs BEFORE
+    // safe-wounded `SkipUnit` claims the veteran.
+    let mut p = hard(&v, 1);
+    p.plan_settlers();
+    assert!(
+        p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "wounded Roman veteran in a Castrum must upgrade via plan_settlers instead of SkipUnit: {:?}",
+        p.orders
+    );
+    assert!(
+        !p.orders.contains(&Order::SkipUnit { unit: UnitId(1) }),
+        "upgraded Castrum veteran must not also receive SkipUnit: {:?}",
+        p.orders
+    );
+
+    // Expenditure guard: insufficient gold must fall back to SkipUnit without upgrading.
+    let mut v_poor = v.clone();
+    v_poor.economy.gold = 10;
+    let mut p_poor = hard(&v_poor, 1);
+    p_poor.plan_settlers();
+    assert!(
+        !p_poor
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "insufficient gold must not trigger Castrum upgrade heal: {:?}",
+        p_poor.orders
+    );
+
+    // Without Walls (no Castrum), the wounded veteran must rest rather than upgrade here.
+    let mut v_open = v.clone();
+    v_open.cities[0].walls = false;
+    let mut p_open = hard(&v_open, 1);
+    p_open.plan_settlers();
+    assert!(
+        !p_open
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "unwalled city must not trigger Castrum upgrade heal: {:?}",
+        p_open.orders
+    );
+
+    // When `RomeCastrum` rule is ablated off, the Castrum upgrade heal pass must stay silent.
+    let mut v_off = v.clone();
+    v_off
+        .rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::RomeCastrum);
+    let mut p_off = hard(&v_off, 1);
+    p_off.plan_settlers();
+    assert!(
+        !p_off
+            .orders
+            .contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+        "ablated RomeCastrum must not trigger Castrum upgrade heal: {:?}",
+        p_off.orders
+    );
+}
+
+#[test]
+fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream() {
+    // 1. Neutral Spartan military unit within 8 hexes with NO known Spartan city:
+    //    must boost Masonry by +300 in research.rs.
+    let mut v_unit = at_peace(
+        rome(1)
+            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(HOME.q + 5, HOME.r))
+            .build(),
+    );
+    v_unit.turn = 10;
+    v_unit.cities[0].is_capital = true;
+    v_unit.cities[0].walls = false;
+    v_unit.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    v_unit.research.known.clear();
+    let masonry_sparta_unit = hard(&v_unit, 1).tech_value(legatum_core::TechId::Masonry);
+
+    let mut v_egypt_unit = v_unit.clone();
+    v_egypt_unit.players[ENEMY.0 as usize].faction = Faction::Egypt;
+    let masonry_egypt_unit = hard(&v_egypt_unit, 1).tech_value(legatum_core::TechId::Masonry);
+    assert!(
+        masonry_sparta_unit >= masonry_egypt_unit + 300,
+        "neutral Spartan unit near unwalled 1-city capital must boost Masonry by +300 (sparta={masonry_sparta_unit}, egypt={masonry_egypt_unit})"
+    );
+
+    // 2. Friendly/teammate Spartan city (`MATE`) and allied Spartan city must leave Masonry unchanged.
+    let mut v_mate = at_peace(
+        rome(1)
+            .city(50, crate::fixture::MATE, Hex::new(HOME.q + 8, HOME.r), 2)
+            .build(),
+    );
+    v_mate.turn = 10;
+    v_mate.cities[0].is_capital = true;
+    v_mate.cities[0].walls = false;
+    v_mate.players[crate::fixture::MATE.0 as usize].faction = Faction::Sparta;
+    v_mate.research.known.clear();
+    let masonry_mate = hard(&v_mate, 1).tech_value(legatum_core::TechId::Masonry);
+    assert_eq!(
+        masonry_mate, masonry_egypt_unit,
+        "teammate Spartan city must not trigger the Masonry rush boost"
+    );
+
+    let mut v_ally = at_peace(
+        rome(1)
+            .city(50, ENEMY, Hex::new(HOME.q + 8, HOME.r), 2)
+            .build(),
+    );
+    v_ally.turn = 10;
+    v_ally.cities[0].is_capital = true;
+    v_ally.cities[0].walls = false;
+    v_ally.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    v_ally.research.known.clear();
+    let me_team = v_ally.team_of(ME);
+    let enemy_team = v_ally.team_of(ENEMY);
+    if let Some(rel) = v_ally
+        .diplomacy
+        .relations
+        .iter_mut()
+        .find(|r| r.between(me_team, enemy_team))
+    {
+        rel.state = legatum_core::diplomacy::RelationState::Alliance;
+    } else {
+        v_ally
+            .diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: me_team,
+                b: enemy_team,
+                state: legatum_core::diplomacy::RelationState::Alliance,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 0,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            });
+    }
+    assert!(v_ally.allied(ME, ENEMY));
+    let masonry_ally = hard(&v_ally, 1).tech_value(legatum_core::TechId::Masonry);
+    assert_eq!(
+        masonry_ally, masonry_egypt_unit,
+        "allied Spartan city must not trigger the Masonry rush boost"
+    );
+
+    // 3. Production choice: neutral Spartan force within 6 hexes releases
+    //    `rome_capital_melee_stream` so the unwalled capital builds Walls when Masonry is known
+    //    (whereas a non-Spartan neutral force at the same distance keeps pumping Spearmen).
+    let mut v_prod = at_peace(
+        ViewBuilder::new(48, 24)
+            .faction(Faction::Rome)
+            .known_techs(&[legatum_core::TechId::Masonry])
+            .city(1, ME, HOME, 3)
+            .unit(100, ME, UnitKind::Spearman, HOME)
+            .unit(10, ME, UnitKind::Archer, HOME)
+            .city(60, ENEMY, Hex::new(HOME.q + 9, HOME.r), 2)
+            .unit(50, ENEMY, UnitKind::Spearman, Hex::new(HOME.q + 4, HOME.r))
+            .unit(51, ENEMY, UnitKind::Spearman, Hex::new(HOME.q + 5, HOME.r))
+            .unit(
+                52,
+                ENEMY,
+                UnitKind::Spearman,
+                Hex::new(HOME.q + 5, HOME.r + 1),
+            )
+            .build(),
+    );
+    v_prod.turn = 12;
+    v_prod.cities[0].is_capital = true;
+    v_prod.cities[0].walls = false;
+    v_prod.cities[1].visible = true;
+    v_prod.players[ME.0 as usize].army = 100;
+    v_prod.players[ENEMY.0 as usize].army = 400;
+    v_prod.players[ENEMY.0 as usize].faction = Faction::Sparta;
+    use crate::Brain as _;
+    let mut brain_sparta =
+        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+    let orders_sparta = brain_sparta.plan(&v_prod);
+    assert!(
+        orders_sparta.contains(&Order::SetProduction {
+            city: legatum_core::CityId(1),
+            item: legatum_core::ProductionItem::Building {
+                building: legatum_core::BuildingKind::Walls,
+            },
+        }),
+        "neutral Spartan force within 6 hexes must release rome_capital_melee_stream to build Walls: {orders_sparta:?}"
+    );
+
+    let mut v_prod_egypt = v_prod.clone();
+    v_prod_egypt.players[ENEMY.0 as usize].faction = Faction::Egypt;
+    let mut brain_egypt =
+        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+    let orders_egypt = brain_egypt.plan(&v_prod_egypt);
+    assert!(
+        !orders_egypt.contains(&Order::SetProduction {
+            city: legatum_core::CityId(1),
+            item: legatum_core::ProductionItem::Building {
+                building: legatum_core::BuildingKind::Walls,
+            },
+        }),
+        "non-Spartan neutral force at peace must keep rome_capital_melee_stream: {orders_egypt:?}"
+    );
 }

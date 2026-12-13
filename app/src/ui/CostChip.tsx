@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './bits';
-import type { DiplomaticAction, PlayerView } from '../types';
+import type { DiplomaticAction, Order, PlayerView } from '../types';
+import { freeGold } from '../deals';
 import './CostChip.css';
 
 /** What a pool loses: a yield or a strategic resource. */
@@ -81,10 +82,12 @@ export function ForYouLine({ tone, children }: { tone: 'cost' | 'gain' | 'note';
  * What a diplomatic action spends, all in Gold: the price of leaving an Alliance early
  * with the treasury's after-state, and an Alliance's upkeep per turn.
  * A proposal pays on acceptance, turns from now: no after-state against today's treasury.
+ * The after-state starts from the Gold left free once `orders` (the turn's other queued
+ * orders: purchases and promised Gold) are paid, as the top bar counts it.
  */
-export function diplomacySpends(action: DiplomaticAction, view: PlayerView): Spend[] {
+export function diplomacySpends(action: DiplomaticAction, view: PlayerView, orders: Order[] = []): Spend[] {
   const spends: Spend[] = [];
-  const gold = view.economy?.gold;
+  const gold = view.economy?.gold === undefined ? undefined : freeGold(view, orders);
   if (action.cost > 0) spends.push(action.order.type === 'ProposeTreaty' || gold === undefined
     ? { unit: 'Gold', amount: action.cost }
     : { unit: 'Gold', amount: action.cost, from: gold, to: gold - action.cost });

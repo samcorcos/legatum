@@ -40,19 +40,32 @@ beforeEach(async () => {
 });
 
 describe('bankruptcy warnings', () => {
-  it('names the exact unit and the negative treasury, not the per-turn income', () => {
+  it('names the unit with its faction name and nearest owned city without leaking entity ids', () => {
     view.economy.gold_per_turn.total = -7;
+    const nearby = { q: city.pos.q + 1, r: city.pos.r };
     view.economy.bankruptcy = { gold: { total: -3, parts: [['Treasury', 4], ['Unit upkeep', -7]] },
-      disband: { unit: 12, kind: 'Pikeman', pos: { q: 1, r: 2 }, city: null } };
-    expect(bankruptcyWarning(view)).toBe('Next turn −3 Gold: Reisläufer #12 will be disbanded');
+      disband: { unit: 12, kind: 'Pikeman', pos: nearby, city: null } };
+    expect(bankruptcyWarning(view)).toBe(`Next turn −3 Gold: Reisläufer near ${city.name} will be disbanded`);
+    view.economy.bankruptcy.disband!.pos = city.pos;
+    expect(disbandUnitLabel(view)).toBe(`Reisläufer in ${city.name}`);
     view.players.find((p) => p.id === view.me)!.faction = 'Byzantium';
-    expect(disbandUnitLabel(view)).toBe('Tagmatic Soldier #12');
+    view.economy.bankruptcy.disband!.pos = nearby;
+    expect(disbandUnitLabel(view)).toBe(`Tagmatic Soldier near ${city.name}`);
+    view.economy.bankruptcy.disband!.pos = { q: city.pos.q + 5, r: city.pos.r };
+    expect(disbandUnitLabel(view)).toBe(`Tagmatic Soldier (5 tiles from ${city.name})`);
+    // Missing owned cities falls back to the faction-specific unit name alone, never #id.
+    view.cities = view.cities.filter((c) => c.owner !== view.me);
+    expect(disbandUnitLabel(view)).toBe('Tagmatic Soldier');
+    expect(bankruptcyWarning(view)).not.toMatch(/#\d+/);
   });
 
-  it('identifies a completing unit by its city without inventing a unit id', () => {
+  it('identifies a completing unit by its city and avoids entity ids when the city is missing', () => {
     view.economy.bankruptcy = { gold: { total: -2, parts: [] },
       disband: { unit: null, kind: 'Archer', pos: city.pos, city: city.id } };
     expect(bankruptcyWarning(view)).toBe(`Next turn −2 Gold: Archer (completing in ${city.name}) will be disbanded`);
+    view.economy.bankruptcy.disband!.city = 9999;
+    expect(bankruptcyWarning(view)).toBe('Next turn −2 Gold: Archer (completing in a city) will be disbanded');
+    expect(disbandUnitLabel(view)).not.toMatch(/#\d+/);
   });
 
   it('does not warn for an affordable deficit or an exact-zero forecast', () => {
@@ -87,13 +100,25 @@ describe('city production warnings', () => {
     expect(idleCitiesNeedingProduction({ ...view }, [])).not.toContain(city);
   });
 
-  it('never asks for production in a city ordered razed (8.9.29 turn-102 loop)', async () => {
+  it('skips Choose production only on a city’s final raze turn (8.9.29 turn-102 loop)', async () => {
     await loadWasmModule();
     city.detail!.build_automation = null;
     city.detail!.producing = null;
     city.detail!.production_queue = [];
+    city.population = 1;
+    city.razing = false;
     expect(idleCitiesNeedingProduction({ ...view }, [])).toContain(city);
-    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id }])).not.toContain(city);
+    // Final-turn start skips Choose production.
+    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id, razing: true }])).not.toContain(city);
+    // Ongoing final tick without orders skips Choose production.
+    city.razing = true;
+    expect(idleCitiesNeedingProduction({ ...view }, [])).not.toContain(city);
+    // Queued Stop restores Choose production.
+    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id, razing: false }])).toContain(city);
+    // Multi-turn start (pop >= 2) still asks for production because the city survives this turn.
+    city.razing = false;
+    city.population = 2;
+    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id, razing: true }])).toContain(city);
   });
 
   it('shows the exact next-turn waste and storage limit', () => {
@@ -117,7 +142,11 @@ describe('city production warnings', () => {
 
   it('explains population and blocked spawn stalls', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 })).toBe(
+      'Build stalled: This build needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+    expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Settler' })).toBe(
       'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+    expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Spearman' }, 'Russia')).toBe(
+      'Build stalled: Spearman needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
       'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
     expect(productionStallText(null)).toBeNull();
@@ -196,7 +225,7 @@ describe('city strike forecast', () => {
     attacker_defense: { total: 16, parts: [['Spearman', 20], ['Wounded', -4]] } } } as unknown as BattleForecast;
   it('says the city fires back, how hard, and at whom, with both breakdowns', () => {
     const w = cityStrikeWarning(f, 'Redoubt', 'Spearman')!;
-    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the weakest unit in range.');
+    expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the unit with the least health in range.');
     expect(w.details).toContain('City 16 (City 10, Population +6) vs your defence 16 (Spearman 20, Wounded −4)');
     expect(w.deadly).toBe(false);
   });
@@ -295,7 +324,8 @@ describe('garrisoned city forecasts (core combat::city_tile_defender)', () => {
   it('names the exposed garrison of a fallen city and what destroying it does', () => {
     const f = { ...base, defender_hp: 60, garrison: { unit: 9, owner: 1, kind: 'Spearman' as const, hp: 60, shielded: false } };
     expect(garrisonHeadline(f, view, 'Epoch', false)).toBe('Epoch has fallen: you fight its Spearman garrison (60 health), and destroying it captures the city.');
-    expect(garrisonHeadline(f, view, 'Epoch', true)).toBe('Epoch has fallen: this shot hits its Spearman garrison (60 health). Only a melee attack can capture the city.');
+    expect(garrisonHeadline(f, view, 'Epoch', true)).toBe('Epoch has fallen: this shot hits its Spearman garrison (60 health).');
+    expect(garrisonHeadline(f, view, 'Epoch', true, true)).toBe('Epoch has fallen: this strike hits its Spearman garrison (60 health).');
     expect(forecastWinLabel(f, true, false, false)).toBe('kill the garrison, capture');
     expect(forecastWinLabel(f, true, true, true)).toBe('destroy the garrison');
   });
@@ -472,9 +502,20 @@ describe('reinforcement note', () => {
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
     const note = reinforcementNote(view, { ...unit, pos: neighbors(city.pos)[3] }, city.pos);
     expect(note).toContain(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison`);
-    expect(note).toContain("health absorbs the first hits");
+    expect(note).toBe(`If an enemy attacks ${city.name} this turn, your Spearman gets there first and becomes its garrison.`);
     const far = neighbors(neighbors(city.pos)[3])[3];
-    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toContain('more than one step');
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos)).toBe(`Your Spearman reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`);
+    expect(reinforcementNote(view, { ...unit, pos: far }, city.pos, 1)).toContain('becomes its garrison');
+  });
+
+  it('promises no garrison when the route arrives on a later turn (#1647)', () => {
+    const unit = { ...own(), pos: neighbors(neighbors(city.pos)[3])[3] };
+    view.units = [unit, enemyNear(neighbors(city.pos)[0])];
+    const note = reinforcementNote(view, unit, city.pos, 3);
+    expect(note).toBe(`Your Spearman reaches ${city.name} in 3 turns. Until then the city has no garrison.`);
+    expect(note).not.toContain('becomes its garrison');
+    // The touch card's path line already gives the count (#1651).
+    expect(reinforcementNote(view, unit, city.pos, 3, true)).toBe(`Your Spearman doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`);
   });
 
   it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {
@@ -567,6 +608,7 @@ describe('occupation lock experiment', () => {
 
   it('a capture forecast also warns that the capturer is locked and the city frozen', () => {
     const rival = view.players.find((p) => p.team !== view.team)!;
+    rival.cities = 2; // not its last city: elimination would lift the lock
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = { q: city.pos.q + 4, r: city.pos.r };
     const enemy = { ...city, id: city.id + 100, owner: rival.id, name: 'Tessitura', pos: target, hp: 0, occupation_lock: rival.id };
@@ -581,6 +623,27 @@ describe('occupation lock experiment', () => {
     expect(forecastModel(f, false, view, attacker, target, []).lockWarning).toBeNull();
     enemy.occupation_lock = null as never;
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
+  });
+
+  it('a capture of an empire\'s last city warns that its army turns rebel', () => {
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
+    const target = { q: city.pos.q + 5, r: city.pos.r };
+    const enemy = { ...city, id: city.id + 200, owner: rival.id, name: 'Lastholt', pos: target, hp: 0, occupation_lock: null as never };
+    view.cities.push(enemy);
+    const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 12, parts: [] },
+      win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
+    const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
+    const cities = rival.cities;
+    rival.cities = 1;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    // Elimination lifts the occupation lock, so its warning would be false here.
+    enemy.occupation_lock = rival.id as never;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();
+    expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).rebelWarning).toBeNull();
+    rival.cities = 2;
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBeNull();
+    rival.cities = cities;
   });
 });
 

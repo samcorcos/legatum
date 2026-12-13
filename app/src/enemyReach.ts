@@ -10,10 +10,10 @@
 import type { Hex, PlayerView, UnitView } from './types';
 import { neighbors, tileIndex } from './hex';
 import { isThreat } from './diplomacy';
-import { tileMoveCost } from './data';
+import { COAST_MOVES, tileMoveCost } from './data';
 
 /** Steps from `unit` to every explored, passable tile within `limit` steps (breadth-first; terrain cost is ignored: a round is one step). */
-function stepField(view: PlayerView, unit: UnitView, limit: number): Map<number, number> {
+function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: boolean): Map<number, number> {
   const steps = new Map<number, number>();
   const start = tileIndex(unit.pos, view.width, view.height);
   if (start < 0) return steps;
@@ -25,7 +25,8 @@ function stepField(view: PlayerView, unit: UnitView, limit: number): Map<number,
       for (const h of neighbors(from)) {
         const i = tileIndex(h, view.width, view.height);
         const tile = view.tiles[i];
-        if (i < 0 || steps.has(i) || !tile?.explored || tileMoveCost(tile.terrain, tile.road) === null) continue;
+        const passable = tile?.terrain === 'Coast' ? canEmbark : tileMoveCost(tile?.terrain, tile?.road) !== null;
+        if (i < 0 || steps.has(i) || !tile?.explored || !passable) continue;
         steps.set(i, step);
         next.push(h);
       }
@@ -45,7 +46,21 @@ export interface EnemyReach {
 
 export function enemyReach(view: PlayerView): EnemyReach {
   const enemies = view.units.filter((u) => u.military && u.hp > 0 && u.max_moves > 0 && isThreat(view, u.owner));
-  const fields = enemies.map((u) => ({ moves: u.max_moves, steps: stepField(view, u, Math.max(0, u.max_moves - 1)) }));
+  // Never probe hidden enemy research: only project Coast approaches for empires with a unit
+  // visibly embarked on Coast right now.
+  const visiblyEmbarkedOwners = new Set(
+    view.units
+      .filter((u) => view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast')
+      .map((u) => u.owner),
+  );
+  const fields = enemies.map((u) => {
+    const onCoast = view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast';
+    const moves = u.max_moves + (onCoast ? COAST_MOVES : 0);
+    return {
+      moves,
+      steps: stepField(view, u, Math.max(0, moves - 1), visiblyEmbarkedOwners.has(u.owner)),
+    };
+  });
   return {
     any: enemies.length > 0,
     threatened(hex, round, final = false) {

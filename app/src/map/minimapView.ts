@@ -117,14 +117,14 @@ export function viewportRect(l: MinimapLayout, v: MapViewport) {
 
 // ---- drawing ----
 
-function mix(a: string, b: string, k: number): string {
+export function mixHexColors(a: string, b: string, k: number): string {
   const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
   const ch = (p: number, s: number) => (p >> s) & 255;
   const c = (s: number) => Math.round(ch(pa, s) * (1 - k) + ch(pb, s) * k);
   return `#${((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, '0')}`;
 }
 
-function hexPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+export function traceCanvasHex(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const [x, y] = hexCorner(cx, cy, r, i);
@@ -140,7 +140,7 @@ function hexPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
 export function drawMinimapBase(ctx: CanvasRenderingContext2D, view: PlayerView, l: MinimapLayout, style: MapStyle, dpr: number, color: (p: PlayerId) => string) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Unexplored: the look's blank-map color, a shade deeper so the minimap reads apart from its panel.
-  ctx.fillStyle = mix(style.unexplored, '#6b5a3a', 0.12);
+  ctx.fillStyle = mixHexColors(style.unexplored, '#6b5a3a', 0.12);
   ctx.fillRect(0, 0, l.w, l.h);
   const r = HEX_SIZE * l.scale;
   const tiles = minimapTiles(view);
@@ -150,15 +150,15 @@ export function drawMinimapBase(ctx: CanvasRenderingContext2D, view: PlayerView,
     const key = `${terrain}${dim ? 'd' : ''}`;
     let c = fill.get(key);
     // Atlas's pastel palette is deepened a little so small hexes still read against the paper.
-    const own = mix(style.pal[terrain], '#4a3920', 0.14);
-    if (!c) fill.set(key, (c = dim ? mix(own, dimTint, 0.34) : own));
+    const own = mixHexColors(style.pal[terrain], '#4a3920', 0.14);
+    if (!c) fill.set(key, (c = dim ? mixHexColors(own, dimTint, 0.34) : own));
     return c;
   };
   // Slightly oversized hexes hide hairline seams between neighbours.
   for (const t of tiles) {
     const p = worldToMini(l, hexToPixel(t.hex, HEX_SIZE).x, hexToPixel(t.hex, HEX_SIZE).y);
     ctx.fillStyle = tint(t.terrain, t.dim);
-    hexPath(ctx, p.x, p.y, r + 0.35);
+    traceCanvasHex(ctx, p.x, p.y, r + 0.35);
     ctx.fill();
   }
   // Territory: a wash in the owner's color, then a solid edge where the owner changes.
@@ -167,7 +167,7 @@ export function drawMinimapBase(ctx: CanvasRenderingContext2D, view: PlayerView,
     const p = worldToMini(l, hexToPixel(t.hex, HEX_SIZE).x, hexToPixel(t.hex, HEX_SIZE).y);
     ctx.globalAlpha = t.dim ? 0.3 : 0.42;
     ctx.fillStyle = color(t.owner);
-    hexPath(ctx, p.x, p.y, r + 0.35);
+    traceCanvasHex(ctx, p.x, p.y, r + 0.35);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -200,16 +200,19 @@ export interface MinimapInk {
 
 /** Dots and the viewport frame over the cached base. Cheap: a blit plus a few dozen arcs. */
 export function drawMinimapOverlay(
-  ctx: CanvasRenderingContext2D, base: CanvasImageSource, view: PlayerView, l: MinimapLayout, dpr: number,
+  ctx: CanvasRenderingContext2D, base: CanvasImageSource | null, view: PlayerView, l: MinimapLayout, dpr: number,
   color: (p: PlayerId) => string, ink: MinimapInk, viewport: MapViewport | null,
   /** Own cities under attack (red) or with an army closing (amber): ringed, so the alarm shows with the camera elsewhere. */
   alarms?: ReadonlyMap<number, 'attack' | 'approach'>,
   /** A teammate's live pings: a keylined ring with four ticks in the pinger's colour, so one made off screen is findable. */
   pings?: readonly { hex: Hex; color: string }[],
+  /** When the offscreen base canvas could not be allocated, draw terrain directly onto `ctx` with this style. */
+  fallbackStyle?: MapStyle,
 ) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.drawImage(base, 0, 0);
+  if (base) ctx.drawImage(base, 0, 0);
+  else if (fallbackStyle) drawMinimapBase(ctx, view, l, fallbackStyle, dpr, color);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const at = (h: Hex) => { const p = hexToPixel(h, HEX_SIZE); return worldToMini(l, p.x, p.y); };
   const dot = (x: number, y: number, radius: number, fill: string, stroke: string, width: number) => {

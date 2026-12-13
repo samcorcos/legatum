@@ -3,6 +3,7 @@
 import math
 from pathlib import Path
 
+import web_copies
 from PIL import Image, ImageEnhance, ImageStat
 
 ROOT = Path(__file__).resolve().parents[2] / 'app/public/terrain/ground'
@@ -54,3 +55,4 @@ def desert():
 if __name__ == '__main__':
     grassland()
     desert()
+    web_copies.main()

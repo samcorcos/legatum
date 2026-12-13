@@ -185,7 +185,7 @@ fn seeded_sequences() {
     }
 }
 
-/// Small valid occupancy fixtures isolate boundaries; reserve settlers keep every player
+/// Small valid occupancy fixtures isolate boundaries; reserve cities keep every player
 /// alive during full resolve_turn, rather than bypassing elimination with a phase helper.
 fn arena(seed: u64, teams: &[u8]) -> GameState {
     let setup = GameSetup {
@@ -223,10 +223,9 @@ fn arena(seed: u64, teams: &[u8]) -> GameState {
         r.state = diplomacy::RelationState::War;
     }
     for (i, _) in teams.iter().enumerate() {
-        spawn_unit(
+        add_city(
             &mut state,
             PlayerId(i as u8),
-            UnitKind::Settler,
             Hex::from_offset(1 + i as i32 * 6, 10),
         );
     }

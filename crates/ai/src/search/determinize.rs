@@ -110,10 +110,16 @@ pub(crate) fn determinize_with(
         tile.wonder = None;
     }
     let my_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let mut any_road = false;
     for (i, t) in view.tiles.iter().enumerate().take(n) {
         let tile = &mut map.tiles[i];
         if let Some(terrain) = t.terrain {
             tile.terrain = terrain;
+            tile.river = t.river;
+            tile.road = t.road;
+            if t.road != 0 {
+                any_road = true;
+            }
             tile.ruin = t.ruin;
             tile.wonder = t.wonder;
             tile.owner = t.owner;
@@ -130,6 +136,36 @@ pub(crate) fn determinize_with(
             tile.pillaged = false;
         }
         tile.city = None;
+    }
+    if any_road {
+        map.roaded = true;
+    }
+    // Keep sampled river edges symmetric across the fog boundary: whenever an explored tile
+    // borders an unexplored tile, the known side's river bit governs both sides of the shared
+    // edge, and a known river edge never points into sampled water.
+    for (ai, t) in view.tiles.iter().enumerate().take(n) {
+        if t.terrain.is_none() {
+            continue;
+        }
+        let a = map.hex_at(ai);
+        let known_mask = map.tiles[ai].river;
+        for (dir, b) in a.neighbors().into_iter().enumerate() {
+            let Some(bi) = map.index(b) else {
+                continue;
+            };
+            if view.tiles[bi].terrain.is_some() {
+                continue;
+            }
+            let opp_bit = 1u8 << ((dir + 3) % 6);
+            if (known_mask & (1u8 << dir)) != 0 {
+                map.tiles[bi].river |= opp_bit;
+                if !map.tiles[bi].terrain.is_land() {
+                    map.tiles[bi].terrain = legatum_core::Terrain::Plains;
+                }
+            } else {
+                map.tiles[bi].river &= !opp_bit;
+            }
+        }
     }
 
     let mut state = game::blank_game(&setup, map);
@@ -275,6 +311,7 @@ pub(crate) fn determinize_with(
                     bought: None,
                     buildings: BTreeSet::new(),
                     walls_level: 0,
+                    walls_upgrades: 0,
                     walls_damage: 0,
                     hp: data::CITY_HP,
                     tiles_claimed: 0,
@@ -286,6 +323,7 @@ pub(crate) fn determinize_with(
                     walls_breached_by: None,
                     founded_turn: 1,
                     resistance: 0,
+                    razing: false,
                 },
             );
         }
@@ -671,6 +709,7 @@ pub(crate) fn determinize_with(
         s.superseded = d.superseded.clone();
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
+        s.resource_deals = d.resource_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -821,6 +860,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         hp: c.hp,
         walls: c.walls,
         walls_level: c.walls_level,
+        walls_upgrades: c.walls_upgrades,
         walls_damage: (c.walls_max_hp - c.walls_hp).max(0),
         citadel: c.citadel,
         star_fort: c.star_fort,
@@ -829,6 +869,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         walls_breached_by: live.and_then(|l| l.walls_breached_by),
         constantinople_walls: c.constantinople_walls,
         is_capital: c.is_capital,
+        razing: c.razing,
     }
 }
 
@@ -872,6 +913,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         bought: None,
         buildings,
         walls_level: c.walls_level,
+        walls_upgrades: c.walls_upgrades,
         walls_damage: (c.walls_max_hp - c.walls_hp).max(0),
         hp: c.hp,
         tiles_claimed: 0,
@@ -889,6 +931,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         walls_breached_by: c.walls_breached.then_some(me),
         founded_turn: 1,
         resistance: 0,
+        razing: c.razing,
     };
     if let Some(d) = &c.detail {
         city.food_stored = d.food_stored;
@@ -933,12 +976,17 @@ pub(crate) fn unit_from_view(u: &UnitView, view: &PlayerView) -> Unit {
         path: u.path.clone(),
         path_stop_on_block: false,
         automation: u.automation,
+        campaign: u.campaign,
+        prepared: u.prepared,
         standing_order: u.standing_order,
         needs_orders: u.needs_orders,
         blocked_turns: 0,
         attack_target: u.attack_target,
         siege: u.siege,
         xp,
+        promotions: u.promotions.clone(),
+        name: u.name.clone(),
+        record: u.record.clone().unwrap_or_default(),
         fortify: u.fortify,
         acted: false,
         created_turn: u.created_turn.unwrap_or(1),
@@ -965,12 +1013,17 @@ pub(crate) fn fresh_unit(
         path: Vec::new(),
         path_stop_on_block: false,
         automation: None,
+        campaign: None,
+        prepared: false,
         standing_order: None,
         needs_orders: false,
         blocked_turns: 0,
         attack_target: None,
         siege: false,
         xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
         fortify: 0,
         acted: false,
         created_turn: 1,
@@ -1129,12 +1182,19 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 /// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
 fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     use legatum_core::resources::{
-        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, unit_need,
+        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, fusion_waives, unit_need,
     };
+    let has_fusion = view
+        .research
+        .known
+        .contains(&legatum_core::TechId::FusionPower);
     let mut out = Vec::new();
     for c in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(d) = c.detail.as_ref() else { continue };
         for tier in SUPPLY_TIERS {
+            if has_fusion && fusion_waives(tier) {
+                continue;
+            }
             let Some(resource) = building_need(tier) else {
                 continue;
             };
@@ -1172,4 +1232,138 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     }
     out.sort_by_key(|r| r.user);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+
+    #[test]
+    fn determinize_keeps_fog_boundary_river_edges_symmetric_for_wet_and_dry_known_sides() {
+        let setup = GameSetup::all_ai(42);
+        let mut prior_state = game::new_game(&setup);
+        let mut real = prior_state.clone();
+
+        let known_wet = Hex::new(5, 5);
+        let hidden_from_wet = Hex::new(6, 5);
+        let wet_dir = known_wet.direction_to(hidden_from_wet).unwrap();
+        let wet_opp = (wet_dir + 3) % 6;
+
+        let known_dry = Hex::new(5, 6);
+        let hidden_from_dry = Hex::new(6, 6);
+        let dry_dir = known_dry.direction_to(hidden_from_dry).unwrap();
+        let dry_opp = (dry_dir + 3) % 6;
+
+        // Real world: known_wet has a river edge toward hidden_from_wet; known_dry has none.
+        real.map.get_mut(known_wet).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(known_wet).unwrap().river = 1 << wet_dir;
+        real.map.get_mut(hidden_from_wet).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(hidden_from_wet).unwrap().river = 1 << wet_opp;
+        real.map.get_mut(known_dry).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(known_dry).unwrap().river = 0;
+        real.map.get_mut(hidden_from_dry).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(hidden_from_dry).unwrap().river = 0;
+
+        // Prior disagrees on both hidden neighbors: sampled Coast with no river next to known_wet,
+        // and a phantom river edge next to known_dry.
+        prior_state.map.get_mut(hidden_from_wet).unwrap().terrain = Terrain::Coast;
+        prior_state.map.get_mut(hidden_from_wet).unwrap().river = 0;
+        prior_state.map.get_mut(hidden_from_dry).unwrap().terrain = Terrain::Plains;
+        prior_state.map.get_mut(hidden_from_dry).unwrap().river = 1 << dry_opp;
+        let prior = Prior {
+            map: prior_state.map,
+            starts: Vec::new(),
+        };
+
+        let mut pv = view::player_view(&real, PlayerId(0));
+        // Mark known_* as explored and hidden_* as unexplored.
+        for h in [known_wet, known_dry] {
+            let i = pv.index(h).unwrap();
+            pv.tiles[i].explored = true;
+            pv.tiles[i].terrain = Some(Terrain::Plains);
+            pv.tiles[i].river = real.map.get(h).unwrap().river;
+        }
+        for h in [hidden_from_wet, hidden_from_dry] {
+            let i = pv.index(h).unwrap();
+            pv.tiles[i].explored = false;
+            pv.tiles[i].terrain = None;
+            pv.tiles[i].river = 0;
+        }
+
+        let sampled = determinize(&pv, &prior, 99);
+
+        // Wet known side: hidden neighbor must have the matching opposite bit and land terrain.
+        let sw = sampled.map.get(known_wet).unwrap();
+        let shw = sampled.map.get(hidden_from_wet).unwrap();
+        assert_ne!(sw.river & (1 << wet_dir), 0);
+        assert_ne!(
+            shw.river & (1 << wet_opp),
+            0,
+            "hidden neighbor must mirror wet known river edge"
+        );
+        assert!(
+            shw.terrain.is_land(),
+            "known river edge must not point into sampled water"
+        );
+
+        // Dry known side: hidden neighbor must have its phantom opposite river bit cleared.
+        let sd = sampled.map.get(known_dry).unwrap();
+        let shd = sampled.map.get(hidden_from_dry).unwrap();
+        assert_eq!(sd.river & (1 << dry_dir), 0);
+        assert_eq!(
+            shd.river & (1 << dry_opp),
+            0,
+            "hidden neighbor must clear phantom river bit across dry known edge"
+        );
+    }
+
+    #[test]
+    fn determinize_preserves_observed_river_bridges_and_roaded_flag() {
+        let setup = GameSetup::all_ai(43);
+        let prior_state = game::new_game(&setup);
+        let mut real = prior_state.clone();
+        let a = Hex::new(4, 4);
+        let b = Hex::new(5, 4);
+        let dir = a.direction_to(b).unwrap();
+        real.map.get_mut(a).unwrap().terrain = Terrain::Plains;
+        real.map.get_mut(b).unwrap().terrain = Terrain::Plains;
+        real.map.set_river_edge(a, dir);
+        real.map.get_mut(a).unwrap().road = 1 << dir;
+        real.map.get_mut(b).unwrap().road = 1 << ((dir + 3) % 6);
+        real.map.roaded = true;
+        assert_eq!(real.map.step_cost(a, b), Some(1));
+
+        let prior = Prior {
+            map: prior_state.map,
+            starts: Vec::new(),
+        };
+        assert!(!prior.map.has_roads());
+
+        let mut pv = view::player_view(&real, PlayerId(0));
+        for h in [a, b] {
+            let i = pv.index(h).unwrap();
+            let rt = real.map.get(h).unwrap();
+            pv.tiles[i].explored = true;
+            pv.tiles[i].visible = true;
+            pv.tiles[i].terrain = Some(rt.terrain);
+            pv.tiles[i].river = rt.river;
+            pv.tiles[i].road = rt.road;
+        }
+
+        let sampled = determinize(&pv, &prior, 101);
+        assert!(
+            sampled.map.has_roads(),
+            "sampled map must set roaded when observed roads are copied"
+        );
+        assert!(
+            sampled.map.is_bridged(a, b),
+            "sampled map must preserve observed two-sided river bridge"
+        );
+        assert_eq!(
+            sampled.map.step_cost(a, b),
+            real.map.step_cost(a, b),
+            "sampled crossing cost across an observed bridge must match the real map"
+        );
+    }
 }

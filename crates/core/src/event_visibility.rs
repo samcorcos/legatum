@@ -127,6 +127,17 @@ pub fn visible_events(
                         })
                     });
                 }
+                Event::ScorchedEarth {
+                    player,
+                    improvements_destroyed,
+                    ..
+                } if !teammates.contains(player) => {
+                    return Some(VisibleEvent::Complete(Event::ScorchedEarth {
+                        player: *player,
+                        improvements_destroyed: *improvements_destroyed,
+                        strategic_destroyed: 0,
+                    }));
+                }
                 _ => {}
             }
             let visible = match event {
@@ -178,6 +189,7 @@ pub fn visible_events(
                 Event::EraObjectiveScored { .. }
                 | Event::AgeBegan { .. }
                 | Event::TreatiseBegun { .. }
+                | Event::TributeBegun { .. }
                 | Event::LevyEnded { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
@@ -196,6 +208,7 @@ pub fn visible_events(
                 | Event::TombPaused { .. }
                 | Event::TombRaised { .. }
                 | Event::SignalBroadcast { .. }
+                | Event::ScorchedEarth { .. }
                 | Event::RoadsLaid { .. }
                 | Event::WildCalled { .. }
                 | Event::MegaprojectStarted { .. }
@@ -251,13 +264,18 @@ pub fn visible_events(
                 Event::RuinExplored { owner, .. }
                 | Event::UnitAwakened { owner, .. }
                 | Event::UnitHealed { owner, .. }
+                | Event::HealStopped { owner, .. }
                 | Event::AutomationStopped { owner, .. }
+                | Event::CampaignEnded { owner, .. }
+                | Event::CampaignStalled { owner, .. }
                 | Event::UnitDisbanded { owner, .. }
                 | Event::UnitUpgraded { owner, .. }
                 | Event::SiegeBought { owner, .. }
                 | Event::WonderRaceLost { owner, .. }
                 | Event::AttackPursuit { owner, .. }
-                | Event::UnitPromoted { owner, .. } => teammates.contains(owner),
+                | Event::UnitPromoted { owner, .. }
+                | Event::UnitSpecialized { owner, .. }
+                | Event::UnitNamed { owner, .. } => teammates.contains(owner),
                 Event::SettlerCaptured {
                     from, to, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(to) || at(*pos),
@@ -278,6 +296,15 @@ pub fn visible_events(
                 Event::CityRazed {
                     from, by, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(by) || at(*pos),
+                Event::CityRazeTick {
+                    city,
+                    owner,
+                    at: pos,
+                    ..
+                } => teammates.contains(owner) || cities.contains(city) || at(*pos),
+                Event::CityBombarded {
+                    owner, by, at: pos, ..
+                } => teammates.contains(owner) || teammates.contains(by) || at(*pos),
                 Event::AircraftRebased { owner, .. } => teammates.contains(owner),
                 Event::TileClaimed { owner, tile, .. }
                 | Event::TileReleased { owner, tile, .. }
@@ -318,6 +345,23 @@ pub fn visible_events(
                 return None;
             }
             let mut event = event.clone();
+            // A no-Gold empire's Food reward (rules 144) names its receiving city: an observer
+            // outside that team who cannot see the city learns the amount, not the city.
+            if let Event::BarbarianCampCleared {
+                by: recipient,
+                food: Some(reward),
+                ..
+            }
+            | Event::TilePillaged {
+                raider: recipient,
+                food: Some(reward),
+                ..
+            } = &mut event
+                && !teammates.contains(recipient)
+                && reward.city.is_some_and(|c| !cities.contains(&c))
+            {
+                reward.city = None;
+            }
             // "From where?" only as far as the team saw: a shot from the fog keeps its attacker
             // but not the tile it came from.
             if let Event::Battle {
@@ -355,8 +399,8 @@ mod tests {
     fn enemy_movement_redacts_hidden_endpoints_and_drops_steps_behind_fog() {
         let setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
         let mut state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
-        spawn_unit(&mut state, PlayerId(0), UnitKind::Settler, Hex::new(20, 20));
-        spawn_unit(&mut state, PlayerId(2), UnitKind::Settler, Hex::new(30, 5));
+        crate::view::tests::add_city(&mut state, PlayerId(0), Hex::new(20, 20), 1);
+        crate::view::tests::add_city(&mut state, PlayerId(2), Hex::new(30, 5), 1);
         spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, Hex::new(5, 5));
         let enemy = spawn_unit(&mut state, PlayerId(2), UnitKind::Scout, Hex::new(7, 5));
         update_explored(&mut state);
@@ -427,6 +471,7 @@ mod tests {
             sack_gold: Some(1_230),
             camp: Some(Hex::new(6, 5)),
             ordered,
+            bombed: false,
             prize: false,
             walled: false,
         };
@@ -475,17 +520,25 @@ mod tests {
         let healer = spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, pos);
         spawn_unit(&mut state, PlayerId(2), UnitKind::Scout, Hex::new(6, 5));
         update_explored(&mut state);
-        let events = vec![Event::UnitHealed {
-            unit: healer,
-            owner: PlayerId(0),
-            unit_kind: UnitKind::Spearman,
-            at: pos,
-        }];
+        let events = vec![
+            Event::UnitHealed {
+                unit: healer,
+                owner: PlayerId(0),
+                unit_kind: UnitKind::Spearman,
+                at: pos,
+            },
+            Event::HealStopped {
+                unit: healer,
+                owner: PlayerId(0),
+                unit_kind: UnitKind::Spearman,
+                at: pos,
+            },
+        ];
         for player in [PlayerId(0), PlayerId(1), PlayerId(2)] {
             let view = player_view(&state, player);
             assert_eq!(
                 visible_events(&events, &view, &view).len(),
-                usize::from(player != PlayerId(2)),
+                if player == PlayerId(2) { 0 } else { 2 },
                 "{player:?}"
             );
         }
@@ -530,6 +583,7 @@ mod tests {
                 owner,
                 unit_kind: UnitKind::Scout,
                 at: hidden,
+                unit_name: None,
             },
             Event::SettlerCaptured {
                 unit: enemy,
@@ -585,6 +639,7 @@ mod tests {
             owner: PlayerId(2),
             unit_kind: UnitKind::Spearman,
             at: origin,
+            unit_name: None,
         };
         let post = Event::CityFounded {
             city: CityId(90),
@@ -736,6 +791,90 @@ mod tests {
         );
     }
 
+    /// Rules 144: a no-Gold empire's camp or pillage Food names its receiving city. A rival who
+    /// sees the camp or tile learns the amount but not a city it cannot see now (unknown or only
+    /// remembered); the recipient's team keeps the city.
+    #[test]
+    fn a_food_reward_hides_its_city_from_rivals_who_cannot_see_it() {
+        let mut state = crate::new_game(&GameSetup::standard(
+            7,
+            [Faction::India, Faction::Byzantium],
+        ));
+        let city = state.cities_of(PlayerId(2)).next().unwrap().clone();
+        // Player 0 remembers this city but has no sight of it now.
+        let idx = state.map.index(city.pos).unwrap();
+        state.players[0].explored.set(idx);
+        let len = state.map.len();
+        let tile_owner = state.map.tiles[idx].owner;
+        let memory = &mut state.players[0].tile_memory;
+        memory.resize(len, None);
+        memory[idx] = Some(crate::state::TileMemory {
+            owner: tile_owner,
+            ruin: false,
+            improved: false,
+            terrain_improvement: None,
+            pillaged: false,
+            city: Some(crate::state::CityMemory::from(&city)),
+        });
+        let seen = state
+            .units
+            .values()
+            .find(|u| u.owner == PlayerId(0))
+            .unwrap()
+            .pos;
+        let view = player_view(&state, PlayerId(0));
+        assert!(view.cities.iter().any(|c| c.id == city.id && !c.visible));
+        assert!(view.tile(seen).unwrap().visible);
+        let reward = |c: CityId| crate::events::FoodReward {
+            city: Some(c),
+            food: 50,
+        };
+        let events = [
+            Event::BarbarianCampCleared {
+                camp: 1,
+                at: seen,
+                by: PlayerId(2),
+                unit: Some(crate::UnitId(900)),
+                gold: 0,
+                bombed: false,
+                food: Some(reward(city.id)),
+            },
+            Event::TilePillaged {
+                raider: PlayerId(2),
+                unit: crate::UnitId(900),
+                unit_kind: UnitKind::Horseman,
+                owner: PlayerId(0),
+                city: None,
+                at: seen,
+                improvement: crate::types::ImprovementKind::Mine,
+                gold: 0,
+                healed: 0,
+                food: Some(reward(CityId(999))),
+            },
+        ];
+        let raw = serde_json::to_value(visible_events(&events, &view, &view)).unwrap();
+        assert_eq!(
+            raw.as_array().unwrap().len(),
+            2,
+            "both actions stay visible"
+        );
+        for e in raw.as_array().unwrap() {
+            assert_eq!(
+                e["food"],
+                serde_json::json!({ "food": 50 }),
+                "amount kept, city hidden: {e}"
+            );
+        }
+        // The recipient's own team sees the city.
+        let own = player_view(&state, PlayerId(2));
+        let raw = serde_json::to_value(visible_events(&events, &own, &own)).unwrap();
+        assert_eq!(
+            raw[0]["food"]["city"],
+            serde_json::to_value(city.id).unwrap()
+        );
+        assert_eq!(raw[1]["food"]["city"], serde_json::json!(999));
+    }
+
     #[test]
     fn explored_enemy_cities_do_not_make_growth_public() {
         let state = crate::new_game(&GameSetup::standard(
@@ -822,5 +961,50 @@ mod tests {
         let own = visible_events(&[event], &owner_view, &owner_view);
         assert_eq!(own.len(), 1);
         assert_eq!(serde_json::to_value(&own[0]).unwrap()["gold"], 70);
+    }
+
+    #[test]
+    fn scorched_earth_hides_owner_tech_dependent_strategic_supply_from_other_teams() {
+        let state = crate::new_game(&GameSetup::standard(
+            7,
+            [Faction::Russia, Faction::Byzantium],
+        ));
+        let event = Event::ScorchedEarth {
+            player: PlayerId(0),
+            improvements_destroyed: 21,
+            strategic_destroyed: 3,
+        };
+        let owner_view = player_view(&state, PlayerId(0));
+        let ally_view = player_view(&state, PlayerId(1));
+        let rival_view = player_view(&state, PlayerId(2));
+
+        let own = visible_events(std::slice::from_ref(&event), &owner_view, &owner_view);
+        assert_eq!(own.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&own[0]).unwrap()["improvements_destroyed"],
+            21
+        );
+        assert_eq!(
+            serde_json::to_value(&own[0]).unwrap()["strategic_destroyed"],
+            3
+        );
+
+        let ally = visible_events(std::slice::from_ref(&event), &ally_view, &ally_view);
+        assert_eq!(ally.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&ally[0]).unwrap()["strategic_destroyed"],
+            3
+        );
+
+        let rival = visible_events(&[event], &rival_view, &rival_view);
+        assert_eq!(rival.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&rival[0]).unwrap()["improvements_destroyed"],
+            21
+        );
+        assert_eq!(
+            serde_json::to_value(&rival[0]).unwrap()["strategic_destroyed"],
+            0
+        );
     }
 }

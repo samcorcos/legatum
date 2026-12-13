@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { explorationFixture } from '../test/explorationFixture';
+import { explorationFixture, keepAliveInCorners } from '../test/explorationFixture';
 import { spawnUnit } from './fixtureEngine';
 import { fromOffset } from '../hex';
 import { contextFromViews, formatEvents } from '../format';
@@ -35,7 +35,7 @@ function fixture(attackerXp: number) {
   s.terrain.fill('Plains'); s.ruin.fill(0);
   for (const p of s.players) p.explored.fill(1);
   s.players[1].isHuman = true; s.setup.players[1].is_human = true;
-  s.units[0].pos = fromOffset(1, 1); s.units[1].pos = fromOffset(0, 0); s.units[2].pos = fromOffset(19, 9);
+  s.units[0].pos = fromOffset(1, 1); keepAliveInCorners(s);
   const soldier = spawnUnit(s, 0, 'Spearman', fromOffset(6, 4), false);
   soldier.xp = attackerXp;
   const ranger = spawnUnit(s, 0, 'Archer', fromOffset(5, 3), false);
@@ -76,9 +76,9 @@ describe('WASM promotion behavior', () => {
     const { soldier, ranger, enemy } = r.ids;
     expect(r.forecastBefore!.attacker_strength.parts.some(([l]) => l.startsWith('Promotion'))).toBe(false);
     expect(r.melee.filter((e) => e.type === 'UnitPromoted')).toEqual([
-      { type: 'UnitPromoted', unit: soldier, owner: 0, unit_kind: 'Spearman', level: 1, at: fromOffset(6, 4) },
+      { type: 'UnitPromoted', unit: soldier, owner: 0, unit_kind: 'Spearman', level: 1, healed: 20, at: fromOffset(6, 4) },
     ]);
-    expect(r.lines).toContain('Your Spearman was promoted to level 1 (+10% strength)');
+    expect(r.lines).toContain('Your Spearman was promoted to level 1 (+10% strength, +20 health)');
     expect(r.forecastAfter!.attacker_strength.parts[1]).toEqual(['Level 1: +10%', 2]);
     expect(r.shotForecast!.ranged).toBe(true);
     // 13 + 4 melee attack; the Archer's shot is 20/15 + 1 + 1 = 3; the enemy defended twice: 3 + 2.
@@ -90,5 +90,76 @@ describe('WASM promotion behavior', () => {
 
   it.skipIf(!available)('wasm matches the fixtureClient exactly', () => {
     (expect(play('wasm')).toMatchSnapshot(), void (play('fixtureClient')));
+  });
+
+  it.skipIf(!available)('projects pending PromoteUnit (perk) in single and combined forecasts to match turn resolution', () => {
+    const { s, soldier, ranger, enemy } = fixture(16);
+    s.units.find((u) => u.id === soldier)!.hp = 70;
+    const client = makeCore();
+    client.load(coreFixture(s));
+    const target = fromOffset(7, 4);
+    const pending = [{ unit: soldier, perk: 'Shock' as const }];
+
+    const single = client.forecast(0, soldier, target, 'Melee', pending)!;
+    expect(single.attacker_hp).toBe(70);
+    expect(single.attacker_strength.parts.some(([l]) => l === 'Shock (+15%)')).toBe(true);
+
+    const combined = client.combinedForecast(0, target, [
+      { unit: ranger, kind: 'Ranged' },
+      { unit: soldier, kind: 'Melee' },
+    ], 1, [], pending)!;
+    const soldierWave = combined.attacks.find((a) => a.unit === soldier)!;
+    expect(soldierWave.damage_to_defender).toBeGreaterThan(0);
+
+    // Resolve PromoteUnit + MoveUnit and verify exact damage parity with single forecast.
+    client.endTurn({
+      0: [
+        { type: 'PromoteUnit', unit: soldier, perk: 'Shock' },
+        { type: 'MoveUnit', unit: soldier, to: target },
+      ],
+    });
+    const after = client.view(0);
+    const enemyAfter = after.units.find((u) => u.id === enemy)!;
+    const soldierAfter = after.units.find((u) => u.id === soldier)!;
+    expect(100 - enemyAfter.hp).toBe(single.expected_damage_to_defender);
+    expect(70 - soldierAfter.hp).toBe(single.expected_damage_to_attacker);
+  });
+
+  it.skipIf(!available)('includes a 2-move unit with queued Vanguard in a 3-tile combined charge preview and matches resolution', async () => {
+    const { reachesThisTurn, combinedAttacksAt } = await import('../map/battlePreview');
+    const { s, soldier, ranger, enemy } = fixture(90);
+    const spearman = s.units.find((u) => u.id === soldier)!;
+    spearman.pos = fromOffset(4, 4); // 3 tiles away from enemy at (7, 4)
+    spearman.promotions = ['Bulwark', 'HoldTheLine'];
+    const client = makeCore();
+    client.load(coreFixture(s));
+    const view = client.view(0);
+    const target = fromOffset(7, 4);
+
+    // Without queued Vanguard, a 2-move Spearman cannot reach 3 tiles away this turn.
+    const ordersWithout = [
+      { type: 'MoveUnit' as const, unit: soldier, to: target },
+      { type: 'RangedAttack' as const, unit: ranger, target },
+    ];
+    expect(reachesThisTurn(view, soldier, target, ordersWithout)).toBe(false);
+
+    // With queued Vanguard, reachesThisTurn and combinedAttacksAt include the 3-tile charge.
+    const ordersWith = [
+      { type: 'PromoteUnit' as const, unit: soldier, perk: 'Vanguard' as const },
+      ...ordersWithout,
+    ];
+    expect(reachesThisTurn(view, soldier, target, ordersWith)).toBe(true);
+    const attacks = combinedAttacksAt(view, target, ordersWith);
+    expect(attacks.some((a) => a.unit === soldier && a.kind === 'Melee')).toBe(true);
+
+    const combined = client.combinedForecast(0, target, attacks, 1, [], [{ unit: soldier, perk: 'Vanguard' }])!;
+    expect(combined.attacks.length).toBe(2);
+    const forecastTotal = combined.attacks.reduce((sum, w) => sum + w.damage_to_defender, 0);
+
+    client.endTurn({ 0: ordersWith });
+    const after = client.view(0);
+    const enemyAfter = after.units.find((u) => u.id === enemy);
+    const actualDmg = enemyAfter ? 100 - enemyAfter.hp : 100;
+    expect(actualDmg).toBe(Math.min(100, forecastTotal));
   });
 });

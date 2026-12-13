@@ -34,6 +34,8 @@ pub struct ScriptedBrain {
     pub(crate) strategy_switches: Vec<crate::opponents::StrategySwitch>,
     pub(crate) threat_log: Vec<crate::threat::ThreatEvent>,
     pub(crate) campaigns: crate::campaign::CampaignMemory,
+    /// Current-turn Roman veterans committed to a founding action by `plan_rome_found_now`.
+    pub(crate) rome_founders_now: BTreeSet<UnitId>,
     /// Replanning the same observation starts from the same campaign state. An
     /// actual turn advance commits the preceding decision to persistent memory.
     planning_campaigns: Option<(u32, crate::campaign::CampaignMemory)>,
@@ -43,9 +45,6 @@ pub struct ScriptedBrain {
     /// Hard+Search: plan review points are decided by rollouts (`search`). None, the default,
     /// is plain Hard.
     pub search: Option<crate::search::SearchConfig>,
-    /// Search rollouts have no search hook but must play the same Sparta war policy as the
-    /// live searched seat; plain Hard keeps its proven plan and tactical thresholds.
-    sparta_search_policy: bool,
     pub(crate) search_log: Vec<crate::search::SearchEvent>,
     /// Rollout-only policy level (0 = full scripted Hard; see `SearchConfig::rollout_policy`).
     /// Never set on a brain that plays the real game.
@@ -60,46 +59,106 @@ pub struct ScriptedBrain {
 }
 
 #[cfg(test)]
-mod sparta_search_policy_tests {
+mod sparta_war_policy_tests {
     use super::*;
 
     #[test]
-    fn plain_hard_keeps_prior_war_policy_but_search_rollouts_keep_the_new_one() {
-        let mut brain =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
-        brain.decisions.sparta_conquest_bundle = 1;
-        brain.decisions.sparta_force_campaign = 1;
-        brain.decisions.sparta_march_min_hp = 20;
-        brain.decisions.sparta_capture_heal_forecast = 1;
-        brain.decisions.sparta_search_only = 1;
-        let hard = brain.planner_decisions();
-        assert_eq!(hard.sparta_force_campaign, 0);
-        assert_eq!(hard.sparta_march_min_hp, 30);
-        assert_eq!(hard.sparta_capture_heal_forecast, 0);
-
-        let searched = brain.with_search(crate::search::SearchConfig::default());
-        for decisions in [
-            searched.planner_decisions(),
-            searched.rollout_copy().planner_decisions(),
-        ] {
-            assert_eq!(decisions.sparta_force_campaign, 1);
-            assert_eq!(decisions.sparta_march_min_hp, 20);
-            assert_eq!(decisions.sparta_capture_heal_forecast, 1);
-        }
-    }
-
-    #[test]
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
-        // Playtest 8.8.1 and the war scenarios: plain Hard Sparta never declared with five
-        // Spearmen against a one-city Germany (Sparta's First Blood 0/64; 64/64 with the
-        // policy). The default now gives plain Hard the same war genes as Hard + Search.
+        // Hard Sparta retune (Refs #1050): keeps sparta_rome_opening / sparta_chain_opening and
+        // capture-heal valuation while clearing legacy pre-upkeep war-bloat overrides and raising
+        // the recovery floor to 50.
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
         let hard = brain.planner_decisions();
-        assert_eq!(hard.sparta_force_campaign, 1);
-        assert_eq!(hard.sparta_conquest_bundle, 1);
-        assert_eq!(hard.sparta_march_min_hp, 20);
+        assert_eq!(hard.sparta_force_campaign, 0);
+        assert_eq!(hard.sparta_conquest_bundle, 0);
+        assert_eq!(hard.sparta_march_min_hp, 50);
+        assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
+        assert_eq!(hard.army_hard_extra, 2);
+    }
+
+    #[test]
+    fn hard_sparta_retune_leaves_easy_and_normal_unchanged() {
+        let blank = crate::AiParams {
+            schema: 1,
+            name: "empty".into(),
+            ..Default::default()
+        };
+        let builtin = crate::AiParams::builtin();
+        for (label, hard, normal, easy) in [
+            (
+                "with_difficulty",
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard),
+                ScriptedBrain::with_difficulty(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                ),
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Easy),
+            ),
+            (
+                "with_params(blank)",
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &blank,
+                ),
+            ),
+            (
+                "with_params(builtin)",
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &builtin,
+                ),
+            ),
+        ] {
+            assert_eq!(hard.base, crate::params::HARD_SPARTA_BASE_KNOBS, "{label}");
+            assert_eq!(normal.base, Knobs::for_faction(Faction::Sparta), "{label}");
+            assert_eq!(easy.base, Knobs::for_faction(Faction::Sparta), "{label}");
+            for other in [normal, easy] {
+                let d = other.planner_decisions();
+                assert_eq!(d.army_hard_extra, 4, "{label}");
+                assert_eq!(d.sparta_force_campaign, 1, "{label}");
+                assert_eq!(d.sparta_conquest_bundle, 1, "{label}");
+                assert_eq!(d.sparta_march_min_hp, 20, "{label}");
+                assert_eq!(d.recover_hp, 20, "{label}");
+            }
+        }
     }
 }
 
@@ -130,7 +189,165 @@ mod swiss_playbook_difficulty_tests {
         assert_eq!(normal.settler_chain_priority, 500);
         assert_eq!(normal.settler_min_site_score, 60);
     }
+
+    #[test]
+    fn hard_rome_retune_leaves_easy_and_normal_unchanged() {
+        let blank: crate::AiParams =
+            serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
+        let builtin = crate::AiParams::builtin();
+        let stock = Knobs::for_faction(Faction::Rome);
+        let stock_dec = crate::DecisionParams::builtin_for(Faction::Rome);
+
+        for (label, hard, normal, easy) in [
+            (
+                "with_difficulty",
+                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard),
+                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal),
+                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Easy),
+            ),
+            (
+                "with_params(blank)",
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &blank,
+                ),
+            ),
+            (
+                "with_params(builtin)",
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Hard,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Normal,
+                    &builtin,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::Easy,
+                    &builtin,
+                ),
+            ),
+        ] {
+            assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
+            assert_eq!(hard.decisions.walls_near_enemy_bonus, 150, "{label}");
+
+            assert_eq!(normal.base, stock, "{label}");
+            assert_eq!(normal.decisions, stock_dec, "{label}");
+            assert_eq!(easy.base, stock, "{label}");
+            assert_eq!(easy.decisions, stock_dec, "{label}");
+        }
+    }
 }
+
+/// Below this health a player campaign member may move away from its target (Hard pulls it back
+/// to heal); at or above it the leash keeps it on the target.
+const CAMPAIGN_HEAL_HP: i32 = 50;
+
+/// The same leash as `campaign_plan`, on the look-ahead's orders: a healthy member the search
+/// would move farther from the target than it stands, or keep idle where the planner has it
+/// act, plays its planner orders (`base`) instead. A member below `CAMPAIGN_HEAL_HP` may still
+/// be pulled back to heal or held.
+pub(crate) fn leash_search_orders(
+    view: &PlayerView,
+    target: legatum_core::CityId,
+    found: Vec<Order>,
+    base: Vec<Order>,
+) -> Vec<Order> {
+    let unit = legatum_core::rules::units::order_unit;
+    let Some(pos) = view.cities.iter().find(|c| c.id == target).map(|c| c.pos) else {
+        return base;
+    };
+    let healthy = |id: UnitId| {
+        view.units
+            .iter()
+            .find(|u| u.id == id)
+            .filter(|u| u.hp >= CAMPAIGN_HEAL_HP)
+    };
+    let acts = |o: &Order| {
+        matches!(
+            o,
+            Order::MoveUnit { .. }
+                | Order::MoveUnitPath { .. }
+                | Order::RangedAttack { .. }
+                | Order::Pillage { .. }
+        )
+    };
+    let acting =
+        |orders: &[Order], id: UnitId| orders.iter().any(|o| unit(o) == Some(id) && acts(o));
+    let mut strays: BTreeSet<UnitId> = found
+        .iter()
+        .filter_map(|o| match o {
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => healthy(*unit)
+                .filter(|u| to.distance(pos) > u.pos.distance(pos))
+                .map(|u| u.id),
+            _ => None,
+        })
+        .collect();
+    // Nor does a healthy member sit out a turn the planner would have it act: the rollouts
+    // can't see the defender's Gold or purchases, so sparing its wounds looks free when it
+    // delays the capture.
+    strays.extend(
+        base.iter()
+            .filter_map(unit)
+            .filter(|id| healthy(*id).is_some() && acting(&base, *id) && !acting(&found, *id)),
+    );
+    found
+        .into_iter()
+        .filter(|o| unit(o).is_none_or(|u| !strays.contains(&u)))
+        .chain(
+            base.into_iter()
+                .filter(|o| unit(o).is_some_and(|u| strays.contains(&u))),
+        )
+        .collect()
+}
+
+/// The player campaign look-ahead's budget: up to 512 rollouts of 8 turns for the battle at the
+/// target, 8 per candidate (2 to screen), a soft cap of `cap_ms` on the caller's clock (read
+/// between batches of 8 rollouts), and a turn sooner worth `CAMPAIGN_TURN_WEIGHT` Production.
+pub fn campaign_search_config() -> crate::training::TrainingConfig {
+    crate::training::TrainingConfig {
+        rollouts: 8,
+        screen: 2,
+        max_rollouts_per_battle: 512,
+        horizon: 8,
+        cap_ms: 2_000,
+        max_battles: 1,
+        turn_weight: CAMPAIGN_TURN_WEIGHT,
+        source: "campaign".into(),
+        ..Default::default()
+    }
+}
+
+/// What a turn sooner is worth to a campaign's look-ahead, in Production (Hard's battle search
+/// uses 15). Its rollouts can't see the defender's Gold, so they expect the city to fall sooner
+/// than it does; at 15, holding a turn to spare wounds looked free and the lab took fewer cities.
+const CAMPAIGN_TURN_WEIGHT: i64 = 600;
 
 impl ScriptedBrain {
     /// Run Hard's existing tactical planner on a small arena view, without asking its
@@ -158,6 +375,194 @@ impl ScriptedBrain {
         self.finish(view, p)
     }
 
+    /// Player campaigns (#1431): Hard's tactical planner pinned on `target`, for `members`
+    /// only. Only members get orders; nothing is bought, upgraded or spent; no difficulty lapse.
+    /// A leash keeps the force on the objective: a member never moves farther from the target
+    /// than where it stands now. Hard's planner may still want a member elsewhere (a strike on
+    /// another target, a staging tile out of the city's fire); the leash drops that move and the
+    /// member marches on, or attacks, the target instead. Below half health a member may still
+    /// pull back to heal. Members are not held back to wait for stragglers (that cost captures and units in
+    /// the combat lab); an army that happens to gather earns the Prepared assault bonus in core.
+    /// (A first version ran Hard's committed strike operation, `operation.rs`; it took fewer
+    /// cities with twice the losses in the combat lab, so it was dropped.)
+    pub fn campaign_orders(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+    ) -> Vec<Order> {
+        self.campaign_plan(view, target, members).orders
+    }
+
+    /// `campaign_orders` with the campaign's phase, for the player's campaign card.
+    pub fn campaign_plan(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+    ) -> CampaignPlan {
+        let status = campaign_status(view, target, members);
+        let Some(city) = view.cities.iter().find(|c| c.id == target) else {
+            return CampaignPlan {
+                orders: Vec::new(),
+                ..status
+            };
+        };
+        let pos = city.pos;
+        let mut p = Planner::new(view, self.knobs, self.faction, self.seed);
+        p.difficulty = self.difficulty;
+        p.decisions = self.planner_decisions();
+        let _ = p.conquest_city.set(Some(target));
+        p.plan_military();
+        p.dedupe_first_steps();
+        p.supported_defence_orders();
+        let here = |id: UnitId| view.units.iter().find(|u| u.id == id).map(|u| u.pos);
+        // A healthy member never moves away from the target: Hard may want it elsewhere (a strike
+        // on another target, a staging tile out of the city's fire), and the leash drops that move
+        // and sends it at the target instead. A member below `CAMPAIGN_HEAL_HP` keeps Hard's move,
+        // which may pull it back to heal.
+        let mut leashed: Vec<UnitId> = Vec::new();
+        let orders = std::mem::take(&mut p.orders)
+            .into_iter()
+            .filter(|o| {
+                legatum_core::rules::units::order_unit(o).is_some_and(|u| members.contains(&u))
+            })
+            .filter(|o| match o {
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                    let hurt = view
+                        .units
+                        .iter()
+                        .any(|u| u.id == *unit && u.hp < CAMPAIGN_HEAL_HP);
+                    let kept =
+                        hurt || here(*unit).is_some_and(|at| to.distance(pos) <= at.distance(pos));
+                    if !kept {
+                        leashed.push(*unit);
+                    }
+                    kept
+                }
+                Order::UpgradeUnit { .. }
+                | Order::UpgradeSiege { .. }
+                | Order::DisbandUnit { .. } => false,
+                _ => true,
+            })
+            .collect::<Vec<_>>();
+        // Hard's planner may keep a member back as a city's garrison or a reserve. A campaign
+        // member is the player's to send: one still outside the gathering ring with nothing to do
+        // marches on the city instead (a member in its own city included), and so does one the
+        // leash stopped, wherever it stands (beside the city, that is an attack).
+        let acts = |o: &Order| {
+            matches!(
+                o,
+                Order::MoveUnit { .. }
+                    | Order::MoveUnitPath { .. }
+                    | Order::RangedAttack { .. }
+                    | Order::Pillage { .. }
+            )
+        };
+        let idle: Vec<UnitId> = members
+            .iter()
+            .copied()
+            .filter(|id| {
+                view.units.iter().any(|u| {
+                    u.id == *id
+                        && u.owner == view.me
+                        // The view's `moves_left` is what last turn left; the coming turn refreshes it.
+                        && u.max_moves > 0
+                        && u.occupation_lock.is_none()
+                        && (leashed.contains(id)
+                            || u.pos.distance(pos) > legatum_core::campaigns::GATHER_RADIUS)
+                })
+            })
+            .filter(|id| {
+                !orders
+                    .iter()
+                    .any(|o| legatum_core::rules::units::order_unit(o) == Some(*id) && acts(o))
+            })
+            .collect();
+        let mut orders: Vec<Order> = orders
+            .into_iter()
+            .filter(|o| {
+                legatum_core::rules::units::order_unit(o).is_none_or(|u| !idle.contains(&u))
+            })
+            .collect();
+        orders.extend(
+            idle.into_iter()
+                .map(|unit| Order::MoveUnit { unit, to: pos }),
+        );
+        CampaignPlan { orders, ..status }
+    }
+
+    /// `campaign_orders` with a look-ahead: once members are in reach of the city, the battle
+    /// search (`training.rs`) tries other orders for each member and plays every candidate a few
+    /// turns ahead, keeping the one that takes the city soonest at the least cost. It searches a
+    /// state built from the seat's own view (`search::determinize`), so it sees nothing the player
+    /// cannot. `cfg` sets its budget. Only members get orders.
+    pub fn campaign_search_orders(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+        cfg: &crate::training::TrainingConfig,
+        clock: &dyn Fn() -> u64,
+    ) -> Vec<Order> {
+        let base = self.campaign_orders(view, target, members);
+        let seed = self.seed ^ u64::from(view.turn);
+        let prior = crate::search::prior_map(view, seed);
+        let state = crate::search::determinize(view, &prior, seed);
+        let only: BTreeSet<UnitId> = members.iter().copied().collect();
+        let cfg = crate::training::TrainingConfig {
+            campaign: members.to_vec(),
+            ..cfg.clone()
+        };
+        let mut run = crate::training::TrainingRun::with_units(
+            &state,
+            BTreeMap::from([(view.me, base.clone())]),
+            &cfg,
+            &[],
+            |b| b.city == Some(target),
+            Some(&only),
+        );
+        if run.is_done() {
+            return base;
+        }
+        let start = clock();
+        while !run.step(8, clock().saturating_sub(start)) {}
+        let unit = legatum_core::rules::units::order_unit;
+        let mut result = run.finish(clock().saturating_sub(start));
+        let found: Vec<Order> = result
+            .orders
+            .remove(&view.me)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|o| unit(o).is_some_and(|u| only.contains(&u)))
+            .collect();
+        leash_search_orders(view, target, found, base)
+    }
+
+    /// `campaign_plan` with the look-ahead's orders (`campaign_search_orders` on
+    /// `campaign_search_config`): what the game plays for a player campaign. `clock` (ms) softly
+    /// enforces the config's time cap, read between batches of 8 rollouts; the best orders found
+    /// by then are played.
+    pub fn campaign_search_plan(
+        &self,
+        view: &PlayerView,
+        target: legatum_core::CityId,
+        members: &[UnitId],
+        clock: &dyn Fn() -> u64,
+    ) -> CampaignPlan {
+        let status = campaign_status(view, target, members);
+        CampaignPlan {
+            orders: self.campaign_search_orders(
+                view,
+                target,
+                members,
+                &campaign_search_config(),
+                clock,
+            ),
+            ..status
+        }
+    }
+
     /// Faction knobs scaled for `difficulty` (see `difficulty.rs`).
     pub fn with_difficulty(
         faction: Faction,
@@ -165,9 +570,12 @@ impl ScriptedBrain {
         player: PlayerId,
         difficulty: AiDifficulty,
     ) -> Self {
-        let knobs = difficulty::scale_knobs(Knobs::for_faction(faction), difficulty);
+        let base = crate::params::builtin_base(faction, difficulty);
+        let knobs = difficulty::scale_knobs(base, difficulty);
         Self {
             difficulty,
+            base,
+            decisions: crate::DecisionParams::builtin_for_difficulty(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, knobs)
         }
     }
@@ -182,8 +590,8 @@ impl ScriptedBrain {
     ) -> Self {
         Self {
             difficulty,
-            base: params.base(faction),
-            decisions: params.decisions(faction),
+            base: params.base_for(faction, difficulty),
+            decisions: params.decisions_for(faction, difficulty),
             ..Self::with_knobs(faction, seed, player, params.knobs(faction, difficulty))
         }
     }
@@ -207,10 +615,10 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: Default::default(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: true,
             search: None,
-            sparta_search_policy: false,
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -222,7 +630,6 @@ impl ScriptedBrain {
     /// Hard+Search: this brain decides its plan review points by rollouts.
     pub fn with_search(mut self, config: crate::search::SearchConfig) -> Self {
         self.search = Some(config);
-        self.sparta_search_policy = true;
         self
     }
 
@@ -249,6 +656,7 @@ impl ScriptedBrain {
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
             // A rollout copy never searches, but keeps pricing its plans the same way.
@@ -261,13 +669,11 @@ impl ScriptedBrain {
                     postures: false,
                     triggers: false,
                     stances: false,
-                    tactics: false,
                     joint_tactics: false,
                     value_fn: false,
                     win_plan: false,
                     ..c
                 }),
-            sparta_search_policy: self.sparta_search_policy,
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
@@ -282,18 +688,6 @@ impl ScriptedBrain {
     pub fn set_operation(&mut self, operation: crate::operation::Operation) {
         self.campaigns.operation = Some(operation);
         self.planning_campaigns = None;
-    }
-
-    /// Offline labels: keep this seat's observations and active plan, but review it now.
-    /// No live seat calls this; the copied memory is changed only inside a diagnostic search.
-    #[doc(hidden)]
-    pub fn offline_review_copy(&self, turn: u32) -> Self {
-        let mut copy = self.rollout_copy();
-        if let Some(plan) = copy.campaigns.plan.active.as_mut() {
-            plan.review_turn = turn;
-        }
-        copy.campaigns.plan.searched.clear();
-        copy
     }
 
     /// The map-generation sample `index` for unexplored terrain (fixed for the whole game).
@@ -333,6 +727,11 @@ impl ScriptedBrain {
 
     pub(crate) fn planner_decisions(&self) -> crate::DecisionParams {
         let mut decisions = self.decisions;
+        // Easy and Normal preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
+        if self.difficulty != AiDifficulty::Hard {
+            decisions.unit_preservation = 100;
+            decisions.veteran_value_percent = 0;
+        }
         // The third Swiss playbook level was measured for Hard alone. Easy and Normal keep
         // the level-two Settler valuation even when Hard Switzerland uses level three.
         if self.faction == Faction::Switzerland
@@ -340,17 +739,6 @@ impl ScriptedBrain {
             && decisions.swiss_playbook >= 3
         {
             decisions.swiss_playbook = 2;
-        }
-        if self.faction == Faction::Sparta
-            && decisions.sparta_search_only > 0
-            && !self.sparta_search_policy
-        {
-            decisions.sparta_conquest_bundle = 0;
-            decisions.sparta_force_campaign = 0;
-            decisions.sparta_strike_min_hp = 50;
-            decisions.sparta_expedition_min_hp = 60;
-            decisions.sparta_march_min_hp = 30;
-            decisions.sparta_capture_heal_forecast = 0;
         }
         decisions.for_faction(self.faction)
     }
@@ -365,8 +753,6 @@ impl ScriptedBrain {
         p.plan_diplomacy();
         p.pass("execute_snipe");
         p.execute_snipe();
-        p.pass("execute_field_strike");
-        p.execute_field_strike();
         p.pass("plan_egress");
         p.plan_egress();
         p.plan_research();
@@ -383,6 +769,7 @@ impl ScriptedBrain {
         p.plan_raze();
         p.pass("plan_settlers");
         p.plan_settlers();
+        p.plan_rome_peace_siege_buys();
         p.pass("stalk_settlers");
         p.stalk_settlers();
         p.pass("refresh_stale_nominee");
@@ -398,9 +785,6 @@ impl ScriptedBrain {
         p.pass("guard_capital");
         p.guard_capital();
         p.enforce_purchase_generation();
-        p.pass("siege_deadline");
-        p.enforce_siege_deadlines();
-        p.record_fund_deliveries();
         p.release_retiring_units();
         p.pass("end");
         p
@@ -455,7 +839,6 @@ impl ScriptedBrain {
         p.prepare_hard_defense();
         p.note_city_sightings();
         p.start_second_front();
-        p.choose_short_objective();
         p.review_operation();
         p.update_roster();
         p.reconcile_campaign();
@@ -715,10 +1098,10 @@ impl ScriptedBrain {
             strategy_switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
+            rome_founders_now: self.rome_founders_now.clone(),
             planning_campaigns: self.planning_campaigns.clone(),
             plan_layer: self.plan_layer,
             search: self.search,
-            sparta_search_policy: self.sparta_search_policy,
             search_log: self.search_log.clone(),
             fast: self.fast,
             oracle: self.oracle.clone(),
@@ -805,8 +1188,31 @@ impl ScriptedBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
+        self.suggest_deal_gold_with_resources(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            &[],
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
+    /// Read-only valuation query with optional strategic resource lease terms.
+    #[allow(clippy::too_many_arguments)]
+    pub fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
         if view.finished {
-            return crate::DealSuggestion::Refused;
+            return crate::DealSuggestion::Refused { reason: None };
         }
         let affordable = crate::supply::affordable(view);
         let mut copy = self.quote_copy();
@@ -819,39 +1225,14 @@ impl ScriptedBrain {
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
-        p.suggest_deal_gold(
+        p.suggest_deal_gold_with_resources(
             from_team,
             kind,
             gold_per_turn,
+            resources,
             max_payer_gold,
             max_receiver_gold,
         )
-    }
-
-    /// Diagnostics: per own city this turn, the conqueror alarm, the neighbour-fall warning,
-    /// the local defence
-    /// it is weighed against, the exposure to the top threat and whether a rival's border
-    /// threat is assessed there. Works on a copy: memory is untouched.
-    #[doc(hidden)]
-    pub fn alarm_diagnosis(&self, view: &PlayerView) -> Vec<(legatum_core::CityId, [i32; 5])> {
-        let affordable = crate::supply::affordable(view);
-        let p = self.planner_through_plan(&affordable, false);
-        p.ctx
-            .own_cities
-            .iter()
-            .map(|c| {
-                (
-                    c.id,
-                    [
-                        p.conqueror_alarm(c),
-                        p.neighbour_fall_power(c),
-                        p.local_defense(c),
-                        i32::from(p.threat_exposure(c)),
-                        i32::from(p.assessed_border_threat(c.pos)),
-                    ],
-                )
-            })
-            .collect()
     }
 }
 
@@ -880,11 +1261,12 @@ impl ScriptedBrain {
         let affordable = crate::supply::affordable(view);
         let mut orders = self.plan_staged(&affordable, trace);
         let before = trace.before(&orders);
-        crate::goal_actions::with_goal_actions(
+        crate::goal_actions::with_goal_actions_for_difficulty(
             &affordable,
             &mut orders,
             self.decisions.goal_open_end > 0,
             &self.decisions,
+            self.difficulty == AiDifficulty::Hard,
         );
         trace.stage(
             "goal-actions",
@@ -1003,7 +1385,11 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        self.campaigns = p.campaigns.clone();
+        let byz_city_buy_reserve = p.city_buy_savings;
+        let campaigns = p.campaigns.clone();
+        let rome_founders_now = p.rome_founders_now.clone();
+        self.campaigns = campaigns;
+        self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
@@ -1031,6 +1417,7 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
+                self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
                 let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
                 trace.stage(
                     "win-plan-macro",
@@ -1045,15 +1432,12 @@ impl ScriptedBrain {
         // Hard+Search tactics: the engaged units' orders this turn are searched.
         match self
             .search
-            .filter(|c| (c.tactics || c.joint_tactics) && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
         {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) = if config.joint_tactics {
-                    crate::search::joint_tactics::choose(self, &config, view, orders)
-                } else {
-                    crate::search::tactics::choose(self, &config, view, orders)
-                };
+                let (orders, event) =
+                    crate::search::joint_tactics::choose(self, &config, view, orders);
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",
@@ -1113,6 +1497,28 @@ impl Brain for ScriptedBrain {
             from_team,
             kind,
             gold_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
+    fn suggest_deal_gold_with_resources(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        ScriptedBrain::suggest_deal_gold_with_resources(
+            self,
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
             max_payer_gold,
             max_receiver_gold,
         )
@@ -1260,17 +1666,14 @@ pub(crate) struct Planner<'a> {
     pub(crate) roman_founder: Option<UnitId>,
     /// Gene `rome_found_now`: the Roman veterans founding or walking to their site this turn.
     pub(crate) rome_founders_now: BTreeSet<UnitId>,
-    /// Gene `rome_recruit_captures`: lock cities a veteran stood aside from this turn.
-    pub(crate) rome_capture_aside: Vec<Hex>,
-    /// Gene `rome_colonia`: the Roman veteran sent to found the Colonia Victrix this turn.
-    pub(crate) colonia_founder: Option<UnitId>,
-    /// Gene `rome_colonia`: cities the would-be founder stood aside from this turn
-    /// (`colonia_lock_guard`): it does not follow another unit in.
-    pub(crate) colonia_aside: Vec<Hex>,
     /// Gold not yet committed this turn.
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
     pub gpt_committed: i32,
+    /// Outgoing strategic resource supply committed this turn by accepted demands or outgoing offers.
+    pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
+    /// Incoming strategic resource supply already accepted or requested this turn (for marginal bid pricing).
+    pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
     /// A funded objective may save toward its next purchase after emergency defense.
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -1283,13 +1686,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
     /// `safe_campaign_tile` per tile index (it reads the same fixed facts as `exposure_key`).
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
-    /// Visible military tiles from which a rival could intercept a Settler next turn.
-    /// The player view is fixed for this planning pass.
-    pub(crate) settler_intercept: std::cell::OnceCell<Vec<bool>>,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
-    /// The one fund chosen from this turn's fogged view and routed plan.
-    pub(crate) named_fund: std::cell::OnceCell<Option<crate::gold_hold::NamedFund>>,
     pub work_plan: Option<crate::investment::WorkPlan>,
     /// Decision policy only; the planner still receives exactly the same fogged view.
     pub difficulty: AiDifficulty,
@@ -1413,7 +1811,6 @@ impl<'a> Planner<'a> {
             city_attacks: Default::default(),
             defense_clocks: Default::default(),
             held_gold: Default::default(),
-            named_fund: Default::default(),
             declaration_routes: Default::default(),
             shared_routes: None,
             approach_reach: Default::default(),
@@ -1463,18 +1860,16 @@ impl<'a> Planner<'a> {
             escort_sites: Vec::new(),
             roman_founder: None,
             rome_founders_now: BTreeSet::new(),
-            rome_capture_aside: Vec::new(),
-            colonia_founder: None,
-            colonia_aside: Vec::new(),
             gold_left: view.economy.gold,
             gpt_committed: 0,
+            resource_committed: BTreeMap::new(),
+            resource_bought_committed: BTreeMap::new(),
             faction_goal_savings: 0,
             siege_savings: 0,
             city_buy_savings: 0,
             age_card_savings: 0,
             exposure_memo: Default::default(),
             safe_memo: Default::default(),
-            settler_intercept: Default::default(),
         }
     }
 
@@ -1521,26 +1916,10 @@ impl<'a> Planner<'a> {
         self.acted.remove(&unit);
     }
 
-    /// Gene `rome_recruit_captures`: take back this turn's order for `unit` so it can be given
-    /// another (`rome_found_now.rs::rome_capture_guard`).
-    pub(crate) fn release_unit_order(&mut self, unit: UnitId) {
-        self.orders
-            .retain(|o| legatum_core::rules::units::order_unit(o) != Some(unit));
-        self.acted.remove(&unit);
-    }
-
     /// Issue a unit-action order, unless the unit already has one. Returns whether it was issued.
     pub fn unit_order(&mut self, unit: UnitId, order: Order) -> bool {
         if self.has_acted(unit) {
             return false;
-        }
-        // Gene `rome_recruit_captures`: a recruit, not a veteran, takes the occupation lock.
-        if let Some(placed) = self.rome_capture_guard(unit, &order) {
-            return placed;
-        }
-        // Rome's Colonia founder never walks into an occupation lock (`goal_colonia.rs`).
-        if let Some(placed) = self.colonia_lock_guard(unit, &order) {
-            return placed;
         }
         if !self.acted.insert(unit) {
             return false;
@@ -1651,8 +2030,34 @@ impl<'a> Planner<'a> {
         )
     }
 
+    /// Whether this empire uses no Gold (`FactionRule::IncaMita`).
+    pub(crate) fn no_gold(&self) -> bool {
+        legatum_core::data::no_gold_rules(
+            self.view().rule_experiments.faction_rules_off,
+            self.faction,
+        )
+    }
+
+    /// Total net Food surplus per turn across all non-resisting owned cities (after population
+    /// upkeep and Mit'a army Food upkeep), matching `goals::inca_net_food`.
+    pub(crate) fn inca_net_food(&self) -> i32 {
+        self.ctx
+            .own_cities
+            .iter()
+            .filter_map(|c| {
+                c.detail
+                    .as_ref()
+                    .filter(|d| d.resistance == 0)
+                    .map(|d| d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population)
+            })
+            .sum()
+    }
+
     /// Gold the AI keeps in hand before buying or upgrading.
     pub fn gold_reserve(&self) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         self.ordinary_gold_reserve()
             .max(self.faction_goal_savings)
             .max(self.siege_savings)
@@ -1691,6 +2096,9 @@ impl<'a> Planner<'a> {
     /// `ordinary_gold_reserve`, with `goal` false leaving out the Swiss hoard's saving (gene
     /// `modern_army`: refitting an obsolete army is defence, not routine spending).
     pub(crate) fn ordinary_gold_reserve_with(&self, goal: bool) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
         let defender = if self.hard_defense() && self.decisions.neighbour_fall > 0 {
             self.ctx.own_cities.iter().filter(|c| self.neighbour_fall_power(c) > 0)
                 .filter_map(|c| c.detail.as_ref())
@@ -1785,5 +2193,181 @@ impl<'a> Planner<'a> {
                 .saturating_add(1)
                 .min(i32::MAX as u32) as i32
         })
+    }
+}
+
+#[cfg(test)]
+mod inca_net_food_tests {
+    use super::*;
+    use legatum_core::{Faction, GameSetup, Hex, PlayerId, Terrain, UnitKind};
+
+    #[test]
+    fn ai_inca_net_food_skips_resisting_cities_matching_core() {
+        let setup = GameSetup::standard(7, [Faction::Inca, Faction::Rome]);
+        let mut s = legatum_core::game::new_game(&setup);
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Grassland;
+            t.river = 0;
+            t.resource = None;
+            t.wonder = None;
+            t.ruin = false;
+            t.owner = None;
+            t.city = None;
+        }
+        s.cities.clear();
+        s.units.clear();
+        let s1 =
+            legatum_core::game::spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(4, 4));
+        let c1 = legatum_core::rules::cities::found_city(&mut s, s1, &mut vec![]).unwrap();
+        s.cities.get_mut(&c1).unwrap().population = 2;
+        let s2 =
+            legatum_core::game::spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(12, 6));
+        let c_res = legatum_core::rules::cities::found_city(&mut s, s2, &mut vec![]).unwrap();
+        {
+            let cr = s.cities.get_mut(&c_res).unwrap();
+            cr.population = 3;
+            cr.resistance = 3;
+        }
+        let view = legatum_core::view::player_view(&s, PlayerId(0));
+        let p = Planner::new(&view, Knobs::for_faction(Faction::Inca), Faction::Inca, 0);
+        assert_eq!(
+            p.inca_net_food(),
+            legatum_core::goals::inca_net_food(&s, PlayerId(0)),
+            "AI inca_net_food must ignore resisting pop-3 city just like core goals::inca_net_food"
+        );
+    }
+}
+
+/// Where a player campaign stands (#1431), for its card and the map tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CampaignPhase {
+    /// No member is in place yet.
+    March,
+    /// Some members are in place, the rest still on the way.
+    Gather,
+    /// The army has gathered, or a member is fighting next to the city.
+    Assault,
+}
+
+/// A player campaign's orders for this turn and its phase.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CampaignPlan {
+    pub orders: Vec<Order>,
+    pub phase: CampaignPhase,
+    /// Members within `campaigns::GATHER_RADIUS` of the city.
+    pub in_place: u32,
+    /// Living members.
+    pub total: u32,
+}
+
+/// The phase of the campaign against `target` with these `members` (no orders).
+pub fn campaign_status(
+    view: &PlayerView,
+    target: legatum_core::CityId,
+    members: &[UnitId],
+) -> CampaignPlan {
+    let pos = view.cities.iter().find(|c| c.id == target).map(|c| c.pos);
+    let alive: Vec<&UnitView> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && members.contains(&u.id))
+        .collect();
+    let in_place = pos.map_or(0, |pos| {
+        alive
+            .iter()
+            .filter(|u| u.pos.distance(pos) <= legatum_core::campaigns::GATHER_RADIUS)
+            .count()
+    }) as u32;
+    let record = view.campaigns.iter().find(|c| c.city == target);
+    let engaged = pos.is_some_and(|pos| alive.iter().any(|u| u.pos.distance(pos) <= 1));
+    let phase = if record.is_some_and(|c| c.gathered) || engaged {
+        CampaignPhase::Assault
+    } else if in_place > 0 {
+        CampaignPhase::Gather
+    } else {
+        CampaignPhase::March
+    };
+    CampaignPlan {
+        orders: Vec::new(),
+        phase,
+        in_place,
+        total: alive.len() as u32,
+    }
+}
+
+#[cfg(test)]
+mod campaign_search_leash_tests {
+    use super::*;
+    use legatum_core::{CityId, GameState, PlayerId, player_view};
+
+    const ME: PlayerId = PlayerId(0);
+    const TARGET: CityId = CityId(31);
+    const MEMBER: UnitId = UnitId(198);
+
+    /// The recorded campaign of `tests/fixtures/campaign-leash-t131.md`, with member 198 at `hp`.
+    fn view(hp: i32) -> (PlayerView, Hex, Hex) {
+        let mut state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
+            &include_bytes!("../tests/fixtures/campaign-leash-t131.json.gz")[..],
+        ))
+        .unwrap();
+        state.units.get_mut(&MEMBER).unwrap().hp = hp;
+        let view = player_view(&state, ME);
+        let city = view.cities.iter().find(|c| c.id == TARGET).unwrap().pos;
+        let at = state.units[&MEMBER].pos;
+        let away = at
+            .neighbors()
+            .into_iter()
+            .max_by_key(|h| h.distance(city))
+            .unwrap();
+        assert!(away.distance(city) > at.distance(city));
+        (view, city, away)
+    }
+
+    #[test]
+    fn a_healthy_member_the_search_sends_away_plays_the_planner_order() {
+        let (view, city, away) = view(100);
+        let found = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: away,
+        }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found, base.clone()),
+            base
+        );
+    }
+
+    #[test]
+    fn a_healthy_member_the_search_holds_back_plays_the_planner_order() {
+        let (view, city, _) = view(100);
+        let found = vec![Order::SkipUnit { unit: MEMBER }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found, base.clone()),
+            base
+        );
+    }
+
+    #[test]
+    fn a_hurt_member_may_pull_back_to_heal() {
+        let (view, city, away) = view(CAMPAIGN_HEAL_HP - 1);
+        let found = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: away,
+        }];
+        let base = vec![Order::MoveUnit {
+            unit: MEMBER,
+            to: city,
+        }];
+        assert_eq!(
+            leash_search_orders(&view, TARGET, found.clone(), base),
+            found
+        );
     }
 }

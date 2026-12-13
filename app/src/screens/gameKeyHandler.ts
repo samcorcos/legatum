@@ -6,6 +6,7 @@ import { useAdvisor } from '../ui/advisorModel';
 import { toggleOverlay } from '../map/overlays';
 import { airState, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
+import { pendingAirOrder } from '../orders';
 import {
   toggleAutoExploreSelected,
   cancelSelected,
@@ -40,7 +41,7 @@ export function handleAircraftKey(e: KeyboardEvent) {
     const plane = selectedPlane;
     if (plane) {
       const key = e.key.toLowerCase();
-      const hasOrder = validOrders.some((order) => 'plane' in order && order.plane === plane.id);
+      const hasOrder = !!pendingAirOrder(validOrders, plane.id);
       if (key === ' ' || key === 'f') {
         e.preventDefault();
         e.stopPropagation();
@@ -48,6 +49,12 @@ export function handleAircraftKey(e: KeyboardEvent) {
           const state = airState(view, selectedCity, plane, validOrders, s.airHeld[view.me]);
           (key === 'f' && state.kind !== 'ready' ? s.sleepAir : s.holdAir)(plane.id);
         }
+        return;
+      }
+      if (key === 'h') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!hasOrder) s.healAir(plane.id);
         return;
       }
       if (key === 's') {
@@ -80,25 +87,25 @@ export function handleAircraftKey(e: KeyboardEvent) {
 export function handleGameKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
   const s = useGame.getState();
-  // Observer mode: Space toggles Play/Pause, Left/Right step back/forward, L toggles Turn Report, Esc closes overlays/selection.
+  // Observer mode: Space toggles Play/Pause, F fits world, H toggles clean HUD, L toggles Turn Report, Esc restores HUD or closes overlays.
   if (s.observer.active) {
     if (e.key === ' ') {
       e.preventDefault();
       s.observerTogglePlay();
       return;
     }
-    if (e.key === 'ArrowLeft') {
+    if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
-      s.observerStepBack();
+      s.observerFitWorld();
       return;
     }
-    if (e.key === 'ArrowRight') {
+    if (e.key === 'h' || e.key === 'H') {
       e.preventDefault();
-      s.observerStepForward();
+      s.observerToggleCleanHud();
       return;
     }
     if (e.key === 'l' || e.key === 'L') {
-      toggleLastTurnReport();
+      if (!s.observer.cleanHud) toggleLastTurnReport();
       return;
     }
     if ((e.key === '[' || e.key === ']') && s.reportOpen && s.report) {
@@ -106,6 +113,10 @@ export function handleGameKey(e: KeyboardEvent) {
       return;
     }
     if (e.key === 'Escape') {
+      if (s.observer.cleanHud) {
+        s.observerSetCleanHud(false);
+        return;
+      }
       const map = document.querySelector<HTMLElement>('[data-game-map]');
       if (map && e.target !== map && e.target !== document.body) { map.focus({ preventScroll: true }); return; }
       if (s.reportOpen && s.report) s.set({ reportOpen: false });
@@ -166,7 +177,7 @@ export function handleGameKey(e: KeyboardEvent) {
       if (e.shiftKey) readyAndPass();
       else if (!s.ready[s.seat]) {
         const view = s.views?.[s.seat];
-        if (view && pendingDecisions(view, s.orders[s.seat], s.errors[s.seat], s).length) s.nextDecision();
+        if (view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).length) s.nextDecision();
         else if (view) readyAndPass();
       }
       break;
@@ -194,7 +205,7 @@ export function handleGameKey(e: KeyboardEvent) {
       const city = s.selection?.kind === 'city' ? view?.cities.find((c) => c.id === s.selection?.id && c.owner === view.me) : undefined;
       if (view && city) {
         e.preventDefault();
-        const focus = cityAutomationFocus(city.id, view, s.orders[s.seat]);
+        const focus = cityAutomationFocus(city.id, view, s.orders[s.seat] ?? []);
         s.editOrders((orders) => setCityAutomation(orders, city.id, focus ? null : 'Economy'));
       }
       break;

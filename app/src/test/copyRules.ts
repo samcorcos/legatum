@@ -22,6 +22,7 @@ export interface CopyRule {
 export const BANNED: CopyRule[] = [
   { pattern: /\bbarbarians destroy\b/i, reason: 'a city barbarians break into is burned; one result, one name (UI review, 2026-12-05)', instead: '"barbarians burn it"', source: true },
   { pattern: /\bnever assault\b/i, reason: 'false since rules 99: raiders attack cities without Walls (plain-language review, 2026-12-05)', instead: '"A city without Walls can be burned, or looted if it is a capital"', source: true },
+  { pattern: /\bcivic buildings?\b/i, reason: 'the sheets and Guide say non-military buildings; one thing, one name (plain-language review, 2026-12-08)', instead: '"non-military buildings"', source: true },
   { pattern: /\bXP\b/, reason: 'gamer abbreviation; the game says experience (2026-12-04)', instead: '"experience" ("12/30 Experience" in a stat)', source: true },
   { pattern: /\bmovement points?\b|\bmove cost\b/i, reason: 'the game counts moves (2026-12-04)', instead: '"moves", "costs 2 moves"', source: true },
   { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit in or next to the city"', source: true },
@@ -141,7 +142,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\ban (Coal|Stone|Copper|Niter|Silicon)\b/, reason: 'wrong article', instead: '"a Coal deposit"', source: true },
   { pattern: /\ban (?:Uni(?:versity|versal|on|form|que|ts?\b|fied|ty)|Eu)/, reason: 'wrong article: these vowel letters sound like "you" (2026-10-31 UI review: "an University")', instead: '"a University", "a European"', source: true },
   { pattern: /\ba (?!Uni|Eu|One\b)[AEIOU][a-z]/, reason: 'wrong article before a generated unit or building name (8.9.7 UI review, 2026-10-21: "a Infantry")', instead: 'an a/an helper: "an Infantry"' },
-  { pattern: /\bper (?:Granary|Workshop|Library|Market) family\b/, reason: 'the code\'s grouping on a technology card (8.9.23 UI review: "+1 Food per Granary family")', instead: '"+1 Food for each Granary and Mill"' },
+  { pattern: /\bper (?:Granary|Workshop|Library|Market|University) family\b/, reason: 'the code\'s grouping on a technology card (8.9.23 UI review: "+1 Food per Granary family")', instead: '"+1 Food for each Granary and Mill"' },
   { pattern: /\bring-2\b/, reason: 'a distance in rings (8.9.23 UI review: "claims ring-2 tile")', instead: '"its best tile 2 tiles out"' },
   { pattern: /\+1 VP \(permanent\)/, reason: '"permanent" in brackets for a point that is kept (8.9.23 UI review)', instead: '"+1 VP, kept for good"', source: true },
   { pattern: /\bFactory\/Ruhr\b/, reason: 'both factions\' building names in one label (8.9.23 UI review)', instead: 'the viewer\'s own name: "Factories +2 Production", "Ruhr Foundries +2 Production"', source: true },
@@ -198,4 +199,5 @@ export const EXCEPTIONS: { text: string; rule: string; why: string }[] = [
   { text: 'standing regiments', rule: 'regiments', why: 'lore: the tagmata were regiments' },
   { text: 'trip-hammer', rule: 'hammer', why: 'lore: a real machine' },
   { text: 'Spartan citizens', rule: 'citizens', why: 'lore: the Spartiates were citizens; this is history, not a city\'s population' },
+  { text: ') vs ', rule: 'long', why: 'a battle\'s "Strength A (parts) vs B (parts)" breakdown is a number readout, not a sentence; a veteran with two perks runs past 30 tokens' },
 ];

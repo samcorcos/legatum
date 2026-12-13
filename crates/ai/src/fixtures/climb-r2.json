@@ -46,15 +46,12 @@
     "decision.relative_city_percent",
     "decision.recover_hp",
     "decision.value_first_target",
-    "decision.force_mix",
     "decision.war_pressure",
     "decision.conquest_enabled",
     "decision.conquest_min_cities",
     "decision.conquest_home_distance",
     "decision.conquest_path_len",
     "decision.conquest_runaway_percent",
-    "decision.siege_exempt",
-    "decision.early_walled_skip",
     "decision.campaign_range",
     "decision.switch_margin",
     "decision.min_seat_war_odds",
@@ -75,7 +72,6 @@
     "decision.war_lean",
     "decision.peace_lean",
     "decision.settler_raid",
-    "decision.border_raid",
     "decision.second_front_siege_price",
     "decision.rival_redeclare_percent",
     "decision.peace_withdraw_price",
@@ -89,9 +85,6 @@
     "decision.campaign_contain_only",
     "decision.scout_front",
     "decision.leader_commit",
-    "decision.war_garrison",
-    "decision.peace_retaliation",
-    "decision.settler_safety",
-    "decision.peace_scout_danger"
+    "decision.settler_safety"
   ]
 }

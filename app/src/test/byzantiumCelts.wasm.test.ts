@@ -4,9 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Faction, Order } from '../types';
 import { distance, fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, loadFixturePair } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -35,12 +33,7 @@ function city(s: MState, owner: number, col: number, row: number) {
   return c;
 }
 
-function pair(s: MState) {
-  refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-  const core = makeCore(); core.load(coreFixture(s));
-  return { fixtureClient, core };
-}
+const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
   beforeAll(async () => {

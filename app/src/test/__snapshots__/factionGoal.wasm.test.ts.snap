@@ -167,7 +167,7 @@ exports[`faction goal progress: core behavior > is null once the goal is done, a
       "kind": "GreatWork",
       "of": 0,
     },
-    2,
+    1,
   ],
   [
     {

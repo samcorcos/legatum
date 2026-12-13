@@ -56,7 +56,7 @@ fn the_tech_table_has_seven_eras_with_rising_costs_and_a_strict_gate() {
     assert!(economy::tech_available(&s, P, TechId::Masonry));
     // Finishing the Ancient era opens the Classical one, and only that one.
     crate::rules::test_support::know_eras_before(&mut s, P, 1);
-    assert!(economy::tech_available(&s, P, TechId::Mathematics));
+    assert!(economy::tech_available(&s, P, TechId::IronWorking));
     assert!(
         !economy::tech_available(&s, P, TechId::Masonry),
         "already known"
@@ -167,11 +167,10 @@ fn relay_forecast_requires_the_full_paid_project() {
         );
         cities::produce(&mut s, id, 1, &mut Vec::new());
         scoring::update(&mut s, &mut Vec::new());
-        assert!(
-            scoring::vp(&s, P)
-                .iter()
-                .any(|(source, vp)| matches!(source, VpSource::GreatWork { of: P }) && *vp == 2)
-        );
+        assert!(scoring::vp(&s, P).iter().any(|(source, vp)| matches!(
+            source,
+            VpSource::GreatWork { of: P }
+        ) && *vp == scoring::GREAT_WORK_VP));
     }
 }
 
@@ -201,8 +200,11 @@ fn family_inheritance_preserves_faction_identity() {
 
 #[test]
 fn building_upgrade_quotes_match_paid_completion() {
-    // Egypt's buildings use Food and cannot be bought; its own tests cover that route.
-    for faction in Faction::ALL.into_iter().filter(|f| *f != Faction::Egypt) {
+    // Egypt's buildings use Food and Inca uses no Gold; their own tests cover those routes.
+    for faction in Faction::ALL
+        .into_iter()
+        .filter(|f| !matches!(f, Faction::Egypt | Faction::Inca))
+    {
         for tier in [BuildingKind::Forge, BuildingKind::Factory] {
             let mut s = fixture(&[0, 1]);
             s.player_mut(P).faction = faction;

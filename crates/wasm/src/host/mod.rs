@@ -20,7 +20,7 @@ use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
     GameSetup, GameState, Order, PlayerId, forecast_attack_mode, forecast_city_assault,
-    player_view, validate_orders,
+    forecast_combined_attack_with_departing, player_view, validate_orders,
 };
 use protocol::{ClientMessage, ServerMessage};
 use serde::Serialize;
@@ -978,6 +978,7 @@ impl Host {
                 deal_quotes: true,
                 deal_quote_gpt: true,
                 observer_perspectives: true,
+                combined_forecast: true,
             };
             let view = game.seat_view_message(&game.seats[seat]);
             // The joined name is part of the saved history; save only when it changed.
@@ -1060,8 +1061,10 @@ impl Host {
                 unit,
                 target,
                 mode,
+                pending_promotions,
             } => {
-                let view = player_view(&game.session.state, game.seats[seat_index].player);
+                let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let forecast = forecast_attack_mode(&view, unit, target, mode);
                 self.send(connection, &ServerMessage::Forecast { req_id, forecast });
             }
@@ -1071,10 +1074,38 @@ impl Host {
                 target,
                 mode,
                 alongside,
+                pending_promotions,
             } => {
-                let view = player_view(&game.session.state, game.seats[seat_index].player);
+                let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
                 self.send(connection, &ServerMessage::Assault { req_id, assault });
+            }
+            ClientMessage::CombinedForecast {
+                req_id,
+                turn,
+                queue_revision,
+                target,
+                attacks,
+                departing,
+                pending_promotions,
+            } => {
+                let forecast = if turn == game.session.state.turn {
+                    let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                    legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
+                    forecast_combined_attack_with_departing(&view, target, &attacks, &departing)
+                } else {
+                    None
+                };
+                self.send(
+                    connection,
+                    &ServerMessage::CombinedForecast {
+                        req_id,
+                        turn,
+                        queue_revision,
+                        forecast,
+                    },
+                );
             }
             ClientMessage::DealQuote {
                 req_id,
@@ -1106,6 +1137,8 @@ impl Host {
                         gold: 0,
                         affordable: false,
                         no_answer: false,
+                        unavailable: false,
+                        reason: None,
                     }
                 };
                 self.send(connection, &ServerMessage::DealQuote { req_id, quote });

@@ -138,6 +138,30 @@ faction_rules! {
     // Feed the warbands (rules 101): the Celts pay Gold each turn for every barbarian camp near
     // one of their cities (`economy::warband_feed`), the price of barbarian peace.
     CeltsFeedWarbands => ("celts_feed_warbands", Celts, Drawback),
+    // Roman frontier bonus (rules 117, #1092): Roman units gain +50% combat strength when fighting
+    // Barbarians, both attacking and defending (`combat::rome_barbarian_bonus_rules`).
+    RomeBarbarianBonus => ("rome_barbarian_bonus", Rome, Strength),
+    // Mongols start with a Horseman instead of a Spearman (rules 124, #1204): the starting
+    // escort in `game::try_new_game` is a Horseman alongside the Scout.
+    MongolsStartHorseman => ("mongols_start_horseman", Mongols, Strength),
+    // Russia (rules 125, #1217): Mass Conscription halves land military Production/Gold cost and
+    // consumes 1 population (pop >= 2 gate); Cossack (+20% in/adjacent own territory); Zemstvo
+    // (+4 Food, +1 Production); Scorched Earth goal.
+    RussiaConscription => ("russia_conscription", Russia, Strength),
+    RussiaCossack => ("russia_cossack", Russia, Strength),
+    RussiaZemstvo => ("russia_zemstvo", Russia, Strength),
+    RussiaGoal => ("russia_goal", Russia, Strength),
+    // Inca Mit'a moneyless economy (rules 126, #1218): 0 Gold, 0 Gold upgrades and
+    // upkeep, army upkeep paid in Food (-3 Food/turn per military unit beyond 2).
+    IncaMita => ("inca_mita", Inca, Strength),
+    // Inca Warak'aq (rules 127, #1300): replaces Archer; ignores Hills/Forest movement
+    // penalties and gains +20% ranged strength when attacking from Hills.
+    IncaWarakaq => ("inca_warakaq", Inca, Strength),
+    // Inca Tambos (rules 126, #1218): replaces Roadworks; 70 Prod, 10/14 hex range, +1 Food,
+    // +10 HP/turn healing in city.
+    IncaTambos => ("inca_tambos", Inca, Strength),
+    // Inca Imperial Granaries goal (rules 126, #1218): hold +100 net Food surplus per turn (Live, 2 VP).
+    IncaGoal => ("inca_goal", Inca, Strength),
 }
 
 impl FactionRule {
@@ -392,6 +416,11 @@ impl RuleExperiments {
         !self.rule_off(FactionRule::EgyptNile)
     }
 
+    /// Whether Inca plays the Mit'a moneyless economy rule (the default).
+    pub fn inca_mita(self) -> bool {
+        !self.rule_off(FactionRule::IncaMita)
+    }
+
     /// Whether Egypt plays the earlier Food-funded construction rule: only with the Nile off.
     pub fn egypt_construction(self) -> bool {
         !self.egypt_nile() && !self.rule_off(FactionRule::EgyptConstruction)
@@ -627,12 +656,15 @@ impl RuleExperiments {
 
     /// City upkeep when some cities set the rate but do not owe the bill.
     pub fn city_upkeep_with_liable(self, cities: i32, liable: i32) -> i32 {
+        self.city_upkeep_with_free(cities, liable, self.city_upkeep_free())
+    }
+
+    /// City upkeep with `free` cities free: an empire that knows Code of Laws has one more
+    /// (`economy::city_upkeep_free`).
+    pub fn city_upkeep_with_free(self, cities: i32, liable: i32, free: i32) -> i32 {
         if self.no_city_upkeep {
             return 0;
         }
-        let free = self
-            .city_upkeep_free
-            .map_or(crate::data::CITY_UPKEEP_FREE, i32::from);
         let percent = i32::from(self.city_upkeep_percent.unwrap_or(100));
         liable * (cities - free).clamp(0, crate::data::CITY_UPKEEP_RATE_CAP) * percent / 100
     }

@@ -6,6 +6,9 @@ use legatum_core::*;
 fn h(c: i32, r: i32) -> Hex {
     Hex::from_offset(c, r)
 }
+/// Gold the fixture's one city per empire makes each turn (its center tile), which these
+/// otherwise empty economies earn on top of every treaty cost.
+const CITY_GOLD: i32 = 1;
 fn game(teams: &[u8]) -> GameState {
     let mut setup = GameSetup::all_ai(19);
     // These tests isolate treaty rules from unit upkeep in their empty economies.
@@ -16,14 +19,16 @@ fn game(teams: &[u8]) -> GameState {
         p.team = TeamId(*team);
     }
     let mut s = blank_game(&setup, Map::new(16, 12, Terrain::Grassland));
-    // Independent settlers keep all parties alive, so tests isolate diplomacy from conquest.
+    // A city in the bottom row keeps every party alive (no cities = eliminated), so tests
+    // isolate diplomacy from conquest.
     for i in 0..teams.len() {
-        spawn_unit(
+        let settler = spawn_unit(
             &mut s,
             PlayerId(i as u8),
             UnitKind::Settler,
-            h(i as i32 * 3, 11),
+            h(i as i32 * 5, 11),
         );
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
     }
     // These tests isolate treaty rules from first contact (tested on its own below).
     let teams = s.teams();
@@ -42,6 +47,7 @@ fn offer(to: u8) -> Order {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     }
 }
 fn response(id: u32, accept: bool) -> Order {
@@ -96,6 +102,7 @@ fn city(s: &mut GameState, p: u8, at: Hex) -> CityId {
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,
+            walls_upgrades: 0,
             walls_damage: 0,
             hp: data::CITY_HP,
             grown_tiles: Vec::new(),
@@ -107,6 +114,7 @@ fn city(s: &mut GameState, p: u8, at: Hex) -> CityId {
             walls_breached_by: None,
             founded_turn: 1,
             resistance: 0,
+            razing: false,
         },
     );
     s.map.get_mut(at).unwrap().owner = Some(PlayerId(p));
@@ -768,12 +776,19 @@ fn legacy_saves_keep_all_war_and_new_games_start_peace() {
 fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
     let s = establish_war(&game(&[0, 1, 2]));
     let (mut s, _) = step(&s, &[(0, vec![offer(1)])]);
-    // Last settler disbands in the same resolution as acceptance.
-    let id = s.units_of(PlayerId(1)).next().unwrap().id;
+    // P1's last city falls in the same resolution as its acceptance.
+    let last = s.cities_of(PlayerId(1)).next().unwrap().id;
+    let at = s.cities[&last].pos;
+    s.cities.get_mut(&last).unwrap().hp = 1;
+    let a = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 10));
     let (after, events) = step(
         &s,
-        &[(1, vec![response(1, true), Order::DisbandUnit { unit: id }])],
+        &[
+            (0, vec![Order::MoveUnit { unit: a, to: at }]),
+            (1, vec![response(1, true)]),
+        ],
     );
+    assert!(!after.player(PlayerId(1)).alive);
     assert!(after.diplomacy.as_ref().unwrap().proposals.is_empty());
     assert!(
         !events
@@ -787,6 +802,51 @@ fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
         !events
             .iter()
             .any(|e| matches!(e, Event::PeaceEstablished { .. }))
+    );
+
+    // Implicit DEFAULT_TURN_LIMIT (turn_limit = None) must also finish before diplomacy activates.
+    // Set turn = DEFAULT_TURN_LIMIT - 1 BEFORE offering Peace so proposal expiration cannot mask a regression.
+    let mut implicit_base = establish_war(&game(&[0, 1, 2]));
+    implicit_base.setup.turn_limit = None;
+    implicit_base.turn = legatum_core::data::DEFAULT_TURN_LIMIT - 1;
+    let (implicit, _) = step(&implicit_base, &[(0, vec![offer(1)])]);
+    assert_eq!(implicit.turn, legatum_core::data::DEFAULT_TURN_LIMIT);
+    let (after_implicit, ev_implicit) = step(&implicit, &[(1, vec![response(1, true)])]);
+    assert!(after_implicit.finished);
+    assert!(
+        !ev_implicit
+            .iter()
+            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
+        "Peace must not activate on implicit DEFAULT_TURN_LIMIT winning turn"
+    );
+
+    // Non-limit victory (conquest: P0 captures P2's only city while P1 accepts Peace with P0):
+    // scoring finishes the game before diplomacy activates, so Peace must not activate.
+    let win_game = establish_war(&game(&[0, 1]));
+    let (mut win_game, _) = step(&win_game, &[(0, vec![offer(1)])]);
+    let p1_city = win_game.cities_of(PlayerId(1)).next().unwrap().id;
+    let p1_pos = win_game.cities[&p1_city].pos;
+    win_game.cities.get_mut(&p1_city).unwrap().hp = 1;
+    let killer = spawn_unit(&mut win_game, PlayerId(0), UnitKind::Spearman, h(5, 10));
+    let (after_win, ev_win) = step(
+        &win_game,
+        &[
+            (
+                0,
+                vec![Order::MoveUnit {
+                    unit: killer,
+                    to: p1_pos,
+                }],
+            ),
+            (1, vec![response(1, true)]),
+        ],
+    );
+    assert!(after_win.finished);
+    assert!(
+        !ev_win
+            .iter()
+            .any(|e| matches!(e, Event::PeaceEstablished { .. })),
+        "Peace must not activate on a conquest winning turn"
     );
 }
 
@@ -846,6 +906,7 @@ fn ally_offer(to: u8) -> Order {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        resources: Vec::new(),
     }
 }
 fn alliance(s: &GameState, from: u8, to: u8) -> GameState {
@@ -941,9 +1002,9 @@ fn alliance_upkeep_is_a_gold_cost_in_income_and_bankruptcy_forecasts() {
     assert_eq!(upkeep.1, -TreatyKind::Alliance.upkeep());
     assert_eq!(economy::upkeep(&s, PlayerId(0)), 1);
     assert_eq!(economy::upkeep(&s, PlayerId(2)), 0);
+    // The fixture city plus one more: an Alliance costs 1 Gold per city.
     let mut grown = s.clone();
     city(&mut grown, 0, h(4, 4));
-    city(&mut grown, 0, h(8, 4));
     let larger_income = economy::player_income(&grown, PlayerId(0));
     assert!(
         larger_income.gold.parts.iter().any(|(label, amount)| label
@@ -973,9 +1034,14 @@ fn alliance_upkeep_is_a_gold_cost_in_income_and_bankruptcy_forecasts() {
     );
     let gold = s.player(PlayerId(0)).gold;
     let (mut s, _) = step(&s, &[]);
-    assert_eq!(s.player(PlayerId(0)).gold, gold - 1);
-    // A treasury that the upkeep would tip below zero is forecast as bankrupt.
+    assert_eq!(s.player(PlayerId(0)).gold, gold - 1 + CITY_GOLD);
+    // A treasury that the upkeep would tip below zero is forecast as bankrupt, with the Alliance
+    // upkeep in its breakdown. The city's 1 Gold pays the 1 Gold Alliance upkeep, so a third
+    // Spearman (beyond two free) supplies the deficit.
     s.player_mut(PlayerId(0)).gold = 0;
+    for r in 4..7 {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, r));
+    }
     let forecast = player_view(&s, PlayerId(0))
         .economy
         .bankruptcy
@@ -1057,7 +1123,7 @@ fn leaving_inside_the_window_costs_gold_and_is_a_visible_betrayal() {
     assert_eq!(alliance_relation(&s, 0, 1).state, RelationState::Peace);
     assert_eq!(
         s.player(PlayerId(0)).gold,
-        gold - breach - 1,
+        gold - breach - 1 + CITY_GOLD,
         "breach and upkeep"
     );
     let betrayal = s.diplomacy.as_ref().unwrap().betrayals[0].clone();
@@ -1119,7 +1185,7 @@ fn leaving_after_the_window_is_free_takes_effect_next_turn_and_is_no_betrayal() 
     assert_eq!(alliance_relation(&s, 0, 1).state, RelationState::Peace);
     assert_eq!(
         s.player(PlayerId(1)).gold,
-        gold - 1,
+        gold - 1 + CITY_GOLD,
         "only this turn's upkeep"
     );
     assert!(s.diplomacy.as_ref().unwrap().betrayals.is_empty());
@@ -1152,7 +1218,7 @@ fn war_on_an_ally_needs_an_explicit_betrayal_and_starts_next_turn() {
     assert!(s.teams_at_war(TeamId(0), TeamId(1)));
     assert_eq!(relation(&s).effective_turn, s.turn, "effective next turn");
     // Outside the window it costs no Gold but is still a betrayal.
-    assert_eq!(s.player(PlayerId(0)).gold, gold - 1);
+    assert_eq!(s.player(PlayerId(0)).gold, gold - 1 + CITY_GOLD);
     assert!(
         events
             .iter()
@@ -1170,7 +1236,10 @@ fn simultaneous_wars_on_allies_charge_and_record_both_betrayers() {
     let (next, events) = step(&s, &[(0, vec![betray(1)]), (1, vec![betray(0)])]);
     assert!(at_war(&next, 0, 1));
     for p in 0..2 {
-        assert_eq!(next.player(PlayerId(p)).gold, gold[p as usize] - cost - 1);
+        assert_eq!(
+            next.player(PlayerId(p)).gold,
+            gold[p as usize] - cost - 1 + CITY_GOLD
+        );
     }
     let d = next.diplomacy.as_ref().unwrap();
     assert_eq!(d.betrayals.len(), 2);
@@ -1288,12 +1357,13 @@ fn shared_sight_is_one_hop_observations_survive_exit_and_byzantium_earns_only_na
     }
     let mut s = blank_game(&setup, Map::new(60, 14, Terrain::Grassland));
     for i in 0..3 {
-        spawn_unit(
+        let settler = spawn_unit(
             &mut s,
             PlayerId(i),
             UnitKind::Settler,
             h(2 + i as i32 * 20, 2),
         );
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
     }
     let mut s = rich(s);
     visibility::update_explored(&mut s);
@@ -1369,7 +1439,7 @@ fn declaring_war_on_a_team_tied_to_you_by_another_alliance_is_refused() {
     // 0 and 2 are both allied with 1: they are one side, so 0 cannot declare on 2.
     let s = alliance(&alliance(&rich(game(&[0, 1, 2])), 0, 1), 1, 2);
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("another Alliance"), "{errors:?}");
+    assert!(errors[0].message.contains("same Alliance"), "{errors:?}");
     // A war on a direct ally whose Alliance is the only link is the betrayal, as before.
     let s = alliance(&rich(game(&[0, 1])), 0, 1);
     assert!(validate_orders(&s, PlayerId(0), &[betray(1)]).is_empty());
@@ -1598,6 +1668,133 @@ fn an_allys_war_is_a_call_to_arms_and_joining_is_an_order() {
     assert_eq!(r.war_id, rel(&s, 0, 2).war_id);
 }
 
+fn call_answers(events: &[Event]) -> Vec<(ProposalId, bool)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::CallAnswered { call, joined, .. } => Some((call.id, *joined)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn one_allys_two_calls_can_be_answered_independently_in_either_order() {
+    let s = rich(game(&[0, 1, 2, 3]));
+    let s = step(&s, &[(0, vec![war(2), war(3)])]).0;
+    let s = alliance(&s, 0, 1);
+    let mut calls = calls_for(&s, 1);
+    calls.sort_by_key(|c| c.target);
+    let [a, b] = calls.as_slice() else {
+        panic!("expected two calls")
+    };
+    assert_eq!((a.target, b.target), (TeamId(2), TeamId(3)));
+    let errors = validate_orders(&s, PlayerId(1), &[join(a), decline(b), decline(a)]);
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].index, 2);
+
+    for orders in [vec![join(a), decline(b)], vec![decline(b), join(a)]] {
+        assert!(validate_orders(&s, PlayerId(1), &orders).is_empty());
+        let (next, events) = step(&s, &[(1, orders)]);
+        assert!(calls_for(&next, 1).is_empty());
+        assert!(at_war(&next, 1, 2) && !at_war(&next, 1, 3));
+        assert_eq!(joined_events(&events), [(1, 2, 0)]);
+        assert_eq!(call_answers(&events), [(b.id, false), (a.id, true)]);
+    }
+    let (next, events) = step(&s, &[(1, vec![join(a), join(b)])]);
+    assert!(at_war(&next, 1, 2) && at_war(&next, 1, 3));
+    assert_eq!(joined_events(&events).len(), 2);
+    assert_eq!(call_answers(&events).len(), 2);
+}
+
+#[test]
+fn teammates_compete_only_for_the_same_call_and_can_trade_with_the_caller() {
+    let mut s = rich(game(&[0, 1, 2, 1]));
+    s.setup.deals = true;
+    let s = alliance(&s, 0, 1);
+    let s = step(&s, &[(0, vec![war(2)])]).0;
+    let call = calls_for(&s, 1).remove(0);
+    let orders = vec![
+        Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Trade,
+            gold: 5,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        },
+        decline(&call),
+    ];
+    let errors = validate_orders(&s, PlayerId(1), &orders);
+    assert!(errors.is_empty(), "{errors:?}");
+    let (next, events) = step(&s, &[(3, vec![join(&call)]), (1, orders)]);
+    assert_eq!(call_answers(&events), [(call.id, false)]);
+    assert!(!at_war(&next, 1, 2));
+    assert!(
+        next.diplomacy
+            .as_ref()
+            .unwrap()
+            .proposals
+            .iter()
+            .any(|p| p.kind == TreatyKind::Trade && p.from == TeamId(1))
+    );
+    assert!(events.iter().any(|e| matches!(e, Event::OrderSuperseded { decision } if decision.player == PlayerId(3) && decision.winner == PlayerId(1))));
+}
+
+#[test]
+fn two_allies_can_be_declined_separately_but_only_one_join_starts_the_war() {
+    let s = alliance(&rich(game(&[0, 1, 2, 3])), 0, 1);
+    let s = alliance(&s, 2, 1);
+    let s = step(&s, &[(0, vec![war(3)]), (2, vec![war(3)])]).0;
+    let calls = calls_for(&s, 1);
+    let [a, b] = calls.as_slice() else {
+        panic!("expected two calls")
+    };
+    assert_ne!(a.ally, b.ally);
+    assert_eq!((a.target, b.target), (TeamId(3), TeamId(3)));
+    let declines = vec![decline(a), decline(b)];
+    assert!(validate_orders(&s, PlayerId(1), &declines).is_empty());
+    let (next, events) = step(&s, &[(1, declines)]);
+    assert!(!at_war(&next, 1, 3));
+    assert!(calls_for(&next, 1).is_empty());
+    let answered = call_answers(&events);
+    assert_eq!(answered.len(), 2);
+    assert!(answered.contains(&(a.id, false)) && answered.contains(&(b.id, false)));
+
+    let joins = vec![join(a), join(b)];
+    assert!(validate_orders(&s, PlayerId(1), &joins).is_empty());
+    let (next, events) = step(&s, &[(1, joins)]);
+    assert!(at_war(&next, 1, 3));
+    assert!(calls_for(&next, 1).is_empty());
+    assert_eq!(joined_events(&events).len(), 1);
+    let answered = call_answers(&events);
+    assert_eq!(answered.len(), 1);
+    let other = if answered[0].0 == a.id { b } else { a };
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CallLapsed { call, .. } if call.id == other.id))
+    );
+}
+
+#[test]
+fn answering_a_call_does_not_delay_a_direct_declaration() {
+    let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    let s = step(&s, &[(0, vec![war(2)])]).0;
+    let call = calls_for(&s, 1).remove(0);
+    for orders in [vec![join(&call), war(2)], vec![war(2), join(&call)]] {
+        assert!(validate_orders(&s, PlayerId(1), &orders).is_empty());
+        let (next, events) = step(&s, &[(1, orders)]);
+        assert!(at_war(&next, 1, 2));
+        assert_eq!(rel(&next, 1, 2).effective_turn, s.turn);
+        assert!(joined_events(&events).is_empty());
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CallLapsed { call: c, .. } if c.id == call.id))
+        );
+    }
+}
+
 #[test]
 fn declining_a_call_keeps_the_alliance_and_the_peace_with_no_penalty() {
     let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
@@ -1614,7 +1811,11 @@ fn declining_a_call_keeps_the_alliance_and_the_peace_with_no_penalty() {
     assert!(!at_war(&s, 1, 2));
     assert!(s.diplomacy.as_ref().unwrap().betrayals.is_empty());
     assert!(calls_for(&s, 1).is_empty());
-    assert_eq!(s.player(PlayerId(1)).gold, gold - 1, "only the upkeep");
+    assert_eq!(
+        s.player(PlayerId(1)).gold,
+        gold - 1 + CITY_GOLD,
+        "only the upkeep"
+    );
     // The ally can still call: nothing remembers the refusal, and 2 is not at war with 1.
     assert!(
         validate_orders(&s, PlayerId(1), &[war(2)]).is_empty(),
@@ -1925,6 +2126,80 @@ fn a_heal_order_is_refused_in_closed_foreign_land_where_nothing_heals() {
 }
 
 #[test]
+fn peace_prevents_an_earlier_alliance_offer_from_restarting_the_war_on_acceptance() {
+    // 0 attacks both neighbours. 2 offers 1 an Alliance before 1 offers 0 paid Peace.
+    let mut s = rich(game(&[0, 1, 2]));
+    s.setup.deals = true;
+    s.player_mut(PlayerId(1)).faction = Faction::Switzerland;
+    s.player_mut(PlayerId(1)).gold = 1000;
+    let (s, _) = step(&s, &[(0, vec![war(1), war(2)])]);
+    let (s, _) = step(&s, &[(2, vec![ally_offer(1)])]);
+    let peace = Order::ProposeTreaty {
+        to: TeamId(0),
+        kind: TreatyKind::Peace,
+        gold: 0,
+        gold_per_turn: 5,
+        resources: Vec::new(),
+    };
+    let (s, _) = step(&s, &[(1, vec![peace])]);
+    let alliance = proposal_to(&s, 1).id;
+    let peace = proposal_to(&s, 0).id;
+    let (s, events) = step(
+        &s,
+        &[
+            (0, vec![response(peace.0, true)]),
+            (1, vec![response(alliance.0, true)]),
+        ],
+    );
+
+    assert_eq!(rel(&s, 0, 1).state, RelationState::Peace);
+    assert_eq!(rel(&s, 0, 1).guarantee_until, s.turn + 10);
+    assert_eq!(rel(&s, 1, 2).state, RelationState::Peace);
+    assert!(at_war(&s, 0, 2));
+    let d = s.diplomacy.as_ref().unwrap();
+    assert!(d.proposals.is_empty());
+    assert_eq!(d.gpt_deals.len(), 1);
+    let deal = &d.gpt_deals[0];
+    assert_eq!(
+        (deal.from, deal.to, deal.gold_per_turn),
+        (PlayerId(1), PlayerId(0), 5)
+    );
+    assert!(events.iter().any(|e| matches!(e,
+        Event::PeaceEstablished { relation } if relation == rel(&s, 0, 1)
+    )));
+    assert!(events.iter().any(|e| matches!(e,
+        Event::ProposalInvalidated { proposal, reason, .. }
+        if proposal.id == alliance && reason.contains("guaranteed")
+    )));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::WarJoined { .. } | Event::TreatyActivated { .. }))
+    );
+}
+
+#[test]
+fn a_second_alliance_cannot_extend_a_defensive_join_through_a_fresh_truce() {
+    // 2 joins 1 against 0. That makes 2's pending Alliance with 3 incompatible with 3's Peace.
+    let s = rich(game(&[0, 1, 2, 3]));
+    let (s, _) = step(&s, &[(0, vec![war(1), war(3)])]);
+    let (s, _) = step(
+        &s,
+        &[
+            (1, vec![ally_offer(2)]),
+            (2, vec![ally_offer(3)]),
+            (3, vec![offer(0)]),
+        ],
+    );
+    let accept = |to| (to, vec![response(proposal_to(&s, to).id.0, true)]);
+    let (s, _) = step(&s, &[accept(0), accept(2), accept(3)]);
+    assert!(at_war(&s, 0, 2));
+    assert_eq!(rel(&s, 0, 3).state, RelationState::Peace);
+    assert_eq!(rel(&s, 0, 3).guarantee_until, s.turn + 10);
+    assert_eq!(rel(&s, 2, 3).state, RelationState::Peace);
+}
+
+#[test]
 fn an_alliance_offer_made_impossible_by_a_same_turn_peace_is_withdrawn() {
     // 2 attacked 0, and 1 fights 2 too. On one turn 1 accepts 2's Peace and offers 0 an
     // Alliance; allies defend each other at once, so that Alliance would drag 1 back into war on
@@ -2074,6 +2349,7 @@ fn peace_offer_cooldown_is_ten_turns_while_other_treaties_stay_five_turns() {
             kind,
             gold: 0,
             gold_per_turn: 0,
+            resources: Vec::new(),
         };
         let (s, _) = step(&base, &[(0, vec![order])]);
         let p = proposal_to(&s, 1);
@@ -2124,4 +2400,193 @@ fn peace_offer_cooldown_is_ten_turns_while_other_treaties_stay_five_turns() {
             s.turn
         );
     }
+}
+
+#[test]
+fn diplomacy_reasons_name_empires_by_faction_not_player_name() {
+    let mut s = rich(game(&[0, 1, 2]));
+    s.players[0].faction = Faction::Rome;
+    s.players[1].faction = Faction::Mongols;
+    s.players[2].faction = Faction::Athens;
+    let (s, _) = step(&s, &[(0, vec![war(1)])]);
+    assert!(at_war(&s, 0, 1));
+    let d = s.diplomacy.as_ref().unwrap();
+    let reason = d
+        .alliance_conflict(&s, TeamId(0), TeamId(1))
+        .expect("an Alliance between two teams at War is refused");
+    assert!(
+        reason.starts_with("Rome is at War with Mongols"),
+        "{reason}"
+    );
+    assert!(!reason.contains("AI "), "{reason}");
+
+    // Two empires of the same faction keep the player name that tells them apart.
+    let mut twin = s.clone();
+    twin.players[1].faction = Faction::Rome;
+    let d = twin.diplomacy.as_ref().unwrap();
+    let reason = d.alliance_conflict(&twin, TeamId(0), TeamId(1)).unwrap();
+    let (n0, n1) = (&twin.players[0].name, &twin.players[1].name);
+    assert!(
+        reason.starts_with(&format!("Rome · {n0} is at War with Rome · {n1}")),
+        "{reason}"
+    );
+}
+
+#[test]
+fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
+    // 0 is allied to 1, and 1 to 2; 2 is at War with 3. 0 has met 3 but never 2, so the reason
+    // 0's Alliance offer to 3 is refused must not name 2 (first-contact rule), on either side.
+    let mut s = rich(game(&[0, 1, 2, 3]));
+    for (p, f) in [
+        Faction::Rome,
+        Faction::Mongols,
+        Faction::Athens,
+        Faction::Celts,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.players[p].faction = f;
+    }
+    let s = alliance(&s, 0, 1);
+    let mut s = alliance(&s, 1, 2);
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(2), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        let mut contacts = std::collections::BTreeSet::new();
+        for (a, b) in [(0, 1), (1, 2), (0, 3), (1, 3), (2, 3)] {
+            contacts.insert(legatum_core::diplomacy::pair(TeamId(a), TeamId(b)));
+        }
+        d.contacts = Some(contacts);
+        assert!(!d.met(TeamId(0), TeamId(2)));
+    }
+    let reason = blocked(&s, 0, &ally_offer(3)).expect("the chained War blocks this Alliance");
+    assert_eq!(
+        reason,
+        "An unknown empire is at War with Celts, and this Alliance would make them allies: end that War first"
+    );
+    let d = s.diplomacy.as_ref().unwrap();
+    let recipient = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
+    assert_eq!(
+        recipient,
+        "Celts is at War with an unknown empire, and this Alliance would make them allies: end that War first"
+    );
+
+    // Once 0 has met 2, the reason names it.
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let reason = blocked(&s, 0, &ally_offer(3)).unwrap();
+    assert!(
+        reason.starts_with("Athens is at War with Celts"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_or_waking_sleep() {
+    let mut s = rich(game(&[0, 1]));
+    // Isolate closed-border healing from faction rules (Byzantium camping / Celts attrition).
+    s.player_mut(PlayerId(0)).faction = Faction::Switzerland;
+    s.player_mut(PlayerId(1)).faction = Faction::Switzerland;
+    let s = step(&s, &[(0, vec![war(1)])]).0;
+    assert!(at_war(&s, 0, 1));
+    let mut s = s;
+    for tile in h(6, 5).within(2) {
+        s.map.get_mut(tile).unwrap().owner = Some(PlayerId(1));
+    }
+    let wounded_pos = h(6, 5);
+    let nearly_full_pos = h(7, 5);
+    let sleeper_pos = h(5, 5);
+    let wounded = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, wounded_pos);
+    let nearly_full = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, nearly_full_pos);
+    let sleeper = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, sleeper_pos);
+
+    let (mut s, _) = step(&s, &[(1, vec![offer(0)])]);
+    let p = proposal_to(&s, 0);
+    s.units.get_mut(&wounded).unwrap().hp = 55;
+    s.units.get_mut(&nearly_full).unwrap().hp = 95;
+    s.units.get_mut(&sleeper).unwrap().hp = 55;
+
+    // Accept peace on the same turn the units take Heal / Sleep orders inside enemy borders.
+    let (s, events) = step(
+        &s,
+        &[(
+            0,
+            vec![
+                response(p.id.0, true),
+                Order::SleepUnit {
+                    unit: wounded,
+                    until_healed: true,
+                },
+                Order::SleepUnit {
+                    unit: nearly_full,
+                    until_healed: true,
+                },
+                Order::SleepUnit {
+                    unit: sleeper,
+                    until_healed: false,
+                },
+            ],
+        )],
+    );
+    assert!(!at_war(&s, 0, 1));
+    assert!(!s.unit_in_open_land(&s.units[&wounded]));
+
+    // Wounded healer healed 55 -> 65 before peace settled, then woke because borders closed.
+    assert_eq!(s.units[&wounded].hp, 65);
+    assert_eq!(s.units[&wounded].standing_order, None);
+    assert!(s.units[&wounded].needs_orders);
+    assert_eq!(s.units[&wounded].fortify, 0);
+    assert!(events.contains(&Event::HealStopped {
+        unit: wounded,
+        owner: PlayerId(0),
+        unit_kind: UnitKind::Spearman,
+        at: wounded_pos,
+    }));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::UnitHealed { unit, .. } if *unit == wounded
+    )));
+
+    // Nearly-full healer finished healing to 100 HP before peace closed borders: normal UnitHealed.
+    assert_eq!(s.units[&nearly_full].hp, legatum_core::data::UNIT_HP);
+    assert_eq!(s.units[&nearly_full].standing_order, None);
+    assert!(s.units[&nearly_full].needs_orders);
+    assert!(events.contains(&Event::UnitHealed {
+        unit: nearly_full,
+        owner: PlayerId(0),
+        unit_kind: UnitKind::Spearman,
+        at: nearly_full_pos,
+    }));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::HealStopped { unit, .. } if *unit == nearly_full
+    )));
+
+    // Ordinary Sleep is untouched by closed borders.
+    assert_eq!(
+        s.units[&sleeper].standing_order,
+        Some(legatum_core::types::StandingOrder::Sleep)
+    );
+    assert!(!s.units[&sleeper].needs_orders);
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::HealStopped { unit, .. } | Event::UnitHealed { unit, .. } if *unit == sleeper
+    )));
+
+    // Next turn: sleeper stays asleep with 0 heal; wounded unit does not emit HealStopped again.
+    let (s, next_events) = step(&s, &[]);
+    assert_eq!(
+        s.units[&sleeper].standing_order,
+        Some(legatum_core::types::StandingOrder::Sleep)
+    );
+    assert_eq!(s.units[&sleeper].hp, 65);
+    assert!(
+        !next_events
+            .iter()
+            .any(|e| matches!(e, Event::HealStopped { .. }))
+    );
 }

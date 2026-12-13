@@ -367,6 +367,17 @@ fn killing_the_scout_before_it_gets_home_prevents_the_raid() {
         ),
     );
     assert!(!s.units.contains_key(&scout), "the scout died");
+    // The camp sends a replacement scout at once: it must not inherit the dead scout's report.
+    let turn = s.turn;
+    let c = s
+        .barbarians
+        .as_mut()
+        .unwrap()
+        .camps
+        .iter_mut()
+        .find(|c| c.id == camp_id)
+        .unwrap();
+    c.next_spawn_turn = turn;
     for _ in 0..6 {
         let (next, events) = run(&s, &no_orders());
         assert!(
@@ -376,7 +387,12 @@ fn killing_the_scout_before_it_gets_home_prevents_the_raid() {
         );
         s = next;
     }
-    assert!(camp(&s, camp_id).unwrap().raid.is_none());
+    let c = camp(&s, camp_id).unwrap();
+    assert!(c.raid.is_none());
+    assert!(
+        c.scout.is_some_and(|id| id != scout),
+        "a replacement scout spawned"
+    );
 }
 
 #[test]
@@ -408,6 +424,8 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
         by: PlayerId(1),
         unit: Some(spearman),
         gold: reward,
+        bombed: false,
+        food: None,
     }));
     let paid: i32 = events
         .iter()
@@ -428,6 +446,52 @@ fn entering_an_undefended_camp_clears_it_for_standard_gold() {
 
 /// Rules 94: a Musketman sent at a camp's guard that an Arquebusier's shot killed first. The
 /// attack becomes a move onto the empty tile, which clears the camp.
+/// Rules 144: the Inca use no Gold, so a camp's reward comes as the same amount of Food in their
+/// city nearest the camp, not "+0 Gold".
+#[test]
+fn the_inca_clear_a_camp_for_food_in_their_nearest_city() {
+    let mut s = peaceful();
+    s.players[1].faction = Faction::Inca;
+    let camp_id = add_camp(&mut s, hex(6, 5));
+    let guard = camp(&s, camp_id).unwrap().guard.unwrap();
+    let scout = camp(&s, camp_id).unwrap().scout.unwrap();
+    s.units.remove(&guard);
+    s.units.remove(&scout);
+    let near = city(&mut s, 1, hex(9, 5), 4);
+    let spearman = unit(&mut s, 1, UnitKind::Spearman, hex(4, 5));
+    let gold = s.players[1].gold;
+    let stored = s.cities[&near].food_stored;
+    let (next, events) = run(
+        &s,
+        &orders(
+            1,
+            vec![Order::MoveUnit {
+                unit: spearman,
+                to: hex(6, 5),
+            }],
+        ),
+    );
+    assert!(camp(&next, camp_id).is_none());
+    assert!(events.contains(&Event::BarbarianCampCleared {
+        camp: camp_id,
+        at: hex(6, 5),
+        by: PlayerId(1),
+        unit: Some(spearman),
+        gold: 0,
+        bombed: false,
+        food: Some(crate::events::FoodReward {
+            city: Some(near),
+            food: CAMP_CLEAR_GOLD,
+        }),
+    }));
+    assert_eq!(next.players[1].gold, gold, "no Gold for the Inca");
+    let c = &next.cities[&near];
+    assert!(
+        c.population > 4 || c.food_stored >= stored + CAMP_CLEAR_GOLD,
+        "the Food is in the nearest city's store: {c:?}"
+    );
+}
+
 #[test]
 fn an_attack_whose_guard_a_shot_killed_still_clears_the_camp() {
     let mut s = peaceful();
@@ -653,6 +717,32 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
 }
 
 #[test]
+fn a_ranged_raider_closes_in_until_barbarians_can_see_the_city() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let (_, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::RocketArtillery, hex(8, 5));
+    assert_eq!(hex(8, 5).distance(hex(5, 5)), 3);
+    let mut sight = BitSet::new(s.map.tiles.len());
+    let plan = |sight: &BitSet| {
+        let r = Raider {
+            sight,
+            id: raider,
+            home: Some(hex(10, 8)),
+            raid: Some(c),
+        };
+        super::raider_plan(&s, &r, &mut BTreeSet::new())
+    };
+    // Unseen at range 3: no shot that the turn would reject; it closes to the prowl distance.
+    match plan(&sight) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(5, 5)), RAID_PROWL),
+        other => panic!("expected a move toward the city, got {other:?}"),
+    }
+    // Once barbarians see the city, it shoots from where it stands.
+    sight.set(s.map.index(hex(5, 5)).unwrap());
+    assert_eq!(plan(&sight), Act::Shoot(hex(5, 5)));
+}
+
+#[test]
 fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
     let mut s = peaceful();
     let c = city(&mut s, 0, hex(5, 5), 2);
@@ -695,6 +785,58 @@ fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
         super::raider_plan(&t, &r, &mut BTreeSet::new()),
         Act::Pillage
     );
+}
+
+#[test]
+fn scout_pillage_is_not_ordered_for_a_wounded_orphan() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let farm = hex(2, 5);
+    improved(&mut s, c, farm, ImprovementKind::Farm);
+    let orphan = spawn(&mut s, UnitKind::Scout, farm);
+    s.units.get_mut(&orphan).unwrap().hp = RETREAT_HP - 1;
+
+    let (next, events) = run(&s, &no_orders());
+    assert!(!next.map.get(farm).unwrap().pillaged);
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        Event::OrderFailed { player, .. } if player.is_barbarian()
+    )));
+
+    s.units.get_mut(&orphan).unwrap().kind = UnitKind::Spearman;
+    let (next, _) = run(&s, &no_orders());
+    assert!(next.map.get(farm).unwrap().pillaged);
+    assert!(next.units[&orphan].hp > RETREAT_HP - 1);
+}
+
+#[test]
+fn scout_pillage_is_not_planned_on_a_healthy_raid() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let city = s.cities.get_mut(&c).unwrap();
+    city.buildings.insert(BuildingKind::Walls);
+    city.walls_level = 1;
+    let mine = hex(1, 5);
+    improved(&mut s, c, mine, ImprovementKind::Mine);
+    let raider = spawn(&mut s, UnitKind::Scout, hex(9, 5));
+    let plan = |s: &GameState| {
+        raid_plan(
+            s,
+            &s.units[&raider],
+            &s.cities[&c],
+            true,
+            &mut BTreeSet::new(),
+        )
+    };
+
+    assert_ne!(plan(&s), Act::Goto(mine));
+    s.units.get_mut(&raider).unwrap().pos = mine;
+    assert_ne!(plan(&s), Act::Pillage);
+
+    s.units.get_mut(&raider).unwrap().kind = UnitKind::Spearman;
+    assert_eq!(plan(&s), Act::Pillage);
+    s.units.get_mut(&raider).unwrap().pos = hex(9, 5);
+    assert_eq!(plan(&s), Act::Goto(mine));
 }
 
 #[test]
@@ -1250,6 +1392,8 @@ fn the_celts_still_fight_camps_and_collect_the_gold() {
         by: PlayerId(0),
         unit: Some(spearman),
         gold: CAMP_CLEAR_GOLD,
+        bombed: false,
+        food: None,
     }));
 }
 

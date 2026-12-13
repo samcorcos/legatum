@@ -394,7 +394,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     const game = new Game(Game.standard_setup('42', faction, 'India', 'A', 'B'));
     try {
       const v: PlayerView = JSON.parse(game.view(0));
-      const u = v.units.find((x) => x.owner === v.me && x.kind === 'Spearman')!;
+      const u = v.units.find((x) => x.owner === v.me && x.kind !== 'Scout')!;
       u.pos = { ...v.cities.find((city) => city.owner === v.me && city.is_capital)!.pos };
       u.kind = 'Settler'; u.military = false;
       v.cities = []; v.city_gap_blocked = [];

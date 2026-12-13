@@ -35,6 +35,13 @@ impl Hex {
         std::array::from_fn(|i| self.neighbor(i))
     }
 
+    /// Direction index `0..6` (`DIRECTIONS`) if `other` is adjacent to `self`, else `None`.
+    pub fn direction_to(self, other: Hex) -> Option<usize> {
+        let dq = other.q - self.q;
+        let dr = other.r - self.r;
+        DIRECTIONS.iter().position(|d| d.q == dq && d.r == dr)
+    }
+
     /// Hex distance. Computed in i64 and saturated, so hostile coordinates can't overflow.
     pub fn distance(self, other: Hex) -> i32 {
         let (q1, r1, q2, r2) = (self.q as i64, self.r as i64, other.q as i64, other.r as i64);

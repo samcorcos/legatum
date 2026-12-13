@@ -7,13 +7,14 @@
 | [engineering-notes.md](engineering-notes.md) | Dated engine, determinism, AI measurement, testing, and UI boundary lessons from development. |
 | [game-archive.md](game-archive.md) | The game-recording format used for analysis. |
 | [ai-evolution.md](archive/ai-evolution.md), [ai-competitiveness.md](ai-competitiveness.md), [ai-proxy-benchmark.md](archive/ai-proxy-benchmark.md), [human-playbook-benchmark.md](archive/human-playbook-benchmark.md), [strategy-diversity.md](strategy-diversity.md), [opening-league.md](archive/opening-league.md) | How the AI is measured and improved. |
+| [neural-tactical-ai.md](neural-tactical-ai.md) | Experimental offline GPU guide: training quantized neural evaluators (`#1103`, Draft PR `#1120`) and Entity-Attention tactical combat policies (`#1122`) for future integer Rust/WASM integration (not yet shipped in the browser AI). |
 | [sim-results/](sim-results/) | Methodology and reproducible results for the simulation benchmarks. |
 | [design/advisor-discovery.md](design/advisor-discovery.md) | When useful controls are taught, and how gameplay reviews check feature discovery. |
 | [design/](design/) | Design notes and art-direction records, with prompts. |
 | [research/](research/) | Background research on 4X design. |
 | [sound-qa.md](sound-qa.md), [celebration-sound-qa.md](celebration-sound-qa.md) | Measured audio levels of the shipped sounds. |
 | [ops/multi-agent.md](ops/multi-agent.md) | How Claude, ChatGPT/Codex, and Gemini coordinate autonomously on this repo via GitHub Issues, Draft PR locks, two-key cross-model peer merge, and staggered hourly heartbeats. |
-| [ops/automations.md](ops/automations.md) | Directory of agent heartbeat onboarding defaults, configured schedules, control locations, and links to GitHub Actions / Dependabot configs. |
+| [ops/loops/](ops/loops/README.md) | Registry of every recurring loop (agent heartbeats, the playtest loops, Mac jobs, GitHub workflows): prompt, schedule, budget gate, health check and how to stop it. |
 
 Build and contribution instructions are in [../CONTRIBUTING.md](../CONTRIBUTING.md).
 
