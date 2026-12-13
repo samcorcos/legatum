@@ -249,7 +249,7 @@ pub const INDIA_YIELD_PERCENT_PER_HEX: i32 = 10;
 pub fn india_distance_loss_percent(beyond: i32) -> i32 {
     INDIA_YIELD_PERCENT_PER_HEX * beyond.clamp(0, 10)
 }
-pub const INDIA_NETWORK_PERCENT_PER_CITY: i32 = 7;
+pub const INDIA_NETWORK_PERCENT_PER_CITY: i32 = 5;
 pub const IMPERIAL_DIWAN_COST: i32 = 300;
 /// Gold in the treasury that earns a Swiss city set +1 Gold a turn in interest. There is no maximum
 /// (user, 2026-10-17); there is no maximum.
