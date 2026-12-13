@@ -194,6 +194,19 @@ function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {
   return [];
 }
 
+/** Core locks the price when payment starts, even if another Age begins before it finishes. */
+export function activeAgePayment(player: PlayerPublic | undefined, era: number) {
+  if (player?.treatise?.era === era) {
+    const { price, paid } = player.treatise;
+    return { price: { price: 'Science', amount: price }, paid, rule: `Spend ${price} Science. Research waits until it is paid.` } as const;
+  }
+  if (player?.food_tribute?.era === era) {
+    const { price, paid } = player.food_tribute;
+    return { price: { price: 'Food', amount: price }, paid, rule: `Pay ${price} Food. Your cities don't grow until it is paid.` } as const;
+  }
+  return null;
+}
+
 /** Every Age begun so far as a card for the viewer, oldest Age first. `orders` and `errors` mark a payment ordered this turn. */
 export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []): AgeCard[] {
   const me = view.players.find((p) => p.id === view.me);
@@ -204,18 +217,10 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     const p = view.objective_progress?.find((x) => x.era === ev.era && x.slot === o.slot);
     const scored = ev.scored_by.find((s) => s.player === view.me);
     const paid = o.family === 'Pay';
-    const paying = me?.treatise?.era === ev.era || me?.food_tribute?.era === ev.era;
-    const paid_so_far = me?.treatise?.era === ev.era ? me.treatise : me?.food_tribute?.era === ev.era ? me.food_tribute : null;
+    const paying = activeAgePayment(me, ev.era);
     const status: AgeCardStatus = scored ? 'scored' : paying ? 'paying' : queued?.action.era === ev.era ? 'queued' : p?.ready ? (paid ? 'ready' : 'met') : 'open';
-    // Once payment starts, core locks the price even if the world advances to a later Age (#1749).
-    const price = paid_so_far && o.price && (o.price.price === 'Science' || o.price.price === 'Food')
-      ? { ...o.price, amount: paid_so_far.price }
-      : o.price ?? null;
-    const rule = paid_so_far
-      ? me?.treatise?.era === ev.era
-        ? `Spend ${paid_so_far.price} Science. Research waits until it is paid.`
-        : `Pay ${paid_so_far.price} Food. Your cities don't grow until it is paid.`
-      : cardAsk(o.text, o.objective.kind);
+    const price = paying?.price ?? o.price ?? null;
+    const rule = paying?.rule ?? cardAsk(o.text, o.objective.kind);
     const veterans = (p?.veterans ?? []).map((id) => veteranOf(view, id, me?.faction));
     const cities = (p?.cities ?? []).map(([id, lost]): AgeCardCity => {
       const c = view.cities.find((x) => x.id === id);
@@ -224,7 +229,7 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
     const base: Omit<AgeCard, 'facts'> = {
       era: ev.era, slot: o.slot, age: ageName(ev.name), name: o.name || cardName(o.text), kind: o.objective.kind, vp: o.vp ?? cardVp(ev.era), paid, status,
       rule, price, nextPrice: o.next_price ?? null,
-      current: paid_so_far ? paid_so_far.paid : p?.current ?? 0, target: paid_so_far ? paid_so_far.price : p?.target ?? o.target,
+      current: paying?.paid ?? p?.current ?? 0, target: paying?.price.amount ?? p?.target ?? o.target,
       blocker: status === 'open' && paid && price?.price !== 'Gold' && !(price?.price === 'Veterans' && veterans.length < price.units) ? p?.blocker ?? null : null,
       veterans, need: price?.price === 'Veterans' ? price.units : 0, cities, unitsHit: p?.units_hit ?? 0,
       scoredTurn: scored?.turn ?? null, scoredBy: ev.scored_by.map((s) => s.player),

@@ -1,6 +1,6 @@
 /*
  * The Age score check (ScoreCheck.tsx): the era takeover's painting and night wash, then two parchment panels, the score
- * track (who is ahead) and your sheet (how to score more). It must fit 1000x600 whole: no scrolling inside.
+ * track (who is ahead) and your sheet (how to score more). Aim to fit 1000x600 whole. Longer sheets scroll above the footer.
  */
 .score-check { display: block; }
 .sc-wash { position: absolute; inset: 0; pointer-events: none; background: rgb(21 15 8 / .58); }
@@ -130,6 +130,20 @@
   .score-check[data-coach] .sc-newcard p { -webkit-line-clamp: 1; }
   .score-check[data-coach] .sc-row { padding-block: 3px; }
   .score-check[data-coach] .sc-standing { margin-top: 3px; }
+}
+/* Keep the footer clear even when a tie or a long card leaves less room for the sheet. */
+@media (min-width: 700px) {
+  .sc-sheet { overflow-y: auto; }
+}
+@media (min-width: 700px) and (max-height: 640px) {
+  /* Six tied empires fit in two rows. Leave the score sheet room for all three ways to score. */
+  .sc-pieces:has(> :nth-child(3)) .sc-piece > * { zoom: .75; }
+  .sc-body { padding-top: 8px; }
+  .sc-board { grid-template-columns: minmax(230px, min(40%, 370px)) minmax(0, 1fr); }
+  .sc-track { padding-block: 5px; }
+  .score-check .sc-foot { padding-block: 2px 7px; }
+  .sc-coach { padding-block: 6px; }
+  .score-check[data-coach] .sc-row { padding-block: 2px; }
 }
 @media (max-width: 720px) { .sc-board { grid-template-columns: minmax(0, 1fr); } }
 
