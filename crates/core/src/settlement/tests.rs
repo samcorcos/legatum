@@ -742,7 +742,24 @@ fn travel_turns_matches_path_turns_across_flat_rough_river_road_and_coast() {
     let path5 = [hex(3, 4), hex(4, 4), hex(5, 4), hex(6, 4), hex(7, 4)];
     assert_matches_path(&v_road, &u_road, &path5, 2);
 
-    // 5. Embarked Coast crossing with Currency: shore transitions cost 1, starting a turn on
+    // 5. Continuous movement with Railways (no strategic mid-turn stop): 5 flat steps with
+    // only step 1 on a road. Stopping early on step 1 would yield 4 moves next turn (2 turns),
+    // but continuous movement (matching `path_turns_by_step` and turn execution) steps through
+    // step 2 on turn 1, steps 3-4 on turn 2, and step 5 on turn 3 (3 turns).
+    let (mut v_rail, u_rail) = corridor(&[
+        (2, Terrain::Grassland),
+        (3, Terrain::Grassland),
+        (4, Terrain::Grassland),
+        (5, Terrain::Grassland),
+        (6, Terrain::Grassland),
+        (7, Terrain::Grassland),
+    ]);
+    v_rail.research.known.push(crate::TechId::Railways);
+    let r3 = v_rail.index(hex(3, 4)).unwrap();
+    v_rail.tiles[r3].road = 1;
+    assert_matches_path(&v_rail, &u_rail, &path5, 3);
+
+    // 6. Embarked Coast crossing with Sailing: shore transitions cost 1, starting a turn on
     // Coast gives +1 move (turn 1: (3,4) Coast, (4,4) Coast; turn 2 starts on Coast with 3
     // moves -> (5,4) Coast, (6,4) Coast, (7,4) Grassland = 2 turns).
     let (mut v_coast, u_coast) = corridor(&[
