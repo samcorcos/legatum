@@ -675,6 +675,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "campaign_contain_only", 1),
     (Faction::India, "second_front_temperament", -60),
     (Faction::Rome, "rome_barbarian_focus", 1),
+    (Faction::Rome, "rome_second_war", 0),
     (Faction::India, "leader_commit", 2),
     (Faction::India, "defend_margin_percent", 250),
     (Faction::India, "door_defense", 150),
@@ -951,7 +952,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "war_commit_ratio", 135),
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
-    (Faction::Rome, "surplus_purchase_percent", 220),
+    (Faction::Rome, "surplus_purchase_percent", 130),
     // Hard Sparta (#1050): clear legacy war-bloat overrides, raise guard/recovery & econ/sci.
     (Faction::Sparta, "army_item_bonus", 0),
     (Faction::Sparta, "sparta_march_min_hp", 50),
