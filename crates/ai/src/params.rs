@@ -952,6 +952,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
+    (Faction::Rome, "rome_drill_rotation", 0),
     // Hard Sparta (#1050): clear legacy war-bloat overrides, raise guard/recovery & econ/sci.
     (Faction::Sparta, "army_item_bonus", 0),
     (Faction::Sparta, "sparta_march_min_hp", 50),
