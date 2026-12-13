@@ -506,6 +506,17 @@ async function settlerNearCapital(offset: { q: number; r: number }) {
   return { view, unit, capital };
 }
 
+it('keeps only the city reason in the phone peek and the full advice in the expanded sheet', async () => {
+  const { view, unit, capital } = await settlerNearCapital({ q: 0, r: 0 });
+  capital.name = 'St. Louis';
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  const found = container.querySelector<HTMLButtonElement>('button[aria-describedby="phone-found-blocked"]')!;
+  expect(found.disabled).toBe(true);
+  expect(document.getElementById('phone-found-blocked')?.textContent).toBe('St. Louis already stands here');
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.textContent).toContain('St. Louis already stands here. Move it to a tile at least 3 tiles away. The Best spot is a good choice.');
+});
+
 it('disables Found City where a known city is too close, says why beside the button, and issues no order', async () => {
   const { view, unit, capital } = await settlerNearCapital({ q: 2, r: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));

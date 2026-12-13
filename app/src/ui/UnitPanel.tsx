@@ -209,7 +209,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const movePrimary = !roleAction && !improvePrimary && !doomed;
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
-  const foundBlocked = canFound ? foundCityUnitBlocker(view, unit) : null;
+  const foundBlocked = canFound ? foundCityUnitBlocker(view, unit, peek) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
   const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
@@ -273,7 +273,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         onClick={canFound ? foundCitySelected : sleepSelected}>
         {canFound ? foundLabel : canFortify ? 'Fortify' : 'Sleep'}
         {/* The peek row has no room for a sentence: the short reason, in the button; the full one is in the sheet. */}
-        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{(foundBlocked.split(':')[0] ?? '').replace(/\.$/, '')}</small>}
+        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{foundBlocked.replace(/\.$/, '')}</small>}
       </button> },
       ...(unit.kind !== 'Scout' && canAutoExplore(unit.kind) && !locked ? [{ key: 'explore', el: (p: boolean) => <button key="explore" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={exploring}
         onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button> }] : []),

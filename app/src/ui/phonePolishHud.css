@@ -68,6 +68,8 @@
   /* ---- The unit's short sheet (peek): its main buttons. ---- */
   :root .phone-primary-actions > .btn { font-size: 13px; letter-spacing: .04em; }
   :root .phone-primary-actions .phone-action-why { font-size: 12px; }
+  :root .phone-primary-actions > .btn:has(.phone-action-why) { flex-direction: column; gap: 2px; padding-block: 4px; }
+  :root .phone-primary-actions > .btn > .phone-action-why { flex-basis: auto; letter-spacing: normal; text-transform: none; overflow-wrap: anywhere; }
 
   /* ---- This Turn: its rows and the way back to the report. ---- */
   :root .phone-sheet-body .turn-details .orders-disclosure { font-size: 12px; }
