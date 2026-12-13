@@ -2,7 +2,7 @@
 // building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
 import { Game } from './wasm-pkg/legatum.js';
-import { BUILDING_NAME, GREAT_WORK_VP, factionGoalVp, isGreatWork, itemName, sameItem, theName } from './data';
+import { BUILDING_NAME, GREAT_WORK_VP, RULES, factionGoalVp, isGreatWork, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
 import { effectiveProduction } from './orders';
@@ -43,10 +43,14 @@ export function projectedPopulationForRaze(
   city: Pick<CityView, 'id' | 'population' | 'occupation_lock' | 'detail'>,
   orders: readonly Order[] = [],
   tombStopped = false,
+  view?: PlayerView,
 ): number {
   let pop = city.population;
+  let extraSettlers = 0;
   for (const o of orders) {
-    if (o.type !== 'BuyItem' || o.city !== city.id) continue;
+    if (o.type !== 'BuyItem') continue;
+    if (o.item.kind === 'Unit' && o.item.unit === 'Settler') extraSettlers += 1;
+    if (o.city !== city.id) continue;
     const opt = city.detail?.options.find((x) => sameItem(x.item, o.item));
     const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
     if (consumesPop && pop >= 2) pop -= 1;
@@ -56,7 +60,39 @@ export function projectedPopulationForRaze(
     const producing = effectiveProduction([...orders], city.id, d.producing);
     if (producing) {
       const opt = d.options.find((x) => sameItem(x.item, producing));
-      if (opt?.consumes_population && opt.turns === 1) pop -= 1;
+      if (opt?.consumes_population) {
+        const isSettler = producing.kind === 'Unit' && producing.unit === 'Settler';
+        if (isSettler && view) {
+          // Account for earlier own cities (lower id) completing a Settler this turn, escalating cost.
+          const ownCities = view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id);
+          const liveSettlers = view.units.filter((u) => u.owner === view.me && u.kind === 'Settler').length;
+          const faction = view.players.find((p) => p.id === view.me)?.faction;
+          const settlerCost = (extra: number) => {
+            const scale = Math.max(0, ownCities.length + liveSettlers + extra - 1);
+            const base = RULES.unitStats.Settler.cost + RULES.settlerCostStep * scale;
+            const full = faction === 'Sparta' ? Math.floor((base * 3 + 1) / 2) : base;
+            return scale === 0 ? Math.floor((full * RULES.firstSettlerPercent) / 100) : full;
+          };
+          for (const other of ownCities) {
+            if (other.id >= city.id) break;
+            if (!other.detail || other.detail.resistance > 0 || other.occupation_lock != null || other.population < 2) continue;
+            const otherProd = effectiveProduction([...orders], other.id, other.detail.producing);
+            if (otherProd?.kind !== 'Unit' || otherProd.unit !== 'Settler') continue;
+            const otherOpt = other.detail.options.find((x) => sameItem(x.item, otherProd));
+            if (!otherOpt) continue;
+            const otherCompletes = extraSettlers > 0
+              ? otherOpt.production_stored + otherOpt.yields.total.production >= settlerCost(extraSettlers) && otherOpt.turns > 0
+              : otherOpt.turns === 1;
+            if (otherCompletes) extraSettlers += 1;
+          }
+          const completes = extraSettlers > 0
+            ? opt.production_stored + opt.yields.total.production >= settlerCost(extraSettlers) && opt.turns > 0
+            : opt.turns === 1;
+          if (completes) pop -= 1;
+        } else if (opt.turns === 1) {
+          pop -= 1;
+        }
+      }
     }
   }
   return pop;

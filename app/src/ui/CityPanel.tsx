@@ -317,7 +317,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     : undefined;
   const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
-  const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped) : city.population;
+  const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped, view) : city.population;
   const razeTurns = Math.max(1, projectedRazePop);
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (

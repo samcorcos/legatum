@@ -1311,6 +1311,91 @@ fn raze_tick_territory_shrink_refreshes_resource_supply_without_deals() {
 }
 
 #[test]
+fn city_sale_proceeds_cannot_fund_breach_war_that_should_veto_the_sale() {
+    // P0 = Byzantium (buyer), P1 = Switzerland (seller, allied to P0 inside protected window).
+    // P1 starts 1 Gold short of the Alliance breach cost before the sale: the sale's Gold
+    // proceeds must NOT fund P1's breach war on the same turn (CityBought and WarDeclared
+    // must never both occur for the same pair).
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        if let Some(r) = d
+            .relations
+            .iter_mut()
+            .find(|r| (r.a, r.b) == (TeamId(0), TeamId(1)) || (r.a, r.b) == (TeamId(1), TeamId(0)))
+        {
+            r.state = crate::diplomacy::RelationState::Alliance;
+            r.security = Some(crate::diplomacy::SecurityTreaty {
+                id: 1,
+                started_turn: s.turn,
+                protected_until: s.turn + 10,
+                coalition_target: None,
+            });
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    let rel = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(1))
+        .unwrap();
+    let breach_cost = crate::diplomacy::leave_cost(rel, s.turn + 1);
+    let p1_income = crate::view::player_view(&s, P1).economy.gold_per_turn.total;
+    // Start P1 1 Gold short of the breach cost after turn income (before any city sale proceeds).
+    s.player_mut(P1).gold = (breach_cost - p1_income - 1).max(0);
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    let (_next, events) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::DeclareWar {
+                    against: TeamId(0),
+                    breach: true,
+                }],
+            ),
+        ]),
+    );
+    let bought = events
+        .iter()
+        .any(|e| matches!(e, Event::CityBought { city, .. } if *city == target));
+    let war_declared = events
+        .iter()
+        .any(|e| matches!(e, Event::WarDeclared { .. }));
+    assert!(
+        !(bought && war_declared),
+        "CityBought and WarDeclared must never both occur for the same pair on the same turn: {events:?}"
+    );
+}
+
+#[test]
 fn replacement_after_original_capital_is_destroyed_is_not_original() {
     let mut s = two_players();
     let original = found(&mut s, P0, at(3, 3));

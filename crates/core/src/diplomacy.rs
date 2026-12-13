@@ -2062,12 +2062,19 @@ pub fn boundary_war_pairs(
     before: &GameState,
     after: &GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    breach_gold: &[i32],
 ) -> BTreeSet<(TeamId, TeamId)> {
     if after.diplomacy.is_none() {
         return BTreeSet::new();
     }
     let mut probe = after.clone();
-    resolve_boundary(before, &mut probe, orders, &mut Vec::new());
+    resolve_boundary(
+        before,
+        &mut probe,
+        orders,
+        Some(breach_gold),
+        &mut Vec::new(),
+    );
     probe
         .diplomacy
         .map(|d| {
@@ -2084,6 +2091,7 @@ pub fn resolve_boundary(
     before: &GameState,
     after: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    breach_gold: Option<&[i32]>,
     events: &mut Vec<Event>,
 ) {
     let Some(mut d) = after.diplomacy.take() else {
@@ -2239,6 +2247,9 @@ pub fn resolve_boundary(
     // pay and are recorded as betrayers; war on an ally is always a betrayal.
     let exit_relations = d.clone();
     let mut failed_exits = BTreeSet::new();
+    let mut breach_budget: Vec<i32> = breach_gold
+        .map(|g| g.to_vec())
+        .unwrap_or_else(|| after.players.iter().map(|p| p.gold).collect());
     for (player, team, other, o) in &valid {
         if !matches!(
             o,
@@ -2259,13 +2270,20 @@ pub fn resolve_boundary(
         let treaty = relation.security.clone().expect("alliance terms");
         let cost = leave_cost(relation, effective_turn);
         let betrayal = betrays(&exit_relations, *team, o, effective_turn);
-        if after.player(*player).gold < cost {
+        let available_gold = breach_budget
+            .get(player.0 as usize)
+            .copied()
+            .unwrap_or(after.player(*player).gold);
+        if available_gold < cost {
             failed_exits.insert((*team, *other));
             events.push(Event::OrderFailed {
                 player: *player,
                 reason: format!("Breaking the Alliance costs {cost} Gold; the treasury ran short"),
             });
             continue;
+        }
+        if let Some(slot) = breach_budget.get_mut(player.0 as usize) {
+            *slot -= cost;
         }
         pay(
             after,

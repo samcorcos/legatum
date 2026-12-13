@@ -805,9 +805,12 @@ fn eliminated_team_cannot_accept_and_scoring_precedes_diplomacy() {
     );
 
     // Implicit DEFAULT_TURN_LIMIT (turn_limit = None) must also finish before diplomacy activates.
-    let mut implicit = s.clone();
-    implicit.setup.turn_limit = None;
-    implicit.turn = legatum_core::data::DEFAULT_TURN_LIMIT;
+    // Set turn = DEFAULT_TURN_LIMIT - 1 BEFORE offering Peace so proposal expiration cannot mask a regression.
+    let mut implicit_base = establish_war(&game(&[0, 1, 2]));
+    implicit_base.setup.turn_limit = None;
+    implicit_base.turn = legatum_core::data::DEFAULT_TURN_LIMIT - 1;
+    let (implicit, _) = step(&implicit_base, &[(0, vec![offer(1)])]);
+    assert_eq!(implicit.turn, legatum_core::data::DEFAULT_TURN_LIMIT);
     let (after_implicit, ev_implicit) = step(&implicit, &[(1, vec![response(1, true)])]);
     assert!(after_implicit.finished);
     assert!(

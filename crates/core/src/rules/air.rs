@@ -3320,4 +3320,86 @@ mod tests {
         assert!(!next.cities.contains_key(&target));
         assert!(next.aircraft.iter().all(|a| a.id != plane));
     }
+
+    #[test]
+    fn ordered_settler_completion_escalates_cost_and_avoids_false_aircraft_loss() {
+        for faction in [Faction::Switzerland, Faction::Sparta] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = faction;
+            let home = city(&mut s, 0, hex(2, 2), 3);
+            let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+            let target = city(&mut s, 1, hex(7, 5), 2);
+            crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+            let settler = ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            };
+            let initial_cost = crate::economy::production_cost(&s, P0, settler);
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.producing = Some(settler);
+                h.production_stored = initial_cost - 1;
+            }
+            {
+                let c = s.cities.get_mut(&target).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.producing = Some(settler);
+                c.production_stored = initial_cost - 1;
+            }
+            base_new(&mut s, target, UnitKind::Fighter);
+            let plane = s.aircraft[0].id;
+            let raze_orders = vec![Order::Raze {
+                city: target,
+                razing: true,
+            }];
+
+            // Case 1: Both `home` (lower CityId) and `target` produce Settlers at `cost - 1`.
+            // `home` completes first, spawning a live Settler and escalating `target`'s Settler
+            // cost so `target` does NOT finish its Settler this turn and survives at pop 1!
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+                Vec::<UnitId>::new(),
+                "{faction:?}: state preview must not falsely predict Fighter loss"
+            );
+            let view = crate::view::player_view(&s, P0);
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                    &view,
+                    target,
+                    &raze_orders,
+                ),
+                Vec::<UnitId>::new(),
+                "{faction:?}: view preview must not falsely predict Fighter loss"
+            );
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders.clone())]));
+            assert!(
+                next.cities.contains_key(&target),
+                "{faction:?}: target must survive at pop 1 when home's Settler escalates cost"
+            );
+            assert!(next.aircraft.iter().any(|a| a.id == plane));
+
+            // Case 2: Single completion (`home` is NOT building a Settler) still finishes `target`'s
+            // Settler (pop 2 -> 1), so raze destroys `target` and `[plane]`.
+            s.cities.get_mut(&home).unwrap().producing = None;
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+                vec![plane],
+                "{faction:?}: single completion must predict Fighter loss"
+            );
+            let view_single = crate::view::player_view(&s, P0);
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                    &view_single,
+                    target,
+                    &raze_orders,
+                ),
+                vec![plane],
+                "{faction:?}: view preview must predict Fighter loss on single completion"
+            );
+            let (next_single, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
+            assert!(!next_single.cities.contains_key(&target));
+            assert!(next_single.aircraft.iter().all(|a| a.id != plane));
+        }
+    }
 }

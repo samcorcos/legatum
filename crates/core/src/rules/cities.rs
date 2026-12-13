@@ -647,7 +647,9 @@ pub fn projected_raze_lost_aircraft(
         }
     }
     // Phase 6 production resolves in deterministic CityId order; an earlier Settler
-    // completion increments `settlers_trained`, raising the Settler cost for later cities.
+    // completion spawns a live Settler (raising `settler_scale_count` = cities + live Settlers
+    // and incrementing `settlers_trained`), so `economy::city_production_cost` prices later
+    // Settlers with exact scaling and faction modifiers (e.g. Sparta's premium).
     let own_cids: Vec<CityId> = sim
         .cities
         .values()
@@ -660,10 +662,14 @@ pub fn projected_raze_lost_aircraft(
                 == Some(ProductionItem::Unit {
                     unit: UnitKind::Settler,
                 });
+            let pos = sim.cities[&cid].pos;
             if let Some(c) = sim.cities.get_mut(&cid) {
                 c.population -= 1;
             }
             if is_settler {
+                if let Some(tile) = spawn_tile(&sim, player, pos, UnitKind::Settler) {
+                    game::spawn_unit(&mut sim, player, UnitKind::Settler, tile);
+                }
                 sim.player_mut(player).settlers_trained += 1;
             }
         }
@@ -1047,11 +1053,40 @@ pub fn projected_raze_lost_aircraft_from_view(
 
     // Account for ordinary population-consuming production (e.g. a Settler) completing this turn
     // before `process_razing`, respecting queued `SetProduction` / `SetProductionQueue` orders
-    // and Settler cost escalation from earlier completions/purchases in the same turn.
-    let tomb_working = view
-        .players
+    // and Settler cost escalation from live Settlers + cities (plus faction modifiers such as
+    // Sparta's +50% non-military premium and the first-Settler discount).
+    let me_player = view.players.iter().find(|p| p.id == view.me);
+    let tomb_working = me_player.is_some_and(|p| p.faction == Faction::Egypt && p.tomb_work);
+    let live_settlers_start = view
+        .units
         .iter()
-        .any(|p| p.id == view.me && p.faction == Faction::Egypt && p.tomb_work);
+        .filter(|u| u.owner == view.me && u.kind == UnitKind::Settler)
+        .count();
+    let settler_cost_for = |extra_settlers: i32| -> i32 {
+        let faction = me_player.map_or(Faction::Rome, |p| p.faction);
+        let scale = (view_cities.len() + live_settlers_start)
+            .saturating_add(extra_settlers.max(0) as usize)
+            .saturating_sub(1) as i32;
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let base = view.rule_experiments.base_production_cost(faction, item)
+            + view.rule_experiments.settler_cost_step() * scale;
+        let full = if faction == Faction::Sparta
+            && !view
+                .rule_experiments
+                .rule_off(crate::experiments::FactionRule::SpartaPremium)
+        {
+            (base * 3 + 1) / 2
+        } else {
+            base
+        };
+        if scale == 0 {
+            full * data::FIRST_SETTLER_PERCENT / 100
+        } else {
+            full
+        }
+    };
     if !tomb_working {
         let mut extra_settlers = settlers_bought;
         for (&cid, c) in &view_cities {
@@ -1084,9 +1119,7 @@ pub fn projected_raze_lost_aircraft_from_view(
                         unit: UnitKind::Settler,
                     };
                 let completes = if is_settler && extra_settlers > 0 {
-                    let escalated_cost = opt
-                        .cost
-                        .saturating_add(extra_settlers.saturating_mul(data::SETTLER_COST_STEP));
+                    let escalated_cost = settler_cost_for(extra_settlers);
                     opt.production_stored
                         .saturating_add(opt.yields.total.production)
                         >= escalated_cost
