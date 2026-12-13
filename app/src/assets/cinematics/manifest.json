@@ -62,6 +62,12 @@
       "bytes": 982976,
       "durationSeconds": 10.027
     },
+    "first-contact/inca": {
+      "url": "https://cinematics.playlegatum.com/first-contact/inca/550fdefba476a968484fa4c2f3689ffea3a1acab71414c68e4f15224e898445e.mp4",
+      "sha256": "550fdefba476a968484fa4c2f3689ffea3a1acab71414c68e4f15224e898445e",
+      "bytes": 5796046,
+      "durationSeconds": 8.043
+    },
     "first-contact/india": {
       "url": "https://cinematics.playlegatum.com/first-contact/india/0fb46ea9b5d9565a1bcb3b8d105caca793452a39ee1e36039b774b5daa854fb4.mp4",
       "sha256": "0fb46ea9b5d9565a1bcb3b8d105caca793452a39ee1e36039b774b5daa854fb4",
@@ -177,10 +183,10 @@
       "durationSeconds": 7.833
     },
     "opening": {
-      "url": "https://cinematics.playlegatum.com/opening/3d7bad50fd7281b428d83bac8a4b7d1caeccdfd8fac6accca08dc929c5b57361.mp4",
-      "sha256": "3d7bad50fd7281b428d83bac8a4b7d1caeccdfd8fac6accca08dc929c5b57361",
-      "bytes": 6517173,
-      "durationSeconds": 9.667
+      "url": "https://cinematics.playlegatum.com/opening/f7c8b6b64e2e7c73ba5f580ba588fd134a7bab25837ee545742d62551d118daf.mp4",
+      "sha256": "f7c8b6b64e2e7c73ba5f580ba588fd134a7bab25837ee545742d62551d118daf",
+      "bytes": 13189815,
+      "durationSeconds": 12.043
     },
     "renaissance": {
       "url": "https://cinematics.playlegatum.com/renaissance/91a01ec3b0bd821abd67bb0b6b825efd342704e3ecba61c5d410ae60166ef2bf.mp4",
@@ -475,6 +481,12 @@
       "sha256": "e41245cb153b855a316cb09a482497acaa2ecfc9334fa4b4ced6a096d83abb7f",
       "bytes": 2248112,
       "durationSeconds": 10.027
+    },
+    "unit/warakaq": {
+      "url": "https://cinematics.playlegatum.com/unit/warakaq/90be507742751d2fe90e483d11cc042316eaadbf7fd45f4dea3641703c1d3111.mp4",
+      "sha256": "90be507742751d2fe90e483d11cc042316eaadbf7fd45f4dea3641703c1d3111",
+      "bytes": 7039471,
+      "durationSeconds": 8.043
     },
     "victory": {
       "url": "https://cinematics.playlegatum.com/victory/d699bd67d79da3481649b222c6e40f48a608660db39914c59d5db37e16a5cd60.mp4",
