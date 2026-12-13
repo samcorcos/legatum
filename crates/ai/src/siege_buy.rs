@@ -380,6 +380,17 @@ impl<'a> Planner<'a> {
                     continue;
                 }
             }
+            // Leave a favorable counterattack against a damaged city's attackers
+            // to plan_military. Buying Siege would spend the defender's turn.
+            if crate::composition::charges(u.kind)
+                && self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                    c.hp < c.max_hp
+                        && self.ctx.threat[i] > self.ctx.barbarian_threat[i]
+                        && self.counterattack_target(u, Some(c.pos)).is_some()
+                })
+            {
+                continue;
+            }
             self.gold_left -= cost;
             iron -= 1;
             have += 1;
@@ -635,6 +646,54 @@ mod tests {
             expected_value: 0,
             target_was_unwalled: false,
         });
+    }
+
+    #[test]
+    fn siege_leaves_the_elephant_that_can_stop_a_bombardment_free_to_attack() {
+        for (cannon, defender, buyer) in [
+            (off(14, 11), UnitId(1), UnitId(2)),
+            (off(6, 11), UnitId(2), UnitId(1)),
+        ] {
+            let mut view = ViewBuilder::new(30, 16)
+                .faction(legatum_core::Faction::India)
+                .known_techs(&[TechId::Masonry, TechId::Mathematics])
+                .gold(2000)
+                .city(1, ME, off(16, 10), 3)
+                .city(2, ME, off(8, 10), 3)
+                .city(9, ENEMY, off(12, 6), 3)
+                .walled(9)
+                .unit(1, ME, UnitKind::Knight, off(16, 12))
+                .unit(2, ME, UnitKind::Knight, off(8, 12))
+                .unit_hp(20, ENEMY, UnitKind::FieldCannon, cannon, 20)
+                .build();
+            for c in view.cities.iter_mut().filter(|c| c.owner == ME) {
+                c.hp = 33;
+            }
+            for u in view.units.iter_mut().filter(|u| u.owner == ME) {
+                u.siege_offer = Some(SiegeOffer {
+                    price: Breakdown {
+                        total: 160,
+                        parts: vec![],
+                    },
+                    blocker: None,
+                    waits_for_gold: false,
+                });
+            }
+            let mut p = planner(&view);
+            marching(&mut p, 0);
+            p.plan_siege_buys();
+            assert_eq!(siege_bought(&p), vec![buyer]);
+            assert_eq!(p.gold_left, 2000 - 160);
+            p.plan_military();
+            assert!(
+                p.orders.contains(&Order::MoveUnit {
+                    unit: defender,
+                    to: cannon
+                }),
+                "{:?}",
+                p.orders
+            );
+        }
     }
 
     #[test]

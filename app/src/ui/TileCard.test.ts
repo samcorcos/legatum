@@ -116,7 +116,7 @@ it('shows a painted natural wonder, its bonus in plain words and the open discov
   expect(text).toContain('Grand Canyon');
   expect(text).toContain('The city that owns this tile gets +25% Science');
   expect(text).toContain("Unclaimed: grow a city's borders over it to own it.");
-  expect(text).toContain('Discovery reward: 50 Science, paid once to the first empire to see it.');
+  expect(text).toContain('Earn 50 Science if your unit or city sees it first.');
   expect(host.querySelector('.tilecard-lead img')?.getAttribute('src')).toContain('grand-canyon-a-512.png');
   // The wonder leads: the lead block comes before the terrain line.
   expect(host.querySelector('.tilecard')!.firstElementChild!.classList.contains('tilecard-wonder-lead')).toBe(true);
@@ -130,7 +130,7 @@ it('says who holds the wonder, and what it adds to your own city', async () => {
     v.cities = [{ id: 1, owner: 0, name: 'Kyoto', pos: { q: 2, r: 2 }, visible: true, detail: { territory: [{ q: 1, r: 1 }], yields: { total: { food: 0, production: 0, gold: 0, science: 15 }, sources: [{ label: 'Grand Canyon (+25%)', yields: { food: 0, production: 0, gold: 0, science: 3 } }] } } } as never];
   });
   expect(mine.text).toContain('Held by your city Kyoto: +3 Science each turn.');
-  expect(mine.text).toContain('Discovery reward: already paid');
+  expect(mine.text).toContain('Discovery reward already paid');
   await act(async () => mine.root.unmount());
   const theirs = await wonderCard((v) => {
     v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].owner = 1;

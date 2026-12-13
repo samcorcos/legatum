@@ -128,6 +128,22 @@ it('finds Build on the chosen item in a mounted city panel', () => {
   expect(control('build', itemKey(item))?.getAttribute('aria-label')).toMatch(/^Build /);
 });
 
+it.each([true, false])('keeps the Build ring clear of the effect and More row on phones (phone: %s)', (phone) => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: phone && q.includes('699px') }));
+  render(<div className="city-panel"><div className="production-choice" data-item="b:Granary">
+    <button className="prod">Build Granary</button>
+    <details className="production-more"><summary>+2 Food · More</summary></details>
+  </div></div>);
+  const button = screen.getByText('Build Granary');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 406, 366, 60));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<AdvisorRing target={{ kind: 'control', name: 'build', value: 'b:Granary' }} still />);
+  const ring = screen.getByTestId('advisor-ring');
+  // The phone summary begins at the bottom of the button. Desktop keeps the usual 6px gap.
+  expect(parseFloat(ring.style.top) + parseFloat(ring.style.height)).toBe(phone ? 466 : 472);
+  expect(ring.classList.contains('advisor-ring--inset')).toBe(phone);
+});
+
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
   document.body.innerHTML = '<div class="city-panel"><details class="unit-line"><summary>Also: Spearman</summary><div class="production-choice" data-item="u:Spearman"><button class="prod">Build</button></div></details></div>';
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');

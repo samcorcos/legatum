@@ -84,6 +84,8 @@ scoring/victory, the diplomacy boundary (treaties, calls to arms, Peace, then co
 
 **Automatic ranged garrison fire (2026-10-31, S13).** `Order::SetAutoFire` stores
 `StandingOrder::AutoFire` on a ranged unit in one of its own non-occupied cities (`rules/units.rs`; occupation-locked units refuse `SetAutoFire { enabled: true }` and `RangedAttack`, and `occupation::hold_locked_units` downgrades any existing `AutoFire` to `Sleep`).
+Eligibility uses the unit's ranged strength under its owner's faction rules (`rules/units.rs::check_auto_fire`,
+`GameState::unit_stats_of`). A Mongol Keshig can therefore enable Auto-fire. An ordinary Cataphract cannot.
 Each `Session::step` chooses a target from the owner's visible view using the scripted AI's
 `Planner::best_shot` (`legatum_ai::automatic_garrison_target`) and records the resulting ranged
 order for deterministic replay. The shot goes through ordinary ranged validation and resolution;

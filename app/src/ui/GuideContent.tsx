@@ -252,7 +252,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>After you have researched every technology, choose whether Science yields Gold, Food or Production at 50%. Gold goes to the treasury from the empire’s total Science. Food or Production goes to each city from its own Science. You can change the choice every turn. The research panel forecasts all three, and the yield breakdown names the conversion.</p>
       <h3>Natural wonders</h3>
       <p>Natural wonders are rare landmarks, shown on the map with their bonus on the tile. A wonder cannot hold a city and cannot be improved. Whoever owns its tile controls it: the city whose territory covers the tile gets +{WONDER_PERCENT}% of one of its yields every turn, with no worker needed. The city’s yield breakdown lists it as its own line, and the bonus follows the tile if it changes hands.</p>
-      <p>The first empire to see a natural wonder also receives a one-time reward. Natural wonders award no VP. {touch ? 'Tap' : 'Hover'} one to see who holds it and what is still on offer. The Settle lens counts an unclaimed wonder near a site.</p>
+      <p>The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. {touch ? 'Tap' : 'Hover'} one to see who holds it and what is still on offer. The Settle lens counts an unclaimed wonder near a site.</p>
       <dl className="guide-definitions" aria-label="The eight natural wonders">
         {WONDERS.map((w) => (
           <div key={w}>

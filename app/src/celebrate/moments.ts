@@ -17,7 +17,7 @@ import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
 import { KEPT, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
 const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point. Losing it denies your point without awarding VP to the captor.`;
-import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine } from '../wonders';
+import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine, wonderRewardText } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech } from '../resources';
 import { GOAL_CITY_ICON, GOAL_CITY_TITLE, goalCities, goalCitiesAt, goalCityKindOf, tombSites } from '../goalCities';
@@ -50,7 +50,7 @@ export interface Moment {
   wonder?: BuildingKind;
   /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
   naturalWonder?: Wonder;
-  /** A natural wonder card with nothing to claim (found earlier, or no reward this turn): a tap beside it closes it. */
+  /** A natural wonder card already claimed by another empire: a tap beside it closes it. */
   noReward?: boolean;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
   eraUp?: EraUpCard;
@@ -156,7 +156,7 @@ export interface MeetingCard {
 export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.naming || m?.unlock || m?.eraUp || m?.scoreCheck || m?.meeting || m?.raid || m?.vp);
 
 /**
- * Natural wonders first revealed to the active seat this turn (from `before`/`after` tile exploration).
+ * A map reveal can precede discovery. Show a timed notice while the reward is open and save the film for the payout.
  * When a `WonderDiscovered` event already produced a card for that tile (own discovery or shared-vision
  * teammate payout), attach `naturalWonder` to that card so there is one card with the right reward
  * attribution. Later explorers who see an already-claimed wonder get a held discovery card without a
@@ -172,32 +172,32 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
     if (!tile?.explored || !tile.wonder) continue;
     const wonder = tile.wonder;
     const prev = before.tiles[idx];
-    if (prev?.explored && prev.wonder) continue;
     const at = fromOffset(idx % after.width, Math.floor(idx / after.width));
     const existing = out.find((m) => m.kicker === 'Natural wonder discovered' && m.at && hexEq(m.at, at));
     if (existing) {
       existing.naturalWonder = wonder;
       continue;
     }
+    if (prev?.explored && prev.wonder) continue;
     const name = WONDER_INFO[wonder].name;
     const claimed = !!tile.wonder_found;
+    const bonus = `${wonderBonusSentence(wonder)} It scores no VP.`;
     out.push({
       id: `${after.turn}:nw:${idx}`,
       eventIndex: base + extra++,
-      tier: 'major',
+      tier: claimed ? 'major' : 'notable',
       owner: viewer,
       faction: me.faction,
       partner: false,
       at,
       title: name,
-      kicker: 'Natural wonder discovered',
-      effect: claimed ? 'Already discovered by another empire' : 'No discovery reward this turn',
-      lore: 'A landmark enters the atlas, and the first witness carries its story home.',
-      details: [`${wonderBonusSentence(wonder)} It scores no VP.`, wonderDiscoveryLine(wonder, claimed, isNoGoldPlayer(after, viewer))],
+      kicker: claimed ? 'Natural wonder discovered' : 'Natural wonder on the map',
+      effect: claimed ? 'Already discovered by another empire' : `Unclaimed. Move a unit within sight first to earn ${wonderRewardText(wonder, isNoGoldPlayer(after, viewer))}.`,
+      lore: claimed ? 'A landmark enters the atlas, and the first witness carries its story home.' : '',
+      details: claimed ? [bonus, wonderDiscoveryLine(wonder, true)] : [bonus],
       deltas: [],
       art: wonderArt(wonder, 'a'),
-      naturalWonder: wonder,
-      noReward: true,
+      ...(claimed ? { naturalWonder: wonder, noReward: true } : {}),
     });
   }
 }

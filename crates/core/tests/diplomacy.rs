@@ -1953,6 +1953,80 @@ fn a_heal_order_is_refused_in_closed_foreign_land_where_nothing_heals() {
 }
 
 #[test]
+fn peace_prevents_an_earlier_alliance_offer_from_restarting_the_war_on_acceptance() {
+    // 0 attacks both neighbours. 2 offers 1 an Alliance before 1 offers 0 paid Peace.
+    let mut s = rich(game(&[0, 1, 2]));
+    s.setup.deals = true;
+    s.player_mut(PlayerId(1)).faction = Faction::Switzerland;
+    s.player_mut(PlayerId(1)).gold = 1000;
+    let (s, _) = step(&s, &[(0, vec![war(1), war(2)])]);
+    let (s, _) = step(&s, &[(2, vec![ally_offer(1)])]);
+    let peace = Order::ProposeTreaty {
+        to: TeamId(0),
+        kind: TreatyKind::Peace,
+        gold: 0,
+        gold_per_turn: 5,
+        resources: Vec::new(),
+    };
+    let (s, _) = step(&s, &[(1, vec![peace])]);
+    let alliance = proposal_to(&s, 1).id;
+    let peace = proposal_to(&s, 0).id;
+    let (s, events) = step(
+        &s,
+        &[
+            (0, vec![response(peace.0, true)]),
+            (1, vec![response(alliance.0, true)]),
+        ],
+    );
+
+    assert_eq!(rel(&s, 0, 1).state, RelationState::Peace);
+    assert_eq!(rel(&s, 0, 1).guarantee_until, s.turn + 10);
+    assert_eq!(rel(&s, 1, 2).state, RelationState::Peace);
+    assert!(at_war(&s, 0, 2));
+    let d = s.diplomacy.as_ref().unwrap();
+    assert!(d.proposals.is_empty());
+    assert_eq!(d.gpt_deals.len(), 1);
+    let deal = &d.gpt_deals[0];
+    assert_eq!(
+        (deal.from, deal.to, deal.gold_per_turn),
+        (PlayerId(1), PlayerId(0), 5)
+    );
+    assert!(events.iter().any(|e| matches!(e,
+        Event::PeaceEstablished { relation } if relation == rel(&s, 0, 1)
+    )));
+    assert!(events.iter().any(|e| matches!(e,
+        Event::ProposalInvalidated { proposal, reason, .. }
+        if proposal.id == alliance && reason.contains("guaranteed")
+    )));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::WarJoined { .. } | Event::TreatyActivated { .. }))
+    );
+}
+
+#[test]
+fn a_second_alliance_cannot_extend_a_defensive_join_through_a_fresh_truce() {
+    // 2 joins 1 against 0. That makes 2's pending Alliance with 3 incompatible with 3's Peace.
+    let s = rich(game(&[0, 1, 2, 3]));
+    let (s, _) = step(&s, &[(0, vec![war(1), war(3)])]);
+    let (s, _) = step(
+        &s,
+        &[
+            (1, vec![ally_offer(2)]),
+            (2, vec![ally_offer(3)]),
+            (3, vec![offer(0)]),
+        ],
+    );
+    let accept = |to| (to, vec![response(proposal_to(&s, to).id.0, true)]);
+    let (s, _) = step(&s, &[accept(0), accept(2), accept(3)]);
+    assert!(at_war(&s, 0, 2));
+    assert_eq!(rel(&s, 0, 3).state, RelationState::Peace);
+    assert_eq!(rel(&s, 0, 3).guarantee_until, s.turn + 10);
+    assert_eq!(rel(&s, 2, 3).state, RelationState::Peace);
+}
+
+#[test]
 fn an_alliance_offer_made_impossible_by_a_same_turn_peace_is_withdrawn() {
     // 2 attacked 0, and 1 fights 2 too. On one turn 1 accepts 2's Peace and offers 0 an
     // Alliance; allies defend each other at once, so that Alliance would drag 1 back into war on

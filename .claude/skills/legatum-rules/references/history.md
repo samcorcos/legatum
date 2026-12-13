@@ -5,6 +5,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 150 (2026-12-13).** Auto-fire now uses faction-specific ranged strength when checking whether a unit can hold the order in a friendly city (#1779, `turn-and-orders.md`).
+
+**Rules 149 (2026-12-13).** Peace takes effect before same-turn Alliance acceptances. Each Alliance sees the wars joined through earlier signings, so a later signing cannot erase a fresh peace guarantee (#1741, `diplomacy.md`).
+
 **Rules 148 (2026-12-12).** Heal order wakes when borders close (`turn-and-orders.md`, #1728): a damaged unit on `StandingOrder::Heal` that can no longer heal where it stands (`resting_heal <= 0`, e.g. after peace or expanding borders close foreign territory) wakes immediately (`rules::units::wake_unhealable`), clearing the order, setting `needs_orders`, and emitting `Event::HealStopped` (owner's team only) without claiming a full heal; ordinary `StandingOrder::Sleep` is untouched. Save shape is unchanged.
 
 **Rules 147 (2026-12-12).** Overkill carries over (`combat.md`, `air.md`): an air strike on a hostile city at 0 health that kills its last defender with damage to spare, or lands after every defender there is dead, kills 1 population, and the last destroys the city. `Event::CityBombarded` gains `overkill` (omitted at 0); `BattleForecast::spill`. Save shape is unchanged.
