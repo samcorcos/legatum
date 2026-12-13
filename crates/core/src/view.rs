@@ -3642,7 +3642,7 @@ fn city_detail(
         },
         buyable_tiles: buyable,
         resistance: c.resistance,
-        turns_to_starve: (c.resistance == 0 && surplus < 0 && c.population > 1)
+        turns_to_starve: (!c.razing && c.resistance == 0 && surplus < 0 && c.population > 1)
             .then(|| c.food_stored / -surplus + 1),
         turns_to_heal: (c.hp < data::CITY_HP)
             .then(|| (data::CITY_HP - c.hp + data::CITY_HEAL - 1) / data::CITY_HEAL),

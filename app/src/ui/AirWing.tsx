@@ -272,7 +272,14 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
               tip="Do nothing this turn. It asks for orders again next turn." />}
           </div>}
           {state.kind !== 'ordered' && <Action label="Rebase…" icon="mark-move" hotkey="R" keyShortcuts="R" expanded={shown === 'rebase'} disabled={view.finished || !canRebase}
-            reason={canRebase ? undefined : rebases.length ? 'Rebase unavailable: every other city hangar is full.' : 'Rebase unavailable: no other city of yours.'}
+            reason={canRebase ? undefined
+              : rebases.length
+                ? rebases.some((r) => r.razingFinalTurn)
+                  ? rebases.every((r) => r.razingFinalTurn)
+                    ? 'Rebase unavailable: every other city is being razed this turn.'
+                    : 'Rebase unavailable: no other city has a free hangar (full or being razed this turn).'
+                  : 'Rebase unavailable: every other city hangar is full.'
+                : 'Rebase unavailable: no other city of yours.'}
             onClick={() => (shown === 'rebase' ? setAir(null, null) : setAir(plane.id, 'rebase'))}
             tip="Move it to another city of yours with a free hangar slot." />}
           <div className="unit-dismiss">
@@ -307,13 +314,15 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         })()}
       </ul>}
       {shown === 'rebase' && <ul ref={revealPicker} className="air-targets air-rebase-targets" aria-label={`${name} rebase cities`}>
-        {rebases.map(({ city: destination, count, queued, cap, available }) => <li key={destination.id}>
+        {rebases.map(({ city: destination, count, queued, cap, razingFinalTurn, available }) => <li key={destination.id}>
           <button className="air-target" disabled={!available} onPointerEnter={() => ring(destination.pos)} onPointerLeave={() => ring(null)} onFocus={() => ring(destination.pos)} onBlur={() => ring(null)}
             onClick={() => order({ type: 'Rebase', plane: plane.id, to: destination.id })}>
             <b>{destination.name}</b><span className="muted air-where">{distance(destination.pos, city.pos)} tiles away</span>
             {available
               ? <span className="air-forecast">{cap - count} of {cap} hangar slots free{queued ? ' after your queued rebase' : ''}</span>
-              : <span className="hint warn">{destination.name}: hangar full, {count} of {cap}{queued ? ' with your queued rebase' : ' aircraft'}</span>}
+              : razingFinalTurn
+                ? <span className="hint warn">{destination.name}: being razed this turn</span>
+                : <span className="hint warn">{destination.name}: hangar full, {count} of {cap}{queued ? ' with your queued rebase' : ' aircraft'}</span>}
           </button>
         </li>)}
       </ul>}

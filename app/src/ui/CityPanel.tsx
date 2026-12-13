@@ -452,8 +452,9 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const nileSurplus = egyptBuilding ? -(yields.sources.find((src) => src.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0) : 0;
   // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
   const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
-  const turnsToGrow = buildChanged
-    ? d.resistance > 0 || egyptBuilding || payingTribute ? null
+  const razeChanged = effectiveRazing !== !!city.razing;
+  const turnsToGrow = buildChanged || razeChanged
+    ? effectiveRazing || d.resistance > 0 || egyptBuilding || payingTribute ? null
       : d.food_stored + surplus >= d.growth_threshold ? 1
       : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null
     : d.turns_to_grow;
@@ -461,7 +462,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const productionWarning = cityProductionWarning(city, orders, owner?.faction, view);
   // Occupation lock: a frozen city's build list is replaced by this note.
   const occupiedLine = cityOccupiedLine(view, city);
-  const growth = growthProgress(city, buildChanged ? { turnsToGrow, surplus } : undefined);
+  const growth = growthProgress(city, buildChanged || razeChanged ? { turnsToGrow, surplus, razing: effectiveRazing } : undefined);
   const unlockItems = growth?.unlocks ?? [];
   const unlockNames = unlockItems.map((item) => itemName(item, owner?.faction)).join(', ');
   // One rule, one wording (legatum-ui): "Grows to N · unlocks X" everywhere this is shown
@@ -489,9 +490,10 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   // The Inca's Food Tribute (core `rules::cities`): every city's surplus Food goes to it, so none grows.
   // `tributeHolds`: no growth because of the Tribute (any surplus, not starving or resisting);
   // `tributeTaking`: it also takes Food this turn (the transfer rows).
-  const tributeHolds = payingTribute && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
+  const tributeHolds = payingTribute && !effectiveRazing && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
   const tributeTaking = tributeHolds && surplus > 0;
-  const growthTurns = tombStopped && d.resistance === 0 ? 'Paused'
+  const growthTurns = effectiveRazing && d.resistance === 0 ? 'Paused'
+    : tombStopped && d.resistance === 0 ? 'Paused'
     : tributeHolds ? 'Tribute'
     : egyptBuilding && d.resistance === 0 ? 'Food builds instead'
     : growth?.state === 'resisting' ? 'Paused'
@@ -511,7 +513,8 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>
       <div className="bd-note"><Amounts text={
-        growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
+        effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
+          : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
           : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
           : tombStopped ? TOMB_CITY_NOTE
           : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`

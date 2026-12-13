@@ -7,6 +7,7 @@ import { distance, hexAt, hexEq, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
+import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 
@@ -243,7 +244,8 @@ export function rebaseOptions(view: PlayerView, city: CityView, orders: Order[] 
       const queued = validOrders.filter((order) => order.type === 'Rebase' && order.to === candidate.id).length;
       const count = (view.aircraft ?? []).filter((aircraft) => aircraft.city === candidate.id && !disbanded.has(aircraft.id)).length + queued;
       const cap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
-      return { city: candidate, count, queued, cap, available: count < cap };
+      const razingFinalTurn = isRazingFinalTurn(candidate, validOrders);
+      return { city: candidate, count, queued, cap, razingFinalTurn, available: !razingFinalTurn && count < cap };
     });
 }
 

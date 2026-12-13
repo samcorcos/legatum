@@ -80,6 +80,25 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.textContent).toContain('can be razed from the turn after its capture');
   expect(container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.disabled).toBe(true);
+
+  // Food deficit while razing: growth & starvation are paused while effectiveRazing is true,
+  // and queueing Stop razing restores the starvation forecast immediately.
+  city.population = 3;
+  city.razing = true;
+  city.detail!.raze_blocker = undefined;
+  city.detail!.resistance = 0;
+  city.detail!.food_stored = 0;
+  city.detail!.yields.total.food = 2; // deficit: 2 - 2*3 = -4
+  city.detail!.turns_to_grow = null;
+  city.detail!.turns_to_starve = null;
+  useGame.setState({ orders: [[]] });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.textContent).toContain('Paused');
+  expect(container.textContent).not.toContain('Starving');
+  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop razing')!.click());
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.textContent).toContain('Starving');
+  expect(container.textContent).toContain('−1 population in 1');
 });
 
 it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit’a', async () => {

@@ -990,6 +990,104 @@ fn razing_state_is_visible_to_rivals_with_sight_and_releases_occupation_lock_on_
 }
 
 #[test]
+fn byzantine_city_purchase_clears_razing_and_cancels_tick_while_war_veto_still_ticks() {
+    for initial_pop in [1, 2] {
+        // P0 = Byzantium (buyer), P1 = seller holding a captured non-capital P2 city out of resistance.
+        let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+        s.players[0].faction = Faction::Byzantium;
+        s.players[1].faction = Faction::Switzerland;
+        s.players[2].faction = Faction::Rome;
+        // Meet P0 and P1 at Peace (no war) so Byzantium can legally buy P1's bordering city.
+        let teams = s.teams();
+        if let Some(d) = &mut s.diplomacy {
+            d.meet_all(&teams);
+            for r in &mut d.relations {
+                r.state = crate::diplomacy::RelationState::Peace;
+            }
+        }
+        let byz_city = found(&mut s, P0, at(2, 5));
+        let _p1_cap = found(&mut s, P1, at(11, 5));
+        let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+        // Captured non-capital city at (6, 5); give Byzantium tile (4, 5) so territories border.
+        let target = found(&mut s, PlayerId(2), at(6, 5));
+        if let Some(tile) = s.map.get_mut(at(4, 5)) {
+            tile.owner = Some(P0);
+            tile.city = Some(byz_city);
+        }
+        crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.population = initial_pop;
+            c.is_capital = false;
+            c.original_capital = false;
+            c.occupied_from = None;
+            c.razing = true;
+        }
+        assert!(byz_city != target);
+        s.player_mut(P0).gold = 5000;
+        assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+        // 1. Legal Byzantine purchase settles before process_razing: ownership transfers,
+        //    razing is cleared, population is intact, and seller gets 0 raze Gold.
+        let buy_orders = BTreeMap::from([(P0, vec![Order::BuyCity { city: target }])]);
+        let (bought, ev_bought) = crate::resolve_turn(&s, &buy_orders);
+        let c_bought = bought
+            .cities
+            .get(&target)
+            .expect("purchased city must survive");
+        assert_eq!(c_bought.owner, P0);
+        assert!(!c_bought.razing);
+        assert_eq!(c_bought.population, initial_pop);
+        assert!(
+            ev_bought
+                .iter()
+                .any(|e| matches!(e, Event::CityBought { city, buyer: P0, .. } if *city == target))
+        );
+        assert!(
+            !ev_bought
+                .iter()
+                .any(|e| matches!(e, Event::CityRazeTick { .. } | Event::CityRazed { .. })),
+            "bought city must not tick raze: {ev_bought:?}"
+        );
+
+        // 2. War declared on the same turn vetoes the purchase, so the city stays with P1
+        //    and its raze tick still fires!
+        let war_orders = BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::DeclareWar {
+                    against: TeamId(0),
+                    breach: false,
+                }],
+            ),
+        ]);
+        let (vetoed, ev_vetoed) = crate::resolve_turn(&s, &war_orders);
+        assert!(
+            !ev_vetoed
+                .iter()
+                .any(|e| matches!(e, Event::CityBought { .. })),
+            "war must veto city purchase"
+        );
+        if initial_pop == 1 {
+            assert!(!vetoed.cities.contains_key(&target));
+            assert!(ev_vetoed.iter().any(|e| matches!(
+                e,
+                Event::CityRazed { city, by: P1, ordered: true, sack_gold: Some(10), .. } if *city == target
+            )));
+        } else {
+            assert_eq!(vetoed.cities[&target].owner, P1);
+            assert_eq!(vetoed.cities[&target].population, initial_pop - 1);
+            assert!(ev_vetoed.iter().any(|e| matches!(
+                e,
+                Event::CityRazeTick { city, owner: P1, population_left: 1, gold: 10, .. } if *city == target
+            )));
+        }
+    }
+}
+
+#[test]
 fn replacement_after_original_capital_is_destroyed_is_not_original() {
     let mut s = two_players();
     let original = found(&mut s, P0, at(3, 3));

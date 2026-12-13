@@ -28,16 +28,20 @@ function unlocksAt(d: CityDetail, population: number): ProductionItem[] {
  * `preview` lets the city panel pass its forecast for a not-yet-submitted build (which changes
  * the worked tiles); otherwise the core's `turns_to_grow` and `turns_to_starve` are used.
  */
-export function growthProgress(city: CityView, preview?: { turnsToGrow: number | null; surplus: number }): GrowthProgress | null {
+export function growthProgress(city: CityView, preview?: { turnsToGrow: number | null; surplus: number; razing?: boolean }): GrowthProgress | null {
   const d = city.detail;
   if (!d) return null;
-  const grow = preview ? preview.turnsToGrow : d.turns_to_grow;
+  const razing = preview?.razing ?? !!city.razing;
+  const grow = razing ? null : (preview ? preview.turnsToGrow : d.turns_to_grow);
   // A not-yet-submitted build changes the worked tiles: the panel previews its surplus with core's
   // growth rule (rules/cities.rs grow_city: a deficit below 0 stored Food costs a population).
-  const starve = preview ? preview.surplus < 0 && city.population > 1 ? Math.floor(d.food_stored / -preview.surplus) + 1 : null
+  // Voluntary razing pauses the entire growth/starvation phase (rules/cities.rs process_cities).
+  const starve = razing ? null
+    : preview ? (preview.surplus < 0 && city.population > 1 ? Math.floor(d.food_stored / -preview.surplus) + 1 : null)
     : d.turns_to_starve ?? null;
   const surplus = preview ? preview.surplus : null;
   const state: GrowthState = d.resistance > 0 ? 'resisting'
+    : razing ? 'stagnant'
     : grow !== null ? 'growing'
     : starve !== null ? 'starving'
     : city.population <= 1 && (surplus ?? d.yields.total.food - 2) < 0 ? 'shortage' : 'stagnant';

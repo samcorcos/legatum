@@ -952,12 +952,29 @@ describe('the Mongols’ Yam Relay Station in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 30, ordered: true };
     expect(formatEvent(event, ctx).text).toBe('You razed at this tile and gained 30 Gold');
   });
-  it('reports a gradual raze tick with remaining population, countdown, and Gold', () => {
+  it('reports a gradual raze tick with remaining population, countdown, Gold, and owner-only stop guidance', () => {
     const tick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
-    expect(formatEvent(tick, ctx).text).toContain('−1 population (2 left, 2 turns left) (+10 Gold)');
+    const ownLine = formatEvent(tick, ctx);
+    expect(ownLine.text).toContain('You are razing');
+    expect(ownLine.text).toContain('−1 population (2 left, 2 turns left) (+10 Gold)');
+    expect(ownLine.details[0]).toContain('Turn Raze off in the city panel');
+
     const noGoldTick: Event = { type: 'CityRazeTick', city: 1, owner: 0, from: 2, at: { q: 2, r: 2 }, population_left: 1, gold: 0 };
     expect(formatEvent(noGoldTick, ctx).text).toContain('−1 population (1 left, 1 turn left)');
     expect(formatEvent(noGoldTick, ctx).text).not.toContain('Gold');
+
+    // Teammate (player 1 is on player 0's team in ctx) must not receive owner-only stop instructions.
+    const allyTick: Event = { type: 'CityRazeTick', city: 1, owner: 1, from: 2, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
+    const allyLine = formatEvent(allyTick, ctx);
+    expect(allyLine.text).toContain('Ben is razing');
+    expect(allyLine.details[0]).not.toContain('Turn Raze off');
+    expect(allyLine.details[0]).toContain('Capturing the city clears razing');
+
+    // Rival sees accurate capture wording without promising full remaining population after capture.
+    const rivalTick: Event = { type: 'CityRazeTick', city: 1, owner: 2, from: 0, at: { q: 2, r: 2 }, population_left: 2, gold: 10 };
+    const rivalLine = formatEvent(rivalTick, ctx);
+    expect(rivalLine.text).toContain('Hollow Crown is razing');
+    expect(rivalLine.details[0]).toBe('Capturing the city clears razing and cancels that turn’s raze loss.');
   });
 
   it('adds the warband camp to a sack line, only when present, and names no technology', () => {

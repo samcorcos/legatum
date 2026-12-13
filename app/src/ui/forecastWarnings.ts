@@ -11,6 +11,7 @@ import { ownerName } from '../barbarians';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { tombOnAfterOrders } from '../goalCities';
+import { isRazingFinalTurn } from '../razeLosses';
 
 export { productionStallText };
 
@@ -364,9 +365,9 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
   if (tombOnAfterOrders(view, orders)) return [];
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
-  // A city ordered razed burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
-  const razing = new Set(orders.flatMap((o) => (o.type === 'Raze' ? [o.city] : [])));
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !razing.has(c.id) && (unchosen.has(c.id)
+  // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
+  // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
       || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);

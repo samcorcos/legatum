@@ -177,7 +177,6 @@ pub(crate) fn validate_orders_with_evacuations(
 ) -> Vec<crate::orders::OrderError> {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
-    let mut rebased_into: BTreeMap<CityId, usize> = BTreeMap::new();
     let mut vision = None;
     let mut rebases: Vec<(UnitId, CityId, usize)> = Vec::new();
     let mut upgrades: Vec<(UnitId, Option<UnitKind>, usize)> = Vec::new();
@@ -242,8 +241,13 @@ pub(crate) fn validate_orders_with_evacuations(
         need_sort = true;
         rebases.sort();
         for (plane, to, index) in rebases {
-            if let Err(message) = validate_rebase(&economy, player, plane, to, &mut rebased_into) {
-                errors.push(crate::orders::OrderError { index, message });
+            match validate_rebase(&economy, player, plane, to, &mut BTreeMap::new()) {
+                Ok(()) => {
+                    if let Some(a) = find_mut(&mut economy, plane) {
+                        a.city = to;
+                    }
+                }
+                Err(message) => errors.push(crate::orders::OrderError { index, message }),
             }
         }
     }
@@ -2622,6 +2626,111 @@ mod tests {
             },
         ];
         check_both(&s, cap_a, &to_razed, &[p_a1, p_a2]);
+    }
+
+    #[test]
+    fn projected_raze_lost_aircraft_accounts_for_settler_purchase_dropping_pop_to_one() {
+        let (mut s, _home, _enemy) = arena();
+        let source = city(&mut s, 0, hex(6, 2), 2);
+        {
+            let c = s.cities.get_mut(&source).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        s.player_mut(P0).gold = 5000;
+        base_new(&mut s, source, UnitKind::Bomber);
+        let bomber = s.aircraft.last().unwrap().id;
+        let buy_settler = Order::BuyItem {
+            city: source,
+            item: crate::ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            },
+        };
+        let queued = vec![
+            buy_settler,
+            Order::Raze {
+                city: source,
+                razing: true,
+            },
+        ];
+        let view = crate::view::player_view(&s, P0);
+        // Without buying a Settler, pop 2 survives the first tick -> 0 aircraft lost.
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &[]),
+            Vec::<UnitId>::new()
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &[]),
+            Vec::<UnitId>::new()
+        );
+        // With Settler purchase dropping pop 2 -> 1, the raze tick destroys the city and bomber!
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued),
+            vec![bomber]
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued),
+            vec![bomber]
+        );
+        let (next, events) = crate::resolve_turn(&s, &orders(0, queued));
+        assert!(!next.cities.contains_key(&source));
+        assert!(find(&next, bomber).is_none());
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDestroyed { unit, .. } if *unit == bomber))
+        );
+    }
+
+    #[test]
+    fn rebase_chain_from_full_base_matches_validation_and_resolution() {
+        // B starts full (2/2). Lower-ID plane leaves B -> C, freeing a slot for higher-ID plane
+        // evacuating doomed pop-1 city A -> B. Both validate_orders and resolve_turn must accept.
+        let (mut s, city_b, _enemy) = arena();
+        let city_a = city(&mut s, 0, hex(6, 2), 1);
+        let city_c = city(&mut s, 0, hex(8, 2), 2);
+        {
+            let c = s.cities.get_mut(&city_a).unwrap();
+            c.founder = P1;
+            c.resistance = 0;
+        }
+        base_new(&mut s, city_b, UnitKind::Fighter);
+        let p_leave = s.aircraft.last().unwrap().id;
+        base_new(&mut s, city_b, UnitKind::Fighter);
+        base_new(&mut s, city_a, UnitKind::Bomber);
+        let p_evac = s.aircraft.last().unwrap().id;
+        assert!(p_leave < p_evac);
+        assert_eq!(hangar(&s, city_b).count(), data::AIR_BASE_CAP);
+
+        let chain = vec![
+            Order::Rebase {
+                plane: p_evac,
+                to: city_b,
+            },
+            Order::Rebase {
+                plane: p_leave,
+                to: city_c,
+            },
+            Order::Raze {
+                city: city_a,
+                razing: true,
+            },
+        ];
+        let errors = crate::validate_orders(&s, P0, &chain);
+        assert!(errors.is_empty(), "chain must validate cleanly: {errors:?}");
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, city_a, &chain),
+            Vec::<UnitId>::new()
+        );
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, city_a, &chain),
+            Vec::<UnitId>::new()
+        );
+        let (next, _) = crate::resolve_turn(&s, &orders(0, chain));
+        assert!(!next.cities.contains_key(&city_a));
+        assert_eq!(find(&next, p_leave).unwrap().city, city_c);
+        assert_eq!(find(&next, p_evac).unwrap().city, city_b);
     }
 
     #[test]

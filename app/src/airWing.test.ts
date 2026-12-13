@@ -294,6 +294,28 @@ describe('the map', () => {
     expect(destinationOption([disband], [{ index: 0 }])).toMatchObject({ count: 2, available: false });
     expect(destinationOption([{ type: 'Rebase', plane: 52, to: city.id }, disband])).toMatchObject({ count: 2, available: false });
   });
+
+  it('excludes final-turn razing destinations from rebase options, respecting queued start/stop and Settler buys', () => {
+    const { v, city, bomber } = wing();
+    const destination = addCity(v, 0, 'Emain Macha', fromOffset(12, 8));
+    destination.population = 1;
+    const option = (orders: Order[] = []) =>
+      rebaseOptions(v, city, orders).find((o) => o.city.id === destination.id);
+
+    // Free hangar normally available.
+    expect(option([])).toMatchObject({ available: true, razingFinalTurn: false });
+    // Queued start at pop 1 makes it unavailable.
+    expect(option([{ type: 'Raze', city: destination.id, razing: true }])).toMatchObject({ available: false, razingFinalTurn: true });
+    expect(pickerCandidates(v, city, bomber, 'rebase', [{ type: 'Raze', city: destination.id, razing: true }])).toEqual([]);
+    // Ongoing raze at pop 1 is unavailable unless a Stop order is queued.
+    destination.razing = true;
+    expect(option([])).toMatchObject({ available: false, razingFinalTurn: true });
+    expect(option([{ type: 'Raze', city: destination.id, razing: false }])).toMatchObject({ available: true, razingFinalTurn: false });
+    // Multi-turn raze (pop 2) stays available unless a queued Settler purchase drops pop to 1.
+    destination.population = 2;
+    expect(option([])).toMatchObject({ available: true, razingFinalTurn: false });
+    expect(option([{ type: 'BuyItem', city: destination.id, item: { kind: 'Unit', unit: 'Settler' } }])).toMatchObject({ available: false, razingFinalTurn: true });
+  });
 });
 
 describe('the moment an aircraft is ready', () => {

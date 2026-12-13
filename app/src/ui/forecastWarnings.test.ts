@@ -87,13 +87,25 @@ describe('city production warnings', () => {
     expect(idleCitiesNeedingProduction({ ...view }, [])).not.toContain(city);
   });
 
-  it('never asks for production in a city ordered razed (8.9.29 turn-102 loop)', async () => {
+  it('skips Choose production only on a city’s final raze turn (8.9.29 turn-102 loop)', async () => {
     await loadWasmModule();
     city.detail!.build_automation = null;
     city.detail!.producing = null;
     city.detail!.production_queue = [];
+    city.population = 1;
+    city.razing = false;
     expect(idleCitiesNeedingProduction({ ...view }, [])).toContain(city);
-    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id }])).not.toContain(city);
+    // Final-turn start skips Choose production.
+    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id, razing: true }])).not.toContain(city);
+    // Ongoing final tick without orders skips Choose production.
+    city.razing = true;
+    expect(idleCitiesNeedingProduction({ ...view }, [])).not.toContain(city);
+    // Queued Stop restores Choose production.
+    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id, razing: false }])).toContain(city);
+    // Multi-turn start (pop >= 2) still asks for production because the city survives this turn.
+    city.razing = false;
+    city.population = 2;
+    expect(idleCitiesNeedingProduction({ ...view }, [{ type: 'Raze', city: city.id, razing: true }])).toContain(city);
   });
 
   it('shows the exact next-turn waste and storage limit', () => {

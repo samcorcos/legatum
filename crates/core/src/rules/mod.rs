@@ -609,9 +609,6 @@ pub fn resolve_turn(
             s.player_mut(*player).failed_city_sites.insert(pos);
         }
     }
-    // 5.5. Gradual voluntary raze tick: resolves AFTER combat and ownership transfers so a
-    // recapture clears `city.razing` and cancels that turn's population loss and Gold payout.
-    cities::process_razing(&mut s, &mut events);
     units::check_elimination(&mut s, &mut events);
     units::heal_and_fortify(&mut s);
     units::wake_healed(&mut s, &mut events);
@@ -630,7 +627,17 @@ pub fn resolve_turn(
     visibility::update_explored(&mut s);
     crate::wonders::discover(&mut s, &mut events);
     units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
-    // 11. Scoring, then the next turn.
+    // 10.5. City purchases settle before gradual razing and scoring (with the same-turn War
+    // declaration veto preserved) so any successful ownership transfer clears `city.razing` and
+    // cancels that turn's raze tick & Gold payout, and scoring sees final post-transfer/post-raze
+    // capitals, wonders, and goal holdings.
+    crate::buy_city::settle_orders(state, &mut s, &orders, reserved_city_buys, &mut events);
+    let razed_any = cities::process_razing(&mut s, &mut events);
+    if razed_any {
+        units::check_elimination(&mut s, &mut events);
+        crate::resources::update_supply(&mut s, &mut events);
+    }
+    // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties).
     scoring::update_with_capture_snapshot(&mut s, &mut events, &capture_vp);
     let had_resource_deals = s
         .diplomacy
@@ -644,9 +651,6 @@ pub fn resolve_turn(
     {
         crate::resources::update_supply(&mut s, &mut events);
     }
-    // City purchases settle after diplomacy, so a War declared this turn prevents the sale
-    // (refunding the Gold reserved in step 1 in full).
-    crate::buy_city::settle_orders(&mut s, reserved_city_buys, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.

@@ -758,13 +758,14 @@ pub fn projected_raze_lost_aircraft_from_view(
         .filter(|c| c.owner == view.me)
         .map(|c| (c.id, c))
         .collect();
-    let Some(target) = view_cities.get(&city) else {
-        return Vec::new();
-    };
-    if target.population > 1 {
+    if !view_cities.contains_key(&city) {
         return Vec::new();
     }
     let own_cities: BTreeSet<CityId> = view_cities.keys().copied().collect();
+    let mut city_pop: BTreeMap<CityId, i32> = view_cities
+        .iter()
+        .map(|(&id, c)| (id, c.population))
+        .collect();
     let razeable: BTreeSet<CityId> = view_cities
         .iter()
         .filter(|(_, c)| {
@@ -799,11 +800,6 @@ pub fn projected_raze_lost_aircraft_from_view(
     if !razing.contains(&city) {
         return Vec::new();
     }
-    let doomed_this_turn: BTreeSet<CityId> = razing
-        .iter()
-        .copied()
-        .filter(|c| view_cities.get(c).is_some_and(|cv| cv.population <= 1))
-        .collect();
 
     let mut plane_city: BTreeMap<UnitId, (CityId, UnitKind)> = view
         .aircraft
@@ -903,6 +899,11 @@ pub fn projected_raze_lost_aircraft_from_view(
                 {
                     continue;
                 }
+                if opt.consumes_population
+                    && city_pop.get(&buy_city).copied().unwrap_or(0) < data::SETTLER_MIN_POP
+                {
+                    continue;
+                }
                 if is_air {
                     let used = plane_city.values().filter(|&&(c, _)| c == buy_city).count()
                         + purchased_hangar.get(&buy_city).copied().unwrap_or(0);
@@ -912,6 +913,11 @@ pub fn projected_raze_lost_aircraft_from_view(
                 }
                 gold -= cost;
                 bought.insert(buy_city);
+                if opt.consumes_population
+                    && let Some(p) = city_pop.get_mut(&buy_city)
+                {
+                    *p -= 1;
+                }
                 if let Some(res) = opt.supply_need {
                     *spare_supply.entry(res).or_insert(0) -= 1;
                 }
@@ -951,6 +957,15 @@ pub fn projected_raze_lost_aircraft_from_view(
             }
             _ => {}
         }
+    }
+
+    let doomed_this_turn: BTreeSet<CityId> = razing
+        .iter()
+        .copied()
+        .filter(|c| city_pop.get(c).copied().unwrap_or(0) <= 1)
+        .collect();
+    if !doomed_this_turn.contains(&city) {
+        return Vec::new();
     }
 
     // Phase 2 rebases resolve in deterministic aircraft-id order before combat and razing.
@@ -1196,7 +1211,8 @@ pub(crate) fn apply_city_orders_with_evacuations(
 /// non-founder owner after combat and ownership changes. Each active city loses 1 population and
 /// pays `data::RAZE_GOLD_PER_POP` (10 Gold; 0 for no-Gold empires). A city reaching 0 population
 /// is destroyed (losing any remaining based aircraft and releasing all tiles and improvements).
-pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) {
+pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> bool {
+    let mut destroyed_any = false;
     let ids: Vec<CityId> = state
         .cities
         .values()
@@ -1233,6 +1249,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) {
             c.population
         };
         if pop_after <= 0 {
+            destroyed_any = true;
             super::air::lose_city_aircraft(state, city, events);
             state.cities.remove(&city);
             for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
@@ -1268,6 +1285,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) {
             });
         }
     }
+    destroyed_any
 }
 
 pub use super::city_names::city_names;

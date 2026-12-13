@@ -24,6 +24,39 @@ export interface RazeLosses {
 /** The faction whose goal a capturable goal building scores. */
 const GOAL_BUILDING_FACTION: Partial<Record<BuildingKind, Faction>> = { YamRelayStation: 'Mongols', ImperialDiwan: 'India' };
 
+/** Whether `city` will actively raze this turn after applying queued `Raze` toggle orders. */
+export function effectiveRazing(city: Pick<CityView, 'id' | 'razing'>, orders: readonly Order[] = []): boolean {
+  let active = !!city.razing;
+  for (const o of orders) {
+    if (o.type === 'Raze' && o.city === city.id) active = o.razing ?? true;
+  }
+  return active;
+}
+
+/**
+ * Whether `city` is projected to be destroyed by razing at the end of this turn, respecting
+ * queued Raze start/stop orders and population-consuming purchases (such as a Settler).
+ */
+export function isRazingFinalTurn(
+  city: Pick<CityView, 'id' | 'population' | 'razing' | 'detail'>,
+  orders: readonly Order[] = [],
+): boolean {
+  if (!effectiveRazing(city, orders)) return false;
+  let pop = city.population;
+  for (const o of orders) {
+    if (o.type !== 'BuyItem' || o.city !== city.id) continue;
+    const opt = city.detail?.options.find((x) =>
+      x.item.kind === o.item.kind
+      && (x.item.kind === 'Unit' && o.item.kind === 'Unit' ? x.item.unit === o.item.unit
+        : x.item.kind === 'Building' && o.item.kind === 'Building' ? x.item.building === o.item.building
+        : x.item.kind === 'Project' && o.item.kind === 'Project' ? x.item.project === o.item.project
+        : false));
+    const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
+    if (consumesPop) pop = Math.max(0, pop - 1);
+  }
+  return pop <= 1;
+}
+
 /** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */
 export function projectedRazeLostAircraft(view: PlayerView, cityId: number, orders: readonly Order[] = []): number[] {
   if (!(view.aircraft ?? []).some((a) => a.city === cityId)) return [];
