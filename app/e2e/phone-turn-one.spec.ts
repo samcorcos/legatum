@@ -40,8 +40,26 @@ for (const name of PHONES) test.describe(`phone turn 1 on ${name}`, () => {
           && (shadow === 'none' || shadow.includes('inset'));
       })).toBe(true);
     }
+    // A selected city keeps its phone sheet behind Research. Its two-row advisor layout must stay outside the dialog.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      const { views, seat } = store.getState();
+      store.setState({ selection: { kind: 'city', id: views![seat].cities.find((c) => c.detail)!.id } });
+    });
     await page.locator('.topbar .research-chip').tap();
-    await expect(page.locator('dialog.tech-modal[open]')).toBeVisible();
+    const research = page.locator('dialog.tech-modal[open]');
+    await expect(research).toBeVisible();
+    await research.locator('.tree-node.available').first().tap();
+    const lesson = research.getByTestId('advisor');
+    await expect(lesson).toHaveAttribute('data-advisor-id', 'researchQueue');
+    await expect(page.locator('.phone-sheet')).toBeAttached();
+    await expect.poll(() => lesson.evaluate((el) => {
+      const [seal, step, actions] = [':scope > .advisor-seal', '.advisor-step', '.advisor-actions']
+        .map((selector) => el.querySelector(selector)!.getBoundingClientRect());
+      const middle = seal.top + seal.height / 2;
+      return seal.right <= step.left && step.right <= actions.left
+        && step.top <= middle && middle <= step.bottom && actions.top <= middle && middle <= actions.bottom;
+    }), { message: 'the seal, queue instruction and action share one row' }).toBe(true);
   });
 
   test('following the advisor ends turn 1, with the sheet and turn bar clear of each other', async ({ page }) => {

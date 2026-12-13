@@ -186,8 +186,8 @@
   .game:has(.phone-sheet) .advisor-card:not(.welcome) h3 { margin-bottom: 0; font-size: 16px; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
   /* Short form in two rows: the title with Not now (or its one button) beside it, then the step. Turn off stays on the
-     full card and in Settings. */
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 4px 12px 8px 14px; }
+     full card and in Settings. Dialog strips keep their own flex row even with a sheet underneath. */
+  .game:has(.phone-sheet) .advisor-card:not(.welcome, .in-dialog) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 4px 12px 8px 14px; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-copy { grid-area: 1 / 1; min-width: 0; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-step { grid-area: 2 / 1 / 3 / 3; }
   .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-actions { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
