@@ -154,6 +154,7 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
   expect(later).toHaveLength(1);
   expect(later[0].deltas).toEqual([]);
   expect(later[0].at).toEqual(at);
+  expect(later[0].effect).toBe('Already discovered by another empire');
   expect(later[0].noReward).toBe(true);
 
   // 3. Shared vision teammate payout: teammate gets ONE card with both the film and partner reward attribution.
@@ -179,17 +180,19 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
   expect(crowded.shown.some((m) => m.id === 'nw-crowded')).toBe(true);
   expect(crowded.collapsed.some((m) => m.id === 'nw-crowded')).toBe(false);
 
-  // 5. Two-turn aircraft-sight -> later Scout payout: turn 1 plays film with unclaimed wording, turn 2 pays reward without a second film.
-  const unclaimedTiles = view.tiles.map((t, i) => i === idx ? { ...t, explored: true, visible: true, wonder: 'IguazuFalls' as const, wonder_found: false } : t);
-  const turn1After = { ...view, turn: view.turn + 1, tiles: unclaimedTiles };
-  const turn1 = momentsForTurn([], view.me, before, turn1After).filter((m) => m.naturalWonder === 'IguazuFalls');
-  expect(turn1).toHaveLength(1);
-  expect(turn1[0].effect).toBe('No discovery reward this turn');
-  expect(turn1[0].details.join(' ')).toContain('80 Gold');
-  const turn2After = { ...view, turn: view.turn + 2, tiles: revealed };
+  // 5. A map reveal gives a timed notice. Only the later payout plays the film.
+  const turn1After = { ...after, tiles: revealed.map((t, i) => i === idx ? { ...t, wonder_found: false } : t) };
+  const turn1 = momentsForTurn([], view.me, before, turn1After);
+  expect(turn1).toMatchObject([{
+    title: 'Iguazu Falls', tier: 'notable', kicker: 'Natural wonder on the map',
+    effect: expect.stringMatching(/unclaimed.*move a unit.*sight/i), deltas: [],
+  }]);
+  expect(turn1[0].naturalWonder).toBeUndefined();
+  expect(turn1[0].effect).toContain('80 Gold');
+  const turn2After = { ...after, turn: view.turn + 2 };
   const turn2 = momentsForTurn([{ type: 'WonderDiscovered', owner: view.me, wonder: 'IguazuFalls', at, gold: 80, science: 0 }], view.me, turn1After, turn2After);
-  const turn2Card = turn2.find((m) => m.title === 'Iguazu Falls')!;
-  expect(turn2Card).toBeDefined();
-  expect(turn2Card.effect).toBe('+80 Gold');
-  expect(turn2Card.naturalWonder).toBeUndefined();
+  expect(turn2).toMatchObject([{
+    naturalWonder: 'IguazuFalls', tier: 'major', kicker: 'Natural wonder discovered',
+    effect: '+80 Gold', deltas: [{ counter: 'gold', amount: 80 }],
+  }]);
 });
