@@ -634,14 +634,14 @@ pub fn resolve_turn(
     // - Legal purchases transfer ownership and clear `city.razing`, cancelling that turn's tick.
     // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
     //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.
-    // Snapshot pre-sale/pre-raze treasuries so breach-war affordability is identical in both
-    // `boundary_war_pairs` and `diplomacy::resolve_boundary` (a city sale can never fund the
-    // very breach war that should veto it).
-    let pre_sale_gold: Vec<i32> = s.players.iter().map(|p| p.gold).collect();
-    let boundary_wars = if reserved_city_buys.is_empty() {
-        BTreeSet::new()
-    } else {
-        crate::diplomacy::boundary_war_pairs(state, &s, &orders, &pre_sale_gold)
+    // Snapshot pre-sale state only when a city purchase is pending, so diplomacy funding gates
+    // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
+    // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
+    // that should veto it).
+    let pre_sale = (!reserved_city_buys.is_empty()).then(|| s.clone());
+    let boundary_wars = match &pre_sale {
+        Some(snap) => crate::diplomacy::boundary_war_pairs(state, snap, &orders),
+        None => BTreeSet::new(),
     };
     crate::buy_city::settle_orders(&mut s, reserved_city_buys, &boundary_wars, &mut events);
     let raze_outcome = cities::process_razing(&mut s, &mut events);
@@ -658,7 +658,7 @@ pub fn resolve_turn(
         .diplomacy
         .as_ref()
         .is_some_and(|d| !d.resource_deals.is_empty());
-    crate::diplomacy::resolve_boundary(state, &mut s, &orders, Some(&pre_sale_gold), &mut events);
+    crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     if had_resource_deals
         || s.diplomacy
             .as_ref()

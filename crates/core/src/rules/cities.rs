@@ -1067,25 +1067,12 @@ pub fn projected_raze_lost_aircraft_from_view(
         let scale = (view_cities.len() + live_settlers_start)
             .saturating_add(extra_settlers.max(0) as usize)
             .saturating_sub(1) as i32;
-        let item = ProductionItem::Unit {
-            unit: UnitKind::Settler,
-        };
-        let base = view.rule_experiments.base_production_cost(faction, item)
-            + view.rule_experiments.settler_cost_step() * scale;
-        let full = if faction == Faction::Sparta
-            && !view
-                .rule_experiments
-                .rule_off(crate::experiments::FactionRule::SpartaPremium)
-        {
-            (base * 3 + 1) / 2
-        } else {
-            base
-        };
-        if scale == 0 {
-            full * data::FIRST_SETTLER_PERCENT / 100
-        } else {
-            full
-        }
+        economy::settler_production_cost_for(
+            &view.rule_experiments,
+            faction,
+            known_techs.contains(&TechId::MilitaryScience),
+            scale,
+        )
     };
     if !tomb_working {
         let mut extra_settlers = settlers_bought;

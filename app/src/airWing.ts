@@ -244,7 +244,7 @@ export function rebaseOptions(view: PlayerView, city: CityView, orders: Order[] 
       const queued = validOrders.filter((order) => order.type === 'Rebase' && order.to === candidate.id).length;
       const count = (view.aircraft ?? []).filter((aircraft) => aircraft.city === candidate.id && !disbanded.has(aircraft.id)).length + queued;
       const cap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
-      const razingFinalTurn = isRazingFinalTurn(candidate, validOrders);
+      const razingFinalTurn = isRazingFinalTurn(candidate, validOrders, false, view);
       return { city: candidate, count, queued, cap, razingFinalTurn, available: !razingFinalTurn && count < cap };
     });
 }

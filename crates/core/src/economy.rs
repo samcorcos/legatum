@@ -1576,6 +1576,32 @@ fn first_settler_discount(item: ProductionItem, trained: i32, cost: i32) -> i32 
     }
 }
 
+/// Authoritative Production cost of a Settler given `rules`, `faction`, whether the empire
+/// knows `TechId::MilitaryScience`, and `scale = (cities + live_settlers).saturating_sub(1)`.
+/// Shared between `production_cost`, `projected_raze_lost_aircraft_from_view`, and previews.
+pub fn settler_production_cost_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    has_military_science: bool,
+    scale: i32,
+) -> i32 {
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let base = rules.base_production_cost(faction, item) + rules.settler_cost_step() * scale;
+    let full = if faction == Faction::Sparta && !rules.rule_off(FactionRule::SpartaPremium) {
+        (base * 3 + 1) / 2
+    } else {
+        base
+    };
+    let discounted = if has_military_science {
+        full * 90 / 100
+    } else {
+        full
+    };
+    discounted + first_settler_discount(item, scale, discounted)
+}
+
 /// `production_cost` as if the owner had trained `trained` Settlers.
 fn production_cost_after(
     state: &GameState,
@@ -1583,6 +1609,18 @@ fn production_cost_after(
     item: ProductionItem,
     trained: i32,
 ) -> i32 {
+    if item
+        == (ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        })
+    {
+        return settler_production_cost_for(
+            &state.setup.rule_experiments,
+            state.player(owner).faction,
+            state.player(owner).techs.contains(&TechId::MilitaryScience),
+            trained,
+        );
+    }
     let full = undiscounted_production_cost(state, owner, item, trained);
     full + first_settler_discount(item, trained, full)
 }

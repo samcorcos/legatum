@@ -3402,4 +3402,59 @@ mod tests {
             assert!(next_single.aircraft.iter().all(|a| a.id != plane));
         }
     }
+
+    #[test]
+    fn military_science_settler_discount_matches_view_preview_and_resolution() {
+        let mut s = game(&[0, 1]);
+        s.players[0].faction = Faction::Switzerland;
+        s.player_mut(P0).techs.insert(TechId::MilitaryScience);
+        let home = city(&mut s, 0, hex(2, 2), 3);
+        let _enemy_cap = city(&mut s, 1, hex(12, 2), 3);
+        let target = city(&mut s, 1, hex(7, 5), 2);
+        crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let initial_cost = crate::economy::production_cost(&s, P0, settler);
+        // With MilitaryScience (90% discount), 2-city Settler steps 108 -> 153 (+45, not +50).
+        // Put `home` at `initial_cost - 1` (completes first) and `target` at `initial_cost + 44`
+        // (so with 1+ production, `target` reaches >= 153 and ALSO completes!).
+        {
+            let h = s.cities.get_mut(&home).unwrap();
+            h.producing = Some(settler);
+            h.production_stored = initial_cost - 1;
+        }
+        {
+            let c = s.cities.get_mut(&target).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(settler);
+            c.production_stored = initial_cost + 44;
+        }
+        base_new(&mut s, target, UnitKind::Fighter);
+        let plane = s.aircraft[0].id;
+        let raze_orders = vec![Order::Raze {
+            city: target,
+            razing: true,
+        }];
+
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
+            vec![plane]
+        );
+        let view = crate::view::player_view(&s, P0);
+        assert_eq!(
+            crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                &view,
+                target,
+                &raze_orders,
+            ),
+            vec![plane],
+            "view preview must include MilitaryScience 90% Settler discount"
+        );
+        let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
+        assert!(!next.cities.contains_key(&target));
+        assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
 }

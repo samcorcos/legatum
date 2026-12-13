@@ -67,11 +67,13 @@ export function projectedPopulationForRaze(
           const ownCities = view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id);
           const liveSettlers = view.units.filter((u) => u.owner === view.me && u.kind === 'Settler').length;
           const faction = view.players.find((p) => p.id === view.me)?.faction;
+          const hasMilitaryScience = view.research.known.includes('MilitaryScience');
           const settlerCost = (extra: number) => {
             const scale = Math.max(0, ownCities.length + liveSettlers + extra - 1);
             const base = RULES.unitStats.Settler.cost + RULES.settlerCostStep * scale;
             const full = faction === 'Sparta' ? Math.floor((base * 3 + 1) / 2) : base;
-            return scale === 0 ? Math.floor((full * RULES.firstSettlerPercent) / 100) : full;
+            const discounted = hasMilitaryScience ? Math.floor((full * 90) / 100) : full;
+            return scale === 0 ? Math.floor((discounted * RULES.firstSettlerPercent) / 100) : discounted;
           };
           for (const other of ownCities) {
             if (other.id >= city.id) break;
@@ -106,9 +108,10 @@ export function isRazingFinalTurn(
   city: Pick<CityView, 'id' | 'population' | 'razing' | 'occupation_lock' | 'detail'>,
   orders: readonly Order[] = [],
   tombStopped = false,
+  view?: PlayerView,
 ): boolean {
   if (!effectiveRazing(city, orders)) return false;
-  return projectedPopulationForRaze(city, orders, tombStopped) <= 1;
+  return projectedPopulationForRaze(city, orders, tombStopped, view) <= 1;
 }
 
 /** Engine-projected aircraft IDs lost if `cityId` is razed alongside `orders` (one engine: never duplicate hangar rules in TS). */

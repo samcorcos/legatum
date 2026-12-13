@@ -1396,6 +1396,113 @@ fn city_sale_proceeds_cannot_fund_breach_war_that_should_veto_the_sale() {
 }
 
 #[test]
+fn city_sale_proceeds_cannot_fund_paid_alliance_defensive_war() {
+    // P0 = Byzantium (buyer, at War with P2 Rome), P1 = Switzerland (seller, at Peace with P0),
+    // P2 = Rome (proposes a 100-Gold Alliance to P1 that would pull P1 into defensive war vs P0).
+    // P1 ends economy with < 100 Gold before the city sale: the sale proceeds must NOT fund
+    // P1's Alliance acceptance on the same turn (CityBought and War with P1 must never both happen).
+    let mut s = crate::rules::test_support::game(&[0, 1, 2]);
+    s.setup.deals = true;
+    s.players[0].faction = Faction::Byzantium;
+    s.players[1].faction = Faction::Switzerland;
+    s.players[2].faction = Faction::Rome;
+    let teams = s.teams();
+    if let Some(d) = &mut s.diplomacy {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+    }
+    let byz_city = found(&mut s, P0, at(2, 5));
+    let _p1_cap = found(&mut s, P1, at(11, 5));
+    let _p2_cap = found(&mut s, PlayerId(2), at(10, 1));
+    let target = found(&mut s, PlayerId(2), at(6, 5));
+    if let Some(tile) = s.map.get_mut(at(4, 5)) {
+        tile.owner = Some(P0);
+        tile.city = Some(byz_city);
+    }
+    crate::rules::battle::capture_city(&mut s, target, P1, &mut Vec::new());
+    {
+        let c = s.cities.get_mut(&target).unwrap();
+        c.resistance = 0;
+        c.population = 2;
+        c.is_capital = false;
+        c.original_capital = false;
+        c.occupied_from = None;
+    }
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P1).gold = 500;
+    s.player_mut(PlayerId(2)).gold = 500;
+
+    // Turn 1: Byzantium declares War on Rome (so Rome is the defender), and Rome offers a
+    // 100-Gold Alliance to Switzerland (Switzerland pays 100 Gold on acceptance).
+    let (mut s, _ev1) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (
+                P0,
+                vec![Order::DeclareWar {
+                    against: TeamId(2),
+                    breach: false,
+                }],
+            ),
+            (
+                PlayerId(2),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: crate::diplomacy::TreatyKind::Alliance,
+                    gold: -100,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            ),
+        ]),
+    );
+    let prop_id = s
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .proposals
+        .iter()
+        .find(|p| p.kind == crate::diplomacy::TreatyKind::Alliance)
+        .map(|p| p.id)
+        .expect("Switzerland must receive Rome's 100-Gold Alliance proposal");
+
+    // Set Switzerland's treasury so it ends economy short of 100 Gold BEFORE any city sale.
+    let p1_income = crate::view::player_view(&s, P1).economy.gold_per_turn.total;
+    s.player_mut(P1).gold = (82 - p1_income).max(0);
+    assert_eq!(crate::buy_city::blocker(&s, P0, target), None);
+
+    // Turn 2: Byzantium buys Switzerland's city while Switzerland accepts Rome's 100-Gold Alliance.
+    let (next, ev2) = crate::resolve_turn(
+        &s,
+        &BTreeMap::from([
+            (P0, vec![Order::BuyCity { city: target }]),
+            (
+                P1,
+                vec![Order::RespondToProposal {
+                    proposal: prop_id,
+                    accept: true,
+                    explanation: None,
+                }],
+            ),
+        ]),
+    );
+    let bought = ev2
+        .iter()
+        .any(|e| matches!(e, Event::CityBought { city, .. } if *city == target));
+    let at_war = next
+        .diplomacy
+        .as_ref()
+        .and_then(|d| d.relation(TeamId(0), TeamId(1)))
+        .is_some_and(|r| r.state == crate::diplomacy::RelationState::War);
+    assert!(
+        !(bought && at_war),
+        "CityBought and defensive War from a sale-funded Alliance must never both occur: {ev2:?}"
+    );
+}
+
+#[test]
 fn replacement_after_original_capital_is_destroyed_is_not_original() {
     let mut s = two_players();
     let original = found(&mut s, P0, at(3, 3));
