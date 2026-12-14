@@ -210,6 +210,7 @@ decision_params! {
     byz_capital_guard: 100, 0, 300, "Byzantium (the fall of Constantinople): while the capital's capture would take every other city, it counts as pressed when a rival unit can reach it, wants one guard plus one per three other cities (at 100), and values a missing guard and Walls at 1200 plus this percent of 400 per other city (capped at 8000) (0: off)";
     byz_border_guard: 30, 0, 200, "Rivals of Byzantium: percent of the garrison-floor value (2200) for a defender trained in an own city whose land touches a Byzantium's while no armed unit of ours stands in or next to it; each one raises the city's price by 20% (0: off)";
     byz_capital_target: 100, 0, 200, "Rivals of Byzantium: percent of the keep value of every other Byzantine city (known ones at their own, the rest at a new city's) added to a Byzantine capital's worth as a conquest, campaign or strike target, and to the cities a routed campaign counts as taken (the fall of Constantinople) (0: off)";
+    russia_conscript_doctrine: 0, 0, 1, "Hard Russia (with RussiaConscription): adapt to weaker 50%-cost conscripts — keep a Pop>=3 peacetime floor, raise ranged share to 1/2 (zero-retaliation volleys), and prioritize Zemstvo/economy/homeland defense (0: off)";
     rome_opening_march: 1, 0, 1, "Hard Rome: train three opening melee, commit to the nearest reachable open rival city, declare once two melee are within three hexes, and keep the force marching; 0 preserves the ordinary plan";
     sparta_rome_opening: 1, 0, 1, "Hard Sparta plays the committed conquest opening that Hard Rome plays (`rome_opening.rs`, `rome_finish.rs`, `rome_second_war.rs`): the opening march on the softest reachable open rival city, finishing that rival, then a second open-city war; 0 keeps Sparta's own campaign plan";
     sparta_opening_ready: 2, 0, 3, "Hard Sparta with sparta_rome_opening: melee units needed to declare the opening war, at least two of them within four hexes of the target (0: Rome's three)";
@@ -903,6 +904,7 @@ pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(35, 62, 75, 100, 25);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 65, 95, 95, 35);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -913,6 +915,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
         (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
+        (Faction::Russia, AiDifficulty::Hard) => HARD_RUSSIA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -930,6 +933,20 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
+    // Hard Russia (#1863): adapt to weaker 50%-cost conscripts (wide econ/tech/homeland defense).
+    (Faction::Russia, "russia_conscript_doctrine", 1),
+    (Faction::Russia, "walls_near_enemy_bonus", 150),
+    (Faction::Russia, "second_front_temperament", -65),
+    (Faction::Russia, "defend_margin_percent", 180),
+    (Faction::Russia, "door_defense", 130),
+    (Faction::Russia, "war_commit_ratio", 140),
+    (Faction::Russia, "strike_eagerness", -35),
+    (Faction::Russia, "campaign_commit", 650),
+    (Faction::Russia, "production_building_percent", 120),
+    (Faction::Russia, "research_science_percent", 115),
+    (Faction::Russia, "research_economy_percent", 110),
+    (Faction::Russia, "settler_open_cities", 6),
+    (Faction::Russia, "settler_chain_priority", 1000),
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),

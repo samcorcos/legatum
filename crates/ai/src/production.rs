@@ -4252,13 +4252,16 @@ impl Planner<'_> {
                 unit if composition::is_combat(unit) => {
                     // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
                     // it has a Granary unless it is threatened or the empire is short on defenders.
+                    let rus_doc = self.faction == Faction::Russia
+                        && self.difficulty == AiDifficulty::Hard
+                        && self.decisions.russia_conscript_doctrine > 0;
                     if self.faction == Faction::Russia
                         && opt.consumes_population
-                        && c.population <= 2
                         && !threatened
                         && self.ctx.threat[ci] == 0
-                        && !data::has_building(&d.buildings, BuildingKind::Granary)
                         && t.army >= cities
+                        && (c.population <= 2 && !data::has_building(&d.buildings, BuildingKind::Granary)
+                            || (rus_doc && c.population <= 3))
                     {
                         return 0;
                     }
@@ -4360,8 +4363,14 @@ impl Planner<'_> {
                         return 0;
                     }
                     // A searched build-ratio posture moves the ranged share (a third by default).
-                    let ranged_divisor =
-                        crate::plan::Posture::ranged_divisor(self.campaigns.plan.posture);
+                    let ranged_divisor = if self.faction == Faction::Russia
+                        && self.difficulty == AiDifficulty::Hard
+                        && self.decisions.russia_conscript_doctrine > 0
+                    {
+                        2
+                    } else {
+                        crate::plan::Posture::ranged_divisor(self.campaigns.plan.posture)
+                    };
                     let kind_bonus = self.unique_unit_bonus(unit)
                         + self.agoge_training_bonus(c, unit)
                         + self.composition_bonus(unit)
