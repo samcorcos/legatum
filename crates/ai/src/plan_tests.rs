@@ -400,6 +400,7 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
     for h in &near {
         spawn_unit(&mut state, ME, UnitKind::Spearman, *h);
     }
+    spawn_unit(&mut state, RIVAL, UnitKind::Archer, capital);
     // One quiet turn, so our soldiers have seen the capital.
     state = resolve_turn(&state, &BTreeMap::new()).0;
     let declares = |state: &GameState| {

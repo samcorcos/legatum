@@ -952,25 +952,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
-    // Hard Athens (#1115): wide Lyceum expansion, frontier defense, and war discipline.
-    (Faction::Athens, "conquest_min_cities", 2),
-    (Faction::Athens, "min_seat_war_odds", 15),
-    (Faction::Athens, "opening_chain_turn", 80),
-    (Faction::Athens, "peace_lean", 60),
-    (Faction::Athens, "production_building_percent", 95),
-    (Faction::Athens, "production_military_percent", 95),
-    (Faction::Athens, "production_settler_percent", 140),
-    (Faction::Athens, "recover_hp", 50),
-    (Faction::Athens, "research_economy_percent", 105),
-    (Faction::Athens, "research_science_percent", 110),
-    (Faction::Athens, "second_front_temperament", -50),
-    (Faction::Athens, "settler_chain_priority", 1500),
-    (Faction::Athens, "settler_min_site_score", 40),
-    (Faction::Athens, "settler_open_cities", 5),
-    (Faction::Athens, "settler_priority", 400),
-    (Faction::Athens, "strike_eagerness", 0),
-    (Faction::Athens, "walls_near_enemy_bonus", 150),
-    (Faction::Athens, "war_siege", 120),
     // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),
@@ -1084,6 +1065,29 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 250),
 ];
 
+/// Hard Athens zero-based replacement table (#1866, #1160): replaces the 47 legacy
+/// `BUILTIN_FACTION_DECISIONS` overrides for Hard Athens only (Easy/Normal unchanged).
+const BUILTIN_HARD_ATHENS_DECISIONS: &[(&str, i32)] = &[
+    ("army_war_extra", 0),
+    ("era_entry_percent", 45),
+    ("production_building_percent", 95),
+    ("production_military_percent", 95),
+    ("production_settler_percent", 140),
+    ("recover_hp", 50),
+    ("research_economy_percent", 105),
+    ("research_science_percent", 110),
+    ("ruin_bonus", 80),
+    ("scout_priority_bonus", 150),
+    ("scribe_bias", 140),
+    ("second_front_temperament", -50),
+    ("settler_chain_priority", 1500),
+    ("settler_min_site_score", 40),
+    ("settler_open_cities", 5),
+    ("settler_priority", 400),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 120),
+];
+
 impl DecisionParams {
     /// The shared defaults with this faction's built-in entries applied.
     pub fn builtin_for(faction: Faction) -> Self {
@@ -1137,6 +1141,10 @@ impl DecisionParams {
                 Faction::Switzerland => Some((
                     BUILTIN_HARD_SWITZERLAND_DECISIONS,
                     "BUILTIN_HARD_SWITZERLAND_DECISIONS",
+                )),
+                Faction::Athens => Some((
+                    BUILTIN_HARD_ATHENS_DECISIONS,
+                    "BUILTIN_HARD_ATHENS_DECISIONS",
                 )),
                 Faction::Byzantium => Some((
                     BUILTIN_HARD_BYZANTIUM_DECISIONS,
@@ -2647,7 +2655,7 @@ mod tests {
         assert_eq!(hd.second_front_temperament, -50);
         assert_eq!(hd.war_siege, 120);
         assert_eq!(hd.army_war_extra, 0);
-        assert_eq!(hd.troop_runway, 26);
+        assert_eq!(hd.troop_runway, DecisionParams::default().troop_runway);
 
         let explicit: AiParams = serde_json::from_str(
             r#"{"schema":1,"name":"override-athens","decisions":{"war_siege":0,"second_front_temperament":0}}"#,
