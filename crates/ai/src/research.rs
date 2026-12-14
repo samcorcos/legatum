@@ -513,15 +513,12 @@ impl Planner<'_> {
             TechId::IronWorking
                 if self.faction == legatum_core::Faction::Rome && self.hard_defense() =>
             {
-                200
+                150
             }
             TechId::Mathematics
-                if self.faction == legatum_core::Faction::Rome
-                    && self.hard_defense()
-                    && self.view().research.known.contains(&TechId::IronWorking)
-                    && self.has_reachable_enemy_city() =>
+                if self.faction == legatum_core::Faction::Rome && self.hard_defense() =>
             {
-                180
+                240
             }
             TechId::Engineering
                 if self.faction == legatum_core::Faction::Rome
