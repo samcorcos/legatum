@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -26,16 +26,30 @@ import common
 
 FAMILIES = frozenset({"claude", "chatgpt", "gemini"})
 TRUSTED_USERS = frozenset({"samcorcos"})
+DEPENDABOT_LOGINS = frozenset({"dependabot[bot]"})
+FIRST_PARTY_ACTION_OWNERS = frozenset({"actions", "github"})
+DEPENDABOT_COOLDOWN_DAYS = 7
 ROLES = frozenset(check.REVIEWERS.values()) | {"peer"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 HEADER = re.compile(r"Legatum review: (claude|chatgpt|gemini|human) at ([0-9a-f]{40})\Z")
 VERDICT = re.compile(r"([a-z-]+): (PASS|FAIL)\Z")
 MERGE_GROUP_REF = re.compile(r"refs/heads/gh-readonly-queue/master/[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
 MERGE_GROUP_PR = re.compile(r"/pr-([1-9][0-9]{0,9})(?:-|\Z)")
+WORKFLOW_FILE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml\Z")
+ACTION_REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+PINNED_USES_LINE = re.compile(
+    r"^(?P<prefix>[ \t]*(?:-[ \t]+)?uses:[ \t]+)"
+    r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?P<repo>[A-Za-z0-9_.-]+)"
+    r"(?P<subpath>/[A-Za-z0-9_./-]+)?"
+    r"@(?P<sha>[0-9a-f]{40})"
+    r"(?:[ \t]+#[\x20-\x7e]*)?\Z")
 # An outside pull request may be peer-merged by any agent family, except when it touches these paths:
 # CI and repository settings, tools (gates, CI and scripts agents run with credentials), agent configuration, infrastructure, governance and security docs,
 # build scripts, dependencies and toolchains, hosted headers, and network or upload code.
-# Those always need explicit maintainer approval, however confident the review.
+# Those always need explicit maintainer approval, however confident the review — with one narrow,
+# mechanically verified carve-out: same-repo dependabot[bot] PRs that only bump SHA-pinned
+# first-party (`actions/*`, `github/*`) `uses:` lines in existing workflow files to commits at
+# least DEPENDABOT_COOLDOWN_DAYS old (#1879).
 OUTSIDE_FENCE = re.compile(
     r"^(\.github/|\.claude/|\.cargo/|tools/|infra/|scripts/|docs/ops/|app/hosted/"
     r"|app/src/net/|app/src/platform/"
@@ -82,6 +96,29 @@ class GitHub:
             if len(rows) < 100:
                 return result
         raise RuntimeError("Comment pagination exceeded its bound")
+
+    def commit_date(self, owner, repo, sha):
+        """Return the latest commit timestamp (max of committer/author) for an allowlisted action SHA."""
+        if (owner not in FIRST_PARTY_ACTION_OWNERS or not ACTION_REPO_NAME.fullmatch(repo)
+                or ".." in repo or not SHA.fullmatch(sha)):
+            return None
+        url = f"https://api.github.com/repos/{owner}/{repo}/git/commits/{sha}"
+        request = Request(url, method="GET", headers={
+            "Authorization": f"Bearer {self.token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28", "Cache-Control": "no-cache",
+        })
+        with build_opener(NoRedirect()).open(request, timeout=30) as response:
+            payload = json.load(response)
+        dates = []
+        for field in ("committer", "author"):
+            raw = (payload.get(field) or {}).get("date")
+            if isinstance(raw, str) and raw:
+                dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    return None
+                dates.append(dt.astimezone(timezone.utc))
+        return max(dates) if dates else None
 
 
 def pr_number(event_name, event, dispatch=None):
@@ -207,6 +244,90 @@ def outside_fence(pr, number, repo="."):
     return sorted(f for f in review_diff(pr, number, repo)[2] if OUTSIDE_FENCE.search(f))
 
 
+def parse_dependabot_action_pins(diff_text):
+    """Return set of (owner, repo, new_sha) if diff_text only bumps SHA-pinned first-party
+    (`actions/*`, `github/*`) `uses:` lines in place; otherwise return None (fail closed)."""
+    if not diff_text.strip():
+        return None
+    pins = set()
+    removed, added = [], []
+
+    def flush_hunk():
+        if not removed and not added:
+            return True
+        if len(removed) != len(added):
+            return False
+        for old_line, new_line in zip(removed, added):
+            old_m = PINNED_USES_LINE.fullmatch(old_line)
+            new_m = PINNED_USES_LINE.fullmatch(new_line)
+            if not old_m or not new_m:
+                return False
+            if (old_m["prefix"] != new_m["prefix"]
+                    or old_m["owner"] != new_m["owner"]
+                    or old_m["repo"] != new_m["repo"]
+                    or old_m["subpath"] != new_m["subpath"]
+                    or ".." in new_m["repo"]
+                    or ".." in (new_m["subpath"] or "")
+                    or old_m["owner"] not in FIRST_PARTY_ACTION_OWNERS
+                    or old_m["sha"] == new_m["sha"]):
+                return False
+            pins.add((new_m["owner"], new_m["repo"], new_m["sha"]))
+        removed.clear()
+        added.clear()
+        return True
+
+    for line in diff_text.splitlines():
+        if line.startswith(("diff --git ", "@@ ")):
+            if not flush_hunk():
+                return None
+            continue
+        if line.startswith(("index ", "--- ", "+++ ")):
+            continue
+        if line.startswith("-"):
+            if added:
+                if not flush_hunk():
+                    return None
+            removed.append(line[1:])
+        elif line.startswith("+"):
+            added.append(line[1:])
+        else:
+            # Binary files, mode changes, renames, or unexpected diff metadata fail closed.
+            return None
+    if not flush_hunk() or not pins:
+        return None
+    return pins
+
+
+def is_dependabot_first_party_action_bump(api, pr, number, repo=".", now=None):
+    """Return True iff pr is a same-repo dependabot[bot] PR that only bumps SHA-pinned
+    first-party (`actions/*`, `github/*`) `uses:` lines in existing workflow files to
+    commits at least DEPENDABOT_COOLDOWN_DAYS old. Fails closed on any ambiguity or error."""
+    user = pr.get("user") or {}
+    if user.get("login") not in DEPENDABOT_LOGINS or user.get("type") != "Bot":
+        return False
+    if (pr["head"].get("repo") or {}).get("full_name") != api.repository:
+        return False
+    merge_base, head, files = review_diff(pr, number, repo)
+    if not files or not all(WORKFLOW_FILE.fullmatch(f) for f in files):
+        return False
+    status_lines = strict_git(repo, "diff", "--name-status", "--no-renames", merge_base, head).splitlines()
+    if len(status_lines) != len(files) or not all(s.startswith("M\t") for s in status_lines):
+        return False
+    diff_text = strict_git(repo, "diff", "--unified=0", "--no-renames", merge_base, head)
+    pins = parse_dependabot_action_pins(diff_text)
+    if not pins:
+        return False
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=DEPENDABOT_COOLDOWN_DAYS)
+    for owner, repo_name, new_sha in sorted(pins):
+        try:
+            commit_dt = api.commit_date(owner, repo_name, new_sha)
+        except Exception:
+            return False
+        if commit_dt is None or commit_dt > cutoff:
+            return False
+    return True
+
+
 def required_roles(pr, number, repo="."):
     merge_base, head, files = review_diff(pr, number, repo)
     # common.git normally turns errors into empty diffs. In this security gate, errors must raise.
@@ -298,7 +419,8 @@ def merge_group_prs(api, merge_group, repo="."):
     return list(resolved.items())
 
 
-def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None, fence=outside_fence):
+def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None, fence=outside_fence,
+                dependabot_ok=is_dependabot_first_party_action_bump):
     """Evaluate a single PR's approval requirements; returns (reasons, closed)."""
     if pr is None:
         pr = api.request("GET", f"/pulls/{number}")
@@ -321,6 +443,8 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
         if authors is OUTSIDE:
             required = set(required) | {DESIGN}  # an outside PR always gets a design verdict
         fenced = fence(pr, number) if authors is OUTSIDE else []
+        if fenced and pr["user"]["login"] in DEPENDABOT_LOGINS and dependabot_ok(api, pr, number):
+            fenced = []
         if fenced:
             authors = None
         comments = api.comments(number)
