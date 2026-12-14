@@ -416,9 +416,9 @@ pub struct Levy {
     pub resources: Vec<Resource>,
 }
 
-/// Units of empire `p` that a Levy on `resources` would leave unsupplied: those that use one of
-/// the resources the empire has supply of now. A unit whose resource the empire has no deposit
-/// of is unsupplied already and gives nothing up.
+/// Units of empire `p` (land/sea units and hangared aircraft) that a Levy on `resources` would
+/// leave unsupplied: those that use one of the resources the empire has supply of now. A unit
+/// whose resource the empire has no deposit of is unsupplied already and gives nothing up.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
     let held: Vec<Resource> = resources
         .iter()

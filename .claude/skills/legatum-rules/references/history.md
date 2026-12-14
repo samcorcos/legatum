@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 156 (2026-12-14).** The Levy World Age card's unit requirement also counts hangared aircraft that use a held levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). The save format is unchanged.
+
 **Rules 155 (2026-12-13).** Russia's Mass Conscription quality penalty (#1863): Russian land military units (`UnitClass::Melee | Ranged | Mounted`; not Scouts or Aircraft) fight at `-10%` base combat strength on attack, defence, and ranged fire (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT`, `combat::russia_conscript_penalty`, gated on `FactionRule::RussiaConscription`). The save format is unchanged.
 
 **Rules 154 (2026-12-13).** Rome's Barbarian Frontier (#1849): valid fogged sites within `ROME_FRONTIER_RANGE` (10) hexes of a living Roman city receive `ROME_FRONTIER_WEIGHT` (3×) spawn weight (existing global camp cap unchanged; overlapping Roman frontiers do not stack), and barbarian scouts prefer spotting visible Roman cities over visible non-Roman cities (`barbarians::scout_goto`). Globally, fighting barbarians awards full XP up to the first promotion (`BARBARIAN_XP_MAX_LEVEL = 1`) and 50% XP (rounded down, minimum 1) thereafter instead of stopping at 0 XP (`barbarians::cap_barbarian_xp`). The save format is unchanged.
