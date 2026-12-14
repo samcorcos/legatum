@@ -930,6 +930,15 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
+    // Hard Russia (#1863): numerical-mass swarm for 50%-cost, -10% strength conscripts.
+    (Faction::Russia, "army_hard_extra", 4),
+    (Faction::Russia, "army_war_extra", 3),
+    (Faction::Russia, "surplus_purchase_percent", 120),
+    (Faction::Russia, "unit_preservation", 85),
+    (Faction::Russia, "walls_near_enemy_bonus", 150),
+    (Faction::Russia, "second_front_temperament", -50),
+    (Faction::Russia, "production_building_percent", 115),
+    (Faction::Russia, "research_science_percent", 115),
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
