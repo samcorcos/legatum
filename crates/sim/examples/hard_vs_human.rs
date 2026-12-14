@@ -1956,12 +1956,13 @@ mod tests {
         // Hard Mongols overhaul (#957) gives 2/3/3 cities and 1 VP at T60/T100, no win.
         // Hard Mongols Keshig Horsemanship push & survival fixes (#957, #1263) keep 2/3/3 cities
         // and 1 VP at T100 (0 VP at T60), no win.
+        // Hard Switzerland zero-base (#1866) leaves 2/3/2 cities and 1 VP at T100 (0 VP at T60), no win.
         assert_eq!(
             first_map_game(true),
             json!({
                 "cities_t30": 2,
                 "cities_t50": 3,
-                "cities_t62": 3,
+                "cities_t62": 2,
                 "vp_t100": 1,
                 "vp_t60": 0,
                 "win": false,
@@ -2028,13 +2029,14 @@ mod tests {
         // elimination win on this fixed tape (2/4/5 cities, 0 VP at T60, 2 VP at T100, no win).
         // Retreating exposed scouts before sentry duty (#1724) keeps 2/4/5 cities, 0 VP at T60,
         // 1 VP at T100, and no win on this fixed tape.
+        // Hard Switzerland zero-base (#1866) holds the seat to 2/3/4 cities and 0 VP at T60/T100, no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 4,
-                "cities_t62": 5,
-                "vp_t100": 1,
+                "cities_t50": 3,
+                "cities_t62": 4,
+                "vp_t100": 0,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,

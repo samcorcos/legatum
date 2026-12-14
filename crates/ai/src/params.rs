@@ -990,16 +990,28 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
-    // Hard Switzerland (#1517): raise guard, 2nd-front discipline, wide expansion, and building/research weights.
-    (Faction::Switzerland, "army_hard_extra", 2),
-    (Faction::Switzerland, "second_front_temperament", -50),
-    (Faction::Switzerland, "production_building_percent", 120),
-    (Faction::Switzerland, "research_economy_percent", 110),
-    (Faction::Switzerland, "research_military_percent", 95),
-    (Faction::Switzerland, "settler_open_cities", 6),
-    (Faction::Switzerland, "settler_chain_priority", 1200),
-    (Faction::Switzerland, "settler_min_site_score", 40),
-    (Faction::Switzerland, "surplus_purchase_percent", 100),
+];
+
+/// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
+const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
+    ("army_banker", 1),
+    ("conquest_bank_goal", 1),
+    ("conquest_min_cities", 3),
+    ("currency_tech_bonus", 20),
+    ("peace_credibility", 480),
+    ("production_building_percent", 120),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 115),
+    ("second_front_temperament", -50),
+    ("settler_open_cities", 6),
+    ("storm_forecast", 2),
+    ("surplus_purchase_percent", 100),
+    ("swiss_hoard_any_war", 1),
+    ("swiss_playbook", 3),
+    ("toll_market_bonus", 60),
+    ("unit_preservation", 135),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 180),
 ];
 
 /// Hard Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
@@ -1122,6 +1134,10 @@ impl DecisionParams {
                     BUILTIN_HARD_GERMANY_DECISIONS,
                     "BUILTIN_HARD_GERMANY_DECISIONS",
                 )),
+                Faction::Switzerland => Some((
+                    BUILTIN_HARD_SWITZERLAND_DECISIONS,
+                    "BUILTIN_HARD_SWITZERLAND_DECISIONS",
+                )),
                 Faction::Byzantium => Some((
                     BUILTIN_HARD_BYZANTIUM_DECISIONS,
                     "BUILTIN_HARD_BYZANTIUM_DECISIONS",
@@ -1162,9 +1178,7 @@ impl DecisionParams {
         if faction == Faction::Sparta {
             self.recover_hp = self.recover_hp.min(self.sparta_march_min_hp);
         }
-        // Gene `swiss_playbook` 2: a walled colony costs no troop, so the Swiss expand at the
-        // shared pace where the climb (round 1, 2026-10-24, before the Redoubt garrison) set
-        // their expansion genes below it.
+        // Gene `swiss_playbook` 2: expand at shared pace when Redoubt serves as garrison.
         if faction == Faction::Switzerland && self.swiss_playbook >= 2 {
             let shared = Self::default();
             self.settler_chain_priority = self
