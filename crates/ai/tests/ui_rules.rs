@@ -492,6 +492,7 @@ fn ui_rules_match_core() {
         "mongolsHorseCostPercent": legatum_core::economy::MONGOLS_HORSE_COST_PERCENT,
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
+        "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
         "cossackHomelandPercent": data::COSSACK_HOMELAND_PERCENT,
         "russiaScorchedEarthMinImprovements": goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
         "tankMoves": data::TANK_MOVES,

@@ -12193,9 +12193,10 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
+  "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 154,
+  "saveVersion": 155,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

@@ -149,7 +149,8 @@ pub mod rules;
 /// 152: Each Call to Arms can be answered independently of other calls and ordinary diplomacy with the ally (#1814). Save shape is unchanged.
 /// 153: India's city-network Food and Production bonus (`INDIA_NETWORK_PERCENT_PER_CITY`) reduced from +7% to +5% per nearby Indian city within 5 hexes (#1823). Save shape is unchanged.
 /// 154: Rome's Barbarian Frontier (3× camp spawn weight within 10 hexes of Roman cities, scouts prefer visible Roman cities) and global 50% Barbarian XP after Level 1 instead of a hard 0-XP cap (#1849). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 154;
+/// 155: Russia's Mass Conscription land military units (Melee, Ranged, Mounted; not Scouts or Aircraft) fight at -10% base combat strength (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT`, gated on `FactionRule::RussiaConscription`; #1863). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 155;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

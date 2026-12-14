@@ -971,6 +971,8 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
                 Faction::Sparta => 22,
                 // The Eagle Warrior is 4 stronger than the Spearman (24 less 5 for wounds).
                 Faction::Aztecs => 19,
+                // Mass Conscription: -10% base strength (-2 on Spearman's 20, less 5 for wounds).
+                Faction::Russia => 13,
                 _ => 15,
             }
         );

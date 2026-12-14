@@ -1440,6 +1440,9 @@ pub const ROME_BARBARIAN_BONUS_PERCENT: i32 = 50;
 /// Russia (rules 124, #1217): Mass Conscription halves Production (and therefore Gold) cost of
 /// land military units (Melee, Ranged, Mounted) while requiring city pop >= 2 and consuming 1 pop.
 pub const RUSSIA_CONSCRIPTION_COST_PERCENT: i32 = 50;
+/// Russia (rules 155, #1863): Mass Conscription land military units (Melee, Ranged, Mounted)
+/// fight with this percent less base combat strength (attack, defence, and ranged), rounded down.
+pub const RUSSIA_CONSCRIPT_PENALTY_PERCENT: i32 = 10;
 /// Russian Cossack (replaces Cavalry): percent of base strength gained when fighting in or
 /// adjacent to own territory.
 pub const COSSACK_HOMELAND_PERCENT: i32 = 20;

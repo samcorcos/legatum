@@ -845,6 +845,32 @@ pub fn unit_attack_strength_for(faction: Faction, kind: UnitKind, hp: i32, level
     unit_attack_strength_for_rules(FactionRuleSet::EMPTY, faction, faction, kind, hp, level)
 }
 
+/// The breakdown line of Russia's Mass Conscription combat-strength penalty.
+pub const RUSSIA_CONSCRIPT_PENALTY_LABEL: &str = "Mass Conscription (-10%)";
+
+/// Combat-strength penalty applied to Russian Mass Conscription land military units
+/// (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT` of `base`, rounded down, negated).
+/// Applies to Melee, Ranged, and Mounted units (not Scouts or Aircraft) when
+/// `FactionRule::RussiaConscription` is active.
+pub fn russia_conscript_penalty(
+    off: FactionRuleSet,
+    faction: Faction,
+    kind: UnitKind,
+    base: i32,
+) -> i32 {
+    if faction == Faction::Russia
+        && !off.contains(crate::experiments::FactionRule::RussiaConscription)
+        && matches!(
+            data::unit_class(kind),
+            Some(UnitClass::Melee | UnitClass::Ranged | UnitClass::Mounted)
+        )
+    {
+        -(base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100)
+    } else {
+        0
+    }
+}
+
 pub fn unit_attack_strength_for_rules(
     off: FactionRuleSet,
     faction: Faction,
@@ -860,6 +886,10 @@ pub fn unit_attack_strength_for_rules(
     let charge = gaesatae_attack(off, made_by, kind);
     if charge != 0 {
         b.add(GAESATAE_ATTACK_LABEL, charge);
+    }
+    let conscript = russia_conscript_penalty(off, faction, kind, base);
+    if conscript != 0 {
+        b.add(RUSSIA_CONSCRIPT_PENALTY_LABEL, conscript);
     }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
@@ -920,6 +950,10 @@ pub fn unit_defense_strength_for_rules(
     if no_shield_wall != 0 {
         b.add(GAESATAE_DEFENSE_LABEL, no_shield_wall);
     }
+    let conscript = russia_conscript_penalty(off, faction, kind, base);
+    if conscript != 0 {
+        b.add(RUSSIA_CONSCRIPT_PENALTY_LABEL, conscript);
+    }
     let terrain_defense = data::terrain_defense_rules(off, faction, terrain);
     if terrain_defense != 0 {
         b.add(format!("{terrain:?} terrain"), terrain_defense);
@@ -965,6 +999,10 @@ pub fn unit_ranged_strength_for_rules(
         base,
     );
     promoted(&mut b, base, level);
+    let conscript = russia_conscript_penalty(off, faction, kind, base);
+    if conscript != 0 {
+        b.add(RUSSIA_CONSCRIPT_PENALTY_LABEL, conscript);
+    }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
     }
@@ -998,6 +1036,7 @@ pub fn unit_attack_total_rules(
     let total = base
         + crate::rules::promotion::strength_bonus(base, level)
         + gaesatae_attack(off, made_by, kind)
+        + russia_conscript_penalty(off, faction, kind, base)
         + wound_penalty(off, faction, kind, hp);
     debug_assert_eq!(
         total,
@@ -1043,6 +1082,7 @@ pub fn unit_defense_total_rules(
     let total = base
         + crate::rules::promotion::strength_bonus(base, level)
         + gaesatae_defense(off, made_by, kind)
+        + russia_conscript_penalty(off, faction, kind, base)
         + data::terrain_defense_rules(off, faction, terrain)
         + if terrain.is_land() { fortify } else { 0 }
         + wound_penalty(off, faction, kind, hp);
@@ -1071,6 +1111,7 @@ pub fn unit_ranged_total_rules(
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).ranged;
     let total = base
         + crate::rules::promotion::strength_bonus(base, level)
+        + russia_conscript_penalty(off, faction, kind, base)
         + wound_penalty(off, faction, kind, hp);
     debug_assert_eq!(
         total,
@@ -1473,5 +1514,99 @@ mod tests {
     fn wounds_reduce_strength() {
         assert_eq!(unit_attack_strength(UnitKind::Spearman, 100).total, 20);
         assert_eq!(unit_attack_strength(UnitKind::Spearman, 55).total, 16);
+    }
+
+    #[test]
+    fn russia_mass_conscription_reduces_land_military_strength_by_ten_percent() {
+        // Melee (Spearman: 20 -> 18), Mounted (Cavalry/Cossack: 48 -> 44), Ranged (Archer: 14/22 -> 13/20).
+        let spear_atk = unit_attack_strength_for(Faction::Russia, UnitKind::Spearman, 100, 0);
+        assert_eq!(spear_atk.total, 18);
+        assert!(
+            spear_atk
+                .parts
+                .iter()
+                .any(|(label, value)| label == RUSSIA_CONSCRIPT_PENALTY_LABEL && *value == -2)
+        );
+        assert_eq!(
+            unit_defense_strength_for(
+                Faction::Russia,
+                UnitKind::Spearman,
+                100,
+                Terrain::Plains,
+                0,
+                0
+            )
+            .total,
+            18
+        );
+        let arch_base = unit_ranged_strength_for(Faction::India, UnitKind::Archer, 100, 0).total;
+        let arch_rng = unit_ranged_strength_for(Faction::Russia, UnitKind::Archer, 100, 0);
+        let arch_pen = -(arch_base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100);
+        assert_eq!(arch_rng.total, arch_base + arch_pen);
+        assert!(
+            arch_rng
+                .parts
+                .iter()
+                .any(|(label, value)| label == RUSSIA_CONSCRIPT_PENALTY_LABEL && *value == arch_pen)
+        );
+        // Mounted (Cossack): -10% base, and +20% homeland still stacks cleanly.
+        let cav_base = unit_attack_strength_for(Faction::India, UnitKind::Cavalry, 100, 0).total;
+        let cav_pen = -(cav_base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100);
+        let mut cossack = unit_attack_strength_for(Faction::Russia, UnitKind::Cavalry, 100, 0);
+        assert_eq!(cossack.total, cav_base + cav_pen);
+        add_cossack_homeland_bonus_rules(
+            &mut cossack,
+            FactionRuleSet::EMPTY,
+            Faction::Russia,
+            Faction::Russia,
+            UnitKind::Cavalry,
+            true,
+        );
+        assert_eq!(
+            cossack.total,
+            cav_base + cav_pen + (cav_base * data::COSSACK_HOMELAND_PERCENT / 100)
+        );
+
+        // Scouts, Aircraft, and non-Russian factions are unaffected.
+        assert_eq!(
+            unit_attack_strength_for(Faction::Russia, UnitKind::Scout, 100, 0).total,
+            unit_attack_strength_for(Faction::India, UnitKind::Scout, 100, 0).total
+        );
+        assert_eq!(
+            unit_attack_strength_for(Faction::Russia, UnitKind::Fighter, 100, 0).total,
+            unit_attack_strength_for(Faction::India, UnitKind::Fighter, 100, 0).total
+        );
+        assert_eq!(
+            unit_attack_strength_for(Faction::India, UnitKind::Spearman, 100, 0).total,
+            20
+        );
+
+        // Turning off FactionRule::RussiaConscription disables the -10% penalty.
+        let mut off = FactionRuleSet::EMPTY;
+        off.insert(crate::experiments::FactionRule::RussiaConscription);
+        assert_eq!(
+            unit_attack_strength_for_rules(
+                off,
+                Faction::Russia,
+                Faction::Russia,
+                UnitKind::Spearman,
+                100,
+                0
+            )
+            .total,
+            20
+        );
+        assert_eq!(
+            unit_ranged_strength_for_rules(
+                off,
+                Faction::Russia,
+                Faction::Russia,
+                UnitKind::Archer,
+                100,
+                0
+            )
+            .total,
+            arch_base
+        );
     }
 }
