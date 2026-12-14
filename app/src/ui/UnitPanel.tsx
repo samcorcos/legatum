@@ -52,7 +52,7 @@ import { MAX_LEVEL, MAX_UNIT_NAME_CHARS, STRENGTH_PERCENT, perkName, perkSummary
 import { Star } from '../brand/ornaments';
 import { attackableEnemies, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
-import { coloniaSiteKnown, foundCityUnitBlocker, isFounderCandidate, settlementSite } from '../settlement';
+import { coloniaSiteKnown, foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
 import { COLONIA_FOUND_LABEL, COLONIA_REACH, COLONIA_SITE_LEAD, isColoniaFounder } from '../goalCities';
 import { UnitImprovements, upgradeCheck } from './UnitImprovements';
 import { cityUpkeepForecast } from './cityUpkeepForecast';
@@ -211,6 +211,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const movePrimary = !roleAction && !improvePrimary && !doomed;
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
+  const readyToFound = mine && isReadyFounder(view, unit);
   const foundBlocked = canFound ? foundCityUnitBlocker(view, unit, peek) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
@@ -301,7 +302,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         </div>
       )}
       {ordered.map((b) => b.el(b.key === lead))}
-      {canFound && cityUpkeepForecast(view) && <small className="phone-action-why prod-upkeep paid"><Amounts text={cityUpkeepForecast(view)!} /></small>}
+      {readyToFound && cityUpkeepForecast(view) && <small className="phone-action-why prod-upkeep paid"><Amounts text={cityUpkeepForecast(view)!} /></small>}
     </div>;
   }
 
@@ -405,7 +406,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
               disabled={!!foundBlocked} reason={foundBlocked ?? undefined}
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
-          {canFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
+          {readyToFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);

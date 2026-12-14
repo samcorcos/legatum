@@ -576,6 +576,39 @@ it('shows the city upkeep when founding would add a paid city', async () => {
   expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
 });
 
+it('hides the city upkeep on Roman melee units that cannot settle yet (#1873)', async () => {
+  const { view, unit, capital } = await settlerNearCapital({ q: 4, r: 0 });
+  view.players.find((p) => p.id === view.me)!.faction = 'Rome';
+  view.tiles[tileIndex(unit.pos, view.width, view.height)] = {
+    ...view.tiles[tileIndex(unit.pos, view.width, view.height)], owner: null, terrain: 'Plains', explored: true,
+  };
+  view.cities.push(...Array.from({ length: 5 }, (_, i) => ({ ...capital, id: 100 + i })));
+  view.added_city_upkeep = 7;
+
+  // Unpromoted Roman melee: cannot settle, so city upkeep is hidden on desktop and phone peek.
+  unit.kind = 'Spearman'; unit.military = true; unit.level = 0; unit.hp = 100;
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(container.querySelector('.prod-upkeep')).toBeNull();
+
+  // Promoted but wounded: still cannot settle, so city upkeep stays hidden.
+  unit.level = 1; unit.hp = 80;
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(container.querySelector('.prod-upkeep')).toBeNull();
+
+  // Promoted and at full health: ready to settle, so city upkeep appears.
+  unit.hp = 100;
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.querySelector('[data-testid="found-city-upkeep"]')?.textContent)
+    .toBe('City upkeep: −7 Gold a turn (7th city)');
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(container.querySelector('.prod-upkeep')?.textContent)
+    .toBe('City upkeep: −7 Gold a turn (7th city)');
+});
+
 it('lets a full-health Roman veteran found with no Gold and explains the unit cost', async () => {
   const { view, unit } = await settlerNearCapital({ q: 4, r: 0 });
   view.players.find((p) => p.id === view.me)!.faction = 'Rome';
