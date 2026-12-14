@@ -892,7 +892,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 ];
 
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(95, 72, 95, 95, 50);
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 60, 95, 95, 40);
 /// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
@@ -936,12 +936,22 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 135),
+    (Faction::Rome, "veteran_value_percent", 50),
     (Faction::Rome, "war_siege", 180),
-    (Faction::Rome, "storm_forecast", 2),
-    (Faction::Rome, "surplus_purchase_percent", 220),
+    (Faction::Rome, "recover_hp", 65),
     (Faction::Rome, "production_building_percent", 115),
     (Faction::Rome, "research_science_percent", 115),
     (Faction::Rome, "research_economy_percent", 110),
+    (Faction::Rome, "storm_forecast", 2),
+    (Faction::Rome, "conquest_min_cities", 2),
+    (Faction::Rome, "army_hard_extra", 1),
+    (Faction::Rome, "campaign_commit", 600),
+    (Faction::Rome, "peace_credibility", 480),
+    (Faction::Rome, "strike_eagerness", -45),
+    (Faction::Rome, "war_commit_ratio", 135),
+    (Faction::Rome, "era_entry_percent", 45),
+    (Faction::Rome, "scout_find", 350),
+    (Faction::Rome, "surplus_purchase_percent", 220),
     // Hard Sparta (#1050): clear legacy war-bloat overrides, raise guard/recovery & econ/sci.
     (Faction::Sparta, "army_item_bonus", 0),
     (Faction::Sparta, "sparta_march_min_hp", 50),

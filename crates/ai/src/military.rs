@@ -954,7 +954,25 @@ impl Planner<'_> {
             if focus {
                 let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
                 let quiet = self.ctx.threat.iter().all(|t| *t == 0);
-                if at_war_rival || has_open_target || !quiet || self.defending(u.pos) {
+                // When below 3 cities with 3+ melee units at peace, still peel off 1 recruit to
+                // farm nearby Barbarian Frontier camps even if an unwalled neighbor exists.
+                let free_melee_count = self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|m| {
+                        crate::composition::is_melee_line(m.kind) && m.occupation_lock.is_none()
+                    })
+                    .count();
+                let early_barb_peel = self.ctx.own_cities.len() < 3
+                    && u.level == 0
+                    && hunters == 0
+                    && free_melee_count >= 3;
+                if at_war_rival
+                    || (has_open_target && !early_barb_peel)
+                    || !quiet
+                    || self.defending(u.pos)
+                {
                     continue;
                 }
                 if u.level == 0 {
