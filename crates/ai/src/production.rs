@@ -3292,8 +3292,8 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && (c.is_capital || c.population >= 3)
-            && self.ctx.own_cities.len() < 6
-            && self.view().turn <= 120
+            && self.ctx.own_cities.len() < 5
+            && self.view().turn <= 90
             && {
                 let early_push = self.ctx.own_cities.len() < 4 && self.view().turn <= 70;
                 let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 5 {
@@ -3301,7 +3301,7 @@ impl Planner<'_> {
                 } else if early_push {
                     (self.ctx.own_cities.len() as i32 + 3).min(7)
                 } else {
-                    (self.ctx.own_cities.len() as i32 + 2).min(7)
+                    (self.ctx.own_cities.len() as i32 + 2).min(6)
                 };
                 tally.army < cap
             }
@@ -6400,8 +6400,8 @@ impl Planner<'_> {
         if self.faction != Faction::Rome
             || !self.hard_defense()
             || self.decisions.roman_founders == 0
-            || self.view().turn > 120
-            || self.ctx.own_cities.len() >= 7
+            || self.view().turn > 90
+            || self.ctx.own_cities.len() >= 6
         {
             return false;
         }
@@ -6415,9 +6415,9 @@ impl Planner<'_> {
             })
             .count() as i32;
         let target = if self.view().turn <= 40 {
-            6
+            5
         } else {
-            (self.ctx.own_cities.len() as i32 + 2).min(7)
+            (self.ctx.own_cities.len() as i32 + 2).min(6)
         };
         if melee_count >= target {
             return false;
