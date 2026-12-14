@@ -27,6 +27,7 @@ import common
 FAMILIES = frozenset({"claude", "chatgpt", "gemini"})
 TRUSTED_USERS = frozenset({"samcorcos"})
 DEPENDABOT_LOGINS = frozenset({"dependabot[bot]"})
+DEPENDABOT_COMMITTER_LOGINS = frozenset({"dependabot[bot]", "web-flow"})
 FIRST_PARTY_ACTION_OWNERS = frozenset({"actions", "github"})
 DEPENDABOT_COOLDOWN_DAYS = 7
 ROLES = frozenset(check.REVIEWERS.values()) | {"peer"}
@@ -37,6 +38,7 @@ MERGE_GROUP_REF = re.compile(r"refs/heads/gh-readonly-queue/master/[A-Za-z0-9][A
 MERGE_GROUP_PR = re.compile(r"/pr-([1-9][0-9]{0,9})(?:-|\Z)")
 WORKFLOW_FILE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml\Z")
 ACTION_REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*\Z")
 PINNED_USES_LINE = re.compile(
     r"^(?P<prefix>[ \t]*(?:-[ \t]+)?uses:[ \t]+)"
     r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?P<repo>[A-Za-z0-9_.-]+)"
@@ -97,19 +99,44 @@ class GitHub:
                 return result
         raise RuntimeError("Comment pagination exceeded its bound")
 
-    def commit_date(self, owner, repo, sha):
-        """Return the latest commit timestamp (max of committer/author) for an allowlisted action SHA."""
-        if (owner not in FIRST_PARTY_ACTION_OWNERS or not ACTION_REPO_NAME.fullmatch(repo)
-                or ".." in repo or not SHA.fullmatch(sha)):
-            return None
-        url = f"https://api.github.com/repos/{owner}/{repo}/git/commits/{sha}"
+    def pull_commits(self, number):
+        result = []
+        for page in range(1, 101):
+            rows = self.request("GET", f"/pulls/{number}/commits?per_page=100&page={page}")
+            if not isinstance(rows, list):
+                raise ValueError("Invalid pull commits response")
+            result.extend(rows)
+            if len(rows) < 100:
+                return result
+        raise RuntimeError("Pull commit pagination exceeded its bound")
+
+    def _get_json(self, url):
         request = Request(url, method="GET", headers={
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28", "Cache-Control": "no-cache",
         })
         with build_opener(NoRedirect()).open(request, timeout=30) as response:
-            payload = json.load(response)
+            return json.load(response)
+
+    def action_pin_reachable(self, owner, repo, sha):
+        """Return True iff sha is an ancestor of owner/repo's default branch (rejects fork-network imposters)."""
+        if (owner not in FIRST_PARTY_ACTION_OWNERS or not ACTION_REPO_NAME.fullmatch(repo)
+                or ".." in repo or not SHA.fullmatch(sha)):
+            return False
+        meta = self._get_json(f"https://api.github.com/repos/{owner}/{repo}")
+        default_branch = meta.get("default_branch")
+        if not isinstance(default_branch, str) or not BRANCH_NAME.fullmatch(default_branch) or ".." in default_branch:
+            return False
+        cmp = self._get_json(f"https://api.github.com/repos/{owner}/{repo}/compare/{default_branch}...{sha}")
+        return cmp.get("status") in ("behind", "identical") and cmp.get("ahead_by") == 0
+
+    def commit_date(self, owner, repo, sha):
+        """Return the latest commit timestamp (max of committer/author) for an allowlisted action SHA."""
+        if (owner not in FIRST_PARTY_ACTION_OWNERS or not ACTION_REPO_NAME.fullmatch(repo)
+                or ".." in repo or not SHA.fullmatch(sha)):
+            return None
+        payload = self._get_json(f"https://api.github.com/repos/{owner}/{repo}/git/commits/{sha}")
         dates = []
         for field in ("committer", "author"):
             raw = (payload.get(field) or {}).get("date")
@@ -299,14 +326,31 @@ def parse_dependabot_action_pins(diff_text):
 
 
 def is_dependabot_first_party_action_bump(api, pr, number, repo=".", now=None):
-    """Return True iff pr is a same-repo dependabot[bot] PR that only bumps SHA-pinned
-    first-party (`actions/*`, `github/*`) `uses:` lines in existing workflow files to
-    commits at least DEPENDABOT_COOLDOWN_DAYS old. Fails closed on any ambiguity or error."""
+    """Return True iff pr is a same-repo dependabot[bot] PR whose commits are all signed
+    dependabot[bot] commits and whose diff only bumps SHA-pinned first-party (`actions/*`,
+    `github/*`) `uses:` lines in existing workflow files to upstream-reachable commits at
+    least DEPENDABOT_COOLDOWN_DAYS old. Fails closed on any ambiguity or error."""
     user = pr.get("user") or {}
     if user.get("login") not in DEPENDABOT_LOGINS or user.get("type") != "Bot":
         return False
     if (pr["head"].get("repo") or {}).get("full_name") != api.repository:
         return False
+    try:
+        commits = api.pull_commits(number)
+    except Exception:
+        return False
+    if not commits or commits[-1].get("sha") != pr["head"]["sha"]:
+        return False
+    for entry in commits:
+        author = entry.get("author") or {}
+        committer = entry.get("committer") or {}
+        verification = (entry.get("commit") or {}).get("verification") or {}
+        if (author.get("login") not in DEPENDABOT_LOGINS
+                or author.get("type") != "Bot"
+                or committer.get("login") not in DEPENDABOT_COMMITTER_LOGINS
+                or verification.get("verified") is not True
+                or verification.get("reason") != "valid"):
+            return False
     merge_base, head, files = review_diff(pr, number, repo)
     if not files or not all(WORKFLOW_FILE.fullmatch(f) for f in files):
         return False
@@ -320,6 +364,8 @@ def is_dependabot_first_party_action_bump(api, pr, number, repo=".", now=None):
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=DEPENDABOT_COOLDOWN_DAYS)
     for owner, repo_name, new_sha in sorted(pins):
         try:
+            if not api.action_pin_reachable(owner, repo_name, new_sha):
+                return False
             commit_dt = api.commit_date(owner, repo_name, new_sha)
         except Exception:
             return False

@@ -657,21 +657,61 @@ class DependabotCarveoutTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertIsNone(gate.parse_dependabot_action_pins(diff))
 
+    def test_action_pin_reachable_checks_default_branch_ancestry(self):
+        gh = gate.GitHub(REPOSITORY, "tok")
+        with patch.object(gh, "_get_json", side_effect=[
+            {"default_branch": "main"}, {"status": "behind", "ahead_by": 0},
+            {"default_branch": "main"}, {"status": "identical", "ahead_by": 0},
+            {"default_branch": "main"}, {"status": "diverged", "ahead_by": 1},
+            {"default_branch": "main"}, {"status": "ahead", "ahead_by": 1},
+            {"default_branch": "main"}, {"status": "behind", "ahead_by": 1},
+        ]):
+            self.assertTrue(gh.action_pin_reachable("actions", "setup-node", self.NEW_SHA))
+            self.assertTrue(gh.action_pin_reachable("actions", "setup-node", self.NEW_SHA))
+            self.assertFalse(gh.action_pin_reachable("actions", "setup-node", self.NEW_SHA))
+            self.assertFalse(gh.action_pin_reachable("actions", "setup-node", self.NEW_SHA))
+            self.assertFalse(gh.action_pin_reachable("actions", "setup-node", self.NEW_SHA))
+        # Non-allowlisted owner fails before network
+        self.assertFalse(gh.action_pin_reachable("evil", "setup-node", self.NEW_SHA))
+
     def test_real_git_dependabot_carveout_and_fail_closed_cases(self):
         from datetime import datetime, timedelta, timezone
         now = datetime(2026, 12, 14, 21, 0, 0, tzinfo=timezone.utc)
         old_dt = now - timedelta(days=8)
         fresh_dt = now - timedelta(days=3)
 
+        def dep_commit(sha, author="dependabot[bot]", author_type="Bot", committer="web-flow", verified=True, reason="valid"):
+            return {
+                "sha": sha,
+                "author": {"login": author, "type": author_type},
+                "committer": {"login": committer, "type": "User" if committer == "web-flow" else "Bot"},
+                "commit": {"verification": {"verified": verified, "reason": reason}},
+            }
+
         class DepAPI(FakeAPI):
-            def __init__(self, comments_list, commit_dt=old_dt, raise_err=False):
+            def __init__(self, comments_list, commits=None, commit_dt=old_dt, reachable=True,
+                         raise_commits=False, raise_reachable=False, raise_date=False):
                 super().__init__(comments_list)
+                self._commits = commits
                 self._commit_dt = commit_dt
-                self._raise_err = raise_err
+                self._reachable = reachable
+                self._raise_commits = raise_commits
+                self._raise_reachable = raise_reachable
+                self._raise_date = raise_date
+
+            def pull_commits(self, number):
+                if self._raise_commits:
+                    raise RuntimeError("commits API error")
+                return self._commits
+
+            def action_pin_reachable(self, owner, repo, sha):
+                if self._raise_reachable:
+                    raise RuntimeError("compare API error")
+                return self._reachable
 
             def commit_date(self, owner, repo, sha):
-                if self._raise_err:
-                    raise RuntimeError("network error")
+                if self._raise_date:
+                    raise RuntimeError("date API error")
                 return self._commit_dt
 
         with tempfile.TemporaryDirectory() as directory:
@@ -725,26 +765,38 @@ class DependabotCarveoutTests(unittest.TestCase):
                 return row
 
             good_row = dep_pr(good_head)
-            api_old = DepAPI([], commit_dt=old_dt)
+            valid_commits = [dep_commit(good_head)]
+            api_old = DepAPI([], commits=valid_commits, commit_dt=old_dt)
             self.assertTrue(gate.is_dependabot_first_party_action_bump(api_old, good_row, 1826, str(checkout), now=now))
 
-            # Cooldown < 7 days -> fails closed
-            api_fresh = DepAPI([], commit_dt=fresh_dt)
-            self.assertFalse(gate.is_dependabot_first_party_action_bump(api_fresh, good_row, 1826, str(checkout), now=now))
+            # Commit provenance: non-Dependabot commit pushed onto dependabot branch -> fails closed
+            pushed_commits = [dep_commit(base), dep_commit(good_head, author="samcorcos", author_type="User", committer="samcorcos")]
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=pushed_commits), good_row, 1826, str(checkout), now=now))
+            # Unverified commit or non-valid reason -> fails closed
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=[dep_commit(good_head, verified=False)]), good_row, 1826, str(checkout), now=now))
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=[dep_commit(good_head, reason="unsigned")]), good_row, 1826, str(checkout), now=now))
+            # Head SHA mismatch or empty commits or commits API error -> fails closed
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=[dep_commit(base)]), good_row, 1826, str(checkout), now=now))
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=[]), good_row, 1826, str(checkout), now=now))
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], raise_commits=True), good_row, 1826, str(checkout), now=now))
 
-            # API error -> fails closed
-            api_err = DepAPI([], raise_err=True)
-            self.assertFalse(gate.is_dependabot_first_party_action_bump(api_err, good_row, 1826, str(checkout), now=now))
+            # Upstream reachability: imposter fork-network SHA or compare API error -> fails closed
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=valid_commits, reachable=False), good_row, 1826, str(checkout), now=now))
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=valid_commits, raise_reachable=True), good_row, 1826, str(checkout), now=now))
+
+            # Cooldown < 7 days or date API error -> fails closed
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=valid_commits, commit_dt=fresh_dt), good_row, 1826, str(checkout), now=now))
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=valid_commits, raise_date=True), good_row, 1826, str(checkout), now=now))
 
             # Fork PR, non-Bot, wrong login, or added workflow file -> fails closed
             self.assertFalse(gate.is_dependabot_first_party_action_bump(api_old, dep_pr(good_head, head_repo="evil/fork"), 1826, str(checkout), now=now))
             self.assertFalse(gate.is_dependabot_first_party_action_bump(api_old, dep_pr(good_head, user_type="User"), 1826, str(checkout), now=now))
             self.assertFalse(gate.is_dependabot_first_party_action_bump(api_old, dep_pr(good_head, login="outside-user"), 1826, str(checkout), now=now))
-            self.assertFalse(gate.is_dependabot_first_party_action_bump(api_old, dep_pr(new_wf_head), 1827, str(checkout), now=now))
+            self.assertFalse(gate.is_dependabot_first_party_action_bump(DepAPI([], commits=[dep_commit(new_wf_head)]), dep_pr(new_wf_head), 1827, str(checkout), now=now))
 
             # End-to-end evaluate_pr: agent peer + design + docs PASS satisfies peer-review for valid Dependabot bump
             verdicts = f"peer: PASS\n{gate.DESIGN}: PASS\n{DOCS}: PASS"
-            api_eval = DepAPI([comment("gemini", verdicts, sha=good_head)], commit_dt=old_dt)
+            api_eval = DepAPI([comment("gemini", verdicts, sha=good_head)], commits=valid_commits, commit_dt=old_dt)
             api_eval.initial = good_row
             reasons, closed = gate.evaluate_pr(
                 api_eval, 1826,
@@ -755,17 +807,20 @@ class DependabotCarveoutTests(unittest.TestCase):
             )
             self.assertEqual((reasons, closed), ([], False))
 
-            # Same PR with fresh (<7d) commit still requires explicit human approval
-            api_eval_fresh = DepAPI([comment("gemini", verdicts, sha=good_head)], commit_dt=fresh_dt)
-            api_eval_fresh.initial = good_row
-            reasons_fresh, _ = gate.evaluate_pr(
-                api_eval_fresh, 1826,
-                classify=lambda *_: {DOCS},
-                pr=good_row,
-                fence=lambda p, n: gate.outside_fence(p, n, str(checkout)),
-                dependabot_ok=lambda a, p, n: gate.is_dependabot_first_party_action_bump(a, p, n, str(checkout), now=now),
-            )
-            self.assertTrue(any("human" in r for r in reasons_fresh))
+            # Same PR with unreachable SHA or fresh (<7d) commit still requires explicit human approval
+            for bad_api in [
+                DepAPI([comment("gemini", verdicts, sha=good_head)], commits=valid_commits, reachable=False),
+                DepAPI([comment("gemini", verdicts, sha=good_head)], commits=valid_commits, commit_dt=fresh_dt),
+            ]:
+                bad_api.initial = good_row
+                reasons_bad, _ = gate.evaluate_pr(
+                    bad_api, 1826,
+                    classify=lambda *_: {DOCS},
+                    pr=good_row,
+                    fence=lambda p, n: gate.outside_fence(p, n, str(checkout)),
+                    dependabot_ok=lambda a, p, n: gate.is_dependabot_first_party_action_bump(a, p, n, str(checkout), now=now),
+                )
+                self.assertTrue(any("human" in r for r in reasons_bad))
 
 
 if __name__ == "__main__":
