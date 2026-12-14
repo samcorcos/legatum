@@ -877,14 +877,14 @@ fn a_levy_needs_a_deposit_and_units_that_use_it() {
 }
 
 #[test]
-fn a_hangared_aircraft_does_not_count_toward_a_levy() {
-    // Two Pikemen on the map and one craft in a hangar that uses the same resource: the Levy
-    // still counts two units.
+fn hangared_aircraft_count_toward_a_levy() {
+    // Two Pikemen on the map and one craft in a hangar that uses a held strategic resource:
+    // the 2-VP Levy sees all three units and can be paid.
     let (mut s, _) = levy_game(8, 2);
     let city = capital(&s, P0);
     s.aircraft.push(crate::state::Aircraft {
         id: UnitId(9_000),
-        kind: UnitKind::Pikeman,
+        kind: UnitKind::Biplane,
         city,
         hp: 100,
         xp: 0,
@@ -892,13 +892,26 @@ fn a_hangared_aircraft_does_not_count_toward_a_levy() {
         name: None,
         record: Default::default(),
     });
+    // Add an improved Oil deposit so the Biplane's Oil is supplied before the Levy.
+    s.player_mut(P0).techs.insert(TechId::Combustion);
+    let oil_tile = s.map.get_mut(at(4, 4)).unwrap();
+    oil_tile.resource = Some(Resource::Oil);
+    oil_tile.owner = Some(P0);
+    oil_tile.city = Some(city);
+    oil_tile.improved = true;
+    crate::resources::update_supply(&mut s, &mut Vec::new());
+
+    let view = crate::player_view(&s, P0);
+    let line = view.objective_progress.iter().find(|l| l.era == 8).unwrap();
     assert_eq!(
-        refusal(&s, pay(8)),
-        "The Levy needs 3 units that use a strategic resource; you have 2"
+        (line.current, line.units_hit, line.ready),
+        (3, 3, Some(true))
     );
-    let line = &crate::player_view(&s, P0).objective_progress;
-    let line = line.iter().find(|l| l.era == 8).unwrap();
-    assert_eq!((line.current, line.units_hit), (2, 2));
+
+    let (after, events) = turn(&s, vec![pay(8)]);
+    assert_eq!(scores(&events, P0).len(), 1);
+    let after_view = crate::player_view(&after, P0);
+    assert_eq!(after_view.aircraft[0].unsupplied, Some(Resource::Oil));
 }
 
 #[test]

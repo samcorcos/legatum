@@ -425,12 +425,11 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
         .copied()
         .filter(|r| supply_before_levy(state, p, *r) > 0)
         .collect();
-    // Units on the map only: a hangared aircraft shares the unit id space but is not one.
+    // Land/sea units and hangared aircraft (`SupplyUser::Unit`), not siege loads or buildings.
     crate::resources::current_users(state, p)
         .into_iter()
         .filter(|(user, r)| {
-            matches!(user, crate::resources::SupplyUser::Unit { unit } if state.units.contains_key(unit))
-                && held.contains(r)
+            matches!(user, crate::resources::SupplyUser::Unit { .. }) && held.contains(r)
         })
         .count() as u32
 }
