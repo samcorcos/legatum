@@ -952,28 +952,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
-    // Hard Sparta (#1050): clear legacy war-bloat overrides, raise guard/recovery & econ/sci.
-    (Faction::Sparta, "army_item_bonus", 0),
-    (Faction::Sparta, "sparta_march_min_hp", 50),
-    (Faction::Sparta, "sparta_conquest_bundle", 0),
-    (Faction::Sparta, "sparta_force_campaign", 0),
-    (Faction::Sparta, "army_hard_extra", 2),
-    (Faction::Sparta, "production_building_percent", 120),
-    (Faction::Sparta, "research_science_percent", 115),
-    (Faction::Sparta, "research_economy_percent", 110),
-    (Faction::Sparta, "march_ignores_dead_war", 0),
-    (Faction::Sparta, "march_ignores_second_war", 0),
-    (Faction::Sparta, "feudalism_bias", 0),
-    (Faction::Sparta, "chivalry_bias", 0),
-    (Faction::Sparta, "strike_eagerness", 0),
-    (Faction::Sparta, "roadworks_war_base", 0),
-    (Faction::Sparta, "roadworks_war_per_enemy", 0),
-    (Faction::Sparta, "early_campaign_value", 0),
-    (Faction::Sparta, "walled_prize", 0),
-    (Faction::Sparta, "chain_press", 0),
-    (Faction::Sparta, "open_followup", 0),
-    (Faction::Sparta, "lone_city_strike", 0),
-    (Faction::Sparta, "early_prize_opening", 0),
     // Hard Athens (#1115): wide Lyceum expansion, frontier defense, and war discipline.
     (Faction::Athens, "conquest_min_cities", 2),
     (Faction::Athens, "min_seat_war_odds", 15),
@@ -1022,6 +1000,23 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Switzerland, "settler_chain_priority", 1200),
     (Faction::Switzerland, "settler_min_site_score", 40),
     (Faction::Switzerland, "surplus_purchase_percent", 100),
+];
+
+/// Hard Sparta replacement table (replaces 30 legacy + 21 undo entries; Easy/Normal stay bit-identical).
+const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
+    ("production_building_percent", 120),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 115),
+    ("second_front_temperament", -50),
+    ("settler_chain_priority", 1200),
+    ("settler_min_site_score", 40),
+    ("settler_open_cities", 6),
+    ("sparta_conquest_bundle", 0),
+    ("sparta_march_min_hp", 50),
+    ("storm_forecast", 2),
+    ("unit_preservation", 120),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 180),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
@@ -1085,6 +1080,18 @@ impl DecisionParams {
     ) -> Self {
         let shared = Self::default();
         let orig = self;
+        if faction == Faction::Sparta && difficulty == AiDifficulty::Hard {
+            for &(name, value) in BUILTIN_HARD_SPARTA_DECISIONS {
+                if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
+                    let known = self.set_named(name, value);
+                    debug_assert!(
+                        known,
+                        "unknown gene {name} in BUILTIN_HARD_SPARTA_DECISIONS"
+                    );
+                }
+            }
+            return self;
+        }
         if faction == Faction::Byzantium && difficulty == AiDifficulty::Hard {
             for &(name, value) in BUILTIN_HARD_BYZANTIUM_DECISIONS {
                 if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
