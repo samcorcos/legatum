@@ -271,7 +271,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         priceIcon: 'milestone-twenty-population',
       },
       {
-        price: `Land military units fight at -${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
+        price: `Land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
         priceDetail: `Mass Conscription reduces the melee and ranged combat strength of Russian land military units by ${RULES.russiaConscriptPenaltyPercent}% (Scouts and Aircraft are unaffected).`,
         priceIcon: 'ui-trend-down',
       },
