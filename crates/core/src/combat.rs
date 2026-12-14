@@ -845,6 +845,24 @@ pub fn unit_attack_strength_for(faction: Faction, kind: UnitKind, hp: i32, level
     unit_attack_strength_for_rules(FactionRuleSet::EMPTY, faction, faction, kind, hp, level)
 }
 
+
+/// Percent combat-strength penalty on Russian Mass Conscription land military units.
+pub const RUSSIA_CONSCRIPT_PENALTY_PERCENT: i32 = 10;
+
+fn russia_conscript_penalty(off: FactionRuleSet, faction: Faction, kind: UnitKind, base: i32) -> i32 {
+    if faction == Faction::Russia
+        && !off.contains(crate::experiments::FactionRule::RussiaConscription)
+        && matches!(
+            data::unit_class(kind),
+            Some(UnitClass::Melee | UnitClass::Ranged | UnitClass::Mounted)
+        )
+    {
+        -(base * RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100)
+    } else {
+        0
+    }
+}
+
 pub fn unit_attack_strength_for_rules(
     off: FactionRuleSet,
     faction: Faction,
@@ -860,6 +878,10 @@ pub fn unit_attack_strength_for_rules(
     let charge = gaesatae_attack(off, made_by, kind);
     if charge != 0 {
         b.add(GAESATAE_ATTACK_LABEL, charge);
+    }
+    let conscript = russia_conscript_penalty(off, faction, kind, base);
+    if conscript != 0 {
+        b.add("Mass Conscription", conscript);
     }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
@@ -920,6 +942,10 @@ pub fn unit_defense_strength_for_rules(
     if no_shield_wall != 0 {
         b.add(GAESATAE_DEFENSE_LABEL, no_shield_wall);
     }
+    let conscript = russia_conscript_penalty(off, faction, kind, base);
+    if conscript != 0 {
+        b.add("Mass Conscription", conscript);
+    }
     let terrain_defense = data::terrain_defense_rules(off, faction, terrain);
     if terrain_defense != 0 {
         b.add(format!("{terrain:?} terrain"), terrain_defense);
@@ -965,6 +991,10 @@ pub fn unit_ranged_strength_for_rules(
         base,
     );
     promoted(&mut b, base, level);
+    let conscript = russia_conscript_penalty(off, faction, kind, base);
+    if conscript != 0 {
+        b.add("Mass Conscription", conscript);
+    }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
     }
@@ -998,6 +1028,7 @@ pub fn unit_attack_total_rules(
     let total = base
         + crate::rules::promotion::strength_bonus(base, level)
         + gaesatae_attack(off, made_by, kind)
+        + russia_conscript_penalty(off, faction, kind, base)
         + wound_penalty(off, faction, kind, hp);
     debug_assert_eq!(
         total,
@@ -1043,6 +1074,7 @@ pub fn unit_defense_total_rules(
     let total = base
         + crate::rules::promotion::strength_bonus(base, level)
         + gaesatae_defense(off, made_by, kind)
+        + russia_conscript_penalty(off, faction, kind, base)
         + data::terrain_defense_rules(off, faction, terrain)
         + if terrain.is_land() { fortify } else { 0 }
         + wound_penalty(off, faction, kind, hp);
@@ -1071,6 +1103,7 @@ pub fn unit_ranged_total_rules(
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).ranged;
     let total = base
         + crate::rules::promotion::strength_bonus(base, level)
+        + russia_conscript_penalty(off, faction, kind, base)
         + wound_penalty(off, faction, kind, hp);
     debug_assert_eq!(
         total,
