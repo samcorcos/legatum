@@ -307,7 +307,12 @@ says whether it is on.
     import-only allies whose public `spare_supply` stays `0` under the no-re-export rule do not receive repeated free
     leases every 5 turns; initial aid, gifts of other unleased resources, paid trades, and renewal once the active
     lease expires are preserved; #1700 / PR #1746), buys 1 needed unit when short, and periodically (every 3 turns)
-    offers to sell 1 spare unit to non-threats lacking it.
+    offers to sell spare units to non-threats lacking them (#1884 / PR #1887): eligible buyers are ranked by lower VP
+    standing, then greater hex distance (`nearest_known_city_pair`, with unseen empires treated as farthest), then
+    `TeamId`; buyers that cannot cover the lump-sum ask are offered a 30-turn GPT lease at
+    `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
+    covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
+    3-turn window.
   - The proxies (`proxy_v4`..`v8`, sim benchmarks where deals are off) still decline Open Borders, offers that ask
     them for Gold, and resource leases.
   - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`,

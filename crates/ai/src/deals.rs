@@ -1055,6 +1055,9 @@ impl Planner<'_> {
                         (-ask, 0)
                     } else {
                         let ask_gpt = (ask + gpt_unit - 1) / gpt_unit;
+                        // Public `economy` (Gold + Production) is a loose affordability proxy;
+                        // the buyer's `available_gpt` (AI) or core payment caps (human) remain
+                        // the real gate.
                         let other_economy = v
                             .players
                             .iter()
