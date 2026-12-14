@@ -991,20 +991,41 @@ impl Planner<'_> {
             }
         }
 
-        // 3. Periodically sell spare strategic supply to non-threats that lack it.
+        // 3. Periodically sell spare strategic supply to non-threats that lack it, ranking
+        // trailing and distant buyers first, falling back to a 30-turn GPT lease when the
+        // buyer lacks lump-sum Gold, and spreading multi-unit surplus across distinct buyers.
         if !self.no_gold() && v.turn.is_multiple_of(TRADE_SELL_EVERY_TURNS) {
+            let mut offered_teams: BTreeSet<TeamId> = out.iter().map(|(_, to, _, _)| *to).collect();
+            let mut ranked_buyers: Vec<TeamId> = teams
+                .iter()
+                .copied()
+                .filter(|&other| {
+                    !self.no_gold_between(other)
+                        && !self.resource_sell_refused(other)
+                        && !self.is_warring_ally(other)
+                })
+                .collect();
+            ranked_buyers.sort_by_key(|&other| {
+                let vp = v
+                    .standings
+                    .iter()
+                    .find(|s| s.team == other)
+                    .map_or(0, |s| s.vp);
+                let dist = nearest_known_city_pair(v, other).map_or(i32::MAX, |(d, _, _)| d);
+                (vp, std::cmp::Reverse(dist), other)
+            });
+
+            let gpt_unit = trade_gpt_value(1).max(1);
             for s in &v.supply {
-                if !s.revealed
-                    || self.available_resource(s.resource) <= 0
-                    || supply_value::unmet(v, s.resource) > 0
-                {
+                let mut spare = self.available_resource(s.resource);
+                if !s.revealed || spare <= 0 || supply_value::unmet(v, s.resource) > 0 {
                     continue;
                 }
-                for &other in &teams {
-                    if self.no_gold_between(other)
-                        || self.resource_sell_refused(other)
-                        || self.is_warring_ally(other)
-                    {
+                for &other in &ranked_buyers {
+                    if spare <= 0 {
+                        break;
+                    }
+                    if offered_teams.contains(&other) {
                         continue;
                     }
                     let other_lacks = v.players.iter().any(|p| {
@@ -1030,24 +1051,39 @@ impl Planner<'_> {
                         .map(|p| p.gold)
                         .min()
                         .unwrap_or(0);
-                    if other_treasury >= ask {
-                        out.push((
-                            std::cmp::Reverse(10),
-                            other,
-                            TreatyKind::Trade,
-                            Order::ProposeTreaty {
-                                to: other,
-                                kind: TreatyKind::Trade,
-                                gold: -ask,
-                                gold_per_turn: 0,
-                                resources: vec![ResourceTerm {
-                                    resource: s.resource,
-                                    amount: 1,
-                                }],
-                            },
-                        ));
-                        break;
-                    }
+                    let (gold, gold_per_turn) = if other_treasury >= ask {
+                        (-ask, 0)
+                    } else {
+                        let ask_gpt = (ask + gpt_unit - 1) / gpt_unit;
+                        let other_economy = v
+                            .players
+                            .iter()
+                            .filter(|p| p.team == other && p.alive)
+                            .map(|p| p.economy)
+                            .min()
+                            .unwrap_or(0);
+                        if !(1..=MAX_DEAL_GPT).contains(&ask_gpt) || other_economy < ask_gpt {
+                            continue;
+                        }
+                        (0, -ask_gpt)
+                    };
+                    out.push((
+                        std::cmp::Reverse(10),
+                        other,
+                        TreatyKind::Trade,
+                        Order::ProposeTreaty {
+                            to: other,
+                            kind: TreatyKind::Trade,
+                            gold,
+                            gold_per_turn,
+                            resources: vec![ResourceTerm {
+                                resource: s.resource,
+                                amount: 1,
+                            }],
+                        },
+                    ));
+                    offered_teams.insert(other);
+                    spare -= 1;
                 }
             }
         }
@@ -4136,5 +4172,133 @@ mod tests {
                 panic!("expected legal non-zero Gold quote for mixed proposer team, got {other:?}")
             }
         }
+    }
+
+    #[test]
+    fn proactive_sell_falls_back_to_gpt_when_buyer_lacks_lump_gold() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx].terrain = Terrain::Hills;
+        s.map.tiles[idx].resource = Some(Resource::Iron);
+        s.map.tiles[idx].owner = Some(p0);
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
+        spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
+        s.turn = 6;
+        // Buyer has 0 lump-sum Gold but a living city economy, so the seller asks for 30-turn GPT.
+        s.players[1].gold = 0;
+        s.players[2].gold = 0;
+        visibility::update_explored(&mut s);
+
+        let v0 = player_view(&s, p0);
+        let offers = planner(&v0).plan_trade_offers(&BTreeSet::new());
+        let gpt_sell = offers.iter().find_map(|(_, to, kind, order)| {
+            if *to == TeamId(1)
+                && *kind == TreatyKind::Trade
+                && let Order::ProposeTreaty {
+                    gold,
+                    gold_per_turn,
+                    resources,
+                    ..
+                } = order
+            {
+                return Some((*gold, *gold_per_turn, resources.clone(), order.clone()));
+            }
+            None
+        });
+        let (gold, gpt, resources, order) =
+            gpt_sell.expect("seller should offer GPT lease when buyer lacks lump Gold");
+        assert_eq!(gold, 0);
+        assert!(gpt < 0, "seller should ask positive GPT from buyer: {gpt}");
+        assert!(
+            trade_gpt_value(-gpt) >= RESOURCE_ASK_FLOOR_GOLD,
+            "GPT ask must cover the lump-sum ask floor without arbitrage"
+        );
+        assert_eq!(
+            resources,
+            vec![ResourceTerm {
+                resource: Resource::Iron,
+                amount: 1
+            }]
+        );
+        assert!(
+            rules::validate_orders(&s, p0, std::slice::from_ref(&order)).is_empty(),
+            "GPT sell order must pass core validation"
+        );
+    }
+
+    #[test]
+    fn proactive_sell_ranks_trailing_and_distant_buyers_first_and_spreads_surplus() {
+        let mut s = peaceful_deals_game(3);
+        let p0 = PlayerId(0);
+        // Give P0 a single spare Iron first: P1 is closer/higher-VP, P2 is trailing and farther.
+        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx].terrain = Terrain::Hills;
+        s.map.tiles[idx].resource = Some(Resource::Iron);
+        s.map.tiles[idx].owner = Some(p0);
+        // Consume 1 of the 2 Iron from the deposit so P0 has exactly 1 spare Iron.
+        let p0_city = s.cities.values().find(|c| c.owner == p0).unwrap().id;
+        s.cities
+            .get_mut(&p0_city)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::Forge);
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        s.turn = 6;
+        s.players[1].gold = 500;
+        s.players[2].gold = 500;
+        visibility::update_explored(&mut s);
+
+        // Make Team 0 the leader (3 VP), Team 1 middle (2 VP, eligible), and Team 2 trailing (0 VP).
+        let mut v0 = player_view(&s, p0);
+        for st in &mut v0.standings {
+            if st.team == TeamId(0) {
+                st.vp = 3;
+            } else if st.team == TeamId(1) {
+                st.vp = 2;
+            }
+        }
+        assert_eq!(planner(&v0).available_resource(Resource::Iron), 1);
+        let single_offers = planner(&v0).plan_trade_offers(&BTreeSet::new());
+        let targets: Vec<TeamId> = single_offers
+            .iter()
+            .filter(|(_, _, kind, _)| *kind == TreatyKind::Trade)
+            .map(|(_, to, _, _)| *to)
+            .collect();
+        assert_eq!(
+            targets,
+            vec![TeamId(2)],
+            "with 1 spare Iron, seller should prioritize trailing buyer Team 2 over Team 1"
+        );
+
+        // Remove P0's Forge so P0 has 2 spare Iron: both Team 2 and Team 1 should receive offers.
+        s.cities
+            .get_mut(&p0_city)
+            .unwrap()
+            .buildings
+            .remove(&legatum_core::BuildingKind::Forge);
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        let mut v0_multi = player_view(&s, p0);
+        for st in &mut v0_multi.standings {
+            if st.team == TeamId(0) {
+                st.vp = 3;
+            } else if st.team == TeamId(1) {
+                st.vp = 2;
+            }
+        }
+        assert_eq!(planner(&v0_multi).available_resource(Resource::Iron), 2);
+        let multi_offers = planner(&v0_multi).plan_trade_offers(&BTreeSet::new());
+        let multi_targets: Vec<TeamId> = multi_offers
+            .iter()
+            .filter(|(_, _, kind, _)| *kind == TreatyKind::Trade)
+            .map(|(_, to, _, _)| *to)
+            .collect();
+        assert_eq!(
+            multi_targets,
+            vec![TeamId(2), TeamId(1)],
+            "with 2 spare Iron, seller should spread surplus across both ranked buyers"
+        );
     }
 }
