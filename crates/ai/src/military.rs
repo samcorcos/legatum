@@ -978,9 +978,7 @@ impl Planner<'_> {
                 } else {
                     2
                 };
-                if self.ctx.own_cities.len() >= 6
-                    || hunters >= max_hunters
-                    || self.defending(u.pos)
+                if self.ctx.own_cities.len() >= 6 || hunters >= max_hunters || self.defending(u.pos)
                 {
                     continue;
                 }
