@@ -899,8 +899,8 @@ pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
-/// Hard Germany base knobs (#1351; Easy/Normal keep stock knobs).
-pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(35, 62, 75, 100, 25);
+/// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 25);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 
@@ -1027,11 +1027,29 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("war_shrine_drive", 1),
 ];
 
-/// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
-/// `BUILTIN_FACTION_DECISIONS` entries for Hard Byzantium only, leaving Easy and Normal on
-/// `BUILTIN_FACTION_DECISIONS` so Easy/Normal tape pins stay bit-identical).
+/// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
+const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
+    ("conquest_min_cities", 3),
+    ("industry_tech_bonus", 100),
+    ("peace_credibility", 480),
+    ("peace_lean", 50),
+    ("production_building_percent", 120),
+    ("recover_hp", 50),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 115),
+    ("second_front_temperament", -50),
+    ("settler_chain_priority", 1200),
+    ("settler_min_site_score", 40),
+    ("settler_open_cities", 6),
+    ("storm_forecast", 2),
+    ("surplus_purchase_percent", 150),
+    ("unit_preservation", 135),
+    ("walls_near_enemy_bonus", 150),
+    ("war_siege", 180),
+];
+
+/// Hard Byzantium replacement table (replaces 51 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
-    ("army_hard_extra", 2),
     ("army_rush_extra", 2),
     ("buy_city_bank_turns", 16),
     ("buy_city_value", 300),
@@ -1099,6 +1117,10 @@ impl DecisionParams {
                 Faction::Sparta => Some((
                     BUILTIN_HARD_SPARTA_DECISIONS,
                     "BUILTIN_HARD_SPARTA_DECISIONS",
+                )),
+                Faction::Germany => Some((
+                    BUILTIN_HARD_GERMANY_DECISIONS,
+                    "BUILTIN_HARD_GERMANY_DECISIONS",
                 )),
                 Faction::Byzantium => Some((
                     BUILTIN_HARD_BYZANTIUM_DECISIONS,
@@ -1295,14 +1317,6 @@ impl<'de> Deserialize<'de> for AiParams {
             ov.reject_retired_nonzero(&format!("faction_overrides.{faction:?}"))
                 .map_err(serde::de::Error::custom)?;
         }
-        // Recognize stock template dumps explicitly via `decisions_mode == StockDefaults`
-        // (preserved across metadata-only renames so renaming an exported `--print-ai-params`
-        // file never alters Switzerland/Sparta/Hard Rome built-ins). Deliberate equal-default
-        // overrides use `faction_overrides`, `explicit_decisions` (`set_decision_override`), or
-        // `decisions_mode == Explicit`. Legacy schema-1 exports that omit `decisions_mode` are
-        // recognized as stock template dumps when `decisions` is dense (at least half of known
-        // fields present), independent of `name`, `source`, or `faction_overrides`, so untouched,
-        // renamed, and partially overridden pre-PR `--print-ai-params` dumps keep master behavior.
         let is_stock_dump = match raw.decisions_mode {
             Some(DecisionsMode::StockDefaults) => true,
             Some(DecisionsMode::Explicit) => false,
