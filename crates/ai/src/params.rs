@@ -1002,21 +1002,33 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Switzerland, "surplus_purchase_percent", 100),
 ];
 
-/// Hard Sparta replacement table (replaces 30 legacy + 21 undo entries; Easy/Normal stay bit-identical).
+/// Hard Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
+/// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with a clean, rules-grounded table
+/// (Easy/Normal unchanged). Drops legacy `second_front_temperament=25` and all 16 undo genes;
+/// keeps Spartan melee/Hoplites (`infantry_bonus`), Agoge/Veterans (`war_shrine_drive`),
+/// immediate conquest (`conquest_min_cities=0`, avoiding +50% Settler surcharge), tactical
+/// campaign staging/wall-avoidance, and adds frontier Walls (exempt from +50% surcharge).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
+    ("approach_scout", 1),
+    ("campaign_march_patience", 12),
+    ("campaign_wall_cost", 120),
+    ("conquest_min_cities", 0),
+    ("contain_march_outlook", 1),
+    ("contain_stack_weight", 35),
+    ("early_campaign_muster", 1),
+    ("engaged_assault_keep", 1),
+    ("infantry_bonus", 100),
+    ("planned_stage", 1),
     ("production_building_percent", 120),
-    ("research_economy_percent", 115),
+    ("research_economy_percent", 110),
     ("research_science_percent", 115),
     ("second_front_temperament", -50),
-    ("settler_chain_priority", 1200),
-    ("settler_min_site_score", 40),
-    ("settler_open_cities", 6),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
-    ("unit_preservation", 120),
+    ("target_wall_cost", 180),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 180),
+    ("war_shrine_drive", 1),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
