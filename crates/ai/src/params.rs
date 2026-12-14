@@ -920,18 +920,20 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
-    (Faction::Aztecs, "unit_preservation", 135),
-    (Faction::Aztecs, "war_siege", 180),
-    (Faction::Aztecs, "storm_forecast", 2),
+    (Faction::Aztecs, "unit_preservation", 120),
+    (Faction::Aztecs, "recover_hp", 50),
+    (Faction::Aztecs, "peace_lean", 60),
+    (Faction::Aztecs, "min_seat_war_odds", 15),
+    (Faction::Aztecs, "surplus_purchase_percent", 120),
+    (Faction::Aztecs, "era_entry_percent", 45),
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
     (Faction::Aztecs, "settler_open_cities", 6),
     (Faction::Aztecs, "settler_chain_priority", 1200),
     (Faction::Aztecs, "settler_min_site_score", 40),
-    (Faction::Aztecs, "production_settler_percent", 125),
-    (Faction::Aztecs, "production_building_percent", 115),
+    (Faction::Aztecs, "production_building_percent", 120),
     (Faction::Aztecs, "research_science_percent", 115),
-    (Faction::Aztecs, "research_economy_percent", 110),
+    (Faction::Aztecs, "research_economy_percent", 115),
     (Faction::Celts, "celts_wild_late", 95),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
     (Faction::Inca, "unit_preservation", 135),

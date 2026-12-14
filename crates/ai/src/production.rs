@@ -2696,18 +2696,12 @@ impl Planner<'_> {
                     && r.state == legatum_core::diplomacy::RelationState::Alliance
             })
         };
-        // Let the capital finish its initial 3-city peacetime expansion before peacetime Walls
-        // hijack production; once at war with a nearby rival, wall immediately.
-        let capital_early_peace = c.is_capital
-            && self.ctx.own_cities.len() < 3
-            && v.turn <= 50;
         v.cities
             .iter()
             .any(|e| {
                 !e.owner.is_barbarian()
                     && !v.same_team(v.me, e.owner)
                     && !allied(e.owner)
-                    && (!capital_early_peace || v.at_war(v.me, e.owner))
                     && e.pos.distance(c.pos) <= self.decisions.open_prize_radius
                     && self.ctx.reachable(c.pos, e.pos)
             })
