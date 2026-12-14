@@ -1003,11 +1003,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 ];
 
 /// Hard Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
-/// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with a clean, rules-grounded table
-/// (Easy/Normal unchanged). Eliminates all 16 undo-to-default entries and legacy
-/// `second_front_temperament=25`; keeps Spartan Hoplite/melee (`infantry_bonus`),
-/// Agoge/Veterans (`war_shrine_drive`), immediate conquest (`conquest_min_cities=0`),
-/// tactical campaign staging/wall-avoidance, and adds stronger siege commitment (`war_siege`).
+/// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with the 19 effective non-default
+/// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("approach_scout", 1),
     ("army_military_bonus", 0),
@@ -1023,11 +1020,11 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("production_building_percent", 120),
     ("research_economy_percent", 110),
     ("research_science_percent", 115),
+    ("second_front_temperament", 25),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("target_wall_cost", 180),
     ("war_shrine_drive", 1),
-    ("war_siege", 150),
 ];
 
 /// Hard Byzantium replacement table (replaces the 51 legacy pre-upkeep / pre-Buy-a-City
@@ -1091,50 +1088,40 @@ impl DecisionParams {
     ) -> Self {
         let shared = Self::default();
         let orig = self;
-        if faction == Faction::Sparta && difficulty == AiDifficulty::Hard {
-            for &(name, value) in BUILTIN_HARD_SPARTA_DECISIONS {
-                if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
-                    let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_SPARTA_DECISIONS"
-                    );
-                }
+        let mut apply = |name: &str, value: i32, table: &str| {
+            if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
+                let known = self.set_named(name, value);
+                debug_assert!(known, "unknown gene {name} in {table}");
             }
-            return self;
-        }
-        if faction == Faction::Byzantium && difficulty == AiDifficulty::Hard {
-            for &(name, value) in BUILTIN_HARD_BYZANTIUM_DECISIONS {
-                if !explicit.is_present(name) && orig.get_named(name) == shared.get_named(name) {
-                    let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_BYZANTIUM_DECISIONS"
-                    );
+        };
+        if difficulty == AiDifficulty::Hard {
+            let replacement = match faction {
+                Faction::Sparta => Some((
+                    BUILTIN_HARD_SPARTA_DECISIONS,
+                    "BUILTIN_HARD_SPARTA_DECISIONS",
+                )),
+                Faction::Byzantium => Some((
+                    BUILTIN_HARD_BYZANTIUM_DECISIONS,
+                    "BUILTIN_HARD_BYZANTIUM_DECISIONS",
+                )),
+                _ => None,
+            };
+            if let Some((entries, label)) = replacement {
+                for &(name, value) in entries {
+                    apply(name, value, label);
                 }
+                return self;
             }
-            return self;
         }
         for &(f, name, value) in BUILTIN_FACTION_DECISIONS {
-            if f == faction
-                && !explicit.is_present(name)
-                && orig.get_named(name) == shared.get_named(name)
-            {
-                let known = self.set_named(name, value);
-                debug_assert!(known, "unknown gene {name} in BUILTIN_FACTION_DECISIONS");
+            if f == faction {
+                apply(name, value, "BUILTIN_FACTION_DECISIONS");
             }
         }
         if difficulty == AiDifficulty::Hard {
             for &(f, name, value) in BUILTIN_HARD_FACTION_DECISIONS {
-                if f == faction
-                    && !explicit.is_present(name)
-                    && orig.get_named(name) == shared.get_named(name)
-                {
-                    let known = self.set_named(name, value);
-                    debug_assert!(
-                        known,
-                        "unknown gene {name} in BUILTIN_HARD_FACTION_DECISIONS"
-                    );
+                if f == faction {
+                    apply(name, value, "BUILTIN_HARD_FACTION_DECISIONS");
                 }
             }
             if faction == Faction::Mongols
@@ -1184,24 +1171,10 @@ impl DecisionParams {
     }
 }
 
-/// Wire representation for how `AiParams::decisions` interacts with built-in faction
-/// and difficulty defaults.
-///
-/// - `StockDefaults`: emitted by `AiParams::builtin()` (`legatum-sim --print-ai-params`)
-///   so callers can inspect every shared default key while untouched defaults still layer
-///   faction/difficulty built-ins on top. Preserved across metadata-only renames
-///   (`name != "builtin"`) so renaming a stock export never silently alters Switzerland,
-///   Sparta, Hard Rome, or any other faction's built-in defaults. Deliberate equal-default
-///   overrides on a stock export use either `faction_overrides` (per-faction override layer)
-///   or switching `decisions_mode` to `"explicit"`.
-/// - `Explicit`: every field present in `decisions` is an explicit override, regardless
-///   of `name` or free-form `source`.
-///
-/// Legacy schema-1 files that omit `decisions_mode` are recognized as stock template
-/// dumps when `decisions` is dense (at least half of known decision fields present, as
-/// emitted by pre-PR `--print-ai-params` exports), regardless of `name`, `source`, or
-/// `faction_overrides`. Sparse legacy files treat every present `decisions` field as an
-/// explicit override.
+/// Wire representation for how `AiParams::decisions` interacts with built-in defaults:
+/// `StockDefaults` (`--print-ai-params`) layers faction/difficulty built-ins on untouched fields
+/// even across renames; `Explicit` treats every present field as an explicit override.
+/// Legacy schema-1 dumps without `decisions_mode` are detected via `is_dense_legacy_dump()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionsMode {
