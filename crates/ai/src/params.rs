@@ -947,6 +947,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "army_hard_extra", 2),
     (Faction::Rome, "campaign_commit", 600),
     (Faction::Rome, "peace_credibility", 480),
+    (Faction::Rome, "peace_lean", 35),
+    (Faction::Rome, "min_seat_war_odds", 12),
     (Faction::Rome, "strike_eagerness", -45),
     (Faction::Rome, "war_commit_ratio", 135),
     (Faction::Rome, "era_entry_percent", 45),
