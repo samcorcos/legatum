@@ -133,14 +133,15 @@ export function buildForest(inp: ForestInput): Forest {
   const trees: Tree[] = [];
   const tcache = new Map<number, number>();
   const R = HEX_SIZE;
-  const maxX = centerX(w - 1, w) + R * 1.2;
+  const ROW_STEP = STEP * 0.87;
+  const maxX = centerX(w - 1, w) + R * 2;
   const maxY = centerY((h - 1) * w, w) + R;
-  const rows = Math.ceil((maxY + R) / STEP);
+  const rows = Math.ceil((maxY + R) / ROW_STEP);
   const cols = Math.ceil((maxX + R) / STEP);
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
       const x = (gx + 0.5 * (gy & 1) + (rnd(gx, gy, 811) - 0.5) * 0.9) * STEP - R * 0.5;
-      const y = (gy + (rnd(gx, gy, 812) - 0.5) * 0.9) * STEP * 0.87 - R * 0.5;
+      const y = (gy + (rnd(gx, gy, 812) - 0.5) * 0.9) * ROW_STEP - R * 0.5;
       const i = nearestTile(x, y, w, h);
       const t = inp.terrainAt(i);
       if (!t) continue;
