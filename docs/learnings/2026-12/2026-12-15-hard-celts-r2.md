@@ -31,14 +31,14 @@ Fresh, untouched 2,048 paired 6-player FFA games across all 13 `Faction::ALL` fa
 | Held-out Block 1 (`49510221917`) | `9200001..9200512` | 512 | 87/512 (17.0%) | 91/512 (17.8%) | **+0.8 pp** | +49/-45 (`p=0.757`) | +0.77 pp | 0 / 0 |
 | Held-out Block 2 (`49510229582`) | `9200513..9201024` | 512 | 70/512 (13.7%) | 85/512 (16.6%) | **+2.9 pp** | +57/-42 (`p=0.159`) | +0.68 pp | 0 / 0 |
 | Held-out Block 3 (`49510240313`) | `9201025..9201536` | 512 | 86/512 (16.8%) | 88/512 (17.2%) | **+0.4 pp** | +58/-56 (`p=0.925`) | +0.90 pp | 0 / 0 |
-| Held-out Block 4 (`49510248008`) | `9201537..9202048` | 512 | 79/512 (15.4%) | 123/512 (24.0%) | **+8.6 pp** | +83/-39 (`p=0.000`) | +2.12 pp | 0 / 0 |
+| Held-out Block 4 (`49510248008`) | `9201537..9202048` | 512 | 79/512 (15.4%) | 123/512 (24.0%) | **+8.6 pp** | +83/-39 (`p<0.0001`, exact `0.000084`) | +2.12 pp | 0 / 0 |
 | **Untouched Held-Out Total** | `9200001..9202048` | **2,048** | **322/2048 (15.72%)** | **387/2048 (18.90%)** | **+3.17 pp** | **+247/-182 (`p=0.00197`)** | **+1.12 pp** | **0 / 0** |
 
 ### Earlier Screening & Iteration History (Kept Separate from Held-Out Above)
 
 - **v1 (`aggression=45`):** `-0.4 pp` on `8800001..8800512` — extra wars increased city losses (Celts cannot keep captured cities).
 - **v2 (`aggression=10, military=52, strike_eagerness=-20`):** `-0.8 pp` on `8800001..8800512` — overly passive; rivals snowballed uncontested.
-- **v3 (camp-upkeep fix alone without Hard knobs/profile):** `+1.2 pp` (`16.2% -> 17.4%`, `+238` Gold spent/game) on `8800001..8800512`.
+- **v3 (camp clearing plus inclusive hold deadline, before the Hard profile):** observed `+1.2 pp` (`16.2% -> 17.4%`, `+238` Gold spent/game) on `8800001..8800512`.
 - **v4 (v3 + Hard Celts knobs/profile, before fixing `pending_card_vp` wiring across `age_cards`/`wild_wanted`/`goal_actions`):**
   - 512g screen (`49500321390`, `8800001..8800512`): `83/512 (16.2%) -> 107/512 (20.9%)` (`+4.7 pp`, `p=0.024`, VP Share `+0.74 pp`).
   - 1,024g held-out (`49503273986` + `49503285703`, `9100001..9101024`): `149/1024 (14.55%) -> 174/1024 (16.99%)` (`+2.44 pp`, `+109/-84`, `p=0.084`, VP Share `+0.78 pp`) — unconfirmed at `N=1,024`; peer review also identified the `wild_wanted()` `pending_vp` disconnect fixed in v5 above.

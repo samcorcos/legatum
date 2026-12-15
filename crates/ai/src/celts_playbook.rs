@@ -1,6 +1,6 @@
 //! Gene `celts_playbook`: Hard Celts play Raise the Warbands (`WILD`, bit 2) as a valued,
-//! repeatable call and spare their own camp guards. Parts 1 (light garrisons) and 4 (soft targets)
-//! measured neutral on 2026-11-05, stayed off, and were retired per #961/#1160.
+//! repeatable call, sparing own camp guards while the Wild window is open or the goal is held
+//! (parts 1 and 4 measured neutral on 2026-11-05 and were retired per #961/#1160).
 use crate::scripted::Planner;
 use legatum_core::{Faction, PlayerView};
 
