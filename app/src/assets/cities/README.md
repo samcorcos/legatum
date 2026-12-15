@@ -2,8 +2,6 @@
 
 Painted isometric city miniatures for the strategic map (`map/cityArt.ts`), keyed by `<era>-<tier>` (`hamlet`, `town`, `city`, `metropolis`) plus era wall rings (`<era>-walls`) and zoomed-out marks (`marks/<tier>-mark`). Each sprite ships as a 512 px transparent master with 128 px and 64 px derivatives (`-128.png`, `-64.png`).
 
-The Industrial City base (OpenAI ImageGen, 2026-12-15, #1474) uses the previous base at `54fd38f3` as reference. The clock tower and train hall replace the crowded roof line. See `industrial-city.prompt.txt` for the repaint prompt. The factory boulevard and tree court variants retain their original paintings.
-
 ## Painted city variants (`-v2`, `-v3`)
 
 To give neighbouring cities of the same `(era, tier)` distinct architectural identities without losing shadow, courtyard, or wall-ring cohesion (issue #806), larger tiers (`town`, `city`, `metropolis`) support numbered painted variants (`<era>-<tier>-v2`, `<era>-<tier>-v3`, ...) chosen deterministically by `city.id` in `map/cityArt.ts` (`cityStem`). Variants inherit their base sprite's `cityScale.json` entry via `baseCityStem` so they share the same scale key and bottom alignment inside Walls and Alpine Redoubts.
