@@ -64,6 +64,13 @@ the shipped ones), MPL-2.0 (12), Apache-2.0 (8), OFL-1.1 (2, the fonts above),
 BSD-2-Clause (1), BSD-3-Clause (1) and ISC (1). The MPL-2.0 packages are `lightningcss` and its eleven platform
 binaries, pulled in by Vite, unmodified and build-time only.
 
+### The iPhone app shell
+
+The iPhone test build (`mobile/`) adds Capacitor to the app, under MIT: `@capacitor/core`, `@capacitor/ios` (linked
+as Ionic's `capacitor-swift-pm` Swift package at the same version) and `@capacitor/haptics`. `@capacitor/cli` is a
+build tool and is not shipped. Their notices are added to that build's `THIRD_PARTY_LICENSES.txt` by
+`mobile/scripts/add-licenses.mjs`.
+
 ## Python and other tooling
 
 Scripts under `tools/` and `scripts/` are development tooling and are not part of the game. Some import NumPy
