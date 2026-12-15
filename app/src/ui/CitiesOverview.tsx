@@ -152,23 +152,23 @@ export function CitiesOverview() {
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
       <header className="co-head">
-        <div>
+        <div className="co-brand">
           <span className="co-kick"><Star size={8} /> Your empire{phone ? '' : ` · turn ${view.turn}`}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
         <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds or grows</span></>}</p>
-        <p hidden={tab !== 'cities'} className="co-help">Click a heading to sort. Click a city to go to it.</p>
-        <button ref={closeButton} className="btn quiet co-close" onClick={close} aria-label={tab === 'cities' ? 'Close cities' : 'Close army'}>Close <kbd className="kbd">Esc</kbd></button>
+        <nav className="co-tabs" aria-label="Empire overview">
+          <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => setTab('cities')}>Cities</button>
+          <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => setTab('army')}>Army</button>
+        </nav>
+        <button ref={closeButton} className="btn co-close" onClick={close} aria-label={tab === 'cities' ? 'Close cities' : 'Close army'}>Close <kbd className="kbd">Esc</kbd></button>
       </header>
-      <nav className="co-tabs" aria-label="Empire overview">
-        <button className="btn" aria-pressed={tab === 'cities'} onClick={() => setTab('cities')}>Cities</button>
-        <button className="btn" aria-pressed={tab === 'army'} onClick={() => setTab('army')}>Army</button>
-      </nav>
       {tab === 'army' ? <ArmyOverview view={view} orders={orders ?? []} errors={errors ?? []} readOnly={readOnly} /> : <>
       <div className="co-automation" aria-label="Automate selected cities" data-chosen={chosen.length || undefined}>
-        <span>{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
+        <span className="co-auto-label">{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
         <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={readOnly || !chosen.length} onClick={() => apply('Economy')}>Automate</button>
         <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
+        <p className="co-help">Click a heading to sort · Click a city to go to it</p>
       </div>
       {/* A phone sorts with one control (the column heads are gone: each city is a card). */}
       {phone && rows.length > 0 && <div className="co-phone-sort" data-testid="cities-phone-sort">

@@ -71,20 +71,29 @@ export function ArmyOverview({ view, orders, errors, readOnly }: { view: PlayerV
     });
   };
   return <>
-    <p className="army-summary">{rows.length} units · Oldest units first by default. Select a unit to show it on the map.{readOnly && ' Observation only.'}</p>
-    <div className="co-scroll">
+    <p className="army-summary"><b>{rows.length} {rows.length === 1 ? 'unit' : 'units'}</b> · Oldest units first by default. Click a unit to show it on the map.{readOnly && ' Observation only.'}</p>
+    <div className="co-scroll" tabIndex={-1}>
       {rows.length === 0 ? <p className="co-empty">You have no units.</p> : <table className="co-table army-table">
-        <thead><tr>{(['name', 'class', 'era', 'hp', 'status'] as const).map((key) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.dir === 1 ? 'ascending' : 'descending' : 'none'}>
-          <button className="co-sort" onClick={() => setSort({ key, dir: sort.key === key ? -sort.dir : 1 })}>{({ name: 'Unit', class: 'Class', era: 'Era', hp: 'Health', status: 'Status' })[key]}{sort.key === key ? sort.dir === 1 ? ' ↑' : ' ↓' : ''}</button>
-        </th>)}<th scope="col">Modernize</th></tr></thead>
+        <thead><tr>{(['name', 'class', 'era', 'hp', 'status'] as const).map((key) => {
+          const active = sort.key === key;
+          return <th key={key} scope="col" className={`army-col-${key}${active ? ' sorted' : ''}`} aria-sort={active ? sort.dir === 1 ? 'ascending' : 'descending' : 'none'}>
+            <button type="button" className="co-sort" onClick={() => setSort({ key, dir: active ? -sort.dir : 1 })}>
+              <span>{({ name: 'Unit', class: 'Class', era: 'Era', hp: 'Health', status: 'Status' })[key]}</span>
+              <span className={`co-arrow army-arrow${active ? ' on' : ''}`} aria-hidden="true">{active ? (sort.dir === 1 ? '↑' : '↓') : '↕'}</span>
+            </button>
+          </th>;
+        })}<th scope="col" className="army-col-modernize"><span className="army-th-label">Modernize</span></th></tr></thead>
         <tbody>{rows.map((row) => <tr key={`${row.air}-${row.id}`} data-testid="army-row" data-unit={row.id}>
-          <th scope="row"><button className="co-city" onClick={() => go(row)} aria-label={`Show ${row.name} ${row.id} on map`}>{row.name}<span className="co-sub">#{row.id}</span></button></th>
-          <td data-label="Class">{row.class}</td><td data-label="Era">{eraName(row.era)}</td><td data-label="Health">{row.hp}/100</td><td data-label="Status">{row.status}</td>
+          <th scope="row" className="army-unit-cell"><button type="button" className="co-city" onClick={() => go(row)} aria-label={`Show ${row.name} ${row.id} on map`}>{row.name}<span className="co-sub">#{row.id}</span></button></th>
+          <td data-label="Class" className="army-class-cell">{row.class}</td>
+          <td data-label="Era" className="army-era-cell">{eraName(row.era)}</td>
+          <td data-label="Health" className="army-hp-cell"><span className={row.hp < 60 ? 'bad' : undefined}>{row.hp}</span><span className="army-hp-max">/100</span></td>
+          <td data-label="Status" className="army-status-cell"><span className={`army-status${row.status === 'Idle' ? ' idle' : row.status === 'Upgrade queued' ? ' queued' : ''}`}>{row.status}</span></td>
           <td className="army-upgrades">{row.offers.length ? row.offers.map((offer) => <div key={offer.name}>
-            <button className="btn" disabled={readOnly || !!offer.blocker} onClick={() => upgrade(offer)}>Upgrade to {offer.name}</button>
+            <button type="button" className="btn" disabled={readOnly || !!offer.blocker} onClick={() => upgrade(offer)}>Upgrade to {offer.name}</button>
             <span className="co-sub">{noGold ? 'Free' : offer.cost !== null ? `${offer.cost} Gold` : 'Price unavailable'}{offer.need ? ` · 1 ${offer.need} supply` : ''}</span>
             {offer.blocker && <span className="co-sub">{offer.blocker}</span>}
-          </div>) : <span className="co-sub">No upgrade</span>}{row.heldBack && <span className="co-sub">{row.heldBack}</span>}</td>
+          </div>) : <span className="co-sub army-no-upgrade">No upgrade</span>}{row.heldBack && <span className="co-sub">{row.heldBack}</span>}</td>
         </tr>)}</tbody>
       </table>}
     </div>

@@ -1,73 +1,524 @@
-/* The Cities overview (CitiesOverview.tsx): a sheet over the map with one sortable table of your cities. */
+/* The Cities overview (CitiesOverview.tsx): a framed parchment-and-brass imperial ledger over the map. */
 dialog.co-sheet {
-  position: fixed; margin: auto; padding: 0; overflow: hidden; color: var(--ink); background: var(--panel);
-  width: 100vw; height: 100dvh; max-width: none; max-height: none; inset: 0;
-  border: 0; box-shadow: none;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--tip-bg) 0%, var(--panel) 18%, var(--panel) 100%);
+  width: min(1160px, 94vw);
+  max-width: min(1160px, 94vw);
+  height: fit-content;
+  min-height: min(320px, 58dvh);
+  max-height: min(760px, 86dvh);
+  border: 1.5px solid color-mix(in srgb, var(--gilt, #8f6f1c) 68%, var(--frame));
+  border-radius: 6px;
+  box-shadow:
+    0 24px 64px rgba(20, 14, 8, 0.48),
+    0 4px 16px rgba(20, 14, 8, 0.24);
   animation: fade 0.18s ease both;
 }
-dialog.co-sheet[open] { display: flex; flex-direction: column; }
-dialog.co-sheet::backdrop { background: var(--scrim); }
-.co-head { flex: none; display: flex; align-items: center; gap: 18px; padding: 8px 14px 7px; border-bottom: 1px solid var(--rule-2); }
-.co-head h2 { margin: 1px 0 0; font: 600 22px/1 var(--display); color: var(--ink); }
-.co-kick { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font: 700 9.5px/1 var(--sans); letter-spacing: var(--label-track, 0.14em); text-transform: uppercase; }
-.co-count { margin: 0; font: 500 13px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; }
-.co-count b { color: var(--ink); font-weight: 700; }
-.co-count .co-idle-count { color: var(--accent); }
-.co-help { margin: 0 0 0 auto; font: 500 12px/1.25 var(--sans); color: var(--ink-2); }
-.co-close { flex: none; }
-.co-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.co-automation { display: flex; flex: none; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid var(--rule); font: 600 12px/1.2 var(--sans); }
-.co-automation .btn { min-height: 30px; }
-.co-select { width: 30px; padding-inline: 3px !important; text-align: center !important; }
-.co-select input { width: 24px; height: 24px; margin: 0; cursor: pointer; accent-color: var(--accent); }
-.co-auto-badge { display: block; width: fit-content; margin-top: 3px; padding: 1px 4px; border: 1px solid var(--accent); color: var(--accent); font: 700 9px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .03em; }
-.co-empty { margin: 0; padding: 28px 20px; font: 500 14px/1.4 var(--sans); color: var(--ink-2); }
-.co-table { width: 100%; border-collapse: separate; border-spacing: 0; font: 500 13px/1.25 var(--sans); }
-.co-table thead th { position: sticky; top: 0; z-index: 2; padding: 0; text-align: left; background: var(--panel-2); border-bottom: 1px solid var(--rule-2); }
-.co-sort { display: inline-flex; align-items: center; gap: 5px; width: 100%; min-height: 32px; padding: 4px 8px; font: 600 11px/1.1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); cursor: pointer; text-align: left; }
-.co-table th.sorted .co-sort { color: var(--ink); }
-.co-arrow { opacity: 0.35; }
-.co-arrow.on { opacity: 1; color: var(--accent); }
-@media (hover: hover) { .co-sort:hover { color: var(--accent); background: color-mix(in srgb, var(--ink) 5%, transparent); } .co-sort:hover .co-arrow { opacity: 0.9; } }
-.co-sort:focus-visible, .co-city:focus-visible, .co-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.co-table td, .co-table tbody th { padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: middle; text-align: left; font-weight: 500; }
-.co-table tbody tr { cursor: pointer; }
-@media (hover: hover) { .co-table tbody tr:hover > * { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); } }
-.co-table tbody tr.idle > * { background: color-mix(in srgb, var(--accent) 5%, var(--panel)); }
-.co-table .co-num { white-space: nowrap; font: 600 15px/1.1 var(--num-font); font-variant-numeric: lining-nums tabular-nums; width: 76px; }
-.co-table thead .co-production, .co-table thead .co-gold, .co-table thead .co-science { width: 76px; }
-.co-table thead .co-food { width: 104px; }
-.co-table .co-population { width: 112px; }
-.co-table .co-defence { width: 108px; }
-.co-table .co-build { width: auto; min-width: 192px; }
-.co-table .co-go { width: 26px; padding-inline: 0 8px; text-align: right; }
-.co-chevron { font: 400 20px/1 var(--display); color: var(--ink-2); }
-.co-name { width: 120px; }
-.co-city { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; padding: 0; font: 600 15px/1.2 var(--display); color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; text-align: left; cursor: pointer; }
-@media (hover: hover) { .co-city:hover { color: var(--accent); text-decoration-color: var(--accent); } }
-.co-capital { display: inline-flex; color: var(--gilt, var(--accent)); }
-.co-pop, .co-def { white-space: nowrap; }
-.co-pop .co-sub { white-space: normal; max-width: 112px; }
-.co-pop b, .co-def b { display: block; font: 600 15px/1.1 var(--num-font); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
-.co-sub { display: block; font: 500 12px/1.25 var(--sans); color: var(--ink-2); }
-.co-sub.bad, .co-hurt { color: var(--bad); font-weight: 600; }
-.co-buildcell { min-width: 0; }
-.co-building { display: block; min-width: 0; }
-.co-build-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
-.co-build-name { flex: 0 1 auto; min-width: min-content; font-weight: 600; color: var(--ink); overflow-wrap: normal; word-break: normal; }
-.co-turns { flex: none; margin-left: auto; font: 600 13px/1 var(--sans); color: var(--ink); white-space: nowrap; }
-.co-pending { flex: none; font: 600 10px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
-.co-bar { display: block; height: 4px; margin: 4px 0 2px; background: var(--rule); }
-.co-bar > i { display: block; height: 100%; background: var(--y-production, #b9731f); }
-.co-idle { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--accent); }
-.co-idle b { font-weight: 700; }
-.co-idle .co-sub { color: var(--ink-2); }
-.co-idle-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--panel); font: 700 11px/1 var(--sans); }
+dialog.co-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--gilt, #8f6f1c) 38%, var(--rule));
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 5;
+}
+dialog.co-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.co-sheet::backdrop {
+  background: rgba(22, 16, 10, 0.54);
+  backdrop-filter: blur(2.5px);
+}
 
-.co-num .bad { color: var(--bad); }
+/* ---------- Unified Ledger Header ---------- */
+.co-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 24px 13px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tip-bg) 90%, var(--panel-2)), var(--panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--gilt, #8f6f1c) 36%, var(--rule-2));
+}
+.co-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.co-head h2 {
+  margin: 0;
+  font: 600 26px/1.05 var(--display);
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+.co-kick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: var(--label-track, 0.14em);
+  text-transform: uppercase;
+}
+.co-count {
+  margin: 0;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel-2) 85%, var(--tip-bg));
+  border: 1px solid var(--rule);
+  font: 500 12.5px/1.2 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.co-count[hidden] {
+  display: none;
+}
+.co-count b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.co-count .co-idle-count {
+  color: var(--accent);
+}
+.co-close {
+  flex: none;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--gilt, #8f6f1c) 55%, var(--rule-2));
+  background: var(--tip-bg);
+  color: var(--ink);
+  gap: 8px;
+}
+@media (hover: hover) {
+  .co-close:hover {
+    background: var(--panel-2);
+    border-color: var(--gilt, var(--frame));
+  }
+}
+
+/* ---------- Automation Toolbar Strip ---------- */
+.co-automation {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 24px;
+  background: color-mix(in srgb, var(--panel-2) 68%, var(--panel));
+  border-bottom: 1px solid var(--rule);
+  font: 600 12px/1.2 var(--sans);
+}
+.co-auto-label {
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.co-automation[data-chosen] .co-auto-label {
+  color: var(--ink);
+}
+.co-automation .btn {
+  min-height: 29px;
+  padding: 3px 12px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+/* Clean muted disabled state inside the ledger (no hatched wireframe boxes). */
+:root dialog.co-sheet .co-automation .btn:disabled,
+:root dialog.co-sheet .army-upgrades .btn:disabled {
+  background: color-mix(in srgb, var(--panel) 72%, var(--panel-2));
+  border: 1px solid color-mix(in srgb, var(--rule) 92%, transparent);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.co-help {
+  margin: 0 0 0 auto;
+  font: 500 12px/1.25 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* ---------- Scrollable Ledger Body & Table ---------- */
+.co-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.co-select {
+  width: 40px;
+  padding-inline: 14px 2px !important;
+  text-align: center !important;
+}
+.co-select input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.co-auto-badge {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--tip-bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font: 700 9.5px/1.2 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.co-empty {
+  margin: 0;
+  padding: 36px 28px;
+  font: 500 14px/1.5 var(--sans);
+  color: var(--ink-2);
+}
+.co-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 500 13px/1.3 var(--sans);
+}
+.co-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0;
+  text-align: left;
+  background: color-mix(in srgb, var(--panel-2) 92%, var(--panel-3));
+  border-bottom: 1.5px solid color-mix(in srgb, var(--gilt, #8f6f1c) 38%, var(--rule-2));
+}
+.co-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 7px;
+  font: 700 10.5px/1.1 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+.co-table th.sorted .co-sort {
+  color: var(--ink);
+}
+.co-arrow {
+  opacity: 0.32;
+  flex: none;
+}
+.co-arrow.on {
+  opacity: 1;
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .co-sort:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+  }
+  .co-sort:hover .co-arrow {
+    opacity: 0.9;
+  }
+}
+.co-sort:focus-visible,
+.co-city:focus-visible,
+.co-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.co-table td,
+.co-table tbody th {
+  padding: 11px 7px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+  vertical-align: middle;
+  text-align: left;
+  font-weight: 500;
+}
+.co-table tbody tr:nth-child(even) > * {
+  background: color-mix(in srgb, var(--panel-2) 34%, transparent);
+}
+.co-table tbody tr {
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+.co-table tbody tr.idle > * {
+  background: color-mix(in srgb, var(--accent) 4.5%, var(--panel));
+}
+.co-table tbody tr.idle > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+@media (hover: hover) {
+  .co-table tbody tr:hover > * {
+    background: color-mix(in srgb, var(--gilt, #8f6f1c) 10%, var(--tip-bg));
+  }
+  .co-table tbody tr:hover .co-chevron {
+    color: var(--accent);
+    transform: translateX(2px);
+  }
+}
+
+/* ---------- Column Proportions ---------- */
+.co-name {
+  min-width: 108px;
+  width: 14%;
+}
+.co-table .co-population {
+  width: 96px;
+}
+.co-table thead .co-food {
+  width: 82px;
+}
+.co-table thead .co-production {
+  width: 100px;
+}
+.co-table thead .co-gold {
+  width: 68px;
+}
+.co-table thead .co-science {
+  width: 84px;
+}
+.co-table .co-defence {
+  width: 90px;
+}
+.co-table .co-build {
+  width: auto;
+  min-width: 196px;
+}
+.co-table .co-num {
+  white-space: nowrap;
+  font: 600 15px/1.15 var(--num-font);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.co-table .co-go {
+  width: 30px;
+  padding-inline: 2px 14px;
+  text-align: right;
+}
+.co-chevron {
+  display: inline-block;
+  font: 400 22px/1 var(--display);
+  color: var(--ink-2);
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+
+/* ---------- Cell Typography & Badges ---------- */
+.co-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  font: 600 16px/1.2 var(--display);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--rule-2) 80%, transparent);
+  text-underline-offset: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .co-city:hover {
+    color: var(--accent);
+    text-decoration-color: var(--accent);
+  }
+}
+.co-capital {
+  display: inline-flex;
+  color: var(--gilt, var(--accent));
+}
+.co-pop,
+.co-def {
+  white-space: nowrap;
+}
+.co-pop .co-sub {
+  white-space: normal;
+  max-width: 112px;
+}
+.co-pop b,
+.co-def b {
+  display: block;
+  font: 600 15px/1.15 var(--num-font);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+}
+.co-sub {
+  display: block;
+  margin-top: 2px;
+  font: 500 11.5px/1.25 var(--sans);
+  color: var(--ink-2);
+}
+.co-sub.bad,
+.co-hurt {
+  color: var(--bad);
+  font-weight: 600;
+}
+.co-buildcell {
+  min-width: 0;
+}
+.co-building {
+  display: block;
+  min-width: 0;
+}
+.co-build-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  min-width: 0;
+}
+.co-build-name {
+  flex: 0 1 auto;
+  min-width: min-content;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.co-turns {
+  flex: none;
+  margin-left: auto;
+  font: 600 12.5px/1 var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.co-pending {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel-3) 80%, transparent);
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.co-bar {
+  display: block;
+  height: 5px;
+  margin: 5px 0 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--panel-3);
+}
+.co-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--y-production, #965020), #c27b2d);
+}
+.co-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 4px 10px 4px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--tip-bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent);
+}
+.co-idle b {
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.co-idle .co-sub {
+  display: inline;
+  margin-top: 0;
+  color: var(--ink-2);
+}
+.co-idle-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--tip-bg);
+  font: 700 11px/1 var(--sans);
+}
+.co-num .bad {
+  color: var(--bad);
+}
 
 /* Egypt's Royal Tomb: every city is stopped while the work is on. */
-.co-tomb .co-build-top svg { color: var(--gilt, #8f6f1c); }
-.co-tomb-count { color: var(--ink-2); }
+.co-tomb .co-build-top svg {
+  color: var(--gilt, #8f6f1c);
+}
+.co-tomb-count {
+  color: var(--ink-2);
+}
+
 /* The whole cell is the checkbox's target, not only the box. */
-.co-check { display: grid; place-items: center; min-width: 30px; min-height: 30px; cursor: pointer; }
+.co-check {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+/* ---------- Phone Full-Bleed Preservation ---------- */
+@media (max-width: 699px) {
+  dialog.co-sheet {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    min-height: 0;
+    margin: 0;
+    inset: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--panel);
+  }
+  dialog.co-sheet::after {
+    content: none;
+  }
+  dialog.co-sheet::backdrop {
+    background: var(--scrim);
+    backdrop-filter: none;
+  }
+  html dialog.co-sheet .co-head {
+    background: var(--panel);
+    padding-top: 10px;
+  }
+  html dialog.co-sheet .co-count {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  html dialog.co-sheet .co-head .co-tabs {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 6px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  html dialog.co-sheet .co-table tbody tr.idle > :first-child {
+    box-shadow: none;
+  }
+  html dialog.co-sheet .co-table tbody tr:nth-child(even) > * {
+    background: transparent;
+  }
+}
