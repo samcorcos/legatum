@@ -599,6 +599,22 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   });
 }
 
+function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
+  const events = ctx.events ?? [];
+  if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
+  const idx = events.indexOf(e);
+  if (idx > 0) {
+    for (let i = idx - 1; i >= 0; i--) {
+      const prev = events[i];
+      if (prev.type === 'SpartaKillHeal') return null;
+      if (prev.type !== 'Battle') continue;
+      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId) return prev.defender_hp_after;
+      if (typeof prev.attacker === 'number' && prev.attacker === unitId) return prev.attacker_hp_after;
+    }
+  }
+  return ctx.unitHpBefore?.(unitId) ?? null;
+}
+
 function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   if (typeof e.attacker !== 'number') return cityShotLine(e, e.attacker.city, ctx, mine);
   if (e.defender.kind === 'Unit' && isFighter(e.defender.unit_kind)) return interceptionLine(e, ctx, mine);
@@ -613,26 +629,30 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
   const from = battleFrom(e, mine);
   const where = battleWhere(ctx, e.at);
-  const upgraded = d.kind === 'Unit' && !!ctx.events?.some((x) => x.type === 'UnitUpgraded' && x.unit === d.unit);
-  const beforeHp = e.ranged && d.kind === 'Unit' && !upgraded ? ctx.unitHpBefore?.(d.unit) ?? null : null;
-  const omitRangedUnitDebit = e.ranged && d.kind === 'Unit' && e.defender_hp_after <= 0 && beforeHp === null;
-  const shownDefDamage = beforeHp !== null && e.defender_hp_after <= 0
-    ? Math.min(e.damage_to_defender, Math.max(0, beforeHp))
+  const defBeforeHp = d.kind === 'Unit' ? unitHpBeforeBattle(e, d.unit, ctx) : null;
+  const omitDefDebit = d.kind === 'Unit' && e.defender_hp_after <= 0 && defBeforeHp === null;
+  const shownDefDamage = defBeforeHp !== null && e.defender_hp_after <= 0
+    ? Math.min(e.damage_to_defender, Math.max(0, defBeforeHp))
     : e.damage_to_defender;
+  const atkBeforeHp = !e.ranged ? unitHpBeforeBattle(e, e.attacker, ctx) : null;
+  const omitAtkDebit = !e.ranged && e.attacker_hp_after <= 0 && atkBeforeHp === null;
+  const shownAtkDamage = atkBeforeHp !== null && e.attacker_hp_after <= 0
+    ? Math.min(e.damage_to_attacker, Math.max(0, atkBeforeHp))
+    : e.damage_to_attacker;
   const cityAlloc = cityBattleAllocation(e, ctx);
   const s = cityAlloc?.strike ?? null;
   const totalOnly = cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
   const wallsHit = !totalOnly && s !== null && s.walls > 0;
   const toDefWalls = wallsHit ? wallsLoss(s!.walls, d.owner, e.attacker_owner, mine) : null;
-  const toDefHp = !totalOnly && (s ? s.hp > 0 : true)
+  const toDefHp = !totalOnly && !omitDefDebit && (s ? s.hp > 0 : true)
     ? hpLoss(s ? s.hp : shownDefDamage, d.owner, e.attacker_owner, mine)
     : null;
-  const defMarks = totalOnly ? [] : [toDefWalls, toDefHp].filter((m): m is HpMark => m !== null);
+  const defMarks = totalOnly || omitDefDebit ? [] : [toDefWalls, toDefHp].filter((m): m is HpMark => m !== null);
   const defLossText = totalOnly
     ? `${e.damage_to_defender} damage`
     : defMarks.map((m) => m.text).join(' and ');
   const toDef = toDefHp ?? toDefWalls ?? hpLoss(shownDefDamage, d.owner, e.attacker_owner, mine);
-  const toAtk = hpLoss(e.damage_to_attacker, e.attacker_owner, d.owner, mine);
+  const toAtk = hpLoss(shownAtkDamage, e.attacker_owner, d.owner, mine);
   const tail = e.ranged ? ". A ranged attack, so the target couldn't hit back." : `, took ${e.damage_to_attacker}.`;
   const carryNote = s && s.past > 0 ? ` (${s.past} carried past 0 health)` : '';
   const damageDetail = totalOnly
@@ -656,7 +676,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
 
   if (e.ranged) {
-    if (omitRangedUnitDebit) {
+    if (omitDefDebit) {
       return line('combat', `${atk} bombarded ${def} ${where}${from && `,${from}`}: destroyed`, base);
     }
     let rangedOutcome: string;
@@ -703,8 +723,16 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   }
 
   const verb = e.meeting ? 'clashed with' : 'attacked';
-  const losses = `defender ${defLossText}${e.damage_to_attacker > 0 ? `, attacker ${toAtk.text}` : ''}`;
-  const hp = e.damage_to_attacker > 0 ? [...defMarks, toAtk] : defMarks;
+  const showDefLoss = !omitDefDebit;
+  const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
+  const losses = [
+    ...(showDefLoss ? [`defender ${defLossText}`] : []),
+    ...(showAtkLoss ? [`attacker ${toAtk.text}`] : []),
+  ].join(', ');
+  const hp = [
+    ...(showDefLoss ? defMarks : []),
+    ...(showAtkLoss ? [toAtk] : []),
+  ];
   if (both) {
     // One attack per order (G18): whoever attacked and left its opponent standing needs orders.
     const next = mine(e.attacker_owner) || (e.meeting && mine(d.owner)) ? ' Needs orders.' : '';
@@ -726,7 +754,10 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const outcome = e.defender_hp_after <= 0
     ? d.kind === 'City' ? 'The city fell to 0 health.' : 'The defender was destroyed.'
     : 'The attacker was destroyed.';
-  return line('combat', `${atk} ${verb} ${def} ${where}${from && `,${from}`}: ${losses}. ${outcome}`, { ...base, hp });
+  const body = losses ? `: ${losses}. ${outcome}` : `. ${outcome}`;
+  return line('combat', `${atk} ${verb} ${def} ${where}${from && `,${from}`}${body}`, {
+    ...base, ...(hp.length ? { hp } : {}),
+  });
 }
 
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;

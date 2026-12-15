@@ -414,6 +414,60 @@ describe('"from where?" on combat lines', () => {
     expect(lineSegments(m).filter((s) => s.tone).map((s) => [s.text, s.tone])).toEqual([['−35 health', 'good'], ['−12 health', 'bad']]);
     expect(lineSegments(m).map((s) => s.text).join('')).toBe(m.text);
   });
+
+  it('clamps lethal melee health loss to prior health and omits it when prior health is unknown (#1921)', () => {
+    const defKill = battle({
+      ranged: false,
+      attacker_at: { q: 4, r: 1 },
+      damage_to_defender: 37,
+      defender_hp_after: 0,
+      damage_to_attacker: 25,
+      attacker_hp_after: 75,
+    });
+    const [clampedDef] = formatEvents([defKill], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) });
+    expect(clampedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −33 health, attacker −25 health. The defender was destroyed.");
+    expect(clampedDef.hp).toEqual([{ text: '−33 health', tone: 'good' }, { text: '−25 health', tone: 'bad' }]);
+    expect(clampedDef.details[1]).toBe('Dealt 37, took 25.');
+
+    const [unknownDef] = formatEvents([defKill], ctx);
+    expect(unknownDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: attacker −25 health. The defender was destroyed.");
+    expect(unknownDef.hp).toEqual([{ text: '−25 health', tone: 'bad' }]);
+    expect(unknownDef.details[1]).toBe('Dealt 37, took 25.');
+
+    const [noLossesShown] = formatEvents([battle({
+      ranged: false,
+      attacker_at: { q: 4, r: 1 },
+      damage_to_defender: 37,
+      defender_hp_after: 0,
+      damage_to_attacker: 0,
+      attacker_hp_after: 100,
+    })], ctx);
+    expect(noLossesShown.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E. The defender was destroyed.");
+    expect(noLossesShown.hp).toBeUndefined();
+
+    const atkKill = battle({
+      ranged: false,
+      attacker_at: { q: 4, r: 1 },
+      damage_to_defender: 18,
+      defender_hp_after: 82,
+      damage_to_attacker: 45,
+      attacker_hp_after: 0,
+    });
+    const [clampedAtk] = formatEvents([atkKill], { ...ctx, unitHpBefore: (id) => (id === 7 ? 20 : 100) });
+    expect(clampedAtk.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −18 health, attacker −20 health. The attacker was destroyed.");
+    expect(clampedAtk.hp).toEqual([{ text: '−18 health', tone: 'good' }, { text: '−20 health', tone: 'bad' }]);
+    expect(clampedAtk.details[1]).toBe('Dealt 18, took 45.');
+
+    const [unknownAtk] = formatEvents([atkKill], ctx);
+    expect(unknownAtk.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −18 health. The attacker was destroyed.");
+    expect(unknownAtk.hp).toEqual([{ text: '−18 health', tone: 'good' }]);
+
+    const [upgradedDef] = formatEvents([
+      ev({ type: 'UnitUpgraded', unit: 9, owner: 2, to: 'Spearman', gold: 50 }),
+      defKill,
+    ], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) }).filter((l) => l.category === 'combat');
+    expect(upgradedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: attacker −25 health. The defender was destroyed.");
+  });
 });
 
 describe('category chips', () => {

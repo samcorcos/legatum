@@ -440,7 +440,7 @@ describe('event formatting', () => {
   });
 
   it('explains battles with the numbers that decided them', () => {
-    const l = formatEvent(battle, ctx);
+    const l = formatEvent(battle, { ...ctx, unitHpBefore: (id) => (id === 9 ? 55 : 100) });
     expect(l.category).toBe('combat');
     expect(l.text).toBe("Your Spearman attacked Hollow Crown's Scout at this tile: defender −55 health, attacker −12 health. The defender was destroyed.");
     expect(l.hp).toEqual([{ text: '−55 health', tone: 'good' }, { text: '−12 health', tone: 'bad' }]);
