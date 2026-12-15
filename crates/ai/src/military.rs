@@ -302,8 +302,13 @@ impl Planner<'_> {
         self.collect_ruins(&army, None);
         self.pass("commit_idle_defenders");
         self.commit_idle_defenders(&army);
+        self.rotate_inca_mita_refits(&army);
         self.pass("garrison_cities#2");
         self.garrison_cities(&army);
+        if self.no_gold() && self.difficulty == legatum_core::AiDifficulty::Hard {
+            self.pass("return_for_modernization#inca");
+            self.return_for_modernization(&army);
+        }
         self.pass("attack_targets#3");
         self.attack_targets(&army, false);
         if !primitive_escorts && self.opening.is_none() && !self.hard_defense() {
@@ -3038,6 +3043,9 @@ impl Planner<'_> {
                     (
                         (self.exposed_city(city) || self.threat_exposure(city) > 0)
                             && (u.ranged == 0) == Self::prefers_ranged_garrison(city),
+                        self.no_gold()
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && self.refit(u).is_none(),
                         u.pos.distance(city.pos),
                         u.id,
                     )

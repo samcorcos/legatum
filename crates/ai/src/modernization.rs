@@ -286,7 +286,7 @@ impl Planner<'_> {
 
     /// An upgrade order reaches the most advanced researched form its supply allows in one turn
     /// and pays every step.
-    fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
+    pub(crate) fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
         if !composition::is_combat(u.kind)
             || u.upgrade_supply_blocker.is_some()
             || self.view().actions.retire.as_ref().is_some_and(|r| {
@@ -543,6 +543,52 @@ impl Planner<'_> {
         };
         let id = u.id;
         self.unit_order(id, Order::DisbandUnit { unit: id });
+    }
+
+    /// Hard Inca (Mit'a free upgrades in own cities): step an already-modern garrison out of an
+    /// unthreatened city when an obsolete combat unit waits nearby (<= 2 hexes) to step in and
+    /// upgrade for 0 Gold.
+    pub(crate) fn rotate_inca_mita_refits(&mut self, army: &[&UnitView]) {
+        if !self.no_gold() || self.difficulty != legatum_core::AiDifficulty::Hard {
+            return;
+        }
+        let cities: Vec<Hex> = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|c| self.threat_exposure(c) == 0 && !self.mil_dest.contains(&c.pos))
+            .map(|c| c.pos)
+            .collect();
+        for city_pos in cities {
+            let Some(g) = self
+                .free(army)
+                .into_iter()
+                .find(|u| u.pos == city_pos && self.refit(u).is_none())
+            else {
+                continue;
+            };
+            let waiting = self.free(army).into_iter().any(|u| {
+                u.id != g.id
+                    && u.pos.distance(city_pos) <= 2
+                    && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                    && self.refit(u).is_some()
+            });
+            if !waiting {
+                continue;
+            }
+            let step = city_pos
+                .neighbors()
+                .into_iter()
+                .filter(|&h| {
+                    self.free_tile_for(g, h)
+                        && !self.ctx.own_cities.iter().any(|c| c.pos == h)
+                        && self.unit_exposure_key(g, h).0 == 0
+                })
+                .min_by_key(|&h| h);
+            if let Some(to) = step {
+                self.go_to(g, to);
+            }
+        }
     }
 
     /// After immediate attacks/defense, an obsolete staging unit can spend travel time on refit.
