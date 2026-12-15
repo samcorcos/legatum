@@ -3323,11 +3323,11 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() < 6
             && self.view().turn <= 90
             && {
-                let cap = if c.is_capital && self.view().turn <= 40 && self.ctx.own_cities.len() < 5
+                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 6
                 {
-                    (self.ctx.own_cities.len() as i32 + 5).clamp(6, 8)
+                    (self.ctx.own_cities.len() as i32 + 5).clamp(6, 9)
                 } else {
-                    (self.ctx.own_cities.len() as i32 + 3).min(7)
+                    (self.ctx.own_cities.len() as i32 + 3).min(8)
                 };
                 tally.army < cap
             }
@@ -4621,7 +4621,6 @@ impl Planner<'_> {
                     rome_hard
                         && cities >= 2
                         && !c.walls
-                        && (!self.rome_opening_active() || !c.is_capital)
                         && self.view().turn <= 120
                         && building == B::Walls,
                 ) * 1100;
