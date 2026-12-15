@@ -19,7 +19,7 @@ import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { ALLIANCE_SHARES, allianceTerms, TREATY_TERMS, treatyDefinition } from '../treaties';
 import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
-import { PortraitFrame, PortraitRoundel } from './premium';
+import { PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RelationBadge, RingMedallion, TreatyEmblem } from './ringMedallion';
 import { Amount, Amounts } from './Amounts';
 import { GIFT_RIVAL_RULE, GiftControl, TeamGifts } from './GiveGold';
@@ -1017,7 +1017,14 @@ export function DiplomacyPanel() {
               <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type !== 'ProposeTreaty' && a.order.type !== 'DeclareWar')} view={view} team={team} />
             </div>
           </section> : teams.length === 0 && <div className="diplo-empty-stage">
-            <p className="muted">No other empires met yet. Explore the map to make contact and open diplomatic channels.</p>
+            <div className="diplo-empty-card">
+              <span className="diplo-empty-emblem" aria-hidden="true">
+                <TreatyEmblem kind="Peace" size={44} />
+              </span>
+              <h3 className="diplo-empty-title">No Envoys at Court Yet</h3>
+              <StarDivider className="diplo-empty-divider" />
+              <p className="muted">No other empires met yet. Explore the map to make contact and open diplomatic channels.</p>
+            </div>
           </div>}
           {errs.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
         </div>

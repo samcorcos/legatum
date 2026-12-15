@@ -24,6 +24,7 @@ import { useAdvisor } from './advisorModel';
 import { Amount, Amounts } from './Amounts';
 import { useHostQuotes } from './dealQuotes';
 import { EmpireMark } from './EmpireIdentity';
+import { StarDivider } from './premium';
 import { RelationBadge, TreatyEmblem } from './ringMedallion';
 import { useCoarsePointer } from './useCoarsePointer';
 
@@ -429,6 +430,10 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
         <p className="trade-summary">Every empire’s price for each agreement this turn. <strong>{touch ? 'Tap' : 'Click'} a price to open that deal.</strong></p>
         <p className="trade-legend muted"><span className="gain">+40 Gold</span> they pay you · <span className="cost">−40 Gold</span> you pay · <span>Free</span> no Gold either way</p>
         {teams.length === 0 ? <div className="trade-empty" data-testid="trade-empty">
+          <span className="diplo-empty-emblem" aria-hidden="true">
+            <TreatyEmblem kind="OpenBorders" size={38} />
+          </span>
+          <StarDivider className="diplo-empty-divider" />
           <p className="muted">No other empires met yet. Explore the map to make contact.</p>
         </div> : <div className="trade-scroll" role="region" aria-label="Prices" tabIndex={0}>
           <table className="trade-grid">
