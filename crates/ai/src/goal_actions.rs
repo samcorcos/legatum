@@ -1,30 +1,20 @@
-//! One-time goal actions (`Order::Action`) decided from the fogged view alone: they fire when
-//! their +2 VP reaches the victory target with time to hold, or late in the game.
+//! One-time goal actions (`Order::Action`) decided from the fogged view alone.
 
 use legatum_core::orders::Action;
 use legatum_core::{Faction, Order, PlayerView, TechId, UnitId, data};
 
-/// Share of the game (percent of its length) after which a rite's lasting cost no longer
-/// matters. Three technologies for every rival keep paying the broadcast off.
 const BROADCAST_LATE_PERCENT: u32 = 85;
-/// The retirement gives up three level-3 veterans for good, and the Wild leaves camps to defend
-/// and raiders to meet: both wait for the 2 VP to decide the game, or for the game to be late.
 const RETIRE_LATE_PERCENT: u32 = 55;
 const WILD_LATE_PERCENT: u32 = 70;
-/// A Celts with expansion room left still calls the Wild by this share of the game.
 const WILD_EXPANSION_PERCENT: u32 = 55;
-/// Gene `celts_playbook` part 2: the Wild's window opens when its 2 VP leave this many VP to the
-/// target (the designer called at 7 of 10 in 8.9.25).
 const WILD_PLAYBOOK_SLACK: u32 = 1;
-/// Turn ends a team must stay at its VP target to win (`data::VP_HOLD_TURNS`). A rite resolved this
-/// turn counts as the first, so the last needed turn end is
-/// `turn + needed - 1`; a game with fewer turns left can only be decided by the final count.
+
+/// Turn ends a team must stay at its VP target to win (`data::VP_HOLD_TURNS`).
 pub(crate) fn hold_turns(_view: &PlayerView) -> u32 {
     legatum_core::data::VP_HOLD_TURNS
 }
 
-/// Whether a victory hold started on this turn finishes by `last_turn`: this turn counts as the
-/// first of `hold_turns`, so the final required turn end is `turn + hold_turns - 1`.
+/// Whether a victory hold started on this turn finishes by `last_turn`.
 pub(crate) fn hold_fits_limit(view: &PlayerView, open_end: bool) -> bool {
     view.turn.saturating_add(hold_turns(view).saturating_sub(1)) <= last_turn(view, open_end)
 }
@@ -40,8 +30,7 @@ pub(crate) fn last_turn(view: &PlayerView, open_end: bool) -> u32 {
     })
 }
 
-/// Whether `percent` of the game is gone: measured against the turn limit, else the expected
-/// game length (past it the game is always late).
+/// Whether `percent` of the game is gone.
 pub(crate) fn is_late(view: &PlayerView, percent: u32, open_end: bool) -> bool {
     let length = if open_end {
         view.turn_limit.unwrap_or(data::EXPECTED_GAME_TURNS)
@@ -59,8 +48,7 @@ pub(crate) fn standing(view: &PlayerView) -> Option<(u32, u32)> {
         .map(|s| (s.vp, s.target))
 }
 
-/// Whether taking `vp_after` crosses the target with enough turns left to hold it, or the
-/// game is late enough to bank the points.
+/// Whether taking `vp_after` crosses the target with enough turns to hold, or the game is late.
 pub(crate) fn rite_pays(
     view: &PlayerView,
     vp_after: u32,
@@ -109,10 +97,7 @@ fn cities_under_threat(view: &PlayerView, shrinks: impl Fn(legatum_core::CityId)
     })
 }
 
-/// Whether the Aztecs kindle the New Fire now. `closer` (gene `aztecs_playbook` bit 2, the
-/// designer's 8.9.22 game 2: he kindled it at War with four empires on T144, when it took him
-/// from 8 to 10 VP and started the hold he won on): when the rite starts the hold, only the
-/// cities it shrinks need to be clear of an enemy army; the others keep their population.
+/// Whether the Aztecs kindle the New Fire now.
 fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pending_vp: u32) -> bool {
     let Some(swarm) = &view.actions.swarm else {
         return false;
@@ -126,8 +111,6 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     let points = legatum_core::goals::spec_for(legatum_core::goals::GoalRule::Swarm).vp;
     let projected_vp = vp + if hard { pending_vp } else { 0 };
     let net = projected_vp + points;
-    // Never when it costs as many points as it earns; and not into an enemy army, except in the
-    // last turns when nothing after it matters.
     let starts_hold = projected_vp < target
         && net >= target
         && view.turn + hold_turns(view) <= last_turn(view, open_end);
@@ -141,29 +124,21 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     if points == 0 || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    // Hard Aztecs save New Fire's 30-population sacrifice for a same-turn Victory Hold closer
-    // (including coordinated instant Age cards) and delay non-closing sacrifices until 85% (T255).
-    let late_percent = if hard { 85 } else { 75 };
-    starts_hold || is_late(view, late_percent, open_end)
+    starts_hold || is_late(view, if hard { 85 } else { 75 }, open_end)
 }
 
-/// Whether Russia enacts Scorched Earth now: destroying all owned tile improvements for +2
-/// permanent VP. Fires when the +2 VP reaches the victory target with time to hold, or late in
-/// the game when ahead and not immediately threatened.
-fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool, pending_card_vp: u32) -> bool {
+/// Whether Russia enacts Scorched Earth now (+2 permanent VP).
+fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
     let Some(se) = &view.actions.scorched_earth else {
         return false;
     };
     let Some((vp, target)) = standing(view) else {
         return false;
     };
-    let base_vp = vp + if hard { pending_card_vp } else { 0 };
-    let net =
-        base_vp + legatum_core::goals::spec_for(legatum_core::goals::GoalRule::ScorchedEarth).vp;
-    let starts_hold = hard && net >= target;
+    let net = vp + legatum_core::goals::spec_for(legatum_core::goals::GoalRule::ScorchedEarth).vp;
     se.blocker.is_none()
-        && net > base_vp
-        && (starts_hold || !city_under_threat(view) || is_late(view, 95, open_end))
+        && net > vp
+        && ((hard && net >= target) || !city_under_threat(view) || is_late(view, 95, open_end))
         && rite_pays(view, net, if hard { 82 } else { 78 }, open_end)
 }
 
@@ -202,8 +177,7 @@ pub(crate) fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) ->
         .sum()
 }
 
-/// Whether the Athens broadcast now. `pending_vp` is instant VP from an Age card already
-/// queued on this turn (used by Hard Athens so `PayAgeCard` and `Broadcast` close together).
+/// Whether Athens broadcasts now (`pending_vp`: instant VP from a same-turn queued Age card).
 fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool) -> bool {
     let Some(b) = &view.actions.broadcast else {
         return false;
@@ -227,8 +201,7 @@ fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool)
     rite_pays(view, projected_vp + gain, BROADCAST_LATE_PERCENT, open_end)
 }
 
-/// The Sparta's retirement window: the 2 VP take the team to the target with time to hold it,
-/// or the game is late. Veterans gather at an Agoge city in this window (`gather_veterans`).
+/// Sparta's retirement window: +2 VP reaches target with time to hold, or late game.
 pub(crate) fn retire_window(view: &PlayerView, open_end: bool) -> bool {
     view.actions.retire.is_some()
         && rite_pays(
@@ -239,10 +212,7 @@ pub(crate) fn retire_window(view: &PlayerView, open_end: bool) -> bool {
         )
 }
 
-/// The veterans to retire this turn: the ones in an Agoge city, up to those still owed, once
-/// enough veterans exist to finish (a part-retired
-/// veteran guard scores nothing), the weakest first (lowest level, then HP). Never when it leaves
-/// a threatened city with no garrison, except in the last turns.
+/// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%).
 fn retire_units(view: &PlayerView, open_end: bool) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
@@ -260,9 +230,7 @@ fn retire_units(view: &PlayerView, open_end: bool) -> Vec<UnitId> {
     let Some((vp, _)) = standing(view) else {
         return Vec::new();
     };
-    // Retirements count as they happen (`retired`), and only one veteran can stand in each War
-    // Shrine city, so the owed veterans go as they arrive once enough exist to finish (calibration
-    // 2026-10-07: waiting for all three in one turn retired almost nobody).
+    // Retirements count as they happen once enough veterans exist to finish.
     if need == 0 || ready.is_empty() || r.veterans.len() < need {
         return Vec::new();
     }
@@ -325,9 +293,7 @@ pub(crate) fn wild_window(
     (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT, open_end)
 }
 
-/// Whether the Celts call the Wild now: the window is open, a city lacks a camp, and expansion is
-/// done (no Settler under way and no room left, or the game is far enough along): a city founded
-/// afterwards breaks the goal until another call.
+/// Whether the Celts call the Wild now (window open, city lacks a camp, expansion done).
 fn wild_now(
     view: &PlayerView,
     open_end: bool,
@@ -532,7 +498,7 @@ fn goal_actions_inner(
     if wild_now(view, open_end, decisions, hard, pending_card_vp) {
         push(Action::CallTheWild);
     }
-    if scorched_earth_now(view, open_end, hard, pending_card_vp) {
+    if scorched_earth_now(view, open_end, hard) {
         push(Action::ScorchedEarth);
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).
