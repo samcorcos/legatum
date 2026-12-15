@@ -2,9 +2,6 @@
    gallery of rulers (leader portrait thumbnails) on the left and the highlighted faction's dossier
    on the right. Sized to fit cleanly at 1000x600 (laptop) and fill 1440x900 with balanced framing. */
 .faction-stage {
-  --fs-brass: #a8863a;
-  --fs-brass-soft: color-mix(in srgb, #a8863a 14%, var(--tip-bg));
-  --fs-brass-line: color-mix(in srgb, #a8863a 42%, var(--rule-2));
   --fs-card-bg: var(--tip-bg);
   --fs-card-shadow: 0 2px 8px rgba(43, 36, 25, 0.06), inset 0 1px 0 rgba(255, 253, 245, 0.72);
   width: 100vw;
@@ -53,7 +50,7 @@
   flex-shrink: 0;
   gap: 10px;
   border-radius: 4px;
-  box-shadow: inset 0 0 0 1px rgba(196, 162, 86, 0.36), 0 1px 2px rgba(43, 36, 25, 0.14);
+  box-shadow: inset 0 0 0 1px var(--primary-rule), 0 1px 2px rgba(43, 36, 25, 0.14);
 }
 /* The choice is already made; this pill says so clearly beside Close. */
 .fs-chosen {
@@ -117,10 +114,10 @@
   outline: none;
 }
 .fs-tile:focus-visible {
-  outline: 2px solid var(--fs-brass);
+  outline: 2px solid var(--primary-bg);
   outline-offset: -2px;
 }
-/* Three distinct states: soft hover tint, gilded chosen card with brass bar/ring/check, and keyboard focus. */
+/* Three distinct states: soft hover tint, parchment chosen card with ink bar/ring/check, and keyboard focus. */
 @media (hover: hover) {
   .fs-tile:not(.locked):not(.on):hover {
     background: color-mix(in srgb, var(--tip-bg) 70%, transparent);
@@ -128,9 +125,9 @@
   }
 }
 .fs-tile.on {
-  background: linear-gradient(90deg, var(--fs-brass-soft), var(--tip-bg) 78%);
-  border-color: var(--fs-brass-line);
-  border-left-color: var(--fs-brass);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--panel-2) 78%, var(--tip-bg)), var(--tip-bg) 78%);
+  border-color: var(--control-border);
+  border-left-color: var(--primary-bg);
   box-shadow: 0 1px 4px rgba(43, 36, 25, 0.08), inset 0 1px 0 rgba(255, 253, 245, 0.8);
 }
 .fs-tile.on .fs-tile-name {
@@ -140,7 +137,7 @@
 .fs-tile-check {
   margin-left: auto;
   flex: none;
-  color: var(--fs-brass);
+  color: var(--primary-bg);
 }
 .fs-tile-text {
   display: flex;
@@ -164,9 +161,9 @@
   text-overflow: ellipsis;
 }
 
-/* The ruler's portrait is a PortraitRoundel; the chosen tile's ring turns warm antique brass. */
+/* The ruler's portrait is a PortraitRoundel; the chosen tile's ring turns shared ink. */
 .fs-tile.on .fs-thumb {
-  box-shadow: 0 0 0 1px var(--frame), 0 0 0 2.5px var(--tip-bg), 0 0 0 4px var(--fs-brass);
+  box-shadow: 0 0 0 1px var(--frame), 0 0 0 2.5px var(--tip-bg), 0 0 0 4px var(--primary-bg);
 }
 
 /* The dossier sheet: centered framed bands on a warm parchment desk surface so every band has
@@ -188,7 +185,7 @@
   margin-inline: auto;
 }
 
-/* Hero Empire Banner: framed vellum-and-brass card with prominent leader portrait and stat strip. */
+/* Hero Empire Banner: framed vellum card with prominent leader portrait and stat strip. */
 .fs-hero {
   --pw: 96px;
   --ph: 118px;
@@ -200,11 +197,11 @@
   padding: 12px 18px;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--fs-brass) 9%, var(--tip-bg)),
+    color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg)),
     var(--tip-bg) 58%,
-    color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg))
+    color-mix(in srgb, var(--panel-2) 45%, var(--tip-bg))
   );
-  border: 1px solid var(--fs-brass-line);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   box-shadow:
     inset 0 0 0 2px var(--tip-bg),
@@ -235,7 +232,7 @@
 }
 .fs-sheet-motto {
   font: italic 400 13.5px/1.22 var(--display);
-  color: color-mix(in srgb, var(--fs-brass) 48%, var(--ink-2));
+  color: var(--muted);
 }
 .fs-hero-text .sd {
   margin: 2px 0;
@@ -248,9 +245,9 @@
   flex: 1 1 auto;
   flex-direction: column;
   padding: 14px 18px 12px;
-  border: 1px solid var(--fs-brass-line);
+  border: 1px solid var(--rule-2);
   border-radius: 6px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--fs-brass) 7%, var(--tip-bg)), var(--tip-bg) 70%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--panel-2) 50%, var(--tip-bg)), var(--tip-bg) 70%);
   box-shadow:
     inset 0 0 0 2px var(--tip-bg),
     inset 0 0 0 3px color-mix(in srgb, var(--rule) 55%, transparent),
@@ -266,7 +263,7 @@
 }
 .fs-random-label::before {
   content: '✦';
-  color: var(--fs-brass);
+  color: var(--accent);
 }
 .fs-random-seals {
   display: grid;
@@ -338,9 +335,8 @@
   border: 1px solid color-mix(in srgb, var(--rule-2) 45%, transparent);
 }
 .fs-pip.on {
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--fs-brass) 82%, #d8b562), var(--fs-brass));
-  border-color: color-mix(in srgb, var(--ink) 28%, var(--fs-brass));
-  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.48);
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
 }
 
 .fs-lore {
@@ -465,7 +461,7 @@
     var(--tip-bg) 12%,
     color-mix(in srgb, var(--panel-3) 72%, var(--panel)) 100%
   );
-  border: 1px solid var(--fs-brass-line);
+  border: 1px solid var(--rule-2);
   border-radius: 5px;
   box-shadow:
     inset 0 0 0 2px var(--tip-bg),
@@ -542,8 +538,8 @@
   flex-direction: column;
   padding: 10px 14px;
   border-radius: 6px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--fs-brass) 9%, var(--tip-bg)), var(--tip-bg) 78%);
-  border: 1px solid var(--fs-brass-line);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg)), var(--tip-bg) 78%);
+  border: 1px solid var(--control-border);
   box-shadow: var(--fs-card-shadow);
 }
 .fs-facts-col {
@@ -570,7 +566,7 @@
   color: var(--label-color);
 }
 .fs-fact .lbl .icon {
-  color: var(--fs-brass);
+  color: var(--accent);
 }
 .fs-fact p {
   margin: 4px 0 0;
