@@ -14,8 +14,18 @@
   :root .game .phone-turn-dock > .btn.phone-turn-main:has(.dock-kicker) { flex-direction: row; gap: 6px; align-items: center; justify-content: center; }
   :root .game .phone-turn-dock > .btn.phone-turn-main .dock-kicker { font: 500 14px/1 var(--sans); }
   :root .game .phone-turn-dock > .btn.phone-turn-main .dock-what { font: 600 15px/1 var(--sans); }
-  /* This Turn's quiet way to end the turn before everything has orders. */
-  :root .phone-sheet-body .turn-details .phone-turn-anyway { display: block; min-height: 44px; margin: 6px auto 2px; padding: 0 8px; border: 0; background: none; color: var(--ink-2); font: 500 14px/1.2 var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  /* This Turn's quiet pinned footer to end the turn early (paper + hairline, clear of the dock). */
+  :root .phone-sheet-body .phone-turn-anyway-foot {
+    position: sticky; bottom: -12px; z-index: 2;
+    display: flex; justify-content: center;
+    margin: 8px -12px -12px; padding: 8px 12px 12px;
+    background: var(--panel); border-top: 1px solid var(--rule);
+  }
+  :root .phone-sheet-body .phone-turn-anyway-foot .phone-turn-anyway {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 10px;
+    background: transparent; color: var(--ink-2); font: 500 14px/1.2 var(--sans); cursor: pointer;
+  }
   :root .game .phone-turn-dock > .btn { font-size: 14px; letter-spacing: 0; border-radius: 10px; }
   :root .game .phone-turn-dock > .btn:not(.primary) { background: transparent; box-shadow: none; border-color: var(--rule); }
   :root .game .phone-turn-dock .dock-kicker { font: 500 12px/1 var(--sans); letter-spacing: 0; opacity: 1; color: var(--ink-2); }

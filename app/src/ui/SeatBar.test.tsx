@@ -328,3 +328,27 @@ it('on phones, a treasury shortfall labels the dock "Next: Treasury", never issu
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: c.id });
   expect(useGame.getState().orders[0]).toEqual([]);
 });
+
+it('pins End turn anyway (and Ready anyway online) in a sticky footer outside the scrolling body on phones', () => {
+  const client = soloFixture();
+  const v = structuredClone(client.view(0));
+  act(() => root.unmount());
+  vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
+  root = createRoot(host);
+  act(() => { useGame.setState({ views: [v], seat: 0, humans: [0], selection: null, orders: [[]], ready: [false] }); root.render(<SeatBar phoneDetails />); });
+  const foot = host.querySelector('.phone-turn-anyway-foot');
+  const btn = host.querySelector<HTMLButtonElement>('[data-testid="phone-end-anyway"]');
+  expect(foot).not.toBeNull();
+  expect(foot?.closest('.turn-body')).toBeNull();
+  expect(btn?.textContent).toBe('End turn anyway');
+  expect(btn?.classList.contains('primary')).toBe(false);
+  // Tapping still opens the confirmation listing what is left rather than silently ending.
+  act(() => btn!.click());
+  expect(useGame.getState().endTurnConfirmation).not.toBeNull();
+  // Online / multi-human games label the same pinned footer "Ready anyway".
+  act(() => useGame.setState({ humans: [0, 1], endTurnConfirmation: null }));
+  expect(host.querySelector('[data-testid="phone-end-anyway"]')?.textContent).toBe('Ready anyway');
+  // Hidden once ready or finished.
+  act(() => useGame.setState({ ready: [true] }));
+  expect(host.querySelector('[data-testid="phone-end-anyway"]')).toBeNull();
+});

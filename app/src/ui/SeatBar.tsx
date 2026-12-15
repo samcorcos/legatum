@@ -316,10 +316,6 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
         </li>)}</ul>
       </section>}
       {phoneDetails && report && <LastTurnButton className="phone-turn-row" />}
-      {/* The phone's turn bar only ends the turn once nothing needs orders: ending early is this quiet row (it still
-          asks first, naming what is left). */}
-      {phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && <button type="button" className="phone-turn-anyway" data-testid="phone-end-anyway"
-        onClick={() => { onDone?.(); readyAndPass(); }} disabled={!!busy || !!disconnected || resolvingToEnd}>{!remote && humans.length === 1 ? 'End turn anyway' : 'Ready anyway'}</button>}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <CampaignRows view={view} />
@@ -363,7 +359,16 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const countdown = remote && !view.finished && net?.turnSecondsLeft != null && <div className="turn-countdown" role="timer">
     {disconnected ? 'Timer unavailable · reconnecting' : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
   </div>;
-  if (phone && phoneDetails) return <div className="phone-turn-details">{countdown}{details}{observerControl}</div>;
+  const phoneEndAnyway = phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && (
+    <div className="phone-turn-anyway-foot">
+      {/* Quiet pinned footer so ending early stays reachable even when pending rows scroll; still asks first. */}
+      <button type="button" className="phone-turn-anyway" data-testid="phone-end-anyway"
+        onClick={() => { onDone?.(); readyAndPass(); }} disabled={!!busy || !!disconnected || resolvingToEnd}>
+        {!remote && humans.length === 1 ? 'End turn anyway' : 'Ready anyway'}
+      </button>
+    </div>
+  );
+  if (phone && phoneDetails) return <div className="phone-turn-details">{countdown}{details}{observerControl}{phoneEndAnyway}</div>;
   // Pillar 9: one primary on screen. A selected unit or city of ours shows its own primary action
   // in the sheet above, and the open diplomacy inbox has its Accept, so the turn row steps back
   // until the selection or the inbox is closed.
