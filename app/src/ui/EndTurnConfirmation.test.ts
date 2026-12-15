@@ -15,7 +15,7 @@ describe('phoneDecisionLabel', () => {
     expect(phoneDecisionLabel(view, { kind: 'unit', id: 8, label: 'Spearman #8: needs orders' })).toBe('Spearman in Bern');
   });
   it('asks for research plainly', () => {
-    expect(phoneDecisionLabel(view, { kind: 'research', label: 'Choose research: the queue is empty' })).toBe('Choose what to research.');
+    expect(phoneDecisionLabel(view, { kind: 'research', label: 'Choose research: the queue is empty' })).toBe('Choose what to research');
   });
   it('keeps a broken order its own line', () => {
     const label = 'Scout #7: Path blocked. Change or remove its order.';

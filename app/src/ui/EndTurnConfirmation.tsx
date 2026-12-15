@@ -16,7 +16,7 @@ import './EndTurnConfirmation.css';
  * Bern"), research as the choice it is. Anything with more to say (a broken order, a healed unit) keeps its line.
  */
 export function phoneDecisionLabel(view: PlayerView, d: PendingDecision): string {
-  if (d.kind === 'research') return 'Choose what to research.';
+  if (d.kind === 'research') return 'Choose what to research';
   if (d.kind !== 'unit' || d.fix || d.released || d.healed) return d.label;
   const unit = view.units.find((u) => u.id === d.id);
   if (!unit) return d.label;
