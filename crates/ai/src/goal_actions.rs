@@ -166,7 +166,7 @@ fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
 
 /// Instant VP from any `Action::PayAgeCard` already queued on this turn (excludes
 /// multi-turn `Price::Science` Treatises that have not yet been banked).
-fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) -> u32 {
+pub(crate) fn queued_instant_age_card_vp(view: &PlayerView, orders: &[Order]) -> u32 {
     orders
         .iter()
         .filter_map(|o| match o {
@@ -451,12 +451,15 @@ pub fn with_goal_actions_for_difficulty(
     decisions: &crate::DecisionParams,
     hard: bool,
 ) {
-    let pending_card_vp =
-        if hard && matches!(view.faction_of(view.me), Faction::Athens | Faction::Aztecs) {
-            queued_instant_age_card_vp(view, orders)
-        } else {
-            0
-        };
+    let pending_card_vp = if hard
+        && matches!(
+            view.faction_of(view.me),
+            Faction::Athens | Faction::Aztecs | Faction::Celts
+        ) {
+        queued_instant_age_card_vp(view, orders)
+    } else {
+        0
+    };
     let actions = goal_actions_inner(view, open_end, decisions, hard, pending_card_vp);
     let conflict = vow_rides_with_diplomacy(view, orders);
     orders.extend(actions.into_iter().filter(|o| {

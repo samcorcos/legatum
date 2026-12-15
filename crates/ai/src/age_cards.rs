@@ -603,15 +603,26 @@ impl Planner<'_> {
         let v = self.view();
         let open_end = self.decisions.goal_open_end > 0;
         let time_to_hold = crate::goal_actions::hold_fits_limit(v, open_end);
-        let broadcast_vp = if self.faction == legatum_core::Faction::Athens
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-            && time_to_hold
-            && v.actions
-                .broadcast
-                .as_ref()
-                .is_some_and(|b| b.blocker.is_none())
-        {
-            legatum_core::goals::spec(legatum_core::Faction::Athens).vp
+        let goal_vp = if self.difficulty == legatum_core::AiDifficulty::Hard && time_to_hold {
+            if self.faction == legatum_core::Faction::Athens
+                && v.actions
+                    .broadcast
+                    .as_ref()
+                    .is_some_and(|b| b.blocker.is_none())
+            {
+                legatum_core::goals::spec(legatum_core::Faction::Athens).vp
+            } else if self.faction == legatum_core::Faction::Celts
+                && !v.faction_goal.as_ref().is_some_and(|g| g.done)
+                && v.actions.wild.as_ref().is_some_and(|w| {
+                    w.blocker.is_none()
+                        && w.with_camp < w.cities
+                        && w.with_camp + w.sites.len() as i32 >= w.cities
+                })
+            {
+                legatum_core::goals::spec(legatum_core::Faction::Celts).vp
+            } else {
+                0
+            }
         } else {
             0
         };
@@ -619,7 +630,7 @@ impl Planner<'_> {
             .standings
             .iter()
             .find(|s| s.team == v.team)
-            .map(|s| s.target.saturating_sub(s.vp).saturating_sub(broadcast_vp));
+            .map(|s| s.target.saturating_sub(s.vp).saturating_sub(goal_vp));
         let open = self.open_paid_cards();
         let closing_eras = short
             .map(|s| self.closing_plan(&open, s))
@@ -1203,6 +1214,60 @@ mod tests {
         assert!(
             !has_broadcast(&expired_orders),
             "Hard Athens must not Broadcast when neither hold nor late-game window applies"
+        );
+    }
+
+    #[test]
+    fn hard_celts_same_turn_age_card_calls_wild_and_preserves_existing_camp() {
+        use legatum_core::rules::actions::{WildSiteView, WildView};
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{CityId, Faction, PlayerId, UnitKind};
+
+        let camp = off(5, 5);
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Celts)
+            .city(1, ME, off(4, 5), 4)
+            .city(2, ME, off(14, 5), 4)
+            .city(3, ENEMY, off(21, 5), 4)
+            .owner(camp, ME)
+            .unit(50, ME, UnitKind::Spearman, off(6, 5))
+            .unit(51, ME, UnitKind::Spearman, off(14, 5))
+            .unit(52, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .gold(200)
+            .build();
+        v.turn = 60;
+        v.turn_limit = Some(300);
+        levy(&mut v);
+        standing(&mut v, 7);
+        v.barbarian_camps = vec![BarbarianCampView {
+            pos: camp,
+            visible: true,
+        }];
+        v.actions.wild = Some(WildView {
+            blocker: None,
+            sites: vec![WildSiteView {
+                city: CityId(2),
+                at: off(15, 5),
+            }],
+            with_camp: 1,
+            cities: 2,
+            called_turn: None,
+        });
+        let mut brain =
+            crate::ScriptedBrain::with_difficulty(Faction::Celts, 7, ME, AiDifficulty::Hard);
+        let orders = brain.orders(&v);
+        assert!(
+            orders.contains(&Order::Action {
+                action: Action::CallTheWild
+            }),
+            "Hard Celts must call the Wild on the same turn as the closing Age card: {orders:?}"
+        );
+        assert!(
+            !orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit { to, .. } | Order::RangedAttack { target: to, .. } if *to == camp
+            )),
+            "Hard Celts must preserve the existing camp needed by CallTheWild: {orders:?}"
         );
     }
 

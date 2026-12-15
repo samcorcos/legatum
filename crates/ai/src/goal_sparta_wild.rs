@@ -176,13 +176,20 @@ impl Planner<'_> {
     /// they keep one camp in every city and settle nothing new.
     pub(crate) fn wild_wanted(&self) -> bool {
         self.faction == Faction::Celts
-            && goal_actions::wild_window(
+            && (self.orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::Action {
+                        action: legatum_core::orders::Action::CallTheWild,
+                    }
+                )
+            }) || goal_actions::wild_window(
                 self.view(),
                 self.decisions.goal_open_end > 0,
                 &self.decisions,
                 self.difficulty == legatum_core::AiDifficulty::Hard,
-                0,
-            )
+                goal_actions::queued_instant_age_card_vp(self.view(), &self.orders),
+            ))
     }
 
     /// Whether this empire may found another city without lapsing an active Wild hold.
