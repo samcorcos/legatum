@@ -19,7 +19,7 @@ Runner: **Claude** = Claude cloud scheduled task (claude.ai → Scheduled), **Co
 
 | Loop | Runner | Schedule | Purpose | Prompt / code | Budget gate | Checked (2026-12-11) |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Claude heartbeat](#claude-heartbeat) | Claude | hourly :05 | PR reviews, merges, handoffs, then one idle-backlog item | [claude-heartbeat.md](claude-heartbeat.md) | yes | enabled, last run 15:05 OK |
+| [Claude heartbeat](#claude-heartbeat) | Claude | hourly :05 | PR reviews, merges, handoffs, then one idle-backlog item | [claude-heartbeat.md](claude-heartbeat.md) | yes | 2026-12-15: back to hourly :05 by request (a new task replaced a daily 13:05 one, which is paused) |
 | [Claude budget watchdog](#claude-budget-watchdog) | Claude | daily 11:37 | Keeps the heartbeat alive and at the right pace | [claude-budget-watchdog.md](claude-budget-watchdog.md) | reads it | enabled, last run 11:37 OK |
 | [Daily commitments check](#daily-commitments-check) | Claude | daily 8:41 ET | Finds agreed work that has stalled or not landed | [commitments-check.md](commitments-check.md) | no | enabled, last run 13:41 OK |
 | [Nightly lean check](#nightly-lean-check) | Claude (Fable) | daily 2:13 ET | Speed and size regressions, real players' telemetry | [perf-supervisor.md](perf-supervisor.md) | yes | enabled, last run 07:13 OK |
