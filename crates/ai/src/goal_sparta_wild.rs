@@ -90,7 +90,12 @@ impl Planner<'_> {
         if self.agoge_site() != Some(c.id) {
             return 0;
         }
-        let early = self.view().turn * 100 < legatum_core::data::EXPECTED_GAME_TURNS * 25;
+        let pct = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            18
+        } else {
+            25
+        };
+        let early = self.view().turn * 100 < legatum_core::data::EXPECTED_GAME_TURNS * pct;
         let veteran = self
             .ctx
             .own_units
@@ -100,7 +105,7 @@ impl Planner<'_> {
             return 0;
         }
         let mult = if self.difficulty == legatum_core::AiDifficulty::Hard {
-            300
+            350
         } else {
             150
         };

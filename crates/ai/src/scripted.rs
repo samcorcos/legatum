@@ -72,10 +72,10 @@ mod sparta_war_policy_tests {
         let hard = brain.planner_decisions();
         assert_eq!(hard.sparta_force_campaign, 0);
         assert_eq!(hard.sparta_conquest_bundle, 0);
-        assert_eq!(hard.sparta_march_min_hp, 20);
-        assert_eq!(hard.recover_hp, 20);
+        assert_eq!(hard.sparta_march_min_hp, 50);
+        assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.sparta_capture_heal_forecast, 1);
-        assert_eq!(hard.army_hard_extra, 4);
+        assert_eq!(hard.army_hard_extra, 2);
     }
 
     #[test]
