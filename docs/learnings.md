@@ -107,7 +107,7 @@ To find the full entry for a line, search `docs/learnings/` for the words in the
 - Never `pkill -f` or `killall` shared patterns (a hook blocks them); kill by PID. [2026-09, 2026-10]
 - Sub-agents outlive the agent that spawned them, and a finished agent can wake with stale advice; check what is running before re-spawning or acting on a late report. [2026-10, 2026-11]
 - Never append to a queued task file that may already have started; write a new task. [2026-09]
-- Decisions from conversation slip through: record a decision or preference in the matching skill or the design doc in the same turn. [2026-10]
+- Decisions from conversation slip through: record a decision or preference in the matching skill or as a new file in `docs/design/decisions/` in the same turn. [2026-10]
 - A check buried in a long checklist with heavier duties gets dropped first; give recurring checks their own owner (`legatum-perf-supervisor`). [2026-11]
 - A release note written by an agent can describe cut rules as new features; check "what's new" against the rules diff. [2026-11]
 - A hand-maintained progress plan goes stale; derive progress from the living queue or the PR list. [2026-09]

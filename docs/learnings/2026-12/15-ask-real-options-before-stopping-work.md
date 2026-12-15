@@ -6,4 +6,4 @@ Lesson: before an answer becomes a recorded decision that blocks future work, th
 
 ## Finding the design doc
 
-The same session failed to log decisions because the design doc's link is not in the repository (deliberately: it is private). It is still reachable: the doc is a Claude Doc, and every Doc is also an artifact, so `list_artifacts` with the query `design` finds it (its artifact title is "Untitled 4X — Design Doc"; the doc's own heading reads "Legatum — Design Doc"). Read it with the Docs connector; the decisions log is the table under the "Decisions" heading, oldest row first, so new rows are appended (date · decision · why, with PR and issue numbers).
+The same session failed to log decisions because the design doc's link was not in the repository. The fix (issue 1907) moved the doc into the repo: `docs/design/design-doc.md`, with the decisions log in `docs/design/decisions/` (one new file per decision). The old Claude Doc is frozen. Importing it showed why a private doc drifts: it collected family details, machine names and spending figures that a public repo must not hold. Name people by role from the start.
