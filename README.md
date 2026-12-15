@@ -2,7 +2,7 @@
   <img src="docs/media/banner.jpg" alt="Legatum. Empires rise and fall. Some are remembered. A painted river valley at dawn." width="100%">
 </p>
 
-<h3 align="center">A historical 4X on a hex map, built for people who love Civilization.</h3>
+<h3 align="center">A historical 4X on a hex map, built for fans of turn-based strategy and empire builders.</h3>
 
 <p align="center">
   Real peoples, from Switzerland to the Aztecs. Play solo against one to seven AI empires, or with a friend on one team against six.<br>
@@ -34,7 +34,7 @@
 
 ---
 
-Legatum is a turn-based strategy game in the tradition of Civilization VI. You found cities, research through nine eras, raise armies, make and break alliances, and race your rivals for victory points. A full game takes three to six hours.
+Legatum is an original turn-based 4X strategy game built for players who enjoy hex-based empire builders—whether sprawling historical 4X games (*Old World*, *Humankind*, *Civilization*), streamlined tactical 4X (*Polytopia*), or public victory-point board games (*Twilight Imperium*)—while standing on its own rules. You found cities, research through nine eras, raise armies, make and break alliances, and race your rivals for victory points. A full game takes three to six hours.
 
 It is source-available (free for personal and non-commercial use) and in active development. It runs in the browser on a laptop or desktop, solo or online with friends. There is no stable release yet; see [Status](#status).
 
@@ -42,7 +42,7 @@ It is source-available (free for personal and non-commercial use) and in active 
 
 These are the design rules the project holds itself to. Where the game falls short of one, that is a bug.
 
-- **Familiar on purpose.** If you have played Civilization VI you already know the basics: found cities, pick research, queue production, fight on hexes. Where Legatum differs, the change is deliberate.
+- **Familiar on purpose.** If you have played turn-based 4X strategy games, you already know the basics: found cities, pick research, queue production, fight on hexes. Where Legatum differs—simultaneous turns, a public victory-point race, and an AI with zero bonuses—the change is deliberate.
 - **Nobody waits.** Turns are simultaneous. Every empire, human or AI, plans at the same time, and the engine resolves all the orders together in fixed stages.
 - **No hidden maths.** Yields, costs and combat strengths open into a breakdown. Attacks, advances and Peace offers show a forecast before you commit.
 - **The race is always visible.** Victory points (VP) are public from turn one. World Age cards, faction goals, world wonders and held rival capitals are on one screen, with who holds each. A team that holds its target for ten turns wins, so a leader is on a clock everyone can see.
@@ -222,4 +222,4 @@ Issues and pull requests are welcome from anyone. The maintainer decides what me
 
 Legatum's source code is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, educational, hobbyist, modding and non-commercial self-hosting use; commercial use requires a separate licence from Sam Corcos. All original artwork, cinematics, game writing and the Legatum name and branding are **All Rights Reserved** ([LICENSE-ART](LICENSE-ART), to the extent rights exist). Commits on `master` prior to the commit that first applies this licence remain available under their original MIT (code) and CC BY 4.0 (art) licences. The music and sound effects are third-party works (plus one original CC0 drone sound), spanning CC0, Public Domain (Musopen orchestral recordings), CC BY-SA 3.0 (from 0 A.D. by Wildfire Games, https://www.wildfiregames.com/, from Unknown Horizons and from the Warzone 2100 soundtracks by LupusMechanicus), and CC BY 4.0 or 3.0 (from FreeCol, Alexandr Zhelanov and Freesound), credited in [app/public/audio/CREDITS.md](app/public/audio/CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License. Dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Legatum is an independent project and is not affiliated with, endorsed by or derived from Sid Meier's Civilization, Take-Two Interactive Software, Inc. or Firaxis Games; "Civilization" is their trademark and is named only to describe the genre.
+Legatum is an independent original project and is not affiliated with, endorsed by, or derived from any third-party game or publisher. Any game titles mentioned above are trademarks of their respective owners and are cited solely to describe the broader strategy genre.
