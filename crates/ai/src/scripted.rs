@@ -1277,7 +1277,7 @@ impl ScriptedBrain {
         if self.difficulty != AiDifficulty::Easy {
             let attack_view =
                 projected_attack_view(&affordable, &orders, self.decisions.declare_and_strike > 0);
-            let air = crate::air::air_orders_with_prizes(
+            let air = crate::air::air_orders_with_offense(
                 &attack_view,
                 self.decisions.fighter_strike != 0,
                 self.decisions.air_marginal_strikes != 0,
@@ -1285,10 +1285,57 @@ impl ScriptedBrain {
                 self.decisions.air_defense,
                 self.decisions.air_rebase != 0,
                 self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+                (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             );
             let before = trace.before(&orders);
             extend_air(&mut orders, air);
             trace.stage("air", "", before, &orders);
+        }
+        // `air_offense` (bit 2): stop ground upgrades (Rifleman -> TrenchInfantry, Cavalry ->
+        // EarlyTank) from claiming spare Oil reserved for the initial Bomber wing once
+        // Flight/AirPower is known or underway.
+        if self.difficulty == AiDifficulty::Hard && (self.decisions.air_offense & 2) != 0 {
+            let air_ready = affordable
+                .research
+                .known
+                .contains(&legatum_core::TechId::AirPower)
+                || affordable.research.current == Some(legatum_core::TechId::AirPower);
+            if air_ready {
+                let own_bombers = affordable
+                    .aircraft
+                    .iter()
+                    .filter(|a| a.owner == affordable.me && legatum_core::data::is_bomber(a.kind))
+                    .count() as i32;
+                let reserve = (3 - own_bombers).max(0);
+                let mut spare = affordable
+                    .supply
+                    .iter()
+                    .find(|s| s.resource == legatum_core::Resource::Oil)
+                    .map_or(0, |s| s.spare);
+                if reserve > 0 {
+                    orders.retain(|o| {
+                        let Order::UpgradeUnit { unit } = o else {
+                            return true;
+                        };
+                        let Some(u) = affordable.units.iter().find(|u| u.id == *unit) else {
+                            return true;
+                        };
+                        let old_oil = legatum_core::resources::unit_need(u.kind)
+                            == Some(legatum_core::Resource::Oil);
+                        let new_oil = u.upgrade_to.is_some_and(|to| {
+                            legatum_core::resources::unit_need(to)
+                                == Some(legatum_core::Resource::Oil)
+                        });
+                        if new_oil && !old_oil {
+                            if spare <= reserve {
+                                return false;
+                            }
+                            spare -= 1;
+                        }
+                        true
+                    });
+                }
+            }
         }
         let before = trace.before(&orders);
         let mut orders = crate::supply::within_budget(&affordable, orders);
@@ -1470,7 +1517,7 @@ impl Brain for ScriptedBrain {
         }
         let attack_view =
             projected_attack_view(view, orders, self.decisions.declare_and_strike > 0);
-        let air = crate::air::air_orders_with_prizes(
+        let air = crate::air::air_orders_with_offense(
             &attack_view,
             self.decisions.fighter_strike != 0,
             self.decisions.air_marginal_strikes != 0,
@@ -1478,6 +1525,7 @@ impl Brain for ScriptedBrain {
             self.decisions.air_defense,
             self.decisions.air_rebase != 0,
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+            (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
         );
         extend_air(orders, air);
     }

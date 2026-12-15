@@ -222,6 +222,7 @@ pub(super) fn rebase(
     defense: i32,
     fighters_strike: bool,
     prize_guard: bool,
+    forward_rebase: bool,
 ) {
     let mut occupancy = std::collections::BTreeMap::<CityId, usize>::new();
     for a in &view.aircraft {
@@ -267,7 +268,7 @@ pub(super) fn rebase(
             })
         };
         let now = value(current);
-        let best = view
+        let mut best = view
             .cities
             .iter()
             .filter(|c| c.owner == view.me && c.id != current.id)
@@ -287,6 +288,51 @@ pub(super) fn rebase(
             .map(|c| (value(c), c.id))
             .filter(|(v, _)| evacuate || *v > now)
             .max_by_key(|(v, id)| (*v, std::cmp::Reverse(*id)));
+        // Forward-stage idle Bombers built in rear cities toward the nearest war-enemy (or rival)
+        // city so they can strike on the next turn.
+        if best.is_none() && forward_rebase && data::is_bomber(plane.kind) && now == 0 {
+            let hostile_dist = |base: &CityView| {
+                let war_min = view
+                    .cities
+                    .iter()
+                    .filter(|c| view.at_war(view.me, c.owner))
+                    .map(|c| base.pos.distance(c.pos))
+                    .min();
+                war_min.or_else(|| {
+                    view.cities
+                        .iter()
+                        .filter(|c| {
+                            !c.owner.is_barbarian()
+                                && !view.same_team(view.me, c.owner)
+                                && !view.allied(view.me, c.owner)
+                        })
+                        .map(|c| base.pos.distance(c.pos))
+                        .min()
+                })
+            };
+            if let Some(cur_dist) = hostile_dist(current) {
+                let cap = if view
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::StealthTechnology)
+                {
+                    data::STEALTH_AIR_BASE_CAP
+                } else {
+                    data::AIR_BASE_CAP
+                };
+                best = view
+                    .cities
+                    .iter()
+                    .filter(|c| c.owner == view.me && c.id != current.id)
+                    .filter(|c| occupancy.get(&c.id).copied().unwrap_or(0) < cap)
+                    .filter(|c| !endangered(view, c))
+                    .filter_map(|c| {
+                        let d = hostile_dist(c)?;
+                        (d < cur_dist).then_some((-d, c.id))
+                    })
+                    .max_by_key(|(neg_d, id)| (*neg_d, std::cmp::Reverse(*id)));
+            }
+        }
         if let Some((_, to)) = best {
             orders.retain(|o| !has_order(o));
             orders.push(Order::Rebase {

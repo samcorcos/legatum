@@ -734,4 +734,45 @@ describe('coalition tip', () => {
     // Without an upgrade plan, goldTip must not fire for moneyless Inca.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:gold');
   });
+
+  it('teaches building a Fighter or Air Defence when struck from the air, or researching Air Power', async () => {
+    const v = await game(40);
+    const city = mine(v);
+    const rival = v.players.find((p) => p.team !== v.team)!;
+    v.players = v.players.map((p) => ({ ...p, army: 50 }));
+    v.diplomacy.relations = v.diplomacy.relations.map((r) =>
+      [r.a, r.b].includes(v.team) && [r.a, r.b].includes(rival.team) ? { ...r, state: 'War' } : r);
+    const airStrike: Event = {
+      type: 'Battle',
+      attacker_owner: rival.id,
+      defender: { owner: v.me, kind: 'City', city: city.id },
+      at: city.pos,
+      air_strike: true,
+    } as unknown as Event;
+
+    // 1. When Fighter is buildable in the city, tip points to the city and rings build:Unit:Fighter.
+    const fighterOpt = { item: { kind: 'Unit', unit: 'Fighter' }, cost: 280, turns: 5, resource_blocker: null };
+    city.detail = { ...city.detail!, options: [fighterOpt as never, ...city.detail!.options] };
+    const buildTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
+    expect(buildTip.id).toBe(`tip:airDefense:${rival.id}`);
+    expect(buildTip.title).toBe('Defend against air strikes');
+    expect(buildTip.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
+
+    // 2. Suppressed once a Fighter is queued or owned.
+    const queued: Order[] = [{ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Fighter' } }];
+    expect(strategyTip(v, {}, false, null, queued, null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'Fighter', city: city.id, hp: 100 } as never];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+    v.aircraft = [];
+
+    // 3. Without a buildable Fighter or Air Defence, points to Air Power research (quiet when already researching it).
+    city.detail = { ...city.detail!, options: city.detail!.options.filter((o) => o.item.kind !== 'Unit' || o.item.unit !== 'Fighter') };
+    v.research.known = v.research.known.filter((t) => t !== 'AirPower' && t !== 'GuidedMissiles');
+    v.research.current = 'Masonry' as never;
+    const resTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
+    expect(resTip.id).toBe(`tip:airDefense:${rival.id}`);
+    expect(resTip.title).toContain('Air Power');
+    v.research.current = 'AirPower' as never;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+  });
 });
