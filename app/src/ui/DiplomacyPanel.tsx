@@ -1021,9 +1021,9 @@ export function DiplomacyPanel() {
               <span className="diplo-empty-emblem" aria-hidden="true">
                 <TreatyEmblem kind="Peace" size={44} />
               </span>
-              <h3 className="diplo-empty-title">No Envoys at Court Yet</h3>
+              <h3 className="diplo-empty-title">No empires met yet</h3>
               <StarDivider className="diplo-empty-divider" />
-              <p className="muted">No other empires met yet. Explore the map to make contact and open diplomatic channels.</p>
+              <p className="muted">Explore the map to meet other empires.</p>
             </div>
           </div>}
           {errs.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
