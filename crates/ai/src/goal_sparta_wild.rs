@@ -99,7 +99,12 @@ impl Planner<'_> {
         if early && !veteran {
             return 0;
         }
-        goals::spec(Faction::Sparta).vp as i32 * 150
+        let mult = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            300
+        } else {
+            150
+        };
+        goals::spec(Faction::Sparta).vp as i32 * mult
     }
 
     /// Sparta military trained in an Agoge city start a level higher, closer to the level
@@ -133,7 +138,11 @@ impl Planner<'_> {
             .collect();
         if need == 0
             || veterans.len() < need
-            || !goal_actions::retire_window(self.view(), self.decisions.goal_open_end > 0)
+            || !goal_actions::retire_window(
+                self.view(),
+                self.decisions.goal_open_end > 0,
+                self.difficulty == legatum_core::AiDifficulty::Hard,
+            )
         {
             return;
         }

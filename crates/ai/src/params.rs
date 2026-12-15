@@ -894,7 +894,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(85, 58, 95, 95, 60);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
@@ -1002,23 +1002,35 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
 /// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("approach_scout", 1),
+    ("army_hard_extra", 4),
+    ("army_item_bonus", 100),
     ("army_military_bonus", 0),
     ("campaign_march_patience", 12),
     ("campaign_wall_cost", 120),
+    ("chain_press", 1),
     ("conquest_min_cities", 0),
     ("contain_march_outlook", 1),
     ("contain_stack_weight", 35),
     ("early_campaign_muster", 1),
+    ("early_campaign_value", 160),
+    ("early_prize_opening", 1),
     ("engaged_assault_keep", 1),
+    ("era_entry_percent", 45),
     ("infantry_bonus", 100),
+    ("lone_city_strike", 1),
+    ("open_followup", 1),
     ("planned_stage", 1),
     ("production_building_percent", 120),
     ("research_economy_percent", 110),
     ("research_science_percent", 115),
-    ("second_front_temperament", 25),
+    ("second_front_temperament", -35),
     ("sparta_conquest_bundle", 0),
-    ("sparta_march_min_hp", 50),
+    ("sparta_march_min_hp", 20),
+    ("strike_eagerness", 30),
+    ("surplus_purchase_percent", 200),
     ("target_wall_cost", 180),
+    ("walled_prize", 1),
+    ("walls_near_enemy_bonus", 150),
     ("war_shrine_drive", 1),
 ];
 
@@ -2184,7 +2196,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                25
+                -35
             );
         }
 
@@ -2226,7 +2238,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                25
+                -35
             );
         }
 
@@ -2290,7 +2302,7 @@ mod tests {
             legacy_untouched
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            25
+            -35
         );
 
         // (b) Renamed pre-PR dump
@@ -2321,7 +2333,7 @@ mod tests {
             legacy_renamed
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            25
+            -35
         );
 
         // (c) Pre-PR dump with one `faction_overrides` entry
@@ -2355,7 +2367,7 @@ mod tests {
             legacy_with_fo
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            25
+            -35
         );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.
@@ -2490,9 +2502,9 @@ mod tests {
             &legacy,
         )
         .planner_decisions();
-        assert_eq!(sd.sparta_march_min_hp, 50);
-        assert_eq!(sd.recover_hp, 50);
-        assert_eq!(sd.army_hard_extra, 2);
+        assert_eq!(sd.sparta_march_min_hp, 20);
+        assert_eq!(sd.recover_hp, 20);
+        assert_eq!(sd.army_hard_extra, 4);
         let rd =
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
