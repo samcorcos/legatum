@@ -59,8 +59,8 @@
   /* Ping (a game with a human teammate) stands above the world map button, at the map's right edge. */
   .game .right-sidebar > .ping-row { position: absolute; right: 8px; bottom: calc(var(--lens-bottom) + 60px); max-width: calc(100% - 16px); justify-content: flex-end; padding: 0; background: none; border: 0; }
   .game .ping-row .btn { min-height: 44px; }
-  .phone-targeting { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
-  .phone-targeting .link { min-height: 44px; padding: 0 4px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+  .phone-targeting, .phone-order-status { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+  :is(.phone-targeting, .phone-order-status) .link { flex: none; min-height: 44px; padding: 0 4px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
   .game .right-sidebar > .ping-row { width: max-content; }
   .game .right-sidebar > .ping-row .ping-hint { text-align: right; }
   /* Only its buttons take taps: the row's empty width and the hint must not swallow the map tap that places the ping. */

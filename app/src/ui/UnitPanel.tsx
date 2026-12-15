@@ -224,7 +224,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
-  const lead = unitLead({ leads: leads && pending?.type !== 'DisbandUnit', scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
+  const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
@@ -267,7 +267,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
       ...(lead === 'promote' ? [{ key: 'promote', el: (p: boolean) => <button key="promote" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished}
         onClick={() => useGame.getState().set({ promotionModalOpen: true, mode: 'normal' })}>Promote</button> }] : []),
-      ...(lead === 'move' || lead === 'ranged' ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
+      ...(lead === 'move' || lead === 'ranged' || (movePrimary && !locked && !!pending) ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
       ...(canShoot && !doomed && !pending ? [{ key: 'ranged', el: (p: boolean) => <button key="ranged" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button> }] : []),
       ...(lead === 'upgrade' && upgrade ? [{ key: 'upgrade', el: (p: boolean) => <button key="upgrade" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button> }] : []),
       ...(lead === 'siege' ? [{ key: 'siege', el: (p: boolean) => <button key="siege" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeSiege'} onClick={siegeSelected}>Siege</button> }] : []),
@@ -302,6 +302,12 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <button type="button" className="btn danger" disabled={view.finished} aria-pressed={disbanding} onClick={() => disbandSelected(false)}>Disband</button>
           {disbanding && <button type="button" className="btn" disabled={view.finished} onClick={cancelSelected}>Cancel order</button>}
         </div>
+      )}
+      {pending && !over && !disbanding && (
+        <p className="hint phone-order-status" data-testid="phone-order-status">
+          <span>{status}</span>
+          <button type="button" className="link" disabled={view.finished} onClick={cancelSelected}>Cancel order</button>
+        </p>
       )}
       {ordered.map((b) => b.el(b.key === lead))}
       {readyToFound && cityUpkeepForecast(view) && <small className="phone-action-why prod-upkeep paid"><Amounts text={cityUpkeepForecast(view)!} /></small>}

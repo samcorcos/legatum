@@ -889,3 +889,51 @@ it('phone peek surfaces Disband and Cancel order for the bankruptcy-targeted uni
     vi.useRealTimers();
   }
 });
+
+it('shows queued order status + Cancel order and drops primary Move on phone peek for Move, RangedAttack, and Fortify', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
+  const targetHex = { q: unit.pos.q + 1, r: unit.pos.r };
+  const cases: Array<{ label: string; order: import('../types').Order }> = [
+    { label: 'Move', order: { type: 'MoveUnit', unit: unit.id, to: targetHex } },
+    { label: 'RangedAttack', order: { type: 'RangedAttack', unit: unit.id, target: targetHex } },
+    { label: 'Fortify', order: { type: 'SleepUnit', unit: unit.id, until_healed: false } },
+  ];
+
+  for (const { order } of cases) {
+    useGame.setState({ client, views: [view], humans: [0], orders: [[order]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    // Read full card status for parity check.
+    act(() => root.render(<UnitPanel unit={unit} view={view} />));
+    const fullStatus = container.querySelector('.up-status')?.textContent?.trim();
+    expect(fullStatus).toBeTruthy();
+
+    // Phone peek: zero primary buttons, status line matches full card, quiet Cancel order button present.
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('.phone-primary-actions .btn.primary')).toBeNull();
+    expect(container.querySelector('.phone-primary-actions [data-primary-action]')).toBeNull();
+    const statusRow = container.querySelector('[data-testid="phone-order-status"]');
+    expect(statusRow).not.toBeNull();
+    expect(statusRow!.textContent).toContain(fullStatus!);
+    const cancelBtn = statusRow!.querySelector<HTMLButtonElement>('button.link');
+    expect(cancelBtn?.textContent?.trim()).toBe('Cancel order');
+
+    // Tapping Cancel order removes the order and restores the Move primary button.
+    act(() => cancelBtn!.click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+    expect(container.querySelector('[data-testid="phone-order-status"]')).toBeNull();
+    expect(container.querySelector('.phone-primary-actions .btn.primary')?.textContent?.trim()).toBe('Move or attack');
+  }
+
+  // DisbandUnit keeps its own disband row without duplicating phone-order-status.
+  useGame.setState({ client, views: [view], humans: [0], orders: [[{ type: 'DisbandUnit', unit: unit.id }]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  expect(container.querySelector('[data-testid="phone-order-status"]')).toBeNull();
+  expect(container.querySelector('.phone-disband-row')).not.toBeNull();
+
+  // A pending promotion choice still leads even when an order is queued.
+  const promoUnit = { ...unit, promotion_choices: [{ id: 'ShieldWall', name: 'Shield Wall', description: '+15% defense' }] } as unknown as typeof unit;
+  useGame.setState({ client, views: [view], humans: [0], orders: [[{ type: 'MoveUnit', unit: unit.id, to: targetHex }]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={promoUnit} view={view} peek />));
+  expect(container.querySelector('.phone-primary-actions .btn.primary')?.textContent?.trim()).toBe('Promote');
+  expect(container.querySelector('[data-testid="phone-order-status"]')).not.toBeNull();
+});
