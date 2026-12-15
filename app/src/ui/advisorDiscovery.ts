@@ -259,7 +259,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const teamHasNoGold = (team: number) => v.players.some((p) => p.team === team && p.alive && isNoGoldPlayer(v, p.id));
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
-  if (!ctx.phone && !ctx.selection && metRival != null && available('diplomacy')) {
+  if (!ctx.selection && metRival != null && available('diplomacy')) {
     const rivalName = empireTitle(v, metRival);
     const noGold = isNoGoldPlayer(v) || teamHasNoGold(metRival);
     const why = dealsOn(v)
@@ -267,12 +267,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           ? 'Open Diplomacy to check relations, offer Peace, Open Borders or an Alliance, or declare War.'
           : 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.')
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
-    const instruction = ctx.touch
-      ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
-      : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
+    const instruction = ctx.phone
+      ? `Tap the Victory race, then Diplomacy on ${rivalName}.`
+      : ctx.touch
+        ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
+        : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
-  if (!ctx.phone && !ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
+  if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
     const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
       .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
@@ -286,9 +288,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
       const noGold = isNoGoldPlayer(v) || teamHasNoGold(dealRival);
-      const instruction = ctx.touch
-        ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
-        : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
+      const instruction = ctx.phone
+        ? `Tap the Victory race, Diplomacy on ${rivalName}, then Make a deal.`
+        : ctx.touch
+          ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
+          : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
       const why = noGold
         ? (peaceOnly
             ? 'Offer Peace or trade strategic resources in Diplomacy.'
@@ -301,7 +305,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }
   }
-  if (!ctx.phone && !ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
+  if (!ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
     const aiDealRivals = (v.diplomacy?.met ?? []).filter((team) => {
       if (team === v.team) return false;
       const members = v.players.filter((p) => p.team === team && p.alive);
@@ -310,9 +314,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
     if (aiDealRivals.length >= 2) {
-      const instruction = ctx.touch
-        ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
-        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
+      const instruction = ctx.phone
+        ? 'Tap the Victory race, Diplomacy on any empire, then Quick deals.'
+        : ctx.touch
+          ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
+          : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',

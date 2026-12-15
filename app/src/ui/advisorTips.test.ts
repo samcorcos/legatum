@@ -651,7 +651,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
     v.diplomacy.met = [...v.diplomacy.met, leader];
     // Touch: there is no rivals list on screen, so the step opens Diplomacy from the menu.
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Open Diplomacy from the menu and tap .+, then tap Make a deal and pick Alliance\.$/);
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[0].instruction).toMatch(/^Open the Victory race and tap Diplomacy on .+, then tap Make a deal and pick Alliance\.$/);
     // Below half the target there is no race leader to name.
     lead(v, leader, 9);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);

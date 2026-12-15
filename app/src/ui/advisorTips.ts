@@ -616,7 +616,7 @@ function raceLeader(v: PlayerView): TeamStanding | null {
 const leads = (v: PlayerView, s: TeamStanding) => `Race leader: ${empireTitle(v, s.team)}, ${s.vp} of ${s.target} VP.`;
 // One step, as the deals lesson: the card hides while Diplomacy is open, so a second step there would never show.
 const diplomacyStep = (touch: boolean, team: TeamId, name: string, then: string): AdvisorStep[] => [
-  { instruction: touch ? `Open Diplomacy from the menu and tap ${name}, then ${then}.` : `Click ${name} in the rivals list, then ${then}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } }];
+  { instruction: touch ? `Open the Victory race and tap Diplomacy on ${name}, then ${then}.` : `Click ${name} in the rivals list, then ${then}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } }];
 
 /** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
 function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {

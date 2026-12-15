@@ -258,7 +258,7 @@ it('follows the visible disclosure and then the requested production action', ()
   expect(stepInstruction({ instruction: 'Tap Build.', target: build }, targetElement(build))).toContain('Open the highlighted row');
 });
 
-it('targets desktop Diplomacy and leaves the phone lesson without a ring', () => {
+it('targets desktop Diplomacy and phone Score ledger / Victory race', () => {
   const desktop = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.textContent).toBe('Diplomacy');
   desktop.unmount();
@@ -270,12 +270,16 @@ it('targets desktop Diplomacy and leaves the phone lesson without a ring', () =>
   city.occupation_lock = rival.id;
   view.turn = 5;
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
-  render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
+  const phone = render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
   expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
-  expect(targetElement({ kind: 'control', name: 'diplomacy' })).toBeNull();
-  expect(screen.queryByTestId('advisor-ring')).toBeNull();
+  expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('phone-vp-strip');
+  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('phone-vp-strip');
+  phone.unmount();
+  render(<button className="btn slp-diplomacy" data-rival-team={String(rival.team)}>Diplomacy · War</button>);
+  expect(targetElement({ kind: 'control', name: 'diplomacy' })?.textContent).toBe('Diplomacy · War');
+  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.textContent).toBe('Diplomacy · War');
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {

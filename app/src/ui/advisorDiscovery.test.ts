@@ -577,6 +577,12 @@ describe('feature discovery', () => {
     // Touch phrasing avoids "Click ... leader ribbon".
     expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})!.steps[0].instruction).toContain('Tap');
 
+    // Phone phrasing routes through the Victory race Score ledger.
+    const phoneAdvice = discoverySuggestion({ ...ctx, touch: true, phone: true }, seen, [], {});
+    expect(phoneAdvice?.id).toBe('diplomacy');
+    expect(phoneAdvice!.steps[0].instruction).toContain('Victory race');
+    expect(phoneAdvice!.steps[0].instruction).toContain('Diplomacy on');
+
     // Suppressed when a unit/city is selected, when seen/skipped, or once a diplomatic order is queued.
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: view.units[0].id } }, seen, [], {})?.id).not.toBe('diplomacy');
     expect(discoverySuggestion(ctx, [...seen, 'diplomacy'], [], {})?.id).not.toBe('diplomacy');
