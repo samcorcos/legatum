@@ -1,4 +1,4 @@
-/* The Cities overview (CitiesOverview.tsx): a framed parchment-and-brass imperial ledger over the map. */
+/* The Cities overview (CitiesOverview.tsx): a framed ledger dialog over the map. */
 dialog.co-sheet {
   position: fixed;
   inset: 0;
@@ -12,7 +12,7 @@ dialog.co-sheet {
   height: fit-content;
   min-height: min(320px, 58dvh);
   max-height: min(760px, 86dvh);
-  border: 1.5px solid color-mix(in srgb, var(--gilt, #8f6f1c) 68%, var(--frame));
+  border: 1.5px solid var(--frame);
   border-radius: 6px;
   box-shadow:
     0 24px 64px rgba(20, 14, 8, 0.48),
@@ -23,7 +23,7 @@ dialog.co-sheet::after {
   content: '';
   position: absolute;
   inset: 4px;
-  border: 1px solid color-mix(in srgb, var(--gilt, #8f6f1c) 38%, var(--rule));
+  border: 1px solid var(--rule-2);
   border-radius: 3px;
   pointer-events: none;
   z-index: 5;
@@ -45,7 +45,7 @@ dialog.co-sheet::backdrop {
   gap: 16px;
   padding: 15px 24px 13px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--tip-bg) 90%, var(--panel-2)), var(--panel));
-  border-bottom: 1px solid color-mix(in srgb, var(--gilt, #8f6f1c) 36%, var(--rule-2));
+  border-bottom: 1px solid var(--rule-2);
 }
 .co-brand {
   display: flex;
@@ -90,19 +90,8 @@ dialog.co-sheet::backdrop {
 }
 .co-close {
   flex: none;
-  min-height: 34px;
-  padding: 4px 12px;
-  border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--gilt, #8f6f1c) 55%, var(--rule-2));
-  background: var(--tip-bg);
-  color: var(--ink);
-  gap: 8px;
-}
-@media (hover: hover) {
-  .co-close:hover {
-    background: var(--panel-2);
-    border-color: var(--gilt, var(--frame));
-  }
+  padding: 4px 8px;
+  gap: 6px;
 }
 
 /* ---------- Automation Toolbar Strip ---------- */
@@ -198,7 +187,7 @@ dialog.co-sheet::backdrop {
   padding: 0;
   text-align: left;
   background: color-mix(in srgb, var(--panel-2) 92%, var(--panel-3));
-  border-bottom: 1.5px solid color-mix(in srgb, var(--gilt, #8f6f1c) 38%, var(--rule-2));
+  border-bottom: 1.5px solid var(--rule-2);
 }
 .co-sort {
   display: inline-flex;
@@ -264,7 +253,7 @@ dialog.co-sheet::backdrop {
 }
 @media (hover: hover) {
   .co-table tbody tr:hover > * {
-    background: color-mix(in srgb, var(--gilt, #8f6f1c) 10%, var(--tip-bg));
+    background: color-mix(in srgb, var(--accent) 6%, var(--panel));
   }
   .co-table tbody tr:hover .co-chevron {
     color: var(--accent);
@@ -340,7 +329,7 @@ dialog.co-sheet::backdrop {
 }
 .co-capital {
   display: inline-flex;
-  color: var(--gilt, var(--accent));
+  color: var(--accent);
 }
 .co-pop,
 .co-def {
@@ -420,7 +409,7 @@ dialog.co-sheet::backdrop {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--y-production, #965020), #c27b2d);
+  background: var(--y-production);
 }
 .co-idle {
   display: inline-flex;
@@ -458,7 +447,7 @@ dialog.co-sheet::backdrop {
 
 /* Egypt's Royal Tomb: every city is stopped while the work is on. */
 .co-tomb .co-build-top svg {
-  color: var(--gilt, #8f6f1c);
+  color: var(--y-gold);
 }
 .co-tomb-count {
   color: var(--ink-2);
