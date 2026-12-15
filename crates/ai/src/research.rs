@@ -515,6 +515,11 @@ impl Planner<'_> {
             {
                 450
             }
+            TechId::IronWorking
+                if self.faction == legatum_core::Faction::Germany && self.hard_defense() =>
+            {
+                200
+            }
             TechId::Mathematics
                 if self.faction == legatum_core::Faction::Rome
                     && self.hard_defense()

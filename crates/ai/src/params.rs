@@ -900,7 +900,7 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
-pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(85, 65, 95, 100, 45);
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(80, 62, 95, 100, 25);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
@@ -1036,26 +1036,21 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
 /// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
     ("army_hard_extra", 2),
-    ("army_war_extra", 2),
-    ("chain_press", 1),
     ("conquest_min_cities", 3),
-    ("industry_tech_bonus", 100),
-    ("open_followup", 1),
-    ("peace_credibility", 360),
-    ("production_building_percent", 120),
-    ("production_military_percent", 115),
-    ("production_settler_percent", 120),
+    ("industry_tech_bonus", 150),
+    ("peace_credibility", 420),
+    ("peace_lean", 30),
+    ("production_building_percent", 125),
     ("recover_hp", 50),
     ("research_economy_percent", 115),
     ("research_science_percent", 115),
     ("second_front_temperament", -50),
     ("settler_chain_priority", 1200),
     ("settler_min_site_score", 40),
-    ("settler_open_cities", 6),
+    ("settler_open_cities", 5),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 240),
-    ("unit_preservation", 135),
-    ("walled_prize", 1),
+    ("surplus_purchase_percent", 220),
+    ("unit_preservation", 140),
     ("walls_near_enemy_bonus", 150),
     ("war_siege", 220),
 ];
