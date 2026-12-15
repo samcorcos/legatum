@@ -226,6 +226,12 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
   const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile });
+  // Keep the choice of which action to show in the phone peek list separate from whether it gets the primary fill:
+  // queued non-disband orders still show Move/Upgrade/Siege as quiet replacements, while DisbandUnit keeps its own row.
+  const peekSlot = pending && pending.type !== 'DisbandUnit'
+    ? unitLead({ leads, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
+      preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile })
+    : lead;
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
@@ -267,10 +273,10 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
     const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
       ...(lead === 'promote' ? [{ key: 'promote', el: (p: boolean) => <button key="promote" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished}
         onClick={() => useGame.getState().set({ promotionModalOpen: true, mode: 'normal' })}>Promote</button> }] : []),
-      ...(lead === 'move' || lead === 'ranged' || (movePrimary && !locked && !!pending) ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
+      ...(peekSlot === 'move' || peekSlot === 'ranged' ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
       ...(canShoot && !doomed && !pending ? [{ key: 'ranged', el: (p: boolean) => <button key="ranged" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button> }] : []),
-      ...(lead === 'upgrade' && upgrade ? [{ key: 'upgrade', el: (p: boolean) => <button key="upgrade" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button> }] : []),
-      ...(lead === 'siege' ? [{ key: 'siege', el: (p: boolean) => <button key="siege" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeSiege'} onClick={siegeSelected}>Siege</button> }] : []),
+      ...(peekSlot === 'upgrade' && upgrade ? [{ key: 'upgrade', el: (p: boolean) => <button key="upgrade" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button> }] : []),
+      ...(peekSlot === 'siege' ? [{ key: 'siege', el: (p: boolean) => <button key="siege" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeSiege'} onClick={siegeSelected}>Siege</button> }] : []),
       ...(unit.kind === 'Scout' && canAutoExplore(unit.kind) && !locked ? [{ key: 'explore', el: (p: boolean) => <button key="explore" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={exploring}
         onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button> }] : []),
       { key: canFound ? 'found' : 'rest', el: (p: boolean) => <button key="rest" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished || !!foundBlocked}
@@ -285,7 +291,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
         onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button> }] : []),
       { key: 'skip', el: () => <button key="skip" className="btn" disabled={view.finished} aria-pressed={pending?.type === 'SkipUnit'} onClick={skipSelected}>Skip this turn</button> },
     ];
-    const first = buttons.findIndex((b) => b.key === lead);
+    const first = buttons.findIndex((b) => b.key === (lead ?? peekSlot));
     const ordered = first > 0 ? [buttons[first]!, ...buttons.filter((_, i) => i !== first)] : buttons;
     const bankruptcy = view.economy.bankruptcy;
     const disbanding = pending?.type === 'DisbandUnit';
