@@ -223,3 +223,51 @@ it('waits for the exact online Buy validation and ignores stale and cancelled re
   expect(feel.invalid).toHaveBeenCalledTimes(1);
   expect(useGame.getState().error).toBe('Buy is blocked');
 });
+
+it('keeps a still-valid online warning through edits and clears it on server-validated cancellation', async () => {
+  const { socket } = await onlineGame();
+  useGame.getState().editOrders(() => [{ type: 'BuyItem', city: 3, item: { kind: 'Unit', unit: 'Spearman' } }], 'purchase');
+  const errors = [{ index: 0, message: 'Buy is blocked' }];
+  socket.push({ type: 'validation', errors });
+  expect(useGame.getState().error).toBe('Buy is blocked');
+
+  // Editing another order must not clear the still-valid warning on the transient empty client errors.
+  useGame.getState().editOrders((o) => [...o, { type: 'SleepUnit', unit: 1 }]);
+  socket.push({ type: 'validation', errors });
+  expect(useGame.getState().errors[0]).toEqual(errors);
+  expect(useGame.getState().error).toBe('Buy is blocked');
+
+  // Canceling the invalid order clears the warning once the server confirms the current order list is valid.
+  useGame.getState().editOrders(() => [{ type: 'SleepUnit', unit: 1 }]);
+  socket.push({ type: 'validation', errors: [] });
+  expect(useGame.getState().errors[0]).toEqual([]);
+  expect(useGame.getState().error).toBeNull();
+});
+
+it('ignores stale online validation replies and preserves unrelated top-level errors', async () => {
+  const { socket } = await onlineGame();
+  const buyErrors = [{ index: 0, message: 'Buy is blocked' }];
+  useGame.getState().editOrders(() => [{ type: 'BuyItem', city: 3, item: { kind: 'Unit', unit: 'Spearman' } }], 'purchase');
+  socket.push({ type: 'validation', errors: buyErrors });
+  expect(useGame.getState().error).toBe('Buy is blocked');
+
+  // Two rapid edits: cancel, then re-add the invalid order before the first reply arrives.
+  useGame.getState().editOrders(() => []);
+  useGame.getState().editOrders(() => [{ type: 'BuyItem', city: 3, item: { kind: 'Unit', unit: 'Spearman' } }]);
+  // Stale empty reply for the superseded `[]` list must not clear the warning.
+  socket.push({ type: 'validation', errors: [] });
+  expect(useGame.getState().error).toBe('Buy is blocked');
+  // Current reply for the re-added order confirms the warning stays visible.
+  socket.push({ type: 'validation', errors: buyErrors });
+  expect(useGame.getState().errors[0]).toEqual(buyErrors);
+  expect(useGame.getState().error).toBe('Buy is blocked');
+
+  // An unrelated top-level server error must survive a subsequent empty validation reply.
+  socket.push({ type: 'error', message: 'Turn save failed' });
+  expect(useGame.getState().error).toBe('Turn save failed');
+  useGame.getState().editOrders(() => []);
+  socket.push({ type: 'validation', errors: [] });
+  expect(useGame.getState().errors[0]).toEqual([]);
+  expect(useGame.getState().error).toBe('Turn save failed');
+});
+
