@@ -1,9 +1,8 @@
-/* Diplomacy modal (DiplomacyPanel.tsx): framed parchment-and-brass diplomatic chamber over a
+/* Diplomacy modal (DiplomacyPanel.tsx): framed Atlas parchment diplomatic chamber over a
    dimmed live map backdrop on desktop (full-bleed on phones), master-detail layout (living empires
    left, pending offers & selected empire right), and shared diplomacy identity/badge rules. */
 
 dialog.diplomacy-takeover {
-  --diplo-brass: #9a7a3a;
   position: fixed;
   inset: 0;
   margin: auto;
@@ -19,7 +18,7 @@ dialog.diplomacy-takeover {
   border-radius: 6px;
   box-shadow:
     inset 0 0 0 3px var(--panel),
-    inset 0 0 0 4px color-mix(in srgb, var(--diplo-brass) 68%, var(--rule-2)),
+    inset 0 0 0 4px color-mix(in srgb, var(--frame) 68%, var(--rule-2)),
     0 24px 64px rgba(24, 17, 10, 0.5),
     0 6px 20px rgba(24, 17, 10, 0.25);
   animation: fade 0.18s ease both;
@@ -41,7 +40,7 @@ dialog.diplomacy-takeover::backdrop {
   align-items: center;
   gap: 20px;
   padding: 12px 22px 11px;
-  border-bottom: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--rule-2));
+  border-bottom: 1px solid color-mix(in srgb, var(--frame) 45%, var(--rule-2));
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--tip-bg) 82%, var(--panel)),
@@ -63,13 +62,11 @@ dialog.diplomacy-takeover::backdrop {
 .diplo-close {
   flex: none;
   margin-left: auto;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 72%, var(--frame));
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--tip-bg) 88%, var(--panel));
+  border: 0;
+  background: transparent;
   color: var(--ink);
-  padding: 5px 12px;
+  padding: 4px 8px;
   min-height: 32px;
-  box-shadow: 0 1px 0 rgba(43, 36, 25, 0.12);
 }
 
 /* Tabs: refined segmented pill bar */
@@ -79,7 +76,7 @@ dialog.diplomacy-takeover::backdrop {
   gap: 2px;
   margin: 0 0 0 4px;
   padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 45%, var(--rule-2));
   border-radius: 999px;
   background: color-mix(in srgb, var(--panel-3) 68%, var(--panel));
   box-shadow: inset 0 1px 2px rgba(43, 36, 25, 0.09);
@@ -96,7 +93,7 @@ dialog.diplomacy-takeover::backdrop {
   cursor: pointer;
 }
 .diplomacy-tabs [role="tab"][aria-selected="true"] {
-  border-color: color-mix(in srgb, var(--diplo-brass) 55%, var(--frame));
+  border-color: var(--frame);
   background: var(--primary-bg);
   color: var(--primary-ink);
   box-shadow: 0 1px 3px rgba(43, 36, 25, 0.24);
@@ -134,8 +131,7 @@ dialog.diplomacy-takeover::backdrop {
     color: var(--ink);
   }
   .diplomacy-panel .diplo-close:hover:not(:disabled) {
-    background: var(--tip-bg);
-    border-color: var(--diplo-brass);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
     color: var(--ink);
   }
 }
@@ -163,7 +159,7 @@ dialog.diplomacy-takeover::backdrop {
   flex-direction: column;
   gap: 10px;
   padding: 16px 16px 18px;
-  border-right: 1px solid color-mix(in srgb, var(--diplo-brass) 42%, var(--rule-2));
+  border-right: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2));
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--panel-2) 78%, var(--panel-3) 22%),
@@ -202,12 +198,12 @@ dialog.diplomacy-takeover::backdrop {
   max-width: 440px;
   padding: 28px 32px;
   text-align: center;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 52%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 52%, var(--rule-2));
   border-radius: 6px;
   background: linear-gradient(180deg, var(--tip-bg), color-mix(in srgb, var(--panel) 88%, var(--tip-bg)));
   box-shadow:
     inset 0 0 0 3px var(--tip-bg),
-    inset 0 0 0 4px color-mix(in srgb, var(--diplo-brass) 28%, transparent),
+    inset 0 0 0 4px color-mix(in srgb, var(--frame) 28%, transparent),
     0 4px 16px rgba(43, 36, 25, 0.07);
 }
 .diplo-empty-emblem {
@@ -217,7 +213,7 @@ dialog.diplomacy-takeover::backdrop {
   height: 60px;
   margin-bottom: 10px;
   border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 52%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 52%, var(--rule-2));
   background: color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg));
   box-shadow: inset 0 1px 2px rgba(43, 36, 25, 0.08);
 }
@@ -241,7 +237,7 @@ dialog.diplomacy-takeover::backdrop {
   justify-content: space-between;
   gap: 10px;
   padding: 9px 14px;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 30%, var(--rule));
+  border: 1px solid color-mix(in srgb, var(--frame) 30%, var(--rule));
   border-radius: 5px;
   background: color-mix(in srgb, var(--panel-2) 48%, var(--panel));
 }
@@ -264,7 +260,7 @@ dialog.diplomacy-takeover::backdrop {
 .relations-scroll {
   overflow: auto;
   max-width: 100%;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 42%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2));
   border-radius: 6px;
   background: var(--tip-bg);
   box-shadow: 0 2px 8px rgba(43, 36, 25, 0.06);
@@ -327,8 +323,8 @@ dialog.diplomacy-takeover::backdrop {
 }
 .offer-card {
   padding: 16px 20px;
-  border: 1px solid color-mix(in srgb, var(--empire, var(--diplo-brass)) 38%, var(--rule-2));
-  border-left: 4px solid var(--empire, var(--diplo-brass));
+  border: 1px solid color-mix(in srgb, var(--empire, var(--primary-bg)) 38%, var(--rule-2));
+  border-left: 4px solid var(--empire, var(--primary-bg));
   border-radius: 6px;
   background: color-mix(in srgb, var(--empire, transparent) 6%, var(--tip-bg));
   box-shadow: 0 2px 8px rgba(43, 36, 25, 0.08);
@@ -370,7 +366,7 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-rules {
   margin-top: auto;
   padding: 6px 12px;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 40%, var(--rule));
+  border: 1px solid color-mix(in srgb, var(--frame) 40%, var(--rule));
   border-radius: 5px;
   background: color-mix(in srgb, var(--tip-bg) 74%, var(--panel));
   box-shadow: 0 1px 2px rgba(43, 36, 25, 0.05);
@@ -384,7 +380,7 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-blocked-reason { margin: 8px 0; padding: 8px 12px; font-size: 13px; color: var(--ink-2); border-left: 3px solid var(--rule-2); background: color-mix(in srgb, var(--rule) 18%, transparent); }
 .sent-offer {
   padding: 13px 16px;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 35%, var(--rule));
+  border: 1px solid color-mix(in srgb, var(--frame) 35%, var(--rule));
   border-radius: 6px;
   background: color-mix(in srgb, var(--tip-bg) 80%, var(--panel));
   box-shadow: 0 1px 4px rgba(43, 36, 25, 0.06);
@@ -414,10 +410,10 @@ dialog.diplomacy-takeover::backdrop {
 /* Measured with the largest legal amount: four digits plus the spinner fit. */
 .gift-control .gift-forecast { flex-basis: 100%; margin: 0; }
 .empire-row.open {
-  border: 1px solid color-mix(in srgb, var(--empire, var(--diplo-brass)) 42%, var(--rule-2));
-  border-left: 4px solid var(--empire, var(--diplo-brass));
+  border: 1px solid color-mix(in srgb, var(--empire, var(--primary-bg)) 42%, var(--rule-2));
+  border-left: 4px solid var(--empire, var(--primary-bg));
   padding-left: 10px;
-  background: color-mix(in srgb, var(--empire, var(--diplo-brass)) 9%, var(--tip-bg));
+  background: color-mix(in srgb, var(--empire, var(--primary-bg)) 9%, var(--tip-bg));
   box-shadow: 0 1px 4px rgba(43, 36, 25, 0.09);
 }
 .empire-pick {
@@ -445,7 +441,7 @@ dialog.diplomacy-takeover::backdrop {
 @media (hover: hover) {
   .empire-row:not(.open):not(.unmet-summary):hover {
     background: color-mix(in srgb, var(--tip-bg) 68%, transparent);
-    border-color: color-mix(in srgb, var(--diplo-brass) 28%, var(--rule));
+    border-color: color-mix(in srgb, var(--frame) 28%, var(--rule));
   }
   .empire-pick:hover .empire-pick-name {
     color: var(--accent);
@@ -462,8 +458,8 @@ dialog.diplomacy-takeover::backdrop {
 /* Right stage: Selected Empire Detail plate */
 .empire-detail {
   padding: 18px 22px 22px;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 42%, var(--rule-2));
-  border-top: 3px solid var(--empire, var(--diplo-brass));
+  border: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2));
+  border-top: 3px solid var(--empire, var(--primary-bg));
   border-radius: 6px;
   background: var(--tip-bg);
   box-shadow: 0 2px 10px rgba(43, 36, 25, 0.07);
@@ -607,7 +603,7 @@ dialog.diplomacy-takeover::backdrop {
   gap: 10px;
   padding: 10px 12px;
   font-size: 13px;
-  border: 1px dashed color-mix(in srgb, var(--diplo-brass) 45%, var(--rule-2));
+  border: 1px dashed color-mix(in srgb, var(--frame) 45%, var(--rule-2));
   border-radius: 5px;
   background: color-mix(in srgb, var(--tip-bg) 56%, transparent);
 }
@@ -650,7 +646,7 @@ dialog.diplomacy-takeover::backdrop {
   font: 600 13px/1.2 var(--sans);
   color: var(--ink-2);
   padding: 6px 12px;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 45%, var(--rule-2));
   border-radius: 5px;
   background: var(--tip-bg);
   box-shadow: 0 1px 2px rgba(43, 36, 25, 0.05);
@@ -661,7 +657,7 @@ dialog.diplomacy-takeover::backdrop {
 .trade-legend .cost { color: var(--spend, var(--ink)); font-weight: 700; }
 .trade-scroll {
   overflow-x: auto;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 42%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2));
   border-radius: 6px;
   background: var(--tip-bg);
   box-shadow: 0 2px 8px rgba(43, 36, 25, 0.06);
@@ -670,7 +666,7 @@ dialog.diplomacy-takeover::backdrop {
 .trade-grid thead th {
   text-align: left;
   padding: 10px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--rule-2));
+  border-bottom: 1px solid color-mix(in srgb, var(--frame) 45%, var(--rule-2));
   background: color-mix(in srgb, var(--panel-2) 65%, var(--tip-bg));
   font: 700 11px/1.25 var(--sans);
   letter-spacing: .1em;
@@ -707,12 +703,12 @@ dialog.diplomacy-takeover::backdrop {
   margin: 18px auto 6px;
   padding: 26px 28px;
   text-align: center;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--rule-2));
+  border: 1px solid color-mix(in srgb, var(--frame) 45%, var(--rule-2));
   border-radius: 6px;
   background: linear-gradient(180deg, var(--tip-bg), color-mix(in srgb, var(--panel) 88%, var(--tip-bg)));
   box-shadow:
     inset 0 0 0 3px var(--tip-bg),
-    inset 0 0 0 4px color-mix(in srgb, var(--diplo-brass) 24%, transparent),
+    inset 0 0 0 4px color-mix(in srgb, var(--frame) 24%, transparent),
     0 3px 12px rgba(43, 36, 25, 0.06);
 }
 .trade-empty p { margin: 0; }
@@ -722,7 +718,7 @@ dialog.diplomacy-takeover::backdrop {
   gap: 10px;
   margin-top: 4px !important;
   padding: 9px 12px;
-  border: 1px dashed color-mix(in srgb, var(--diplo-brass) 42%, var(--rule-2));
+  border: 1px dashed color-mix(in srgb, var(--frame) 42%, var(--rule-2));
   border-radius: 5px;
   background: color-mix(in srgb, var(--tip-bg) 55%, transparent);
   font-size: 13px;
@@ -733,7 +729,7 @@ dialog.diplomacy-takeover::backdrop {
 .trade-subtabs {
   display: inline-flex;
   align-items: center;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--control-border));
+  border: 1px solid color-mix(in srgb, var(--frame) 45%, var(--control-border));
   border-radius: 5px;
   overflow: hidden;
   background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
@@ -754,7 +750,7 @@ dialog.diplomacy-takeover::backdrop {
 .trade-res-count { font-size: 12px; opacity: 0.82; }
 .trade-pay-toggle {
   display: inline-flex;
-  border: 1px solid color-mix(in srgb, var(--diplo-brass) 45%, var(--control-border));
+  border: 1px solid color-mix(in srgb, var(--frame) 45%, var(--control-border));
   border-radius: 5px;
   overflow: hidden;
   background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
