@@ -4353,7 +4353,7 @@ impl Planner<'_> {
     ) -> Option<Hex> {
         if self.takes_no_cities()
             || (self.faction == Faction::Germany && !contain)
-            || (!contain && self.byz_holding_victory())
+            || (!contain && (self.byz_holding_victory() || self.byz_capital_under_war_siege()))
         {
             return None;
         }

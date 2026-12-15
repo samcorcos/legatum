@@ -1060,22 +1060,22 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("buy_city_bank_turns", 16),
     ("buy_city_value", 300),
     ("byz_capital_guard", 200),
+    ("campaign_persist", 150),
     ("capital_keep", 1),
     ("conquest_min_cities", 3),
     ("peace_credibility", 400),
-    ("production_settler_percent", 140),
+    ("production_building_percent", 120),
+    ("production_military_percent", 115),
+    ("production_settler_percent", 130),
     ("recover_hp", 50),
-    ("research_economy_percent", 110),
+    ("research_economy_percent", 115),
     ("research_science_percent", 120),
     ("second_front_temperament", -50),
-    ("settler_chain_priority", 1500),
-    ("settler_open_cities", 5),
-    ("settler_priority", 400),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 250),
+    ("surplus_purchase_percent", 320),
     ("veteran_infantry_bonus", 150),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 180),
+    ("war_siege", 250),
 ];
 
 /// Hard Athens zero-based replacement table (#1866, #1160): replaces the 47 legacy
@@ -2703,7 +2703,7 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
         let stock_hard =
             ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(stock_hard.base, Knobs::new(90, 58, 95, 100, 25));
+        assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
         assert_eq!(stock_hard.decisions.army_hard_extra, 2);
         assert_eq!(stock_hard.decisions.army_rush_extra, 2);
         assert_eq!(stock_hard.decisions.buy_city_value, 300);

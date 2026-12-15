@@ -171,13 +171,40 @@ impl Planner<'_> {
                 .any(|s| s.team == v.team && s.victory_hold.is_some())
     }
 
+    /// Hard Byzantium: Constantinople carries other cities (`ByzantiumCollapse`) and is actively
+    /// threatened by an at-War rival within 7 hexes or has Walls below 75% HP.
+    pub(crate) fn byz_capital_under_war_siege(&self) -> bool {
+        if self.faction != Faction::Byzantium || self.difficulty != legatum_core::AiDifficulty::Hard
+        {
+            return false;
+        }
+        let Some(capital) = self.ctx.own_cities.iter().copied().find(|c| c.is_capital) else {
+            return false;
+        };
+        if self.byz_capital_riders(capital) <= 0 {
+            return false;
+        }
+        if capital.walls_max_hp > 0 && capital.walls_hp * 4 < capital.walls_max_hp * 3 {
+            return true;
+        }
+        let v = self.view();
+        v.units.iter().any(|u| {
+            u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && v.at_war(v.me, u.owner)
+                && u.pos.distance(capital.pos) <= 7
+                && self.ctx.reachable(u.pos, capital.pos)
+        })
+    }
+
     /// Byzantium: buy the best city, or bank toward it (see the module doc).
     pub(crate) fn plan_city_purchase(&mut self) {
         if !self.byzantium_buys() {
             return;
         }
         let v = self.view();
-        if self.war_at_home() || self.byz_holding_victory() {
+        if self.war_at_home() || self.byz_holding_victory() || self.byz_capital_under_war_siege() {
             return;
         }
         let good: Vec<Appraisal> = self
@@ -352,8 +379,7 @@ impl Planner<'_> {
                         && u.pos.distance(capital.pos) <= 2
                 })
                 .count();
-            let need_unit = walls_damaged
-                || ((land_threat || holding) && local_units < if holding { 4 } else { 3 });
+            let need_unit = walls_damaged || ((land_threat || holding) && local_units < 5);
             if !need_unit && !war_air_in_range {
                 return;
             }
