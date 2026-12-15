@@ -406,6 +406,10 @@ describe('one decision at a time', () => {
     // A phone's This Turn names the row; under Research (a takeover) the tip waits.
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe("Tap This Turn, then Last turn's report.");
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
+    // How to win targets the map's Victory race, so it also waits while Research covers the screen.
+    view.turn = 3;
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome', 'report'], [])?.id).toBe('howToWin');
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome', 'report'], [])?.id).not.toBe('howToWin');
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
