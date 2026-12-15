@@ -4594,7 +4594,7 @@ impl Planner<'_> {
                         && !c.walls
                         && self.view().turn <= 120
                         && building == B::Walls,
-                ) * 520;
+                ) * 1100;
                 let core_factions = self.mongol_horde()
                     || (hard
                         && matches!(

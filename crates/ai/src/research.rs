@@ -503,7 +503,7 @@ impl Planner<'_> {
                     && (self.view().research.known.contains(&TechId::IronWorking)
                         || self.ctx.own_cities.len() >= 2) =>
             {
-                350
+                500
             }
             TechId::BronzeWorking => {
                 d.bronze_bias

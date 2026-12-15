@@ -947,7 +947,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "veteran_value_percent", 50),
-    (Faction::Rome, "war_siege", 100),
+    (Faction::Rome, "war_siege", 200),
     (Faction::Rome, "recover_hp", 45),
     (Faction::Rome, "production_building_percent", 115),
     (Faction::Rome, "research_science_percent", 115),
