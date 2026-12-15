@@ -18,4 +18,4 @@ This file was split on 2026-11-22. Its text moved verbatim and in its original o
 | §8 Factions | `factions.md` |
 | §9 Systems that do NOT exist | `not-in-game.md` |
 | §10 AI architecture | `crates/ai/src/params.rs`, `crates/ai/src/`, and `docs/status/state-of-the-ai.md` (old `ai-hard-genes.md` / `ai-architecture.md` pruned in #983) |
-| Coach questions | `coach-questions.md` |
+| Coach questions | `coach-questions.md` (retired; superseded by Live game feedback in #1888) |

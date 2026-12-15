@@ -46,14 +46,17 @@ const keepMapFocus = (e: React.MouseEvent) => e.preventDefault();
 export function LiveFeedbackPill() {
   const phone = usePhoneLayout();
   const enabled = useGame((s) => s.liveFeedbackEnabled);
+  const consented = useGame((s) => s.liveFeedbackConsented);
   const entries = useGame((s) => s.liveFeedback);
+  const setEnabled = useGame((s) => s.setLiveFeedbackEnabled);
+  const setConsented = useGame((s) => s.setLiveFeedbackConsented);
   const addEntry = useGame((s) => s.addLiveFeedback);
   const deleteLast = useGame((s) => s.deleteLastLiveFeedback);
   const [snap, setSnap] = useState<LiveFeedbackSnapshot>(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
   const ctrlRef = useRef<LiveFeedbackController | null>(null);
 
   useEffect(() => {
-    if (phone || !enabled) {
+    if (phone || !enabled || !consented) {
       ctrlRef.current?.stop();
       ctrlRef.current = null;
       setSnap(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
@@ -70,13 +73,39 @@ export function LiveFeedbackPill() {
     });
     ctrlRef.current = ctrl;
     ctrl.start();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        ctrl.pause();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       ctrl.stop();
       if (ctrlRef.current === ctrl) ctrlRef.current = null;
     };
-  }, [phone, enabled, addEntry]);
+  }, [phone, enabled, consented, addEntry]);
 
   if (phone || !enabled) return null;
+
+  if (!consented) {
+    return (
+      <aside className="lf-pill lf-consent" data-testid="live-feedback-pill" data-status="consent" aria-label="Live game feedback consent">
+        <span className="lf-consent-text">
+          Your browser’s speech service turns your voice into text (in Chrome, audio goes to Google). Legatum uploads only the text. Nearby voices can be picked up.
+        </span>
+        <span className="lf-controls">
+          <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => setConsented(true)}>
+            Start listening
+          </button>
+          <button type="button" className="lf-btn quiet" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => setEnabled(false)}>
+            Cancel
+          </button>
+        </span>
+      </aside>
+    );
+  }
 
   const last = entries.length ? entries[entries.length - 1] : null;
   const listening = snap.status === 'listening';

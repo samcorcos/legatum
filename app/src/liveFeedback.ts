@@ -62,7 +62,9 @@ export interface SpeechRecognitionLike {
   abort(): void;
 }
 
-export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+export type SpeechRecognitionCtor = (new () => SpeechRecognitionLike) & {
+  available?: (opts: { langs: string[]; processLocally: boolean }) => Promise<string>;
+};
 
 export function getSpeechRecognitionCtor(win: unknown = typeof window !== 'undefined' ? window : undefined): SpeechRecognitionCtor | null {
   if (!win || typeof win !== 'object') return null;
@@ -103,6 +105,34 @@ export function makeFeedbackEntry(turn: number, text: string, focus?: LiveFeedba
   };
 }
 
+/** Validate and normalize restored feedback entries so malformed save data cannot cause a 422 on upload. */
+export function sanitizeLiveFeedback(raw: unknown): LiveFeedbackEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LiveFeedbackEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.turn !== 'number' || !Number.isFinite(rec.turn)) continue;
+    if (typeof rec.text !== 'string') continue;
+    const parsedDate = typeof rec.ts === 'string' && !Number.isNaN(Date.parse(rec.ts))
+      ? new Date(rec.ts)
+      : new Date();
+    let focus: LiveFeedbackFocus | undefined;
+    if (rec.focus && typeof rec.focus === 'object') {
+      const f = rec.focus as Record<string, unknown>;
+      focus = {};
+      if (Array.isArray(f.hex) && f.hex.length === 2 && Number.isInteger(f.hex[0]) && Number.isInteger(f.hex[1])) {
+        focus.hex = [f.hex[0] as number, f.hex[1] as number];
+      }
+      if (typeof f.selection === 'string') focus.selection = f.selection;
+      if (typeof f.panel === 'string') focus.panel = f.panel;
+    }
+    const entry = makeFeedbackEntry(rec.turn, rec.text, focus, parsedDate);
+    if (entry) out.push(entry);
+  }
+  return out.slice(-MAX_LIVE_FEEDBACK);
+}
+
 function errorLabel(code: string | undefined): { message: string; fatal: boolean } {
   switch (code) {
     case 'not-allowed':
@@ -136,6 +166,7 @@ export interface LiveFeedbackControllerOptions {
 }
 
 const MAX_CONSECUTIVE_RESTART_ERRORS = 3;
+const SPEECH_LANG = 'en-US';
 
 /**
  * Truthful Web Speech controller: the `listening` state (red dot) is driven strictly by
@@ -155,6 +186,8 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   let consecutiveErrors = 0;
   let restartTimer: ReturnType<typeof setTimeout> | number | null = null;
   let snap: LiveFeedbackSnapshot = { ...INITIAL_LIVE_FEEDBACK_SNAPSHOT };
+  let localPackAvailability: 'unknown' | 'available' | 'unavailable' = 'unknown';
+  let launchSeq = 0;
 
   const emit = (next: Partial<LiveFeedbackSnapshot>) => {
     snap = { ...snap, ...next };
@@ -169,6 +202,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   };
 
   const detach = () => {
+    launchSeq++;
     if (!rec) return;
     const old = rec;
     rec = null;
@@ -181,28 +215,21 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     try { old.abort(); } catch { /* ignore */ }
   };
 
-  const launch = () => {
-    cancelRestart();
-    detach();
-    if (!wanted || paused) return;
-    if (!ctor) {
-      fatalError = 'Browser unsupported';
-      emit({ status: 'error', speaking: false, interim: '', error: fatalError });
-      return;
-    }
-    const inst = new ctor();
+  const startInstance = (speechCtor: SpeechRecognitionCtor) => {
+    if (!wanted || paused || fatalError) return;
+    const inst = new speechCtor();
     inst.continuous = true;
     inst.interimResults = true;
-    inst.lang = 'en-US';
-    // Prefer on-device recognition when the browser supports it.
-    if ('processLocally' in inst) {
+    inst.lang = SPEECH_LANG;
+    // Only enable on-device recognition when SpeechRecognition.available() confirmed the local pack
+    // is installed; setting processLocally unconditionally fails with language-not-supported on Chrome.
+    if (localPackAvailability === 'available') {
       try { inst.processLocally = true; } catch { /* fall back to browser default */ }
     }
     rec = inst;
 
     inst.onstart = () => {
       if (rec !== inst) return;
-      consecutiveErrors = 0;
       fatalError = null;
       emit({ status: 'listening', error: null });
     };
@@ -219,6 +246,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
 
     inst.onresult = (ev) => {
       if (rec !== inst) return;
+      consecutiveErrors = 0;
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
@@ -304,6 +332,32 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     }
   };
 
+  const launch = () => {
+    cancelRestart();
+    detach();
+    if (!wanted || paused) return;
+    if (!ctor) {
+      fatalError = 'Browser unsupported';
+      emit({ status: 'error', speaking: false, interim: '', error: fatalError });
+      return;
+    }
+    if (localPackAvailability === 'unknown' && typeof ctor.available === 'function') {
+      const seq = ++launchSeq;
+      emit({ status: snap.status === 'restarting' ? 'restarting' : 'starting', speaking: false, interim: '', error: null });
+      Promise.resolve(ctor.available({ langs: [SPEECH_LANG], processLocally: true }))
+        .then((res) => {
+          localPackAvailability = res === 'available' ? 'available' : 'unavailable';
+          if (seq === launchSeq && wanted && !paused && !fatalError) startInstance(ctor);
+        })
+        .catch(() => {
+          localPackAvailability = 'unavailable';
+          if (seq === launchSeq && wanted && !paused && !fatalError) startInstance(ctor);
+        });
+      return;
+    }
+    startInstance(ctor);
+  };
+
   return {
     start() {
       wanted = true;
@@ -313,7 +367,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       launch();
     },
     pause() {
-      if (!wanted) return;
+      if (!wanted || fatalError) return;
       paused = true;
       cancelRestart();
       detach();

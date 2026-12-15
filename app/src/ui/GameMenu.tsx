@@ -76,6 +76,7 @@ export function GameMenu() {
   const readOnly = useGame(isReadOnlyObserver);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
+  const inOnlineGame = useGame((s) => s.client?.kind === 'remote' || s.net !== null);
   const phone = usePhoneLayout();
   const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
     ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
@@ -161,7 +162,7 @@ export function GameMenu() {
             </button>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
-          {!phone && !readOnly && speechRecognitionSupported() && (
+          {!phone && !readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button
               role="menuitemcheckbox"
               aria-checked={liveFeedbackEnabled}

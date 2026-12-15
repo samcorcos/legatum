@@ -25,6 +25,28 @@
   }
 }
 
+.lf-pill.lf-consent {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border-radius: 12px;
+  padding: 8px 12px;
+  max-width: min(440px, calc(100vw - 560px));
+}
+
+@media (max-width: 1180px) {
+  .lf-pill.lf-consent {
+    left: 54.5%;
+    max-width: min(370px, calc(100vw - 630px));
+  }
+}
+
+.lf-consent-text {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
 .lf-dot {
   flex: none;
   width: 9px;

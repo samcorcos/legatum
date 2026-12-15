@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   createLiveFeedbackController,
   makeFeedbackEntry,
+  sanitizeLiveFeedback,
   type LiveFeedbackSnapshot,
+  type SpeechRecognitionCtor,
   type SpeechRecognitionLike,
 } from './liveFeedback';
 
@@ -11,7 +13,7 @@ class FakeRecognition implements SpeechRecognitionLike {
   continuous = false;
   interimResults = false;
   lang = '';
-  processLocally?: boolean = false;
+  processLocally?: boolean;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((ev: { error?: string }) => void) | null = null;
@@ -47,7 +49,8 @@ describe('liveFeedback (#1888)', () => {
     const rec1 = FakeRecognition.instances[0]!;
     expect(rec1.continuous).toBe(true);
     expect(rec1.interimResults).toBe(true);
-    expect(rec1.processLocally).toBe(true);
+    // Absent SpeechRecognition.available(): processLocally must remain unset.
+    expect(rec1.processLocally).toBeUndefined();
     expect(states.at(-1)?.status).toBe('starting');
 
     rec1.onstart?.();
@@ -83,6 +86,69 @@ describe('liveFeedback (#1888)', () => {
     expect(states.at(-1)?.status).toBe('off');
   });
 
+  it('sets processLocally only when SpeechRecognition.available() resolves to available', async () => {
+    FakeRecognition.instances = [];
+    const AvailableCtor = class extends FakeRecognition {
+      static available = async () => 'available';
+    } as unknown as SpeechRecognitionCtor;
+
+    const statesA: LiveFeedbackSnapshot[] = [];
+    const ctrlA = createLiveFeedbackController({
+      ctor: AvailableCtor,
+      onState: (s) => statesA.push(s),
+      onFinalText: () => {},
+    });
+    ctrlA.start();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(FakeRecognition.instances[0]!.processLocally).toBe(true);
+    ctrlA.stop();
+
+    FakeRecognition.instances = [];
+    const UnavailableCtor = class extends FakeRecognition {
+      static available = async () => 'downloadable';
+    } as unknown as SpeechRecognitionCtor;
+
+    const statesU: LiveFeedbackSnapshot[] = [];
+    const ctrlU = createLiveFeedbackController({
+      ctor: UnavailableCtor,
+      onState: (s) => statesU.push(s),
+      onFinalText: () => {},
+    });
+    ctrlU.start();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(FakeRecognition.instances[0]!.processLocally).toBeUndefined();
+    ctrlU.stop();
+  });
+
+  it('stops auto-restart after 3 recurring non-fatal errors even when onstart fires each time', () => {
+    FakeRecognition.instances = [];
+    const states: LiveFeedbackSnapshot[] = [];
+    const timers: Array<() => void> = [];
+    const ctrl = createLiveFeedbackController({
+      ctor: FakeRecognition,
+      onState: (s) => states.push(s),
+      onFinalText: () => {},
+      setTimer: (fn) => { timers.push(fn); return timers.length as unknown as ReturnType<typeof setTimeout>; },
+      clearTimer: () => {},
+    });
+
+    ctrl.start();
+    for (let i = 0; i < 3; i++) {
+      const rec = FakeRecognition.instances[i]!;
+      rec.onstart?.();
+      rec.onerror?.({ error: 'bad-grammar' });
+      if (i < 2) {
+        rec.onend?.();
+        expect(timers.length).toBe(1);
+        timers.shift()!();
+      }
+    }
+    expect(states.at(-1)).toMatchObject({ status: 'error', error: 'Speech stopped' });
+    expect(timers.length).toBe(0);
+  });
+
   it('surfaces fatal errors (not-allowed, audio-capture, network) and stops auto-restart until Retry', () => {
     FakeRecognition.instances = [];
     const states: LiveFeedbackSnapshot[] = [];
@@ -107,7 +173,7 @@ describe('liveFeedback (#1888)', () => {
     expect(states.at(-1)).toMatchObject({ status: 'listening', error: null });
   });
 
-  it('clips text and focus fields cleanly in makeFeedbackEntry', () => {
+  it('clips text and focus fields cleanly in makeFeedbackEntry and sanitizeLiveFeedback', () => {
     const entry = makeFeedbackEntry(14, '  hello   world  ', { hex: [12, 28], selection: 'unit:7', panel: 'unit' }, new Date('2026-12-14T23:55:00.000Z'));
     expect(entry).toEqual({
       turn: 14,
@@ -117,5 +183,19 @@ describe('liveFeedback (#1888)', () => {
     });
     expect(makeFeedbackEntry(14, '   ')).toBeNull();
     expect(makeFeedbackEntry(14, 'x'.repeat(1500))?.text.length).toBe(1000);
+
+    const sanitized = sanitizeLiveFeedback([
+      null,
+      { turn: 'bad', text: 'nope' },
+      { turn: 5, ts: '2026-12-15T00:00:00.000Z', text: '  good note  ', focus: { hex: [1, 2], panel: 'city' } },
+      { turn: 6, ts: 'not-a-date', text: '   ' },
+    ]);
+    expect(sanitized).toHaveLength(1);
+    expect(sanitized[0]).toEqual({
+      turn: 5,
+      ts: '2026-12-15T00:00:00.000Z',
+      text: 'good note',
+      focus: { hex: [1, 2], panel: 'city' },
+    });
   });
 });

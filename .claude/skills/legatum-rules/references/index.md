@@ -27,7 +27,7 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `barbarians.md` | Barbarian camps and raids, Wild camps, barbarians and the Celts, yield denial |
 | `factions.md` | Every faction's rules and goals, special units, Byzantium's Buy a city and the fall of Constantinople |
 | `experiments.md` | Simulator-only rule experiments (research cost, faction-rule ablation); World Ages and decadence experiments are in `victory-and-scoring.md`, `walls-cost` is in `units.md` |
-| `coach-questions.md` | The app-side Coach questions option (no rules change) |
+| `coach-questions.md` | Retired Coach questions option — superseded by Live game feedback (#1888) (no rules change) |
 | `history.md` | Save compatibility history and the rules-version log |
 
 (AI genes, defaults, and module structure live directly in `crates/ai/src/params.rs`, `crates/ai/src/`, and `docs/status/state-of-the-ai.md`.)

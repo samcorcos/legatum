@@ -47,6 +47,7 @@ describe('LiveFeedbackPill', () => {
     });
     useGame.setState({
       liveFeedbackEnabled: false,
+      liveFeedbackConsented: false,
       liveFeedback: [],
       views: [{ turn: 12, me: 0, units: [], cities: [] } as never],
       seat: 0,
@@ -75,13 +76,40 @@ describe('LiveFeedbackPill', () => {
       addListener: vi.fn(),
       removeListener: vi.fn(),
     });
-    useGame.setState({ liveFeedbackEnabled: true });
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
     const phoneRender = render(<LiveFeedbackPill />);
     expect(phoneRender.container.firstChild).toBeNull();
   });
 
-  it('shows truthful listening/speaking/paused/error states and captures finalized entries with Delete last', () => {
-    useGame.setState({ liveFeedbackEnabled: true });
+  it('shows plain-English consent prompt on mid-game opt-in and only starts mic after Start listening', () => {
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: false });
+    render(<LiveFeedbackPill />);
+
+    const pill = screen.getByTestId('live-feedback-pill');
+    expect(pill.getAttribute('data-status')).toBe('consent');
+    expect(pill.textContent).toContain('speech service turns your voice into text');
+    expect(lastRec).toBeNull();
+
+    const startBtn = screen.getByRole('button', { name: 'Start listening' });
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    expect(startBtn.getAttribute('tabindex')).toBe('-1');
+    expect(cancelBtn.getAttribute('tabindex')).toBe('-1');
+
+    // Cancel disables live feedback without starting the mic.
+    fireEvent.click(cancelBtn);
+    expect(useGame.getState().liveFeedbackEnabled).toBe(false);
+    expect(lastRec).toBeNull();
+
+    // Re-enabling shows consent again; clicking Start listening consents and starts recognition.
+    act(() => { useGame.setState({ liveFeedbackEnabled: true }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Start listening' }));
+    expect(useGame.getState().liveFeedbackConsented).toBe(true);
+    expect(lastRec).not.toBeNull();
+    expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('starting');
+  });
+
+  it('shows truthful listening/speaking/paused/error states, auto-pauses when hidden, and captures finalized entries with Delete last', () => {
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
     render(<LiveFeedbackPill />);
 
     const pill = screen.getByTestId('live-feedback-pill');
@@ -106,7 +134,15 @@ describe('LiveFeedbackPill', () => {
     expect(useGame.getState().liveFeedback[0].text).toBe('This forest tile looks bare');
     expect(screen.getByTestId('live-feedback-caption').textContent).toBe('T12 · This forest tile looks bare');
 
-    // Pause / Resume buttons must never steal focus (tabIndex=-1 + preventDefault on mousedown).
+    // Switching away from the tab auto-pauses the mic so it never listens silently in the background.
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(pill.getAttribute('data-status')).toBe('paused');
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+
+    // Resume then Pause via buttons; buttons must never steal focus (tabIndex=-1).
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    act(() => { lastRec!.onstart?.(); });
     const pauseBtn = screen.getByRole('button', { name: 'Pause' });
     expect(pauseBtn.getAttribute('tabindex')).toBe('-1');
     fireEvent.click(pauseBtn);

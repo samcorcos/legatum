@@ -79,7 +79,7 @@ import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
 import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
-import { MAX_LIVE_FEEDBACK, type LiveFeedbackEntry } from './liveFeedback';
+import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { setSeatFactions } from './theme';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
@@ -376,9 +376,12 @@ export interface State {
   training: TrainingUi | null;
   /** Opt-in live game feedback (#1888): whether continuous voice narration is enabled for this game. */
   liveFeedbackEnabled: boolean;
+  /** Whether the player has acknowledged the voice-to-text privacy disclosure for this game. */
+  liveFeedbackConsented: boolean;
   /** Finalized spoken feedback entries captured during this game (app-side; uploaded with the archive). */
   liveFeedback: LiveFeedbackEntry[];
   setLiveFeedbackEnabled(enabled: boolean): void;
+  setLiveFeedbackConsented(consented: boolean): void;
   addLiveFeedback(entry: LiveFeedbackEntry): void;
   deleteLastLiveFeedback(): void;
   error: string | null;
@@ -596,8 +599,9 @@ export function canResolveToEnd(view: PlayerView, net: NetState | null = null, s
 
 const archivePlaytests = new WeakSet<GameClient>();
 
-export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
+export function saveFile(client: GameClient, views: PlayerView[], opts?: { includeLiveFeedback?: boolean }): SaveFile {
   const state = useGame.getState();
+  const includeLiveFeedback = Boolean(opts?.includeLiveFeedback);
   const pendingOrders = client === state.client && !state.observer.active && state.orders.some((seatOrders) => seatOrders.length > 0)
     ? state.orders
     : undefined;
@@ -615,8 +619,8 @@ export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
     rulesVersion: RULES.saveVersion,
     playtest: buildLabel,
     ...(BUILD_ID ? { build: BUILD_ID } : {}),
-    ...(state.liveFeedbackEnabled ? { liveFeedbackEnabled: true } : {}),
-    ...(state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
+    ...(includeLiveFeedback && state.liveFeedbackEnabled ? { liveFeedbackEnabled: true } : {}),
+    ...(includeLiveFeedback && state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
   };
@@ -715,7 +719,7 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
   let savedGame: string | null = null;
   try {
     const tSave0 = perfNow();
-    const save = saveFile(client, views);
+    const save = saveFile(client, views, { includeLiveFeedback: true });
     const contents = JSON.stringify(save);
     const tSave1 = perfNow();
     if (tSave0 !== null && tSave1 !== null && first.turn > 1) {
@@ -988,8 +992,9 @@ export const useGame = create<State>((set, get) => {
       lastHash: null,
       reportOpen: false,
       campaignDeclined: [],
-      // Live game feedback belongs to one game: startGame and load restore it after this.
+      // Live game feedback belongs to one game: startGame and autosave resume/rewind restore it after this.
       liveFeedbackEnabled: false,
+      liveFeedbackConsented: false,
       liveFeedback: [],
       diplomacyOpen: false,
       diplomacyTeam: null,
@@ -1009,7 +1014,19 @@ export const useGame = create<State>((set, get) => {
 
   const openSave = async (
     save: SaveFile,
-    opts: { forkHistory?: boolean; resume?: string | null; rewind?: { from: number; prior: Rewind[] } | null; restoreOrders?: boolean; baseRevision?: number } = {},
+    opts: {
+      forkHistory?: boolean;
+      resume?: string | null;
+      rewind?: {
+        from: number;
+        prior: Rewind[];
+        liveFeedback: LiveFeedbackEntry[];
+        liveFeedbackEnabled: boolean;
+        liveFeedbackConsented: boolean;
+      } | null;
+      restoreOrders?: boolean;
+      baseRevision?: number;
+    } = {},
   ) => {
     const { forkHistory = false, resume = null, rewind = null, restoreOrders = false, baseRevision } = opts;
     turnSeq++;
@@ -1048,10 +1065,21 @@ export const useGame = create<State>((set, get) => {
       // A loaded turn may already have taken work before this session.
       workloadFor(get())?.markPartial();
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
-      if (save.liveFeedbackEnabled || Array.isArray(save.liveFeedback)) {
+      // Never auto-enable the mic or import notes from external save files (resume === null).
+      // On rewind, preserve the current game's notes and toggle; on autosave resume, restore and sanitize.
+      if (rewind) {
+        const enabled = rewind.liveFeedbackEnabled && speechRecognitionSupported();
         set({
-          liveFeedbackEnabled: Boolean(save.liveFeedbackEnabled),
-          liveFeedback: Array.isArray(save.liveFeedback) ? save.liveFeedback.slice(-MAX_LIVE_FEEDBACK) : [],
+          liveFeedbackEnabled: enabled,
+          liveFeedbackConsented: enabled && rewind.liveFeedbackConsented,
+          liveFeedback: sanitizeLiveFeedback(rewind.liveFeedback),
+        });
+      } else if (resume !== null && (save.liveFeedbackEnabled || Array.isArray(save.liveFeedback))) {
+        const enabled = Boolean(save.liveFeedbackEnabled) && speechRecognitionSupported();
+        set({
+          liveFeedbackEnabled: enabled,
+          liveFeedbackConsented: enabled,
+          liveFeedback: sanitizeLiveFeedback(save.liveFeedback),
         });
       }
       const views = get().views;
@@ -1911,8 +1939,10 @@ export const useGame = create<State>((set, get) => {
     busy: null,
     training: null,
     liveFeedbackEnabled: false,
+    liveFeedbackConsented: false,
     liveFeedback: [],
     setLiveFeedbackEnabled: (enabled) => set({ liveFeedbackEnabled: enabled }),
+    setLiveFeedbackConsented: (consented) => set({ liveFeedbackConsented: consented }),
     addLiveFeedback: (entry) => set((s) => ({ liveFeedback: [...s.liveFeedback, entry].slice(-MAX_LIVE_FEEDBACK) })),
     deleteLastLiveFeedback: () => set((s) => (s.liveFeedback.length ? { liveFeedback: s.liveFeedback.slice(0, -1) } : s)),
     error: null,
@@ -2300,7 +2330,9 @@ export const useGame = create<State>((set, get) => {
         const first = get().views?.[0];
         const capital = first?.cities.find((city) => city.owner === first.me && city.is_capital);
         if (capital) get().select({ kind: 'city', id: capital.id }, true);
-        if (options?.liveFeedback) set({ liveFeedbackEnabled: true });
+        if (options?.liveFeedback && speechRecognitionSupported()) {
+          set({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+        }
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
         const views = get().views;
         campaign = newCampaignId();
@@ -2325,7 +2357,13 @@ export const useGame = create<State>((set, get) => {
       const live = target === campaign && get().views && get().client?.kind !== 'remote';
       const newest = live ? null : parseAutosave((await listAutosaves()).find((r) => r.campaign === target)?.text ?? null);
       const from = live ? (get().views?.[0]?.turn ?? save.turn) : newest?.turn ?? save.turn;
-      const rewind = { from, prior: live ? get().rewinds : newest ? saveRewinds(newest) : saveRewinds(save) };
+      const rewind = {
+        from,
+        prior: live ? get().rewinds : newest ? saveRewinds(newest) : saveRewinds(save),
+        liveFeedback: live ? get().liveFeedback : sanitizeLiveFeedback(newest?.liveFeedback ?? save.liveFeedback),
+        liveFeedbackEnabled: live ? get().liveFeedbackEnabled : Boolean(newest?.liveFeedbackEnabled ?? save.liveFeedbackEnabled),
+        liveFeedbackConsented: live ? get().liveFeedbackConsented : Boolean(newest?.liveFeedbackEnabled ?? save.liveFeedbackEnabled),
+      };
       await openSave(save, { resume: target, rewind });
     },
 
