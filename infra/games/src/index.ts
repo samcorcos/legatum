@@ -117,6 +117,36 @@ function rewindOk(x: unknown): boolean {
   return turnOk(o.from_turn) && turnOk(o.to_turn) && (o.to_turn as number) < (o.from_turn as number);
 }
 
+const MAX_LIVE_FEEDBACK = 2000;
+const FEEDBACK_TEXT_MAX = 1000;
+const FEEDBACK_FOCUS_MAX = 64;
+const FEEDBACK_KEYS = new Set(["turn", "ts", "text", "focus"]);
+const FEEDBACK_FOCUS_KEYS = new Set(["hex", "selection", "panel"]);
+const hexCoordOk = (n: unknown) => Number.isInteger(n) && (n as number) >= -1000 && (n as number) <= 1000;
+
+/** Optional UI focus context attached to a live-feedback utterance: allowlisted keys, bounded strings. */
+function feedbackFocusOk(x: unknown): boolean {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  if (!Object.keys(o).every((k) => FEEDBACK_FOCUS_KEYS.has(k))) return false;
+  if (o.hex !== undefined && (!Array.isArray(o.hex) || o.hex.length !== 2 || !hexCoordOk(o.hex[0]) || !hexCoordOk(o.hex[1]))) return false;
+  for (const k of ["selection", "panel"]) {
+    if (o[k] !== undefined && (typeof o[k] !== "string" || (o[k] as string).length === 0 || (o[k] as string).length > FEEDBACK_FOCUS_MAX)) return false;
+  }
+  return true;
+}
+
+/** One opt-in live game feedback utterance (#1888): known keys only, ISO time, bounded text. */
+function liveFeedbackOk(x: unknown): boolean {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  if (!Object.keys(o).every((k) => FEEDBACK_KEYS.has(k))) return false;
+  if (!turnOk(o.turn)) return false;
+  if (typeof o.ts !== "string" || !CREATED_AT_RE.test(o.ts) || Number.isNaN(Date.parse(o.ts))) return false;
+  if (typeof o.text !== "string" || o.text.length === 0 || o.text.length > FEEDBACK_TEXT_MAX) return false;
+  return o.focus === undefined || feedbackFocusOk(o.focus);
+}
+
 /** The engine build that played the game: a full git commit (crates/wasm/build.rs). */
 const ENGINE_RE = /^[0-9a-f]{40}$/;
 /** Game ids carry the time the game started (crates/wasm history `game_id`). Uploads began after this. */
@@ -132,7 +162,7 @@ const gameStartMs = (id: string): number => Number(id.slice(4, 17));
  */
 export function checkRecord(id: string, record: unknown, now: number = Date.now()): Metadata | string {
   if (!record || typeof record !== "object") return "not a game record";
-  const r = record as { metadata?: Metadata; tape?: unknown; coach_answers?: unknown; rewinds?: unknown };
+  const r = record as { metadata?: Metadata; tape?: unknown; coach_answers?: unknown; live_feedback?: unknown; rewinds?: unknown };
   const m = r.metadata;
   if (!m || typeof m !== "object" || !r.tape || typeof r.tape !== "object") return "not a game record";
   if (m.schema_version !== 1) return "unknown schema version";
@@ -154,10 +184,15 @@ export function checkRecord(id: string, record: unknown, now: number = Date.now(
     // Stored as listing metadata and shown on the analysis Mac: only names the game uses.
     if (!FACTIONS.includes(String(s.faction)) || !DIFFICULTIES.includes(String(s.difficulty))) return "bad faction or difficulty";
   }
-  // The player's coach-question answers ride along as an optional list of objects.
+  // Legacy coach-question answers ride along as an optional list of objects.
   if (r.coach_answers !== undefined) {
     const a = r.coach_answers;
     if (!Array.isArray(a) || a.length > 2000 || !a.every(answerOk)) return "bad coach answers";
+  }
+  // Opt-in live game feedback narration (#1888): bounded list of turn- and context-stamped text lines.
+  if (r.live_feedback !== undefined) {
+    const lf = r.live_feedback;
+    if (!Array.isArray(lf) || lf.length > MAX_LIVE_FEEDBACK || !lf.every(liveFeedbackOk)) return "bad live feedback";
   }
   // The times the player went back to an earlier turn (app/src/store.ts Rewind): the tape holds only the line kept.
   if (r.rewinds !== undefined) {

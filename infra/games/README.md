@@ -11,10 +11,15 @@ promise to players).
 - Stored as `games/<YYYY-MM>/<game id>.json.gz` (the month of the start time in the game id), with custom metadata for listing without downloading:
   `outcome`, `turns`, `engine`, `winner`, `seats` (`Faction*:Difficulty`, `*` for a human seat). `winner` must be
   null or the winning team's number (an integer 0 to 255); anything else is answered 422 "bad winner".
-- The record may carry the player's coach-question answers as a top-level `coach_answers` list (at most 2000
+- The record may carry legacy coach-question answers as a top-level `coach_answers` list (at most 2000
   objects with the answer line's own keys, text up to 2000 characters, evidence up to 32,000; the Worker
   refuses anything else, and the app clips answers to fit). It is not part of the engine's `Recording`, which
   denies unknown keys, so strip it before feeding a record to the engine.
+- The record may carry opt-in live game feedback narration as a top-level `live_feedback` list (#1888): at most
+  2000 objects `{turn, ts, text, focus?}` (known keys only, `turn` 0 to 10,000, `ts` an ISO time, non-empty `text`
+  up to 1000 characters, optional `focus` with allowlisted keys `hex: [q, r]`, `selection`, `panel` up to 64
+  characters; the Worker answers 422 "bad live feedback" otherwise). Like `coach_answers` it is upload-only:
+  strip it before feeding a record to the engine, and exports drop it.
 - The record may also carry `rewinds`, one entry per "Load an earlier turn" in a local game: `{at, from_turn, to_turn}`
   (known keys only, `at` an ISO time, `to_turn` below `from_turn`, turns 0 to 10,000, at most 1000 entries; the
   Worker answers 422 "bad rewinds" otherwise; `checkRecord` in `src/index.ts`). The tape holds only the line the

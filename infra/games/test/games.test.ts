@@ -72,6 +72,22 @@ describe("game uploads", () => {
     expect((await put({ ...record(), rewinds: Array.from({ length: 1001 }, () => rewind) })).status).toBe(422);
   });
 
+  it("accepts live_feedback as a bounded list of timestamped utterances and refuses anything else", async () => {
+    const line = { turn: 14, ts: "2026-12-14T23:55:00.000Z", text: "Why does this forest tile look empty?", focus: { hex: [12, 28], selection: "unit:7", panel: "unit" } };
+    expect((await put({ ...record(), live_feedback: [line] })).status).toBe(200);
+    expect((await put({ ...record(), live_feedback: [{ turn: 0, ts: line.ts, text: "Opening thought." }] })).status).toBe(200);
+    expect((await put({ ...record(), live_feedback: "not a list" })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, text: "" }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, text: "x".repeat(1001) }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, ts: "earlier" }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, turn: -1 }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, extra: "nope" }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, focus: { hex: [12] } }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, focus: { selection: "x".repeat(65) } }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: [{ ...line, focus: { unknown: "x" } }] })).status).toBe(422);
+    expect((await put({ ...record(), live_feedback: Array.from({ length: 2001 }, () => line) })).status).toBe(422);
+  });
+
   it("refuses typed names, other sites, bad ids and non-gzip bodies", async () => {
     const typed = record();
     typed.metadata.seats[0]!.name = "Dana";

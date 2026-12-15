@@ -719,7 +719,7 @@ def perf_report(args) -> int:
 
 # Keys the website adds to the uploaded copy only; the engine's Recording denies unknown fields, so they are
 # stripped before any record goes back to the engine.
-UPLOAD_ONLY_KEYS = ("coach_answers", "rewinds", "perf")
+UPLOAD_ONLY_KEYS = ("coach_answers", "live_feedback", "rewinds", "perf")
 
 
 def strip_upload_only(record: dict) -> dict:
@@ -876,6 +876,27 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
             L.append(f"- … and {len(rewinds) - 50} more")
         L.append("")
 
+    feedback = [f for f in (record.get("live_feedback") or []) if isinstance(f, dict)]
+    if feedback:
+        L.append("## Live game feedback")
+        L.append("")
+        for f in feedback[:200]:
+            focus_parts = []
+            focus = f.get("focus")
+            if isinstance(focus, dict):
+                hx = focus.get("hex")
+                if isinstance(hx, list) and len(hx) == 2:
+                    focus_parts.append(f"hex=({clip(hx[0], 8)},{clip(hx[1], 8)})")
+                if focus.get("selection"):
+                    focus_parts.append(f"sel={clip(focus.get('selection'), 64)}")
+                if focus.get("panel"):
+                    focus_parts.append(f"panel={clip(focus.get('panel'), 64)}")
+            ctx = f" [{', '.join(focus_parts)}]" if focus_parts else ""
+            L.append(f"- T{clip(f.get('turn'), 6)} ({clip(f.get('ts'), 25)}){ctx}: {clip(f.get('text'), 500)}")
+        if len(feedback) > 200:
+            L.append(f"- … and {len(feedback) - 200} more")
+        L.append("")
+
     answers = record.get("coach_answers") or []
     L.append("## Coach questions and the player's answers")
     L.append("")
@@ -962,6 +983,8 @@ def analyse_game(home: Path, base: str, token: str, key: str, entry: dict, kind:
     (game_dir / "record.json.gz").write_bytes(gzip.compress(json.dumps(record).encode()))
     if record.get("coach_answers"):
         (game_dir / "coach-answers.json").write_text(json.dumps(record["coach_answers"], indent=1))
+    if record.get("live_feedback"):
+        (game_dir / "live-feedback.json").write_text(json.dumps(record["live_feedback"], indent=1))
     if isinstance(record.get("perf"), dict):
         (game_dir / "perf.json").write_text(json.dumps(record["perf"], indent=1))
     events = narrative = None
