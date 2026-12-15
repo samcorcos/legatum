@@ -27,7 +27,7 @@ We played *Tacticus* on mobile across Battles 1–7, character upgrades, mission
 
 1. **Measurable clear-map floors (`390×664`, to be enforced in `e2e/phone-turn-one.spec.ts` by the first implementation PR):** Map Turn `≥ 70%`, Unit Selected `≥ 65%`, City Build `≥ 50%`.
 2. **Four structural cuts to hit those floors:**
-   - Fold the `44 px` full-width VP strip into a compact tappable race pill inside the `44 px` top bar that keeps the victory race visible at a glance — your VP plus the leader's (e.g. `★ 3 · lead 5/10` with the leader's mark when another empire leads, or `★ 5/10` when you lead; tapping opens the full VP race sheet; saves `50 px` on every screen).
+   - Fold the `44 px` full-width VP strip into a compact tappable race pill inside the `44 px` top bar that keeps the victory race visible at a glance — your VP plus the leader's (e.g. `★ 3 · lead 5/10` with the leader's mark when another empire leads, or `★ 5/10` when you lead; during a live victory hold, show the leading empire's mark and remaining turns in place of its score, keeping the full `VpPips` race sheet on tap and the spoken countdown from `VpTrack.tsx:211–218`; saves `50 px` on every screen).
    - Replace the `199 px` Advisor card with a single-line `40 px` floating toast (`×` dismiss; `Turn off` lives in Settings).
    - Remove the `3 px` brass sheet top border (`--gilt`) and `36 px` drag-handle chrome on short selection trays.
    - Have compact unit and city selection trays **replace** the `54 px` turn dock while selected (tap `×` or the map to return to `This turn` / `Next: …`).
