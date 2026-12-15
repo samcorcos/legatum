@@ -4351,7 +4351,11 @@ impl Planner<'_> {
         against: Option<TeamId>,
         contain: bool,
     ) -> Option<Hex> {
-        if self.takes_no_cities() || (self.faction == Faction::Germany && !contain) {
+        if self.takes_no_cities()
+            || (self.faction == Faction::Germany
+                && self.difficulty != legatum_core::AiDifficulty::Hard
+                && !contain)
+        {
             return None;
         }
         if self.rushing()
