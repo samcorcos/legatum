@@ -218,11 +218,6 @@
 @media (max-width: 1280px) { .game { --story-left: 352px; } }
 @media (max-width: 960px) {
   .game { --race-top: calc(var(--hud-height) + 8px); --race-width: calc(100% - 16px); --story-left: 8px; --story-right: 8px; --story-top: calc(var(--race-top) + 108px); }
-  .game .vp { right: 8px; }
-  .game .vp:not(.open) { height: 100px; max-height: 100px; border-width: 2px; }
-  .game .vp:not(.open) .vhc-head { display: none; }
-  .game .vp:not(.open) .vp-foot { padding: 0; }
-  .game .vp:not(.open) .vp-foot .link { min-height: 44px; }
   .game .advisor-card, .game .report { width: calc(100% - 16px); }
   .game .advisor-card { top: var(--story-top); left: var(--story-left); transform: none; }
   .game:has(.advisor-card):has(.city-panel) .left-dock { top: calc(var(--hint-bottom, var(--story-top)) + 8px); }

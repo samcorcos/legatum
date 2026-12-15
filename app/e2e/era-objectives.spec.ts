@@ -144,3 +144,54 @@ for (const size of SIZES) {
     });
   });
 }
+
+for (const size of [{ width: 960, height: 600 }, { width: 800, height: 600 }]) {
+  test.describe(`Narrow desktop Age objective at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+
+    test('clicking the top-bar Age chip keeps the full Age card readable inside .sidebar-scroll alongside leader ribbon and turn dock', async ({ page }) => {
+      await start(page);
+      await stage(page, { era: 2, scored: [], progress: { '2:0': [300, 450], '2:1': [0, 1], '2:2': [0, 1] } });
+
+      const chip = page.getByTestId('age-card-chip');
+      await expect(chip).toBeVisible();
+      await chip.click();
+      await page.mouse.move(4, 300);
+
+      const scroll = page.locator('.right-sidebar .sidebar-scroll');
+      const card = page.getByTestId('era-hud').getByTestId('age-card');
+      await expect(card).toBeVisible();
+
+      const scrollBox = (await scroll.boundingBox())!;
+      const cardBox = (await card.boundingBox())!;
+      // Previously @media (max-width: 960px) clamped .vp to height: 100px, leaving ~38px for .sidebar-scroll.
+      expect(scrollBox.height).toBeGreaterThanOrEqual(cardBox.height);
+      expect(cardBox.y).toBeGreaterThanOrEqual(scrollBox.y - 1);
+      expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(scrollBox.y + scrollBox.height + 1);
+
+      // Heading, reward/age line, and progress/rules are all visible inside the card.
+      await expect(card.locator('.agc-name')).toBeVisible();
+      await expect(card.locator('.agc-rule')).toBeVisible();
+
+      // Leader ribbon and Turn Action dock remain visible and inside the viewport.
+      const ribbon = page.getByTestId('leader-ribbon-toggle');
+      const turnCta = page.locator('.right-sidebar .turn-action-dock .cta');
+      await expect(ribbon).toBeVisible();
+      await expect(turnCta).toBeVisible();
+      const ribbonBox = (await ribbon.boundingBox())!;
+      const turnBox = (await turnCta.boundingBox())!;
+      expect(ribbonBox.y).toBeGreaterThanOrEqual(0);
+      expect(turnBox.y + turnBox.height).toBeLessThanOrEqual(size.height);
+      expect(scrollBox.y + scrollBox.height).toBeLessThanOrEqual(turnBox.y + 1);
+
+      // Opening the Leader Ribbon Rivals popover keeps its header (.vhc-head) visible at <= 960px.
+      await ribbon.click();
+      const popover = page.getByTestId('leader-ribbon-popover');
+      await expect(popover).toBeVisible();
+      await expect(popover.locator('.lr-popover-head')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(popover).toHaveCount(0);
+    });
+  });
+}
+

@@ -53,6 +53,7 @@
 :root .game .right-sidebar .vp {
   position: static;
   width: auto;
+  height: auto;
   max-height: none;
   min-height: 0;
   flex: 0 1 auto;
