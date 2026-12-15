@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './bits';
-import { relationWith, warDeclaration } from '../diplomacy';
 import { coalitionTarget, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } from '../rivalWin';
 import { Tip, tipOpen } from './Tip';
 import { CoalitionStrip, PactBreakdown } from './RivalWin';
@@ -12,7 +11,7 @@ import { playerInk } from '../theme';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { usePhoneLayout } from './usePhoneLayout';
 import { feel } from '../feel';
-import { holdHeadline, holdWords, HoldStrips, type RowRelation } from './VpHoldings';
+import { holdHeadline, holdWords, HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
 import { LeaderRibbon } from './LeaderRibbon';
 import { SidebarAgeCards } from './EraObjectives';
@@ -96,9 +95,6 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   // Incoming offers still awaiting a valid response: the same list as "Respond to offer".
   const incoming = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors })
     .filter((d) => d.kind === 'diplomacy').length;
-  // This seat's valid, still-pending declaration (the city card shows the same "War declared").
-  const declaredOn = (team: number) => relationWith(view, team)?.state !== 'War' && (orders[seat] ?? []).some((o, i) =>
-    o.type === 'DeclareWar' && o.against === team && !(errors[seat] ?? []).some((e) => e.index === i));
   const mine = tracks.find((t) => t.isMine);
   const leader = tracks[0];
   // A runaway leader (3 VP ahead of the next team, or close to winning) gets the coalition strip.
@@ -111,29 +107,8 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     ? { ...model, rows: model.rows.filter((r) => r.members.some((m) => isMemberAlive(m.id))) }
     : model;
   // A seat's relation with a team, as its row shows it; a declaration queued this turn reads as on the city card.
-  const relationOf = (row: VpRow): RowRelation | null => {
-    if (fullMap) return null;
-    if (row.isMine || row.team === view.team) return null;
-    if (declaredOn(row.team)) {
-      // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
-      const war = warDeclaration(view, row.team);
-      const starts = 'action' in war && war.action.effective_turn > view.turn ? `It starts on turn ${war.action.effective_turn}.` : 'It starts this turn.';
-      return { kind: 'war', declared: true, text: 'War declared', title: `Your declaration of War. ${starts}` };
-    }
-    const relation = relationWith(view, row.team);
-    const state = relation?.state ?? 'War';
-    // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
-    if (state === 'Peace' && (orders[seat] ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team)) {
-      return { kind: 'peace', text: 'Alliance offered', title: 'At Peace. Your Alliance offer, which they answer next turn' };
-    }
-    const isNew = state === 'War' && !!newWars?.some((a) => a.kind === 'war' && a.team === row.team);
-    const guarantee = !relation?.security && (relation?.guarantee_until ?? 0) > view.turn ? ` ≤${relation!.guarantee_until - 1}` : '';
-    return {
-      kind: state.toLowerCase() as RowRelation['kind'], isNew,
-      text: `${state}${isNew ? ' · new' : ''}${guarantee}`,
-      title: relation?.security ? `Alliance protected until turn ${relation.security.protected_until}` : relation?.guarantee_until ? `Peace guaranteed through turn ${relation.guarantee_until - 1}` : state,
-    };
-  };
+  const relationOf = (row: VpRow): RowRelation | null =>
+    fullMap ? null : rowRelation(view, row, orders[seat] ?? [], errors[seat] ?? [], newWars);
   const onRowClick = (team: number) => {
     if (observer.active) {
       const row = raceModel!.rows.find((r) => r.team === team);

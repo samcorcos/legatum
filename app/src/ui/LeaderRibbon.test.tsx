@@ -270,7 +270,7 @@ it('Return on a focused native button outside Rivals (e.g. Ready anyway) is not 
   }
 });
 
-it('suppresses Diplomacy, Deals, and Quick deals lessons on narrow (<700px) layouts for both mouse and touch, and surfaces them at >=700px', () => {
+it('routes Diplomacy, Deals, and Quick deals through the Victory race on phones (<700px) and the leader ribbon at >=700px', () => {
   const aiRivals = base.players.filter((p) => p.team !== base.team && p.alive && !p.is_human);
   const metTeams = [base.team, ...aiRivals.map((p) => p.team)];
   const actions = aiRivals.map((p) => ({
@@ -288,10 +288,21 @@ it('suppresses Diplomacy, Deals, and Quick deals lessons on narrow (<700px) layo
   const baseSeen = ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'];
 
   for (const touch of [false, true]) {
-    // Narrow (<700px): none of the three unreachable leader-ribbon lessons surface.
-    expect(discoverySuggestion({ ...baseCtx, phone: true, touch }, baseSeen, [], {})?.id).not.toBe('diplomacy');
-    expect(discoverySuggestion({ ...baseCtx, phone: true, touch }, [...baseSeen, 'diplomacy'], [], {})?.id).not.toBe('deals');
-    expect(discoverySuggestion({ ...baseCtx, phone: true, touch }, [...baseSeen, 'diplomacy', 'deals'], [], {})?.id).not.toBe('quickTrade');
+    // Narrow (<700px): all three route through the Victory race Score ledger, never mentioning leader ribbon.
+    const phoneDiplo = discoverySuggestion({ ...baseCtx, phone: true, touch }, baseSeen, [], {});
+    expect(phoneDiplo?.id).toBe('diplomacy');
+    expect(phoneDiplo?.steps[0].instruction).toContain('Victory race');
+    expect(phoneDiplo?.steps[0].instruction).not.toContain('leader ribbon');
+
+    const phoneDeals = discoverySuggestion({ ...baseCtx, phone: true, touch }, [...baseSeen, 'diplomacy'], [], {});
+    expect(phoneDeals?.id).toBe('deals');
+    expect(phoneDeals?.steps[0].instruction).toContain('Victory race');
+    expect(phoneDeals?.steps[0].instruction).not.toContain('leader ribbon');
+
+    const phoneQuick = discoverySuggestion({ ...baseCtx, phone: true, touch }, [...baseSeen, 'diplomacy', 'deals'], [], {});
+    expect(phoneQuick?.id).toBe('quickTrade');
+    expect(phoneQuick?.steps[0].instruction).toContain('Victory race');
+    expect(phoneQuick?.steps[0].instruction).not.toContain('leader ribbon');
 
     // Wide (>=700px): all three surface cleanly with pointer-accurate Click/Tap verbs.
     const verb = touch ? 'Tap' : 'Click';

@@ -2,7 +2,8 @@
 // (a closed country, Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
 import { useGame } from '../store';
-import type { PlayerView } from '../types';
+import type { Order, OrderError, PlayerView } from '../types';
+import { relationWith, warDeclaration } from '../diplomacy';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { Star } from '../brand/ornaments';
 import { DECADENCE_FOOD_RULE, POWER_RULE, decadenceCurveText, decadenceRules, type DecadenceRules } from '../data';
@@ -98,6 +99,38 @@ export function DecadenceChip({ members, rules = decadenceRules() }: { members: 
 
 /** What a race row says about the relation with its empire: a pin on the roundel, the words in its tooltip and name. */
 export interface RowRelation { kind: 'war' | 'peace' | 'alliance'; declared?: boolean; isNew?: boolean; text: string; title: string }
+
+/** A seat's relation with a rival team, as both the desktop race row and phone Score ledger show it. */
+export function rowRelation(
+  view: PlayerView,
+  row: VpRow,
+  orders: readonly Order[],
+  errors: readonly OrderError[],
+  newWars?: readonly { kind: string; team?: number }[],
+): RowRelation | null {
+  if (row.isMine || row.team === view.team) return null;
+  const relation = relationWith(view, row.team);
+  const declaredWar = relation?.state !== 'War' && orders.some((o, i) =>
+    o.type === 'DeclareWar' && o.against === row.team && !errors.some((e) => e.index === i));
+  if (declaredWar) {
+    // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
+    const war = warDeclaration(view, row.team);
+    const starts = 'action' in war && war.action.effective_turn > view.turn ? `It starts on turn ${war.action.effective_turn}.` : 'It starts this turn.';
+    return { kind: 'war', declared: true, text: 'War declared', title: `Your declaration of War. ${starts}` };
+  }
+  const state = relation?.state ?? 'War';
+  // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
+  if (state === 'Peace' && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team)) {
+    return { kind: 'peace', text: 'Alliance offered', title: 'At Peace. Your Alliance offer, which they answer next turn' };
+  }
+  const isNew = state === 'War' && !!newWars?.some((a) => a.kind === 'war' && a.team === row.team);
+  const guarantee = !relation?.security && (relation?.guarantee_until ?? 0) > view.turn ? ` ≤${relation!.guarantee_until - 1}` : '';
+  return {
+    kind: state.toLowerCase() as RowRelation['kind'], isNew,
+    text: `${state}${isNew ? ' · new' : ''}${guarantee}`,
+    title: relation?.security ? `Alliance protected until turn ${relation.security.protected_until}` : relation?.guarantee_until ? `Peace guaranteed through turn ${relation.guarantee_until - 1}` : state,
+  };
+}
 
 /** The countdown wording, one place: "You win in 7 turns" / "Mongols Kin wins in 1 turn" / "wins this turn". */
 export function holdWords(row: VpRow, { short = false }: { short?: boolean } = {}): string {

@@ -7,7 +7,6 @@
 import { GREAT_WORK_VP, ageName } from '../data';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { holdBreakdown, lossToReset } from '../holdSources';
-import { relationWith } from '../diplomacy';
 import { coalitionTarget, pactAgainstYouLine } from '../rivalWin';
 import { CoalitionStrip } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
@@ -20,7 +19,7 @@ import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
 import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars } from './vpParts';
-import { holdWords } from './VpHoldings';
+import { holdWords, rowRelation } from './VpHoldings';
 import { TWO_VP_AGE } from '../ageCards';
 import { usePhoneLayout } from './usePhoneLayout';
 import { unmetFolds, type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
@@ -334,17 +333,14 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     : null;
   const seatOrders = orders[seat] ?? [];
   const seatErrors = errors[seat] ?? [];
+  const newWars = useGame((s) => s.report?.alarms?.[s.seat]);
   const phoneDiplomacyFor = (row: VpRow, e: VpEmpire) => {
     if (!diplomacy || !view || e.isMe || e.unmet || row.team === view.team) return null;
     if (!view.players.some((p) => p.id === e.id && p.alive)) return null;
-    const rel = relationWith(view, row.team);
-    const declaredWar = rel?.state !== 'War' && seatOrders.some((o, i) =>
-      o.type === 'DeclareWar' && o.against === row.team && !seatErrors.some((err) => err.index === i));
-    const allianceOffered = rel?.state === 'Peace' && seatOrders.some((o) =>
-      o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team);
-    const relation = declaredWar ? 'War declared' : allianceOffered ? 'Alliance offered' : rel?.state ?? 'War';
+    const rel = rowRelation(view, row, seatOrders, seatErrors, newWars);
+    if (!rel) return null;
     return {
-      relation,
+      relation: rel.text,
       incoming: incomingByTeam?.get(row.team) ?? 0,
       onOpen: () => {
         feel.select();
