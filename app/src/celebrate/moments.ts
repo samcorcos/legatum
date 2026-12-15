@@ -1,7 +1,7 @@
 import type { UnitIntroCard } from './unitIntroModel';
 import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, buildingStatsFor, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, FACTION_GOAL, factionGoalVp, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
@@ -291,7 +291,7 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
 
 /** "+1 Production in Bukhara": what a completed world wonder adds to its city, or null when it adds no yield. */
 function wonderYieldLine(building: Parameters<typeof isGreatWork>[0], city: string, builder?: Faction): string | null {
-  const text = yieldsText({ food: 0, production: 0, gold: 0, science: 0, ...(builder ? buildingStatsFor(builder, building) : BUILDING_STATS[building]).yields });
+  const text = yieldsText({ food: 0, production: 0, gold: 0, science: 0, ...(builder ? buildingCardStats(builder, building) : BUILDING_STATS[building]).yields });
   return text === 'no yield' ? null : `${text} in ${city}`;
 }
 const WONDER_ONLY_ONE = 'Only one in the world: no other empire can build it.';

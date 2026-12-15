@@ -913,6 +913,11 @@ export function moreText(text: string, ...cardLines: string[]): string {
   return lead && cardLines.some((line) => line && norm(line) === norm(lead[1])) ? lead[2] : text;
 }
 
+/** The Nile cancels Production at the city level, after the raw building stats are applied. */
+function nileWonder(faction: Faction | undefined, building: BuildingKind): boolean {
+  return faction === 'Egypt' && isGreatWork(building) && isProductionBuilding(building);
+}
+
 /** Mit'a (core `data::building_stats_for_rules`): a building whose Gold the Inca get as Food says Food. The text is the
  * standard item's, so the swap is read from the faction's own stat line rather than written per building. */
 export function goldAsFood(faction: Faction | undefined, building: BuildingKind, text: string): string {
@@ -927,6 +932,9 @@ export function itemSummary(item: ProductionItem, faction?: Faction): string {
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
+  if ((item.kind === 'Building' || item.kind === 'Wonder') && nileWonder(faction, item.building)) {
+    return `World wonder: 0 Production in Egypt and +${GREAT_WORK_VP} VP (builder only)`;
+  }
   if (item.kind === 'Building' || item.kind === 'Wonder') return goldAsFood(faction, item.building, BUILDING_STATS[item.building].summary);
   // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the supply.
   if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and supply on Iron or Coal' : IMPROVEMENT_SUMMARY[item.improvement];
@@ -964,7 +972,14 @@ export function itemDescription(item: ProductionItem, faction?: Faction): string
     const next = BUILDING_STATS[successor];
     return `${BUILDING_STATS[item.building].blurb}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
   }
-  return goldAsFood(faction, item.building, BUILDING_STATS[item.building].blurb);
+  return buildingBlurb(faction, item.building);
+}
+
+export function buildingBlurb(faction: Faction | undefined, building: BuildingKind): string {
+  if (nileWonder(faction, building)) {
+    return `The Nile gives Egypt no Production. Only one empire can build this wonder, and its builder scores +${GREAT_WORK_VP} VP while holding it.`;
+  }
+  return goldAsFood(faction, building, BUILDING_STATS[building].blurb);
 }
 
 /** What a German Factory leaves standing: the Foundry stays, and the goal still counts it (core `goals::factory_cities` counts the Forge-slot building wherever it stands). */
@@ -1110,6 +1125,11 @@ export function specialUnitEdge(faction: Faction): string {
 export function buildingStatsFor(faction: Faction, kind: BuildingKind) {
   return { ...BUILDING_STATS[kind], ...factionBuildingStats[faction][kind], yields: { ...factionBuildingStats[faction][kind].yields } };
 }
+export function buildingCardStats(faction: Faction, kind: BuildingKind) {
+  const stats = buildingStatsFor(faction, kind);
+  if (nileWonder(faction, kind)) stats.yields.production = 0;
+  return stats;
+}
 /** Match the core's own-stat-line rule, not later technology bonuses or family totals. */
 export const isProductionBuilding = (kind: BuildingKind): boolean => (BUILDING_STATS[kind].yields.production ?? 0) > 0;
 /** The standard building as `faction` would build it with only its faction-wide rules (the German discount on a new family): what a faction piece is compared against. */
@@ -1121,7 +1141,7 @@ export function standardBuildingStatsFor(faction: Faction, kind: BuildingKind) {
 export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
 export function wonderTileText(building: BuildingKind, faction?: Faction): string {
-  const gives = Object.entries(faction ? buildingStatsFor(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
+  const gives = Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
   return `Its builder scores +${GREAT_WORK_VP} VP while holding this tile.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
 }
 /** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */

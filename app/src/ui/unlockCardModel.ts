@@ -3,7 +3,7 @@
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import {
-  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingStatsFor,
+  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -162,8 +162,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
 
 function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: Faction): BuildingHover {
   const u = entry.unlock;
-  const stats = buildingStatsFor(faction, building);
-  const base = BUILDING_STATS[building];
+  const stats = buildingCardStats(faction, building);
   const yields = YIELD_KEYS.filter((k) => stats.yields[k]).map((k): [YieldKey, number] => [k, stats.yields[k] as number]);
   const family = BUILDING_STATS[building].predecessor ?? null;
   return {
@@ -179,7 +178,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     buyCost: u?.buy_cost ?? null,
     locked: entry.locked,
     // Walls and the piece that replaces them differ in strength: the line carries the faction's own number.
-    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : base.blurb,
+    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : buildingBlurb(faction, building),
     piece: pieceComparison(faction, { kind: 'Building', building }),
   };
 }

@@ -91,6 +91,15 @@ describe('unit hovercard', () => {
 });
 
 describe('building hovercard', () => {
+  it('keeps Egypt’s Venetian Arsenal hover consistent with its unlock and build cards', () => {
+    const arsenal = building('MilitaryEngineering', 'VenetianArsenal', 'Venetian Arsenal', { yields: { ...yields, production: 2 } });
+    const [{ e, h }] = hovers([arsenal], 'MilitaryEngineering', 'Egypt');
+    if (h.type !== 'building') throw new Error('not a building');
+    expect(h.yields).toEqual([]);
+    expect(h.yields).toEqual(e.yields);
+    expect(h.rule).toContain('The Nile gives Egypt no Production');
+  });
+
   it('says what it gives in numbers, why you want it, and what it costs', () => {
     const [library] = hovers([building('Writing', 'Library', 'Library', { yields: { ...yields, science: 3 } })], 'Writing');
     const h = library.h;
