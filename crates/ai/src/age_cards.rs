@@ -1,12 +1,4 @@
-//! Paying World Age cards (`Action::PayAgeCard`).
-//!
-//! A card is a price: Gold, Science, veterans, supply or people for permanent VP. Every
-//! payment is public and most leave the payer weaker for a while, so the AI pays when the VP
-//! wins the game, and otherwise only when the weakness cannot be used against it this turn.
-//! It reads its own `PlayerView` and nothing else: the open cards (`view.eras`), what a payment
-//! would take (`view.objective_progress`) and the same war and threat reads the rest of the
-//! planner uses. At most one card is paid a turn (a core rule); the cheapest ready one first,
-//! because every price rises with the next Age.
+//! Paying World Age cards (`Action::PayAgeCard`) from the fogged `PlayerView` alone.
 
 use crate::scripted::Planner;
 use legatum_core::objectives::{Objective, Price};
@@ -14,45 +6,26 @@ use legatum_core::orders::Action;
 use legatum_core::view::{ObjectiveProgress, ObjectiveView};
 use legatum_core::{Order, PlayerId, UnitId};
 
-/// A rival is a neighbour when a city of its we know, or an army of its we see, stands within
-/// this many hexes of one of our cities: the opponent assessment's own radius.
 const NEIGHBOUR_REACH: i32 = crate::opponents::NEIGHBOR_RADIUS;
-/// Armed units of one rival at peace within this many hexes of a city are an army massing.
 const MASSING_REACH: i32 = 6;
 const MASSING_UNITS: usize = 2;
-/// Rough Gold worth of what a card takes, only to rank ready cards against each other: a
-/// retired veteran, a unit left unsupplied for the Levy, a person (as `deals.rs` prices
-/// population).
+/// Rough Gold weights to rank ready cards against each other.
 const VETERAN_GOLD: i32 = 400;
 const UNSUPPLIED_UNIT_GOLD: i32 = 150;
 const PERSON_GOLD: i32 = 120;
-/// Enemy armies near our cities at most this percent of our military power: a war that cannot
-/// use a paid card's weakness this turn (`war_pay_ok`).
+/// Max enemy threat (% of our military power) for `war_pay_ok`.
 const WAR_PAY_THREAT_PERCENT: i64 = 25;
 
 /// The card the AI pays this turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AgePayment {
     pub era: u8,
-    /// The veterans a Triumph retires; empty for every other card.
     pub units: Vec<UnitId>,
-    /// Gold the payment takes at once (a Tribute's price).
     pub gold: i32,
-    /// The card's VP reaches the team's target this turn: paid whatever it exposes.
     pub wins: bool,
-    /// Part of a multi-card sequence of immediately payable open Age cards of distinct kinds that
-    /// reaches the team's VP target within `age_card_close_turns`: paid without waiting for peace
-    /// or reserves.
     pub closing: bool,
-    /// Canonical conflict-free order for multi-card closing sequences:
-    /// Treatise (0, banked Science before end-of-turn research spends it) -> Tribute (1, Gold) ->
-    /// Levy (2, before Emigration releases tiles or Triumph retires veterans) -> Emigration (3) ->
-    /// Triumph (4).
     pub closing_rank: u8,
-    /// Gold reserved for a downstream Tribute in the same closing sequence when an earlier card
-    /// (Treatise) is paid this turn.
     pub closing_reserve_gold: i32,
-    /// Rough Gold worth of the price (`VETERAN_GOLD` and the like).
     pub cost: i32,
 }
 
@@ -107,10 +80,7 @@ impl Planner<'_> {
             .map(|p| p.id)
     }
 
-    /// A rival that can reach us: the opponent assessment knows a land route of at most
-    /// `NEIGHBOUR_REACH` steps from our cities to one of its (counted as if at war, so closed
-    /// borders at peace do not hide it), or an army of its stands that near one of our cities.
-    /// Before any assessment exists, a known city of its that near counts.
+    /// Rival within `NEIGHBOUR_REACH` by land route or visible military.
     fn age_neighbour(&self, rival: PlayerId) -> bool {
         let v = self.view();
         let near = |h: legatum_core::Hex| {
@@ -161,15 +131,12 @@ impl Planner<'_> {
         })
     }
 
-    /// Nothing can use a public weakness against us this turn: no war with a neighbour, no
-    /// enemy army at a city, no neighbour massing at the border.
+    /// True when no neighbour is at war, threatening a city, or massing at peace.
     fn age_card_peace(&self) -> bool {
         !self.war_with_neighbour() && !self.city_threatened() && !self.neighbour_massing()
     }
 
-    /// Our public army clearly outmatches the strongest reachable neighbour (`age_card_war_margin`
-    /// percent or higher, with a non-zero army of our own). Hard-only so Easy/Normal keep strict
-    /// peace.
+    /// Hard-only: public army beats strongest reachable neighbour by `age_card_war_margin`%.
     fn army_dominates(&self) -> bool {
         if self.difficulty != legatum_core::AiDifficulty::Hard {
             return false;
@@ -198,14 +165,8 @@ impl Planner<'_> {
         self.age_card_peace() || (!self.city_threatened() && self.army_dominates())
     }
 
-    /// Hard at war with a neighbour, no neighbour at peace massing at our border, while the enemy
-    /// armies near our cities are small beside our own
-    /// (`WAR_PAY_THREAT_PERCENT` of our military power at most): a card whose price leaves the
-    /// army fighting may still be paid (`age_card_war_share`, `levy_war_share`). An empire that is
-    /// always at war would otherwise never pay a Levy, an Emigration or a Triumph.
+    /// Hard at war with a neighbour while local threat stays under `WAR_PAY_THREAT_PERCENT`%.
     fn war_pay_ok(&self, share: i32) -> bool {
-        // Only for a war already running with a neighbour: at peace (or at war only far away)
-        // the peacetime checks (massing, a planned war, the Triumph's army test) still apply.
         if self.difficulty != legatum_core::AiDifficulty::Hard
             || share <= 0
             || !self.war_with_neighbour()
@@ -233,9 +194,7 @@ impl Planner<'_> {
             .sum()
     }
 
-    /// Every technology in the final era is already known, so pausing research for a Treatise has
-    /// no research opportunity cost (Hard-only, gated on `age_card_war_margin > 0` so setting
-    /// `age_card_close_turns = 1, age_card_war_margin = 0` restores the exact legacy policy).
+    /// Hard-only: final-era research is complete, so Treatise has no research opportunity cost.
     fn research_complete(&self) -> bool {
         if self.difficulty != legatum_core::AiDifficulty::Hard
             || self.decisions.age_card_war_margin == 0
@@ -333,12 +292,7 @@ impl Planner<'_> {
             && v.research.era_known + 2 >= v.research.era_total
     }
 
-    /// Multi-card closing plan: when immediately payable open Age cards of distinct kinds can
-    /// reach `short` VP within `age_card_close_turns` (at one card a turn), returns the eras in
-    /// that closing sequence. Restricting to at most one card per `Objective` kind guarantees no
-    /// shared resource/lockout conflict (two Levies, two Emigrations halving the same cities, or
-    /// two Tributes/Treatises/Triumphs double-counting the same pool), and unbanked Treatises are
-    /// excluded because they cannot score on the same turn they are started.
+    /// Multi-card closing sequence of distinct ready open Age cards reaching `short` VP.
     fn closing_plan(
         &self,
         open: &[(&ObjectiveProgress, &ObjectiveView, &Price)],
@@ -510,9 +464,7 @@ impl Planner<'_> {
                     pay.cost = *amount as i32;
                     return ready.then_some(pay);
                 }
-                // Research waits until it is paid, so it never starts on the winning turn's
-                // account (it would not score now) nor while research answers a war, unless all
-                // techs are already researched.
+                // Research pauses until paid, so skip unless safe or all techs are known.
                 let income = v.economy.science_per_turn.total;
                 let turns = if income > 0 {
                     (left + income - 1) / income
@@ -569,10 +521,7 @@ impl Planner<'_> {
             }
             (Objective::Emigration, Price::People { .. }) => {
                 pay.cost = p.cities.iter().map(|(_, people)| *people).sum::<i32>() * PERSON_GOLD;
-                // Emigration halves population (long-term economy) without weakening combat power.
-                // Moneyless Inca regrow fast and gain net Food surplus from lower population
-                // upkeep (helping Imperial Granaries), so they can take Emigration earlier when
-                // safe and not threatened.
+                // Emigration halves population without weakening combat power; Inca regrow fast.
                 let near_win = self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.decisions.age_card_war_margin > 0
                     && !self.city_threatened()
@@ -592,10 +541,7 @@ impl Planner<'_> {
         }
     }
 
-    /// The card to pay this turn: one whose VP reaches the team's target this turn first, then
-    /// a multi-card closing sequence in canonical conflict-free order (Treatise -> Tribute ->
-    /// Levy -> Emigration -> Triumph), then the cheapest that is ready and safe, the older Age
-    /// on a tie.
+    /// Card to pay this turn: winning card, closing sequence, then cheapest safe card.
     pub(crate) fn age_payment(&self) -> Option<AgePayment> {
         if self.decisions.objective_seek == 0 {
             return None;
@@ -1260,14 +1206,14 @@ mod tests {
             orders.contains(&Order::Action {
                 action: Action::CallTheWild
             }),
-            "Hard Celts must call the Wild on the same turn as the closing Age card: {orders:?}"
+            "{orders:?}"
         );
         assert!(
             !orders.iter().any(|o| matches!(
                 o,
                 Order::MoveUnit { to, .. } | Order::RangedAttack { target: to, .. } if *to == camp
             )),
-            "Hard Celts must preserve the existing camp needed by CallTheWild: {orders:?}"
+            "must preserve existing camp: {orders:?}"
         );
     }
 
