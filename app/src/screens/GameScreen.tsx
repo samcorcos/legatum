@@ -71,6 +71,7 @@ import { PingControl } from '../ui/PingControl';
 import { TopBar } from '../ui/TopBar';
 import { VpTrack } from '../ui/VpTrack';
 import { UnitPanel } from '../ui/UnitPanel';
+import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { AirWing } from '../ui/AirWing';
 import { CityPanel } from '../ui/CityPanel';
 import { SeatBar } from '../ui/SeatBar';
@@ -174,6 +175,8 @@ const SelectionDock = memo(function SelectionDock() {
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
+  // A new aim starts short. Reopening the list belongs to the player, so hover never resets the sheet.
+  const airPick = useGame((s) => s.selection?.kind === 'air' && s.air.plane === s.selection.id ? s.air.what : null);
   const mode = useGame((s) => s.mode);
   // The Yields lesson asks for the Lens, which stands above the sheet: the sheet stays short while it is up.
   const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
@@ -185,7 +188,8 @@ const SelectionDock = memo(function SelectionDock() {
   const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;
   const airCity = plane ? view.cities.find((c) => c.id === plane.city) : null;
   // The name the unit card uses: a faction's own unit carries its own name.
-  const unitName = unit ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction) : null;
+  const selected = unit ?? plane;
+  const unitName = selected ? itemName({ kind: 'Unit', unit: selected.kind }, view.players.find((p) => p.id === selected.owner)?.faction) : null;
   const panel = <>
     {unit && <UnitPanel unit={unit} view={view} />}
     {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
@@ -195,12 +199,22 @@ const SelectionDock = memo(function SelectionDock() {
   if (phone) return (
     <div className="command-docks">
       <div className="left-dock" data-overlay-slot="selection-dock">
-        {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}`}
+        {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}-${airPick}`}
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
           collapse={(!!unit && mode !== 'normal') || yieldsLesson}
-          peek={unit && <>
+          peek={unit ? <>
             <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} bonus={moveBonusSource(view, unit)} /></span></div>
             <UnitPanel unit={unit} view={view} peek />
+          </> : plane && airCity && <>
+            <div className="phone-peek-title">
+              <b>{unitName}</b>
+              <span className="air-base">{airCity.name}</span>
+              <span className="phone-peek-stats">
+                {hasUnlimitedAirRange(plane.kind) ? 'Any range' : `Range ${strikeRange(plane.kind)}`}
+                <span role="img" aria-label={`Health ${plane.hp}`}><Bar value={plane.hp} max={100} color={healthColor(plane.hp / 100)} className="hp-bar" /></span>
+              </span>
+            </div>
+            <AirWing city={airCity} view={view} planeId={plane.id} peek />
           </>}>{panel}</PhoneSheet>}
       </div>
     </div>

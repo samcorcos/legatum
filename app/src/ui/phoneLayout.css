@@ -143,6 +143,11 @@
   .phone-peek-stats .hp-bar { width: 56px; }
   .phone-primary-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .phone-primary-actions > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; white-space: normal; line-height: 1.15; }
+  .phone-peek-title .air-base { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .phone-sheet[data-peek]:has(.air-peek) { max-height: min(44dvh, max(216px, var(--phone-sheet-max))); }
+  .phone-primary-actions.air-peek > .hint { margin: 0; padding: 0; color: var(--ink-2); font: 500 13px/1.25 var(--sans); }
+  .phone-primary-actions.air-peek > .btn { flex-basis: 28%; }
+  .air-peek:has(> .btn:nth-of-type(4):last-child) > .btn { flex-basis: 45%; }
   /* A sentence in the row (the doomed unit's city-fire line) takes its own row: a button beside it would collapse below its label. */
   .phone-primary-actions > .hint { flex-basis: 100%; }
   .phone-primary-actions > .phone-disband-row { flex-basis: 100%; display: flex; gap: 6px; }

@@ -84,7 +84,7 @@ export function strikeOutcome(f: BattleForecast, city: boolean): string {
     .filter(Boolean).join(' · ');
 }
 
-export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
+export function AirWing({ city, view, planeId, peek = false }: { city: CityView; view: PlayerView; planeId: number; peek?: boolean }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [planeId, scroll]);
   const observerActive = useGame(isReadOnlyObserver);
@@ -177,6 +177,39 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
+  const togglePick = (what: AirPick) => shown === what ? setAir(null, null) : setAir(plane.id, what);
+  const toggleHold = () => asleep || (unanswered && !ready) ? sleepAir(plane.id) : holdAir(plane.id);
+  const strikePrimary = unanswered && plane.id === firstAsking && shown !== 'rebase';
+  const holdPrimary = unanswered && inReach === 0 && plane.id === firstAsking && !shown && !healPrimary;
+  if (peek) {
+    const promote = !!plane.promotion_choices && !pendingPromote;
+    const queued = state.kind === 'ordered' || !!refused;
+    const action = (label: string, click: () => void, primary = false, pressed?: boolean) =>
+      <button type="button" className={primary ? 'btn primary' : 'btn'} data-primary-action={primary || undefined}
+        aria-pressed={pressed} onClick={click}>{label}</button>;
+    return <div className="phone-primary-actions air-peek" aria-label={`${name} actions`} data-testid="air-peek"
+      data-plane={plane.id} data-air-state={state.kind}>
+      {observerActive || view.finished ? <p className="hint">{status}</p>
+        : shown ? <p className="hint warn phone-targeting" data-testid="phone-targeting">
+          {coarsePointer() ? 'Tap' : 'Click'} {shown === 'strike' ? 'a target to strike.' : shown === 'recon' ? 'a tile to scout.' : 'a city to rebase.'}
+          <button type="button" className="link" onClick={() => setAir(null, null)}>Cancel targeting</button>
+        </p> : <>
+          {queued ? <p className="hint phone-order-status" data-testid="phone-order-status">
+            <span>{status}{why.length > 0 && <span className="bad">. {why[0]}</span>}</span>
+            <button type="button" className="link" onClick={() => cancel(plane.id)}>Cancel order</button>
+          </p> : <p className="hint">{status}</p>}
+          {promote && action('Promote', () => useGame.getState().set({ promotionModalOpen: true }), true)}
+          {!queued && <>
+            {inReach > 0 && action('Strike…', () => togglePick('strike'), !promote && strikePrimary)}
+            {healOffered && action('Heal', () => healAir(plane.id), !promote && healPrimary, healing)}
+            {showHold && action(holdLabel, toggleHold, !promote && holdPrimary, answered)}
+            {!reconWhy && action('Recon…', () => togglePick('recon'))}
+            {canRebase && action('Rebase…', () => togglePick('rebase'))}
+            {showSkip && action('Skip this turn', () => holdAir(plane.id), false, answered)}
+          </>}
+        </>}
+    </div>;
+  }
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
   const spend = pendingSpend(view, orders, errors);
   const beforeUpgrade = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
@@ -240,12 +273,12 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </Tip></div>}
       {!observerActive && <div className="actions">
         {plane.promotion_choices && !view.finished && <VeteranPromotionPicker unit={plane} pending={pendingPromote} air />}
-        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={unanswered && plane.id === firstAsking && shown !== 'rebase'} expanded={shown === 'strike'} disabled={view.finished}
-          onClick={() => (shown === 'strike' ? setAir(null, null) : setAir(plane.id, 'strike'))}
+        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary} expanded={shown === 'strike'} disabled={view.finished}
+          onClick={() => togglePick('strike')}
           tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} The target can't hit back.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
         {state.kind !== 'ordered' && <Action label="Recon…" icon="unit-scout" hotkey="A" keyShortcuts="A" expanded={shown === 'recon'} disabled={!!reconWhy}
           reason={reconWhy ?? undefined}
-          onClick={() => (shown === 'recon' ? setAir(null, null) : setAir(plane.id, 'recon'))}
+          onClick={() => togglePick('recon')}
           tip={unlimited ? 'Scout any tile on the map to reveal its surroundings next turn.' : `Scout a tile within ${range} tiles to reveal its surroundings next turn.`} />}
         {upgrades.length > 0 && <section className="unit-improve" aria-label="Improve unit">
           <h3><Star size={10} /> Improve <span /></h3>
@@ -261,8 +294,8 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         <div className="unit-orders">
           {(showHold || showSkip || healOffered) && <div className={`act-pair${healOffered ? ' has-heal' : ''}${showHold ? '' : ' no-hold'}`}>
             {showHold && <Action label={holdLabel} icon={fighter && !asleep ? 'fortify' : 'mark-sleep'} hotkey="F" keyShortcuts="F" disabled={view.finished}
-              primary={unanswered && inReach === 0 && plane.id === firstAsking && !shown && !healPrimary} active={answered}
-              onClick={() => asleep || (unanswered && !ready) ? sleepAir(plane.id) : holdAir(plane.id)}
+              primary={holdPrimary} active={answered}
+              onClick={toggleHold}
               tip={asleep ? 'Ask for orders again now.' : fighter ? `Stay on guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city, and wakes when an enemy comes within ${range} tiles.` : unlimited ? 'Wait: it stops asking each turn and wakes when an enemy is visible.' : `Wait: it stops asking each turn and wakes when an enemy is within ${range} tiles.`} />}
             {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary} active={healing}
               onClick={() => healAir(plane.id)}
@@ -280,7 +313,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                     : 'Rebase unavailable: no other city has a free hangar (full or being razed this turn).'
                   : 'Rebase unavailable: every other city hangar is full.'
                 : 'Rebase unavailable: no other city of yours.'}
-            onClick={() => (shown === 'rebase' ? setAir(null, null) : setAir(plane.id, 'rebase'))}
+            onClick={() => togglePick('rebase')}
             tip="Move it to another city of yours with a free hangar slot." />}
           <div className="unit-dismiss">
             <Action label="Disband" onClick={disbandSelected} danger quiet disabled={view.finished} keyShortcuts="Shift+X"
