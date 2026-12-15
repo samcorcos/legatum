@@ -1496,6 +1496,8 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
     let mut ai_bombers_built = 0u32;
     let mut ai_fighters_built = 0u32;
     let mut ai_air_defence_built = 0u32;
+    let mut seat_air_upgraded = 0u32;
+    let mut ai_air_upgraded = 0u32;
     let science_observer = args
         .science_trace
         .as_ref()
@@ -1695,20 +1697,14 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                     }
                     _ => {}
                 },
-                Event::UnitUpgraded { owner, to, .. } => {
-                    if data::is_bomber(*to) {
-                        if *owner == seat {
-                            seat_bombers_built += 1;
+                Event::UnitUpgraded { owner, to, .. } if data::is_aircraft(*to) => {
+                    if *owner == seat {
+                        seat_air_upgraded += 1;
+                        if data::is_bomber(*to) {
                             seat_first_bomber_turn.get_or_insert(turn);
-                        } else {
-                            ai_bombers_built += 1;
                         }
-                    } else if data::is_fighter(*to) {
-                        if *owner == seat {
-                            seat_fighters_built += 1;
-                        } else {
-                            ai_fighters_built += 1;
-                        }
+                    } else {
+                        ai_air_upgraded += 1;
                     }
                 }
                 Event::CityCaptured { city, from, to, .. } if *to == seat => {
@@ -1762,6 +1758,8 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             "ai_bombers_built": ai_bombers_built,
             "ai_fighters_built": ai_fighters_built,
             "ai_air_defence_built": ai_air_defence_built,
+            "seat_air_upgraded": seat_air_upgraded,
+            "ai_air_upgraded": ai_air_upgraded,
         },
         "seat_policy": seat_policy,
         "other_policy": other_policy,

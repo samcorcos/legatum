@@ -35,6 +35,17 @@ class AirBenchTests(unittest.TestCase):
         self.assertEqual(ab.role_flags("offense"), ["--mode", "hard", "--seat-arm", "only"])
         self.assertEqual(ab.role_flags("all"), ["--mode", "hard", "--seat-arm", "on"])
 
+    def test_isolated_roles_reject_distinct_candidate_binary(self) -> None:
+        base = Path("/tmp/base/hill_suite")
+        cand = Path("/tmp/cand/hill_suite")
+        with self.assertRaises(ValueError):
+            ab.validate_isolation("defense", base, cand)
+        with self.assertRaises(ValueError):
+            ab.validate_isolation("offense", base, cand)
+        # Same binary (with different params) or `all` integration mode is allowed.
+        ab.validate_isolation("defense", base, base)
+        ab.validate_isolation("all", base, cand)
+
     def test_paired_summary_and_leave_one_out(self) -> None:
         games = [
             {"id": "g1-build", "source": "g1", "stage": "build", "split": "held_out"},

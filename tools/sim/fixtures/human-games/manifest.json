@@ -232,8 +232,8 @@
       "stage": "control",
       "primary_for": "control",
       "split": "train",
-      "branch": 180,
-      "end": 279
+      "branch": 150,
+      "end": 223
     },
     {
       "id": "air-ctrl-2-quiet",
@@ -243,8 +243,8 @@
       "stage": "control",
       "primary_for": "control",
       "split": "train",
-      "branch": 160,
-      "end": 226
+      "branch": 150,
+      "end": 189
     }
   ]
 }

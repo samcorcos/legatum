@@ -43,6 +43,15 @@ def select_games(
     return non_ctrl
 
 
+def validate_isolation(role: str, base_bin: Path, cand_bin: Path | None) -> None:
+    """Isolated seat comparisons (`defense`, `offense`, `control`) must use one binary with
+    parameter overrides so frozen seats (`hybrid` pilot or shipped opponents) cannot silently
+    drift across binaries. Separate binaries are allowed only in `all` integration mode."""
+    if role != "all" and cand_bin is not None and cand_bin.resolve() != base_bin.resolve():
+        raise ValueError(
+            f"role {role!r} requires a single binary with --base-params/--cand-params "
+            f"(got distinct --cand-bin {cand_bin}); use --role all for two-binary integration checks"
+        )
 def role_flags(role: str) -> list[str]:
     if role in ("defense", "control"):
         return ["--mode", "hybrid", "--seat-arm", "off"]
@@ -143,6 +152,7 @@ def summarize_paired(
             "id": g["id"],
             "source": g.get("source", g["id"]),
             "stage": g.get("stage", ""),
+            "primary_for": g.get("primary_for"),
             "split": g["split"],
             "base": b_stats,
         }
@@ -165,7 +175,18 @@ def summarize_paired(
             entry["mcnemar_p"] = hb.mcnemar_two_sided_p(c_only, b_only)
         per_game.append(entry)
 
-    out: dict[str, Any] = {"role": role, "games": per_game, "total_n": tot_n, "base_wr": 100.0 * tot_base_wins / max(tot_n, 1)}
+    out: dict[str, Any] = {
+        "role": role,
+        "games": per_game,
+        "total_n": tot_n,
+        "base_wr": 100.0 * tot_base_wins / max(tot_n, 1),
+    }
+    primary_target = "offense" if role == "offense" else "defense"
+    is_primary_held_out = (
+        len(per_game) > 0
+        and all(e["split"] == "held_out" and e.get("primary_for") == primary_target for e in per_game)
+    )
+    out["scope"] = "primary_held_out" if is_primary_held_out else "descriptive"
     if cand_dir is not None:
         out["cand_wr"] = 100.0 * tot_cand_wins / max(tot_n, 1)
         out["delta_pp"] = out["cand_wr"] - out["base_wr"]
@@ -197,7 +218,8 @@ def summarize_paired(
 
 def render_markdown(summary: dict[str, Any]) -> str:
     paired = "cand_wr" in summary
-    lines = [f"### Air Benchmark ({summary['role']})"]
+    scope_tag = "Primary Held-Out Gate" if summary.get("scope") == "primary_held_out" else "Descriptive / Diagnostic"
+    lines = [f"### Air Benchmark ({summary['role']} — {scope_tag})"]
     if paired:
         lines.append(
             "| Game | Split | Base WR | Cand WR | Delta | McNemar p | Seat B (B→C) | AI F (B→C) | AI AD (B→C) | Seat Str/Int (B→C) |"
@@ -252,6 +274,7 @@ def main() -> None:
     p.add_argument("--cand-params", type=Path, default=None)
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
+    validate_isolation(args.role, args.base_bin, args.cand_bin)
 
     games = select_games(args.manifest, role=args.role, split=args.split, primary_only=args.primary_only)
     base_dir = run_arm(
