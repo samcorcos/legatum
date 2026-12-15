@@ -17,11 +17,7 @@ impl Planner<'_> {
         self.faction == Faction::Celts && self.decisions.celts_playbook & bit != 0
     }
 
-    /// Part 2: the guards of the camps in our own land are the goal, not targets. Barbarians are
-    /// at war with everyone, so every attack pass saw a camp guard (at 10 HP from Celtic attrition)
-    /// as a free kill and walked into the camp: in 256 games the Celts cleared their own camps
-    /// the turn after almost every call and held the goal about one turn per game. Dropping them
-    /// from the targets leaves `clear_barbarian_camps` as the one pass that decides about them.
+    /// Part 2: drop own camp guards from `enemy_units` while holding or calling the Wild.
     pub(crate) fn spare_own_camp_guards(&mut self) {
         if !self.celts_playbook(WILD) {
             return;

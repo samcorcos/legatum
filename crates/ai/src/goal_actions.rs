@@ -1,15 +1,5 @@
-//! The one-time goal actions as real decisions (`Order::Action`): Japan's Sakoku vow
-//! (`goal_sakoku.rs`), Egypt's royal tomb (`goal_tomb.rs`), the
-//! Athens' broadcast and a broadcast's free-technology picks, Sparta's retirement of
-//! veterans and the Celts' Call the Wild. Every brain gets them through `Brain::orders`, so they
-//! are decided from the fogged view alone.
-//!
-//! Every rite is worth 2 VP and costs something that stays: the broadcast hands every rival
-//! three technologies, the
-//! retirement gives up three level-3 veterans, the Wild brings raiders to every city and camps
-//! rivals can clear. So they are never fired by reflex. They fire when the 2 VP decides something:
-//! it takes the team to the VP target with time left to hold it, or the game is late enough that
-//! a lasting cost no longer matters.
+//! One-time goal actions (`Order::Action`) decided from the fogged view alone: they fire when
+//! their +2 VP reaches the victory target with time to hold, or late in the game.
 
 use legatum_core::orders::Action;
 use legatum_core::{Faction, Order, PlayerView, TechId, UnitId, data};
@@ -39,11 +29,7 @@ pub(crate) fn hold_fits_limit(view: &PlayerView, open_end: bool) -> bool {
     view.turn.saturating_add(hold_turns(view).saturating_sub(1)) <= last_turn(view, open_end)
 }
 
-/// The game's last turn: the turn limit, and with no limit (`open_end`, gene `goal_open_end`) there
-/// is none to plan against: such a game ends when somebody wins, however long that takes, so a
-/// goal whose build needs 50 turns is not "too late" at turn 800. The earlier fiction (the end a
-/// tenth of the expected length ahead, calibration 2026-10-07) let a 9-VP Mongols that was 50
-/// turns from its Yam Relay Station never start it in 900 turns (`docs/learnings.md` 2026-10-23).
+/// The game's last turn (`u32::MAX` when `open_end` has no turn limit).
 pub(crate) fn last_turn(view: &PlayerView, open_end: bool) -> u32 {
     view.turn_limit.unwrap_or_else(|| {
         if open_end {
@@ -302,15 +288,7 @@ fn retire_units(view: &PlayerView, open_end: bool) -> Vec<UnitId> {
     chosen
 }
 
-/// The Celts's window: the Wild's 2 VP take the team to the target with time to hold it, or the
-/// game is late. A Celts already past the target without the goal has no use for it. While the
-/// goal is held, its 2 VP are already in the standing, so they are taken out first.
-///
-/// Gene `celts_playbook` part 2 (`playbook`) opens it as the designer did in 8.9.25: when the
-/// 2 VP leave at most `WILD_PLAYBOOK_SLACK` VP to the target with time to hold it (he called at
-/// 7 of 10 and held the trigger before, "otherwise id get too many points and people would gang
-/// up on me"). Calling whenever the points drew no lead was measured and rejected: the AI Celts
-/// called at a median T12 and lost 4.3 points of win share, their camps slowing expansion.
+/// Celts' Raise the Warbands window: +2 VP reaches the target with time to hold, or late game.
 pub(crate) fn wild_window(
     view: &PlayerView,
     open_end: bool,

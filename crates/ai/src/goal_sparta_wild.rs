@@ -1,18 +1,11 @@
-//! Faction-goal decisions for Sparta's Honour the Fallen and the Celts' Call the Wild. Both
-//! goals are a cost the faction chooses to pay, so each is a value question rather than a quota:
-//! when giving up three veterans or living among camps is worth 2 VP, and how rivals profit from
-//! it. The one-time decisions themselves (retire, call) are in `goal_actions.rs`; this is what
-//! the rest of the planner does around them: the Agoge, gathering the veterans, keeping the
-//! Celts' camps, not settling after the call, and rivals clearing a Celt's camps or punishing a
-//! retired army. Everything reads the fogged view alone.
+//! Faction-goal decisions for Sparta's Honour the Fallen and the Celts' Call the Wild (fogged view).
 
 use crate::goal_actions;
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{BuildingKind, CityId, Faction, Hex, Order, VpSource, data, goals};
 
-/// Garrison a retired army's city is expected to hold, and what each missing defender is worth to
-/// a rival weighing its capture (public: Sparta's goal is done once its veterans retired).
+/// Garrison expected for a retired Sparta army, and denial value per missing defender.
 const RETIRED_FULL_GARRISON: i32 = 3;
 const RETIRED_VALUE_PER_MISSING_UNIT: i32 = 45;
 /// Production preference for a military unit in an Agoge city while Honour the Fallen is open.
@@ -42,9 +35,7 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// Where Sparta's one Agoge should go while they have none: the city with the
-    /// most Production out of resistance (veterans stay near the capital's army). None once one
-    /// stands or is being built, or when the goal is done.
+    /// Best non-resisting city for Sparta's Agoge (highest Production), or None once planned/done.
     pub(crate) fn agoge_site(&self) -> Option<CityId> {
         if self.faction != Faction::Sparta
             || self.view().actions.retire.is_none()
@@ -82,10 +73,7 @@ impl Planner<'_> {
         })
     }
 
-    /// Production value of the Agoge in `c`: the goal needs one, and every Sparta unit
-    /// trained there starts a level higher, so veterans come sooner. Only in the chosen city, and
-    /// only once the empire has the economy to spare it (a third of the game is gone, or a veteran
-    /// already waits).
+    /// Production value of the Agoge in `c` once past 25% of the game or a veteran exists.
     pub(crate) fn agoge_value(&self, c: &CityView) -> i32 {
         if self.agoge_site() != Some(c.id) {
             return 0;
@@ -102,8 +90,7 @@ impl Planner<'_> {
         goals::spec(Faction::Sparta).vp as i32 * 150
     }
 
-    /// Sparta military trained in an Agoge city start a level higher, closer to the level
-    /// the goal needs: a small preference for training there while the goal is open.
+    /// Small training preference for Sparta military in an Agoge city while the goal is open.
     pub(crate) fn agoge_training_bonus(&self, c: &CityView, unit: legatum_core::UnitKind) -> i32 {
         if self.faction == Faction::Sparta
             && self.view().actions.retire.is_some()
@@ -116,9 +103,7 @@ impl Planner<'_> {
         }
     }
 
-    /// In the retirement window, bring every veteran to the nearest Agoge city and hold him
-    /// there, so the retirement can happen in one turn. Only with enough veterans to complete the
-    /// goal (a lone veteran gathers nothing), and never leaving a city that needs him.
+    /// Bring veterans to the nearest Agoge city in the retirement window once enough exist.
     pub(crate) fn gather_veterans(&mut self) {
         let Some(r) = self.view().actions.retire.clone() else {
             return;
@@ -161,9 +146,7 @@ impl Planner<'_> {
 
     // ---------- rivals: punishing a retired army ----------
 
-    /// Value of capturing a city of an Sparta empire whose goal is done (public: its three
-    /// level-3 veterans are gone) while the city's visible garrison is thin: each missing
-    /// defender below `RETIRED_FULL_GARRISON` is worth `RETIRED_VALUE_PER_MISSING_UNIT`.
+    /// Denial value of a thin garrison in a Sparta city after Honour the Fallen is done.
     pub(crate) fn retired_army_weakness_value(&self, city: &CityView) -> i32 {
         let v = self.view();
         if v.team_of(city.owner) == v.team
@@ -202,9 +185,7 @@ impl Planner<'_> {
             )
     }
 
-    /// Whether this empire may found another city. A Celts that has called the Wild and still wants
-    /// it founds none: the new city has no camp, and only another call (doubling the camps in
-    /// every other city) would hold the goal again.
+    /// Whether this empire may found another city without lapsing an active Wild hold.
     pub(crate) fn wild_allows_settling(&self) -> bool {
         // Gene `celts_playbook` part 2: the next call covers a new city, so founding only waits
         // while the goal decides the hold (the new city would lapse it below the target).
@@ -222,10 +203,7 @@ impl Planner<'_> {
                 .is_some_and(|w| w.with_camp > 0))
     }
 
-    /// The Celts empire (outside our team) in whose territory a known camp stands, when it scores
-    /// Call the Wild right now (public: its `vp_sources` carry its `FactionGoal`), or is within
-    /// one camp of scoring it (the known camps in its land number at least its cities less one):
-    /// clearing the camp takes 2 VP from it or keeps them from it.
+    /// Rival Celts camp whose clearing denies or blocks Raise the Warbands (+2 VP).
     pub(crate) fn wild_camp_denial(&self, camp: Hex) -> bool {
         let v = self.view();
         let Some(owner) = v.tile(camp).and_then(|t| t.owner) else {
