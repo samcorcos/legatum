@@ -505,7 +505,7 @@ impl Planner<'_> {
                         && self.hard_defense()
                         && !self.view().research.known.contains(&TechId::IronWorking)
                     {
-                        200
+                        450
                     } else {
                         0
                     }
@@ -513,7 +513,7 @@ impl Planner<'_> {
             TechId::IronWorking
                 if self.faction == legatum_core::Faction::Rome && self.hard_defense() =>
             {
-                200
+                450
             }
             TechId::Mathematics
                 if self.faction == legatum_core::Faction::Rome
