@@ -1033,18 +1033,9 @@ impl Planner<'_> {
                 .filter(|h| u.pos.distance(*h) <= u.max_moves.max(1))
                 .filter_map(|h| {
                     let f = self.melee_forecast(u, h)?;
-                    let ok = if roman {
-                        f.loss_chance <= 20
-                            && u.hp - f.expected_damage_to_attacker >= 35
-                            && (f.win_chance >= 50
-                                || f.expected_damage_to_defender >= f.expected_damage_to_attacker)
-                    } else {
-                        f.win_chance >= 60 && f.loss_chance <= 20
-                    };
-                    let score = f
-                        .win_chance
-                        .max((f.expected_damage_to_defender - f.expected_damage_to_attacker).max(0) as u32);
-                    ok.then_some((score, h))
+                    (f.win_chance >= (if roman { 50 } else { 60 })
+                        && f.loss_chance <= (if roman { 35 } else { 20 }))
+                    .then_some((f.win_chance, h))
                 })
                 .max_by_key(|(w, h)| (*w, std::cmp::Reverse(*h)))
                 .map(|(_, h)| h);
