@@ -72,7 +72,7 @@ use legatum_core::orders::Action;
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
     AiDifficulty, BuildingKind, Event, Faction, GameState, Hex, Order, PlayerId, PlayerView,
-    TechId, UnitId, UnitKind, data, player_view, resolve_turn, validate_orders,
+    ProductionItem, TechId, UnitId, UnitKind, data, player_view, resolve_turn, validate_orders,
 };
 use legatum_wasm::tape::Tape;
 use rayon::prelude::*;
@@ -80,6 +80,35 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SeatArm {
+    /// `seat` uses shipped Hard (or frozen hybrid); all other AI seats use the arm's params.
+    Off,
+    /// `seat` (when AI-played) and all other AI seats use the arm's params.
+    On,
+    /// `seat` (when AI-played) uses the arm's params; all other AI seats use shipped Hard.
+    Only,
+}
+
+impl SeatArm {
+    fn parse(s: &str) -> Self {
+        match s {
+            "off" => Self::Off,
+            "on" => Self::On,
+            "only" => Self::Only,
+            other => panic!("--seat-arm takes off, on, or only (got {other})"),
+        }
+    }
+
+    fn seat_uses_arm(self, seat_ai: bool) -> bool {
+        seat_ai && matches!(self, Self::On | Self::Only)
+    }
+
+    fn others_use_arm(self) -> bool {
+        matches!(self, Self::Off | Self::On)
+    }
+}
 
 struct Args {
     /// A checked-in recorded human game (`--game`), in place of `--tape` and `--states`.
@@ -96,8 +125,8 @@ struct Args {
     salts: u64,
     /// First salt (`--salt-start`), so two disjoint salt ranges can measure run-to-run noise.
     salt_start: u64,
-    /// `--seat-arm on`: an AI-played seat (hard, storm, quiet) also plays the arm's params.
-    seat_arm: bool,
+    /// `--seat-arm off|on|only`: which seats receive the arm's params vs shipped Hard.
+    seat_arm: SeatArm,
     mode: String,
     victim: Option<PlayerId>,
     war_turn: Option<u32>,
@@ -123,7 +152,7 @@ fn parse_args() -> Args {
         end: 0,
         salts: 48,
         salt_start: 0,
-        seat_arm: false,
+        seat_arm: SeatArm::Off,
         mode: "tape".into(),
         victim: None,
         war_turn: None,
@@ -149,7 +178,7 @@ fn parse_args() -> Args {
             "--end" => a.end = v.parse().unwrap(),
             "--salts" => a.salts = v.parse().unwrap(),
             "--salt-start" => a.salt_start = v.parse().unwrap(),
-            "--seat-arm" => a.seat_arm = v == "on",
+            "--seat-arm" => a.seat_arm = SeatArm::parse(&v),
             "--mode" => a.mode = v,
             "--victim" => a.victim = Some(PlayerId(v.parse().unwrap())),
             "--war-turn" => a.war_turn = Some(v.parse().unwrap()),
@@ -218,11 +247,20 @@ fn parse_args() -> Args {
             "--extract reads --tape and --states and needs --id"
         );
     }
-    assert!(a.end > a.branch, "--end must be after --branch");
+    assert!(
+        a.end == 0 && !a.game.is_empty() || a.end > a.branch,
+        "--end must be after --branch"
+    );
     assert!(
         ["tape", "hybrid", "hard", "storm", "quiet"].contains(&a.mode.as_str()),
         "unknown mode"
     );
+    if a.seat_arm == SeatArm::Only {
+        assert!(
+            a.mode != "tape" && a.mode != "hybrid",
+            "--seat-arm only requires an AI-played seat (hard, storm, quiet)"
+        );
+    }
     if a.mode == "storm" {
         assert!(a.victim.is_some(), "--mode storm needs --victim");
     }
@@ -486,6 +524,9 @@ fn load_game(args: &mut Args) -> Snapshot {
     if args.branch == 0 {
         args.branch = first;
     }
+    if args.end == 0 {
+        args.end = last + 1;
+    }
     assert_eq!(
         args.branch, first,
         "a recorded game branches at its first turn"
@@ -564,6 +605,7 @@ fn recorded_facts(states: &[GameState], seat: PlayerId) -> Value {
 
 /// `--extract`: write turns `--branch`..`--end` of a hash-verified recording as a checked-in game.
 fn extract(tape: &Tape, args: &Args) {
+    let branch = args.branch.max(1);
     let reader = std::io::BufReader::new(std::fs::File::open(&args.states).expect("states file"));
     let mut lines = reader.lines();
     let mut read = |expect: &str| -> GameState {
@@ -572,32 +614,56 @@ fn extract(tape: &Tape, args: &Args) {
         assert_eq!(hash.to_string(), expect, "recorded state hash");
         recorded_state(&line, args.accept)
     };
-    let mut states = vec![read(&tape.initial_hash.to_string())];
+    let mut cur = read(&tape.initial_hash.to_string());
+    let mut states = Vec::new();
+    if cur.turn >= branch {
+        states.push(cur.clone());
+    }
     let mut turns = Vec::new();
     for t in &tape.turns {
         if t.turn >= args.end {
             break;
         }
-        let state = states.last().unwrap();
-        let his = t.orders.get(&args.seat).cloned().unwrap_or_default();
-        turns.push(FixtureTurn {
-            turn: t.turn,
-            seat: recorded_seat(state, args.seat, &his),
-            orders: his,
-        });
-        states.push(read(&t.hash));
+        if t.turn >= branch {
+            let his = t.orders.get(&args.seat).cloned().unwrap_or_default();
+            turns.push(FixtureTurn {
+                turn: t.turn,
+                seat: recorded_seat(&cur, args.seat, &his),
+                orders: his,
+            });
+        }
+        cur = read(&t.hash);
+        if cur.turn >= branch {
+            states.push(cur.clone());
+        }
     }
-    assert_eq!(
-        states[0].turn, 1,
-        "a recorded game starts at the first turn"
+    assert!(
+        !states.is_empty() && states[0].turn == branch,
+        "extracted game must start at branch turn T{branch}"
     );
+    // Anonymise player labels so checked-in fixtures never leak names or identifiers.
+    let mut initial = states[0].clone();
+    for p in &mut initial.players {
+        p.name = if p.id == args.seat {
+            format!("Player {}", p.id.0 + 1)
+        } else {
+            format!("AI {}", p.id.0 + 1)
+        };
+    }
+    for (i, p) in initial.setup.players.iter_mut().enumerate() {
+        p.name = if i == args.seat.0 as usize {
+            format!("Player {}", i + 1)
+        } else {
+            format!("AI {}", i + 1)
+        };
+    }
     let file = GameFixture {
         format: GAME_FORMAT.into(),
         version: 1,
         id: args.id.clone(),
         seat: args.seat.0,
         recorded: recorded_facts(&states, args.seat),
-        state: legatum_wasm::scenario::encode_state(&states[0]),
+        state: legatum_wasm::scenario::encode_state(&initial),
         turns,
     };
     let mut out = serde_json::to_string(&file).unwrap();
@@ -1376,11 +1442,12 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         .iter()
         .filter(|p| p.alive && (p.id != seat || seat_ai || hybrid))
         .map(|p| {
-            let params = if p.id == seat && !(seat_ai && args.seat_arm) {
-                None
+            let use_arm = if p.id == seat {
+                args.seat_arm.seat_uses_arm(seat_ai)
             } else {
-                arm.1.as_ref()
+                args.seat_arm.others_use_arm()
             };
+            let params = if use_arm { arm.1.as_ref() } else { None };
             let mut b = brain(&state, p.id, params, salt);
             if let Some(m) = snap.memory.get(&p.id) {
                 b.restore_opponent_memory(m.clone());
@@ -1388,6 +1455,20 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             (p.id, b)
         })
         .collect();
+    let seat_policy = if args.mode == "tape" {
+        "tape"
+    } else if hybrid {
+        "hybrid+shipped_air"
+    } else if args.seat_arm.seat_uses_arm(seat_ai) && arm.1.is_some() {
+        "arm"
+    } else {
+        "shipped"
+    };
+    let other_policy = if args.seat_arm.others_use_arm() && arm.1.is_some() {
+        "arm"
+    } else {
+        "shipped"
+    };
     let recorded = &snap.orders;
     let n = state.players.len();
     let mut founded = vec![0u32; n];
@@ -1401,6 +1482,19 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
     // Air war counters: [seat strikes landed, seat strikes intercepted, AI strikes landed,
     // AI strikes intercepted, AI aircraft at most at once, AI aircraft at the end].
     let mut air = [0u32; 6];
+    let mut seat_bombers_built = 0u32;
+    let mut seat_fighters_built = 0u32;
+    let mut seat_first_bomber_turn: Option<u32> = state
+        .aircraft
+        .iter()
+        .any(|a| {
+            data::is_bomber(a.kind)
+                && state.cities.get(&a.city).is_some_and(|c| c.owner == seat)
+        })
+        .then_some(state.turn);
+    let mut ai_bombers_built = 0u32;
+    let mut ai_fighters_built = 0u32;
+    let mut ai_air_defence_built = 0u32;
     let science_observer = args
         .science_trace
         .as_ref()
@@ -1576,6 +1670,46 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 air[i] += 1;
             }
             match e {
+                Event::ProductionCompleted { owner, item, .. }
+                | Event::ItemBought { owner, item, .. } => match item {
+                    ProductionItem::Unit { unit } if data::is_bomber(*unit) => {
+                        if *owner == seat {
+                            seat_bombers_built += 1;
+                            seat_first_bomber_turn.get_or_insert(turn);
+                        } else {
+                            ai_bombers_built += 1;
+                        }
+                    }
+                    ProductionItem::Unit { unit } if data::is_fighter(*unit) => {
+                        if *owner == seat {
+                            seat_fighters_built += 1;
+                        } else {
+                            ai_fighters_built += 1;
+                        }
+                    }
+                    ProductionItem::Building {
+                        building: BuildingKind::AirDefence,
+                    } if *owner != seat => {
+                        ai_air_defence_built += 1;
+                    }
+                    _ => {}
+                },
+                Event::UnitUpgraded { owner, to, .. } => {
+                    if data::is_bomber(*to) {
+                        if *owner == seat {
+                            seat_bombers_built += 1;
+                            seat_first_bomber_turn.get_or_insert(turn);
+                        } else {
+                            ai_bombers_built += 1;
+                        }
+                    } else if data::is_fighter(*to) {
+                        if *owner == seat {
+                            seat_fighters_built += 1;
+                        } else {
+                            ai_fighters_built += 1;
+                        }
+                    }
+                }
                 Event::CityCaptured { city, from, to, .. } if *to == seat => {
                     captures.push(json!([turn, from.0, city.0, name(city)]));
                 }
@@ -1620,6 +1754,16 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         "city_owner": state.cities.values().map(|c| (c.id.0, c.owner.0)).collect::<BTreeMap<_, _>>(),
         "founded": founded,
         "air": air,
+        "air_detail": {
+            "seat_bombers_built": seat_bombers_built,
+            "seat_fighters_built": seat_fighters_built,
+            "seat_first_bomber_turn": seat_first_bomber_turn,
+            "ai_bombers_built": ai_bombers_built,
+            "ai_fighters_built": ai_fighters_built,
+            "ai_air_defence_built": ai_air_defence_built,
+        },
+        "seat_policy": seat_policy,
+        "other_policy": other_policy,
         "hybrid": hybrid.then(|| hy.report()),
         "report": report})
 }
@@ -1759,5 +1903,20 @@ mod tests {
             .unwrap()
             .pop();
         assert_eq!(serde_json::to_value(loaded).unwrap(), expected);
+    }
+
+    #[test]
+    fn seat_arm_modes_isolate_bomber_seat_and_defenders() {
+        assert!(!SeatArm::Off.seat_uses_arm(true));
+        assert!(!SeatArm::Off.seat_uses_arm(false));
+        assert!(SeatArm::Off.others_use_arm());
+
+        assert!(SeatArm::On.seat_uses_arm(true));
+        assert!(!SeatArm::On.seat_uses_arm(false));
+        assert!(SeatArm::On.others_use_arm());
+
+        assert!(SeatArm::Only.seat_uses_arm(true));
+        assert!(!SeatArm::Only.seat_uses_arm(false));
+        assert!(!SeatArm::Only.others_use_arm());
     }
 }
