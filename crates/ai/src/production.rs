@@ -4605,6 +4605,7 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Byzantium
                                 | Faction::Switzerland
+                                | Faction::Russia
                         ))
                     || (rome_hard && cities >= 2);
                 let want_core = match building {
@@ -4622,6 +4623,7 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
+                                | Faction::Russia
                         )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,

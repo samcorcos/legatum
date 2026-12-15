@@ -150,17 +150,20 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
 /// Whether Russia enacts Scorched Earth now: destroying all owned tile improvements for +2
 /// permanent VP. Fires when the +2 VP reaches the victory target with time to hold, or late in
 /// the game when ahead and not immediately threatened.
-fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool, pending_card_vp: u32) -> bool {
     let Some(se) = &view.actions.scorched_earth else {
         return false;
     };
-    let Some((vp, _)) = standing(view) else {
+    let Some((vp, target)) = standing(view) else {
         return false;
     };
-    let net = vp + legatum_core::goals::spec_for(legatum_core::goals::GoalRule::ScorchedEarth).vp;
+    let base_vp = vp + if hard { pending_card_vp } else { 0 };
+    let net =
+        base_vp + legatum_core::goals::spec_for(legatum_core::goals::GoalRule::ScorchedEarth).vp;
+    let starts_hold = hard && net >= target;
     se.blocker.is_none()
-        && net > vp
-        && (!city_under_threat(view) || is_late(view, 95, open_end))
+        && net > base_vp
+        && (starts_hold || !city_under_threat(view) || is_late(view, 95, open_end))
         && rite_pays(view, net, if hard { 82 } else { 78 }, open_end)
 }
 
@@ -529,7 +532,7 @@ fn goal_actions_inner(
     if wild_now(view, open_end, decisions, hard, pending_card_vp) {
         push(Action::CallTheWild);
     }
-    if scorched_earth_now(view, open_end, hard) {
+    if scorched_earth_now(view, open_end, hard, pending_card_vp) {
         push(Action::ScorchedEarth);
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).

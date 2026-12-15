@@ -906,7 +906,7 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
-pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(75, 78, 80, 85, 55);
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 68, 95, 100, 48);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -943,13 +943,25 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "research_science_percent", 115),
     (Faction::Celts, "research_economy_percent", 110),
     (Faction::Celts, "surplus_purchase_percent", 140),
-    // Hard Russia (#1885): lean into 50%-cost Mass Conscription swarm & Gold buys while
-    // guarding frontiers and avoiding two-front splits.
-    (Faction::Russia, "army_hard_extra", 4),
-    (Faction::Russia, "army_war_extra", 3),
+    // Hard Russia (#1885): wide empire to absorb Mass Conscription pop cost & hit 20-tile
+    // Scorched Earth, Feudalism/Zemstvo food-prod push, 50%-off buys, and walled avoidance.
+    (Faction::Russia, "army_hard_extra", 3),
+    (Faction::Russia, "army_war_extra", 2),
+    (Faction::Russia, "settler_open_cities", 6),
+    (Faction::Russia, "settler_chain_priority", 1200),
+    (Faction::Russia, "settler_min_site_score", 40),
+    (Faction::Russia, "feudalism_bias", 180),
+    (Faction::Russia, "production_building_percent", 115),
+    (Faction::Russia, "research_science_percent", 115),
+    (Faction::Russia, "research_economy_percent", 110),
     (Faction::Russia, "surplus_purchase_percent", 180),
     (Faction::Russia, "walls_near_enemy_bonus", 150),
     (Faction::Russia, "second_front_temperament", -50),
+    (Faction::Russia, "storm_forecast", 2),
+    (Faction::Russia, "war_siege", 180),
+    (Faction::Russia, "target_wall_cost", 180),
+    (Faction::Russia, "campaign_wall_cost", 120),
+    (Faction::Russia, "campaign_march_patience", 12),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
