@@ -287,9 +287,7 @@ impl Planner<'_> {
             // Never dissolve our standing army into undefended cities (keep at least 1 soldier
             // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
             // is actively threatened during war).
-            let min_army = if at_war_any && any_city_threatened {
-                planned_cities.clamp(2, 3)
-            } else if at_war_any {
+            let min_army = if at_war_any {
                 planned_cities.clamp(2, 3)
             } else if !any_city_threatened && planned_cities < 6 {
                 1

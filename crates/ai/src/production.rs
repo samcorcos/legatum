@@ -3295,11 +3295,8 @@ impl Planner<'_> {
             && self.ctx.own_cities.len() < 6
             && self.view().turn <= 90
             && {
-                let early_push = self.ctx.own_cities.len() < 5 && self.view().turn <= 75;
                 let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 6 {
                     (self.ctx.own_cities.len() as i32 + 5).clamp(6, 9)
-                } else if early_push {
-                    (self.ctx.own_cities.len() as i32 + 3).min(8)
                 } else {
                     (self.ctx.own_cities.len() as i32 + 3).min(8)
                 };
