@@ -426,7 +426,8 @@ export function Advisor() {
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const showing = !hidden && suggestion ? suggestion.id : null;
-  useEffect(() => { useAdvisor.setState({ showing }); return () => useAdvisor.setState({ showing: null }); }, [showing]);
+  const tileTarget = !hidden && activeStep?.target?.kind === 'tile';
+  useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
   useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {

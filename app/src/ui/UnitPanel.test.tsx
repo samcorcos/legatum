@@ -831,6 +831,7 @@ it('names one primary order for both the phone peek and the full card', () => {
   expect(unitLead({ ...base, leads: false })).toBeNull();
   expect(unitLead({ ...base, improvePrimary: 'upgrade', movePrimary: false })).toBe('upgrade');
   expect(unitLead({ ...base, scout: true, roleAction: true, movePrimary: false })).toBe('explore');
+  expect(unitLead({ ...base, scout: true, roleAction: true, movePrimary: false, moveLessonTile: true })).toBeNull();
   expect(unitLead({ ...base, roleAction: true, canFound: true, movePrimary: false })).toBe('found');
   expect(unitLead({ ...base, locked: true })).toBeNull();
   // A Colonia site leads even while another decision holds the turn's call to action.

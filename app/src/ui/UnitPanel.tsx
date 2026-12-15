@@ -48,6 +48,7 @@ import { CampaignCard, campaignAction } from './Campaigns';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { useUnitCardLeads } from './turnLead';
+import { useAdvisor } from './advisorModel';
 import { MAX_LEVEL, MAX_UNIT_NAME_CHARS, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
 import { attackableEnemies, unitEra } from '../map/unitEra';
@@ -76,7 +77,7 @@ export function disbandTip(saves: number | undefined): string {
 /** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
 export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
 export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolean; canFound: boolean; coloniaHere: boolean;
-  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean; preferShot?: boolean }): UnitLead {
+  improvePrimary: 'upgrade' | 'siege' | null; movePrimary: boolean; canExplore: boolean; locked: boolean; promote?: boolean; preferShot?: boolean; moveLessonTile?: boolean }): UnitLead {
   // A Roman veteran on a Colonia site founds it whatever else the turn asks.
   if (o.coloniaHere) return 'found';
   // A promotion waiting to be chosen is free and is this unit's own: the phone's short sheet leads with it.
@@ -84,7 +85,7 @@ export function unitLead(o: { leads: boolean; scout: boolean; roleAction: boolea
   if (o.promote) return 'promote';
   if (!o.leads) return null;
   if (o.improvePrimary && !o.roleAction) return o.improvePrimary;
-  if (o.scout) return o.canExplore && !o.locked ? 'explore' : null;
+  if (o.scout) return o.canExplore && !o.locked && !o.moveLessonTile ? 'explore' : null;
   if (o.roleAction) return o.canFound ? 'found' : null;
   if (!o.movePrimary || o.locked) return null;
   return o.preferShot ? 'ranged' : 'move';
@@ -222,8 +223,9 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do; a lethal total replaces the heal forecasts.
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
+  const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
   const lead = unitLead({ leads: leads && pending?.type !== 'DisbandUnit', scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
-    preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote });
+    preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
