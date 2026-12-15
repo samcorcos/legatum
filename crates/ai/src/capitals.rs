@@ -397,7 +397,7 @@ impl Planner<'_> {
         let enemy_near = v.units.iter().any(|u| {
             u.military && u.owner != v.me && v.at_war(v.me, u.owner) && u.pos.distance(pos) <= 6
         });
-        if !enemy_near {
+        if !enemy_near && !self.byz_holding_victory() {
             return;
         }
         let army: Vec<&UnitView> = self
