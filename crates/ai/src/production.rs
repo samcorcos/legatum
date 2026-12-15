@@ -1571,6 +1571,11 @@ impl Planner<'_> {
         if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense & 4) == 0 {
             return;
         }
+        // Let `decisive_buy` handle Swiss hoard-saving purchases so routine air buys never break
+        // the 5,000-Gold savings reserve (`spend_hoard_tests`).
+        if self.faction == Faction::Switzerland && self.saving_for_goal() {
+            return;
+        }
         let v = self.view();
         let own_bombers = v
             .aircraft
@@ -1586,12 +1591,7 @@ impl Planner<'_> {
         if !any_war && own_bombers >= 2 {
             return;
         }
-        let floor = if self.hoard_held() {
-            100.max(self.deficit_reserve())
-                .max(self.ordinary_gold_reserve())
-        } else {
-            100.max(self.deficit_reserve())
-        };
+        let floor = 100.max(self.ordinary_gold_reserve());
         let cap = if v
             .research
             .known

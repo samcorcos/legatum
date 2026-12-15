@@ -220,11 +220,12 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && FIGHTER_KINDS.has(a.kind));
   const hasAirDef = cities.some((c) => c.has_air_defence);
   const queuedOrBuilding = cities.some((c) => {
-    const prod = effectiveProduction([...orders], c);
+    const prod = effectiveProduction([...orders], c.id, c.detail?.producing ?? null);
     return isFighterItem(prod) || isAirDefenceItem(prod);
   }) || orders.some((o) => (o.type === 'BuyItem' || o.type === 'SetProduction') && (isFighterItem(o.item) || isAirDefenceItem(o.item)));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const people = empireOfPlayer(v, attackerId);
+  const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
   const key = `airDefense:${attackerId}`;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   // Prefer a city near the strike (or capital) that can build a Fighter or Air Defence now.
@@ -237,9 +238,14 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
     const pick = fighter?.item ?? ad?.item;
     if (pick) {
       const label = itemName(pick, faction);
+      const why = pick.kind === 'Building'
+        ? `${threat} Air Defence guards its city from air strikes.`
+        : pick.kind === 'Unit' && pick.unit === 'Biplane'
+          ? `${threat} Biplanes intercept air strikes within 2 tiles.`
+          : `${threat} Fighters intercept air strikes within 4 tiles.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',
-        why: `${people} struck from the air. Fighters intercept strikes within 4 tiles; Air Defence guards its city.`,
+        why,
         current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
         steps: [
           openCityStep(v, touch, selection, city),
@@ -254,7 +260,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const open = v.research.available.some((t) => t.tech === tech);
   return {
     key, kind: 'airDefense', title: `Research ${TECH_NAME[tech]} for air defence`,
-    why: `${people} struck from the air. ${TECH_NAME[tech]} unlocks ${tech === 'AirPower' ? 'Fighters to intercept strikes within 4 tiles' : 'Air Defence to guard your cities'}.`,
+    why: `${threat} ${TECH_NAME[tech]} unlocks ${tech === 'AirPower' ? 'Fighters to intercept strikes within 4 tiles' : 'Air Defence to guard your cities'}.`,
     steps: open
       ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
         { instruction: `${click(touch)} ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'tech', value: tech } }]
