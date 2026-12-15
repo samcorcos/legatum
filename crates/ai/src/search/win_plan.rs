@@ -648,6 +648,7 @@ fn refine_diplomacy(
             | legatum_core::Faction::Byzantium
             | legatum_core::Faction::Aztecs
             | legatum_core::Faction::Switzerland
+            | legatum_core::Faction::Germany
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -958,6 +959,7 @@ fn refine_gold_spending(
                     legatum_core::Faction::Byzantium
                         | legatum_core::Faction::Rome
                         | legatum_core::Faction::Aztecs
+                        | legatum_core::Faction::Germany
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
@@ -1043,8 +1045,11 @@ fn refine_gold_spending(
                 let ProductionItem::Building { building, .. } = opt.item else {
                     continue;
                 };
-                // Don't buy what the city is already building.
-                if detail.producing == Some(opt.item) {
+                let germ_forge_rush = faction == legatum_core::Faction::Germany
+                    && matches!(building, BuildingKind::Forge | BuildingKind::Workshop)
+                    && !view.faction_goal.as_ref().is_some_and(|g| g.done);
+                // Don't buy what the city is already building (except Germany rushing Ruhr Forges).
+                if detail.producing == Some(opt.item) && !germ_forge_rush {
                     continue;
                 }
                 if data::is_great_work(building)
@@ -1092,6 +1097,9 @@ fn refine_gold_spending(
                     continue;
                 }
                 let mut roi = delta_bps * 1000 / i64::from(cost.max(1));
+                if germ_forge_rush {
+                    roi = roi * 2;
+                }
                 if stats.yields.science > 0 && posture == WinPosture::ScienceSprint {
                     roi = roi * 130 / 100;
                 }
@@ -1448,7 +1456,7 @@ mod tests {
         war.faction_goal = goal(1_500, false);
         war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, spear, 150, 2)];
         assert!(!buys(&mut war_mem, &war, spear));
-        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Germany;
+        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::India;
         assert!(buys(&mut war_mem, &war, spear));
 
         // 4. Post-tech pure-Science ResearchLab filter (with non-Swiss control).
