@@ -914,7 +914,7 @@ export function moreText(text: string, ...cardLines: string[]): string {
 }
 
 /** The Nile cancels Production at the city level, after the raw building stats are applied. */
-function nileWonder(faction: Faction | undefined, building: BuildingKind): boolean {
+export function nileWonder(faction: Faction | undefined, building: BuildingKind): boolean {
   return faction === 'Egypt' && isGreatWork(building) && isProductionBuilding(building);
 }
 

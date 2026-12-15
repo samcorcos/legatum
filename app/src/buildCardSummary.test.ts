@@ -57,6 +57,7 @@ it('the Inca Grand Canal card says Food, as core gives it, and other empires kee
 it.each(['VenetianArsenal', 'Fab18'] as const)('shows the Nile cancelling %s Production while preserving the builder point', (building) => {
   const item: ProductionItem = { kind: 'Wonder', building, tile: { q: 0, r: 0 } };
   expect(itemSummary(item, 'Egypt')).toContain('0 Production in Egypt');
+  expect(wonderSentence(building, 'Egypt')).toContain('0 Production in its city');
   expect(itemDescription(item, 'Egypt')).toContain('The Nile gives Egypt no Production');
   for (const line of [itemSummary(item, 'Egypt'), itemDescription(item, 'Egypt'), wonderSentence(building, 'Egypt'), wonderTileText(building, 'Egypt')]) {
     expect(line).toContain('+1 VP');
