@@ -259,7 +259,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
 
 const tile = (hex: Hex): AdvisorTarget => ({ kind: 'tile', hex });
 const control = (name: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>['name'], value?: string): AdvisorTarget => ({ kind: 'control', name, value });
-const unitName = (v: PlayerView, u: UnitView) => itemName({ kind: 'Unit', unit: u.kind }, factionOf(v));
+const unitName = (v: PlayerView, u: UnitView) => itemName({ kind: 'Unit', unit: u.kind }, v.players.find((p) => p.id === u.owner)?.faction);
 /** Names the place when two of the player's own units share a name so the lesson points to the right one (#1632 item 22). */
 function advisorUnitLabel(v: PlayerView, u: UnitView): string {
   const base = unitName(v, u);

@@ -948,3 +948,74 @@ it('skips doomed units in unitSuggestion and names the place when two units shar
     spy.mockRestore();
   }
 });
+
+it('names enemy units using the enemy owner faction rather than the viewer faction (#1946)', async () => {
+  const seen = ['welcome', 'report', 'howToWin', 'rivers'];
+
+  // Sparta attacking an Athenian Spearman (melee and ranged): enemy is "Spearman", not "Spartan Hoplite".
+  const spartaClient = new FixtureClient();
+  await spartaClient.newGame(await spartaClient.standardSetup('4545', 'Sparta', 'India', 'Ada', 'Bo'));
+  const spartaView = spartaClient.view(0);
+  const spartaCity = spartaView.cities.find((c) => c.owner === spartaView.me)!;
+  const spartaOwn = spartaView.units.find((u) => u.owner === spartaView.me)!;
+  const athensRival = spartaView.players.find((p) => p.team !== spartaView.team)!;
+  athensRival.faction = 'Athens';
+  const targetPos = neighbors(spartaOwn.pos)[0]!;
+  const spartanMelee = { ...spartaOwn, id: 9301, kind: 'Spearman' as const, military: true };
+  const spartanArcher = { ...spartaOwn, id: 9302, kind: 'Archer' as const, military: true, ranged: 10, range: 2 };
+  const athenianSpearman = { ...spartaOwn, id: 9303, owner: athensRival.id, kind: 'Spearman' as const, military: true, pos: targetPos };
+  const spartaBuild: Order = { type: 'SetProduction', city: spartaCity.id, item: spartaCity.detail!.options[0].item };
+  const spartaTech: Order = { type: 'SetResearch', tech: spartaView.research.available[0].tech };
+
+  spartaView.units = [spartanMelee, athenianSpearman];
+  const spartaMeleeCard = advisorSuggestion(
+    { view: spartaView, orders: [spartaBuild, spartaTech], selection: null, plan: [spartaBuild, { type: 'MoveUnit', unit: spartanMelee.id, to: targetPos }, spartaTech], humans: 1, touch: false },
+    seen,
+    [],
+  );
+  expect(spartaMeleeCard?.title).toBe('Attack with your Spartan Hoplite');
+  expect(spartaMeleeCard?.steps[1].instruction).toContain('the Spearman.');
+  expect(spartaMeleeCard?.steps[1].instruction).not.toContain('Spartan Hoplite');
+
+  spartaView.units = [spartanArcher, athenianSpearman];
+  const spartaRangedCard = advisorSuggestion(
+    { view: spartaView, orders: [spartaBuild, spartaTech], selection: null, plan: [spartaBuild, { type: 'RangedAttack', unit: spartanArcher.id, target: targetPos }, spartaTech], humans: 1, touch: false },
+    seen,
+    [],
+  );
+  expect(spartaRangedCard?.steps[2].instruction).toBe('Click the Spearman.');
+  expect(spartaRangedCard?.steps[2].instruction).not.toContain('Spartan Hoplite');
+
+  // Reverse matchup: Athens attacking a Spartan Spearman (melee and ranged) names "Spartan Hoplite".
+  const athensClient = new FixtureClient();
+  await athensClient.newGame(await athensClient.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  const athensView = athensClient.view(0);
+  const athensCity = athensView.cities.find((c) => c.owner === athensView.me)!;
+  const athensOwn = athensView.units.find((u) => u.owner === athensView.me)!;
+  const spartaRival = athensView.players.find((p) => p.team !== athensView.team)!;
+  spartaRival.faction = 'Sparta';
+  const reversePos = neighbors(athensOwn.pos)[0]!;
+  const athensMelee = { ...athensOwn, id: 9304, kind: 'Spearman' as const, military: true };
+  const athensArcher = { ...athensOwn, id: 9305, kind: 'Archer' as const, military: true, ranged: 10, range: 2 };
+  const spartanSpearman = { ...athensOwn, id: 9306, owner: spartaRival.id, kind: 'Spearman' as const, military: true, pos: reversePos };
+  const athensBuild: Order = { type: 'SetProduction', city: athensCity.id, item: athensCity.detail!.options[0].item };
+  const athensTech: Order = { type: 'SetResearch', tech: athensView.research.available[0].tech };
+
+  athensView.units = [athensMelee, spartanSpearman];
+  const athensMeleeCard = advisorSuggestion(
+    { view: athensView, orders: [athensBuild, athensTech], selection: null, plan: [athensBuild, { type: 'MoveUnit', unit: athensMelee.id, to: reversePos }, athensTech], humans: 1, touch: false },
+    seen,
+    [],
+  );
+  expect(athensMeleeCard?.title).toBe('Attack with your Spearman');
+  expect(athensMeleeCard?.steps[1].instruction).toContain('the Spartan Hoplite.');
+
+  athensView.units = [athensArcher, spartanSpearman];
+  const athensRangedCard = advisorSuggestion(
+    { view: athensView, orders: [athensBuild, athensTech], selection: null, plan: [athensBuild, { type: 'RangedAttack', unit: athensArcher.id, target: reversePos }, athensTech], humans: 1, touch: false },
+    seen,
+    [],
+  );
+  expect(athensRangedCard?.steps[2].instruction).toBe('Click the Spartan Hoplite.');
+});
+
