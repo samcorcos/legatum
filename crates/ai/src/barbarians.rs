@@ -24,8 +24,13 @@ impl Planner<'_> {
     pub(crate) fn clear_barbarian_camps(&mut self, army: &[&UnitView]) {
         // A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
         // the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
-        // Gene `celts_playbook` part 2: the Celts always keep the camps in their land.
-        let keep_own = self.wild_wanted() || self.celts_playbook(crate::celts_playbook::WILD);
+        // Gene `celts_playbook` part 2: Normal Celts keep camps in their land all game; Hard Celts
+        // pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
+        // keep own camps once the Wild window is open or the goal is actively held.
+        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
+        let keep_own = self.wild_wanted()
+            || (self.celts_playbook(crate::celts_playbook::WILD)
+                && (!self.hard_defense() || goal_held));
         let mut own_left: std::collections::BTreeMap<legatum_core::CityId, usize> =
             std::collections::BTreeMap::new();
         if keep_own {

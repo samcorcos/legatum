@@ -26,6 +26,10 @@ impl Planner<'_> {
         if !self.celts_playbook(WILD) {
             return;
         }
+        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
+        if self.hard_defense() && !self.wild_wanted() && !goal_held {
+            return;
+        }
         let v = self.view();
         let camps: Vec<legatum_core::Hex> = v
             .barbarian_camps

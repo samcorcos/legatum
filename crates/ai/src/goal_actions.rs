@@ -316,6 +316,7 @@ pub(crate) fn wild_window(
     open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
+    pending_vp: u32,
 ) -> bool {
     if view.actions.wild.is_none() {
         return false;
@@ -325,11 +326,15 @@ pub(crate) fn wild_window(
     };
     let gain = legatum_core::goals::spec(Faction::Celts).vp;
     let held = view.faction_goal.as_ref().is_some_and(|g| g.done);
-    let base = vp.saturating_sub(if held { gain } else { 0 });
+    let base = vp.saturating_sub(if held { gain } else { 0 }) + if hard { pending_vp } else { 0 };
     if base >= target {
         return false;
     }
-    let time_to_hold = view.turn + hold_turns(view) <= last_turn(view, open_end);
+    let time_to_hold = if hard {
+        hold_fits_limit(view, open_end)
+    } else {
+        view.turn + hold_turns(view) <= last_turn(view, open_end)
+    };
     if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
     {
         let slack = if hard { 0 } else { WILD_PLAYBOOK_SLACK };
@@ -347,6 +352,7 @@ fn wild_now(
     open_end: bool,
     decisions: &crate::DecisionParams,
     hard: bool,
+    pending_vp: u32,
 ) -> bool {
     let Some(w) = &view.actions.wild else {
         return false;
@@ -354,7 +360,7 @@ fn wild_now(
     if view.faction_of(view.me) != Faction::Celts
         || w.blocker.is_some()
         || w.with_camp >= w.cities
-        || !wild_window(view, open_end, decisions, hard)
+        || !wild_window(view, open_end, decisions, hard, pending_vp)
     {
         return false;
     }
@@ -539,7 +545,7 @@ fn goal_actions_inner(
     for unit in retire_units(view, open_end) {
         push(Action::RetireVeteran { unit });
     }
-    if wild_now(view, open_end, decisions, hard) {
+    if wild_now(view, open_end, decisions, hard, pending_card_vp) {
         push(Action::CallTheWild);
     }
     if scorched_earth_now(view, open_end, hard) {
