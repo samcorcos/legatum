@@ -162,13 +162,22 @@ impl Planner<'_> {
         }
     }
 
+    pub(crate) fn byz_holding_victory(&self) -> bool {
+        let v = self.view();
+        self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && v.standings
+                .iter()
+                .any(|s| s.team == v.team && s.victory_hold.is_some())
+    }
+
     /// Byzantium: buy the best city, or bank toward it (see the module doc).
     pub(crate) fn plan_city_purchase(&mut self) {
         if !self.byzantium_buys() {
             return;
         }
         let v = self.view();
-        if self.war_at_home() {
+        if self.war_at_home() || self.byz_holding_victory() {
             return;
         }
         let good: Vec<Appraisal> = self
@@ -342,7 +351,9 @@ impl Planner<'_> {
                         && u.pos.distance(capital.pos) <= 2
                 })
                 .count();
-            let need_unit = walls_damaged || (land_threat && local_units < 3);
+            let holding = self.byz_holding_victory();
+            let need_unit =
+                walls_damaged || ((land_threat || holding) && local_units < if holding { 4 } else { 3 });
             if !need_unit && !war_air_in_range {
                 return;
             }
@@ -449,9 +460,11 @@ impl Planner<'_> {
         }
     }
 
-    /// Our capital carries other cities and a rival unit can reach it.
+    /// Our capital carries other cities and a rival unit can reach it (or Hard Byzantium is
+    /// holding for victory, when every rival converges on Constantinople).
     pub(crate) fn byz_capital_pressed(&self, city: &CityView) -> bool {
-        self.byz_capital_riders(city) > 0 && self.rival_unit_in_reach(city.pos)
+        self.byz_capital_riders(city) > 0
+            && (self.rival_unit_in_reach(city.pos) || self.byz_holding_victory())
     }
 
     /// The capital's wanted guards (in it or next to it): one, plus one per three other cities
