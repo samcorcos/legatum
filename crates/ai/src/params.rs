@@ -894,7 +894,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(88, 60, 82, 95, 50);
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(88, 60, 82, 95, 55);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
@@ -1016,7 +1016,7 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("production_building_percent", 120),
     ("research_economy_percent", 110),
     ("research_science_percent", 115),
-    ("second_front_temperament", -35),
+    ("second_front_temperament", 25),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("target_wall_cost", 180),
@@ -2186,7 +2186,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                -35
+                25
             );
         }
 
@@ -2228,7 +2228,7 @@ mod tests {
                 params
                     .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                     .second_front_temperament,
-                -35
+                25
             );
         }
 
@@ -2292,7 +2292,7 @@ mod tests {
             legacy_untouched
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            -35
+            25
         );
 
         // (b) Renamed pre-PR dump
@@ -2323,7 +2323,7 @@ mod tests {
             legacy_renamed
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            -35
+            25
         );
 
         // (c) Pre-PR dump with one `faction_overrides` entry
@@ -2357,7 +2357,7 @@ mod tests {
             legacy_with_fo
                 .decisions_for(Faction::Sparta, AiDifficulty::Hard)
                 .second_front_temperament,
-            -35
+            25
         );
 
         // Faction-specific equal-default overrides must also win over Hard Rome defaults.

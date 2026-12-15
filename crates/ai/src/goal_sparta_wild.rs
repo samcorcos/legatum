@@ -141,18 +141,37 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.level >= r.level && u.kind != legatum_core::UnitKind::Scout)
             .collect();
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
+        let army_size = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
+            .count();
+        let incremental = hard && self.view().turn >= 60 && army_size >= 5;
+        let window = goal_actions::retire_window(
+            self.view(),
+            self.decisions.goal_open_end > 0,
+            hard,
+        );
         if need == 0
-            || veterans.len() < need
-            || !goal_actions::retire_window(
-                self.view(),
-                self.decisions.goal_open_end > 0,
-                self.difficulty == legatum_core::AiDifficulty::Hard,
-            )
+            || veterans.is_empty()
+            || (!incremental && (veterans.len() < need || !window))
         {
             return;
         }
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
-        for u in veterans {
+        if shrines.is_empty() {
+            return;
+        }
+        let mut veterans = veterans;
+        veterans.sort_by_key(|u| (u.level, u.hp, u.id));
+        let limit = if !window && incremental {
+            (army_size.saturating_sub(4)).min(need)
+        } else {
+            veterans.len()
+        };
+        for u in veterans.into_iter().take(limit) {
             if self.has_acted(u.id) {
                 continue;
             }

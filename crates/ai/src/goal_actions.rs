@@ -274,19 +274,38 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
     let Some((vp, _)) = standing(view) else {
         return Vec::new();
     };
-    // Retirements count as they happen (`retired`), and only one veteran can stand in each War
-    // Shrine city, so the owed veterans go as they arrive once enough exist to finish (calibration
-    // 2026-10-07: waiting for all three in one turn retired almost nobody).
-    if need == 0 || ready.is_empty() || r.veterans.len() < need {
+    // Hard Sparta: partial retirements are permanent (`Player::veterans_retired`), so once
+    // mid-game arrives (T60+) with a healthy standing army (5+ military), lock in surplus
+    // veterans one at a time instead of waiting until all owed veterans survive at once.
+    let army_size = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && u.military && u.kind != legatum_core::UnitKind::Scout)
+        .count();
+    let incremental = hard && view.turn >= 60 && army_size >= 5;
+    if need == 0 || ready.is_empty() || (!incremental && r.veterans.len() < need) {
         return Vec::new();
     }
     ready.sort();
-    let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
+    let max_retire = if incremental && r.veterans.len() < need {
+        (army_size.saturating_sub(4)).min(need)
+    } else {
+        need
+    };
+    let chosen: Vec<UnitId> = ready
+        .iter()
+        .take(max_retire)
+        .map(|(_, _, id)| *id)
+        .collect();
+    if chosen.is_empty() {
+        return Vec::new();
+    }
     let slack = if hard { 3 } else { 0 };
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    if net <= vp
-        || (!rite_pays(view, net + slack, RETIRE_LATE_PERCENT, open_end)
-            && !(hard && view.turn >= 110 && vp >= 4))
+    if !incremental
+        && (net <= vp
+            || (!rite_pays(view, net + slack, RETIRE_LATE_PERCENT, open_end)
+                && !(hard && view.turn >= 110 && vp >= 4)))
     {
         return Vec::new();
     }
