@@ -497,6 +497,14 @@ impl Planner<'_> {
             {
                 300
             }
+            TechId::Masonry
+                if self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && (self.view().research.known.contains(&TechId::IronWorking)
+                        || self.ctx.own_cities.len() >= 2) =>
+            {
+                350
+            }
             TechId::BronzeWorking => {
                 d.bronze_bias
                     + if self.mongol_iron_push() {

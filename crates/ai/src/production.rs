@@ -4591,12 +4591,10 @@ impl Planner<'_> {
                 let rome_castrum_guard = i32::from(
                     rome_hard
                         && cities >= 2
-                        && !c.is_capital
                         && !c.walls
-                        && (c.population >= 2 || threatened)
-                        && self.view().turn <= 110
+                        && self.view().turn <= 120
                         && building == B::Walls,
-                ) * 260;
+                ) * 520;
                 let core_factions = self.mongol_horde()
                     || (hard
                         && matches!(
