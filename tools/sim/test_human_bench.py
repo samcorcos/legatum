@@ -737,7 +737,7 @@ class HumanReplayTests(unittest.TestCase):
         self.assertEqual(hb.gate_text(report, paired=False).split(" (")[0], "Gate: no verdict")
 
     def test_checked_in_games_are_anonymised_orders_only(self) -> None:
-        games = hb.human_replay.load_games(hb.DEFAULT_GAMES)
+        games = hb.human_replay.load_games(hb.DEFAULT_GAMES, category=None)
         self.assertGreaterEqual(sum(g["recorded"]["faction"] == "Rome" for g in games), 2)
         self.assertIn("held_out", {g["split"] for g in games})
         for g in games:

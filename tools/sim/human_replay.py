@@ -46,10 +46,17 @@ MARGIN = {"conquest": 5.0, "counter": 10.0, "cities": 0.7}  # points, points, ci
 Z = 2.5
 
 
-def load_games(path: Path, split: str | None = None, ids: list[str] | None = None) -> list[dict[str, Any]]:
+def load_games(
+    path: Path,
+    split: str | None = None,
+    ids: list[str] | None = None,
+    category: str | None = "early",
+) -> list[dict[str, Any]]:
     manifest = json.loads(path.read_text(encoding="utf-8"))
     out = []
     for g in manifest["games"]:
+        if category is not None and g.get("category", "early") != category:
+            continue
         if split and g["split"] != split:
             continue
         if ids and g["id"] not in ids:

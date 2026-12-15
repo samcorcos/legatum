@@ -531,11 +531,13 @@ fn load_game(args: &mut Args) -> Snapshot {
         args.branch, first,
         "a recorded game branches at its first turn"
     );
-    assert!(
-        args.end <= last + 1,
-        "--end {} is past the recording (T{last})",
-        args.end
-    );
+    if args.mode == "tape" {
+        assert!(
+            args.end <= last + 1,
+            "--end {} is past the recording (T{last})",
+            args.end
+        );
+    }
     let memory = state
         .players
         .iter()
@@ -1488,8 +1490,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         .aircraft
         .iter()
         .any(|a| {
-            data::is_bomber(a.kind)
-                && state.cities.get(&a.city).is_some_and(|c| c.owner == seat)
+            data::is_bomber(a.kind) && state.cities.get(&a.city).is_some_and(|c| c.owner == seat)
         })
         .then_some(state.turn);
     let mut ai_bombers_built = 0u32;

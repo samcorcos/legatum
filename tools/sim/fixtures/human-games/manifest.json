@@ -25,6 +25,226 @@
       "path": "inca-1.json",
       "split": "train",
       "note": "Inca takes the Celtic capital on turn 25 with a Warak'aq and a Spearman, eliminating the Celts, then settles 11 cities by turn 100 on a small upgraded army (6 players)"
+    },
+    {
+      "id": "air-byz-preflight",
+      "path": "air-byz-preflight.json",
+      "category": "air",
+      "source": "air-byz",
+      "stage": "preflight",
+      "primary_for": "offense",
+      "split": "train",
+      "branch": 135,
+      "end": 192
+    },
+    {
+      "id": "air-byz-build",
+      "path": "air-byz-build.json",
+      "category": "air",
+      "source": "air-byz",
+      "stage": "build",
+      "primary_for": "defense",
+      "split": "train",
+      "branch": 145,
+      "end": 192
+    },
+    {
+      "id": "air-byz-surge",
+      "path": "air-byz-surge.json",
+      "category": "air",
+      "source": "air-byz",
+      "stage": "surge",
+      "primary_for": null,
+      "split": "train",
+      "branch": 158,
+      "end": 192
+    },
+    {
+      "id": "air-inca-preflight",
+      "path": "air-inca-preflight.json",
+      "category": "air",
+      "source": "air-inca",
+      "stage": "preflight",
+      "primary_for": "offense",
+      "split": "train",
+      "branch": 142,
+      "end": 235
+    },
+    {
+      "id": "air-inca-build",
+      "path": "air-inca-build.json",
+      "category": "air",
+      "source": "air-inca",
+      "stage": "build",
+      "primary_for": "defense",
+      "split": "train",
+      "branch": 160,
+      "end": 235
+    },
+    {
+      "id": "air-inca-surge",
+      "path": "air-inca-surge.json",
+      "category": "air",
+      "source": "air-inca",
+      "stage": "surge",
+      "primary_for": null,
+      "split": "train",
+      "branch": 186,
+      "end": 235
+    },
+    {
+      "id": "air-germany-preflight",
+      "path": "air-germany-preflight.json",
+      "category": "air",
+      "source": "air-germany",
+      "stage": "preflight",
+      "primary_for": "offense",
+      "split": "train",
+      "branch": 146,
+      "end": 308
+    },
+    {
+      "id": "air-germany-build",
+      "path": "air-germany-build.json",
+      "category": "air",
+      "source": "air-germany",
+      "stage": "build",
+      "primary_for": "defense",
+      "split": "train",
+      "branch": 187,
+      "end": 308
+    },
+    {
+      "id": "air-germany-surge",
+      "path": "air-germany-surge.json",
+      "category": "air",
+      "source": "air-germany",
+      "stage": "surge",
+      "primary_for": null,
+      "split": "train",
+      "branch": 242,
+      "end": 308
+    },
+    {
+      "id": "air-egypt-preflight",
+      "path": "air-egypt-preflight.json",
+      "category": "air",
+      "source": "air-egypt",
+      "stage": "preflight",
+      "primary_for": "offense",
+      "split": "held_out",
+      "branch": 162,
+      "end": 223
+    },
+    {
+      "id": "air-egypt-build",
+      "path": "air-egypt-build.json",
+      "category": "air",
+      "source": "air-egypt",
+      "stage": "build",
+      "primary_for": "defense",
+      "split": "held_out",
+      "branch": 172,
+      "end": 223
+    },
+    {
+      "id": "air-egypt-surge",
+      "path": "air-egypt-surge.json",
+      "category": "air",
+      "source": "air-egypt",
+      "stage": "surge",
+      "primary_for": null,
+      "split": "held_out",
+      "branch": 189,
+      "end": 223
+    },
+    {
+      "id": "air-mongols-preflight",
+      "path": "air-mongols-preflight.json",
+      "category": "air",
+      "source": "air-mongols",
+      "stage": "preflight",
+      "primary_for": "offense",
+      "split": "held_out",
+      "branch": 142,
+      "end": 255
+    },
+    {
+      "id": "air-mongols-build",
+      "path": "air-mongols-build.json",
+      "category": "air",
+      "source": "air-mongols",
+      "stage": "build",
+      "primary_for": "defense",
+      "split": "held_out",
+      "branch": 169,
+      "end": 255
+    },
+    {
+      "id": "air-mongols-surge",
+      "path": "air-mongols-surge.json",
+      "category": "air",
+      "source": "air-mongols",
+      "stage": "surge",
+      "primary_for": null,
+      "split": "held_out",
+      "branch": 195,
+      "end": 255
+    },
+    {
+      "id": "air-athens-preflight",
+      "path": "air-athens-preflight.json",
+      "category": "air",
+      "source": "air-athens",
+      "stage": "preflight",
+      "primary_for": "offense",
+      "split": "held_out",
+      "branch": 118,
+      "end": 192
+    },
+    {
+      "id": "air-athens-build",
+      "path": "air-athens-build.json",
+      "category": "air",
+      "source": "air-athens",
+      "stage": "build",
+      "primary_for": "defense",
+      "split": "held_out",
+      "branch": 143,
+      "end": 192
+    },
+    {
+      "id": "air-athens-surge",
+      "path": "air-athens-surge.json",
+      "category": "air",
+      "source": "air-athens",
+      "stage": "surge",
+      "primary_for": null,
+      "split": "held_out",
+      "branch": 162,
+      "end": 192
+    },
+    {
+      "id": "air-ctrl-1-quiet",
+      "path": "air-ctrl-1-quiet.json",
+      "category": "air",
+      "source": "air-ctrl-1",
+      "stage": "control",
+      "primary_for": "control",
+      "split": "train",
+      "branch": 180,
+      "end": 279
+    },
+    {
+      "id": "air-ctrl-2-quiet",
+      "path": "air-ctrl-2-quiet.json",
+      "category": "air",
+      "source": "air-ctrl-2",
+      "stage": "control",
+      "primary_for": "control",
+      "split": "train",
+      "branch": 160,
+      "end": 226
     }
   ]
 }
