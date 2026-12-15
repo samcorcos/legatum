@@ -1,5 +1,5 @@
 import { coarsePointer } from './useCoarsePointer';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, pendingPromoteOrder, pendingRenameOrder, setAirOrder } from '../orders';
 import { RULES, UNIT_NAME, itemName, siegeBonusOf, unitStatsFor } from '../data';
@@ -84,7 +84,7 @@ export function strikeOutcome(f: BattleForecast, city: boolean): string {
     .filter(Boolean).join(' · ');
 }
 
-export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
+export function AirWing({ city, view, planeId, peek = false }: { city: CityView; view: PlayerView; planeId: number; peek?: boolean }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [planeId, scroll]);
   const observerActive = useGame(isReadOnlyObserver);
@@ -190,6 +190,77 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       : spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null;
     return { ...option, need, blocker, name: UNIT_NAME[option.to] };
   });
+  if (peek) {
+    if (observerActive) return <div className="phone-primary-actions" aria-label={`${name} actions`}><p className="hint">{status}</p></div>;
+    if (shown) {
+      const prompt = shown === 'strike' ? 'Tap a target on the map, or pull up for the list.'
+        : shown === 'recon' ? 'Tap a tile to scout.'
+        : 'Tap a city on the map, or pull up for the list.';
+      return <div className="phone-primary-actions" aria-label={`${name} actions`}>
+        <p className="hint warn phone-targeting" data-testid="phone-targeting">
+          <span>{prompt}</span>
+          <button type="button" className="link" onClick={() => setAir(null, null)}>Cancel</button>
+        </p>
+      </div>;
+    }
+    const promoteLead = !view.finished && !!plane.promotion_choices && !pendingPromote;
+    const strikePrimary = !promoteLead && state.kind !== 'ordered' && inReach > 0 && unanswered && plane.id === firstAsking && shown !== 'rebase';
+    const healIsPrimary = !promoteLead && healPrimary;
+    const holdPrimary = !promoteLead && unanswered && inReach === 0 && plane.id === firstAsking && !shown && !healPrimary;
+    const buttons: { key: string; primary: boolean; el: () => ReactNode }[] = [
+      ...(promoteLead ? [{
+        key: 'promote', primary: true,
+        el: () => <button key="promote" className="btn primary" data-primary-action disabled={view.finished}
+          onClick={() => useGame.getState().set({ promotionModalOpen: true, mode: 'normal' })}>Promote</button>,
+      }] : []),
+      ...(state.kind !== 'ordered' && inReach > 0 ? [{
+        key: 'strike', primary: strikePrimary,
+        el: () => <button key="strike" className={`btn${strikePrimary ? ' primary' : ''}`} data-primary-action={strikePrimary || undefined}
+          disabled={view.finished} aria-expanded={false} onClick={() => setAir(plane.id, 'strike')}>Strike…</button>,
+      }] : []),
+      ...(state.kind !== 'ordered' && !reconWhy ? [{
+        key: 'recon', primary: false,
+        el: () => <button key="recon" className="btn" disabled={view.finished} aria-expanded={false}
+          onClick={() => setAir(plane.id, 'recon')}>Recon…</button>,
+      }] : []),
+      ...(healOffered ? [{
+        key: 'heal', primary: healIsPrimary,
+        el: () => <button key="heal" className={`btn${healIsPrimary ? ' primary' : ''}`} data-primary-action={healIsPrimary || undefined}
+          disabled={view.finished} aria-pressed={healing} onClick={() => healAir(plane.id)}>Heal</button>,
+      }] : []),
+      ...(showHold ? [{
+        key: 'hold', primary: holdPrimary,
+        el: () => <button key="hold" className={`btn${holdPrimary ? ' primary' : ''}`} data-primary-action={holdPrimary || undefined}
+          disabled={view.finished} aria-pressed={answered}
+          onClick={() => asleep || (unanswered && !ready) ? sleepAir(plane.id) : holdAir(plane.id)}>{holdLabel}</button>,
+      }] : []),
+      ...(state.kind !== 'ordered' && canRebase ? [{
+        key: 'rebase', primary: false,
+        el: () => <button key="rebase" className="btn" disabled={view.finished} aria-expanded={false}
+          onClick={() => setAir(plane.id, 'rebase')}>Rebase…</button>,
+      }] : []),
+      ...(showSkip ? [{
+        key: 'skip', primary: false,
+        el: () => <button key="skip" className="btn" disabled={view.finished} aria-pressed={answered}
+          onClick={() => holdAir(plane.id)}>Skip this turn</button>,
+      }] : []),
+    ];
+    const leadIdx = buttons.findIndex((b) => b.primary);
+    const orderedButtons = leadIdx > 0 ? [buttons[leadIdx]!, ...buttons.filter((_, i) => i !== leadIdx)] : buttons;
+    const hasOrderOrRefusal = state.kind === 'ordered' || !!refused;
+    return <div className="phone-primary-actions" aria-label={`${name} actions`} data-count={orderedButtons.length} data-lead={leadIdx >= 0 ? buttons[leadIdx]!.key : undefined}>
+      {hasOrderOrRefusal ? (
+        <p className={`hint phone-order-status${why.length ? ' warn' : ''}`} data-testid="phone-order-status">
+          <span>{why.length > 0 ? `${status} — ${why[0]}` : status}</span>
+          <button type="button" className="link" disabled={view.finished} onClick={() => cancel(plane.id)}>Cancel order</button>
+        </p>
+      ) : (
+        <p className="hint phone-air-status" data-testid="phone-air-status">{status}</p>
+      )}
+      {plane.unsupplied && <p className="hint warn phone-action-why" data-testid="unit-unsupplied">No {plane.unsupplied} supply: {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
+      {orderedButtons.map((b) => b.el())}
+    </div>;
+  }
   return <section aria-label="Aircraft unit card" data-testid="air-wing" className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: playerInk(plane.owner) }}
     data-selected-plane={planeId} data-plane={plane.id} data-air-state={state.kind}>
     <div className="up-head">

@@ -17,12 +17,19 @@ export function expandForAdvisor() {
  * the map, or a lesson needs the map tools above the sheet), the sheet stays in its short form and its handle is put
  * away, keeping the selection and any order being aimed.
  */
-export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, children }: {
-  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode; collapse?: boolean; children: ReactNode;
+export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, shrinkKey = null, children }: {
+  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode; collapse?: boolean; shrinkKey?: string | null; children: ReactNode;
 }) {
   const [expandedBy, setExpandedBy] = useState<'player' | 'advisor' | null>(null);
   const tall = expandedBy !== null;
   useEffect(() => { if (collapse) setExpandedBy(null); }, [collapse]);
+  // A one-time reset to peek when entering a new plane/action aiming pair: keeps the handle usable so the player can
+  // reopen the list, and preserves deliberate expansion across hover changes.
+  const prevShrink = useRef(shrinkKey);
+  useEffect(() => {
+    if (shrinkKey && shrinkKey !== prevShrink.current) setExpandedBy(null);
+    prevShrink.current = shrinkKey;
+  }, [shrinkKey]);
   // A short sheet whose whole content already shows offers no taller form: the handle would open an empty sheet.
   const [fits, setFits] = useState(false);
   const body = useRef<HTMLDivElement>(null);

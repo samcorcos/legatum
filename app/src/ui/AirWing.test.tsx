@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
+import { PhoneSheet } from './PhoneSheet';
 import { settleHealing } from '../airWing';
 import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
 import { describeOrder } from '../orders';
@@ -411,5 +412,103 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(card(900).textContent).toContain('Rebase unavailable: every other city hangar is full.');
     // The status names the refused order, not the plane's accepted state.
     expect(card(900).querySelector('.up-status')?.textContent).toBe('Rebasing to Emain Macha · won’t resolve');
+  });
+
+  it('phone peek shows compact actions, queued/refused Cancel order, Promote, Heal, and read-only observer', () => {
+    const { view, city } = render(undefined, 901);
+    const renderPeek = (v = view, c = city, id = 901) => {
+      act(() => root.render(<AirWing city={c} view={v} planeId={id} peek />));
+    };
+    renderPeek();
+    expect(button(/^Strike/).classList.contains('primary')).toBe(true);
+    expect(container.querySelector('[data-testid="phone-air-status"]')?.textContent).toMatch(/Ready: \d+ targets? within 5 tiles/);
+
+    // Queued order shows phone-order-status + Cancel order and drops primary fill.
+    const target = { q: city.pos.q + 1, r: city.pos.r };
+    act(() => useGame.getState().editOrders((ord) => [...ord, { type: 'AirRecon', plane: 901, target }], 'commit'));
+    renderPeek();
+    expect(container.querySelector('[data-testid="phone-order-status"]')?.textContent).toContain('Scouting this turn');
+    expect(container.querySelector('.btn.primary')).toBeNull();
+    act(() => button(/^Cancel order/).click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+
+    // Refused order shows reason + Cancel order escape.
+    act(() => useGame.setState({
+      orders: [[{ type: 'Rebase', plane: 901, to: 999 }]],
+      errors: [[{ index: 0, message: 'No free hangar' }]],
+    }));
+    renderPeek();
+    expect(container.querySelector('[data-testid="phone-order-status"]')?.textContent).toContain('No free hangar');
+    act(() => button(/^Cancel order/).click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+
+    // Damaged Bomber with no targets leads with Heal.
+    const { view: quietView, city: quietCity } = render((v) => { quiet(v); v.aircraft![0].hp = 30; }, 900);
+    renderPeek(quietView, quietCity, 900);
+    expect(button(/^Heal/).classList.contains('primary')).toBe(true);
+
+    // Promote-eligible aircraft leads with Promote and opens the promotion modal.
+    quietView.aircraft![0].promotion_choices = ['DiveBomber', 'GroundCrew'];
+    renderPeek(quietView, quietCity, 900);
+    expect(button(/^Promote/).classList.contains('primary')).toBe(true);
+    act(() => button(/^Promote/).click());
+    expect(useGame.getState().promotionModalOpen).toBe(true);
+    act(() => useGame.setState({ promotionModalOpen: false }));
+
+    // Observer is read-only with no action buttons.
+    act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
+    renderPeek(quietView, quietCity, 900);
+    expect(container.querySelectorAll('button').length).toBe(0);
+    expect(container.textContent).toContain('Based in');
+  });
+
+  it('PhoneSheet shrinks once on Strike/Rebase/Recon entry, keeps grip usable across hover, and Cancel keeps selection', () => {
+    const { view, city } = render(undefined, 901);
+    const destination = { ...city, id: 77, name: 'Emain Macha', pos: { q: city.pos.q + 1, r: city.pos.r } };
+    view.cities.push(destination);
+    act(() => useGame.setState({ selection: { kind: 'air', id: 901 } }));
+
+    function Harness() {
+      const air = useGame((s) => s.air);
+      const shrinkKey = air.plane === 901 && air.what ? `${air.plane}:${air.what}` : null;
+      return <PhoneSheet label="Fighter" onClose={() => {}} shrinkKey={shrinkKey}
+        peek={<AirWing city={city} view={view} planeId={901} peek />}>
+        <AirWing city={city} view={view} planeId={901} />
+      </PhoneSheet>;
+    }
+    act(() => root.render(<Harness />));
+    const sheet = () => container.querySelector<HTMLElement>('.phone-sheet')!;
+    const grip = () => container.querySelector<HTMLButtonElement>('.phone-sheet-grip')!;
+
+    // Start expanded.
+    act(() => grip().click());
+    expect(sheet().hasAttribute('data-tall')).toBe(true);
+
+    // Choose Strike -> shrinks once to peek with Cancel, grip remains usable.
+    act(() => button(/^Strike/).click());
+    expect(sheet().hasAttribute('data-tall')).toBe(false);
+    expect(container.querySelector('[data-testid="phone-targeting"]')?.textContent).toContain('Tap a target on the map');
+    expect(grip().getAttribute('aria-disabled')).toBeNull();
+
+    // Reopen list via grip -> hover a target -> stays expanded.
+    act(() => grip().click());
+    expect(sheet().hasAttribute('data-tall')).toBe(true);
+    expect(container.querySelectorAll('.air-target').length).toBeGreaterThan(0);
+    act(() => useGame.setState((s) => ({ air: { ...s.air, hover: { q: city.pos.q + 2, r: city.pos.r } } })));
+    expect(sheet().hasAttribute('data-tall')).toBe(true);
+
+    // Switch to Rebase while expanded -> shrinks once for new plane/action pair, reopenable.
+    act(() => button(/^Rebase/).click());
+    expect(sheet().hasAttribute('data-tall')).toBe(false);
+    expect(container.querySelector('[data-testid="phone-targeting"]')?.textContent).toContain('Tap a city on the map');
+    act(() => grip().click());
+    expect(sheet().hasAttribute('data-tall')).toBe(true);
+
+    // Switch to Recon -> shrinks once -> Cancel clears air picker and keeps Fighter selected.
+    act(() => button(/^Recon/).click());
+    expect(sheet().hasAttribute('data-tall')).toBe(false);
+    act(() => button(/^Cancel$/).click());
+    expect(useGame.getState().air).toEqual({ plane: null, what: null, hover: null });
+    expect(useGame.getState().selection).toEqual({ kind: 'air', id: 901 });
   });
 });

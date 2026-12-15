@@ -136,15 +136,18 @@
 
   /* A unit's short sheet: its name and main buttons, so the tiles around it stay in view for a tap. */
   .phone-sheet[data-peek] { min-height: 0; }
-  .phone-peek-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
-  .phone-peek-title b { font: 600 20px/1.1 var(--display); }
+  .phone-sheet[data-peek] .phone-sheet-body { padding-bottom: 8px; }
+  .phone-peek-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+  .phone-peek-title b { font: 600 20px/1.1 var(--display); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phone-peek-title span { color: var(--ink-2); font: 500 12px/1.2 var(--sans); }
-  .phone-peek-stats { display: inline-flex; align-items: center; gap: 10px; align-self: center; }
+  .phone-peek-stats { display: inline-flex; align-items: center; gap: 10px; align-self: center; flex: none; min-width: 0; }
   .phone-peek-stats .hp-bar { width: 56px; }
+  .phone-peek-air-base { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11ch; }
   .phone-primary-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .phone-primary-actions > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; white-space: normal; line-height: 1.15; }
   /* A sentence in the row (the doomed unit's city-fire line) takes its own row: a button beside it would collapse below its label. */
   .phone-primary-actions > .hint { flex-basis: 100%; }
+  .phone-primary-actions > .phone-air-status { margin: 0; padding: 0; border: 0; background: none; font-size: 12px; line-height: 1.2; }
   .phone-primary-actions > .phone-disband-row { flex-basis: 100%; display: flex; gap: 6px; }
   .phone-primary-actions > .phone-disband-row > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; }
   .phone-primary-actions .phone-action-why { flex-basis: 100%; color: var(--ink-2); font: 500 11px/1.3 var(--sans); }
