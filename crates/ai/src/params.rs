@@ -905,6 +905,8 @@ pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 25);
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
+/// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(75, 78, 80, 85, 55);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -916,6 +918,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
         (Faction::Celts, AiDifficulty::Hard) => HARD_CELTS_BASE_KNOBS,
+        (Faction::Russia, AiDifficulty::Hard) => HARD_RUSSIA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -940,6 +943,13 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "research_science_percent", 115),
     (Faction::Celts, "research_economy_percent", 110),
     (Faction::Celts, "surplus_purchase_percent", 140),
+    // Hard Russia (#1885): lean into 50%-cost Mass Conscription swarm & Gold buys while
+    // guarding frontiers and avoiding two-front splits.
+    (Faction::Russia, "army_hard_extra", 4),
+    (Faction::Russia, "army_war_extra", 3),
+    (Faction::Russia, "surplus_purchase_percent", 180),
+    (Faction::Russia, "walls_near_enemy_bonus", 150),
+    (Faction::Russia, "second_front_temperament", -50),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
