@@ -4260,20 +4260,6 @@ impl Planner<'_> {
                     }
                 }
                 unit if composition::is_combat(unit) => {
-                    // Hard Inca Imperial Granaries guard: when unthreatened and holding +100 net
-                    // Food (+2 live VP), skip optional combat units whose Mit'a Food upkeep would
-                    // drop net Food below the live goal threshold.
-                    if self.no_gold()
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
-                        && !threatened
-                        && self.ctx.threat[ci] == 0
-                        && t.army >= cities
-                        && self.inca_net_food() >= legatum_core::goals::INCA_GRANARIES_NET_FOOD
-                        && self.inca_net_food() - data::INCA_MITA_ARMY_FOOD_UPKEEP
-                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD
-                    {
-                        return 0;
-                    }
                     // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
                     // it has a Granary unless it is threatened or the empire is short on defenders.
                     if self.faction == Faction::Russia
