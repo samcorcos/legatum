@@ -282,6 +282,18 @@ it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", a
   expect(renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'y', target: null }} />)).not.toContain('Show on map');
 });
 
+it('names occupation and pillage on the affected deposit and clears each reason when supply returns', () => {
+  const deposit = { hex: { q: 1, r: 2 }, city: null, mined: true, supply: 3 };
+  const row = (blocked: boolean, pillaged: boolean, supply: number) => depositRows(iron({
+    deposits: [{ ...deposit, mined: !pillaged, blocked, pillaged, supply }],
+    supplied: { total: supply, parts: [['Iron', supply]] },
+  }), { cities: [] }).parts[0];
+  expect(row(true, false, 0)).toEqual(['Iron with a Mine, in your land (occupied by the enemy)', 0]);
+  expect(row(true, true, 0)).toEqual(['Iron, in your land (occupied by the enemy) (pillaged)', 0]);
+  expect(row(false, true, 2)).toEqual(['Iron, in your land (pillaged)', 2]);
+  expect(row(false, false, 3)).toEqual(['Iron with a Mine, in your land', 3]);
+});
+
 it('deposit labels name the resource’s own works', () => {
   const oil = supplyOf('Oil', { supplied: { total: 3, parts: [['Oil near Lugano, with an Oil Well', 3]] } });
   expect(renderToStaticMarkup(<SupplyTip s={oil} />)).toContain('with an Oil Well');
