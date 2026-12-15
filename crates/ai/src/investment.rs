@@ -285,7 +285,11 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
             if rival_eta.is_some_and(|eta| eta + 2 < turns) {
                 continue;
             }
-            let effect = data::building_stats(building).yields;
+            let mut effect = data::building_stats(building).yields;
+            // The Nile cancels Production in the city after applying the wonder's raw yield.
+            if faction == legatum_core::Faction::Egypt && view.rule_experiments.egypt_nile() {
+                effect.production = 0;
+            }
             let value = 200 + 12 * (effect.food + effect.production + effect.gold + effect.science);
             let race_cost = rival_eta.map_or(0, |eta| 80 / (eta - turns).max(1));
             let score = value - turns * 2 - race_cost;
@@ -333,6 +337,41 @@ mod tests {
     use super::*;
     use crate::fixture::{ME, ViewBuilder};
     use legatum_core::{Faction, Hex, projects::GreatWorkView};
+
+    #[test]
+    fn nile_ignores_wonder_production_but_keeps_the_builder_point() {
+        use BuildingKind::{Fab18, MaribDam, VenetianArsenal};
+        use legatum_core::experiments::FactionRule;
+
+        for industry in [VenetianArsenal, Fab18] {
+            let choice = |faction, nile: bool, offer_dam: bool| {
+                let mut view = ViewBuilder::new(24, 16)
+                    .faction(faction)
+                    .known_techs(&TechId::ALL)
+                    .city(1, ME, Hex::from_offset(5, 5), 8)
+                    .build();
+                if !nile {
+                    view.rule_experiments
+                        .faction_rules_off
+                        .insert(FactionRule::EgyptNile);
+                }
+                let city = view.cities[0].detail.as_mut().unwrap();
+                city.producing = None;
+                city.options.retain(|o| matches!(o.item,
+                    ProductionItem::Building { building } if building == industry || (offer_dam && building == MaribDam)));
+                for option in &mut city.options {
+                    option.turns = 10;
+                }
+                let plan = work_plan(&Ctx::new(&view)).unwrap();
+                assert_eq!(plan.turns, 10);
+                plan.building
+            };
+            assert_eq!(choice(Faction::Egypt, true, true), MaribDam);
+            assert_eq!(choice(Faction::Egypt, true, false), industry);
+            assert_eq!(choice(Faction::Egypt, false, true), industry);
+            assert_eq!(choice(Faction::Rome, true, true), industry);
+        }
+    }
 
     #[test]
     fn chooses_each_route_when_existing_investments_make_it_the_fastest() {
