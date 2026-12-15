@@ -292,11 +292,23 @@ impl Planner<'_> {
                 }
                 return None;
             };
-            return candidates
+            let victim_target = candidates
                 .iter()
                 .filter(|(c, _)| c.owner == victim)
                 .min_by_key(|(c, d)| (c.walls, *d, c.id))
                 .map(|(c, _)| *c);
+            if self.faction == Faction::Rome
+                && victim_target.is_some_and(|c| c.walls)
+                && !self.ctx.own_units.iter().any(|u| u.siege)
+                && let Some(open_rival) = candidates
+                    .iter()
+                    .filter(|(c, _)| c.owner != victim && !c.walls)
+                    .min_by_key(|(c, d)| (*d, c.id))
+                    .map(|(c, _)| *c)
+            {
+                return Some(open_rival);
+            }
+            return victim_target;
         }
         let score = |c: &CityView| {
             candidates
