@@ -3862,9 +3862,22 @@ impl Planner<'_> {
                     } else {
                         0
                     };
+                    let inca_food_push = if self.no_gold()
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0)
+                        && (self.goal_pending()
+                            || self.inca_net_food()
+                                < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10)
+                        && self.inca_net_food() >= 40
+                    {
+                        180
+                    } else {
+                        0
+                    };
                     let base = self.improvement_value(opt);
                     if base > 0 {
                         base + russia_goal_push
+                            + inca_food_push
                             + if food_support {
                                 self.decisions.settler_chain_priority * 3
                             } else {
@@ -4247,6 +4260,20 @@ impl Planner<'_> {
                     }
                 }
                 unit if composition::is_combat(unit) => {
+                    // Hard Inca Imperial Granaries guard: when unthreatened and holding +100 net
+                    // Food (+2 live VP), skip optional combat units whose Mit'a Food upkeep would
+                    // drop net Food below the live goal threshold.
+                    if self.no_gold()
+                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && !threatened
+                        && self.ctx.threat[ci] == 0
+                        && t.army >= cities
+                        && self.inca_net_food() >= legatum_core::goals::INCA_GRANARIES_NET_FOOD
+                        && self.inca_net_food() - data::INCA_MITA_ARMY_FOOD_UPKEEP
+                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD
+                    {
+                        return 0;
+                    }
                     // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
                     // it has a Granary unless it is threatened or the empire is short on defenders.
                     if self.faction == Faction::Russia
