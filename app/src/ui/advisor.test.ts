@@ -397,9 +397,9 @@ describe('one decision at a time', () => {
       .toEqual({ instruction: `Tap ${action}, or move it, or tap Skip this turn.`, target: { kind: 'control', name: 'fortify' } });
   });
 
-  it('teaches the welcome and the Turn report in touch words on a touch screen', async () => {
+  it('teaches the Turn report in touch words on a touch screen', async () => {
     const { view, ctx } = await opening();
-    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.why).toContain('where to tap');
+    expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.steps[0]?.instruction).toMatch(/^Tap /);
     view.turn = 2;
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });

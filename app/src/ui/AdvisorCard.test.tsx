@@ -572,3 +572,12 @@ it('reveals Heal again when Next selects another wounded unit for the same lesso
     vi.useRealTimers();
   }
 });
+
+it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoom line on the first live step', () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') || q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+  render(<div className="game"><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).not.toBe('welcome');
+  expect(card.textContent).toContain('Drag to move the map. Pinch to zoom.');
+  expect(useAdvisor.getState().seen).toContain('welcome');
+});

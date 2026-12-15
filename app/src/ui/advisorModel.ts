@@ -530,7 +530,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
     if (discovery) return discovery;
   }
-  const withTouchPanHint = (s: Suggestion): Suggestion => (skipWelcome && v.turn === 1 && !orders.length && !ctx.selection && !ctx.techOpen && !ctx.placingBuild && s.current === 0 && !s.detail
+  const withTouchPanHint = (s: Suggestion): Suggestion => (skipWelcome && v.turn === 1
+    && !orders.some((o) => o.type === 'MoveUnit' || o.type === 'MoveUnitPath')
+    && !ctx.selection && !ctx.techOpen && !ctx.placingBuild && s.current === 0 && !s.detail
     ? { ...s, detail: 'Drag to move the map. Pinch to zoom.' } : s);
   // Follow the screen: the open Research panel or the selected city or unit is the decision in hand.
   const inHand = (d: (typeof decisions)[number]) => (d.kind === 'research' && ctx.techOpen)

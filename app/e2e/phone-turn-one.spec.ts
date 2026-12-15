@@ -74,16 +74,21 @@ for (const name of PHONES) test.describe(`phone turn 1 on ${name}`, () => {
     const dock = page.locator('.phone-turn-dock');
     await expect(dock).toBeVisible();
     await expect(page.locator('.phone-vp-strip')).toBeVisible();
+    // Phones skip the welcome modal and land straight on the first live Turn-1 step.
+    await expect(card).toBeVisible();
+    await expect(card).not.toHaveAttribute('data-advisor-id', 'welcome');
     const vp = page.viewportSize()!;
     let last = '', repeats = 0;
     for (let step = 0; step < 40; step++) {
       if ((await page.getByTestId('turn-number').textContent()) !== '1') break;
       await expect(card).toBeVisible();
-      // The sheet sits above the turn bar, never over it.
+      // The sheet sits above the turn bar, never over it (poll so a newly mounted sheet finishes sliding in).
       const sheets = page.locator('.phone-sheet');
-      const sheet = await sheets.count() ? await sheets.first().boundingBox() : null;
-      const bar = await dock.isVisible() ? await dock.boundingBox() : null;
-      if (sheet && bar) expect(sheet.y + sheet.height, 'the sheet ends above the turn bar').toBeLessThanOrEqual(bar.y + 1);
+      await expect.poll(async () => {
+        const sheet = await sheets.count() ? await sheets.first().boundingBox() : null;
+        const bar = await dock.isVisible() ? await dock.boundingBox() : null;
+        return !sheet || !bar || sheet.y + sheet.height <= bar.y + 1;
+      }, { message: 'the sheet ends above the turn bar' }).toBe(true);
       // The card never scrolls: every button on it is in view (a tap would scroll a hidden one into view and hide the bug).
       expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), 'the advisor card does not scroll').toBe(true);
       const box = await ring.count() ? await ring.boundingBox() : null;

@@ -185,23 +185,25 @@
     .game:has(.phone-sheet) .map-lenses[data-open='true'] .lens-toggle { display: none; }
   }
 
-  /* The advisor's card sits under the race strip. With a sheet or the persistent Settle key, keep
-     the title and step but omit the explanation so the controls stay clear. */
+  /* The advisor's card sits under the race strip in a compact two-column layout: title + Not now on row 1,
+     optional copy on row 2 (omitted while a sheet or the persistent Settle key is open), and the step below.
+     Turn off stays in Settings. Dialogs and placement strips keep their own flex row even with a sheet underneath. */
   /* It never scrolls: every button on it stays in view (lenses.css caps it by the lens height on wider screens). */
   :root:root .game .advisor-card { top: var(--story-top); left: 8px; right: 8px; width: auto; max-width: none; transform: none; max-height: none; overflow: visible; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) { padding: 8px 14px 6px; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-copy p,
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-count { display: none; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) h3 { margin-bottom: 0; font-size: 16px; }
+  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 10px; padding: 6px 12px 8px 14px; }
+  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-copy { grid-area: 1 / 1; min-width: 0; }
+  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-step { grid-area: 2 / 1 / 3 / 3; margin-top: 4px; }
+  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-actions { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
+  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-actions > button:last-child:nth-child(n + 2) { display: none; }
+  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > :not(.advisor-copy, .advisor-step, .advisor-actions) { grid-column: 1 / -1; }
+  .game .advisor-card:not(.welcome) h3 { margin-bottom: 2px; font-size: 16px; }
+  .game .advisor-card:not(.welcome) .advisor-copy p { font-size: 12px; line-height: 1.35; }
+  .game .advisor-card:not(.welcome) p.advisor-detail { margin-top: 4px; }
+  .game .advisor-card:not(.welcome) .advisor-count { display: none; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome, .in-dialog, .in-placement) { align-items: center; padding: 4px 12px 8px 14px; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-copy p { display: none; }
+  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) h3 { margin-bottom: 0; }
   .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
-  /* Short form in two rows: the title with Not now (or its one button) beside it, then the step. Turn off stays on the
-     full card and in Settings. Dialogs and placement strips keep their own flex row even with a sheet underneath. */
-  .game:has(.phone-sheet) .advisor-card:not(.welcome, .in-dialog, .in-placement) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 4px 12px 8px 14px; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-copy { grid-area: 1 / 1; min-width: 0; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-step { grid-area: 2 / 1 / 3 / 3; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-actions { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) > .advisor-actions > button:last-child:nth-child(n + 2) { display: none; }
-  .game:has(.phone-sheet) .advisor-card:not(.welcome) > :not(.advisor-copy, .advisor-step, .advisor-actions) { grid-column: 1 / -1; }
 
   /* A tapped tile's card (move or attack preview, tile actions) stays between the race strip and the turn bar: at the
      bottom, over the short sheet, when the tile is in the top half; under the strip when it is in the bottom half. Its
