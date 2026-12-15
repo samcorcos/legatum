@@ -517,6 +517,20 @@ it('keeps only the city reason in the phone peek and the full advice in the expa
   expect(container.textContent).toContain('St. Louis already stands here. Move it to a tile at least 3 tiles away. The Best spot is a good choice.');
 });
 
+it('keeps the Roman melee promotion blocker short in the phone peek and full in the expanded sheet', async () => {
+  const { view, unit } = await settlerNearCapital({ q: 3, r: 0 });
+  const me = view.players.find((p) => p.id === view.me)!;
+  me.faction = 'Rome';
+  unit.kind = 'Spearman';
+  unit.level = 0;
+  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
+  const found = container.querySelector<HTMLButtonElement>('button[aria-describedby="phone-found-blocked"]')!;
+  expect(found.disabled).toBe(true);
+  expect(document.getElementById('phone-found-blocked')?.textContent).toBe('Needs promotion');
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  expect(container.textContent).toContain('Fight until this melee unit earns its first promotion.');
+});
+
 it('disables Found City where a known city is too close, says why beside the button, and issues no order', async () => {
   const { view, unit, capital } = await settlerNearCapital({ q: 2, r: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
