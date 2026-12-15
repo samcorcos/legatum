@@ -56,10 +56,18 @@ export function WorldBackdrop() {
     const dpr = Math.min(1, 0.3 / initZoom);
     const cache = new TerrainCache(view, MAP_STYLES.atlas, dpr);
     let raf = 0;
+    const reveal = () => {
+      window.clearTimeout(revealTimer);
+      if (c.dataset.ready !== 'true') c.dataset.ready = 'true';
+    };
+    const revealTimer = window.setTimeout(reveal, 600);
     const paint = () => {
       const w = c.clientWidth;
       const h = c.clientHeight;
-      if (w <= 0 || h <= 0) return;
+      if (w <= 0 || h <= 0) {
+        raf = requestAnimationFrame(paint);
+        return;
+      }
       const pw = Math.max(1, Math.round(w * dpr));
       const ph = Math.max(1, Math.round(h * dpr));
       if (c.width !== pw || c.height !== ph) {
@@ -68,8 +76,8 @@ export function WorldBackdrop() {
       }
       const zoom = Math.max(w / (mapW * 0.85), h / (mapH * 0.85));
       const more = cache.draw(ctx, { x: (mapW - HEX_W * 0.5) / 2, y: (mapH - ROW_H) / 2, zoom }, w, h, 80);
-      if (cache.lastStats.visible > 0 && cache.lastStats.exposed === 0 && c.dataset.ready !== 'true') {
-        c.dataset.ready = 'true';
+      if (!more || (cache.lastStats.visible > 0 && cache.lastStats.exposed === 0)) {
+        reveal();
       }
       if (more) raf = requestAnimationFrame(paint);
     };
@@ -87,6 +95,7 @@ export function WorldBackdrop() {
     const offRelief = onReliefLoad(repaint);
     const offWater = onWaterArtLoad(repaint);
     return () => {
+      window.clearTimeout(revealTimer);
       offRelief();
       offWater();
       cancelAnimationFrame(raf);

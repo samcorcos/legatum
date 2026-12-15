@@ -383,7 +383,7 @@ p {
     ellipse 86% 80% at 50% 44%,
     color-mix(in srgb, var(--bg) 74%, transparent) 0%,
     color-mix(in srgb, var(--bg) 85%, transparent) 62%,
-    color-mix(in srgb, #cfc0a2 92%, transparent) 100%
+    color-mix(in srgb, var(--panel-3) 92%, transparent) 100%
   );
 }
 /* Title key art: the painting covers the screen and drifts (a slow zoom plus pointer parallax,

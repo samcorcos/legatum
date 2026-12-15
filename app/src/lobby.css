@@ -32,12 +32,11 @@
   gap: 18px;
 }
 
-/* Desktop header: tactile vellum Back pill, commanding display title, soft warm-brass hairline. */
+/* Desktop header: tactile Back pill, commanding display title, soft rule. */
 @media (min-width: 700px) {
   .lobby-screen .setup-top {
     padding-bottom: 14px;
-    border-bottom: 1px solid color-mix(in srgb, var(--rule-2) 60%, transparent);
-    box-shadow: 0 1px 0 rgb(255 252 244 / 0.65);
+    border-bottom: 1px solid var(--rule-2);
   }
   .lobby-screen .setup-top > .btn.quiet {
     display: inline-flex;
@@ -45,52 +44,36 @@
     gap: 6px;
     padding: 8px 15px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--tip-bg) 86%, #fffdf8);
-    border: 1px solid color-mix(in srgb, var(--rule-2) 68%, transparent);
+    background: var(--tip-bg);
+    border: 1px solid var(--rule-2);
     color: var(--ink);
     font: 600 11.5px/1 var(--sans);
     letter-spacing: 0.08em;
-    box-shadow:
-      inset 0 1px 0 rgb(255 253 247 / 0.8),
-      0 2px 6px -2px rgb(43 36 25 / 0.14);
-    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease;
   }
   @media (hover: hover) {
     .lobby-screen .setup-top > .btn.quiet:hover:not(:disabled) {
-      background: #fffdf8;
+      background: var(--panel-2);
       border-color: var(--control-border);
-      box-shadow:
-        inset 0 1px 0 rgb(255 253 247 / 0.9),
-        0 4px 10px -4px rgb(43 36 25 / 0.22);
     }
   }
   .lobby-screen .setup-top h2 {
     font: var(--display-weight) 38px/1.05 var(--display);
     letter-spacing: 0.02em;
-    text-shadow: 0 1px 0 rgb(255 252 244 / 0.7);
   }
 }
 
-/* Vellum-and-brass staging panels (mobile phonePregame.css strips border/bg/padding cleanly). */
+/* Staging panels on shared paper/vellum tokens (mobile phonePregame.css strips border/bg/padding cleanly). */
 .lobby-card {
   padding: 18px 22px 22px;
   color: var(--ink);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tip-bg) 96%, #fffdf8) 0%,
-    color-mix(in srgb, var(--panel) 96%, transparent) 100%
-  );
-  border: 1px solid color-mix(in srgb, var(--rule-2) 72%, var(--frame) 28%);
+  background: var(--panel);
+  border: 1px solid var(--rule-2);
   border-radius: 6px;
-  box-shadow:
-    inset 0 1px 0 rgb(255 253 247 / 0.85),
-    0 12px 28px -14px rgb(43 36 25 / 0.2),
-    0 2px 6px -2px rgb(43 36 25 / 0.08);
 }
 @media (max-width: 699px) {
   .lobby-card {
     border-radius: 0;
-    box-shadow: none;
   }
 }
 .lobby-card-head {
@@ -101,7 +84,7 @@
   gap: 12px;
   margin: 0 0 14px;
   padding: 0 0 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--rule) 72%, transparent);
+  border-bottom: 1px solid var(--rule);
 }
 .lobby-card h3 {
   font: 600 22px/1.1 var(--display);
@@ -161,7 +144,7 @@
   min-height: 0;
   padding-top: 0;
   padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--rule-2) 72%, transparent);
+  border-bottom: 1px solid var(--rule-2);
 }
 .seat-row.closed {
   opacity: 0.5;
@@ -189,17 +172,16 @@
   padding: 4px 10px 2px;
   font-size: 14px;
   color: var(--ink);
-  background: color-mix(in srgb, var(--field) 92%, #fffdf8);
-  border: 1px solid color-mix(in srgb, var(--rule-2) 62%, transparent);
+  background: var(--field);
+  border: 1px solid var(--rule-2);
   border-radius: 4px;
-  box-shadow: inset 0 1px 2px rgb(43 36 25 / 0.04);
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 @media (hover: hover) {
   .lobby-select:hover:not(:disabled),
   .lobby-input:hover:not(:disabled) {
     border-color: var(--control-border);
-    background: #fffdf8;
+    background: var(--tip-bg);
   }
 }
 .lobby-select:focus,
@@ -242,18 +224,17 @@ select.lobby-select option {
 .add-seat {
   margin-top: 14px;
   border-radius: 4px;
-  border: 1px dashed color-mix(in srgb, var(--rule-2) 85%, var(--frame) 15%);
-  background: color-mix(in srgb, var(--field) 55%, transparent);
-  color: var(--ink-2);
+  border: 1px solid var(--control-border);
+  background: var(--field);
+  color: var(--ink);
   font-weight: 600;
   letter-spacing: 0.06em;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 @media (hover: hover) {
-  .add-seat:hover {
-    background: #fffdf8;
-    border-style: solid;
-    border-color: var(--control-border);
+  .add-seat:hover:not(:disabled) {
+    background: var(--panel-2);
+    border-color: var(--frame);
     color: var(--ink);
   }
 }
@@ -272,8 +253,8 @@ select.lobby-select option {
   padding: 4px 28px 4px 8px;
   text-align: left;
   border-radius: 6px;
-  border-color: color-mix(in srgb, var(--rule-2) 44%, transparent);
-  background: color-mix(in srgb, var(--field) 65%, transparent);
+  border-color: var(--rule);
+  background: var(--field);
   box-shadow: none;
 }
 @media (min-width: 700px) {
@@ -292,9 +273,8 @@ select.lobby-select option {
   }
   @media (hover: hover) {
     .faction-current:not(:disabled):hover {
-      background: color-mix(in srgb, var(--tip-bg) 94%, #fff);
-      border-color: color-mix(in srgb, var(--control-border) 82%, transparent);
-      box-shadow: 0 2px 8px -3px rgb(43 36 25 / 0.14);
+      background: var(--tip-bg);
+      border-color: var(--control-border);
     }
     .faction-current:not(:disabled):hover::after {
       opacity: 0.9;
@@ -350,10 +330,10 @@ select.lobby-select option {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  border: 1px solid color-mix(in srgb, var(--rule-2) 72%, var(--frame) 28%);
+  border: 1px solid var(--rule-2);
   border-radius: 5px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--field) 72%, transparent);
+  background: var(--field);
 }
 .segmented button {
   display: flex;
@@ -371,18 +351,17 @@ select.lobby-select option {
   text-wrap: balance;
 }
 .segmented button + button {
-  border-left: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
+  border-left: 1px solid var(--rule);
 }
 @media (hover: hover) {
   .segmented button:hover:not(.on) {
-    background: color-mix(in srgb, var(--panel-2) 75%, transparent);
+    background: var(--panel-2);
     color: var(--ink);
   }
 }
 .segmented button.on {
   color: var(--primary-ink);
   background: var(--primary-bg);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
 .seg-sub {
   font: italic 400 12px/1 var(--display);
@@ -449,16 +428,14 @@ select.lobby-select option {
   color: var(--ink);
 }
 
-/* Start: a docked action bar across the foot of the lobby, on frosted vellum with a subtle
-   warm-brass hairline so it anchors the screen cleanly without a harsh black rule. */
+/* Start: a docked action bar across the foot of the lobby, on shared paper with a soft rule
+   so it anchors the screen cleanly. */
 .lobby-dock {
   position: relative;
   z-index: 3;
   flex: none;
-  background: color-mix(in srgb, var(--panel) 94%, #fffaf0);
-  backdrop-filter: blur(8px);
-  border-top: 1px solid color-mix(in srgb, var(--rule-2) 72%, transparent);
-  box-shadow: 0 -8px 24px -12px rgb(43 36 25 / 0.16);
+  background: var(--panel);
+  border-top: 1px solid var(--rule-2);
 }
 .lobby-dock-inner {
   display: flex;
@@ -479,18 +456,7 @@ select.lobby-select option {
   flex: none;
   min-width: 360px;
   border-radius: 4px;
-  box-shadow:
-    0 4px 14px -4px rgb(43 36 25 / 0.3),
-    inset 0 1px 0 rgb(255 250 238 / 0.16);
-  transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
-}
-@media (hover: hover) {
-  .lobby-go:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow:
-      0 8px 18px -6px rgb(43 36 25 / 0.36),
-      inset 0 1px 0 rgb(255 250 238 / 0.22);
-  }
+  transition: background-color 140ms ease;
 }
 /* Online room: until you press Ready, the button's inner gold rule breathes (the button is clipped
    to its notched shape, so the glow lives inside it). Stops once you are Ready. */
@@ -578,16 +544,9 @@ select.lobby-select option {
   margin: 14px auto 0;
   padding: 12px 22px;
   color: var(--ink);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tip-bg) 96%, #fffdf8) 0%,
-    color-mix(in srgb, var(--panel) 96%, transparent) 100%
-  );
-  border: 1px solid color-mix(in srgb, var(--rule-2) 72%, var(--frame) 28%);
+  background: var(--panel);
+  border: 1px solid var(--rule-2);
   border-radius: 6px;
-  box-shadow:
-    inset 0 1px 0 rgb(255 253 247 / 0.85),
-    0 8px 20px -12px rgb(43 36 25 / 0.16);
 }
 .invite-name {
   font: var(--display-weight) 30px/1.05 var(--display);
