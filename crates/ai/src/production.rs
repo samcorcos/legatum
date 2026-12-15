@@ -3858,7 +3858,11 @@ impl Planner<'_> {
                             .as_ref()
                             .is_some_and(|se| se.standing < se.required)
                     {
-                        65
+                        if self.difficulty == AiDifficulty::Hard && self.view().turn >= 60 {
+                            160
+                        } else {
+                            65
+                        }
                     } else {
                         0
                     };
