@@ -153,7 +153,7 @@ dialog.co-sheet::backdrop {
   height: 17px;
   margin: 0;
   cursor: pointer;
-  accent-color: var(--accent);
+  accent-color: var(--primary-bg);
 }
 .co-auto-badge {
   display: inline-block;
@@ -161,9 +161,9 @@ dialog.co-sheet::backdrop {
   margin-top: 4px;
   padding: 2px 6px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--tip-bg));
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent);
+  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  color: var(--ink-2);
   font: 700 9.5px/1.2 var(--sans);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -213,11 +213,11 @@ dialog.co-sheet::backdrop {
 }
 .co-arrow.on {
   opacity: 1;
-  color: var(--accent);
+  color: var(--ink);
 }
 @media (hover: hover) {
   .co-sort:hover {
-    color: var(--accent);
+    color: var(--ink);
     background: color-mix(in srgb, var(--ink) 5%, transparent);
   }
   .co-sort:hover .co-arrow {
@@ -227,7 +227,7 @@ dialog.co-sheet::backdrop {
 .co-sort:focus-visible,
 .co-city:focus-visible,
 .co-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary-bg);
   outline-offset: -2px;
 }
 .co-table td,
@@ -253,10 +253,10 @@ dialog.co-sheet::backdrop {
 }
 @media (hover: hover) {
   .co-table tbody tr:hover > * {
-    background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+    background: color-mix(in srgb, var(--ink) 5%, var(--panel));
   }
   .co-table tbody tr:hover .co-chevron {
-    color: var(--accent);
+    color: var(--ink);
     transform: translateX(2px);
   }
 }
@@ -323,8 +323,8 @@ dialog.co-sheet::backdrop {
 }
 @media (hover: hover) {
   .co-city:hover {
-    color: var(--accent);
-    text-decoration-color: var(--accent);
+    color: var(--ink);
+    text-decoration-color: var(--ink);
   }
 }
 .co-capital {
