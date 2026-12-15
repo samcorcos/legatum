@@ -904,7 +904,7 @@ pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 25);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963/#1160; Easy/Normal keep stock knobs).
-pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(88, 60, 88, 98, 45);
+pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(95, 52, 98, 100, 10);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -931,16 +931,19 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "production_building_percent", 115),
     (Faction::Aztecs, "research_science_percent", 115),
     (Faction::Aztecs, "research_economy_percent", 110),
-    // Hard Celts (#1963/#1160): Settler-only wide core, frontier Walls, 2nd-front & econ/sci.
+    // Hard Celts (#1963/#1160): Settler-only wide boom, defensive Walls, low war bloat & econ/sci.
     (Faction::Celts, "celts_wild_late", 95),
+    (Faction::Celts, "strike_eagerness", -20),
+    (Faction::Celts, "unit_preservation", 135),
+    (Faction::Celts, "peace_credibility", 480),
     (Faction::Celts, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "second_front_temperament", -50),
-    (Faction::Celts, "settler_open_cities", 6),
-    (Faction::Celts, "settler_chain_priority", 1200),
+    (Faction::Celts, "settler_open_cities", 7),
+    (Faction::Celts, "settler_chain_priority", 1500),
     (Faction::Celts, "settler_min_site_score", 40),
-    (Faction::Celts, "production_building_percent", 120),
-    (Faction::Celts, "research_science_percent", 120),
-    (Faction::Celts, "research_economy_percent", 115),
+    (Faction::Celts, "production_building_percent", 125),
+    (Faction::Celts, "research_science_percent", 125),
+    (Faction::Celts, "research_economy_percent", 120),
     (Faction::Celts, "era_entry_percent", 45),
     (Faction::Celts, "surplus_purchase_percent", 200),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
