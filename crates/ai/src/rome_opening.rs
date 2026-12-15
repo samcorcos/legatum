@@ -73,7 +73,11 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.pos.distance(city.pos) <= 5)
             .count();
-        if melee.len() < 3 || staged_close < 2 || staged_near < 3 {
+        let staged_march = melee
+            .iter()
+            .filter(|u| u.pos.distance(city.pos) <= 8)
+            .count();
+        if melee.len() < 3 || staged_close < 2 || staged_march < 3 {
             return false;
         }
         let v = self.view();
@@ -475,8 +479,8 @@ mod tests {
     fn rome_opening_waits_for_third_unit_and_ranged_garrison_mass() {
         let mut view = opening_view();
         view.cities.retain(|c| c.id != CityId(3));
-        // Move the 3rd Spearman far away (7 hexes from target at (10,8)): not ready.
-        view.units.iter_mut().find(|u| u.id.0 == 3).unwrap().pos = off(3, 8);
+        // Move the 3rd Spearman far away (9 hexes from target at (10,8)): not ready.
+        view.units.iter_mut().find(|u| u.id.0 == 3).unwrap().pos = off(1, 8);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         planner.difficulty = AiDifficulty::Hard;
         planner.decisions.rome_opening_march = 1;
