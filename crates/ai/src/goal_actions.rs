@@ -230,7 +230,7 @@ fn retire_units(view: &PlayerView, open_end: bool) -> Vec<UnitId> {
     let Some((vp, _)) = standing(view) else {
         return Vec::new();
     };
-    // Retirements count as they happen once enough veterans exist to finish.
+    // One veteran per Agoge city: retire as they arrive once enough exist to finish.
     if need == 0 || ready.is_empty() || r.veterans.len() < need {
         return Vec::new();
     }
@@ -293,7 +293,7 @@ pub(crate) fn wild_window(
     (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT, open_end)
 }
 
-/// Whether the Celts call the Wild now (window open, city lacks a camp, expansion done).
+/// Celts call Wild once expansion is done (founding later breaks the goal until next call).
 fn wild_now(
     view: &PlayerView,
     open_end: bool,
