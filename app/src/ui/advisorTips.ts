@@ -220,7 +220,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && FIGHTER_KINDS.has(a.kind));
   const hasAirDef = cities.some((c) => c.has_air_defence);
   const queuedOrBuilding = cities.some((c) => {
-    const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.queue ?? []);
+    const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
     return queue.some((item) => isFighterItem(item) || isAirDefenceItem(item));
   }) || orders.some((o) => o.type === 'BuyItem' && (isFighterItem(o.item) || isAirDefenceItem(o.item)));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;

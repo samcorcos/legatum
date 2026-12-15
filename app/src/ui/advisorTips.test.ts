@@ -763,11 +763,11 @@ describe('coalition tip', () => {
     const queued: Order[] = [{ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Fighter' } }];
     expect(strategyTip(v, {}, false, null, queued, null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     const prevProducing = city.detail!.producing;
-    const prevQueue = city.detail!.queue;
+    const prevQueue = city.detail!.production_queue;
     city.detail = {
       ...city.detail!,
       producing: { kind: 'Building', building: 'Granary' },
-      queue: [{ kind: 'Unit', unit: 'Fighter' }],
+      production_queue: [{ kind: 'Unit', unit: 'Fighter' }],
     };
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     // Replacing the saved queue with a queue that removes the Fighter lets the tip fire again.
@@ -776,7 +776,7 @@ describe('coalition tip', () => {
     const dropViaSet: Order[] = [{ type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Granary' } }];
     expect(strategyTip(v, {}, false, null, dropViaSet, null, {}, [airStrike], [])?.id).toBe(`tip:airDefense:${rival.id}`);
     // Staged SetProductionQueue containing Fighter in slot 2 suppresses the tip.
-    city.detail = { ...city.detail!, producing: prevProducing, queue: prevQueue };
+    city.detail = { ...city.detail!, producing: prevProducing, production_queue: prevQueue };
     const stagedQueue: Order[] = [{
       type: 'SetProductionQueue',
       city: city.id,
