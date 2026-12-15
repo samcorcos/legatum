@@ -914,8 +914,12 @@ impl Planner<'_> {
                     })
                     .count()
                     > self.ctx.own_cities.len();
+            let stalled_peace =
+                !at_war_rival && !self.rome_opening_active() && self.ctx.own_cities.len() <= 3;
             let max_home = if at_war_rival {
                 8
+            } else if stalled_peace {
+                22
             } else if surplus_midgame {
                 18
             } else if self.ctx.own_cities.len() < 4 {
@@ -925,6 +929,8 @@ impl Planner<'_> {
             };
             let max_walk = if at_war_rival {
                 4
+            } else if stalled_peace {
+                20
             } else if surplus_midgame {
                 18
             } else if self.ctx.own_cities.len() < 4 {
@@ -953,6 +959,42 @@ impl Planner<'_> {
                 self.go_to(u, to);
                 taken.push(h);
                 hunters += 1;
+            } else if !at_war_rival
+                && !self.rome_opening_active()
+                && self.ctx.own_cities.len() <= 3
+                && hunters < 2
+                && self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|m| {
+                        crate::composition::is_melee_line(m.kind) && m.occupation_lock.is_none()
+                    })
+                    .count()
+                    > self.ctx.own_cities.len()
+            {
+                // No Barbarian in sight while stalled at <= 3 cities: patrol unexplored frontier
+                // tiles so Rome uncovers fogged Barbarian camps and unwalled neighbors instead
+                // of sitting idle at 1-2 cities.
+                let patrol = self
+                    .ctx
+                    .frontier
+                    .iter()
+                    .copied()
+                    .filter(|h| {
+                        *h != u.pos
+                            && home_distance(*h) <= 20
+                            && self.ctx.unexplored_near(*h) > 0
+                            && taken.iter().all(|t| t.distance(*h) > 4)
+                            && self.free_tile_for(u, *h)
+                            && self.ctx.reachable(u.pos, *h)
+                    })
+                    .min_by_key(|h| (u.pos.distance(*h) + home_distance(*h), *h));
+                if let Some(to) = patrol {
+                    self.go_to(u, to);
+                    taken.push(to);
+                    hunters += 1;
+                }
             }
         }
     }
