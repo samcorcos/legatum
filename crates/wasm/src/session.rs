@@ -127,10 +127,6 @@ pub struct Session {
     pub outcomes: legatum_ai::training::OutcomeTracker,
     /// Training mode: this turn's battle search when it runs here (WASM, in slices).
     pub training_run: Option<legatum_ai::training::TrainingRun>,
-    /// Coach questions: per human seat, the shadow Hard brain that plans the seat to compare
-    /// with his orders, and what it has seen (`legatum_ai::why`). Never saved; a loaded game
-    /// starts them cold. The shadow has its own seed, so the game's RNG and hash are untouched.
-    pub why: BTreeMap<PlayerId, (legatum_ai::ScriptedBrain, legatum_ai::why::History)>,
     /// Online: the Hard brain playing a human seat while its player is away (`stand_in_orders`).
     /// Never saved; the seat stays human in the setup and the save.
     stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
@@ -188,7 +184,6 @@ impl Session {
             planned: None,
             outcomes: Default::default(),
             training_run: None,
-            why: BTreeMap::new(),
             stand_ins: BTreeMap::new(),
         }
     }
@@ -243,32 +238,6 @@ impl Session {
             .players
             .iter()
             .any(|p| self.is_training_seat(p.id))
-    }
-
-    /// Coach questions: plan `player`'s seat with Hard from his own view and compare with
-    /// `his` orders. Read-only on the game state (see the field `why`).
-    pub fn why_review(
-        &mut self,
-        player: PlayerId,
-        his: &[Order],
-        asked: &legatum_ai::why::Asked,
-    ) -> legatum_ai::why::Review {
-        let state = &self.state;
-        let (brain, history) = self.why.entry(player).or_insert_with(|| {
-            let seed = brain_seed(state.setup.seed, player) ^ 0x5748_595f_5452_4149;
-            (
-                legatum_ai::ScriptedBrain::with_difficulty(
-                    state.player(player).faction,
-                    seed,
-                    player,
-                    AiDifficulty::Hard,
-                ),
-                legatum_ai::why::History::default(),
-            )
-        });
-        let view = legatum_core::player_view(state, player);
-        let next_city_name = legatum_core::rules::cities::next_city_name(state, player);
-        legatum_ai::why::review(brain, history, &view, his, asked, &next_city_name)
     }
 
     /// Online: this turn's orders for an absent human seat, planned by Hard from the seat's own
@@ -1166,104 +1135,5 @@ mod tests {
         assert_eq!(a, brain_seed(1, PlayerId(0)));
         assert_ne!(a, brain_seed(1, PlayerId(1)));
         assert_ne!(a, brain_seed(2, PlayerId(0)));
-    }
-
-    fn why_setup() -> GameSetup {
-        GameSetup::standard(
-            7_100_011,
-            [legatum_core::Faction::Athens, legatum_core::Faction::India],
-        )
-    }
-
-    #[test]
-    fn planning_his_seat_leaves_the_state_hash_and_play_unchanged() {
-        let mut watched = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        let mut plain = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        assert!(!watched.is_ai(PlayerId(0)));
-        let asked = legatum_ai::why::Asked::default();
-        for _ in 0..25 {
-            let before = watched.state.hash();
-            let state_before = serde_json::to_string(&watched.state).unwrap();
-            watched.why_review(PlayerId(0), &[], &asked);
-            assert_eq!(watched.state.hash(), before);
-            assert_eq!(serde_json::to_string(&watched.state).unwrap(), state_before);
-            let (oa, ob) = (watched.ai_orders(), plain.ai_orders());
-            assert_eq!(oa, ob, "turn {}: AI orders moved", watched.state.turn);
-            watched.step(&oa);
-            plain.step(&ob);
-            assert_eq!(watched.state.hash(), plain.state.hash());
-        }
-        assert_eq!(
-            crate::json::state_to_json(&watched.state),
-            crate::json::state_to_json(&plain.state)
-        );
-    }
-
-    #[test]
-    fn a_war_hard_would_not_declare_becomes_a_war_and_peace_question() {
-        use legatum_ai::why::Category;
-        let mut probe = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        let none = legatum_ai::why::Asked::default();
-        let hard = probe.why_review(PlayerId(0), &[], &none).hard_orders;
-        let enemy = legatum_core::TeamId(1);
-        assert!(!hard.contains(&Order::DeclareWar {
-            against: enemy,
-            breach: false
-        }));
-        let mut s = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        let mut his = hard.clone();
-        his.push(Order::DeclareWar {
-            against: enemy,
-            breach: false,
-        });
-        let review = s.why_review(PlayerId(0), &his, &none);
-        let q = review.question.expect("a divergence on war");
-        assert_eq!(q.category, Category::WarPeace);
-        assert_eq!(q.key, "warpeace:declare:1");
-        assert!(q.text.contains("declared war"), "{}", q.text);
-        // Already asked: nothing comes back for the same standing fact.
-        let again = legatum_ai::why::Asked {
-            keys: vec![q.key.clone()],
-            last: None,
-            skipped: vec![],
-        };
-        let mut s2 = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        assert!(s2.why_review(PlayerId(0), &his, &again).question.is_none());
-        // Same category on consecutive turns is skipped.
-        let last = legatum_ai::why::Asked {
-            keys: vec![],
-            last: Some((0, Category::WarPeace)),
-            skipped: vec![],
-        };
-        let mut s3 = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        assert!(s3.why_review(PlayerId(0), &his, &last).question.is_none());
-    }
-
-    #[test]
-    fn hard_opens_with_capital_production_and_no_founding_order() {
-        let mut s = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        let none = legatum_ai::why::Asked::default();
-        let review = s.why_review(PlayerId(0), &[], &none);
-        assert!(s.state.capital_of(PlayerId(0)).is_some());
-        assert!(
-            review
-                .hard_orders
-                .iter()
-                .any(|o| matches!(o, Order::SetProduction { .. }))
-        );
-        assert!(
-            !review
-                .hard_orders
-                .iter()
-                .any(|o| matches!(o, Order::FoundCity { .. }))
-        );
-        // Matching every Hard order makes no divergence.
-        let mut t = Session::new(&why_setup(), |_| BrainKind::Scripted);
-        let same = t.why_review(PlayerId(0), &review.hard_orders, &none);
-        assert!(
-            same.question.is_none(),
-            "{:?}",
-            same.question.map(|q| q.text)
-        );
     }
 }

@@ -102,7 +102,6 @@ pub mod training;
 pub mod tuned_openings;
 mod victory;
 mod war_diagnosis;
-pub mod why;
 pub mod winchance;
 
 /// The same target choice used by the scripted army's ranged-fire pass, for a human

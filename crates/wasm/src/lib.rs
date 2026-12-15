@@ -881,38 +881,6 @@ impl Game {
         }))
     }
 
-    /// Coach questions: before `end_turn`, compare `player`'s orders with what Hard would
-    /// have ordered in his seat. `asked_json` is `{"keys":[...],"last":[turn,"category"]|null}`.
-    /// Returns `{"question":Question|null,"candidates":[Question...],"hard_orders":[Order...]}`. The game is
-    /// not changed (state, RNG and hash stay as they were).
-    pub fn why_review_json(
-        &mut self,
-        player: u8,
-        orders_json: &str,
-        asked_json: &str,
-    ) -> Result<String, String> {
-        let p = self.check_player(player)?;
-        if self.session.is_ai(p) {
-            return Err(format!("player {player} is AI-controlled"));
-        }
-        let his: Vec<Order> = if orders_json.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?
-        };
-        let asked: legatum_ai::why::Asked = if asked_json.trim().is_empty() {
-            Default::default()
-        } else {
-            serde_json::from_str(asked_json).map_err(|e| format!("invalid asked record: {e}"))?
-        };
-        let review = self.session.why_review(p, &his, &asked);
-        to_json(&serde_json::json!({
-            "question": review.question,
-            "candidates": review.candidates,
-            "hard_orders": review.hard_orders,
-        }))
-    }
-
     /// Per-seat planning time of the last End Turn as `[[seat, ms, searched], ...]`
     /// (`seat-timing` builds; empty otherwise).
     pub fn seat_timings_json(&self) -> String {
@@ -1654,18 +1622,6 @@ impl Game {
 
     pub fn training_finish(&mut self, elapsed_ms: f64) -> Result<String, JsError> {
         js(guard(|| self.training_finish_json(elapsed_ms)))
-    }
-
-    /// Coach questions (see `why_review_json`).
-    pub fn why_review(
-        &mut self,
-        player: u8,
-        orders_json: &str,
-        asked_json: &str,
-    ) -> Result<String, JsError> {
-        js(guard(|| {
-            self.why_review_json(player, orders_json, asked_json)
-        }))
     }
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes a treaty offer from
