@@ -86,10 +86,11 @@ describe('liveFeedback (#1888)', () => {
     expect(states.at(-1)?.status).toBe('off');
   });
 
-  it('sets processLocally only when SpeechRecognition.available() resolves to available', async () => {
+  it('starts synchronously even while SpeechRecognition.available() is pending and uses processLocally once available resolves', async () => {
     FakeRecognition.instances = [];
+    let resolveAvail!: (v: string) => void;
     const AvailableCtor = class extends FakeRecognition {
-      static available = async () => 'available';
+      static available = () => new Promise<string>((r) => { resolveAvail = r; });
     } as unknown as SpeechRecognitionCtor;
 
     const statesA: LiveFeedbackSnapshot[] = [];
@@ -98,10 +99,20 @@ describe('liveFeedback (#1888)', () => {
       onState: (s) => statesA.push(s),
       onFinalText: () => {},
     });
+    // First start must invoke inst.start() synchronously (preserving user click gesture) without waiting on available().
     ctrlA.start();
+    expect(FakeRecognition.instances).toHaveLength(1);
+    expect(FakeRecognition.instances[0]!.started).toBe(true);
+    expect(FakeRecognition.instances[0]!.processLocally).toBeUndefined();
+
+    // Once available() resolves to 'available', subsequent launches (e.g. retry/resume/restart) enable processLocally synchronously.
+    resolveAvail('available');
     await Promise.resolve();
     await Promise.resolve();
-    expect(FakeRecognition.instances[0]!.processLocally).toBe(true);
+    ctrlA.retry();
+    expect(FakeRecognition.instances).toHaveLength(2);
+    expect(FakeRecognition.instances[1]!.started).toBe(true);
+    expect(FakeRecognition.instances[1]!.processLocally).toBe(true);
     ctrlA.stop();
 
     FakeRecognition.instances = [];
@@ -115,9 +126,11 @@ describe('liveFeedback (#1888)', () => {
       onState: (s) => statesU.push(s),
       onFinalText: () => {},
     });
+    await Promise.resolve();
+    await Promise.resolve();
     ctrlU.start();
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(FakeRecognition.instances).toHaveLength(1);
+    expect(FakeRecognition.instances[0]!.started).toBe(true);
     expect(FakeRecognition.instances[0]!.processLocally).toBeUndefined();
     ctrlU.stop();
   });
@@ -164,11 +177,12 @@ describe('liveFeedback (#1888)', () => {
     ctrl.start();
     const rec = FakeRecognition.instances[0]!;
     rec.onerror?.({ error: 'not-allowed' });
-    expect(states.at(-1)).toMatchObject({ status: 'error', error: 'Mic blocked', speaking: false });
+    expect(states.at(-1)).toMatchObject({ status: 'error', error: 'Mic blocked — allow in browser', speaking: false });
     expect(timers.length).toBe(0);
 
     ctrl.retry();
     const rec2 = FakeRecognition.instances[1]!;
+    expect(rec2.started).toBe(true);
     rec2.onstart?.();
     expect(states.at(-1)).toMatchObject({ status: 'listening', error: null });
   });

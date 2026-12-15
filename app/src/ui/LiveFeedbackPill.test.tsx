@@ -159,7 +159,34 @@ describe('LiveFeedbackPill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     act(() => { lastRec!.onerror?.({ error: 'not-allowed' }); });
     expect(pill.getAttribute('data-status')).toBe('error');
-    expect(screen.getByTestId('live-feedback-caption').textContent).toBe('Mic blocked');
-    expect(screen.getByRole('button', { name: 'Retry' })).not.toBeNull();
+    expect(screen.getByTestId('live-feedback-caption').textContent).toBe('Mic blocked — allow in browser');
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).not.toBeNull();
+    const beforeRetry = lastRec;
+    fireEvent.click(retryBtn);
+    expect(lastRec).not.toBe(beforeRetry);
+    expect(lastRec!.started).toBe(1);
+  });
+
+  it('invokes SpeechRecognition.start() synchronously on Start listening click even when available() is pending', () => {
+    let createdCount = 0;
+    const PendingAvailCtor = function (this: FakeRecognition) {
+      createdCount++;
+      const inst = new FakeRecognition();
+      lastRec = inst;
+      return inst;
+    } as unknown as (new () => SpeechRecognitionLike) & { available: () => Promise<string> };
+    PendingAvailCtor.available = () => new Promise<string>(() => {});
+    (window as unknown as Record<string, unknown>).SpeechRecognition = PendingAvailCtor;
+
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: false });
+    render(<LiveFeedbackPill />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start listening' }));
+    expect(createdCount).toBe(1);
+    expect(lastRec).not.toBeNull();
+    expect(lastRec!.started).toBe(1);
+    expect(lastRec!.stopped).toBe(0);
+    expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('starting');
   });
 });

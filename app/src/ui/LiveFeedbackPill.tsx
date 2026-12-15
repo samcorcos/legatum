@@ -55,14 +55,8 @@ export function LiveFeedbackPill() {
   const [snap, setSnap] = useState<LiveFeedbackSnapshot>(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
   const ctrlRef = useRef<LiveFeedbackController | null>(null);
 
-  useEffect(() => {
-    if (phone || !enabled || !consented) {
-      ctrlRef.current?.stop();
-      ctrlRef.current = null;
-      setSnap(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
-      return;
-    }
-    const ctrl = createLiveFeedbackController({
+  const createController = () =>
+    createLiveFeedbackController({
       onState: setSnap,
       onFinalText: (text) => {
         const s = useGame.getState();
@@ -71,8 +65,20 @@ export function LiveFeedbackPill() {
         if (entry) addEntry(entry);
       },
     });
-    ctrlRef.current = ctrl;
-    ctrl.start();
+
+  useEffect(() => {
+    if (phone || !enabled || !consented) {
+      ctrlRef.current?.stop();
+      ctrlRef.current = null;
+      setSnap(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
+      return;
+    }
+    let ctrl = ctrlRef.current;
+    if (!ctrl) {
+      ctrl = createController();
+      ctrlRef.current = ctrl;
+      ctrl.start();
+    }
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -90,13 +96,21 @@ export function LiveFeedbackPill() {
   if (phone || !enabled) return null;
 
   if (!consented) {
+    const startWithGesture = () => {
+      if (!ctrlRef.current) {
+        const ctrl = createController();
+        ctrlRef.current = ctrl;
+        ctrl.start();
+      }
+      setConsented(true);
+    };
     return (
       <aside className="lf-pill lf-consent" data-testid="live-feedback-pill" data-status="consent" aria-label="Live game feedback consent">
         <span className="lf-consent-text">
           Your browser’s speech service turns your voice into text (in Chrome, audio goes to Google). Legatum uploads only the text. Nearby voices can be picked up.
         </span>
         <span className="lf-controls">
-          <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => setConsented(true)}>
+          <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus} onClick={startWithGesture}>
             Start listening
           </button>
           <button type="button" className="lf-btn quiet" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => setEnabled(false)}>

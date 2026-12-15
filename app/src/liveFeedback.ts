@@ -137,7 +137,7 @@ function errorLabel(code: string | undefined): { message: string; fatal: boolean
   switch (code) {
     case 'not-allowed':
     case 'service-not-allowed':
-      return { message: 'Mic blocked', fatal: true };
+      return { message: 'Mic blocked — allow in browser', fatal: true };
     case 'audio-capture':
       return { message: 'No microphone', fatal: true };
     case 'network':
@@ -187,7 +187,18 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   let restartTimer: ReturnType<typeof setTimeout> | number | null = null;
   let snap: LiveFeedbackSnapshot = { ...INITIAL_LIVE_FEEDBACK_SNAPSHOT };
   let localPackAvailability: 'unknown' | 'available' | 'unavailable' = 'unknown';
-  let launchSeq = 0;
+
+  // Pre-warm on-device pack check in the background so start()/resume()/retry() never await
+  // before inst.start() and preserve the browser's user-gesture requirement for mic prompts.
+  if (ctor && typeof ctor.available === 'function') {
+    Promise.resolve(ctor.available({ langs: [SPEECH_LANG], processLocally: true }))
+      .then((res) => {
+        localPackAvailability = res === 'available' ? 'available' : 'unavailable';
+      })
+      .catch(() => {
+        localPackAvailability = 'unavailable';
+      });
+  }
 
   const emit = (next: Partial<LiveFeedbackSnapshot>) => {
     snap = { ...snap, ...next };
@@ -202,7 +213,6 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   };
 
   const detach = () => {
-    launchSeq++;
     if (!rec) return;
     const old = rec;
     rec = null;
@@ -339,20 +349,6 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     if (!ctor) {
       fatalError = 'Browser unsupported';
       emit({ status: 'error', speaking: false, interim: '', error: fatalError });
-      return;
-    }
-    if (localPackAvailability === 'unknown' && typeof ctor.available === 'function') {
-      const seq = ++launchSeq;
-      emit({ status: snap.status === 'restarting' ? 'restarting' : 'starting', speaking: false, interim: '', error: null });
-      Promise.resolve(ctor.available({ langs: [SPEECH_LANG], processLocally: true }))
-        .then((res) => {
-          localPackAvailability = res === 'available' ? 'available' : 'unavailable';
-          if (seq === launchSeq && wanted && !paused && !fatalError) startInstance(ctor);
-        })
-        .catch(() => {
-          localPackAvailability = 'unavailable';
-          if (seq === launchSeq && wanted && !paused && !fatalError) startInstance(ctor);
-        });
       return;
     }
     startInstance(ctor);
