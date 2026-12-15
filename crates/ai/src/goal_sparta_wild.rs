@@ -90,12 +90,7 @@ impl Planner<'_> {
         if self.agoge_site() != Some(c.id) {
             return 0;
         }
-        let pct = if self.difficulty == legatum_core::AiDifficulty::Hard {
-            18
-        } else {
-            25
-        };
-        let early = self.view().turn * 100 < legatum_core::data::EXPECTED_GAME_TURNS * pct;
+        let early = self.view().turn * 100 < legatum_core::data::EXPECTED_GAME_TURNS * 25;
         let veteran = self
             .ctx
             .own_units
@@ -104,12 +99,7 @@ impl Planner<'_> {
         if early && !veteran {
             return 0;
         }
-        let mult = if self.difficulty == legatum_core::AiDifficulty::Hard {
-            350
-        } else {
-            150
-        };
-        goals::spec(Faction::Sparta).vp as i32 * mult
+        goals::spec(Faction::Sparta).vp as i32 * 150
     }
 
     /// Sparta military trained in an Agoge city start a level higher, closer to the level
@@ -141,38 +131,14 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.level >= r.level && u.kind != legatum_core::UnitKind::Scout)
             .collect();
-        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
-        let army_size = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
-            .count();
-        let window = goal_actions::retire_window(
-            self.view(),
-            self.decisions.goal_open_end > 0,
-            hard,
-        );
-        let incremental_partial = hard && self.view().turn >= 65 && army_size >= 6 && need > 1;
-        let strong_finish = hard && self.view().turn >= 80 && army_size >= 8;
         if need == 0
-            || veterans.is_empty()
-            || (!incremental_partial && !strong_finish && (veterans.len() < need || !window))
+            || veterans.len() < need
+            || !goal_actions::retire_window(self.view(), self.decisions.goal_open_end > 0)
         {
             return;
         }
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
-        if shrines.is_empty() {
-            return;
-        }
-        let mut veterans = veterans;
-        veterans.sort_by_key(|u| (u.level, u.hp, u.id));
-        let limit = if window || strong_finish {
-            veterans.len()
-        } else {
-            (need - 1).min(army_size.saturating_sub(5))
-        };
-        for u in veterans.into_iter().take(limit) {
+        for u in veterans {
             if self.has_acted(u.id) {
                 continue;
             }

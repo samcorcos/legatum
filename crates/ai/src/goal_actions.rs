@@ -240,24 +240,21 @@ fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool)
 
 /// The Sparta's retirement window: the 2 VP take the team to the target with time to hold it,
 /// or the game is late. Veterans gather at an Agoge city in this window (`gather_veterans`).
-pub(crate) fn retire_window(view: &PlayerView, open_end: bool, hard: bool) -> bool {
-    let slack = if hard { 3 } else { 0 };
+pub(crate) fn retire_window(view: &PlayerView, open_end: bool) -> bool {
     view.actions.retire.is_some()
-        && (rite_pays(
+        && rite_pays(
             view,
-            standing(view).map_or(0, |(vp, _)| vp)
-                + legatum_core::goals::spec(Faction::Sparta).vp
-                + slack,
+            standing(view).map_or(0, |(vp, _)| vp) + legatum_core::goals::spec(Faction::Sparta).vp,
             RETIRE_LATE_PERCENT,
             open_end,
-        ) || (hard && view.turn >= 110 && standing(view).is_some_and(|(vp, _)| vp >= 4)))
+        )
 }
 
 /// The veterans to retire this turn: the ones in an Agoge city, up to those still owed, once
 /// enough veterans exist to finish (a part-retired
 /// veteran guard scores nothing), the weakest first (lowest level, then HP). Never when it leaves
 /// a threatened city with no garrison, except in the last turns.
-fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
+fn retire_units(view: &PlayerView, open_end: bool) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
     };
@@ -274,67 +271,32 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
     let Some((vp, _)) = standing(view) else {
         return Vec::new();
     };
-    // Hard Sparta: partial retirements are permanent (`Player::veterans_retired`) and private,
-    // while completing the 3rd publicly flags a retired army (`retired_army_weakness_value`).
-    // Lock in retirements #1 and #2 incrementally once mid-game arrives (T65+) with a 6+ army,
-    // and save the 3rd for the closing window (or an 8+ army) to avoid early coalition backlash.
-    let army_size = view
-        .units
-        .iter()
-        .filter(|u| u.owner == view.me && u.military && u.kind != legatum_core::UnitKind::Scout)
-        .count();
-    let slack = if hard { 2 } else { 0 };
-    let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    let closing = net > vp
-        && (rite_pays(view, net + slack, RETIRE_LATE_PERCENT, open_end)
-            || (hard && view.turn >= 115 && vp >= 4));
-    let incremental_partial = hard && view.turn >= 65 && army_size >= 6 && need > 1;
-    let strong_finish = hard && view.turn >= 80 && army_size >= 8;
-    if need == 0
-        || ready.is_empty()
-        || (!incremental_partial && !strong_finish && (r.veterans.len() < need || !closing))
-    {
+    // Retirements count as they happen (`retired`), and only one veteran can stand in each War
+    // Shrine city, so the owed veterans go as they arrive once enough exist to finish (calibration
+    // 2026-10-07: waiting for all three in one turn retired almost nobody).
+    if need == 0 || ready.is_empty() || r.veterans.len() < need {
         return Vec::new();
     }
     ready.sort();
-    let max_retire = if closing || strong_finish {
-        need
-    } else {
-        // Lock in up to (need - 1) partial retirements while keeping >= 5 standing military.
-        (need - 1).min(army_size.saturating_sub(5))
-    };
-    let chosen: Vec<UnitId> = ready
-        .iter()
-        .take(max_retire)
-        .map(|(_, _, id)| *id)
-        .collect();
-    if chosen.is_empty() {
+    let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
+    let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
+    if net <= vp || !rite_pays(view, net, RETIRE_LATE_PERCENT, open_end) {
         return Vec::new();
     }
     // A retired veteran leaves his city; one it can't spare stays while an army is at the gate.
     let empties_a_city = chosen.iter().any(|id| {
         let at = view.units.iter().find(|u| u.id == *id).map(|u| u.pos);
         at.is_some_and(|at| {
-            let unguarded = !view.units.iter().any(|u| {
+            !view.units.iter().any(|u| {
                 u.owner == view.me
                     && u.military
                     && u.kind != legatum_core::UnitKind::Scout
                     && u.pos == at
                     && !chosen.contains(&u.id)
-            });
-            if !unguarded {
-                return false;
-            }
-            if hard {
-                view.units.iter().any(|e| {
-                    e.military && view.at_war(view.me, e.owner) && e.pos.distance(at) <= 4
-                })
-            } else {
-                city_under_threat(view)
-            }
+            })
         })
     });
-    if empties_a_city && !is_late(view, 95, open_end) {
+    if empties_a_city && city_under_threat(view) && !is_late(view, 95, open_end) {
         return Vec::new();
     }
     chosen
@@ -574,7 +536,7 @@ fn goal_actions_inner(
     if broadcast_now(view, open_end, pending_card_vp, hard) {
         push(Action::Broadcast);
     }
-    for unit in retire_units(view, open_end, hard) {
+    for unit in retire_units(view, open_end) {
         push(Action::RetireVeteran { unit });
     }
     if wild_now(view, open_end, decisions, hard) {
