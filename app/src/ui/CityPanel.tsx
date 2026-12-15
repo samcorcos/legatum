@@ -417,6 +417,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
         ? `Raze ${city.name}? Destroys it at the end of this turn (unless retaken):`
         : `Raze ${city.name}? Loses 1 population each turn (${turnLabel} to destroy, growth paused). At 0 population it destroys:`}</p>
       <ul className="raze-loses">
+        {capMark?.scored === 'you' && <li className="raze-vp">You lose 1 VP when this capital is destroyed.</li>}
         {lossLines.length ? lossLines.map((line, i) => <li key={line} className={i < razeWorks.length ? 'raze-vp' : undefined}>{line}</li>) : <li>the city</li>}
       </ul>
       {noGold

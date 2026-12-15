@@ -48,6 +48,20 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
+it('warns about the point lost on destruction only for a scoring capital', async () => {
+  const { city, view } = await renderCity('Switzerland', undefined, 2);
+  city.detail!.captured = true;
+  city.detail!.raze_blocker = undefined;
+  city.original_capital_of = 1;
+  city.original_capital = true;
+  view.players[0].capitals_taken = [[city.id, city.name]];
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
+  expect(confirm.textContent).toContain('+20 Gold total');
+  expect(confirm.querySelector('.raze-vp')?.textContent).toBe('You lose 1 VP when this capital is destroyed.');
+});
+
 it('shows Raze toggle countdown, confirms turning it on, allows stopping, and explains protected cities', async () => {
   const { city, view } = await renderCity();
   const edit = vi.fn((change: (orders: any[]) => any[]) => {
@@ -55,6 +69,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   });
   act(() => useGame.setState({ editOrders: edit as any }));
   city.population = 3;
+  city.original_capital = false;
   city.detail!.captured = true;
   city.detail!.raze_blocker = undefined;
   act(() => root.render(<CityPanel city={city} view={view} />));
@@ -63,7 +78,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('+10 Gold per population');
   act(() => raze.click());
   expect(useGame.getState().orders[0]).toEqual([]);
-  expect(container.querySelector('[data-testid="raze-confirm"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('1 VP');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold total');
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
