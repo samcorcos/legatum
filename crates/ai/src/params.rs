@@ -940,10 +940,16 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "research_science_percent", 115),
     (Faction::Celts, "research_economy_percent", 110),
     (Faction::Celts, "surplus_purchase_percent", 140),
-    // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
+    // Hard Inca (#1490/#1972): wide opening, science/economy scaling, frontier Walls & unit preservation.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "settler_open_cities", 6),
+    (Faction::Inca, "settler_chain_priority", 1200),
+    (Faction::Inca, "settler_min_site_score", 40),
+    (Faction::Inca, "production_building_percent", 115),
+    (Faction::Inca, "research_science_percent", 115),
+    (Faction::Inca, "research_economy_percent", 110),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "veteran_value_percent", 50),
