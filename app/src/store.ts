@@ -773,6 +773,20 @@ export const useGame = create<State>((set, get) => {
       feel.invalid();
     } else feel[name]();
   };
+  const reconcileValidationError = (
+    currentError: string | null,
+    prevSeatErrors: OrderError[],
+    nextSeatErrors: OrderError[],
+  ): string | null => {
+    if (
+      currentError !== null &&
+      prevSeatErrors.some((err) => err.message === currentError) &&
+      !nextSeatErrors.some((err) => err.message === currentError)
+    ) {
+      return nextSeatErrors[0]?.message ?? null;
+    }
+    return currentError;
+  };
   const validateSeat = (seat: Seat, orders: Order[]) => {
     const { client, humans } = get();
     const human = humans[seat];
@@ -1526,7 +1540,8 @@ export const useGame = create<State>((set, get) => {
       },
       validation: (errs, validatedOrders) => {
         if (!active()) return;
-        set({ errors: [errs] });
+        const s = get();
+        set({ errors: [errs], error: reconcileValidationError(s.error, s.errors[0] ?? [], errs) });
         if (get().screen === 'game' && pendingPurchase && validatedOrders && pendingPurchase.orders === JSON.stringify(validatedOrders) &&
           pendingPurchase.orders === JSON.stringify(get().orders[0])) {
           const pending = pendingPurchase;
@@ -2446,8 +2461,10 @@ export const useGame = create<State>((set, get) => {
       const o = [...orders];
       o[seat] = next;
       const e = [...errors];
+      const prevSeatErrors = errors[seat] ?? [];
       const seatErrors = validateSeat(seat, next);
       e[seat] = seatErrors;
+      const error = reconcileValidationError(s.error, prevSeatErrors, seatErrors);
       const r = [...ready];
       r[seat] = false; // editing orders un-readies the seat (the server does the same)
       // A new aircraft action wakes a plane waiting on guard.
@@ -2469,7 +2486,7 @@ export const useGame = create<State>((set, get) => {
         seatErrors.some((err) => changed.includes(err.index)),
         next.length < curOrders.length,
       );
-      set({ orders: o, errors: e, ready: r, airHeld, endTurnConfirmation: null, notice: null });
+      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };

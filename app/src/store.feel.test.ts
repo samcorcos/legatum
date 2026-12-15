@@ -4,7 +4,7 @@ import { FixtureClient } from './test/fixtureEngine';
 import { coopVsAiSetup } from './gameSetup';
 import { FakeSocket } from './test/fakeSocket';
 import { feel, playTurnFeedback } from './feel';
-import { disbandSelected, foundCitySelected, moveSelected, readySelected, toggleMoveSelected } from './commands';
+import { cancelSelected, disbandSelected, foundCitySelected, moveSelected, readySelected, toggleMoveSelected } from './commands';
 import { setProductionQueue, toggleBuy } from './orders';
 import type { PlayerView } from './types';
 import { hexAt } from './hex';
@@ -86,6 +86,51 @@ it('pairs invalid orders with the visible validation reason instead of commit fe
   expect(feel.invalid).toHaveBeenCalledTimes(1);
   expect(feel.commit).not.toHaveBeenCalled();
   expect(useGame.getState().error).toBe('That tile cannot be reached.');
+});
+
+it('clears a stale validation banner on cancel, advances to any remaining invalid order, and preserves unrelated errors', async () => {
+  const client = await localGame();
+  const units = client.view(0).units.filter((u) => u.owner === 0);
+  const [firstUnit, secondUnit] = units;
+  expect(firstUnit).toBeDefined();
+  expect(secondUnit).toBeDefined();
+
+  // 1. Canceling a single invalid order (e.g. closed-border move) clears the stale warning banner.
+  useGame.getState().select({ kind: 'unit', id: firstUnit!.id });
+  const validateSpy = vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message: 'Cannot enter closed borders.' }]);
+  moveSelected({ q: 1000, r: 1000 });
+  expect(useGame.getState().error).toBe('Cannot enter closed borders.');
+
+  validateSpy.mockReturnValue([]);
+  cancelSelected();
+  expect(useGame.getState().orders[0]).toHaveLength(0);
+  expect(useGame.getState().errors[0]).toHaveLength(0);
+  expect(useGame.getState().error).toBeNull();
+
+  // 2. When two orders are invalid and the one shown in the banner is canceled, the banner updates to the remaining error.
+  validateSpy.mockImplementation((_player, orders) => orders.map((order, index) => ({
+    index,
+    message: order.type === 'MoveUnit' && order.unit === firstUnit!.id
+      ? 'Cannot enter closed borders.'
+      : 'That tile cannot be reached.',
+  })));
+  useGame.getState().select({ kind: 'unit', id: secondUnit!.id });
+  moveSelected({ q: 1000, r: 1000 });
+  useGame.getState().select({ kind: 'unit', id: firstUnit!.id });
+  moveSelected({ q: 1000, r: 1000 });
+  expect(useGame.getState().error).toBe('Cannot enter closed borders.');
+
+  cancelSelected();
+  expect(useGame.getState().errors[0]).toEqual([{ index: 0, message: 'That tile cannot be reached.' }]);
+  expect(useGame.getState().error).toBe('That tile cannot be reached.');
+
+  // 3. An unrelated non-validation top-level error is preserved when editing/canceling orders.
+  useGame.setState({ error: 'Could not save game.' });
+  useGame.getState().select({ kind: 'unit', id: secondUnit!.id });
+  cancelSelected();
+  expect(useGame.getState().orders[0]).toHaveLength(0);
+  expect(useGame.getState().errors[0]).toHaveLength(0);
+  expect(useGame.getState().error).toBe('Could not save game.');
 });
 
 it('refuses selecting an occupation-locked unit with a toast notice, and refuses its move, shot, auto-fire, or disband', async () => {
