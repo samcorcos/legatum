@@ -1407,6 +1407,61 @@ impl Hybrid {
     }
 }
 
+#[derive(Default)]
+struct AirBuildCounts {
+    seat_bombers: u32,
+    seat_fighters: u32,
+    seat_first_bomber_turn: Option<u32>,
+    ai_bombers: u32,
+    ai_fighters: u32,
+    ai_air_defence: u32,
+    seat_air_upgraded: u32,
+    ai_air_upgraded: u32,
+}
+
+impl AirBuildCounts {
+    /// Count new aircraft/Air Defence builds from `ProductionCompleted` alone: `BuyItem` emits
+    /// `ItemBought` and then calls `complete_item`, which also emits `ProductionCompleted`.
+    fn record_event(&mut self, event: &Event, seat: PlayerId, turn: u32) {
+        match event {
+            Event::ProductionCompleted { owner, item, .. } => match item {
+                ProductionItem::Unit { unit } if data::is_bomber(*unit) => {
+                    if *owner == seat {
+                        self.seat_bombers += 1;
+                        self.seat_first_bomber_turn.get_or_insert(turn);
+                    } else {
+                        self.ai_bombers += 1;
+                    }
+                }
+                ProductionItem::Unit { unit } if data::is_fighter(*unit) => {
+                    if *owner == seat {
+                        self.seat_fighters += 1;
+                    } else {
+                        self.ai_fighters += 1;
+                    }
+                }
+                ProductionItem::Building {
+                    building: BuildingKind::AirDefence,
+                } if *owner != seat => {
+                    self.ai_air_defence += 1;
+                }
+                _ => {}
+            },
+            Event::UnitUpgraded { owner, to, .. } if data::is_aircraft(*to) => {
+                if *owner == seat {
+                    self.seat_air_upgraded += 1;
+                    if data::is_bomber(*to) {
+                        self.seat_first_bomber_turn.get_or_insert(turn);
+                    }
+                } else {
+                    self.ai_air_upgraded += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u64) -> Value {
     let mut state = snap.state.clone();
     let seat = args.seat;
@@ -1484,20 +1539,17 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
     // Air war counters: [seat strikes landed, seat strikes intercepted, AI strikes landed,
     // AI strikes intercepted, AI aircraft at most at once, AI aircraft at the end].
     let mut air = [0u32; 6];
-    let mut seat_bombers_built = 0u32;
-    let mut seat_fighters_built = 0u32;
-    let mut seat_first_bomber_turn: Option<u32> = state
-        .aircraft
-        .iter()
-        .any(|a| {
-            data::is_bomber(a.kind) && state.cities.get(&a.city).is_some_and(|c| c.owner == seat)
-        })
-        .then_some(state.turn);
-    let mut ai_bombers_built = 0u32;
-    let mut ai_fighters_built = 0u32;
-    let mut ai_air_defence_built = 0u32;
-    let mut seat_air_upgraded = 0u32;
-    let mut ai_air_upgraded = 0u32;
+    let mut air_builds = AirBuildCounts {
+        seat_first_bomber_turn: state
+            .aircraft
+            .iter()
+            .any(|a| {
+                data::is_bomber(a.kind)
+                    && state.cities.get(&a.city).is_some_and(|c| c.owner == seat)
+            })
+            .then_some(state.turn),
+        ..AirBuildCounts::default()
+    };
     let science_observer = args
         .science_trace
         .as_ref()
@@ -1672,41 +1724,8 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 let i = usize::from(*attacker_owner != seat) * 2 + usize::from(!*ranged);
                 air[i] += 1;
             }
+            air_builds.record_event(e, seat, turn);
             match e {
-                Event::ProductionCompleted { owner, item, .. }
-                | Event::ItemBought { owner, item, .. } => match item {
-                    ProductionItem::Unit { unit } if data::is_bomber(*unit) => {
-                        if *owner == seat {
-                            seat_bombers_built += 1;
-                            seat_first_bomber_turn.get_or_insert(turn);
-                        } else {
-                            ai_bombers_built += 1;
-                        }
-                    }
-                    ProductionItem::Unit { unit } if data::is_fighter(*unit) => {
-                        if *owner == seat {
-                            seat_fighters_built += 1;
-                        } else {
-                            ai_fighters_built += 1;
-                        }
-                    }
-                    ProductionItem::Building {
-                        building: BuildingKind::AirDefence,
-                    } if *owner != seat => {
-                        ai_air_defence_built += 1;
-                    }
-                    _ => {}
-                },
-                Event::UnitUpgraded { owner, to, .. } if data::is_aircraft(*to) => {
-                    if *owner == seat {
-                        seat_air_upgraded += 1;
-                        if data::is_bomber(*to) {
-                            seat_first_bomber_turn.get_or_insert(turn);
-                        }
-                    } else {
-                        ai_air_upgraded += 1;
-                    }
-                }
                 Event::CityCaptured { city, from, to, .. } if *to == seat => {
                     captures.push(json!([turn, from.0, city.0, name(city)]));
                 }
@@ -1752,14 +1771,14 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         "founded": founded,
         "air": air,
         "air_detail": {
-            "seat_bombers_built": seat_bombers_built,
-            "seat_fighters_built": seat_fighters_built,
-            "seat_first_bomber_turn": seat_first_bomber_turn,
-            "ai_bombers_built": ai_bombers_built,
-            "ai_fighters_built": ai_fighters_built,
-            "ai_air_defence_built": ai_air_defence_built,
-            "seat_air_upgraded": seat_air_upgraded,
-            "ai_air_upgraded": ai_air_upgraded,
+            "seat_bombers_built": air_builds.seat_bombers,
+            "seat_fighters_built": air_builds.seat_fighters,
+            "seat_first_bomber_turn": air_builds.seat_first_bomber_turn,
+            "ai_bombers_built": air_builds.ai_bombers,
+            "ai_fighters_built": air_builds.ai_fighters,
+            "ai_air_defence_built": air_builds.ai_air_defence,
+            "seat_air_upgraded": air_builds.seat_air_upgraded,
+            "ai_air_upgraded": air_builds.ai_air_upgraded,
         },
         "seat_policy": seat_policy,
         "other_policy": other_policy,
@@ -1917,5 +1936,38 @@ mod tests {
         assert!(SeatArm::Only.seat_uses_arm(true));
         assert!(!SeatArm::Only.seat_uses_arm(false));
         assert!(!SeatArm::Only.others_use_arm());
+    }
+
+    #[test]
+    fn purchased_fighter_emitting_both_bought_and_completed_counts_once() {
+        let mut counts = AirBuildCounts::default();
+        let fighter = ProductionItem::Unit {
+            unit: UnitKind::Fighter,
+        };
+        let city = legatum_core::CityId(1);
+        let ai = PlayerId(2);
+        let seat = PlayerId(0);
+        // Buying an aircraft emits ItemBought followed by ProductionCompleted.
+        counts.record_event(
+            &Event::ItemBought {
+                city,
+                owner: ai,
+                item: fighter,
+                gold: 600,
+            },
+            seat,
+            160,
+        );
+        counts.record_event(
+            &Event::ProductionCompleted {
+                city,
+                owner: ai,
+                item: fighter,
+            },
+            seat,
+            160,
+        );
+        assert_eq!(counts.ai_fighters, 1);
+        assert_eq!(counts.ai_air_upgraded, 0);
     }
 }

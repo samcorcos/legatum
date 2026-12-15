@@ -70,6 +70,26 @@ class AirBenchTests(unittest.TestCase):
             self.assertTrue(s["leave_one_out"]["direction_holds"])
             self.assertLess(s["mcnemar_p"], 0.01)
 
+    def test_all_role_stays_descriptive_and_omits_directional_verdict(self) -> None:
+        games = [
+            {"id": "g1-build", "source": "g1", "stage": "build", "primary_for": "defense", "split": "held_out"},
+            {"id": "g2-build", "source": "g2", "stage": "build", "primary_for": "defense", "split": "held_out"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            b, c = root / "base", root / "cand"
+            b.mkdir()
+            c.mkdir()
+            for g in games:
+                (b / f"{g['id']}.jsonl").write_text("".join(json.dumps(_row(s, s < 5)) + "\n" for s in range(10)))
+                (c / f"{g['id']}.jsonl").write_text("".join(json.dumps(_row(s, s < 6)) + "\n" for s in range(10)))
+            s = ab.summarize_paired(b, c, games, role="all")
+            self.assertEqual(s["scope"], "descriptive")
+            self.assertNotIn("leave_one_out", s)
+            md = ab.render_markdown(s)
+            self.assertIn("Descriptive / Diagnostic", md)
+            self.assertNotIn("Leave-one-out", md)
+
 
 if __name__ == "__main__":
     unittest.main()

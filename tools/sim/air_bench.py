@@ -183,7 +183,8 @@ def summarize_paired(
     }
     primary_target = "offense" if role == "offense" else "defense"
     is_primary_held_out = (
-        len(per_game) > 0
+        role in ("defense", "offense")
+        and len(per_game) > 0
         and all(e["split"] == "held_out" and e.get("primary_for") == primary_target for e in per_game)
     )
     out["scope"] = "primary_held_out" if is_primary_held_out else "descriptive"
@@ -193,11 +194,11 @@ def summarize_paired(
         out["base_only"] = tot_b_only
         out["cand_only"] = tot_c_only
         out["mcnemar_p"] = hb.mcnemar_two_sided_p(tot_c_only, tot_b_only)
-        # Leave-one-out direction check by source game (Astra review).
+        # Leave-one-out direction check by source game (Astra review), for directional roles only.
         by_src: dict[str, list[dict[str, Any]]] = {}
         for e in per_game:
             by_src.setdefault(e["source"], []).append(e)
-        if len(by_src) >= 2:
+        if role in ("defense", "offense") and len(by_src) >= 2:
             # Drop the single source game most favorable to candidate in this role.
             def src_favor(items: list[dict[str, Any]]) -> float:
                 d = sum(x["delta_pp"] for x in items) / len(items)
