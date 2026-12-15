@@ -259,6 +259,18 @@ it('keeps a lost faction goal on its consequential feedback channel instead of a
   expect(feedbackForTurn(events, view)).toContain('vpLost');
 });
 
+it('the capital fall card counts only additional cities and omits an empty transfer', () => {
+  const capital = view.cities.find((c) => c.owner === 0)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const empire = empireOfPlayer(view, rival.id);
+  const fall = (cities: number[], player = rival.id, captor = 0) =>
+    map([{ type: 'CapitalFell', player, captor, capital: capital.id, cities }])[0];
+  expect(fall([])).toMatchObject({ title: capital.name, effect: `Taken from ${empire}`, details: [] });
+  expect(fall([], 0, rival.id)).toMatchObject({ effect: `Taken by ${empire}`, details: [], loss: true });
+  expect(fall([101]).effect).toBe(`Taken from ${empire} with 1 more city`);
+  expect(fall([101, 102]).effect).toBe(`Taken from ${empire} with 2 more cities`);
+});
+
 it('a captured city is a major card with what you gain; a lost city is a sober loss card', () => {
   const city = view.cities.find((c) => c.owner === 0)!;
   const rival = view.players.find((p) => p.team !== view.team)!;
