@@ -313,8 +313,7 @@ impl Planner<'_> {
             let war_air_in_range = v.cities.iter().any(|ec| {
                 let era = v.era_of(ec.owner);
                 !ec.owner.is_barbarian()
-                    && (v.at_war(v.me, ec.owner)
-                        || (holding && v.team_of(ec.owner) != v.team))
+                    && (v.at_war(v.me, ec.owner) || (holding && v.team_of(ec.owner) != v.team))
                     && era >= flight_era
                     && ec.pos.distance(capital.pos)
                         <= if era >= legatum_core::eras::LAST_ERA {
@@ -353,8 +352,8 @@ impl Planner<'_> {
                         && u.pos.distance(capital.pos) <= 2
                 })
                 .count();
-            let need_unit =
-                walls_damaged || ((land_threat || holding) && local_units < if holding { 4 } else { 3 });
+            let need_unit = walls_damaged
+                || ((land_threat || holding) && local_units < if holding { 4 } else { 3 });
             if !need_unit && !war_air_in_range {
                 return;
             }
