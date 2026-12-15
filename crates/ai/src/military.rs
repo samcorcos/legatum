@@ -896,11 +896,11 @@ impl Planner<'_> {
             let max_hunters = if at_war_rival {
                 1
             } else if self.ctx.own_cities.len() < 4 {
-                3
+                4
             } else {
-                2
+                3
             };
-            if self.ctx.own_cities.len() >= 6 || hunters >= max_hunters || self.defending(u.pos) {
+            if self.ctx.own_cities.len() >= 8 || hunters >= max_hunters || self.defending(u.pos) {
                 continue;
             }
             let surplus_midgame = !at_war_rival

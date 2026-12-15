@@ -3292,16 +3292,16 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && (c.is_capital || c.population >= 3)
-            && self.ctx.own_cities.len() < 5
+            && self.ctx.own_cities.len() < 6
             && self.view().turn <= 90
             && {
-                let early_push = self.ctx.own_cities.len() < 4 && self.view().turn <= 70;
-                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 5 {
-                    (self.ctx.own_cities.len() as i32 + 5).clamp(6, 8)
+                let early_push = self.ctx.own_cities.len() < 5 && self.view().turn <= 75;
+                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 6 {
+                    (self.ctx.own_cities.len() as i32 + 5).clamp(6, 9)
                 } else if early_push {
-                    (self.ctx.own_cities.len() as i32 + 3).min(7)
+                    (self.ctx.own_cities.len() as i32 + 3).min(8)
                 } else {
-                    (self.ctx.own_cities.len() as i32 + 2).min(6)
+                    (self.ctx.own_cities.len() as i32 + 3).min(8)
                 };
                 tally.army < cap
             }
@@ -4596,6 +4596,7 @@ impl Planner<'_> {
                         && cities >= 2
                         && !c.is_capital
                         && !c.walls
+                        && (c.population >= 2 || threatened)
                         && self.view().turn <= 110
                         && building == B::Walls,
                 ) * 260;
@@ -6401,7 +6402,7 @@ impl Planner<'_> {
             || !self.hard_defense()
             || self.decisions.roman_founders == 0
             || self.view().turn > 90
-            || self.ctx.own_cities.len() >= 6
+            || self.ctx.own_cities.len() >= 7
         {
             return false;
         }
@@ -6417,7 +6418,7 @@ impl Planner<'_> {
         let target = if self.view().turn <= 40 {
             5
         } else {
-            (self.ctx.own_cities.len() as i32 + 2).min(6)
+            (self.ctx.own_cities.len() as i32 + 3).min(8)
         };
         if melee_count >= target {
             return false;
@@ -6454,7 +6455,7 @@ impl Planner<'_> {
                     continue;
                 };
                 let can_afford = if early_push {
-                    self.gold_left - cost >= floor + 20
+                    self.gold_left - cost >= floor
                 } else {
                     self.gold_left - cost >= floor && self.affordable_beyond_runway(cost)
                 };

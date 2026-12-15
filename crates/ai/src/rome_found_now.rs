@@ -17,7 +17,7 @@ use legatum_core::view::UnitView;
 use legatum_core::{Faction, Hex, Order, UnitClass, UnitId, data};
 
 /// A site further than this many turns' walk is left to a later turn's view.
-const MAX_TRAVEL_TURNS: i32 = 8;
+const MAX_TRAVEL_TURNS: i32 = 12;
 /// A veteran standing in an own city stays while an at-war unit is within this many hexes.
 const GARRISON_ALARM: i32 = 2;
 /// A site whose fresh city the visible at-war army would take this often (percent) is left out.
@@ -288,13 +288,13 @@ impl Planner<'_> {
             // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
             // is actively threatened during war).
             let min_army = if at_war_any && any_city_threatened {
-                planned_cities.clamp(2, 4)
+                planned_cities.clamp(2, 3)
             } else if at_war_any {
                 planned_cities.clamp(2, 3)
-            } else if !any_city_threatened && planned_cities < 5 {
-                planned_cities.clamp(1, 2)
+            } else if !any_city_threatened && planned_cities < 6 {
+                1
             } else {
-                planned_cities.clamp(1, 3)
+                planned_cities.clamp(1, 2)
             };
             if military_left <= min_army {
                 break;
