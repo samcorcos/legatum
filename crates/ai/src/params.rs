@@ -965,6 +965,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
+    (Faction::Rome, "infantry_bonus", 100),
+    (Faction::Rome, "planned_stage", 1),
+    (Faction::Rome, "engaged_assault_keep", 1),
+    (Faction::Rome, "early_campaign_muster", 1),
+    (Faction::Rome, "approach_scout", 1),
     // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),

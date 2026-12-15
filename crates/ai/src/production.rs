@@ -4592,6 +4592,7 @@ impl Planner<'_> {
                     rome_hard
                         && cities >= 2
                         && !c.walls
+                        && (!self.rome_opening_active() || !c.is_capital)
                         && self.view().turn <= 120
                         && building == B::Walls,
                 ) * 1100;
