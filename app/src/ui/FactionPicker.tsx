@@ -192,7 +192,7 @@ export function FactionPicker({
                   e.currentTarget.focus({ preventScroll: true });
                 }}
               >
-                <PortraitRoundel faction={f} size={phone ? 52 : 32} className="fs-thumb" eager={phone} />
+                <PortraitRoundel faction={f} size={phone ? 52 : 36} className="fs-thumb" eager={phone} />
                 <span className="fs-tile-text">
                   <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</span>
                   <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : isLocked(f) ? paidLine : FACTION_SHEETS[f].identity}</span>
@@ -290,6 +290,7 @@ export function FactionSheetView({
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">
           <div className="fs-sheet-name">{info.name}{sheet.early && <span className="fs-early-tag" data-testid="fs-early">Early design</span>}{sheet.beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</div>
+          <div className="fs-sheet-motto">{sheet.identity}</div>
           {paid && <p className="fs-paid fs-paid-note" data-testid="fs-paid-note"><Icon name="mark-lock" size={12} className="ui-mark" /> A paid faction. AI empires can play it.</p>}
           <p className="fs-lore">{sheet.lore}</p>
           <div className="fs-ratings">
@@ -300,11 +301,11 @@ export function FactionSheetView({
         </div>
       </div>
       <div className="fs-pairs">
-        <div className="fs-col" data-testid="fs-strengths">
+        <div className="fs-col fs-col-good" data-testid="fs-strengths">
           <span className="fs-col-lbl good">Strengths</span>
           {sheet.pairs.filter((p) => !p.onCard).map((p, i) => p.strength && p.strengthIcon && <MedallionRow key={i} icon={p.strengthIcon} tone="good" sign="Strength" className="fs-trait">{p.strength}</MedallionRow>)}
         </div>
-        <div className="fs-col" data-testid="fs-prices">
+        <div className="fs-col fs-col-bad" data-testid="fs-prices">
           <span className="fs-col-lbl bad">Drawbacks</span>
           {sheet.pairs.filter((p) => !p.onCard).map((p, i) => p.price && p.priceIcon && <MedallionRow key={i} icon={p.priceIcon} tone="bad" sign="Price" className="fs-trait">{p.price}</MedallionRow>)}
         </div>

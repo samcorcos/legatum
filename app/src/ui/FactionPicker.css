@@ -1,13 +1,18 @@
 /* The TI4-style faction picker: a full-screen dialog (native <dialog>, like Guide.css) with a
-   gallery of rulers (leader portrait thumbnails) on the left and the highlighted faction's sheet on
-   the right. Sized to fit whole, without scrolling, at 1000x600 (the user's laptop) and comfortably
-   at 1440x900. */
+   gallery of rulers (leader portrait thumbnails) on the left and the highlighted faction's dossier
+   on the right. Sized to fit cleanly at 1000x600 (laptop) and fill 1440x900 with balanced framing. */
 .faction-stage {
+  --fs-brass: #a8863a;
+  --fs-brass-soft: color-mix(in srgb, #a8863a 14%, var(--tip-bg));
+  --fs-brass-line: color-mix(in srgb, #a8863a 42%, var(--rule-2));
+  --fs-card-bg: var(--tip-bg);
+  --fs-card-shadow: 0 2px 8px rgba(43, 36, 25, 0.06), inset 0 1px 0 rgba(255, 253, 245, 0.72);
   width: 100vw;
   height: 100dvh;
   max-width: none;
   max-height: none;
-  margin: 0; inset: 0;
+  margin: 0;
+  inset: 0;
   padding: 0;
   color: var(--ink);
   background: var(--panel);
@@ -24,30 +29,44 @@
   background: var(--scrim);
 }
 
+/* Header bar: warm parchment bar with refined double rule, status pill, and harmonized Close CTA. */
 .fs-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex: none;
-  padding: 6px 20px 5px;
+  padding: 8px 20px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--tip-bg) 72%, var(--panel)), var(--panel-2));
   border-bottom: 1px solid var(--rule-2);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--tip-bg) 85%, transparent), 0 2px 6px rgba(43, 36, 25, 0.05);
+  position: relative;
+  z-index: 2;
 }
 .fs-head h1 {
-  font: var(--display-weight) 21px/1.1 var(--display);
+  margin: 0;
+  font: var(--display-weight) 22px/1.1 var(--display);
+  letter-spacing: 0.015em;
   color: var(--head-color);
 }
 .fs-close {
   flex-shrink: 0;
   gap: 10px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(196, 162, 86, 0.36), 0 1px 2px rgba(43, 36, 25, 0.14);
 }
-/* The choice is already made; this says so, and Close is the obvious next step. */
+/* The choice is already made; this pill says so clearly beside Close. */
 .fs-chosen {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   margin-left: auto;
-  font: 13px/1.2 var(--sans);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--tip-bg);
+  border: 1px solid var(--rule-2);
+  box-shadow: inset 0 1px 0 rgba(255, 253, 245, 0.7);
+  font: 12.5px/1.2 var(--sans);
   color: var(--ink-2);
 }
 .fs-chosen strong {
@@ -60,109 +79,137 @@
 
 .fs-body {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 242px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
 
-/* Gallery: a scrollable column of rulers (portrait, name, 3-word identity). The click is the
-   selection: the chosen tile is filled, ringed and edged in the accent, and its sheet shows at the
-   right. There is no hover preview and no confirm button; Close is the one primary action. */
+/* Gallery rail: recessed parchment column with breathable empire rows and gilded active card. */
 .fs-gallery {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 3px;
   min-height: 0;
-  padding: 3px 6px;
+  padding: 8px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-right: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--panel-2) 62%, var(--panel));
+  border-right: 1px solid var(--rule-2);
+  box-shadow: inset -1px 0 0 rgba(255, 250, 236, 0.55);
   scrollbar-width: thin;
 }
 .fs-tile {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   width: 100%;
-  padding: 1px 4px;
+  padding: 5px 10px 5px 9px;
   text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
   border-left: 3px solid transparent;
-  border-bottom: 1px solid var(--rule);
+  border-radius: 5px;
   position: relative;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
-/* Three distinct states: a light hover tint, the chosen tile (full fill, accent bar, ring, bold
-   name and a check) and the focus ring. A hover that matched the choice would read as two choices. */
+.fs-tile:focus {
+  outline: none;
+}
+.fs-tile:focus-visible {
+  outline: 2px solid var(--fs-brass);
+  outline-offset: -2px;
+}
+/* Three distinct states: soft hover tint, gilded chosen card with brass bar/ring/check, and keyboard focus. */
 @media (hover: hover) {
-  .fs-tile:not(.locked):hover {
-    background: color-mix(in srgb, var(--panel-2) 50%, transparent);
+  .fs-tile:not(.locked):not(.on):hover {
+    background: color-mix(in srgb, var(--tip-bg) 70%, transparent);
+    border-color: color-mix(in srgb, var(--rule) 55%, transparent);
   }
 }
-.fs-tile:last-child {
-  border-bottom-color: transparent;
-}
 .fs-tile.on {
-  background: var(--panel-2);
-  border-left-color: var(--accent);
-  border-bottom-color: transparent;
+  background: linear-gradient(90deg, var(--fs-brass-soft), var(--tip-bg) 78%);
+  border-color: var(--fs-brass-line);
+  border-left-color: var(--fs-brass);
+  box-shadow: 0 1px 4px rgba(43, 36, 25, 0.08), inset 0 1px 0 rgba(255, 253, 245, 0.8);
 }
 .fs-tile.on .fs-tile-name {
   font-weight: 700;
+  color: var(--ink);
 }
 .fs-tile-check {
-  position: absolute;
-  top: 3px;
-  right: 6px;
-  color: var(--accent);
+  margin-left: auto;
+  flex: none;
+  color: var(--fs-brass);
 }
 .fs-tile-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  flex: 1 1 auto;
+  gap: 2px;
   min-width: 0;
 }
 .fs-tile-name {
-  font: var(--display-weight) 14px/1.1 var(--display);
+  font: var(--display-weight) 15px/1.12 var(--display);
+  color: var(--ink);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fs-tile-identity {
-  font: italic 400 11px/1.1 var(--display);
-  color: var(--muted);
+  font: italic 400 11.5px/1.18 var(--display);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* The ruler's portrait is a PortraitRoundel; the chosen tile's ring turns accent red. */
+/* The ruler's portrait is a PortraitRoundel; the chosen tile's ring turns warm antique brass. */
 .fs-tile.on .fs-thumb {
-  box-shadow: 0 0 0 1px var(--frame), 0 0 0 3px var(--panel-2), 0 0 0 4px var(--accent);
+  box-shadow: 0 0 0 1px var(--frame), 0 0 0 2.5px var(--tip-bg), 0 0 0 4px var(--fs-brass);
 }
 
-/* The sheet: a hero (leader portrait, name, lore, pips), strengths paired with their price, the
-   unique piece card(s), then the goal and counter facts. Every faction uses the same four-band
-   vertical anatomy and the same two-column alignment so nothing jumps as you browse. */
+/* The dossier sheet: centered framed bands on a warm parchment desk surface so every band has
+   clear surface hierarchy and balanced proportions without awkward empty voids. */
 .fs-sheet {
-  --fs-col-gap: 18px;
+  --fs-col-gap: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-height: 0;
-  padding: 8px 20px 6px;
+  padding: 10px 20px 12px;
+  background-color: color-mix(in srgb, var(--bg) 52%, var(--panel));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .fs-sheet > * {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1060px;
   margin-inline: auto;
 }
 
+/* Hero Empire Banner: framed vellum-and-brass card with prominent leader portrait and stat strip. */
 .fs-hero {
   --pw: 96px;
-  --ph: 120px;
+  --ph: 118px;
   display: grid;
   flex: none;
-  grid-template-columns: var(--pw) minmax(0, 1fr);
+  grid-template-columns: calc(var(--pw) + 8px) minmax(0, 1fr);
   gap: 18px;
-  align-items: start;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--rule);
+  align-items: center;
+  padding: 12px 18px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--fs-brass) 9%, var(--tip-bg)),
+    var(--tip-bg) 58%,
+    color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg))
+  );
+  border: 1px solid var(--fs-brass-line);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px var(--tip-bg),
+    inset 0 0 0 3px color-mix(in srgb, var(--rule) 55%, transparent),
+    var(--fs-card-shadow);
 }
 .fs-portrait-random {
   display: grid;
@@ -180,15 +227,15 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding-top: 2px;
 }
 .fs-sheet-name {
   font: var(--display-weight) 26px/1.05 var(--display);
   letter-spacing: 0.01em;
+  color: var(--ink);
 }
 .fs-sheet-motto {
-  font: italic 400 14px/1.25 var(--display);
-  color: var(--muted);
+  font: italic 400 13.5px/1.22 var(--display);
+  color: color-mix(in srgb, var(--fs-brass) 48%, var(--ink-2));
 }
 .fs-hero-text .sd {
   margin: 2px 0;
@@ -200,32 +247,42 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  padding: 10px 14px 8px;
-  border: 1px solid var(--rule-2);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--panel)), var(--panel-2));
-  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule);
+  padding: 14px 18px 12px;
+  border: 1px solid var(--fs-brass-line);
+  border-radius: 6px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fs-brass) 7%, var(--tip-bg)), var(--tip-bg) 70%);
+  box-shadow:
+    inset 0 0 0 2px var(--tip-bg),
+    inset 0 0 0 3px color-mix(in srgb, var(--rule) 55%, transparent),
+    var(--fs-card-shadow);
 }
 .fs-random-label {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 9px;
-  font: var(--display-weight) 16px/1.2 var(--display);
+  margin-bottom: 12px;
+  font: var(--display-weight) 17px/1.2 var(--display);
   color: var(--head-color);
 }
-.fs-random-label::before { content: '✦'; color: var(--accent); }
+.fs-random-label::before {
+  content: '✦';
+  color: var(--fs-brass);
+}
 .fs-random-seals {
   display: grid;
   flex: 1 1 auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-content: space-around;
-  gap: 8px 14px;
+  gap: 10px 16px;
 }
 .fs-random-seal {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 50%, transparent);
 }
 .fs-random-seal-text {
   display: flex;
@@ -239,24 +296,28 @@
 }
 .fs-random-seal small {
   font: italic 400 12px/1.2 var(--display);
-  color: var(--muted);
+  color: var(--ink-2);
 }
 .fs-random-candidates > p {
-  margin: 8px 0 0;
-  font: italic 400 12px/1.3 var(--display);
+  margin: 10px 0 0;
+  font: italic 400 12.5px/1.3 var(--display);
   color: var(--muted);
   text-align: center;
 }
+
+/* Visual stat meters inside the Hero Banner */
 .fs-ratings {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 3px;
+  gap: 6px 20px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
 }
 .fs-pips {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 .fs-pips-label {
   font: 600 10px/1 var(--sans);
@@ -266,75 +327,113 @@
 }
 .fs-pips-dots {
   display: inline-flex;
-  gap: 2px;
+  align-items: center;
+  gap: 3px;
 }
 .fs-pip {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--rule-2);
+  width: 11px;
+  height: 6px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rule) 55%, var(--panel-2));
+  border: 1px solid color-mix(in srgb, var(--rule-2) 45%, transparent);
 }
 .fs-pip.on {
-  background: var(--accent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--fs-brass) 82%, #d8b562), var(--fs-brass));
+  border-color: color-mix(in srgb, var(--ink) 28%, var(--fs-brass));
+  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.48);
 }
 
 .fs-lore {
-  margin: 0;
-  max-width: 70ch;
+  margin: 2px 0 0;
+  max-width: 74ch;
   text-wrap: pretty;
-  font: 400 12.5px/1.34 var(--display);
+  font: 400 12.5px/1.36 var(--display);
   color: var(--ink-2);
 }
 
-/* Section eyebrow shared by Strengths, Drawbacks and Unique pieces. */
+/* Section eyebrow shared by Strengths, Drawbacks, and Unique pieces. */
 .fs-col-lbl {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font: 600 10px/1 var(--sans);
   letter-spacing: var(--label-track);
   text-transform: uppercase;
   color: var(--label-color);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 .fs-col-lbl.good {
-  color: color-mix(in srgb, var(--good) 78%, var(--ink));
+  color: color-mix(in srgb, var(--good) 80%, var(--ink));
+  padding-bottom: 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--good) 22%, transparent);
 }
 .fs-col-lbl.bad {
-  color: color-mix(in srgb, var(--bad) 82%, var(--ink));
+  color: color-mix(in srgb, var(--bad) 84%, var(--ink));
+  padding-bottom: 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--bad) 22%, transparent);
+}
+.fs-pieces-band > .fs-col-lbl::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--rule) 75%, transparent);
 }
 
-/* Strengths and their price: MedallionRows (premium.css), anchored right below the hero. */
+/* Strengths & Drawbacks: two balanced framed side-by-side cards (sage vs. terracotta tint). */
 .fs-pairs {
   display: grid;
   flex: none;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 var(--fs-col-gap);
-  align-content: start;
-  align-items: start;
-  min-height: 128px;
+  align-items: stretch;
 }
 .fs-col {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
+  padding: 9px 13px;
+  border-radius: 6px;
+  border: 1px solid var(--rule-2);
+  background: var(--fs-card-bg);
+  box-shadow: var(--fs-card-shadow);
+}
+.fs-col-good {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--good) 6.5%, var(--tip-bg)),
+    color-mix(in srgb, var(--good) 2.5%, var(--tip-bg))
+  );
+  border-color: color-mix(in srgb, var(--good) 30%, var(--rule));
+}
+.fs-col-bad {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bad) 5.5%, var(--tip-bg)),
+    color-mix(in srgb, var(--bad) 2%, var(--tip-bg))
+  );
+  border-color: color-mix(in srgb, var(--bad) 28%, var(--rule));
+}
+.fs-col .fs-trait:last-child {
+  border-bottom-color: transparent;
+  padding-bottom: 1px;
 }
 
-/* Under the traits: unique piece card(s), then the goal and counter facts on the same two-column
-   grid so every vertical edge lines up down the sheet. */
+/* Under the traits: unique piece showcase cards, then Goal & Countered By footer cards. */
 .fs-lower {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 .fs-pieces-band {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .fs-cards {
   display: grid;
-  gap: 8px var(--fs-col-gap);
+  gap: 10px var(--fs-col-gap);
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
 }
@@ -342,97 +441,163 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .fs-cards[data-count='3'] .pc {
-  --pc-art: 56px;
-  column-gap: 7px;
-}
-/* A stat that wraps hangs its comparison under the value, not under the icon (icon 15px + gap 4px). */
-.fs-sheet .pc-stat {
-  flex-wrap: wrap;
-  row-gap: 1px;
-  white-space: nowrap;
-  padding-left: 19px;
-}
-.fs-sheet .pc-stat > :first-child {
-  margin-left: -19px;
-}
-.fs-sheet .pc {
   --pc-art: 70px;
-  min-height: 136px;
-  align-items: center;
-  padding: 6px 10px;
   column-gap: 10px;
-  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule), 0 1px 2px rgba(43, 36, 25, 0.06);
+  padding: 8px 10px;
+}
+
+/* Framed Unique Piece card with dedicated art showcase pedestal and crisp stat chips. */
+.fs-sheet .pc {
+  --pc-art: 84px;
+  min-height: 0;
+  align-items: center;
+  padding: 10px 13px;
+  column-gap: 13px;
+  border-radius: 6px;
+  background: var(--fs-card-bg);
+  border: 1px solid var(--rule-2);
+  box-shadow: var(--fs-card-shadow);
+}
+.fs-sheet .pc-icon,
+.fs-sheet .pc-icon.painted {
+  background: radial-gradient(
+    circle at 50% 44%,
+    var(--tip-bg) 12%,
+    color-mix(in srgb, var(--panel-3) 72%, var(--panel)) 100%
+  );
+  border: 1px solid var(--fs-brass-line);
+  border-radius: 5px;
+  box-shadow:
+    inset 0 0 0 2px var(--tip-bg),
+    inset 0 0 0 3px color-mix(in srgb, var(--rule) 58%, transparent);
+  padding: 4px;
+  box-sizing: border-box;
+}
+.fs-sheet .pc-icon.painted img {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(43, 36, 25, 0.2));
 }
 .fs-sheet .pc-head {
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 4px;
 }
 .fs-sheet .pc-title {
   flex-direction: column;
   align-items: flex-start;
-  gap: 0;
+  gap: 1px;
 }
 .fs-sheet .pc-stats {
   justify-content: flex-start;
-  gap: 1px 10px;
+  gap: 4px 6px;
+}
+/* A stat pill hangs any wrapped comparison cleanly under the value, not under the icon. */
+.fs-sheet .pc-stat {
+  flex-wrap: wrap;
+  row-gap: 1px;
+  white-space: nowrap;
+  padding: 2px 7px 2px 23px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel-2) 72%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
+}
+.fs-sheet .pc-stat > :first-child {
+  margin-left: -17px;
 }
 .fs-sheet .pc-vs {
   flex-direction: column;
-  margin-top: 1px;
+  margin-top: 2px;
+}
+.fs-sheet .pc-vs-note {
+  align-items: flex-start;
+  gap: 5px;
+}
+.fs-sheet .pc-vs-note .ui-mark {
+  margin-top: 3px;
+  flex: none;
 }
 .fs-sheet .pc-text {
-  margin-top: 1px;
+  margin-top: 2px;
 }
 .fs-sheet .pc-vs,
 .fs-sheet .pc-text,
 .fs-trait .mr-text {
   text-wrap: pretty;
 }
+
+/* Goal & Countered By: matching framed footer cards anchored at the bottom of the dossier. */
 .fs-facts {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 var(--fs-col-gap);
-  align-items: start;
-  padding-top: 8px;
-  border-top: 1px solid var(--rule);
+  align-items: stretch;
+  padding-top: 0;
+  border-top: 0;
+}
+.fs-goal {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fs-brass) 9%, var(--tip-bg)), var(--tip-bg) 78%);
+  border: 1px solid var(--fs-brass-line);
+  box-shadow: var(--fs-card-shadow);
 }
 .fs-facts-col {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--fs-card-bg);
+  border: 1px solid var(--rule-2);
+  box-shadow: var(--fs-card-shadow);
+}
+.fs-facts-col .fs-fact + .fs-fact {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
 }
 .fs-fact .lbl {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font: 600 10px/1 var(--sans);
   letter-spacing: var(--label-track);
   text-transform: uppercase;
   color: var(--label-color);
 }
 .fs-fact .lbl .icon {
-  color: var(--accent);
+  color: var(--fs-brass);
 }
 .fs-fact p {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   text-wrap: pretty;
-  font-size: 11px;
-  line-height: 1.28;
+  font-size: 11.5px;
+  line-height: 1.32;
   color: var(--ink-2);
 }
 .fs-goal-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-  margin-top: 2px;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 5px;
 }
 .fs-goal-head b {
-  font: var(--display-weight) 15px/1.2 var(--display);
+  font: var(--display-weight) 16px/1.18 var(--display);
   color: var(--ink);
 }
-.fs-goal-head span {
+.fs-goal-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
   font: 600 11px/1.2 var(--sans);
   color: var(--accent);
 }
@@ -440,64 +605,120 @@
   color: var(--muted);
 }
 
-/* Leave room for card notes on desktop sheets without the taller layout's space. */
+/* Compact desktop (e.g. 1000x600): tighten vertical rhythm so the entire dossier fits cleanly. */
 @media (min-width: 641px) and (max-height: 839px), (min-width: 641px) and (max-width: 1239px) {
+  .fs-head {
+    padding: 6px 18px;
+  }
+  .fs-body {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+  .fs-gallery {
+    padding: 5px 8px;
+    gap: 2px;
+  }
+  .fs-tile {
+    padding: 4px 8px;
+    gap: 9px;
+  }
+  .fs-sheet {
+    gap: 7px;
+    padding: 8px 16px;
+  }
+  .fs-hero {
+    --pw: 86px;
+    --ph: 106px;
+    padding: 9px 14px;
+    gap: 14px;
+  }
+  .fs-col {
+    padding: 7px 11px;
+  }
+  .fs-lower {
+    gap: 7px;
+  }
   .fs-sheet .pc {
-    --pc-art: 56px;
-    padding-block: 2px;
-    column-gap: 8px;
+    --pc-art: 74px;
+    padding: 7px 11px;
+    column-gap: 11px;
   }
   .fs-sheet .pc-body {
-    gap: 1px;
+    gap: 2px;
   }
   .fs-sheet .pc-vs {
-    margin-top: 0;
+    margin-top: 1px;
+  }
+  .fs-goal,
+  .fs-facts-col {
+    padding: 8px 12px;
   }
 }
 
-/* Only tall, wide windows have room for larger portraits and a row tall enough for wrapped card notes. */
+/* Full desktop (e.g. 1440x900): generous proportions, large framed portrait & art showcases. */
 @media (min-height: 840px) and (min-width: 1240px) {
   .faction-stage {
     height: 100dvh;
   }
+  .fs-head {
+    padding: 11px 26px;
+  }
+  .fs-head h1 {
+    font-size: 25px;
+  }
+  .fs-body {
+    grid-template-columns: 256px minmax(0, 1fr);
+  }
+  .fs-gallery {
+    padding: 10px 12px;
+    gap: 4px;
+  }
+  .fs-tile {
+    padding: 7px 11px;
+    gap: 11px;
+  }
   .fs-sheet {
-    --fs-col-gap: 24px;
+    --fs-col-gap: 20px;
     gap: 16px;
-    padding: 20px 32px 16px;
+    padding: 20px 32px 22px;
   }
   .fs-hero {
-    --pw: 136px;
-    --ph: 172px;
-    gap: 22px;
-    padding-bottom: 18px;
+    --pw: 144px;
+    --ph: 178px;
+    gap: 24px;
+    padding: 18px 24px;
   }
   .fs-hero-text {
-    gap: 8px;
-    padding-top: 10px;
+    gap: 6px;
   }
   .fs-sheet-name {
-    font-size: 32px;
+    font-size: 34px;
+  }
+  .fs-sheet-motto {
+    font-size: 15.5px;
   }
   .fs-hero .pf-crest {
     transform: scale(1);
     transform-origin: bottom right;
   }
   .fs-lore {
-    font-size: 15px;
-    line-height: 1.42;
+    font-size: 14.5px;
+    line-height: 1.44;
   }
   .fs-ratings {
     margin-top: 6px;
-    gap: 6px 20px;
+    padding-top: 10px;
+    gap: 8px 24px;
   }
-  .fs-pairs {
-    min-height: 164px;
+  .fs-pip {
+    width: 13px;
+    height: 7px;
   }
   .fs-col {
-    gap: 4px;
+    padding: 14px 18px;
+    gap: 5px;
   }
   .fs-col-lbl {
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
   .fs-trait {
     padding: 5px 0 7px;
@@ -507,10 +728,10 @@
   .fs-sheet .pc-vs,
   .fs-sheet .pc-text {
     font-size: 13px;
-    line-height: 1.38;
+    line-height: 1.4;
   }
   .fs-sheet .pc-stat b {
-    font-size: 14px;
+    font-size: 13.5px;
   }
   .fs-sheet .pc-name {
     font-size: 19px;
@@ -522,51 +743,40 @@
     gap: 8px;
   }
   .fs-sheet .pc {
-    --pc-art: 112px;
-    min-height: 188px;
+    --pc-art: 116px;
     padding: 14px 16px;
     column-gap: 16px;
   }
   .fs-sheet .pc-body {
-    gap: 6px;
+    gap: 5px;
   }
   .fs-cards[data-count='3'] .pc {
-    --pc-art: 72px;
-    padding: 10px 10px;
-    column-gap: 9px;
+    --pc-art: 86px;
+    padding: 11px 12px;
+    column-gap: 11px;
   }
-  .fs-facts {
-    padding-top: 16px;
+  .fs-goal,
+  .fs-facts-col {
+    padding: 14px 18px;
   }
   .fs-facts-col {
     gap: 10px;
   }
   .fs-goal-head {
-    margin-top: 4px;
+    margin-top: 6px;
   }
   .fs-goal-head b {
     font-size: 18px;
-  }
-  .fs-head {
-    padding: 10px 24px;
-  }
-  .fs-gallery {
-    padding: 8px 10px;
-    gap: 2px;
-  }
-  .fs-tile {
-    padding: 5px 8px;
-    gap: 9px;
-  }
-  .fs-tile-check {
-    top: 7px;
-    right: 8px;
   }
 }
 
 /* Phones: stack the gallery above the sheet and collapse multi-column bands to one readable column
    so cards and traits never squeeze or spill horizontally on narrow viewports (e.g. 390x844). */
 @media (max-width: 640px) {
+  .fs-head {
+    background: var(--panel);
+    box-shadow: none;
+  }
   .fs-body {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 34%) minmax(0, 66%);
@@ -574,20 +784,30 @@
   .fs-gallery {
     flex-direction: row;
     flex-wrap: wrap;
+    background: var(--panel);
     border-right: 0;
     border-bottom: 1px solid var(--rule);
+    box-shadow: none;
   }
   .fs-tile {
     width: auto;
+    border-radius: 0;
   }
   .fs-sheet {
     padding: 8px 12px 12px;
     gap: 10px;
+    background-color: var(--panel);
   }
   .fs-hero {
     --pw: 72px;
     --ph: 90px;
     gap: 12px;
+    padding: 10px 12px;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 0;
+    box-shadow: none;
   }
   .fs-random-seals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -604,7 +824,7 @@
     min-height: 0;
   }
   .fs-sheet .pc {
-    --pc-art: 56px;
+    --pc-art: 64px;
     min-height: 0;
     padding: 8px 10px;
     column-gap: 10px;
@@ -639,11 +859,6 @@
   padding: 0 4px;
   font-size: 8px;
   letter-spacing: 0.06em;
-}
-/* The chosen tile's check moves to the tagline row, clear of the tag. */
-.fs-tile:has(.fs-early-tag) .fs-tile-check {
-  top: auto;
-  bottom: 3px;
 }
 
 /* A paid faction a human seat does not own (purchases.ts): dimmed, not choosable, and its tagline says so
