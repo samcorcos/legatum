@@ -1,5 +1,5 @@
 // Dedicated Web Worker hosting a `legatum-wasm` Game instance for off-main-thread
-// AI planning (`planAhead`), turn resolution (`endTurn`), coach review (`why_review`),
+// AI planning (`planAhead`), turn resolution (`endTurn`),
 // and full-state save/archive serialization (`save`).
 import type {
   WorkerEndTurnRequest,
@@ -19,7 +19,6 @@ export interface WorkerWasmGame {
   record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   record_frame_time?(timeJson: string): void;
   fork_archive(): void;
-  why_review?(player: number, ordersJson: string, askedJson: string): string;
   free?(): void;
 }
 
@@ -83,15 +82,6 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
         case 'endTurn': {
           const g = requireGame();
           const args = req.args as WorkerEndTurnRequest;
-          let whyJson: string | null = null;
-          let whyError: string | null = null;
-          if (args.why && typeof g.why_review === 'function') {
-            try {
-              whyJson = g.why_review(args.why.player, args.why.ordersJson, args.why.askedJson);
-            } catch (e) {
-              whyError = e instanceof Error ? e.message : String(e);
-            }
-          }
           const resultJson = g.end_turn(args.humanOrdersJson);
           if (args.turnTime && typeof g.record_turn_time === 'function') {
             try {
@@ -134,8 +124,6 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
             save,
             saveError,
             viewsJson,
-            whyJson,
-            whyError,
             archiveJson,
             publicArchiveJson,
           };

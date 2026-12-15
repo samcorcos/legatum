@@ -79,7 +79,7 @@ import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
 import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
-import { NO_WHY, answerLine, remember as rememberWhy, MAX_SAVED_ANSWERS, withAnswer, writeAnswer, type WhyEngine, type WhyMemory, type WhyQuestion } from './why';
+import { MAX_LIVE_FEEDBACK, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { setSeatFactions } from './theme';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
@@ -208,8 +208,10 @@ export interface SaveFile {
   build?: string;
   /** Written by an online host's "Save to file": the game has human seats, and can be hosted again. */
   online?: true;
-  /** Coach questions: the toggle and what was already asked (app-side; never part of the game state). */
-  why?: WhyMemory;
+  /** Opt-in live game feedback notes recorded during this game (app-side; never part of engine state). */
+  liveFeedback?: LiveFeedbackEntry[];
+  /** Whether opt-in live game feedback was enabled for this game. */
+  liveFeedbackEnabled?: boolean;
   /** Every time the player went back to an earlier turn ("Load an earlier turn"), oldest first. Absent when never. */
   rewinds?: Rewind[];
   /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
@@ -372,18 +374,13 @@ export interface State {
   busy: string | null;
   /** Training mode: this turn's battle search, while it runs (`training.ts`). */
   training: TrainingUi | null;
-  /** Coach questions: the toggle and the record of what was asked (`why.ts`). */
-  why: WhyMemory;
-  /** The question waiting for his answer, if any. */
-  whyQuestion: WhyQuestion | null;
-  /** Esc tucked the waiting question's card away behind its "Coach question" button. */
-  whyHidden: boolean;
-  /** The last question he answered or skipped, so the turn report can list it (and reopen a skip). */
-  whyRecent: { question: WhyQuestion; outcome: 'answered' | 'skipped' } | null;
-  /** Answer (his words) or skip (null) the waiting question. */
-  answerWhy(answer: string | null): void;
-  /** Bring the coach's card back: the waiting question, or the last one he skipped if none is waiting. */
-  showWhy(): void;
+  /** Opt-in live game feedback (#1888): whether continuous voice narration is enabled for this game. */
+  liveFeedbackEnabled: boolean;
+  /** Finalized spoken feedback entries captured during this game (app-side; uploaded with the archive). */
+  liveFeedback: LiveFeedbackEntry[];
+  setLiveFeedbackEnabled(enabled: boolean): void;
+  addLiveFeedback(entry: LiveFeedbackEntry): void;
+  deleteLastLiveFeedback(): void;
   error: string | null;
   lastHash: string | null;
   /** The online game this tab hosts or has joined. */
@@ -448,7 +445,7 @@ export interface State {
   updateStagingSeat(p: { name?: string; faction?: Faction | 'Random' }): void;
   setStagingReady(ready: boolean): void;
   leaveStagingSeat(): void;
-  startGame(setup: GameSetup, options?: { training?: boolean }): Promise<void>;
+  startGame(setup: GameSetup, options?: { liveFeedback?: boolean }): Promise<void>;
   loadSave(save: SaveFile, forkHistory?: boolean): Promise<void>;
   /** Continue from a stored autosave: the same game keeps its slots, and this turn's unsent orders come back. */
   continueAutosave(record: AutosaveRecord, save: SaveFile, baseRevision?: number): Promise<void>;
@@ -618,7 +615,8 @@ export function saveFile(client: GameClient, views: PlayerView[]): SaveFile {
     rulesVersion: RULES.saveVersion,
     playtest: buildLabel,
     ...(BUILD_ID ? { build: BUILD_ID } : {}),
-    ...(state.why.enabled ? { why: state.why } : {}),
+    ...(state.liveFeedbackEnabled ? { liveFeedbackEnabled: true } : {}),
+    ...(state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
   };
@@ -735,9 +733,9 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
   }
   if (client.archive && !first.continued_after_victory && (uploadNow || first.finished || isHistoryCheckpoint(first.turn - 1))) {
     try {
-      const { why, rewinds } = useGame.getState();
+      const { liveFeedback, rewinds } = useGame.getState();
       const playtest = archivePlaytests.has(client) ? ASTRA_PLAYTEST : undefined;
-      void recordGameHistory(historyToRecord(client as { archive(): string }, why.answers, rewinds, getPerfSummary(), playtest)).catch((error) => useGame.getState().set({ error: String(error) }));
+      void recordGameHistory(historyToRecord(client as { archive(): string }, liveFeedback, rewinds, getPerfSummary(), playtest)).catch((error) => useGame.getState().set({ error: String(error) }));
     } catch (error) { useGame.getState().set({ error: `Could not record game history: ${String(error)}` }); }
   }
   return savedGame;
@@ -929,7 +927,7 @@ export const useGame = create<State>((set, get) => {
     if (previous !== client && previous?.archive) {
       try {
         const playtest = archivePlaytests.has(previous) ? ASTRA_PLAYTEST : undefined;
-        const history = historyToRecord(previous as { archive(): string }, get().why.answers, get().rewinds, getPerfSummary(), playtest);
+        const history = historyToRecord(previous as { archive(): string }, get().liveFeedback, get().rewinds, getPerfSummary(), playtest);
         replacingSameGame = Boolean(client.archive && JSON.parse(client.archive()).metadata.game_id === JSON.parse(history).metadata.game_id);
         if (!replacingSameGame && !get().views?.[0]?.continued_after_victory) void abandonGameHistory(history).catch((error) => set({ error: String(error) }));
       }
@@ -990,8 +988,9 @@ export const useGame = create<State>((set, get) => {
       lastHash: null,
       reportOpen: false,
       campaignDeclined: [],
-      // Coach questions belong to one game: startGame and load set the toggle again after this.
-      why: NO_WHY, whyQuestion: null, whyHidden: false, whyRecent: null,
+      // Live game feedback belongs to one game: startGame and load restore it after this.
+      liveFeedbackEnabled: false,
+      liveFeedback: [],
       diplomacyOpen: false,
       diplomacyTeam: null,
       diplomacyTakeover: null,
@@ -1049,7 +1048,12 @@ export const useGame = create<State>((set, get) => {
       // A loaded turn may already have taken work before this session.
       workloadFor(get())?.markPartial();
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
-      if (save.why?.enabled) set({ why: { enabled: true, asked: save.why.asked ?? [], last: save.why.last ?? null, skipped: save.why.skipped ?? [], answers: Array.isArray(save.why.answers) ? save.why.answers.slice(-MAX_SAVED_ANSWERS) : [] } });
+      if (save.liveFeedbackEnabled || Array.isArray(save.liveFeedback)) {
+        set({
+          liveFeedbackEnabled: Boolean(save.liveFeedbackEnabled),
+          liveFeedback: Array.isArray(save.liveFeedback) ? save.liveFeedback.slice(-MAX_LIVE_FEEDBACK) : [],
+        });
+      }
       const views = get().views;
       const firstView = views?.[0];
       set({ rewinds: rewind && firstView ? [...rewind.prior, { at: new Date().toISOString(), from_turn: rewind.from, to_turn: firstView.turn }].slice(-MAX_REWINDS) : saveRewinds(save) });
@@ -1729,20 +1733,12 @@ export const useGame = create<State>((set, get) => {
       const withoutOrders = submitEmpty;
       submitEmpty = false;
       const submitted = humans.map((_, i) => { const v = views[i]; return !v || isEliminated(v) || withoutOrders ? [] : (orders[i] ?? []); });
-      const why = get().why;
-      const priorQuestion = get().whyQuestion;
       const map = mapViewport();
       const era = view0.players.find((player) => player.id === view0.me)?.era ?? 1;
       const continued = !!view0.continued_after_victory;
       const checkpoint = !continued && isHistoryCheckpoint(view0.turn);
-      const human0 = humans[0];
       const opts: EndTurnAsyncOptions = {
         viewsFor: humans,
-        why: why.enabled && human0 !== undefined && !isEliminated(view0) ? {
-          player: human0,
-          orders: submitted[0] ?? [],
-          asked: { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) },
-        } : undefined,
         turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId(),
           workloadJson: JSON.stringify(workload?.summary(view0, submitted[0] ?? [])) } : undefined,
         frameTime: !continued && client.recordFrameTime ? takeTurnFrameTime(view0.turn, {
@@ -1764,13 +1760,6 @@ export const useGame = create<State>((set, get) => {
         if (get().screen !== 'game') { set({ busy: null }); return; }
         failedTurn = null;
         if (get().turnFailure) set({ turnFailure: null });
-        if (asyncRes.whyError) {
-          console.warn('legatum: training question check failed; the turn goes ahead', asyncRes.whyError);
-        }
-        if (asyncRes.whyQuestion) {
-          if (priorQuestion) get().answerWhy(null);
-          set({ why: rememberWhy(get().why, asyncRes.whyQuestion), whyQuestion: asyncRes.whyQuestion, whyHidden: false });
-        }
         if (asyncRes.result.training_lines?.length) {
           writeTrainingLog(asyncRes.result.training_lines);
         }
@@ -1801,19 +1790,6 @@ export const useGame = create<State>((set, get) => {
       const spec = get().spectator;
       const specFor = (i: number) => seatSpectator(spec, i, views.length);
       const submitted = humans.map((_, i) => { const v = views[i]; return !v || isSeatEliminated(v, specFor(i)) || withoutOrders ? [] : (orders[i] ?? []); });
-      // Coach questions: compare his orders with what Hard would have ordered in his seat.
-      let asked: WhyQuestion | null = null;
-      const why = get().why;
-      const priorQuestion = get().whyQuestion;
-      const engine = client as unknown as Partial<WhyEngine>;
-      const human0 = humans[0];
-      if (why.enabled && human0 !== undefined && !isSeatEliminated(view0, specFor(0)) && typeof engine.whyReview === 'function') {
-        try {
-          asked = engine.whyReview(human0, submitted[0] ?? [], { keys: why.asked, last: why.last, skipped: priorQuestion ? [...(why.skipped ?? []), priorQuestion.category] : (why.skipped ?? []) }).question;
-        } catch (e) {
-          console.warn('legatum: training question check failed; the turn goes ahead', e);
-        }
-      }
       const resolvedTurn = view0.turn;
       const tWasm0 = perfNow();
       try {
@@ -1826,11 +1802,6 @@ export const useGame = create<State>((set, get) => {
       const wasmMs = tWasm0 !== null && tWasm1 !== null ? tWasm1 - tWasm0 : 0;
       failedTurn = null;
       if (get().turnFailure) set({ turnFailure: null });
-      if (asked) {
-        // A question he never answered counts as skipped when the next one arrives.
-        if (priorQuestion) get().answerWhy(null);
-        set({ why: rememberWhy(get().why, asked), whyQuestion: asked, whyHidden: false });
-      }
       if (result.training_lines?.length) {
         writeTrainingLog(result.training_lines);
       }
@@ -1854,6 +1825,7 @@ export const useGame = create<State>((set, get) => {
       resetActivePlayTurn();
       const tIo0 = perfNow();
       let nextSpec = spec;
+      const human0 = humans[0];
       const nextViews = measureTurn('readViews', () => {
         if (humans.length === 1 && human0 !== undefined) {
           if (spec.unlocked) {
@@ -1938,37 +1910,11 @@ export const useGame = create<State>((set, get) => {
     focus: null,
     busy: null,
     training: null,
-    why: NO_WHY,
-    whyQuestion: null,
-    whyHidden: false,
-    whyRecent: null,
-    answerWhy: (answer) => {
-      const q = get().whyQuestion;
-      if (!q) return;
-      const skipped = answer === null || !answer.trim();
-      set({
-        whyQuestion: null, whyHidden: false,
-        whyRecent: { question: q, outcome: skipped ? 'skipped' : 'answered' },
-        why: skipped ? { ...get().why, skipped: [...(get().why.skipped ?? []), q.category] } : get().why,
-      });
-      const client = get().client;
-      const game = (client as unknown as Partial<WhyEngine> | null)?.trainingGameId?.() ?? 'unknown';
-      const line = answerLine(game, q, answer);
-      writeAnswer(line);
-      set({ why: withAnswer(get().why, line) });
-    },
-    showWhy: () => {
-      // Reopened from the turn report: the report closes so the card never covers it.
-      if (get().whyQuestion) { set({ whyHidden: false, reportOpen: false }); return; }
-      const recent = get().whyRecent;
-      if (recent?.outcome !== 'skipped') return;
-      // Answering a skipped question later: the skip no longer counts against its category, and
-      // the answer is appended as a second line for the same question (the later line wins).
-      const skips = [...(get().why.skipped ?? [])];
-      const at = skips.lastIndexOf(recent.question.category);
-      if (at >= 0) skips.splice(at, 1);
-      set({ whyQuestion: recent.question, whyHidden: false, reportOpen: false, whyRecent: null, why: { ...get().why, skipped: skips } });
-    },
+    liveFeedbackEnabled: false,
+    liveFeedback: [],
+    setLiveFeedbackEnabled: (enabled) => set({ liveFeedbackEnabled: enabled }),
+    addLiveFeedback: (entry) => set((s) => ({ liveFeedback: [...s.liveFeedback, entry].slice(-MAX_LIVE_FEEDBACK) })),
+    deleteLastLiveFeedback: () => set((s) => (s.liveFeedback.length ? { liveFeedback: s.liveFeedback.slice(0, -1) } : s)),
     error: null,
     lastHash: null,
     net: null,
@@ -2354,7 +2300,7 @@ export const useGame = create<State>((set, get) => {
         const first = get().views?.[0];
         const capital = first?.cities.find((city) => city.owner === first.me && city.is_capital);
         if (capital) get().select({ kind: 'city', id: capital.id }, true);
-        if (options?.training) set({ why: { ...NO_WHY, enabled: true } });
+        if (options?.liveFeedback) set({ liveFeedbackEnabled: true });
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
         const views = get().views;
         campaign = newCampaignId();

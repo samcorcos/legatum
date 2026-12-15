@@ -106,9 +106,10 @@ export function retryGameHistory(): Promise<void> {
 
 /** Static-host fallback: gzip when available, plain portable JSON on older browsers. */
 export async function exportGameHistory(json: string): Promise<void> {
-  const recording = JSON.parse(json) as History & { coach_answers?: unknown; rewinds?: unknown; perf?: unknown; playtest?: unknown };
-  if (recording.coach_answers !== undefined || recording.rewinds !== undefined || recording.perf !== undefined || recording.playtest !== undefined) {
+  const recording = JSON.parse(json) as History & { coach_answers?: unknown; live_feedback?: unknown; rewinds?: unknown; perf?: unknown; playtest?: unknown };
+  if (recording.coach_answers !== undefined || recording.live_feedback !== undefined || recording.rewinds !== undefined || recording.perf !== undefined || recording.playtest !== undefined) {
     delete recording.coach_answers;
+    delete recording.live_feedback;
     delete recording.rewinds;
     delete recording.perf;
     delete recording.playtest;

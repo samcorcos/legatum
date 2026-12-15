@@ -158,38 +158,39 @@ it('a site missing from the allow-list keeps its games queued', async () => {
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-it('historyToRecord adds coach_answers only for uploads and only when there are answers', async () => {
+it('historyToRecord adds live_feedback only for uploads and only when there are notes', async () => {
   const { historyToRecord } = await import('./gameUpload');
   const client = { archive: () => recording(), publicArchive: () => recording() };
-  const answers = [{ type: 'answer', turn: 3, answer: 'because' }];
-  expect(JSON.parse(historyToRecord(client, answers)).coach_answers).toEqual(answers);
+  const notes = [{ turn: 3, ts: '2026-12-15T00:00:00.000Z', text: 'Archers feel slow here' }];
+  expect(JSON.parse(historyToRecord(client, notes)).live_feedback).toEqual(notes);
   expect(historyToRecord(client, [])).toBe(recording());
   vi.stubEnv('VITE_LEGATUM_GAMES_URL', '');
   vi.resetModules();
   const local = await import('./gameUpload');
-  expect(local.historyToRecord(client, answers)).toBe(recording());
+  expect(local.historyToRecord(client, notes)).toBe(recording());
 });
 
-it('historyToRecord adds rewinds beside coach_answers, only for uploads and only when there are some', async () => {
+it('historyToRecord adds rewinds beside live_feedback, only for uploads and only when there are some', async () => {
   const { historyToRecord } = await import('./gameUpload');
   const client = { archive: () => recording(), publicArchive: () => recording() };
   const rewinds = [{ at: '2026-11-22T19:10:00.000Z', from_turn: 42, to_turn: 39 }];
-  const both = JSON.parse(historyToRecord(client, [{ type: 'answer' }], rewinds));
+  const note = { turn: 3, ts: '2026-12-15T00:00:00.000Z', text: 'Rewinding this turn' };
+  const both = JSON.parse(historyToRecord(client, [note], rewinds));
   expect(both.rewinds).toEqual(rewinds);
-  expect(both.coach_answers).toEqual([{ type: 'answer' }]);
+  expect(both.live_feedback).toEqual([note]);
   const only = JSON.parse(historyToRecord(client, [], rewinds));
   expect(only.rewinds).toEqual(rewinds);
-  expect(only).not.toHaveProperty('coach_answers');
+  expect(only).not.toHaveProperty('live_feedback');
   vi.stubEnv('VITE_LEGATUM_GAMES_URL', '');
   vi.resetModules();
   expect((await import('./gameUpload')).historyToRecord(client, [], rewinds)).toBe(recording());
 });
 
-it('exporting a retained history strips coach_answers, rewinds, and perf (the engine refuses unknown keys)', async () => {
+it('exporting a retained history strips live_feedback, rewinds, and perf (the engine refuses unknown keys)', async () => {
   const { historyToRecord } = await import('./gameUpload');
   const perf = { v: 1 as const, load: { wasmMs: 120 }, turns: {}, env: { renderer: '2d' as const, dpr: 1 } };
-  const json = historyToRecord({ archive: () => recording() }, [{ type: 'answer' }], [{ at: '2026-11-22T19:10:00.000Z', from_turn: 4, to_turn: 2 }], perf);
-  expect(json).toContain('coach_answers');
+  const json = historyToRecord({ archive: () => recording() }, [{ turn: 1, ts: '2026-12-15T00:00:00.000Z', text: 'Test note' }], [{ at: '2026-11-22T19:10:00.000Z', from_turn: 4, to_turn: 2 }], perf);
+  expect(json).toContain('live_feedback');
   expect(json).toContain('rewinds');
   expect(json).toContain('"perf"');
   let blob: Blob | null = null;
@@ -199,7 +200,7 @@ it('exporting a retained history strips coach_answers, rewinds, and perf (the en
   const archive = await import('./archive');
   await archive.exportGameHistory(json);
   const exported = JSON.parse(await (blob as unknown as Blob).text());
-  expect(exported).not.toHaveProperty('coach_answers');
+  expect(exported).not.toHaveProperty('live_feedback');
   expect(exported).not.toHaveProperty('rewinds');
   expect(exported).not.toHaveProperty('perf');
 });

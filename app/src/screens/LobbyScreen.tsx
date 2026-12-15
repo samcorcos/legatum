@@ -147,14 +147,14 @@ export function LobbyScreen() {
     const setup = buildSetup(lobby);
     if (mode === 'host') { hostNewGame(setup); return; }
     // Observer games do not overwrite the player's human autosave, so start immediately.
-    if (lobby.observer) { startGame(setup, { training: false }); return; }
+    if (lobby.observer) { startGame(setup, { liveFeedback: false }); return; }
     // A saved game is only replaced after asking; the new game's first save is what replaces it.
     if (checking.current) return;
     checking.current = true;
     void listAutosaves().then(([newest]) => {
       checking.current = false;
       if (newest) setReplacing({ label: newest.faction || newest.label, turn: newest.turn });
-      else startGame(setup, { training: lobby.training === true });
+      else startGame(setup, { liveFeedback: lobby.liveFeedback === true });
     });
   };
 
@@ -175,7 +175,7 @@ export function LobbyScreen() {
         </span>
       </button>
       {replacing && <ReplaceGameDialog saved={replacing} onCancel={() => setReplacing(null)}
-        onStart={() => { setReplacing(null); startGame(buildSetup(lobby), { training: lobby.training === true }); }} />}
+        onStart={() => { setReplacing(null); startGame(buildSetup(lobby), { liveFeedback: lobby.liveFeedback === true }); }} />}
     </>
   );
 

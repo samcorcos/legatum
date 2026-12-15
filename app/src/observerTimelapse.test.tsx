@@ -380,7 +380,7 @@ describe('ObserverBar timelapse controls & Clean HUD pill', () => {
     expect(solo.observer).toBeFalsy();
     const allAi = setSlot(solo, 0, { kind: 'ai' });
     expect(allAi.observer).toBe(true);
-    expect(allAi.training).toBe(false);
+    expect(allAi.liveFeedback).toBe(false);
     expect(allAi.slots[0].kind).toBe('ai');
     const back = setSlot(allAi, 0, { kind: 'you' });
     expect(back.observer).toBe(false);

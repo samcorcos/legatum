@@ -38,8 +38,8 @@ export interface Lobby {
   /** Default for new AI seats; setting it applies to every AI seat. */
   difficulty: AiDifficulty;
   search?: boolean;
-  /** Coach questions: Hard plus "why did you do that?" for the human seat. App-side only; never in the game setup. */
-  training?: boolean;
+  /** Opt-in live game feedback (continuous voice narration during play; #1888). App-side only; never in the game setup. */
+  liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
 }
@@ -200,7 +200,7 @@ export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
   });
   if (l.mode === 'solo') {
     const observer = !slots.some((s) => humanKind(s.kind));
-    return { ...l, slots, observer, training: observer ? false : l.training };
+    return { ...l, slots, observer, liveFeedback: observer ? false : l.liveFeedback };
   }
   return { ...l, slots };
 }

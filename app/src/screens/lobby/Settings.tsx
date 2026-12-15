@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setSlot, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 import { usePhoneLayout } from '../../ui/usePhoneLayout';
 
@@ -13,7 +14,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; sub?: string; tip?: string; description?: string }[];
+  options: { id: T; label: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
   onChange?: (v: T) => void;
 }) {
   return (
@@ -26,9 +27,9 @@ function Segmented<T extends string>({
             role="radio"
             aria-checked={value === o.id}
             title={o.tip}
-            disabled={!onChange && value !== o.id}
+            disabled={o.disabled || (!onChange && value !== o.id)}
             className={value === o.id ? 'on' : ''}
-            onClick={() => onChange?.(o.id)}
+            onClick={() => !o.disabled && onChange?.(o.id)}
           >
             <span>{o.label}</span>
             {o.sub && <span className="seg-sub">{o.sub}</span>}
@@ -43,6 +44,7 @@ function Segmented<T extends string>({
 
 /** Game settings. Without `onChange` it's read-only. */
 export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lobby) => void }) {
+  const speechSupported = speechRecognitionSupported();
   const seedOk = /^\d{1,20}$/.test(lobby.seed);
   // Advanced opens itself when a seed the player typed needs fixing, and never closes itself:
   // typing the first valid digit must not snap it shut under the player's cursor.
@@ -100,14 +102,18 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         if (seedNeedsFix && !e.currentTarget.open) e.currentTarget.open = true;
         else setAdvancedOpen(e.currentTarget.open);
       }}>
-        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.training ? <span className="lobby-advanced-on"> · Coach questions on</span> : null}</summary>
-        {change && lobby.mode !== 'host' && !lobby.observer && (
-          <Segmented label="Coach questions" value={lobby.training ? 'On' : 'Off'} options={[
+        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.liveFeedback ? <span className="lobby-advanced-on"> · Live game feedback on</span> : null}</summary>
+        {change && !phone && lobby.mode !== 'host' && !lobby.observer && (
+          <Segmented label="Live game feedback" value={lobby.liveFeedback ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },
-            { id: 'On', label: 'On', sub: 'Asks why you differ from Hard' },
-          ]} onChange={(value: 'On' | 'Off') => onChange?.(value === 'On' ? { ...setDifficulty(lobby, 'Hard'), training: true } : { ...lobby, training: false })} />
+            { id: 'On', label: 'On', sub: speechSupported ? 'Dictate thoughts as you play' : 'Needs Chrome, Edge, or Safari', disabled: !speechSupported },
+          ]} onChange={(value: 'On' | 'Off') => onChange?.({ ...lobby, liveFeedback: value === 'On' && speechSupported })} />
         )}
-        {change && lobby.mode !== 'host' && !lobby.observer && lobby.training && <div className="muted lobby-level-note" data-testid="training-note">The AI empires play Hard. In the background Hard also plays your seat; when you do something very different from it, a question asks why and you answer in a text box. Answers are saved on this computer.</div>}
+        {change && !phone && lobby.mode !== 'host' && !lobby.observer && lobby.liveFeedback && (
+          <div className="muted lobby-level-note" data-testid="live-feedback-note">
+            Your browser&rsquo;s speech service turns your voice into text while you play. Legatum uploads only the text, with the game. Nearby voices can be picked up; pause anytime from the HUD.
+          </div>
+        )}
         {/* The phone setup has no seat-type select: watching an all-AI game is chosen here instead. */}
         {phone && onChange && lobby.mode === 'solo' && (
           <Segmented label="Your seat" value={lobby.slots[0]?.kind === 'ai' ? 'Watch' : 'Play'} options={[

@@ -15,11 +15,11 @@ describe('game settings', () => {
     expect(renderToStaticMarkup(createElement(Victory, { lobby }))).toContain(`the most VP at turn ${RULES.defaultTurnLimit} wins.`);
   });
 
-  it('keeps coach questions and the map seed in a closed Advanced section', () => {
+  it('keeps live game feedback and the map seed in a closed Advanced section', () => {
     const html = renderToStaticMarkup(createElement(Settings, { lobby: newLobby('solo', '42'), onChange: () => {} }));
     const adv = html.slice(html.indexOf('<details class="lobby-advanced"'));
     expect(adv).toMatch(/^<details class="lobby-advanced">/);
-    expect(adv).toContain('aria-label="Coach questions"');
+    expect(adv).toContain('aria-label="Live game feedback"');
     expect(adv).toContain('aria-label="Map seed"');
   });
 

@@ -20,19 +20,12 @@ import type {
 } from './types';
 
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
-import type { WhyCategory, WhyQuestion } from './why';
 
 export interface EndTurnAsyncOptions {
   /** Player seats to read PlayerViews for after resolution (ignored when `observerView` is true). */
   viewsFor?: number[];
   /** Read the omniscient observer view instead of per-seat views. */
   observerView?: boolean;
-  /** Optional coach review to evaluate inside the Worker before resolving the turn. */
-  why?: {
-    player: number;
-    orders: Order[];
-    asked: { keys: string[]; last: [number, WhyCategory] | null; skipped?: WhyCategory[] };
-  };
   /** Optional play-time telemetry recorded on the engine before saving. */
   turnTime?: { turn: number; endedAt: string; activeSeconds: number; era: number; sessionId: string; workloadJson?: string };
   /** Optional frame telemetry recorded on the engine before saving. */
@@ -48,8 +41,6 @@ export interface EndTurnAsyncResult {
   views: PlayerView[];
   save: string | null;
   saveError?: string | null;
-  whyQuestion?: WhyQuestion | null;
-  whyError?: string | null;
   archive?: string | null;
   publicArchive?: string | null;
 }

@@ -1,14 +1,8 @@
 // Typed RPC bridge to the WASM Web Worker (`wasmWorker.ts`).
 //
-// Runs heavy engine work (AI planning, turn resolution, full-state save serialization, and
-// coach review) off the browser's main thread. Falls back cleanly when `Worker` is unavailable
+// Runs heavy engine work (AI planning, turn resolution, and full-state save serialization)
+// off the browser's main thread. Falls back cleanly when `Worker` is unavailable
 // (Node/Vitest) or construction fails (e.g. restricted CSP).
-
-export interface WorkerWhyRequest {
-  player: number;
-  ordersJson: string;
-  askedJson: string;
-}
 
 export interface WorkerTurnTime {
   turn: number;
@@ -23,7 +17,6 @@ export interface WorkerEndTurnRequest {
   humanOrdersJson: string;
   viewsFor: number[];
   observerView?: boolean;
-  why?: WorkerWhyRequest;
   turnTime?: WorkerTurnTime;
   frameTimeJson?: string;
   includeArchive?: boolean;
@@ -35,8 +28,6 @@ export interface WorkerEndTurnResponse {
   save: string | null;
   saveError?: string | null;
   viewsJson: string[];
-  whyJson?: string | null;
-  whyError?: string | null;
   archiveJson?: string | null;
   publicArchiveJson?: string | null;
 }

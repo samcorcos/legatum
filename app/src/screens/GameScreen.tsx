@@ -63,10 +63,7 @@ const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
 );
-const MemoWhyCard = lazyPanel(
-  () => useGame((s) => !!s.whyQuestion && !s.whyHidden),
-  () => import('../ui/WhyCard').then((m) => ({ default: m.WhyCard })),
-);
+import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
 import { Minimap } from '../map/Minimap';
 import { usePhoneLayout } from '../ui/usePhoneLayout';
@@ -311,7 +308,7 @@ export function GameScreen() {
       {!observerActive && <MemoAdvisor />}
       {!observerActive && <PhoneNextBuildRing />}
       <MemoObserverBar />
-      {!observerActive && <MemoWhyCard />}
+      {!observerActive && <LiveFeedbackPill />}
       <BusyOverlay />
       {credentialRejected ? (
         <div className="conn-banner">

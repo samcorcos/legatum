@@ -12,7 +12,6 @@ import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
 import { registerLiveView, type LiveViewEngine } from './settlement';
-import type { WhyCategory, WhyQuestion } from './why';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
 import type {
@@ -70,7 +69,6 @@ interface WasmGame {
   training_step?(maxRollouts: number, elapsedMs: number): string;
   training_finish?(elapsedMs: number): string;
   training_game_id?(): string;
-  why_review?(player: number, ordersJson: string, askedJson: string): string;
   suggest_deal_gold?(from: number, to: number, kind: string, goldPerTurn?: number): string;
   suggest_trade_gold?(from: number, to: number, kind: string, goldPerTurn?: number, resourcesJson?: string): string;
   free?(): void;
@@ -327,10 +325,6 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(this.g.training_finish!(elapsedMs));
   }
   trainingGameId(): string { return this.g.training_game_id?.() ?? 'unknown'; }
-  /** Coach questions: what Hard would have ordered in his seat, compared with his orders. */
-  whyReview(player: number, orders: Order[], asked: { keys: string[]; last: [number, WhyCategory] | null; skipped?: WhyCategory[] }): { question: WhyQuestion | null; candidates: WhyQuestion[]; hard_orders: Order[] } {
-    return JSON.parse(this.g.why_review!(player, JSON.stringify(orders), JSON.stringify(asked)));
-  }
 
   settlementSites(view: PlayerView, unit: number, reserved: Hex[]): SettlementScore[] {
     const livePlayer = this.isLiveView(view);
@@ -449,11 +443,6 @@ export class WasmClient implements GameClient, TrainingEngine {
       humanOrdersJson: JSON.stringify(humanOrders),
       viewsFor: options.viewsFor ?? [0],
       observerView: options.observerView,
-      why: options.why ? {
-        player: options.why.player,
-        ordersJson: JSON.stringify(options.why.orders),
-        askedJson: JSON.stringify(options.why.asked),
-      } : undefined,
       turnTime: options.turnTime,
       frameTimeJson: options.frameTime ? JSON.stringify(options.frameTime) : undefined,
       includeArchive: options.includeArchive,
@@ -487,32 +476,17 @@ export class WasmClient implements GameClient, TrainingEngine {
         registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
       }
     }
-    let whyQuestion: WhyQuestion | null = null;
-    if (res.whyJson) {
-      whyQuestion = (JSON.parse(res.whyJson) as { question: WhyQuestion | null }).question;
-    }
     return {
       result,
       views,
       save: res.save,
       saveError: null,
-      whyQuestion,
-      whyError: res.whyError ?? null,
       archive: res.archiveJson ?? null,
       publicArchive: res.publicArchiveJson ?? null,
     };
   }
 
   private endTurnSyncFallback(humanOrders: Record<number, Order[]>, options: EndTurnAsyncOptions): EndTurnAsyncResult {
-    let whyQuestion: WhyQuestion | null = null;
-    let whyError: string | null = null;
-    if (options.why && typeof this.g.why_review === 'function') {
-      try {
-        whyQuestion = this.whyReview(options.why.player, options.why.orders, options.why.asked).question;
-      } catch (e) {
-        whyError = e instanceof Error ? e.message : String(e);
-      }
-    }
     const result = this.endTurn(humanOrders);
     if (options.turnTime) {
       try {
@@ -536,7 +510,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     }
     const archive = options.includeArchive || result.finished ? this.archive() : null;
     const publicArchive = options.includePublicArchive || result.finished ? this.publicArchive() : null;
-    return { result, views, save, saveError, whyQuestion, whyError, archive, publicArchive };
+    return { result, views, save, saveError, archive, publicArchive };
   }
 
   cachedSave(): string | null {

@@ -289,7 +289,7 @@ describe('AI-vs-AI Observer Mode', () => {
 
     const obs = setSlot(solo, 0, { kind: 'ai' });
     expect(obs.observer).toBe(true);
-    expect(obs.training).toBe(false);
+    expect(obs.liveFeedback).toBe(false);
     expect(obs.slots[0].kind).toBe('ai');
     expect(obs.slots[0].name).toBe('AI 1');
     expect(problems(obs)).toEqual([]);

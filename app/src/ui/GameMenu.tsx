@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { currentCampaign, hostedSaveText, saveFile, useGame, type SaveFile } from '../store';
+import { currentCampaign, hostedSaveText, isReadOnlyObserver, saveFile, useGame, type SaveFile } from '../store';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
 import { SettingsDialog } from './SettingsDialog';
@@ -13,6 +13,8 @@ import { loadErrorMessage, parseSaveFile } from '../saveErrors';
 import { exportRetainedHistories } from '../platform/archive';
 import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
+import { speechRecognitionSupported } from '../liveFeedback';
+import { usePhoneLayout } from './usePhoneLayout';
 
 export function saveGameToFile() {
   const { client, views } = useGame.getState();
@@ -71,6 +73,10 @@ export function GameMenu() {
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
   // God view hides the top bar's Research slot (and T), so the menu is its way into the read-only tree.
   const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const readOnly = useGame(isReadOnlyObserver);
+  const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
+  const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
+  const phone = usePhoneLayout();
   const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
     ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
   const onlineConnected = useGame((s) => s.net?.conn === 'open');
@@ -155,6 +161,16 @@ export function GameMenu() {
             </button>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
+          {!phone && !readOnly && speechRecognitionSupported() && (
+            <button
+              role="menuitemcheckbox"
+              aria-checked={liveFeedbackEnabled}
+              data-testid="menu-live-feedback"
+              onClick={() => { setLiveFeedbackEnabled(!liveFeedbackEnabled); setOpen(false); }}
+            >
+              Live game feedback · {liveFeedbackEnabled ? 'On' : 'Off'}
+            </button>
+          )}
           <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play <span className="menu-key">(?)</span></button>
           {godView && <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research</button>}
           <hr />

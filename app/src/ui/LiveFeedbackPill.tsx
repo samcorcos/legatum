@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  INITIAL_LIVE_FEEDBACK_SNAPSHOT,
+  createLiveFeedbackController,
+  makeFeedbackEntry,
+  type LiveFeedbackController,
+  type LiveFeedbackFocus,
+  type LiveFeedbackSnapshot,
+} from '../liveFeedback';
+import { useGame } from '../store';
+import { usePhoneLayout } from './usePhoneLayout';
+import './liveFeedback.css';
+
+function currentFocus(): LiveFeedbackFocus | undefined {
+  const s = useGame.getState();
+  const v = s.views?.[s.seat];
+  const focus: LiveFeedbackFocus = {};
+  if (s.techOpen) focus.panel = 'tech';
+  else if (s.reportOpen) focus.panel = 'report';
+  else if (s.citiesOpen) focus.panel = 'cities';
+  else if (s.diplomacyOpen) focus.panel = s.diplomacyTeam !== null ? `diplomacy:${s.diplomacyTeam}` : 'diplomacy';
+  else if (s.selection?.kind === 'unit') {
+    focus.selection = `unit:${s.selection.id}`;
+    focus.panel = 'unit';
+    const u = v?.units.find((x) => x.id === s.selection!.id);
+    if (u) focus.hex = [u.pos.q, u.pos.r];
+  } else if (s.selection?.kind === 'city') {
+    focus.selection = `city:${s.selection.id}`;
+    focus.panel = 'city';
+    const c = v?.cities.find((x) => x.id === s.selection!.id);
+    if (c) focus.hex = [c.pos.q, c.pos.r];
+  } else if (s.selection?.kind === 'air') {
+    focus.selection = `air:${s.selection.id}`;
+    focus.panel = 'air';
+  }
+  return Object.keys(focus).length ? focus : undefined;
+}
+
+const keepMapFocus = (e: React.MouseEvent) => e.preventDefault();
+
+/**
+ * Unmistakable, non-intrusive HUD pill shown only when opt-in Live Game Feedback is enabled (#1888).
+ * Red dot is driven strictly by Web Speech onstart/onend/onerror; 3-bar indicator animates on
+ * onspeechstart/onspeechend; buttons never steal keyboard focus or hotkeys.
+ */
+export function LiveFeedbackPill() {
+  const phone = usePhoneLayout();
+  const enabled = useGame((s) => s.liveFeedbackEnabled);
+  const entries = useGame((s) => s.liveFeedback);
+  const addEntry = useGame((s) => s.addLiveFeedback);
+  const deleteLast = useGame((s) => s.deleteLastLiveFeedback);
+  const [snap, setSnap] = useState<LiveFeedbackSnapshot>(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
+  const ctrlRef = useRef<LiveFeedbackController | null>(null);
+
+  useEffect(() => {
+    if (phone || !enabled) {
+      ctrlRef.current?.stop();
+      ctrlRef.current = null;
+      setSnap(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
+      return;
+    }
+    const ctrl = createLiveFeedbackController({
+      onState: setSnap,
+      onFinalText: (text) => {
+        const s = useGame.getState();
+        const turn = s.views?.[s.seat]?.turn ?? 0;
+        const entry = makeFeedbackEntry(turn, text, currentFocus());
+        if (entry) addEntry(entry);
+      },
+    });
+    ctrlRef.current = ctrl;
+    ctrl.start();
+    return () => {
+      ctrl.stop();
+      if (ctrlRef.current === ctrl) ctrlRef.current = null;
+    };
+  }, [phone, enabled, addEntry]);
+
+  if (phone || !enabled) return null;
+
+  const last = entries.length ? entries[entries.length - 1] : null;
+  const listening = snap.status === 'listening';
+  const paused = snap.status === 'paused';
+  const errored = snap.status === 'error';
+  const dotClass = listening ? 'live' : errored ? 'err' : 'paused';
+
+  const caption = errored
+    ? (snap.error ?? 'Speech stopped')
+    : paused
+      ? 'Paused'
+      : snap.status === 'restarting'
+        ? 'Reconnecting…'
+        : snap.status === 'starting'
+          ? 'Starting mic…'
+          : snap.interim
+            ? snap.interim
+            : last
+              ? `T${last.turn} · ${last.text}`
+              : 'Listening — speak anytime';
+
+  const dotLabel = listening ? 'Recording live feedback' : errored ? 'Mic stopped' : paused ? 'Live feedback paused' : 'Connecting microphone';
+
+  return (
+    <aside className="lf-pill" data-testid="live-feedback-pill" data-status={snap.status} aria-label="Live game feedback">
+      <span className={`lf-dot ${dotClass}`} title={dotLabel} aria-hidden="true" />
+      <span className={`lf-bars${listening && snap.speaking ? ' speaking' : ''}`} aria-hidden="true">
+        <i /><i /><i />
+      </span>
+      <span className={`lf-caption${snap.interim ? ' interim' : ''}${errored ? ' err' : ''}`} data-testid="live-feedback-caption" title={caption}>
+        {caption}
+      </span>
+      <span className="lf-controls">
+        {errored ? (
+          <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => ctrlRef.current?.retry()}>
+            Retry
+          </button>
+        ) : (
+          <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus}
+            onClick={() => (paused ? ctrlRef.current?.resume() : ctrlRef.current?.pause())}>
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+        )}
+        {last && (
+          <button type="button" className="lf-btn quiet" tabIndex={-1} onMouseDown={keepMapFocus}
+            onClick={() => deleteLast()} title="Delete last captured line">
+            Delete last
+          </button>
+        )}
+      </span>
+    </aside>
+  );
+}

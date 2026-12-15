@@ -29,15 +29,16 @@ export const isAstraPlaytestPage = (): boolean =>
 export const isHistoryCheckpoint = (turnsEnded: number): boolean => turnsEnded <= 5 || turnsEnded % 5 === 0;
 
 /**
- * The record to keep and upload: names removed when uploads are on, the player's coach-question answers added as
- * `coach_answers`, the times the player went back to an earlier turn as `rewinds` (store.ts Rewind: the tape
- * holds only the line kept, so analysis learns nothing from the turns discarded), and the compact zero-PII
- * performance summary as `perf` (perfTelemetry.ts). Only this upload copy carries them: the engine's `Recording`
- * refuses unknown keys, so exports and anything fed back to the engine strip them (archive.ts).
+ * The record to keep and upload: names removed when uploads are on, opt-in live game feedback narration
+ * added as `live_feedback` (#1888), the times the player went back to an earlier turn as `rewinds`
+ * (store.ts Rewind: the tape holds only the line kept, so analysis learns nothing from the turns discarded),
+ * and the compact zero-PII performance summary as `perf` (perfTelemetry.ts). Only this upload copy carries
+ * them: the engine's `Recording` refuses unknown keys, so exports and anything fed back to the engine strip
+ * them (archive.ts).
  */
 export function historyToRecord(
   client: { archive(): string; publicArchive?(): string },
-  answers: readonly unknown[] = [],
+  liveFeedback: readonly unknown[] = [],
   rewinds: readonly unknown[] = [],
   perf?: PerfSummary | null,
   playtest?: typeof ASTRA_PLAYTEST,
@@ -45,14 +46,14 @@ export function historyToRecord(
   if (playtest === ASTRA_PLAYTEST) return JSON.stringify({ ...JSON.parse(client.archive()), playtest });
   if (!uploadsGames()) return client.archive();
   const json = client.publicArchive ? client.publicArchive() : client.archive();
-  if (!answers.length && !rewinds.length && !perf) return json;
+  if (!liveFeedback.length && !rewinds.length && !perf) return json;
   const record = JSON.parse(json) as { metadata?: { game_id?: unknown } };
   // Earlier visits on this device that never finished loading belong to one game, in all of its checkpoints.
   const gameId = record.metadata?.game_id;
   const prior = perf && typeof gameId === 'string' ? priorLoadsFor(gameId) : null;
   return JSON.stringify({
     ...record,
-    ...(answers.length ? { coach_answers: answers } : {}),
+    ...(liveFeedback.length ? { live_feedback: liveFeedback } : {}),
     ...(rewinds.length ? { rewinds } : {}),
     ...(perf ? { perf: prior ? { ...perf, prior } : perf } : {}),
   });

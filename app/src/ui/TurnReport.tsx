@@ -15,7 +15,6 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { usePhoneLayout } from './usePhoneLayout';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
-import './why.css';
 
 /** Never colour alone: each tone has a mark and words for screen readers. */
 const TONE_MARK: Record<Tone, { label: string }> = {
@@ -66,32 +65,6 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
       {!touch && <Kbd>L</Kbd>}
       {phone && <span className="phone-turn-chev" aria-hidden="true">›</span>}
     </button>
-  );
-}
-
-/**
- * The coach's question, at the top of the latest report: a waiting one reopens its card (Esc only
- * hides it), and the last one he skipped can still be answered (user, 2026-11-21).
- */
-export function CoachLine() {
-  const waiting = useGame((s) => s.whyQuestion);
-  const recent = useGame((s) => s.whyRecent);
-  const showWhy = useGame((s) => s.showWhy);
-  const question = waiting ?? recent?.question;
-  if (!question) return null;
-  const status = waiting ? 'Waiting for your answer.' : recent!.outcome === 'skipped' ? 'You skipped it.' : 'You answered it.';
-  const action = waiting ? 'Answer' : recent!.outcome === 'skipped' ? 'Answer now' : null;
-  return (
-    <div className="report-group report-coach" data-category="coach" data-testid="report-coach">
-      <div className="report-cat"><span className="why-mark" aria-hidden="true">?</span><span>Coach question</span></div>
-      <div className="rline neutral">
-        <p className="report-coach-text">{question.text}</p>
-        <div className="report-coach-foot">
-          <span className="muted">{status}</span>
-          {action && <button className="btn quiet report-coach-open" onClick={showWhy} data-testid="report-coach-open">{action}</button>}
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -222,7 +195,6 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
       <div className="report-body">
-        {isLatest && <CoachLine />}
         {shownGroups.length === 0 && (
           <div className="muted report-empty">{filter === 'all' && hiddenCount === 0 ? `Nothing happened on turn ${report.turn}.` : 'Nothing to report with these filters.'}</div>
         )}

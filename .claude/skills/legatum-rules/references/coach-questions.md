@@ -1,9 +1,10 @@
-# Coach questions
+# Coach questions (superseded by Live game feedback, #1888)
 
-Part of the Legatum rules reference (index: `index.md`). Answers: What does the app-side Coach questions option do (no rules change)?
-Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
+Part of the Legatum rules reference (index: `index.md`).
 
-## Coach questions (designer, 2026-11-15; app-side, no rules change)
+> **Superseded (2026-12-15, #1888):** The app-side Coach questions UI (`WhyCard.tsx`, `why.ts`, `lobby.training`) has been replaced by opt-in **Live game feedback** (`app/src/liveFeedback.ts`, `app/src/ui/LiveFeedbackPill.tsx`): continuous browser Web Speech narration on desktop that displays a live recording pill (red dot driven strictly by `onstart`/`onend`/`onerror`, 3-bar speaking indicator, live caption, Pause/Resume, Delete last) and attaches finalized `{ turn, ts, text, focus? }` notes to the uploaded game archive under `live_feedback` (capped at 2,000 entries, stripped on export/replay). Legacy `coach_answers` remains readable by `tools/games/analyse_games.py` for historical archives. The separate `?training=1` AI research tool (`crates/ai/src/training.rs`, `app/src/training.ts`) is unchanged.
+
+## Historical: Coach questions (designer, 2026-11-15; app-side, no rules change)
 
 An option at game setup ("Coach questions" in the lobby's collapsed Advanced settings section, off by default, sets the AI level to Hard). It changes no rule, no order and no state hash. It is kept in the app's save wrapper (`SaveFile.why`: the toggle, asked keys, last question and skipped categories), not in the game state. It is separate from the "Training" AI level (the battle search for AI seats, `crates/ai/src/training.rs`).
 

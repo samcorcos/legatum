@@ -130,9 +130,6 @@ function makeFakeGameClass() {
     record_turn_time() {}
     record_frame_time() {}
     fork_archive() {}
-    why_review() {
-      return JSON.stringify({ question: { key: 'q1', category: 'combat', prompt: 'Why?' }, candidates: [], hard_orders: [] });
-    }
     free() { counts.freed++; }
   }
 
@@ -224,11 +221,9 @@ describe('WasmClient with Worker bridge & autosave caching', () => {
       viewsFor: [0],
       includeArchive: true,
       includePublicArchive: true,
-      why: { player: 0, orders: [], asked: { keys: [], last: null } },
     });
     expect(res.result.turn).toBe(10);
     expect(res.views[0].turn).toBe(11);
-    expect(res.whyQuestion?.key).toBe('q1');
     expect(workerSide.counts.endTurns).toBe(1);
     expect(mainSide.counts.endTurns).toBe(0);
 
