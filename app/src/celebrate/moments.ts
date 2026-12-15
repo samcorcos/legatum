@@ -722,15 +722,16 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       }
       // The fall of Constantinople: the capital and every other city of an empire taken at once.
       case 'CapitalFell': {
-        const names = [e.capital, ...e.cities].map(cityName);
+        const extra = e.cities.length;
         const gain = team.has(e.captor) && !team.has(e.player);
         const loss = team.has(e.player) && !team.has(e.captor);
         if (!gain && !loss) break;
         const who = gain ? e.captor : e.player;
+        const transfer = gain ? ` with ${extra} more ${extra === 1 ? 'city' : 'cities'}` : ' with every other city of yours';
         push(i, who, { tier: 'major', at: cities.get(e.capital)?.pos ?? null, title: cityName(e.capital), kicker: gain ? 'The fall of Constantinople' : 'Constantinople has fallen',
-          effect: gain ? `Taken from ${empire(e.player)} with ${e.cities.length} more ${e.cities.length === 1 ? 'city' : 'cities'}` : `Taken by ${empire(e.captor)}${e.cities.length ? ` with every other city of yours` : ''}`,
+          effect: (gain ? `Taken from ${empire(e.player)}` : `Taken by ${empire(e.captor)}`) + (extra ? transfer : ''),
           lore: gain ? 'One capital, the whole empire.' : 'With the capital, every city fell.',
-          details: [`Cities taken: ${names.join(', ')}.`], deltas: [], loss: !gain, emblem: 'captured' });
+          details: extra ? [`Cities taken: ${[e.capital, ...e.cities].map(cityName).join(', ')}.`] : [], deltas: [], loss: !gain, emblem: 'captured' });
         break;
       }
       case 'CityCaptured': {
