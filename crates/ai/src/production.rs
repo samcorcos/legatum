@@ -6242,6 +6242,10 @@ impl Planner<'_> {
             self.tag_buys("rome_melee");
             return;
         }
+        if self.buy_germany_ruhr_foundry(tally, hold) {
+            self.tag_buys("germany_ruhr");
+            return;
+        }
         // Spend awarded treasury on the named Great Work route before a
         // generic upgrade uses the same city slot. A Work is rarely buyable
         // until several supporting buildings have been completed.
@@ -6392,6 +6396,80 @@ impl Planner<'_> {
             self.buy_surplus_army(tally, reserve);
             self.tag_buys("surplus_army");
         }
+    }
+
+    /// Hard Germany (#1908): when >=4 cities and only 1-2 cities are missing a Ruhr Foundry
+    /// (blocking the +2 live VP goal), immediately Gold-buy the Ruhr Foundry (or its Workshop
+    /// prerequisite) in a safe newly founded/captured city so the goal stays live.
+    fn buy_germany_ruhr_foundry(&mut self, tally: &mut Tally, hold: i32) -> bool {
+        if self.faction != Faction::Germany
+            || self.difficulty != AiDifficulty::Hard
+            || !self.forge_open()
+            || !self.goal_pending()
+            || (self.ctx.own_cities.len() as i32) < data::GERMANY_GOAL_CITIES
+            || self.factories_missing() == 0
+            || self.factories_missing() > 2
+        {
+            return false;
+        }
+        let mut best: Option<(i32, i32, legatum_core::CityId, ProductionItem, i32)> = None;
+        for (ci, city) in self.ctx.own_cities.iter().enumerate() {
+            if self.ctx.threat[ci] > 0
+                || self
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o, Order::BuyItem { city: id, .. } if *id == city.id))
+            {
+                continue;
+            }
+            let Some(detail) = city.detail.as_ref() else {
+                continue;
+            };
+            if detail.resistance > 0 || data::has_building(&detail.buildings, BuildingKind::Forge) {
+                continue;
+            }
+            for target_building in [BuildingKind::Forge, BuildingKind::Workshop] {
+                if target_building == BuildingKind::Workshop
+                    && data::has_building(&detail.buildings, BuildingKind::Workshop)
+                {
+                    continue;
+                }
+                let item = ProductionItem::Building {
+                    building: target_building,
+                };
+                let Some(opt) = detail.options.iter().find(|o| o.item == item) else {
+                    continue;
+                };
+                if opt.buy_block.is_some() || opt.resource_blocker.is_some() {
+                    continue;
+                }
+                let Some(cost) = opt.buy_cost else {
+                    continue;
+                };
+                if self.gold_left - cost < hold || !self.affordable_beyond_runway(cost) {
+                    continue;
+                }
+                let priority = if target_building == BuildingKind::Forge {
+                    2
+                } else {
+                    1
+                };
+                let key = (priority, -cost, city.id, item, cost);
+                if best.as_ref().is_none_or(|b| {
+                    (key.0, key.1, std::cmp::Reverse(key.2)) > (b.0, b.1, std::cmp::Reverse(b.2))
+                }) {
+                    best = Some(key);
+                }
+                break;
+            }
+        }
+        let Some((_, _, city, item, cost)) = best else {
+            return false;
+        };
+        self.gold_left -= cost;
+        self.orders.push(Order::BuyItem { city, item });
+        tally.add(item);
+        true
     }
 
     /// Hard Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future

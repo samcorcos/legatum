@@ -72,6 +72,7 @@ impl Knobs {
             (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
             (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 58, 95, 100, 25),
             (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
+            (Faction::Germany, AiDifficulty::Hard) => Knobs::new(75, 65, 95, 100, 35),
             _ => Self::for_faction(faction),
         }
     }
@@ -141,7 +142,10 @@ mod tests {
             );
         }
         for f in Faction::ALL {
-            if !matches!(f, Faction::Aztecs | Faction::Mongols | Faction::Byzantium) {
+            if !matches!(
+                f,
+                Faction::Aztecs | Faction::Mongols | Faction::Byzantium | Faction::Germany
+            ) {
                 assert_eq!(
                     Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
                     Knobs::for_faction(f)
@@ -173,10 +177,12 @@ mod tests {
             Knobs::for_faction_difficulty(Faction::Byzantium, AiDifficulty::Hard),
             Knobs::new(70, 65, 95, 100, 45)
         );
-        for f in Faction::ALL
-            .into_iter()
-            .filter(|f| !matches!(*f, Faction::Mongols | Faction::Aztecs | Faction::Byzantium))
-        {
+        for f in Faction::ALL.into_iter().filter(|f| {
+            !matches!(
+                *f,
+                Faction::Mongols | Faction::Aztecs | Faction::Byzantium | Faction::Germany
+            )
+        }) {
             assert_eq!(
                 Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
                 Knobs::for_faction(f)
