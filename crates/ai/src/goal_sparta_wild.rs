@@ -148,15 +148,16 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
             .count();
-        let incremental = hard && self.view().turn >= 60 && army_size >= 5;
         let window = goal_actions::retire_window(
             self.view(),
             self.decisions.goal_open_end > 0,
             hard,
         );
+        let incremental_partial = hard && self.view().turn >= 65 && army_size >= 6 && need > 1;
+        let strong_finish = hard && self.view().turn >= 80 && army_size >= 8;
         if need == 0
             || veterans.is_empty()
-            || (!incremental && (veterans.len() < need || !window))
+            || (!incremental_partial && !strong_finish && (veterans.len() < need || !window))
         {
             return;
         }
@@ -166,10 +167,10 @@ impl Planner<'_> {
         }
         let mut veterans = veterans;
         veterans.sort_by_key(|u| (u.level, u.hp, u.id));
-        let limit = if !window && incremental {
-            (army_size.saturating_sub(4)).min(need)
-        } else {
+        let limit = if window || strong_finish {
             veterans.len()
+        } else {
+            (need - 1).min(army_size.saturating_sub(5))
         };
         for u in veterans.into_iter().take(limit) {
             if self.has_acted(u.id) {
