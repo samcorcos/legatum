@@ -283,13 +283,12 @@ it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", a
 });
 
 it('names occupation and pillage on the affected deposit and clears each reason when supply returns', () => {
-  const deposit = { hex: { q: 1, r: 2 }, city: null, mined: true, supply: 3 };
   const row = (blocked: boolean, pillaged: boolean, supply: number) => depositRows(iron({
-    deposits: [{ ...deposit, mined: !pillaged, blocked, pillaged, supply }],
+    deposits: [{ hex: { q: 1, r: 2 }, city: null, mined: !pillaged, blocked, pillaged, supply }],
     supplied: { total: supply, parts: [['Iron', supply]] },
   }), { cities: [] }).parts[0];
   expect(row(true, false, 0)).toEqual(['Iron with a Mine, in your land (occupied by the enemy)', 0]);
-  expect(row(true, true, 0)).toEqual(['Iron, in your land (occupied by the enemy) (pillaged)', 0]);
+  expect(row(true, true, 0)).toEqual(['Iron, in your land (pillaged and occupied by the enemy)', 0]);
   expect(row(false, true, 2)).toEqual(['Iron, in your land (pillaged)', 2]);
   expect(row(false, false, 3)).toEqual(['Iron with a Mine, in your land', 3]);
 });
