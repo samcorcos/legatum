@@ -903,6 +903,8 @@ pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 25);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
+/// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
+pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -913,6 +915,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
         (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
+        (Faction::Celts, AiDifficulty::Hard) => HARD_CELTS_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -929,6 +932,14 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_science_percent", 115),
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
+    (Faction::Celts, "walls_near_enemy_bonus", 150),
+    (Faction::Celts, "second_front_temperament", -50),
+    (Faction::Celts, "settler_open_cities", 6),
+    (Faction::Celts, "settler_chain_priority", 1200),
+    (Faction::Celts, "production_building_percent", 115),
+    (Faction::Celts, "research_science_percent", 115),
+    (Faction::Celts, "research_economy_percent", 110),
+    (Faction::Celts, "surplus_purchase_percent", 140),
     // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
