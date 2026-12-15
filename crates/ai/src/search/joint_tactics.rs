@@ -21,7 +21,7 @@ use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
 use legatum_core::data;
-use legatum_core::forecast::{AttackMode, forecast_attack_mode};
+use legatum_core::forecast::{AttackMode, forecast_attack_mode, ranged_shot_clear};
 use legatum_core::game::blank_game;
 use legatum_core::rng::Rng;
 use legatum_core::rules::units::order_unit;
@@ -484,6 +484,20 @@ impl ViewArena {
             },
             other => other.clone(),
         }
+    }
+
+    /// Whether an arena order can stand in the real game. The arena turns closed neutral land
+    /// into Ocean and gives every unit its moves back, so a shot can look clear there that the
+    /// core refuses: fired from closed foreign land, across a neutral Forest or Mountains, or by
+    /// a unit with no moves left this turn. Shots are checked on the real view.
+    fn shot_ok(&self, view: &PlayerView, o: &Order) -> bool {
+        let Order::RangedAttack { unit, target } = *o else {
+            return true;
+        };
+        view.units
+            .iter()
+            .find(|u| u.id == unit)
+            .is_none_or(|u| u.moves_left > 0 && ranged_shot_clear(view, u, self.to_real(target)))
     }
 
     fn toward(&self, real: Hex) -> Option<Hex> {
@@ -1595,14 +1609,31 @@ pub(crate) fn choose(
         let mut budget = per_theater_budget;
 
         // Stage 1: Evaluate squad restarts on SEARCH_SAMPLES.
-        let restarts = squad_restarts(
+        let mut restarts: Vec<(&'static str, Vec<Order>)> = Vec::new();
+        for (name, cand) in squad_restarts(
             &arena,
             &arena_view,
             theater,
             &hard_unit_orders,
             &pinned_units,
             &fixed_units,
-        );
+        ) {
+            // A shot the real game refuses keeps that unit's Hard order instead.
+            let cand: Vec<Order> = cand
+                .into_iter()
+                .zip(&hard_unit_orders)
+                .map(|(o, hard_o)| {
+                    if arena.shot_ok(view, &o) {
+                        o
+                    } else {
+                        hard_o.clone()
+                    }
+                })
+                .collect();
+            if restarts.is_empty() || !restarts.iter().any(|(_, r)| *r == cand) {
+                restarts.push((name, cand));
+            }
+        }
         let hard_score = eval_candidate(
             &arena.state,
             view.me,
@@ -1655,7 +1686,7 @@ pub(crate) fn choose(
                 if fixed_units.contains(&uid) {
                     return vec![hard_o.clone()];
                 }
-                unit_portfolio(
+                let mut opts = unit_portfolio(
                     &arena,
                     &arena_view,
                     view,
@@ -1664,7 +1695,11 @@ pub(crate) fn choose(
                     hard_o,
                     pinned_units.contains(&uid),
                     preservation,
-                )
+                );
+                // The Hard order stays first; other options must stand in the real game.
+                let mut first = true;
+                opts.retain(|o| std::mem::take(&mut first) || arena.shot_ok(view, o));
+                opts
             })
             .collect();
 
@@ -1960,6 +1995,52 @@ mod tests {
             }),
             "expected melee breach into low-HP city, got {o1:?}, event={e1:?}"
         );
+    }
+
+    /// The arena turns a neutral empire's land into open Ocean, so a Forest there blocks nothing
+    /// in the arena's forecast. The real game refuses that shot, and `shot_ok` must too.
+    #[test]
+    fn arena_shot_across_neutral_forest_is_refused_on_the_real_view() {
+        let city = Hex::new(10, 8);
+        let forest = Hex::new(9, 8);
+        let mut v = ViewBuilder::new(24, 16)
+            .city(9, ENEMY, city, 3)
+            .unit(1, ME, UnitKind::Archer, Hex::new(8, 8))
+            .unit(3, ME, UnitKind::Pikeman, Hex::new(9, 7))
+            .terrain(forest, Terrain::Forest)
+            .owner(forest, PlayerId(3))
+            .build();
+        v.diplomacy.legacy = true;
+        let archer = UnitId(1);
+        assert!(forecast_attack_mode(&v, archer, city, AttackMode::Ranged).is_none());
+
+        let theater = find_theaters(&v)
+            .into_iter()
+            .find(|t| t.units.contains(&archer))
+            .expect("the archer is in a theater");
+        let arena = ViewArena::from_view(&v, &theater, 1);
+        let arena_view = legatum_core::player_view(&arena.state, ME);
+        let target = arena.to_arena(city).unwrap();
+        // The blind spot: in the arena the Forest is Ocean, so the shot forecasts as clear.
+        assert!(forecast_attack_mode(&arena_view, archer, target, AttackMode::Ranged).is_some());
+        let shot = Order::RangedAttack {
+            unit: archer,
+            target,
+        };
+        assert!(!arena.shot_ok(&v, &shot));
+        // Over open ground the same shot stands.
+        let mut open = v.clone();
+        let i = open.index(forest).unwrap();
+        open.tiles[i].terrain = Some(Terrain::Plains);
+        open.tiles[i].owner = None;
+        assert!(arena.shot_ok(&open, &shot));
+        // A unit with no moves left cannot fire, though the arena gives it its moves back.
+        open.units
+            .iter_mut()
+            .find(|u| u.id == archer)
+            .unwrap()
+            .moves_left = 0;
+        assert!(!arena.shot_ok(&open, &shot));
     }
 
     #[test]

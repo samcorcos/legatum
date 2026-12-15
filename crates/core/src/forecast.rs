@@ -642,6 +642,32 @@ fn air_defence_forecast(
     })
 }
 
+/// Whether the viewer's own unit `att` can fire at `target` from where it stands, by the
+/// shooter-side checks resolution makes (`rules::battle::ranged_reach`): not in closed foreign
+/// territory, not embarked, a ranged attack, in range and a clear line of sight. It ignores what
+/// stands on `target`, so a shot at a rival declared on this same turn still counts.
+pub fn ranged_shot_clear(view: &PlayerView, att: &crate::view::UnitView, target: Hex) -> bool {
+    let Some(tile) = view.tile(att.pos) else {
+        return false;
+    };
+    view.passage_allowed(att.owner, att.kind, tile.owner)
+        && att.pos != target
+        && att.ranged > 0
+        && (crate::data::unit_class(att.kind) == Some(crate::UnitClass::Air)
+            || tile.terrain != Some(Terrain::Coast))
+        && (crate::data::has_unlimited_air_range(att.kind) || att.pos.distance(target) <= att.range)
+        && los::ranged_clear_with_tech(
+            att.kind,
+            view.research.known.contains(&TechId::Steel),
+            view.cities
+                .iter()
+                .any(|c| c.owner == att.owner && c.pos == att.pos && c.walls),
+            att.pos,
+            target,
+            |h| view.tile(h).and_then(|t| t.terrain),
+        )
+}
+
 /// Forecast the specified attack mode using only the player's view and the same combat math
 /// as resolution. Melee assumes the unit reaches the target; it does not predict pathfinding or
 /// simultaneous moves. Ranged returns None if the unit cannot shoot the target at this distance.
@@ -673,23 +699,7 @@ pub fn forecast_attack_mode(
         return None;
     }
     let ranged = mode == AttackMode::Ranged;
-    if ranged
-        && (att.ranged <= 0
-            || (crate::data::unit_class(att.kind) != Some(crate::UnitClass::Air)
-                && view.tile(att.pos).and_then(|t| t.terrain) == Some(Terrain::Coast))
-            || (!crate::data::has_unlimited_air_range(att.kind)
-                && att.pos.distance(target) > att.range)
-            || !los::ranged_clear_with_tech(
-                att.kind,
-                view.research.known.contains(&TechId::Steel),
-                view.cities
-                    .iter()
-                    .any(|c| c.owner == att.owner && c.pos == att.pos && c.walls),
-                att.pos,
-                target,
-                |h| view.tile(h).and_then(|t| t.terrain),
-            ))
-    {
+    if ranged && !ranged_shot_clear(view, &att, target) {
         return None;
     }
 
