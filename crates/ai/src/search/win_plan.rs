@@ -1031,7 +1031,10 @@ fn refine_gold_spending(
         220
     };
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
-    if available_gold >= 380 && ctx.threatened_cities == 0 {
+    let germ_goal_open = faction == legatum_core::Faction::Germany
+        && !view.faction_goal.as_ref().is_some_and(|g| g.done);
+    let min_econ_gold = if germ_goal_open { 260 } else { 380 };
+    if available_gold >= min_econ_gold && ctx.threatened_cities == 0 {
         let base_prob = i64::from(base.win_prob_bps());
         let mut best_bldg: Option<(i64, i32, legatum_core::CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
@@ -1098,7 +1101,7 @@ fn refine_gold_spending(
                 }
                 let mut roi = delta_bps * 1000 / i64::from(cost.max(1));
                 if germ_forge_rush {
-                    roi = roi * 2;
+                    roi *= 3;
                 }
                 if stats.yields.science > 0 && posture == WinPosture::ScienceSprint {
                     roi = roi * 130 / 100;

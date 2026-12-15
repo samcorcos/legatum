@@ -3478,7 +3478,12 @@ impl Planner<'_> {
             let research_done = self.view().research.known.len() >= legatum_core::TechId::ALL.len();
             if self.no_gold() {
                 Science
-            } else if self.view().economy.gold_per_turn.total <= 0 || research_done {
+            } else if self.view().economy.gold_per_turn.total <= 0
+                || research_done
+                || (self.faction == Faction::Germany
+                    && self.difficulty == AiDifficulty::Hard
+                    && self.view().economy.gold < 1200)
+            {
                 Gold
             } else {
                 Science
