@@ -599,14 +599,14 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   });
 }
 
-function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
+function unitHpBeforeBattle(e: Battle, unitId: number, owner: PlayerId | undefined, ctx: ReportContext): number | null {
   const events = ctx.events ?? [];
   if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
   const idx = events.indexOf(e);
   if (idx > 0) {
     for (let i = idx - 1; i >= 0; i--) {
       const prev = events[i];
-      if (prev.type === 'SpartaKillHeal') return null;
+      if (prev.type === 'SpartaKillHeal' && (owner === undefined || prev.player === owner)) return null;
       if (prev.type !== 'Battle') continue;
       if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId) return prev.defender_hp_after;
       if (typeof prev.attacker === 'number' && prev.attacker === unitId) return prev.attacker_hp_after;
@@ -629,12 +629,12 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
   const from = battleFrom(e, mine);
   const where = battleWhere(ctx, e.at);
-  const defBeforeHp = d.kind === 'Unit' ? unitHpBeforeBattle(e, d.unit, ctx) : null;
+  const defBeforeHp = d.kind === 'Unit' ? unitHpBeforeBattle(e, d.unit, d.owner, ctx) : null;
   const omitDefDebit = d.kind === 'Unit' && e.defender_hp_after <= 0 && defBeforeHp === null;
   const shownDefDamage = defBeforeHp !== null && e.defender_hp_after <= 0
     ? Math.min(e.damage_to_defender, Math.max(0, defBeforeHp))
     : e.damage_to_defender;
-  const atkBeforeHp = !e.ranged ? unitHpBeforeBattle(e, e.attacker, ctx) : null;
+  const atkBeforeHp = !e.ranged ? unitHpBeforeBattle(e, e.attacker, e.attacker_owner, ctx) : null;
   const omitAtkDebit = !e.ranged && e.attacker_hp_after <= 0 && atkBeforeHp === null;
   const shownAtkDamage = atkBeforeHp !== null && e.attacker_hp_after <= 0
     ? Math.min(e.damage_to_attacker, Math.max(0, atkBeforeHp))
