@@ -230,6 +230,8 @@ export interface RenderInput {
   /** The selected unit is destroyed by city fire before anyone moves: fade the route and omit turn numerals (#1632 item 11). */
   pathDoomed?: boolean;
   pathUnreachable: Hex | null;
+  /** True when the path preview is a touch tap-1 preview awaiting tap-2 confirm. */
+  pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
   pendingLines: { from: Hex; to: Hex; attack: boolean }[];
@@ -2259,8 +2261,29 @@ export function drawRoute(
       if (!st.endsTurn) continue;
       const p = P(st.hex);
       const F = FONTS[look];
+      const confirmEnd = !!inp.pathConfirm && st === path[path.length - 1];
       ctx.lineWidth = 1.2;
-      {
+      if (confirmEnd) {
+        // Touch tap-1 destination: inverted solid-ink roundel + concentric tap-again ring (static under reduced motion).
+        const breath = inp.pulseTime != null ? 0.5 + 0.5 * Math.sin(inp.pulseTime / 360) : 0.4;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 15 + breath * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.48 - breath * 0.2;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 12.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = S.ink.markerFill;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.font = `700 13px ${F.display}`;
+        ctx.fillStyle = S.ink.markerFill;
+      } else {
         ctx.beginPath();
         ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
         ctx.fillStyle = S.ink.markerFill;
@@ -2273,8 +2296,8 @@ export function drawRoute(
         ctx.lineWidth = 0.6;
         ctx.stroke();
         ctx.font = `700 13px ${F.display}`;
+        ctx.fillStyle = color;
       }
-      ctx.fillStyle = color;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(roman(st.turn), p.x, p.y + 1);
@@ -2284,8 +2307,8 @@ export function drawRoute(
   }
   ctx.restore();
   if (!S.ink.routeDash || inp.pathDoomed) return null;
-  // Everything the route draws: the line and its shadow, and the turn roundels (radius 11).
-  const pad = 14;
+  // Everything the route draws: the line and its shadow, and the turn roundels (plus outer tap-again ring on touch confirm).
+  const pad = inp.pathConfirm ? 22 : 14;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
   return { x: x0, y: y0, w: Math.max(...xs) + pad - x0, h: Math.max(...ys) + pad - y0 };

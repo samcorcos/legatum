@@ -1286,6 +1286,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         selectedCity: f.selection?.kind === 'city' ? f.selection.id : null,
         path: f.pathInfo?.steps ?? null,
         pathAttack: f.pathAttack,
+        pathConfirm: f.anchoringPreview,
         pathDoomed: f.pathDoomed,
         pathUnreachable: f.pathInfo?.unreachable ?? null,
         pathRisk: f.pathInfo?.risk?.hex ?? null,
