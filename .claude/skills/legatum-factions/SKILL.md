@@ -5,7 +5,7 @@ description: This skill should be used whenever designing, reviewing, balancing,
 
 # Legatum faction design
 
-Factions carry most of Legatum's flavour. Load `legatum-rules` (what is possible) and `legatum-design` (general philosophy) alongside this skill. Decisions of record live in the design doc's decisions log; this skill holds the method and the current state.
+Factions carry most of Legatum's flavour. Load `legatum-rules` (what is possible) and `legatum-design` (general philosophy) alongside this skill. Decisions of record live in the design doc's decisions log (`docs/design/decisions/`); this skill holds the method and the current state.
 
 ## The method
 1. **Start from the story.** Who are they, and what would they obviously be good and bad at? Every rule must read as obvious from the story. Rejected for failing this: hills for Celts; "+50% unit cost until Steam" for Germany; "+30 per unit" ("just inflation").

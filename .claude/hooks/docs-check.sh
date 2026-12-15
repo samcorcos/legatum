@@ -2,8 +2,8 @@
 # Stop hook: when the user's latest message looks like a decision, preference, rejection or
 # correction and no skill, memory, CLAUDE.md or human-reasoning doc changed while answering it,
 # block once so Claude records it (CLAUDE.md "Recording what we learn"). Fires at most once per
-# user message; the design doc decisions log can't be fingerprinted here, so a one-line
-# "recorded in the design doc" or "nothing to record" answer is enough to finish.
+# user message; a new decision file under docs/design/decisions/ counts as recording it, and a
+# one-line "nothing to record" answer is enough to finish.
 # It must never fail a session: without jq, python3 or a hash tool (shasum or sha256sum) it exits 0 silently.
 trap 'exit 0' ERR
 set -uo pipefail
@@ -68,7 +68,7 @@ PY
 )
 
 fp=$( {
-  find .claude/skills CLAUDE.md docs/playtests/human-reasoning.md docs/learnings.md docs/learnings "$memory_dir" \
+  find .claude/skills CLAUDE.md docs/playtests/human-reasoning.md docs/learnings.md docs/learnings docs/design/decisions "$memory_dir" \
     -type f \( -name '*.md' -o -name '*.json' \) 2>/dev/null | sort | while IFS= read -r f; do digest "$f"; done
 } | digest | cut -d' ' -f1)
 
@@ -83,5 +83,5 @@ printf '%s %s\n' "$msg_id" "$fp" > "$state_file"
 
 jq -n '{
   decision: "block",
-  reason: "The user'"'"'s last message reads like a decision, preference, rejection or correction, and no skill, memory, CLAUDE.md or human-reasoning doc changed while answering it. Record it where it belongs (design doc decisions log; legatum-design / legatum-factions / legatum-ui / legatum-art / legatum-workflow / legatum-rules skill; memory; docs/playtests/human-reasoning.md for playtest reasoning). If it is already recorded or nothing needs recording, say so in one line and finish."
+  reason: "The user'"'"'s last message reads like a decision, preference, rejection or correction, and no skill, memory, CLAUDE.md or human-reasoning doc changed while answering it. Record it where it belongs (design doc decisions log, a new file under docs/design/decisions/; legatum-design / legatum-factions / legatum-ui / legatum-art / legatum-workflow / legatum-rules skill; memory; docs/playtests/human-reasoning.md for playtest reasoning). If it is already recorded or nothing needs recording, say so in one line and finish."
 }'

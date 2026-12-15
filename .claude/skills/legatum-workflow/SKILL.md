@@ -80,7 +80,7 @@ Current rules only, one line each with the date and who. Detail, the user's full
 - Never idle the AI work while waiting for a playtest (user, 2026-10-29/30). Long paid runs show interim evidence (user, 2026-10-09).
 - When he says stop, stop agents and schedules at once and say what is still running and why (user, 2026-11-21).
 - Promises to him go on a GitHub Issue in the same turn (user, 2026-10-10; old `docs/status/tracker.md` superseded by GitHub Issues).
-- Record as you go: design decisions to the design doc's decisions log; durable learnings to the `docs/learnings.md` digest (each new entry is its own file, `docs/learnings/<YYYY-MM>/<DD>-<slug>.md`); rules to the `legatum-rules` references; preferences to the matching skill.
+- Record as you go: design decisions to the decisions log as their own file, `docs/design/decisions/<YYYY-MM>/<DD>-<slug>.md`; durable learnings to the `docs/learnings.md` digest (each new entry is its own file, `docs/learnings/<YYYY-MM>/<DD>-<slug>.md`); rules to the `legatum-rules` references; preferences to the matching skill.
 - Anything blocked on the user goes on a decision card, never only in a plain message: only a card shows the thread as waiting. A plain-text ask once left a thread looking idle for 15 hours (2026-11-25). The coordinator's catch-up checks every open thread for unanswered asks without a card.
 
 ## Model routing (cheapest model that meets the bar; user, 2026-10-04)

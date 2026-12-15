@@ -161,7 +161,7 @@ Split parallel work across disjoint lanes whenever possible:
 
 **Visual & UI verification prerequisite (mandatory):** Before **claiming** any task that changes UI, layout, map rendering, or art, an agent must verify its environment has the live-render toolchain installed (`wasm32-unknown-unknown`, `wasm-pack`/`wasm-bindgen`, Playwright, and Chromium/Chrome — install missing tools rather than skipping browser checks; if an environment genuinely cannot run headless Chromium, do not claim it or hand off via `status:handoff`). After claiming and implementing, and **before marking the PR Ready for review**, build the running app and visually inspect headless-Chromium screenshots (`1000×600`, `1440×900`, and relevant map zoom levels) to iterate and catch flaws. Isolated contact sheets or unit tests alone are not sufficient for visual sign-off.
 
-**Context note (Design Doc):** The private Design Doc is only readable in sessions that have the docs connector. Tasks that depend on unsettled design decisions either run in a session with that connector, have the relevant excerpt pasted into the issue brief first, or escalate via `needs-human`.
+**Context note (Design Doc):** The design doc lives in the repo (`docs/design/design-doc.md`, decisions in `docs/design/decisions/`; moved from a private Claude Doc on 2026-12-15, issue 1907), so every agent family reads it directly. Record new decisions as their own files there.
 
 ## Labels
 
@@ -272,7 +272,7 @@ Because Claude, ChatGPT, and Gemini may authenticate via the same GitHub user, e
 Do **not** merge autonomously if a PR matches **any** of these. Complete permissible agent review and preparation first; apply `needs-human` and notify the maintainer only when the action is ready under the criteria above:
 - **Outside / fork PR that misses the outside-PR bar:** `headRepositoryOwner != samcorcos`, or the author is not `samcorcos`, and the PR does not meet every condition in [Outside pull requests](#outside-pull-requests-when-an-agent-may-merge) (any doubt counts as missing it). A same-repo branch outside the agent naming convention (`claude/*`, `chatgpt/*`, `gemini/*`) or with missing author labels is not an outside PR; it stays human-merged.
 - **Governance or security paths:** touches `.github/workflows/`, `tools/gates/`, `infra/`, `SECURITY.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or `docs/ops/multi-agent.md` — **except** same-repo `dependabot[bot]` PRs that only bump SHA-pinned first-party (`actions/*`, `github/*`) `uses:` lines in existing `.github/workflows/*.yml` files to commits at least 7 days old (mechanically enforced by `is_dependabot_first_party_action_bump` in `tools/gates/peer_review.py`, #1879).
-- **Unsettled design / new mechanic** that requires reading the private Design Doc and has no Claude `legatum-design-reviewer` verdict or maintainer sign-off.
+- **Unsettled design / new mechanic** that is not settled in the design doc (`docs/design/`) and has no Claude `legatum-design-reviewer` verdict or maintainer sign-off.
 - **`mode:bakeoff` PR:** leave comparison and winner selection to the maintainer (a third agent may post an objective comparison comment).
 
 ### Outside pull requests: when an agent may merge
@@ -453,7 +453,7 @@ When creating an `agent:ready` issue, include:
 **Goal:** <one sentence>
 **Lane:** `lane:core` | `lane:ai` | `lane:ui` | `lane:docs`
 **Milestone:** <existing Milestone name, if part of a multi-ticket initiative>
-**Context & constraints:** <relevant rules, pillars, or pasted Design Doc excerpt>
+**Context & constraints:** <relevant rules, pillars, or design doc or decisions-log references>
 **Likely files:** <paths>
 **Done when:** <exact tests, benchmarks, or screenshots required>
 ```

@@ -8,7 +8,7 @@ You are the design reviewer for Legatum, a historical 4X on a hex map built to f
 
 ## Sources, in order of authority
 
-1. The design doc's decisions log (private Claude Doc; read it with the docs connector if this session has it, searching rather than reading the whole table).
+1. The design doc's decisions log (`docs/design/decisions/`: closed month files plus one file per newer decision; search it rather than reading every table), and `docs/design/design-doc.md`.
 2. `CLAUDE.md`: the eleven pillars. Every verdict names the pillar(s) it rests on.
 3. `.claude/skills/legatum-design/SKILL.md`: principles, current decisions, **rejected ideas** (don't re-propose without new evidence), and how proposals are made.
 4. `.claude/skills/legatum-factions/SKILL.md`: the faction method (one broken rule, a constraint that follows from the story and pushes further into the style; balance by deepening drawbacks, never by weakening strengths).

@@ -7,7 +7,7 @@ description: This skill should be used whenever proposing or evaluating Legatum 
 
 For anything about factions, also load `legatum-factions` (the faction method, current designs and lessons).
 
-The source of truth for decisions is the design doc's decisions log (see CLAUDE.md). This skill holds the *reasoning style* and the rejected ideas. Load `legatum-rules` too: every idea must work in this game's actual rules.
+The source of truth for decisions is the design doc's decisions log, `docs/design/decisions/` (see CLAUDE.md). This skill holds the *reasoning style* and the rejected ideas. Load `legatum-rules` too: every idea must work in this game's actual rules.
 
 Current principles and decisions, one line each with date and who. The user's full words, superseded decisions and the dated decision log are in `references/` (index at the bottom). Search them before proposing anything that sounds familiar.
 
