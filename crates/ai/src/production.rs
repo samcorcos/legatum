@@ -1532,9 +1532,41 @@ impl Planner<'_> {
         self.disband_if_this_turn_overspent();
     }
 
-    /// Reserve up to 4 Oil for Bombers once Flight/AirPower is known or being researched, so
-    /// ground Oil units (Trench Infantry, Early Tank, Howitzer) do not starve Bomber builds.
-    fn bomber_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
+    /// Remaining spare Oil after already-queued Oil-consuming upgrades and unit purchases.
+    fn remaining_spare_oil(&self) -> i32 {
+        let v = self.view();
+        let base = v
+            .supply
+            .iter()
+            .find(|s| s.resource == legatum_core::Resource::Oil)
+            .map_or(0, |s| s.spare);
+        let used = self
+            .orders
+            .iter()
+            .filter(|o| match o {
+                Order::UpgradeUnit { unit } => {
+                    v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
+                        legatum_core::resources::unit_need(u.kind)
+                            != Some(legatum_core::Resource::Oil)
+                            && u.upgrade_to.is_some_and(|to| {
+                                legatum_core::resources::unit_need(to)
+                                    == Some(legatum_core::Resource::Oil)
+                            })
+                    })
+                }
+                Order::BuyItem {
+                    item: ProductionItem::Unit { unit },
+                    ..
+                } => legatum_core::resources::unit_need(*unit) == Some(legatum_core::Resource::Oil),
+                _ => false,
+            })
+            .count() as i32;
+        (base - used).max(0)
+    }
+
+    /// Reserve up to 3 Oil for Bombers once AirPower is known or being researched, so ground
+    /// Oil units and upgrades (Trench Infantry, Early Tank, Howitzer) do not starve Bomber builds.
+    pub(crate) fn bomber_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
         if need != Some(legatum_core::Resource::Oil)
             || self.difficulty != AiDifficulty::Hard
             || (self.decisions.air_offense & 2) == 0
@@ -1553,21 +1585,24 @@ impl Planner<'_> {
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count() as i32;
         let want = (3 - own_bombers).max(0);
-        if want == 0 {
-            return false;
-        }
-        let spare = v
-            .supply
-            .iter()
-            .find(|s| s.resource == legatum_core::Resource::Oil)
-            .map_or(0, |s| s.spare);
-        spare <= want
+        want > 0 && self.remaining_spare_oil() <= want
+    }
+
+    /// Shared Oil admission check for ground unit upgrades (`modernization.rs` and `military.rs`),
+    /// applied before spending Gold or marking the unit acted.
+    pub(crate) fn bomber_oil_blocks_upgrade(&self, u: &UnitView) -> bool {
+        let old_oil =
+            legatum_core::resources::unit_need(u.kind) == Some(legatum_core::Resource::Oil);
+        let new_oil = u.upgrade_to.is_some_and(|to| {
+            legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
+        });
+        new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
     }
 
     /// Proactive Bomber Gold purchase (`air_offense` bit 4): buy up to 1 Bomber per turn in a
     /// front city with hangar room while below 4 Bombers, preserving the deficit reserve and any
     /// held Swiss hoard.
-    fn plan_air_offense_buys(&mut self) {
+    pub(crate) fn plan_air_offense_buys(&mut self) {
         if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense & 4) == 0 {
             return;
         }

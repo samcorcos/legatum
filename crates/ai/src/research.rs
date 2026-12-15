@@ -287,6 +287,8 @@ impl Planner<'_> {
                 s.resource == legatum_core::Resource::Silicon
                     && (s.supplied.total > 0 || !s.deposits.is_empty())
             });
+            // Combustion reveals Oil so it is boosted unconditionally; downstream air techs require
+            // supplied or deposited Oil (or Silicon for Stealth).
             let proactive_bonus = match tech {
                 TechId::Combustion => bonus * 2,
                 TechId::Flight | TechId::AirPower | TechId::JetEngines if has_oil => bonus * 2,

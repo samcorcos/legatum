@@ -621,8 +621,9 @@ pub(crate) fn production_value_with_offense(
         own(UnitKind::Fighter) + own(UnitKind::JetFighter) + own(UnitKind::StealthFighter);
     let total_air = own(UnitKind::Biplane) + own_bombers + own_fighters;
     // One aircraft per city by default, so a small empire is not all hangar. With `air_offense`
-    // (bit 2), Bombers may scale up to 2 per city at war (capped at min(cities, 3) at peace so
-    // expansion does not suffer).
+    // (bit 2), per-city Bomber scoring stays open while existing Bombers are below
+    // `cities.clamp(1, 6)` at war and `cities.clamp(1, 2)` at peace (scoring thresholds, not a
+    // cross-city lock, so multiple cities may start Bombers on the same turn).
     let cities = view.cities.iter().filter(|c| c.owner == me).count();
     let any_war = view.players.iter().any(|p| {
         p.alive && !p.id.is_barbarian() && !view.same_team(me, p.id) && view.at_war(me, p.id)

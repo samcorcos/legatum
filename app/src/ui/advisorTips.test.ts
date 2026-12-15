@@ -758,9 +758,31 @@ describe('coalition tip', () => {
     expect(buildTip.title).toBe('Defend against air strikes');
     expect(buildTip.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
 
-    // 2. Suppressed once a Fighter is queued or owned.
+    // 2. Suppressed when a Fighter is in slot 0, in a saved second queue slot, staged via
+    //    SetProductionQueue, or owned; fires again if a pending order removes the Fighter.
     const queued: Order[] = [{ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Fighter' } }];
     expect(strategyTip(v, {}, false, null, queued, null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+    const prevProducing = city.detail!.producing;
+    const prevQueue = city.detail!.queue;
+    city.detail = {
+      ...city.detail!,
+      producing: { kind: 'Building', building: 'Granary' },
+      queue: [{ kind: 'Unit', unit: 'Fighter' }],
+    };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+    // Replacing the saved queue with a queue that removes the Fighter lets the tip fire again.
+    const dropFighter: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [{ kind: 'Building', building: 'Granary' }] }];
+    expect(strategyTip(v, {}, false, null, dropFighter, null, {}, [airStrike], [])?.id).toBe(`tip:airDefense:${rival.id}`);
+    const dropViaSet: Order[] = [{ type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Granary' } }];
+    expect(strategyTip(v, {}, false, null, dropViaSet, null, {}, [airStrike], [])?.id).toBe(`tip:airDefense:${rival.id}`);
+    // Staged SetProductionQueue containing Fighter in slot 2 suppresses the tip.
+    city.detail = { ...city.detail!, producing: prevProducing, queue: prevQueue };
+    const stagedQueue: Order[] = [{
+      type: 'SetProductionQueue',
+      city: city.id,
+      queue: [{ kind: 'Building', building: 'Granary' }, { kind: 'Unit', unit: 'Fighter' }],
+    }];
+    expect(strategyTip(v, {}, false, null, stagedQueue, null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     v.aircraft = [{ id: 99, owner: v.me, kind: 'Fighter', city: city.id, hp: 100 } as never];
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     v.aircraft = [];
