@@ -364,11 +364,27 @@ p {
   inset: 0;
   width: 100%;
   height: 100%;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.world-backdrop[data-ready='true'] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-backdrop {
+    transition: none;
+  }
 }
 .backdrop-veil {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 86% 80% at 50% 44%,
+    color-mix(in srgb, var(--bg) 74%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 85%, transparent) 62%,
+    color-mix(in srgb, #cfc0a2 92%, transparent) 100%
+  );
 }
 /* Title key art: the painting covers the screen and drifts (a slow zoom plus pointer parallax,
    transforms only). The wash lays parchment light behind the wordmark and along the foot,

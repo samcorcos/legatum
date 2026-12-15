@@ -7,7 +7,7 @@ import { MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
 import { onReliefLoad } from './reliefJobs';
 import { onWaterArtLoad } from './groundTerrain';
-import { HEX_SIZE, HEX_W, ROW_H } from './grid';
+import { HEX_W, ROW_H } from './grid';
 
 const W = 44;
 const H = 28;
@@ -46,20 +46,31 @@ export function WorldBackdrop() {
     const c = ref.current!;
     const ctx = c.getContext('2d')!;
     const view = backdropView();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const mapW = HEX_W * W;
+    const mapH = ROW_H * H;
+    const initW = c.clientWidth || window.innerWidth || 1440;
+    const initH = c.clientHeight || window.innerHeight || 900;
+    const initZoom = Math.max(initW / (mapW * 0.85), initH / (mapH * 0.85));
+    // Target TerrainCache's OVERVIEW mip (0.3): behind the parchment veil it renders the entire world
+    // in 2 chunks (~100ms) at any viewport size, eliminating progressive chunk-boundary seams.
+    const dpr = Math.min(1, 0.3 / initZoom);
     const cache = new TerrainCache(view, MAP_STYLES.atlas, dpr);
     let raf = 0;
     const paint = () => {
       const w = c.clientWidth;
       const h = c.clientHeight;
-      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
-        c.width = Math.round(w * dpr);
-        c.height = Math.round(h * dpr);
+      if (w <= 0 || h <= 0) return;
+      const pw = Math.max(1, Math.round(w * dpr));
+      const ph = Math.max(1, Math.round(h * dpr));
+      if (c.width !== pw || c.height !== ph) {
+        c.width = pw;
+        c.height = ph;
       }
-      const mapW = HEX_W * W;
-      const mapH = ROW_H * H;
-      const zoom = Math.max(w / (mapW * 0.92), h / (mapH * 0.92));
-      const more = cache.draw(ctx, { x: mapW / 2 - HEX_SIZE, y: mapH / 2 - HEX_SIZE, zoom }, w, h, 40);
+      const zoom = Math.max(w / (mapW * 0.85), h / (mapH * 0.85));
+      const more = cache.draw(ctx, { x: (mapW - HEX_W * 0.5) / 2, y: (mapH - ROW_H) / 2, zoom }, w, h, 80);
+      if (cache.lastStats.visible > 0 && cache.lastStats.exposed === 0 && c.dataset.ready !== 'true') {
+        c.dataset.ready = 'true';
+      }
       if (more) raf = requestAnimationFrame(paint);
     };
     paint();
