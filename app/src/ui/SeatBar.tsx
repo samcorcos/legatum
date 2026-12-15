@@ -164,7 +164,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   // turn's call to action steps back and drops its key chip until it closes.
   const { active: moment, deferred: momentDeferred } = useCelebration();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
-  const advisorWelcome = useAdvisor((s) => s.enabled && !s.seen.includes('welcome')) && views?.[seat]?.turn === 1;
+  const advisorWelcome = !touch && !phone && useAdvisor((s) => s.enabled && !s.seen.includes('welcome')) && views?.[seat]?.turn === 1;
   const campaignDispatchUp = useCampaignDispatchUp();
   const returnOwned = alarmUp || advisorWelcome || campaignDispatchUp || (!!moment && moment.tier !== 'minor' && !momentDeferred);
   const report = useGame((s) => s.report);

@@ -393,6 +393,10 @@ export function Advisor() {
   usePractice();
   const overlays = useOverlays();
   useEffect(() => { if (view) observeLocks(view); }, [view, observeLocks]);
+  // Touch and phone skip the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
+  useEffect(() => {
+    if ((touch || phone) && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
+  }, [touch, phone, enabled, view?.turn, seen, markSeen]);
   const [, refreshPlan] = useState(0);
   useEffect(() => {
     if (!view || !enabled || loadedWasmModule()) return;

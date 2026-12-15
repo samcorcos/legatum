@@ -427,11 +427,14 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
   const v = ctx.view;
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
-  // How to look around comes first: a player who can't move the map takes it for broken.
-  if (v.turn === 1 && !seen.includes('welcome')) return { id: 'welcome', title: 'Your advisor will guide you', why: `I'll suggest what to do each turn and show you where to ${ctx.touch ? 'tap' : 'click'}.`,
-    detail: ctx.touch ? 'Drag to move the map. Pinch to zoom.' : 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
+  // Touch and phone skip the welcome card and drop straight into the first live step, carrying the pan/zoom line there.
+  const skipWelcome = !!(ctx.touch || ctx.phone);
+  const welcomeSeen = skipWelcome || seen.includes('welcome');
+  // How to look around comes first on desktop: a player who can't move the map takes it for broken.
+  if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: `I'll suggest what to do each turn and show you where to ${ctx.touch ? 'tap' : 'click'}.`,
+    detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them; a phone's This Turn names the report's row.
-  if (v.turn > 1 && seen.includes('welcome') && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin')) return howToWin(v);
   const plan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
@@ -468,7 +471,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
-  if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
+  if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
@@ -511,7 +514,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       current: 0, acknowledge: true };
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
-  if (seen.includes('welcome') && !ctx.techOpen && !ctx.placingBuild) {
+  if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
     const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan);
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
@@ -523,10 +526,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       && tileCycle(v, ringed).some((c) => c.kind !== 'city' && c.kind === ctx.selection!.kind && c.id === ctx.selection!.id);
     if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
   }
-  if (seen.includes('welcome')) {
+  if (welcomeSeen) {
     const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
     if (discovery) return discovery;
   }
+  const withTouchPanHint = (s: Suggestion): Suggestion => (skipWelcome && v.turn === 1 && !orders.length && !ctx.selection && !ctx.techOpen && !ctx.placingBuild && s.current === 0 && !s.detail
+    ? { ...s, detail: 'Drag to move the map. Pinch to zoom.' } : s);
   // Follow the screen: the open Research panel or the selected city or unit is the decision in hand.
   const inHand = (d: (typeof decisions)[number]) => (d.kind === 'research' && ctx.techOpen)
     || ((d.kind === 'city' || d.kind === 'unit' || d.kind === 'promotion') && ctx.selection?.kind === (d.kind === 'promotion' ? 'unit' : d.kind) && ctx.selection.id === d.id);
@@ -535,11 +540,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || skipped.includes(`city:${d.id}`)) continue;
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
-      return citySuggestion(ctx, city, choice);
+      return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
     if (d.kind === 'research') {
       if (skipped.includes('research') || effectiveResearchQueue(orders, v.research).length) continue;
-      return researchSuggestion(ctx, choice);
+      return withTouchPanHint(researchSuggestion(ctx, choice));
     }
     if (d.kind === 'promotion') {
       if (skipped.includes(`promotion:${d.id}`)) continue;
@@ -548,7 +553,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
       if (planned) {
         const suggestion = unitSuggestion(ctx, unit, planned);
-        if (suggestion) return suggestion;
+        if (suggestion) return withTouchPanHint(suggestion);
       }
     }
     if (d.kind === 'unit') {
@@ -560,7 +565,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
-      if (suggestion) return suggestion;
+      if (suggestion) return withTouchPanHint(suggestion);
     }
   }
   if (decisions.length || learned(practice, 'endTurn')) return null;
