@@ -111,7 +111,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         )}
         {change && !phone && lobby.mode !== 'host' && !lobby.observer && lobby.liveFeedback && (
           <div className="muted lobby-level-note" data-testid="live-feedback-note">
-            Your browser&rsquo;s speech service turns your voice into text while you play. Legatum uploads only the text, with the game. Nearby voices can be picked up; pause anytime from the HUD.
+            Your browser&rsquo;s speech service turns your voice into text (in Chrome, audio goes to Google). Legatum uploads only the text with the game. Nearby voices can be picked up, and you can pause anytime.
           </div>
         )}
         {/* The phone setup has no seat-type select: watching an all-AI game is chosen here instead. */}
