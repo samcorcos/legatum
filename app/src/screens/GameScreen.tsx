@@ -102,9 +102,15 @@ import '../ui/phonePolishHud.css';
 import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { mobileShellOn } from '../mobile/flag';
+import { deskShellOn } from '../desktop/flag';
+// Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
+import '../desktop/desktop.css';
+import '../desktop/legacy.css';
 
 // The phone-native shell (app/src/mobile/): its own chunk, so a desktop never downloads it.
 const MobileShell = lazy(() => import('../mobile/MobileShell'));
+// The desktop-native frame (app/src/desktop/), behind ?desk=1 until it is the default.
+const DeskShell = lazy(() => import('../desktop/DeskShell'));
 
 export function GameErrorToast() {
   const error = useGame((s) => s.error);
@@ -268,7 +274,11 @@ export function GameScreen() {
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
   // The one place the phone-native shell is chosen (observers keep the older layout until it has an observer bar).
-  const mobile = usePhoneLayout() && mobileShellOn() && !observerActive;
+  const phone = usePhoneLayout();
+  const mobile = phone && mobileShellOn() && !observerActive;
+  // The one place the desktop-native frame is chosen (observers keep the older layout until it has an observer bar).
+  const spectating = useGame((s) => s.spectator.unlocked);
+  const desk = !phone && deskShellOn() && !observerActive && !spectating;
 
   useEffect(() => {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
@@ -302,14 +312,16 @@ export function GameScreen() {
   if (me === null) return null;
 
   return (
-    <CelebrationProvider><div className={`game${mobile ? ' mobile-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
+    <CelebrationProvider><div className={`game${mobile ? ' mobile-game' : ''}${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
       <MemoMapCanvas />
       <div className="seat-frame" />
-      {!mobile && <MemoTopBar />}
+      {!mobile && !desk && <MemoTopBar />}
       <MemoMomentLane />
       <MemoPeaceTalks />
       <MemoObjectiveSheet />
-      {mobile ? <Suspense fallback={null}><MobileShell /></Suspense> : <><RightSidebar /><SelectionDock /></>}
+      {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
+        : desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
+        : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
       <MemoDiplomacyPanel />
       {!observerActive && <MemoDeclareWarPrompt />}

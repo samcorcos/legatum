@@ -17,7 +17,7 @@ import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
-import { nextWords } from '../shell/CommandCluster';
+import { nextWords } from '../../decisionWords';
 import { decisionRows, nextStep, reportSections, where, type Row } from './turnRows';
 
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
