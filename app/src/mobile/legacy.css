@@ -2,7 +2,9 @@
    Each block names its part and the increment of docs/design/phone-native/03-plan.md that deletes it. */
 .m-shell { display: contents; }
 /* The old layout's variables, re-aimed: nothing is docked at the foot any more, and the top row is 52 px. */
-:root:root .game.mobile-game { --phone-dock-h: env(safe-area-inset-bottom, 0px); --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; }
+:root:root .game.mobile-game { --phone-dock-h: env(safe-area-inset-bottom, 0px); --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
+/* The map tools stand above the advisor's line however tall it is (MobileShell publishes --m-hint). */
+.game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
 
 /* Menu (increment 4): the game's menu button, drawn as a medallion. */
@@ -13,13 +15,13 @@
 .mobile-game .m-shell > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
 
 /* Map tools (increment 1 follow-up): the lens and world map buttons as medallions on the right edge. */
-:root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 108px); max-width: none; z-index: 19; }
+:root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 52px); max-width: none; z-index: 19; }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle,
 :root:root .mobile-game .minimap-button { width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--ink); background: var(--tip-bg); color: var(--ink);
   font: 600 11px/1 var(--sans); letter-spacing: 0; text-transform: none; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule), var(--m-float); }
-:root:root .mobile-game .minimap-button { right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 56px); z-index: 19; }
+:root:root .mobile-game .minimap-button { right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above)); z-index: 19; }
 :root:root .mobile-game .minimap-button svg { width: 18px; height: 18px; }
-:root:root .mobile-game .m-tools > .ping-row { position: absolute; right: 60px; bottom: calc(var(--m-foot) + var(--m-surface) + 56px); padding: 0; background: none; border: 0; z-index: 19; }
+:root:root .mobile-game .m-tools > .ping-row { position: absolute; right: 60px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above)); padding: 0; background: none; border: 0; z-index: 19; }
 /* One bottom surface: the tools step aside for a tray or a sheet unless a lesson names them. */
 .mobile-game .m-shell:not([data-bottom='command']) ~ * .map-lenses:not([data-open='true']),
 .mobile-game:has(.m-shell:not([data-bottom='command'])):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses:not([data-open='true']),
@@ -46,6 +48,14 @@
 :root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-step { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; font: 600 13px/1.25 var(--sans); }
 :root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-actions { flex: none; margin: 0 0 0 auto; padding: 0; border: 0; }
 :root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) .advisor-link { min-height: 30px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
-/* A tray's miniature stands 30 px above its edge: the advisor's line clears it. */
-:root:root:root .game.mobile-game:has(.m-mini) .advisor-card:not(.welcome, .in-dialog, .in-placement) { bottom: calc(var(--m-foot) + var(--m-surface) + 38px); }
+/* One bottom surface: a unit's tray carries the advisor's line at its foot. */
+.mobile-game .m-tray { padding-bottom: calc(12px + var(--m-hint)); }
+:root:root:root .game.mobile-game:has(.m-tray) .advisor-card:not(.welcome, .in-dialog, .in-placement) {
+  left: 20px !important; right: 20px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 21; padding: 4px 0 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; box-shadow: none; }
+/* The line steps back for the map's tile card, which says how to confirm. A line that asks for the turn buttons
+   waits while a tray or a sheet stands in their place. */
+:root:root:root .game.mobile-game:has(.map-touch-card:not(.at-top)) .advisor-card:not(.welcome, .in-dialog, .in-placement),
+:root:root:root .game.mobile-game:has(.m-shell:not([data-bottom='command'])) .advisor-card:is([data-advisor-id='report'], [data-advisor-control='turn']) { display: none; }
+/* The tile card's list scrolls under its button: the last line fades, so a cut row reads as more below. */
+.mobile-game .map-touch-card > .phone-forecast-body { padding-bottom: 14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { font-size: 9px; overflow: hidden; }

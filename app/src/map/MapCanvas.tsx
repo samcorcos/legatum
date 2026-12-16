@@ -71,7 +71,8 @@ import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx
 import { atWar, relationWith } from '../diplomacy';
 
 import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
-import { sameOrderContext, tapOrder, type TapOrder } from './tapOrders';
+import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
+import { mobileShellOn } from '../mobile/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
@@ -175,6 +176,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
+  const previewTap = useRef<PreviewTap | null>(null);
   const lastPointerType = useRef('mouse');
   const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
   const [tapPreview, setTapPreview] = useState<TapOrder | null>(null);
@@ -1551,7 +1553,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const touchHex = (point: Point, context: boolean) => {
-    const hex = targetAtScreen(point.x, point.y);
+    // The phone shell: tapping the same spot again confirms the preview even after the map glided under the finger.
+    const again = !context && mobileShellOn() && tapPreview && retapsPreview(previewTap.current, point, cam.current);
+    const hex = again ? tapPreview.target : targetAtScreen(point.x, point.y);
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { clearTouch(); return; }
@@ -1567,6 +1571,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (result.action === 'confirm' && !context) confirmOrder(result.order);
       else {
         if (!context) feel.preview();
+        previewTap.current = { point, cam: { ...cam.current } };
         setTapPreview(result.order);
         setTouchInfo({ hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       }

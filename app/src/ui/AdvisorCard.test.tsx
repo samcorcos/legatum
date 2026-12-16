@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -585,4 +585,13 @@ it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoo
   expect(card.dataset.advisorId).not.toBe('welcome');
   expect(card.textContent).toContain('Drag to move the map. Pinch to zoom.');
   expect(useAdvisor.getState().seen).toContain('welcome');
+});
+
+it('brings a marked tile into view with the selected unit when a phone can show both', () => {
+  // Four tiles apart on one row at zoom 0.9 is 224 px: a 390 px phone shows both whole.
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 32, r: 8 });
+  // Too far apart for the screen, or no unit in hand: the tile itself.
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 320, 568)).toEqual({ q: 34, r: 8 });
+  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 30, r: 14 });
+  expect(tileJump({ q: 34, r: 8 }, null, 0.9, 390, 664)).toEqual({ q: 34, r: 8 });
 });

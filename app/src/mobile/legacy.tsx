@@ -4,6 +4,7 @@
 import { memo, useCallback, useEffect, useState } from 'react';
 import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { useCelebration } from '../celebrate/MomentLane';
+import { heldMoment } from '../celebrate/moments';
 import { itemName } from '../data';
 import { Minimap } from '../map/Minimap';
 import { useGame } from '../store';
@@ -43,7 +44,10 @@ export function LegacyMapTools() {
 /** This turn: what still needs you, the last report, cities and orders, in the old phone sheet. */
 export function LegacyThisTurn({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: () => void }) {
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
-  const { holding } = useCelebration();
+  const { active, holding } = useCelebration();
+  // The report waits its turn behind the turn's story and behind any card that asks for a choice (a new technology's
+  // Choose research): this sheet would cover that card's buttons.
+  const waiting = holding || heldMoment(active);
   const pingLesson = useAdvisor((s) => s.showing === 'teamPing');
   // The turn report opens inside this sheet, one surface with a way back.
   useEffect(() => {
@@ -54,7 +58,7 @@ export function LegacyThisTurn({ open, onClose, onOpen }: { open: boolean; onClo
   const close = useCallback(() => { onClose(); if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null }); }, [onClose]);
   const back = useCallback(() => useGame.getState().set({ reportOpen: false, reportArrow: null }), []);
   return <>
-    {open && !(reportShown && holding) && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={close}
+    {open && !(reportShown && waiting) && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={close}
       onBack={reportShown ? back : undefined} backLabel="This Turn" collapse={pingLesson}>
       {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails onDone={close} />}
     </PhoneSheet>}

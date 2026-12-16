@@ -3,10 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useCombatFx } from '../feel';
+import { hexToPixel, pixelToHex } from '../hex';
 import { centerOnWorld, mapViewport } from '../map/camera';
+import { HEX_SIZE } from '../map/grid';
+import { mobileShellOn } from '../mobile/flag';
 import { tileOnScreen } from '../map/screenPos';
 import { useGame } from '../store';
-import type { PlayerView } from '../types';
+import type { Hex, PlayerView } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { FactionMark } from './bits';
 import { Kbd } from './index';
@@ -206,6 +209,18 @@ function coveredOnPhone(r: { x: number; y: number; width: number; height: number
     .some((b) => r.x < b.right && r.x + r.width > b.left && r.y < b.bottom && r.y + r.height > b.top);
 }
 
+/**
+ * The tile to bring into view for a step that sends the selected unit to `hex`: the one halfway between them when
+ * both fit a phone's clear map, so the unit stays on screen beside the tile; otherwise the tile itself.
+ */
+export function tileJump(hex: Hex, unit: Hex | null | undefined, zoom: number, width: number, height: number): Hex {
+  if (!unit) return hex;
+  const a = hexToPixel(unit, HEX_SIZE), b = hexToPixel(hex, HEX_SIZE), radius = HEX_SIZE * zoom;
+  // Each needs the room the map's own reveal of a selection asks for (MapCanvas): a tile and 20 px from either edge.
+  if (Math.abs(a.x - b.x) * zoom > width - 2 * (radius + 20) || Math.abs(a.y - b.y) * zoom > height / 4) return hex;
+  return pixelToHex((a.x + b.x) / 2, (a.y + b.y) / 2, HEX_SIZE);
+}
+
 /** Leave one hex radius beyond the target tile when placing the card. */
 export function tileCardBlocker(x: number, y: number, radius: number): DOMRect {
   return new DOMRect(x - 2 * radius, y - 2 * radius, 4 * radius, 4 * radius);
@@ -257,7 +272,9 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       if (target.kind === 'tile' && jumps < 3 && performance.now() - jumpedAt > 900 && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches && (!next || coveredOnPhone(next))) {
         jumps++;
         jumpedAt = performance.now();
-        useGame.getState().jumpTo(target.hex, true);
+        // The phone shell's first try keeps the selected unit in view too; a tile still covered after it gets the map alone.
+        const s = useGame.getState(), unit = s.selection?.kind === 'unit' ? s.views?.[s.seat]?.units.find((u) => u.id === s.selection!.id) : null;
+        s.jumpTo(jumps === 1 && mobileShellOn() ? tileJump(target.hex, unit?.pos, mapViewport()?.zoom ?? 1, innerWidth, innerHeight) : target.hex, true);
       }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
       if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
@@ -627,7 +644,7 @@ export function Advisor() {
     <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
-      data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
+      data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {(modal || inPlacement) && seal}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>

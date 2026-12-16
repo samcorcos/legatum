@@ -23,12 +23,15 @@ export default function MobileShell() {
     setTurnOpen(false);
     if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
   }, [selection?.kind, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // What floats just above the foot (the advisor's line, the map tools) needs the bottom surface's height.
+  // What floats just above the foot (the advisor's line, the map tools) needs the bottom surface's height, and what
+  // makes room for the advisor's line (the map tools above it, a unit's tray around it) needs the line's height.
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const game = root.current?.closest<HTMLElement>('.game');
     if (!game) return;
     const publish = () => {
+      const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
+      game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
       const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
@@ -37,9 +40,9 @@ export default function MobileShell() {
     };
     publish();
     const watch = new MutationObserver(publish);
-    watch.observe(game, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek'] });
+    watch.observe(game, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek'] });
     window.addEventListener('resize', publish);
-    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.style.removeProperty('--m-surface'); };
+    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.style.removeProperty('--m-surface'); game.style.removeProperty('--m-hint'); };
   }, []);
   if (!view) return null;
   const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;
