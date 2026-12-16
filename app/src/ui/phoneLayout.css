@@ -118,12 +118,11 @@
   .phone-sheet-grip > span { width: 40px; height: 5px; border-radius: 3px; background: var(--rule); }
   .phone-sheet-end { grid-column: 3; justify-self: end; display: flex; align-items: center; }
   .phone-sheet-close { width: 44px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
-  /* The dock's primary in the tray: compact, two short lines, a 44 px tap target around a 36 px button. */
-  :root .game .phone-sheet-walk > .btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 88px; height: 36px; min-height: 0; margin: 4px 0; padding: 0 4px; border-radius: 10px; font: 600 13px/1 var(--sans); white-space: normal; }
-  :root .game .phone-sheet-walk > .btn::after { content: ''; position: absolute; inset: -4px 0; }
+  /* The dock's primary in the tray: compact, two short lines (touch.css keeps it 44 px tall). */
+  :root .game .phone-sheet-walk > .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 88px; height: 44px; padding: 0 4px; border-radius: 10px; font: 600 13px/1 var(--sans); white-space: normal; }
   :root .game .phone-sheet-walk > .btn:not(.primary) { background: transparent; box-shadow: none; border-color: var(--rule); }
   :root .game .phone-sheet-walk > .btn:disabled { opacity: .55; }
-  :root .game .phone-sheet-walk .dock-kicker { font: 500 11px/1 var(--sans); opacity: .8; }
+  :root .game .phone-sheet-walk .dock-kicker { font: 500 12px/1 var(--sans); opacity: .8; }
   .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 12px; }
   /* The panels inside are the desktop's, minus their floating frame: the sheet is the frame. */
   .phone-sheet-body > :is(.city-panel, .unit-panel, .air-wing, .panel) {
@@ -168,11 +167,13 @@
   .right-sidebar > .phone-sheet[data-tall] { height: auto; }
 
   /* A short tray (peek): no handle row. Show more, the dock's primary and × sit at the right of the peek's own title
-     row (the name over its numbers), which leaves them room. */
+     row (the name over its numbers), which leaves them room. A peek with no title row (placing a building on the
+     map) keeps them in a slim row of their own. */
   .phone-sheet[data-peek] { min-height: 0; --tray-walk: 0px; --tray-grip: 44px; }
   .phone-sheet[data-peek]:has(.phone-turn-main) { --tray-walk: 92px; }
   .phone-sheet[data-peek]:has(.phone-sheet-grip[aria-disabled]) { --tray-grip: 0px; }
-  .phone-sheet[data-peek] .phone-sheet-head { position: absolute; top: 4px; right: 0; z-index: 2; display: flex; min-height: 44px; }
+  .phone-sheet[data-peek] .phone-sheet-head { display: flex; justify-content: flex-end; min-height: 44px; padding-top: 4px; }
+  .phone-sheet[data-peek]:has(.phone-peek-title, .build-city, .build-detail, .phone-selection-note) .phone-sheet-head { position: absolute; top: 0; right: 0; z-index: 2; }
   .phone-sheet[data-peek] .phone-sheet-end { gap: 4px; }
   .phone-sheet[data-peek] .phone-sheet-close { height: 44px; }
   .phone-sheet[data-peek] .phone-sheet-grip { width: 44px; height: 44px; }
@@ -224,8 +225,8 @@
     .game:has(.phone-sheet) .right-sidebar > .ping-row { bottom: var(--lens-bottom); }
   }
   .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
-  /* A held sheet (aiming, or a lesson that needs the map tools) stays short: its handle is put away. */
-  .phone-sheet[data-held] .phone-sheet-grip { display: none; }
+  /* A sheet with no taller form to offer (held short while aiming or for a lesson, or all its content shows) puts its handle away. */
+  .phone-sheet-grip[aria-disabled] { visibility: hidden; }
   /* With a sheet open on a short screen the open Lens reaches up to the Yields lesson's card: that card steps aside
      while the Lens is open (its ring still marks the option). Turning Yields on ends the lesson, so the next card shows. */
   @media (max-height: 699px) {

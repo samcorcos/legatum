@@ -2,7 +2,7 @@ import { canQuoteDeal } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
-import { feel, useCombatFx } from '../feel';
+import { useCombatFx } from '../feel';
 import { centerOnWorld, mapViewport } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import { useGame } from '../store';
@@ -634,7 +634,7 @@ export function Advisor() {
     {line ? <aside ref={card} className="advisor-card advisor-line" data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {seal}
       <strong role="status" aria-live="polite" aria-atomic="true">{instruction}</strong>
-      <button type="button" className="advisor-line-close" aria-label={read ? 'Got it' : 'Not now'} onClick={() => { dismiss(); feel.select(); }}>×</button>
+      <button type="button" className="advisor-line-close" aria-label={read ? 'Got it' : 'Not now'} onClick={dismiss}>×</button>
     </aside> : <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>

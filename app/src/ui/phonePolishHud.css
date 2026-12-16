@@ -194,8 +194,6 @@
   :root .phone-sheet-body .report .report-filters { padding: 8px 0; }
   :root .phone-sheet-body .report .report-filters .seg button { min-height: 44px; }
   :root .phone-sheet-body .report .report-body { padding: 0; overflow: visible; }
-  /* A short sheet whose content all shows has no taller form: its handle is put away. */
-  :root .phone-sheet-grip[data-fits] { visibility: hidden; }
   /* One tap target per row: a build card's explanation is its own More line, a promotion's is the line under the
      choices, so neither carries a boxed ⓘ beside it. */
   :root .phone-sheet-body .production-choice .tip-info,

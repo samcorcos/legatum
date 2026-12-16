@@ -95,7 +95,8 @@ for (const name of PHONES) test.describe(`phone type and touch targets on ${name
     await setMapSeed(page, '424242');
     await page.getByRole('button', { name: /^Start game/ }).tap();
     await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
-    await expect(page.locator('.phone-turn-dock')).toBeVisible();
+    // The game opens on the capital's tray, which carries the turn's primary in the dock's place.
+    await expect(page.locator('.phone-turn-main')).toBeVisible();
     await page.waitForTimeout(1500);
     const problems: string[] = [];
     problems.push(...await audit(page, 'turn 1 with the advisor'));

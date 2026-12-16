@@ -46,7 +46,13 @@ for (const [width, height] of [[390, 664], [375, 667], [1000, 600], [1440, 900]]
     }
     const bars = [page.locator('.topbar'), page.locator('.right-sidebar')];
     for (const bar of bars) await expect(bar).toHaveCSS('opacity', '1');
-    if (phone) for (const selector of ['.supplies', '.phone-vp-strip', '.phone-turn-dock']) await expect(page.locator(selector)).toBeVisible();
+    // The city's tray stands in the turn dock's place and carries its primary, clear of the placement text.
+    if (phone) for (const selector of ['.supplies', '.phone-vp-strip', '.phone-sheet .phone-turn-main']) await expect(page.locator(selector)).toBeVisible();
+    if (phone) expect(await page.evaluate(() => {
+      const head = document.querySelector('.phone-sheet-head')!.getBoundingClientRect();
+      return [...document.querySelectorAll('[data-testid="city-placement"] > *')].map((el) => el.getBoundingClientRect())
+        .every((r) => r.top >= head.bottom || r.bottom <= head.top);
+    }), 'Next and × do not cover the placement text').toBe(true);
     await expect.poll(() => page.getByTestId('advisor-ring').evaluate(el => {
       const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.matches('[data-game-map]');

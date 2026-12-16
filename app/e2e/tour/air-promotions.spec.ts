@@ -81,6 +81,8 @@ for (const size of [...SIZES, PHONE]) test.describe(`air promotions ${size.name}
     await shot(page, size as unknown as Size, '04-third-air-perk');
     await page.getByTestId('promo-modal-choice-Ace').click();
     if (phone) {
+      // The promoted unit's tray stands in the turn dock's place: × brings the dock, and This Turn, back.
+      await page.locator('.left-dock .phone-sheet-close').click();
       await page.getByRole('button', { name: 'This Turn', exact: true }).click();
       await page.getByTestId('phone-end-anyway').click();
       const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });

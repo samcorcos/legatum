@@ -39,12 +39,6 @@
   /* Map seed: iOS draws the ⟳ glyph at a few pixels; the reroll button gets a full-size glyph and touch target. */
   :root .setup-screen .seed .icon-btn { min-width: 44px; min-height: 44px; font-size: 24px; line-height: 1; }
 
-  /* Turn 1: the advisor's welcome card and the capital's sheet both opened at once, so the map was all but hidden and
-     the card covered the sheet's handle and close. While the welcome shows, the map shows with it; Continue brings the
-     sheet up. */
-  :root .game:has(.advisor-card.welcome) .phone-sheet { visibility: hidden; }
-  :root .game:has(.advisor-card.welcome) { --lens-bottom: calc(var(--phone-dock-h) + 8px); }
-
   /* A unit's full card: the portrait sits beside the name, at the top, not centred against the whole title block. */
   :root .game .phone-sheet-body .refined-unit-panel > .up-head { align-items: start; }
 }

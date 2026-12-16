@@ -3,13 +3,13 @@
   :root .phone-sheet:has(.build-tray, .build-detail) { max-height: 200px; --tray-grip: 0px; }
   :root .phone-sheet:has(.build-detail) { max-height: calc(100dvh - var(--story-top) - var(--phone-dock-h) - 8px); }
   :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-grip { display: none; }
-  :root .phone-sheet:has(.build-tray) .phone-sheet-body { padding: 4px 8px 6px; }
+  :root .phone-sheet:has(.build-tray) .phone-sheet-body { padding: 4px 8px; }
   :root .phone-sheet-body > :is(.build-tray, .build-detail) { display: block; padding: 0; font: 500 14px/1.2 var(--sans); }
   .build-city, .build-now { display: flex; gap: 4px; min-width: 0; align-items: center; min-height: 44px; }
   .build-city { flex-wrap: wrap; align-content: center; gap: 2px 6px; white-space: nowrap; font-size: 13px; overflow: hidden; }
   .build-city b { flex-basis: 100%; font: 600 20px/1.1 var(--display); }
   .build-tray b, .build-card > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .build-now { border-top: 1px solid var(--rule-2); margin-bottom: 4px; font-size: 13px; }
+  .build-now { margin-bottom: 4px; font-size: 13px; }
   .build-now > :first-child { flex: 1; min-width: 0; }
   .build-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 4px; }
   .build-status small { grid-column: 1 / -1; }

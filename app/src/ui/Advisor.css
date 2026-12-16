@@ -41,9 +41,9 @@
   border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 2px 10px rgba(24, 18, 8, 0.18);
 }
 .advisor-line strong { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 600 13px/16px var(--sans); }
-:root .game .advisor-line .advisor-line-close { position: relative; flex: none; align-self: stretch; width: 44px; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 24px/1 var(--sans); cursor: pointer; }
-/* A 44 px tap target on a 40 px line (touch.css sizes every button 44 px): the spare reach is upward, into the gap under the top bar. */
-.advisor-line-close::after { content: ''; position: absolute; inset: -6px 0 0; }
+/* A 44 px button on a 40 px line: it stands on the line's foot and its spare height reaches up into the gap under the
+   top bar, so the line never grows or scrolls; the × stays centred on the line. */
+.advisor-line .advisor-line-close { flex: none; align-self: flex-end; width: 44px; height: 44px; margin-top: -6px; padding: 6px 0 0; border: 0; background: none; color: var(--ink-2); font: 400 24px/1 var(--sans); cursor: pointer; }
 .advisor-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: var(--display-weight) 21px/1.15 var(--display); }
 .advisor-seal { display: inline-flex; flex: none; }
 
@@ -106,4 +106,3 @@
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
-@media (max-width: 600px) { .advisor-card { top: var(--story-top, 76px); left: var(--story-left, 8px); transform: none; } }

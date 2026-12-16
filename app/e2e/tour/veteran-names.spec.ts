@@ -137,6 +137,8 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
     await page.getByTestId('promo-modal-choice-Stalwart').click();
     if (size.name === PHONE.name) {
       // While a unit still needs orders the phone turn bar offers only "Next"; ending early lives in the This Turn sheet.
+      // The promoted unit's tray stands in the turn dock's place: × brings the dock, and This Turn, back.
+      await page.locator('.left-dock .phone-sheet-close').click();
       await page.getByRole('button', { name: 'This Turn', exact: true }).click();
       await page.getByTestId('phone-end-anyway').click();
       const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
