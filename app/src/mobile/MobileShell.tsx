@@ -2,7 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
-import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyPeaceTalks, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
 import { RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { UnitPage } from './pages/UnitPage';
 import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
@@ -95,6 +95,7 @@ export default function MobileShell() {
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {menuDialog && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
+      <LegacyPeaceTalks />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>
   );

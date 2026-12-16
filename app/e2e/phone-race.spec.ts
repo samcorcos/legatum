@@ -154,6 +154,31 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
   });
 
+  test('an enemy at War: its page offers Peace; the deal table is a phone page with the live answer above Offer deal', async ({ page }) => {
+    test.setTimeout(180_000);
+    await openLate(page);
+    await tapTop(page, page.locator('.m-race'));
+    const race = page.getByTestId('race-page');
+    await tapTop(page, race.locator('button.m-rp-row[data-rival-team]:has(.m-rp-rel.war)').first());
+    const empire = page.getByTestId('empire-page');
+    await expect(empire).toBeVisible();
+    await expect(page.getByTestId('empire-war')).toHaveCount(0);
+    await tapTop(page, page.getByTestId('empire-deal-Peace'));
+    const deal = page.getByTestId('deal-page');
+    await expect(deal).toBeVisible();
+    // The phone page, never the desktop plate.
+    await expect(page.locator('dialog.peace-talks')).toHaveCount(0);
+    await expect(deal.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
+    await expect(deal.getByTestId('deal-propose')).toBeVisible();
+    expect(await sideways(page)).toBe(false);
+    expect(await tiny(page)).toEqual([]);
+    expect(await filled(page)).toBeLessThanOrEqual(1);
+    await shot(page, `deal-${size.width}`);
+    await tapTop(page, deal.locator('.m-rp-back'));
+    await expect(deal).toHaveCount(0);
+    await expect(empire).toBeVisible();
+  });
+
   test('on turn 1 every rival is unmet: one folded "?" row, no faces, no empire pages', async ({ page }) => {
     test.setTimeout(150_000);
     await startTurnOne(page);

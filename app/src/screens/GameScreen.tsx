@@ -317,7 +317,8 @@ export function GameScreen() {
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
       <MemoMomentLane />
-      <MemoPeaceTalks />
+      {/* The phone shell mounts its own (mobile/legacy.tsx), leaving the deal table to its phone page. */}
+      {!mobile && <MemoPeaceTalks />}
       {/* The phone shell draws the Victory race and diplomacy as its own pages (mobile/pages/race/). */}
       {!mobile && <MemoObjectiveSheet />}
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
@@ -325,7 +326,7 @@ export function GameScreen() {
         : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
       {!mobile && <MemoDiplomacyPanel />}
-      {!observerActive && <MemoDeclareWarPrompt />}
+      {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {!observerActive && <MemoGoalActionDialog />}
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}

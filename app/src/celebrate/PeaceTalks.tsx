@@ -1,17 +1,15 @@
-import { pactLaunchLine, pactLaunchTeams, pledgesWithWar } from '../rivalWin';
+import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { incomingOffers, queueDiplomacy, relationWith, withLocalDiplomacy } from '../diplomacy';
-import { empireMembers, empireTitle, headNameIfMet } from '../empires';
-import { allianceCost } from '../rivalWin';
+import { incomingOffers, queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
+import { empireMembers, empireTitle } from '../empires';
 import { useGame } from '../store';
 import { pendingDecisions } from '../turnFlow';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
-import { goldTerm, offerForecast, offerHeadline, respondToOffer, warLines } from '../ui/DiplomacyPanel';
+import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
 import { ToneIcon } from '../ui/bits';
 import { closeTips } from '../ui/Tip';
 import { peaceScope } from '../peaceScope';
-import { allianceTerms } from '../treaties';
 import { useCelebration } from './MomentLane';
 import { eraArt } from './eraArt';
 import { PEACE_OFFER, WAR_REPLY } from './greetings';
@@ -26,35 +24,8 @@ function focusables(root: HTMLElement): HTMLElement[] {
   )].filter((el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
 }
 
-/** Everything on the plate comes from the current seat's public view. */
-export function warFacts(view: PlayerView, team: TeamId): string[] {
-  const relation = relationWith(view, team);
-  const owns = (id: number, t: number) => view.players.find((p) => p.id === id)?.team === t;
-  const held = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, view.team) && owns(c.founder, team));
-  const lost = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, team) && owns(c.founder, view.team));
-  return [
-    ...(relation?.state === 'War' ? [`At War since turn ${relation.effective_turn}`] : []),
-    ...held.map((c) => `You hold ${c.name}, once theirs`),
-    ...lost.map((c) => `${empireTitle(view, team)} holds ${c.name}, once yours`),
-  ];
-}
-
-/** Each side's army points, you first: the rows a phone shows in place of `armyLine`'s sentence. */
-export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { name: string; points: number; you: boolean }[] | null {
-  const army = (t: TeamId) => {
-    const members = view.players.filter((p) => p.team === t && p.alive);
-    return members.length && members.every((p) => p.army !== undefined)
-      ? members.reduce((n, p) => n + p.army!, 0) : null;
-  };
-  if (!view.standings.some((s) => s.team === view.team) || !view.standings.some((s) => s.team === team)) return null;
-  const ours = army(view.team), theirs = army(team);
-  if (ours === null || theirs === null) return null;
-  const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
-    const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [{ name: empireTitle(view, t), points, you: false }] : [];
-  });
-  return [{ name: 'You', points: ours, you: true }, { name: empireTitle(view, team), points: theirs, you: false }, ...more];
-}
+/** Moved to `warPlate.ts` (shared with the phone's war plate). */
+export { armyRows, warFacts };
 
 export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []): string | null {
   const rows = armyRows(view, team, extras);
@@ -185,19 +156,12 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
   </Plate>;
 }
 
-/** "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration. */
-function allianceOfferLines(view: PlayerView, allies: TeamId[]): { text: string; cost: string }[] {
-  return allies.flatMap((t) => {
-    const a = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
-    return a ? [{ text: `You also offer ${headNameIfMet(view, t)} an Alliance`, cost: allianceCost(a) }] : [];
-  });
-}
-
 export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', allies = [], onConfirm, onClose }: {
   view: PlayerView; team: TeamId; attackText?: string; confirmLabel?: string; allies?: TeamId[]; onConfirm(): void; onClose(): void;
 }) {
-  const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === team && !!a.order.breach === (relationWith(view, team)?.state === 'Alliance'));
   const orders = useGame((s) => s.orders[s.seat] ?? []);
+  const terms = warPlateTerms(view, team, { attackText, allies, orders });
+  const { action, lines, launch, armyTeams } = terms;
   const phone = usePhoneLayout();
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team, phone]);
@@ -212,16 +176,6 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   const lead = empireMembers(view, team)[0];
-  const lines = action && !action.blocked_reason ? [
-    attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War begins turn ${action.effective_turn}.`),
-    ...warLines(action, view).map((line) => line.text),
-    ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
-    ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
-    ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
-    ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
-  ] : [];
-  const launch = action && !action.blocked_reason ? pactLaunchLine(view, team) : null;
-  const armyTeams = [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy]), ...pactLaunchTeams(view, team)];
   const armies = armyLine(view, team, armyTeams);
   // Phone: the army points are rows, not one long sentence of names and numbers.
   const rows = phone ? armyRows(view, team, armyTeams) : null;
@@ -236,8 +190,8 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
       {lead && <blockquote>“{WAR_REPLY[lead.faction]}”</blockquote>}
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
         {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}
-        {action && !action.blocked_reason && allianceOfferLines(view, allies).map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
-        {action && !action.blocked_reason && pledgesWithWar(view, team, allies, orders) && <p data-testid="war-coalition-pledge">You also join the coalition against {headNameIfMet(view, team)}. It is free.</p>}
+        {terms.offers.map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
+        {terms.pledge && <p data-testid="war-coalition-pledge">{terms.pledge}</p>}
         {rows ? <dl className="pt-army-rows"><dt>Army points</dt>{rows.map((r) => <dd key={r.name} className={r.you ? 'you' : ''}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}</dl>
           : armies && <p className="pt-army">{armies}</p>}
       </section>
@@ -249,8 +203,9 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   </Plate>;
 }
 
-/** The turn story owns the screen first; each pending Peace offer then opens once for this seat. */
-export function PeaceTalks() {
+/** The turn story owns the screen first; each pending Peace offer then opens once for this seat. In the phone `shell`
+ * the deal table and the war plate are its own pages (mobile/pages/race/), so this leaves them alone. */
+export function PeaceTalks({ shell = false }: { shell?: boolean } = {}) {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
   const client = useGame((s) => s.client);
@@ -286,9 +241,11 @@ export function PeaceTalks() {
   }, [view, request, automatic, story.holding, story.active, seat, offers, warPrompt, diplomacyOpen]);
   const close = () => { setAutomatic(null); useGame.getState().set({ diplomacyTakeover: null }); };
   if (!view || view.finished) return null;
+  if (request?.mode === 'deal' && shell) return null;
   if (request?.mode === 'deal') return <DealTable key={`${seat}:${request.team}:${request.kind ?? ''}:${request.gold ?? 0}:${request.gpt ?? 0}:${JSON.stringify(request.resources ?? [])}`} view={view} team={request.team} initialKind={request.kind} initialGold={request.gold} initialGpt={request.gpt} initialResources={request.resources} close={close} />;
+  if (request?.mode === 'war' && shell) return null;
   if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
-    const action = view.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === request.team && !!a.order.breach === (relationWith(view, request.team)?.state === 'Alliance'));
+    const action = warAction(view, request.team);
     if (!action || action.blocked_reason) return;
     useGame.getState().editOrders((current) => queueDiplomacy(current, action.order, view));
     close();

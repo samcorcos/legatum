@@ -76,3 +76,46 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   act(() => $('offer-accept')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
 });
+
+it('Make a deal opens the phone deal table: a chip per agreement, Gold on your side with a stepper, Offer deal queues it', async () => {
+  const view = await start();
+  act(() => $('make-deal')!.click());
+  act(() => root.render(<RaceLayer view={view} />));
+  const page = $('deal-page')!;
+  expect(page).toBeTruthy();
+  // The deal table is the shell's own page, over the empire's.
+  expect(page.querySelector('h1')!.textContent).toMatch(/^Deal with /);
+  const kind = useGame.getState().diplomacyTakeover;
+  expect(kind).toMatchObject({ mode: 'deal' });
+  const open = [...page.querySelectorAll<HTMLButtonElement>('[data-testid^="deal-kind-"]')].find((b) => !b.disabled)!;
+  act(() => open.click());
+  expect(open.getAttribute('aria-pressed')).toBe('true');
+  act(() => $('deal-you-give-add-gold')!.click());
+  expect($('deal-amount')!.textContent).toBe('50');
+  act(() => page.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
+  expect($('deal-amount')!.textContent).toBe('60');
+  expect($('deal-forecast')!.textContent).toContain('You pay 60 Gold when they accept.');
+  const offer = $('deal-propose')!;
+  if (!offer.disabled) {
+    act(() => offer.click());
+    expect(orders()).toContainEqual(expect.objectContaining({ type: 'ProposeTreaty', to: 1, gold: 60 }));
+    expect(useGame.getState().diplomacyTakeover).toBeNull();
+  }
+});
+
+it('Declare War is last on the page and opens the full-screen war plate: Keep the Peace has focus, the red button declares', async () => {
+  const view = await start();
+  const war = $('empire-declare-war')!;
+  expect(war.closest('[data-testid="empire-war"]')!.nextElementSibling?.getAttribute('data-testid')).toBe('empire-where');
+  act(() => war.click());
+  act(() => root.render(<RaceLayer view={view} />));
+  const plate = $('war-plate')!;
+  expect(plate.querySelector('h1')!.textContent).toMatch(/^Declare War on .+\?$/);
+  expect(document.activeElement).toBe($('war-keep'));
+  // One filled button, the red one; Keep the Peace comes first.
+  expect(plate.querySelectorAll('.m-btn.pri')).toHaveLength(1);
+  expect(plate.querySelector('.m-btn.pri')!.classList.contains('m-war-go')).toBe(true);
+  act(() => $('war-declare')!.click());
+  expect(orders()).toContainEqual(expect.objectContaining({ type: 'DeclareWar', against: 1 }));
+  expect(useGame.getState().diplomacyTakeover).toBeNull();
+});

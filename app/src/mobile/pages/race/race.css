@@ -133,6 +133,47 @@ div.m-rp-row { cursor: default; }
 .m-offer-when { margin: 4px 0 0; white-space: normal; }
 .m-offer-foot .m-rp-queued { flex: 1 1 auto; }
 
+/* The deal table's page: agreement chips, the two sides stacked, their live answer in the dock. */
+.m-dl-kinds { margin-top: 10px; }
+.m-dl-kinds .m-chip { gap: 5px; padding: 0 10px; }
+.m-dl-kinds .m-chip.on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--ink); }
+.m-dl-kinds .m-chip:disabled { color: var(--muted); border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
+.m-dl-side { margin-top: 6px; }
+.m-dl-side .m-rows { border-top: 1px solid var(--rule); }
+.m-dl-term { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.m-dl-unit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; }
+.m-dl-unit img, .m-dl-unit svg { flex: none; }
+.m-dl-stepper { flex: none; gap: 6px; margin: 0; }
+.m-dl-stepper .m-x { width: 40px; height: 40px; margin: 0; border: 1px solid var(--ink); color: var(--ink); font-size: 18px; }
+.m-dl-amount { min-width: 3.2ch; text-align: center; font: 700 17px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-dl-remove { margin: 0; }
+.m-dl-nothing { padding: 10px 0; font-size: 13px; color: var(--ink-2); }
+.m-dl-note { margin: 4px 0 0; white-space: normal; }
+.m-dl-add { margin-top: 6px; }
+.m-dl-explain p { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.m-dl-explain b { color: var(--ink); }
+.m-dl-line, .m-dl-verdict, .m-dl-when { margin: 0; font-size: 13px; line-height: 1.35; }
+.m-dl-line.cost, .m-dl-line.error, .m-dl-verdict.no { color: var(--bad); }
+.m-dl-line.error { font-weight: 600; }
+.m-dl-line.gain, .m-dl-verdict.yes { color: var(--good); }
+.m-dl-verdict.muted, .m-dl-when { color: var(--ink-2); }
+.m-dl-verdict .m-rp-check { margin-right: 4px; vertical-align: -2px; }
+.m-dl-when { font-size: 12px; text-align: center; }
+
+/* The war plate: the rival's painting, the question, what happens as icon rows, Keep the Peace and a red Declare War. */
+.m-war-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; }
+.m-war-rows { list-style: none; margin: 10px 0 0; padding: 0; }
+.m-war-rows li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; font-size: 14px; line-height: 1.3; }
+.m-war-rows li + li { border-top: 1px solid var(--rule); }
+.m-war-rows .m-row-art { width: 32px; height: 32px; }
+.m-war-army { margin: 12px 0 0; padding: 8px 0 0; border-top: 1px solid var(--ink-2); }
+.m-war-army dt { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.m-war-army dd { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 15px; }
+.m-war-army dd b { font-variant-numeric: lining-nums tabular-nums; }
+.m-war-army dd.you span { font-weight: 700; }
+.m-btn.pri.m-war-go { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
+
 /* The advisor's line still teaches over the race page (it rings a row or the dock), just above the dock. */
 :root:root:root .game.mobile-game:has(.m-rpage) .advisor-card:not(.welcome, .in-dialog, .in-placement) { z-index: 30; }
 
