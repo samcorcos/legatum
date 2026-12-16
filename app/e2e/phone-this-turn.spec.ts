@@ -53,6 +53,26 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     await expect(page.locator('.m-turn')).toHaveCount(0);
     expect(await filled(page)).toBe(1);
     await expect(sheet.getByRole('button', { name: /^Next: / })).toBeVisible();
+    // Both foot labels keep their padding when Next names a long unit (issue 2078): at 320 px the buttons stack.
+    const foot = await sheet.locator('.m-sheet-foot').evaluate((el) => {
+      const name = el.querySelector('[data-primary-action]')!.lastChild as Text;
+      const was = name.data;
+      name.data = 'Crossbowman';
+      const out = [...el.querySelectorAll('.m-btn')].map((b) => {
+        const r = document.createRange();
+        r.selectNodeContents(b);
+        const t = r.getBoundingClientRect(), box = b.getBoundingClientRect();
+        return { left: t.left - box.left, right: box.right - t.right, height: box.height };
+      });
+      name.data = was;
+      return out;
+    });
+    expect(foot).toHaveLength(2);
+    for (const b of foot) {
+      expect(b.left).toBeGreaterThanOrEqual(18);
+      expect(b.right).toBeGreaterThanOrEqual(18);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
 
     // A dialog: it takes focus when it opens, and Escape puts it away (issue 2057).
     await expect(sheet).toHaveAttribute('aria-modal', 'true');
