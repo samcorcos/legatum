@@ -4494,7 +4494,7 @@ impl Planner<'_> {
                             && t.army >= cities)
                             || (self.difficulty == AiDifficulty::Hard
                                 && t.army >= cities + 2
-                                && c.population <= 4
+                                && c.population <= 5
                                 && d.options.iter().any(|o| {
                                     matches!(
                                         o.item,
@@ -4504,6 +4504,8 @@ impl Planner<'_> {
                                                 | BuildingKind::Library
                                                 | BuildingKind::Market
                                                 | BuildingKind::University
+                                                | BuildingKind::Bank
+                                                | BuildingKind::ResearchLab
                                         }
                                     )
                                 })));

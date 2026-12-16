@@ -662,6 +662,7 @@ fn refine_diplomacy(
             | Faction::Aztecs
             | Faction::Switzerland
             | Faction::Germany
+            | Faction::Russia
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
