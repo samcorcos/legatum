@@ -146,7 +146,10 @@ An aircraft is a unit and uses the unit tray: `Fighter · Based in Lucerne`, its
 - **Targets at Peace**: strike tags are drawn only on empires you are at War with. A unit or city of an empire at Peace in reach carries its relation badge and no damage tag; tapping it opens the tile's slip, never a forecast. Its slip's one action is `Declare War…`, which goes to the War plate (section 11). No tap on the map can start a war.
 
 ### Promotion [`promote`]
-The tray becomes the choice. The miniature stays; the title reads `Promote Hoplite`; two or three perk cards sit side by side with the perk's name and its one line. Tap a card to select it, tap it again or its `Choose` to take it. The unit stays visible on the map. Naming ceremonies stay full-screen moments.
+The tray becomes the choice. The miniature stays; the title reads `Promote Hoplite`; two or three perk cards sit side by side with the perk's name and its one line. Tap a card to select it, tap it again or its `Choose` to take it. The unit stays visible on the map. Naming ceremonies stay full-screen moments. Built in `app/src/mobile/trays/PromotionTray.tsx` (2026-12-16, issue 2053): it opens by itself when a unit with a perk waiting is selected, and from the Promote orb, This turn's row and Next; × or a tap on the map puts it off for the turn (no `Later`), and the old promotion card shows only for aircraft in the shell. Which promotions wait, the tier and the naming rule come from `app/src/promotionChoices.ts`, shared with the desktop card.
+
+### Unit page [`more`]
+Built in `app/src/mobile/pages/UnitPage.tsx` (2026-12-16, issue 2053), a sheet behind the tray's More: miniature, name with Rename, the class in words; stat tiles (`pages/unitFacts.ts`); rank, perk chips and the battle record's tally marks in words; a short rules paragraph (`app/src/unitNotes.ts`, shared with the desktop card); an `In <city>` row. Orders that did not fit the tray's five orbs (`trays/unitOrbs.ts`, which ranks every order the old card offered) sit as orbs at its foot, then Disband as red text armed by a second tap. A campaign member's army and Call off still open the older card from a row.
 
 ## 8. Cities
 

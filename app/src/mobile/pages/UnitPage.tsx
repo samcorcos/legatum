@@ -21,7 +21,7 @@ import { RecordTally } from '../../ui/TallyMarks';
 import { useUnitCard } from '../../ui/unitCardModel';
 import { LegacyUnitCard } from '../legacy';
 import { OrbButton } from '../trays/UnitTray';
-import { splitOrbs, unitOrbs } from '../trays/unitOrbs';
+import { shortBlocker, splitOrbs, unitOrbs } from '../trays/unitOrbs';
 import { classWords, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
@@ -64,7 +64,6 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const notes: string[] = [];
   if (!m.mine && m.teammate) notes.push(`Commanded by ${m.owner?.name}.`);
   notes.push(m.stats.blurb);
-  if (cls) notes.push(`${cls.name}: ${cls.rule.charAt(0).toLowerCase()}${cls.rule.slice(1)}`);
   if (isHorseMounted(unit.kind as UnitKind)) notes.push(HARRYING_HEADLINE);
   if (unit.siege || builtInSiege(unit.kind as UnitKind)) notes.push(siegeNote(view, unit));
   if (firesIndirect(unit.kind)) notes.push(ARTILLERY_HEADLINE);
@@ -78,7 +77,11 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (unit.military && unit.fortify > 0) notes.push(`Resting defence +${unit.fortify}.`);
     if (!m.exploring && !m.closed && !m.doomed && unit.resting_heal && unit.hp < 100) notes.push(`Resting here heals up to ${Math.min(unit.resting_heal.total, 100 - unit.hp)} health a turn.`);
     if (m.healOffered && m.healBlocked && m.standing !== 'Heal') notes.push(m.healBlocked);
-    if (m.upgrade?.blocker && !m.doomed) notes.push(`Upgrades to ${itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy)}: ${m.upgrade.blocker.replace(/\.$/, '')}.`);
+    // A blocked upgrade's orb says the short reason; the sentence adds the target and anything the orb had to cut.
+    if (m.upgrade?.blocker && !m.doomed) {
+      const to = itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy), why = m.upgrade.blocker.replace(/\.$/, '');
+      notes.push(shortBlocker(why) === why ? `Upgrades to ${to}.` : `Upgrades to ${to}: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`);
+    }
     if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${m.siegeBlocked.replace(/\.$/, '')}.`);
   }
 
@@ -102,7 +105,9 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
                 onClick={() => { setDraft(m.veteranName ?? ''); setEditing(true); feel.select(); }}>{m.veteranName ? 'Rename' : 'Name it'}</button>}
             </span>
           )}
-          <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(view, unit.owner)}` : ''}</span>
+          {/* The class in words; a tap gives its rule in the triangle (law 4). */}
+          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(view, unit.owner)}` : ''}</Tip>
+            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(view, unit.owner)}` : ''}</span>}
         </span>
         <button type="button" className="m-x" aria-label={`Close ${name}`} onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>
@@ -118,11 +123,12 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
         {(() => {
           // Its rank, what the next level needs, and its battles, as one record: words joined, never an empty bar.
           const fought = (unit.record?.battles ?? 0) > 0 || (unit.record?.cities ?? 0) > 0;
-          const words = [rank, next, unit.military && !fought ? 'No battles yet' : null].filter(Boolean) as string[];
-          if (!words.length && !perks.length && !fought) return null;
+          // A unit with a level earned it somewhere: "No battles yet" is for one that has neither.
+          const quiet = [next, unit.military && !fought && !rank ? 'No battles yet' : null].filter(Boolean).join(' · ');
+          if (!rank && !quiet && !perks.length && !fought) return null;
           return <div className="m-unit-record" data-testid="unit-record">
-            {words.length > 0 && <p data-testid="unit-rank">{words.map((w, i) => <span key={w} className={i === 0 && rank ? undefined : 'm-mut'}>
-              {i > 0 && <span className="m-mut"> · </span>}{i === 0 && rank ? <b>{w}</b> : w}</span>)}</p>}
+            {rank && <p data-testid="unit-rank"><b>{rank}</b></p>}
+            {quiet && <p className="m-mut" data-testid="unit-next">{quiet}</p>}
             {perks.length > 0 && <ul className="m-chips" data-testid="unit-veteran-perks">
               {perks.map((perk) => <li key={perk}><Tip as="span" className="m-chip" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>{perkName(perk)}</Tip></li>)}
             </ul>}

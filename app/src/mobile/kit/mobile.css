@@ -240,7 +240,8 @@ div.m-row { cursor: default; }
 .m-unit-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-unit-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .m-unit-name h2 { font: 600 26px/1.05 var(--display); margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-unit-who > .m-mut { overflow: hidden; text-overflow: ellipsis; }
+.m-unit-who > .m-mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-unit-class { cursor: pointer; }
 .m-unit-name .m-rename-btn { flex: none; min-height: 44px; margin: -8px 0; font-size: 13px; }
 .m-unit-head .m-x { align-self: flex-start; margin-top: -4px; }
 .m-rename { display: flex; gap: 8px; align-items: center; }
@@ -253,7 +254,8 @@ div.m-row { cursor: default; }
 .m-tile small { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .m-unit-record { margin-top: 10px; font-size: 14px; line-height: 1.35; }
 .m-unit-record p { margin: 0; }
-.m-unit-record p + p, .m-chips + p { margin-top: 6px; }
+.m-unit-record p + p { margin-top: 2px; }
+.m-chips + p { margin-top: 6px; }
 .m-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; }
 .m-chip { position: relative; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--ink); background: var(--tip-bg); font: 600 13px var(--sans); white-space: nowrap; cursor: pointer; }
 .m-chip::before { content: ''; position: absolute; inset: -8px -2px; }

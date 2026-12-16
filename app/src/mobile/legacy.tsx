@@ -71,7 +71,7 @@ export function LegacyTurnExtras({ view }: { view: PlayerView }) {
   return <div className="m-legacy-extras"><GoalActionRow /><CampaignRows view={view} />{remote && <OnlineSeats />}</div>;
 }
 
-/** A unit's full card (every order, its record, renaming), behind the tray's More. */
+/** The older full unit card, now only for a campaign member's army and Call off (the unit page's Campaign row opens it). */
 export function LegacyUnitCard({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
   return <PhoneSheet label={name} onClose={onClose}><UnitPanel unit={unit} view={view} /></PhoneSheet>;
