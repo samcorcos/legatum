@@ -907,7 +907,7 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
-pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(92, 60, 100, 100, 30);
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(92, 74, 100, 100, 42);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -958,7 +958,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "research_science_percent", 130),
     (Faction::Russia, "research_economy_percent", 110),
     (Faction::Russia, "surplus_purchase_percent", 240),
-    (Faction::Russia, "walls_near_enemy_bonus", 220),
+    (Faction::Russia, "walls_near_enemy_bonus", 260),
     (Faction::Russia, "second_front_temperament", -50),
     (Faction::Russia, "storm_forecast", 2),
     (Faction::Russia, "war_siege", 180),

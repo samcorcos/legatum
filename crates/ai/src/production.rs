@@ -5579,6 +5579,13 @@ impl Planner<'_> {
                 150,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
+            + class(
+                self.faction == Faction::Russia
+                    && self.difficulty == AiDifficulty::Hard
+                    && unit == UnitKind::Cavalry
+                    && self.rule_on(legatum_core::experiments::FactionRule::RussiaCossack),
+                220,
+            )
     }
 
     /// Whether `unit` is our Chariot Archer (Egypt's Archer with its rule on).
