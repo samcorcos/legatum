@@ -6,8 +6,6 @@ import { Kbd } from '../ui/index';
 import { Console } from './Console';
 import { LegacyCities, LegacyEndTurn, LegacyMenu, LegacyRace, LegacyReadouts, LegacyThisTurn, LegacyTrainingLine, LegacyTurnTools } from './legacy';
 import { Strip } from './Strip';
-import './desktop.css';
-import './legacy.css';
 
 export default function DeskShell() {
   const view = useGame((s) => s.views?.[s.seat]);

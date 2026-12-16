@@ -103,6 +103,9 @@ import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { mobileShellOn } from '../mobile/flag';
 import { deskShellOn } from '../desktop/flag';
+// Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
+import '../desktop/desktop.css';
+import '../desktop/legacy.css';
 
 // The phone-native shell (app/src/mobile/): its own chunk, so a desktop never downloads it.
 const MobileShell = lazy(() => import('../mobile/MobileShell'));
@@ -274,7 +277,8 @@ export function GameScreen() {
   const phone = usePhoneLayout();
   const mobile = phone && mobileShellOn() && !observerActive;
   // The one place the desktop-native frame is chosen (observers keep the older layout until it has an observer bar).
-  const desk = !phone && deskShellOn() && !observerActive;
+  const spectating = useGame((s) => s.spectator.unlocked);
+  const desk = !phone && deskShellOn() && !observerActive && !spectating;
 
   useEffect(() => {
     const warm = (s: ReturnType<typeof useGame.getState>) => {

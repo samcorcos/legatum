@@ -2,8 +2,9 @@
 // the window on the turn, with a unit selected and with a city selected, and the frame is where the spec puts it.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openLateRace } from './lateRaceSave';
 import { setMapSeed } from './mapSeed';
-import type { GameWindow } from './tour/helpers';
+import { dismissCelebrations, type GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] as const;
 const FLOOR = { turn: 75, unit: 65, city: 55 };
@@ -51,7 +52,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
     expect(await box('.d-strip')).toMatchObject({ x: 0, y: 0, width: size.width, height: 32 });
     expect(await box('.d-console')).toMatchObject({ x: 0, y: size.height - 104, width: size.width, height: 104 });
-    expect(await box('.d-turn')).toMatchObject({ x: size.width - 196, width: 196, height: 102 });
+    expect(await box('.d-turnbox')).toMatchObject({ x: size.width - 196, width: 196, height: 102 });
     const corner = async () => { const m = await box('.minimap'); return { x: m.x, bottom: m.y + m.height }; };
     expect(await corner()).toEqual({ x: 0, bottom: size.height });
 
@@ -89,9 +90,48 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     await expect.poll(() => page.evaluate(() => !!(window as unknown as GameWindow).legatum.getState().selection)).toBe(true);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Shift+Enter');
-    await page.getByRole('button', { name: 'End turn anyway' }).click();
+    await page.locator('dialog').getByRole('button', { name: 'End turn anyway' }).click();
     await expect.poll(() => turn(page), { timeout: 60_000 }).toBe(2);
     await expect(page.locator('.d-turn [data-testid="turn-number"]')).toHaveText('2');
+  });
+
+  test('late in a game (turn 203, 8 empires) the strip fits, the menu is reachable and the report ends above the console', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.desk-shell', '1'); });
+    await openLateRace(page);
+    await page.keyboard.press('Escape');
+    const strip = page.locator('.d-strip');
+    // Nothing in the strip is pushed off the window or cut: it compacts instead.
+    await expect.poll(() => strip.evaluate((el) => {
+      const left = el.querySelector('.d-strip-left')!, name = el.querySelector('.d-research-name')!;
+      return el.scrollWidth <= el.clientWidth && left.scrollWidth <= left.clientWidth + 1 && name.scrollWidth <= name.clientWidth;
+    })).toBe(true);
+    const inWindow = async (selector: string) => { const b = (await page.locator(selector).first().boundingBox())!; return b.x >= 0 && b.x + b.width <= size.width; };
+    for (const part of ['.d-face.me', '.d-face:last-of-type', '[data-testid="cities-button"]', '.d-menu button:last-of-type']) expect(await inWindow(part), `${part} is inside the window`).toBe(true);
+    // The turn block's count never wraps inside itself.
+    expect(await page.locator('.d-turn-top > span').evaluateAll((spans) => spans.every((s) => s.getClientRects().length === 1))).toBe(true);
+    // The turn report (today's panel) stops above the console, so the turn block stays whole.
+    await page.keyboard.press('Shift+Enter');
+    await page.locator('dialog').getByRole('button', { name: 'End turn anyway' }).click();
+    await expect.poll(() => turn(page), { timeout: 90_000 }).toBe(204);
+    // The turn's story plates and cards are answered first, as a player would; then L opens the report.
+    const report = page.locator('.game .report');
+    await expect.poll(async () => {
+      const next = page.getByRole('button', { name: /^Continue/ });
+      if (await next.count()) { await next.first().click(); return false; }
+      await dismissCelebrations(page);
+      if (await report.isVisible()) return true;
+      await page.keyboard.press('l');
+      return false;
+    }, { timeout: 40_000, intervals: [700] }).toBe(true);
+    const foot = await report.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(foot).toBeLessThanOrEqual(size.height - 104);
+    // The race rail holds today's race without cutting it on the right.
+    await page.keyboard.press('Escape');
+    await page.locator('.d-face.me').click();
+    const body = page.locator('.d-rail-body');
+    await expect(body.locator('.panel.vp')).toBeVisible();
+    expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test('following the advisor ends turn 1', async ({ page }) => {

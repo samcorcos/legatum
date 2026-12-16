@@ -125,7 +125,7 @@ interface Hover {
 export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const phone = usePhoneLayout();
   // The desktop-native frame (GameScreen chooses it the same way): the lens is one label on the minimap.
-  const desk = useGame((st) => !st.observer.active) && !phone && deskShellOn();
+  const desk = !useGame((st) => isReadOnlyObserver(st) || st.spectator.unlocked) && !phone && deskShellOn();
   const reducedMotion = useReducedMotion();
   const combatFx = useCombatFx();
   const still = motionStill(reducedMotion, combatFx.enabled);

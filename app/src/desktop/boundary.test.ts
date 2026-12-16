@@ -9,7 +9,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const 
 const files = walk(SRC).filter((f) => !f.includes('/wasm-pkg/'));
 
 /** Shared primitives and view-model modules under ui/ that the desktop layer may use. Panels are never on this list. */
-const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'premium']);
+const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'premium', 'DecadenceNote']);
 
 describe('desktop-native boundary', () => {
   it('only legacy.tsx imports the older panels, and no desktop stylesheet uses a media query on the window size', () => {
