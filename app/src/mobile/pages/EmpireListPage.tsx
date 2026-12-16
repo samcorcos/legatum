@@ -10,7 +10,7 @@ import { isNoGoldPlayer } from '../../data';
 import { feel } from '../../feel';
 import { tombOnAfterOrders } from '../../goalCities';
 import { useGame } from '../../store';
-import type { Faction, Order, PlayerView } from '../../types';
+import type { Faction, Order, PlayerView, ProductionItem } from '../../types';
 import { Icon, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
 import { ItemPicture } from '../trays/CityTray';
@@ -48,21 +48,23 @@ function CityFigs({ row, sort, noGold }: { row: CityRow; sort: CitySortKey; noGo
 
 /** What the city is making, short, in the city tray's own words (trays/cityCards.ts::cityNow): its name and turns,
  * "Idle" in red, or why it waits. */
-function cityDoing(view: PlayerView, row: CityRow, orders: Order[]): { text: string; turns: number | null; bad: boolean } {
+function cityDoing(view: PlayerView, row: CityRow, orders: Order[]): { item: ProductionItem | null; text: string; turns: number | null; bad: boolean } {
   const city = view.cities.find((c) => c.id === row.id)!;
   const now = cityNow({ view, city, orders }, !!row.focus);
   // Egypt's Royal Tomb work stops every city: an empty one is not idle.
-  if (!now.item && tombOnAfterOrders(view, orders)) return { text: 'Royal Tomb', turns: null, bad: false };
-  if (!now.item) return row.focus ? { text: 'Automated', turns: null, bad: false } : { text: 'Idle', turns: null, bad: true };
+  if (!now.item && tombOnAfterOrders(view, orders)) return { item: null, text: 'Royal Tomb', turns: null, bad: false };
+  if (!now.item) return row.focus ? { item: null, text: 'Automated', turns: null, bad: false } : { item: null, text: 'Idle', turns: null, bad: true };
   const turns = /^(\d+) turns?$/.exec(now.status);
-  if (turns) return { text: now.name, turns: Number(turns[1]), bad: false };
-  return { text: now.status ? `${now.name} · ${now.status}` : now.name, turns: null, bad: /^(Stalled|Under attack|No output|Waiting)/.test(now.status) };
+  if (turns) return { item: now.item, text: now.name, turns: Number(turns[1]), bad: false };
+  // A queued build that starts when the turn ends is not a problem; any other wait, a stall or no output is.
+  const status = now.status.replace(/^Waiting: /, '');
+  return { item: now.item, text: status ? `${now.name} · ${status}` : now.name, turns: null, bad: status !== 'starts at turn end' && /^(Stalled|Under attack|No output|Waiting)/.test(now.status) };
 }
 
 function CityRowView({ view, orders, row, sort, noGold, faction, onGo }: { view: PlayerView; orders: Order[]; row: CityRow; sort: CitySortKey; noGold: boolean; faction?: Faction; onGo: () => void }) {
   const doing = cityDoing(view, row, orders);
   return <li><button type="button" className="m-row m-lrow" data-testid="list-city" data-city={row.id} onClick={onGo}>
-    {row.build ? <ItemPicture item={row.build.item} faction={faction} size={40} className="m-row-art" />
+    {doing.item ? <ItemPicture item={doing.item} faction={faction} size={40} className="m-row-art" />
       : <span className={`m-row-art m-emblem${doing.bad ? ' alarm' : ''}`}><Icon name={doing.bad ? 'ui-alert' : 'city'} size={18} /></span>}
     <span className="m-row-text">
       <span className="m-row-line m-lline">
