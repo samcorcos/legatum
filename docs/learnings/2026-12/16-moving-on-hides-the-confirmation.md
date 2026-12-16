@@ -8,3 +8,5 @@
 - **Two ways in, two looks.** Return opened an aircraft with its strike picker (`openDecision`), but the move-on used a plain `select`, so the same Bomber looked different depending on how you reached it. Both now go through `store.ts::openAircraft`.
 - Tests that assumed id order (`turnFlow.test.ts`, "a quick Return after an order...") break under the sweep; drive them by answering units and letting the move-on choose, not by counting Return presses.
 - Local Playwright in the cloud container: the preinstalled browsers are revision 1243 while `@playwright/test` 1.65 wants 1255. Point `PLAYWRIGHT_BROWSERS_PATH` at a scratch folder of symlinks naming 1243 as 1255 rather than installing. Set `MEDIA_FILMS_DIR` to an empty folder so the fixture aborts the blocked cinematics host instead of failing every test on its console error.
+
+- In e2e tests, a step that acts on the selected unit or aircraft after an earlier order must wait for the 120 ms move-on to settle and select its target again (`air-wing.spec.ts` "aircraft shortcuts" pressed Space on the next Bomber instead).

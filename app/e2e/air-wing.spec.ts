@@ -273,7 +273,11 @@ for (const size of SIZES) {
       await shot(page, size.name, 'rebase-capacity');
       await page.keyboard.press('f');
       expect(await store(page, (s) => s.airHeld[s.views![s.seat].me].planes)).toContain(901);
+      // Holding moves the selection on to the next decision after 120 ms: let it settle, then reopen 901.
+      await page.waitForTimeout(250);
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ airHeld: {} }));
+      await openPlane(page, 901);
+      await page.locator('[data-game-map]').focus();
       await page.keyboard.press('Space');
       expect(await store(page, (s) => s.airHeld[s.views![s.seat].me].planes)).toEqual([901]);
     });
