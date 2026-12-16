@@ -45,6 +45,8 @@ import type { CardAnchor } from '../ui/usePlacedCard';
 import { Icon } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { PeaceHint, peaceHintText } from '../ui/PeaceHint';
+import { defenderAt } from '../combat';
+import { possessiveName } from '../offerStatus';
 import { empireTitle, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { mapPlayerColor } from './style';
@@ -408,7 +410,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
   const aim: typeof mode = view && ownSel && shotTarget && shootsOnTap(view, ownSel, shotTarget, mode) ? 'ranged' : mode;
   // A War declared this turn opens before the attacks resolve (#2099): hovering its target is an attack with a forecast, not a Peace hint.
-  const warView = useMemo(() => (view ? withQueuedWars(view, queuedWarTeams(view, orders ?? [])) : view), [view, orders]);
+  const queuedWars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
+  const warView = useMemo(() => (view ? withQueuedWars(view, queuedWars) : view), [view, queuedWars]);
   const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
   const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
@@ -446,42 +449,43 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     return ids;
   }, [view, orders, orderErrors]);
+  // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
-    if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (!warView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
     if (waypointBase?.length) {
       const end = waypointBase[waypointBase.length - 1];
       const others = (orders ?? []).filter((o) => !('unit' in o && o.unit === ownSel.id));
-      const leg = hexEq(end, previewTarget) ? [] : previewPath(view, end, previewTarget, others, ownSel.id, { clears: routeClears(view) });
+      const leg = hexEq(end, previewTarget) ? [] : previewPath(warView, end, previewTarget, others, ownSel.id, { clears: routeClears(warView, queuedWars) });
       if (leg) {
         const p = joinRoute(ownSel.pos, waypointBase, leg);
         if (p.length) {
           // The exact route keeps the normal route's warnings: a blocked unit waits, so they matter most here.
           const to = p[p.length - 1];
-          const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
-          const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
+          const { risk, danger, crossed } = previewRoute(warView, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars), exact: p });
+          const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
+          return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, to, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
         }
       }
     }
-    const { path: p, risk, danger, crossed } = previewRoute(view, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
+    const { path: p, risk, danger, crossed } = previewRoute(warView, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars) });
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
-    const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
-    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
-  }, [view, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
+    const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
+  }, [warView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
    * plans no preview route, so the arrival is planned here (#1647). Cleared whenever the unit, orders or view change. */
-  const reinforceTurns = useMemo(() => new Map<string, number | null>(), [view, ownSel, orders]);
+  const reinforceTurns = useMemo(() => new Map<string, number | null>(), [warView, ownSel, orders]);
   const routeTurnsTo = (h: Hex): number | null => {
     const known = reachTurnsAt(h);
     if (known !== undefined) return known;
-    if (!view || !ownSel) return null;
+    if (!warView || !ownSel) return null;
     const key = `${h.q},${h.r}`;
     if (!reinforceTurns.has(key)) {
-      const { path: p, crossed } = previewRoute(view, ownSel.pos, h, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
-      reinforceTurns.set(key, p ? (planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (x) => !!crossed?.some((c) => hexEq(c, x)), ownSel).at(-1)?.turn ?? 1) : null);
+      const { path: p, crossed } = previewRoute(warView, ownSel.pos, h, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars) });
+      reinforceTurns.set(key, p ? (planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (x) => !!crossed?.some((c) => hexEq(c, x)), ownSel).at(-1)?.turn ?? 1) : null);
     }
     return reinforceTurns.get(key)!;
   };
@@ -1828,6 +1832,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
               if (aim === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
               // No attack this turn (a later-turn attack, or a unit city fire destroys first): the title promises none (#1632).
               if (pathAttack && !previewPeace && (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1)) return `Move toward ${target ?? place ?? 'here'}`;
+              // A War that starts next turn (on an ally) allows no attack now: the title names the unit, not an attack.
+              if (previewPeace && warQueuedLater(view, orders ?? [], previewPeace.team)) {
+                const d = defenderAt(view, touchInfo.hex);
+                return d.unit && (!d.city || d.unit.military) ? `${possessiveName(empireTitle(view, previewPeace.team))} ${d.name}` : d.name;
+              }
               if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
               return place ? `Move to ${place}` : 'Move here';
             })()}</b>
