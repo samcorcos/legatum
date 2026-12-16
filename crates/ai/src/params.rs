@@ -2845,4 +2845,42 @@ mod tests {
         assert_eq!(over.currency_bias, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
     }
+
+    #[test]
+    fn hard_inca_closeout_and_science_genes_leave_easy_and_normal_unchanged() {
+        let hard = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Hard);
+        let normal = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Normal);
+        let easy = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Easy);
+
+        assert_eq!(hard.unit_preservation, 135);
+        assert_eq!(hard.walls_near_enemy_bonus, 150);
+        assert_eq!(hard.second_front_temperament, -50);
+        assert_eq!(hard.storm_forecast, 2);
+        assert_eq!(hard.war_siege, 180);
+        assert_eq!(hard.chain_press, 1);
+        assert_eq!(hard.open_followup, 1);
+        assert_eq!(hard.walled_prize, 1);
+        assert_eq!(hard.recover_hp, 45);
+        assert_eq!(hard.production_building_percent, 115);
+        assert_eq!(hard.production_military_percent, 110);
+        assert_eq!(hard.research_science_percent, 140);
+        assert_eq!(hard.research_economy_percent, 110);
+        assert_eq!(hard.scribe_bias, 120);
+        assert_eq!(hard.era_entry_percent, 45);
+        assert_eq!(hard.settler_open_cities, 6);
+        assert_eq!(hard.settler_max_site_distance, 8);
+        assert_eq!(hard.air_tech, 400);
+
+        let shared = DecisionParams::default();
+        for other in [normal, easy] {
+            assert_eq!(other.storm_forecast, shared.storm_forecast);
+            assert_eq!(other.war_siege, shared.war_siege);
+            assert_eq!(
+                other.research_science_percent,
+                shared.research_science_percent
+            );
+            assert_eq!(other.settler_open_cities, shared.settler_open_cities);
+            assert_eq!(other.air_tech, shared.air_tech);
+        }
+    }
 }

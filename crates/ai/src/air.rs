@@ -1919,6 +1919,44 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn no_gold_inca_prebuilds_biplanes_before_air_power_at_peace_while_gold_factions_do_not() {
+        let make = |faction| {
+            ViewBuilder::new(24, 16)
+                .faction(faction)
+                .known_techs(&[legatum_core::TechId::Flight])
+                .city(1, ME, off(5, 8), 6)
+                .city(2, RIVAL, off(20, 8), 5)
+                .build()
+        };
+        let inca = make(Faction::Inca);
+        let sparta = make(Faction::Sparta);
+        assert_eq!(
+            production_value_with_offense(
+                &inca,
+                &inca.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                true
+            ),
+            1800
+        );
+        assert_eq!(
+            production_value_with_offense(
+                &sparta,
+                &sparta.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                true
+            ),
+            0
+        );
+    }
 }
 
 #[cfg(test)]
