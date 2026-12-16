@@ -335,9 +335,10 @@ function MainMenu({ phone, native, onMultiplayer, onHostSave }: { phone: boolean
           {(!native || !online?.relay) && <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>}
         </button>
         {!continuePrimary && continueButton}
-        {!native && <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
-          Load Game…
-        </button>}
+        {/* Phone-native keeps Load Game: a phone player with a saved file has no other way to open it. */}
+        <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
+          {native ? 'Load game' : 'Load Game…'}
+        </button>
         <button className="btn big quiet" onClick={openGuide}>{native ? 'How to play' : 'How to Play'}</button>
         {!phone && <Settings />}
       </div>

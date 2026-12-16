@@ -53,13 +53,15 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     test.setTimeout(150_000);
     await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
     await page.goto('/?client=wasm&mobile=1');
-    // The title keeps its design with the spec's changes: New game, Multiplayer and How to play as rows, no Load Game,
-    // no account button over the painting (sign-in is in Settings), Settings as the corner gear.
+    // The title keeps its design with the spec's changes: New game, Multiplayer, Load game and How to play as rows in
+    // today's order, no account button over the painting (sign-in is in Settings), Settings as the corner gear.
     const newGame = page.getByRole('button', { name: /^New game/ });
     await expect(newGame).toBeVisible();
     await expect(page.getByRole('button', { name: /^Multiplayer/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'How to play' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Load Game/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Load game' })).toBeVisible();
+    expect(await page.locator('.title-actions > button:visible').evaluateAll((els) => els.map((e) => e.firstChild?.textContent?.trim())))
+      .toEqual(['New game', 'Multiplayer', 'Load game', 'How to play']);
     await expect(page.getByTestId('title-account-btn')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
     await page.waitForTimeout(1200); // the menu rises in
