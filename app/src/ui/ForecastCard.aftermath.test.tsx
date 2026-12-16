@@ -176,25 +176,32 @@ describe('ForecastCard', () => {
     expect(byTestId('forecast-fortify').textContent).toContain('stays fortified');
   });
 
-  it('warns that a Spartan melee defender heals if it destroys your attacker (#2098)', async () => {
+  it('a Spartan melee defender that destroys your attacker heals back: headline and bar, only on that outcome (#2098)', async () => {
     const v = await arenaView('Russia');
     v.players.find((p) => p.id === 2)!.faction = 'Sparta';
-    const attacker = addUnit(v, 0, 'Pikeman', at(8, 5));
+    const attacker = addUnit(v, 0, 'Pikeman', at(8, 5), { hp: 30 });
     const defender = addUnit(v, 2, 'Spearman', at(9, 5));
-    const f = charge(attacker, defender);
-    render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-    expect(byTestId('forecast-spartan-heal').textContent).toMatch(/^Sparta: if the .+ destroys your Pikeman, it heals up to 100 health\.$/);
-    render(<ForecastSummary forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-    expect(byTestId('forecast-spartan-heal')).not.toBeNull();
-    // A shot can't lose its unit, and a Spartan Archer does not heal.
-    render(<ForecastCard forecast={{ ...f, ranged: true }} ranged view={v} unit={attacker} target={defender.pos} />);
-    expect(container.querySelector('[data-testid="forecast-spartan-heal"]')).toBeNull();
+    // The exact outcome: your Pikeman is destroyed, the Spartan keeps 79 health.
+    const kill = { ...charge(attacker, defender), win_chance: 0, loss_chance: 100, expected_damage_to_attacker: 30, expected_damage_to_defender: 21 };
+    render(<ForecastCard forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(byTestId('forecast-outcome').textContent).toMatch(/^▼ The Spartan Hoplite loses only 21 health, then heals back to 100 \(Sparta\)\.$/);
+    expect(byTestId('forecast-defender-hp').textContent).toBe('Health 100 → 79 → 100');
+    expect(byTestId('forecast-sparta-heal').textContent).toBe('Sparta heal +21');
+    render(<ForecastSummary forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(container.textContent).toContain('health 100 → 79 → 100');
+    // Both survive: no heal anywhere.
+    const both = { ...kill, loss_chance: 0, expected_damage_to_attacker: 20 };
+    render(<ForecastCard forecast={both} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(byTestId('forecast-outcome').textContent).not.toContain('heals');
+    expect(container.querySelector('[data-testid="forecast-sparta-heal"]')).toBeNull();
+    // A Spartan Archer does not heal, nor does a game with the rule off.
     const archer = addUnit(v, 2, 'Archer', at(9, 6));
-    render(<ForecastCard forecast={charge(attacker, archer)} ranged={false} view={v} unit={attacker} target={archer.pos} />);
-    expect(container.querySelector('[data-testid="forecast-spartan-heal"]')).toBeNull();
+    render(<ForecastCard forecast={kill} ranged={false} view={v} unit={attacker} target={archer.pos} />);
+    expect(container.querySelector('[data-testid="forecast-sparta-heal"]')).toBeNull();
     v.rule_experiments = { faction_rules_off: ['sparta_kill_heal'] };
-    render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-    expect(container.querySelector('[data-testid="forecast-spartan-heal"]')).toBeNull();
+    render(<ForecastCard forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(container.querySelector('[data-testid="forecast-sparta-heal"]')).toBeNull();
+    expect(byTestId('forecast-outcome').textContent).not.toContain('heals');
   });
 
   it('shows Spartan kill-heal only for melee infantry and respects sparta_kill_heal ablation', async () => {

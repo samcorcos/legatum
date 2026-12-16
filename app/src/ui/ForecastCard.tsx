@@ -68,6 +68,8 @@ export function forecastHeadline(p: {
   wallsLose?: number;
   /** A visible Air Defence meets an air strike: it does not land (core `forecast::AirDefenceForecast`). */
   intercepted?: boolean;
+  /** Sparta's kill heal (#2098): the Spartan melee defender that destroys your unit heals this much after the fight. */
+  defenderHeals?: number;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName);
   const target = p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
@@ -102,7 +104,7 @@ export function forecastHeadline(p: {
     // Never a green "you deal more damage" under a red headline: the unit is lost either way.
     const Target = `${target.charAt(0).toUpperCase()}${target.slice(1)}`;
     const lossDetail = walls > 0 && theirs ? `${theirs.charAt(0).toUpperCase()}${theirs.slice(1)}.`
-      : p.youLose > p.theyLose ? `${Target} loses only ${p.theyLose} health.` : `${Target} loses ${p.theyLose} health.`;
+      : `${Target} loses ${p.youLose > p.theyLose ? 'only ' : ''}${p.theyLose} health${p.defenderHeals ? ', then heals back to 100 (Sparta)' : ''}.`;
     return { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
   }
   if (p.win >= 100) return { kind: 'win', tone: 'good', tradeTone, detail, title: `You will ${action}` };
@@ -219,6 +221,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
   const combinedInfo = !city && combined ? combinedSummary(combined) : null;
+  // Sparta's kill heal follows the exact outcome: only when this fight destroys your unit and the Spartan survives it (#2113 review).
+  const spartaHeal = !ranged && !intercept && loss >= 100 && win < 100 && defAfter > 0 && defAfter < 100 && spartanKillHealer(view, defUnit, city)
+    ? 100 - defAfter : 0;
   const youLose = f.attacker_hp - hpAfter;
   const ownDefLoss = Math.min(f.defender_hp, hpDealt);
   const combinedRawPotential = (() => {
@@ -253,7 +258,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept,
+    wallsLose: wallsLoss, intercepted: !!intercept, defenderHeals: spartaHeal,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
     ? 'bad'
@@ -341,7 +346,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
     ownerName: ownerNameOf(view, defOwner),
-    defMax, defAfter, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
+    defMax, defAfter, spartaHeal, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning, rebelWarning,
@@ -523,15 +528,14 @@ export function killHeals(view: PlayerView, unit: UnitView, m: ReturnType<typeof
 }
 
 /**
- * The other side of Sparta's kill heal (#2098): a Spartan melee defender that destroys your attacker heals up to 100 health
- * (core `rules/battle.rs::heal_sparta_killers` counts a defender that damaged the attacker). Only a melee attack can lose its unit.
+ * The other side of Sparta's kill heal (#2098): a Spartan melee defender that destroys your attacker heals, the 100 health
+ * shared among the Spartans that hit it (core `rules/battle.rs::heal_sparta_killers`). The forecast says it only when the
+ * exact outcome is that kill (`forecastModel`'s `spartaHeal`).
  */
-export function spartanHealLine(view: PlayerView, m: ReturnType<typeof forecastModel>, ranged: boolean): string | null {
-  const d = m.defUnit;
-  if (ranged || !d?.military || (m.city && m.city.hp > 0)) return null;
-  if (view.players.find((p) => p.id === d.owner)?.faction !== 'Sparta' || unitClass(d.kind) !== 'Melee') return null;
-  if (view.rule_experiments?.faction_rules_off?.includes('sparta_kill_heal')) return null;
-  return `Sparta: if the ${m.defName} destroys your ${m.unitLabel}, it heals up to 100 health.`;
+export function spartanKillHealer(view: PlayerView, d: UnitView | null | undefined, city: { hp: number } | null | undefined): boolean {
+  if (!d?.military || (city && city.hp > 0)) return false;
+  if (view.players.find((p) => p.id === d.owner)?.faction !== 'Sparta' || unitClass(d.kind) !== 'Melee') return false;
+  return !view.rule_experiments?.faction_rules_off?.includes('sparta_kill_heal');
 }
 
 /** Civ-style combat preview shown when hovering an enemy with a military unit selected. */
@@ -584,7 +588,6 @@ export function ForecastCard({
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
   const spartaKill = killHeals(view, unit, m);
-  const spartanHeal = spartanHealLine(view, m, ranged);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
@@ -665,6 +668,7 @@ export function ForecastCard({
           hp={f.defender_hp}
           max={m.defMax}
           after={m.defAfter}
+          healTo={m.spartaHeal ? 100 : undefined}
           deltaText={m.combinedDefDelta}
           omitEndingHealth={m.interceptedWithCombined}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
@@ -700,7 +704,6 @@ export function ForecastCard({
         {m.elsewhereText ?? strike.text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{strike.details}</span></details>
       </div>}
       {city && !strike && m.quiet && <div className="forecast-foot" data-testid="forecast-no-city-fire">{city.name} cannot fire back: it has no standing Walls.</div>}
-      {spartanHeal && <div className={m.loss >= 100 ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spartan-heal">{spartanHeal}</div>}
       {spartaKill && <div className="forecast-foot forecast-note" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
       {!ranged && <div className="forecast-foot forecast-note">Based on visible positions. Incoming units can change the defender and fight without terrain or fortify bonuses.</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
@@ -748,7 +751,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
         <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{f.attacker_hp} → {m.headline.kind === 'loss' ? 'lost' : m.hpAfter}</b></span>
         {!m.interceptedWithCombined && (
-          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
+          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}{m.spartaHeal ? ` → ${m.defAfter + m.spartaHeal}` : ''}</b></span>
         )}
       </div>
       <div className={`forecast-summary-line forecast-outcome ${m.headline.tradeTone}`}>{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
@@ -765,7 +768,6 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.city && !f.air_defence && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
       {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
-      {spartanHealLine(view, m, ranged) && <div className="forecast-summary-shield" data-testid="forecast-spartan-heal">{spartanHealLine(view, m, ranged)}</div>}
       {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
     </div>
   );
@@ -801,6 +803,7 @@ function Side({
   max,
   after,
   deltaText,
+  healTo,
   omitEndingHealth,
   fire,
   attack,
@@ -820,6 +823,8 @@ function Side({
   after: number;
   /** Optional override for the health-loss delta label (e.g. "−58 combined"). */
   deltaText?: string;
+  /** Sparta's kill heal: the health this side ends the turn on, after the fight's damage (#2113 review). */
+  healTo?: number;
   /** When true (e.g. intercepted air strike with other queued attacks), show current health only and leave ending health to the conditional combined forecast. */
   omitEndingHealth?: boolean;
   /** The city's shot, when it is folded into this side's result. */
@@ -859,9 +864,10 @@ function Side({
       </div>
       {/* Health in words, not colour alone (user, 2026-11-25: a new player read neither the bar colours nor "HP"). */}
       <div className="fside-hp" data-testid={right ? 'forecast-defender-hp' : 'forecast-attacker-hp'} data-after={omitEndingHealth ? undefined : after}>
-        <span className="fside-hp-word">Health</span> {omitEndingHealth ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : <b>{after}</b>}</>}
+        <span className="fside-hp-word">Health</span> {omitEndingHealth ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : healTo ? <>{after} → <b>{healTo}</b></> : <b>{after}</b>}</>}
       </div>
       {!omitEndingHealth && !lost && hp > after && <div className="fside-lost fside-delta">{deltaText ?? `−${hp - after} health`}</div>}
+      {healTo && !lost && healTo > after && <div className="fside-delta" data-testid="forecast-sparta-heal">Sparta heal +{healTo - after}</div>}
       {fire !== undefined && <div className="fside-split">−{fire} city fire{attack ? `, −${attack} attack` : ''}</div>}
     </div>
   );

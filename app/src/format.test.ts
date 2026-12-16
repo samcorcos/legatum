@@ -48,6 +48,10 @@ it('tells the side that lost a unit that the Spartans healed from the kill (#209
   expect(victim.details).toContain('Destroying a unit heals the Spartan melee infantry that hit it. They share up to 100 health.');
   const own = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 }, ctx);
   expect(own.text).toBe("Spartan units recovered 60 health by destroying Hollow Crown's Tank");
+  // Show on map goes to where the unit fell.
+  const heal = { type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 } as const;
+  const fell = { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Tank', at: { q: 4, r: 7 } } as const;
+  expect(formatEvent(heal, { ...ctx, events: [fell, heal] }).at).toEqual({ q: 4, r: 7 });
 });
 
 it('reports the capture resistance', () => {
