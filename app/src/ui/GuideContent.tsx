@@ -111,7 +111,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
     case 'turns': return <>
       <p className="touch-only">Tap any number for its breakdown. Use ⓘ beside an action to inspect it, and Close or tap outside to dismiss.</p>
       <ol className="guide-steps">
-        <li><h3>Your capital is ready</h3><p>Every empire starts with its capital founded on its starting tile. Choose what it builds on turn 1. Your Scout explores and your Spearman (or Horseman, for the Mongols) can protect the start.</p></li>
+        <li><h3>Your capital is ready</h3><p>Every empire starts with its capital founded on its starting tile. Choose what it builds on turn 1. Your Scout explores and your Spearman (or Horseman for the Mongols, Warak’aq for the Inca) can protect the start.</p></li>
         <li><h3>Give units destinations</h3>
           {touch
             ? <p>Select a unit, then tap a destination to preview its path and battle forecast, and tap it again or Confirm. Hold a tile for its actions. One finger pans and a pinch zooms. Double-tap a selected unit or a tile to zoom. Long routes carry on across turns.</p>
