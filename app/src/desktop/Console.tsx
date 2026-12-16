@@ -39,10 +39,11 @@ function useTurn(view: PlayerView) {
   const words = (d: PendingDecision) => nextWords(view, d, d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id)?.forecast.short : undefined);
   return { seat, eliminated, decisions, next, wrap, words };
 }
+type Turn = ReturnType<typeof useTurn>;
 
 /** The middle of the console with nothing selected: the first decisions as chips, then the way to the full list. */
-function ThisTurn({ view, tools, onOpenList }: { view: PlayerView; tools: ReactNode; onOpenList: () => void }) {
-  const { decisions, next, words } = useTurn(view);
+function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: Turn; tools: ReactNode; onOpenList: () => void }) {
+  const { decisions, next, words } = turn;
   const ready = useGame((s) => !!s.ready[s.seat]);
   const busy = useGame((s) => !!s.busy);
   const solo = useGame((s) => s.client?.kind !== 'remote' && s.humans.length === 1);
@@ -67,7 +68,7 @@ function ThisTurn({ view, tools, onOpenList }: { view: PlayerView; tools: ReactN
       </div>
       <div className="d-tools">
         {tools}
-        <button type="button" className="d-link" data-testid="desk-this-turn" aria-haspopup="dialog" onClick={onOpenList}>This turn</button>
+        <button type="button" className="d-link" data-testid="desk-this-turn" onClick={onOpenList}>This turn</button>
         {decisions.length > 0 && !ready && !view.finished && <button type="button" className="d-link" disabled={busy} onClick={readyAndPass}>{solo ? 'End turn' : 'Ready'} <Kbd>Shift+Return</Kbd></button>}
       </div>
     </div>
@@ -75,8 +76,8 @@ function ThisTurn({ view, tools, onOpenList }: { view: PlayerView; tools: ReactN
 }
 
 /** The ink block at the right end: the turn's next step, or End turn when nothing is left. */
-function TurnBlock({ view, extra }: { view: PlayerView; extra?: ReactNode }) {
-  const { seat, eliminated, decisions, next, wrap, words } = useTurn(view);
+function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?: ReactNode }) {
+  const { seat, eliminated, decisions, next, wrap, words } = turn;
   const spectator = useGame((s) => s.spectator);
   const ready = useGame((s) => !!s.ready[s.seat]);
   const busy = useGame((s) => !!s.busy);
@@ -121,11 +122,12 @@ function TurnBlock({ view, extra }: { view: PlayerView; extra?: ReactNode }) {
 
 /** `tools` (the last report, Ping) and `turnExtra` (the training line) are still the game's own parts. */
 export function Console({ view, tools, turnExtra, onOpenList }: { view: PlayerView; tools: ReactNode; turnExtra?: ReactNode; onOpenList: () => void }) {
+  const turn = useTurn(view);
   return (
     <footer className="d-console d-chrome" data-overlay-slot="turn-dock">
       <div className="d-mini" aria-hidden="true" />
-      <ThisTurn view={view} tools={tools} onOpenList={onOpenList} />
-      <TurnBlock view={view} extra={turnExtra} />
+      <ThisTurn view={view} turn={turn} tools={tools} onOpenList={onOpenList} />
+      <TurnBlock view={view} turn={turn} extra={turnExtra} />
     </footer>
   );
 }
