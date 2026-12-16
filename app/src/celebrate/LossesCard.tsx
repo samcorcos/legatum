@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
-import { feel } from '../feel';
+import { feel, useCombatFx } from '../feel';
+import { observerAnimElapsedMs } from '../observer';
+import { useReducedMotion } from '../ui/useReducedMotion';
+import { motionStill } from '../ui/motion';
 import { Icon } from '../ui/bits';
 import { heldMoment, momentsForTurn, type Moment } from './moments';
 import { LOSSES_SHOWN } from './losses';
@@ -29,24 +32,59 @@ function useLosses(): { report: TurnReport | null; card: Moment | null } {
  * first loss and each entry to its own, leaving the tile clear of the card. On a phone it is a one-line notice that
  * opens the turn report on This turn's sheet.
  */
+/** How long the turn's combat playback still runs (ms): the card waits for the strikes to land, so it never covers them. */
+function usePlaybackLeft(still: boolean): boolean {
+  const anim = useGame((s) => s.anim);
+  const left = () => {
+    if (still || !anim?.plan) return 0;
+    if (anim.hold) return Infinity;
+    return (Math.max(anim.duration, anim.plan.total) - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
+  };
+  const [playing, setPlaying] = useState(() => left() > 0);
+  useEffect(() => {
+    const wait = left();
+    if (wait === Infinity) { setPlaying(true); return; }
+    if (wait <= 0) { setPlaying(false); return; }
+    setPlaying(true);
+    const timer = setTimeout(() => setPlaying(false), wait);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- left reads only `anim` and `still`
+  }, [anim, still]);
+  return playing;
+}
+
 export function LossesCard({ phone = false }: { phone?: boolean }) {
   const { report, card } = useLosses();
   const { active } = useCelebration();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
+  // The turn report repeats every loss: while it is open the card gives way (UI review of #2116).
+  const reportOpen = useGame((s) => s.reportOpen);
+  const motionOff = useReducedMotion();
+  const animationsOn = useCombatFx((s) => s.enabled);
+  const playing = usePlaybackLeft(motionStill(motionOff, animationsOn));
   const [closed, setClosed] = useState<TurnReport | null>(null);
-  // A takeover (era, VP, a meeting) or an alarm owns the screen: the card waits behind it.
-  const visible = !!card?.losses && !!report && closed !== report && !alarmUp && !heldMoment(active);
+  // A takeover (era, VP, a meeting) or an alarm owns the screen: the card waits behind it, and behind the strikes.
+  const visible = !!card?.losses && !!report && closed !== report && !alarmUp && !heldMoment(active) && !reportOpen && !playing;
   useEffect(() => { useLossesShown.setState({ shown: visible }); }, [visible]);
   useEffect(() => () => useLossesShown.setState({ shown: false }), []);
   if (!visible || !card?.losses || !report) return null;
   const close = () => setClosed(report);
   const show = (at: NonNullable<Moment['at']>) => { feel.select(); useGame.getState().jumpTo(at, true); };
+  const showAll = <button type="button" className="btn" onClick={() => card.at && show(card.at)}>Show losses on map</button>;
   if (phone) {
     return <div className="losses-toast" role="status" data-testid="losses-toast">
       <button type="button" className="losses-toast-open" onClick={() => {
         feel.select(); close();
         useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: 'losses' });
-      }}><Icon name="ui-alert" size={14} className="ui-mark" /><span>{card.title}</span><span aria-hidden="true">›</span></button>
+      }}><Icon name="ui-alert" size={14} className="ui-mark" /><span className="losses-toast-title">{card.title}</span><span aria-hidden="true">›</span></button>
+      <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
+    </div>;
+  }
+  // Under a timed story card it is one strip (title and its button), never a second card stacked off the window.
+  if (active && active.tier !== 'minor') {
+    return <div className="losses-strip" role="status" aria-label={card.title} data-testid="losses-card">
+      <Icon name="ui-alert" size={14} className="ui-mark" /><b className="losses-strip-title">{card.title}</b>
+      {showAll}
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
     </div>;
   }
@@ -60,8 +98,6 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
       {shown.map((l, i) => <li key={i}><button type="button" className="link" onClick={() => show(l.at)}>{l.text}</button></li>)}
       {more > 0 && <li className="muted">and {more} more in the turn report</li>}
     </ul>
-    <footer>
-      <button type="button" className="btn" onClick={() => card.at && show(card.at)}>Show on map</button>
-    </footer>
+    <footer>{showAll}</footer>
   </article>;
 }

@@ -675,8 +675,16 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     weight: involved ? 2 as const : 1 as const, tone: battleTone(e, mine), details,
   };
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
+  // Your unit destroyed by a rival (defending, or attacking and falling): the one line for that loss, under Losses (#2097).
+  const lostDefender = d.kind === 'Unit' && e.defender_hp_after <= 0 && mine(d.owner) && !mine(e.attacker_owner);
+  const lostAttacker = !e.ranged && e.attacker_hp_after <= 0 && mine(e.attacker_owner) && !mine(d.owner);
+  const cat: EventCategory = lostDefender || lostAttacker ? 'losses' : 'combat';
 
   if (e.ranged) {
+    if (lostDefender) {
+      // "Switzerland's air strike destroyed your Scout 1 tile W of Agra (−100 health)".
+      return line(cat, `${atk} destroyed ${def} ${where}${from && `,${from}`}${omitDefDebit ? '' : ` (${defLossText})`}`, { ...base, ...(defMarks.length ? { hp: defMarks } : {}) });
+    }
     if (omitDefDebit) {
       return line('combat', `${atk} bombarded ${def} ${where}${from && `,${from}`}: destroyed`, base);
     }
@@ -750,13 +758,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       const mineLeft = mine(e.attacker_owner) ? e.attacker_hp_after : e.defender_hp_after;
       left = involved ? ` (${mineLeft} health left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
     }
-    return line('combat', `${atk} ${verb} ${def} ${where}${from && `,${from}`}: ${losses}${left}.${next}`, { ...base, hp });
+    return line(cat, `${atk} ${verb} ${def} ${where}${from && `,${from}`}: ${losses}${left}.${next}`, { ...base, hp });
   }
   const outcome = e.defender_hp_after <= 0
     ? d.kind === 'City' ? 'The city fell to 0 health.' : 'The defender was destroyed.'
     : 'The attacker was destroyed.';
   const body = losses ? `: ${losses}. ${outcome}` : `. ${outcome}`;
-  return line('combat', `${atk} ${verb} ${def} ${where}${from && `,${from}`}${body}`, {
+  return line(cat, `${atk} ${verb} ${def} ${where}${from && `,${from}`}${body}`, {
     ...base, ...(hp.length ? { hp } : {}),
   });
 }
@@ -1375,7 +1383,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.at,
         from: killer ? (killer.attacker_at ?? null) : null,
         players: [e.owner],
-        weight: 1,
+        weight: mine(e.owner) ? 2 : 1,
         tone: mine(e.owner) ? 'bad' : other !== null && mine(other) ? 'good' : 'neutral',
         ...(e.unit_name ? { literalPrefix: e.unit_name } : {}),
       });
@@ -2171,6 +2179,9 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       if (inAssault || (garrisonOfCaptured && !e.unit_name)) continue;
       // An aircraft shot down in an interception: its interception line already says so, and "destroyed at" its base would mislead.
       if (events.some((x) => x.type === 'Battle' && !x.ranged && x.air_strike && (x.attacker === e.unit || (x.defender.kind === 'Unit' && x.defender.unit === e.unit)))) continue;
+      // One line per loss (#2097): your unit destroyed in a battle you saw is told by that battle's line, under Losses.
+      // A named veteran keeps its own line, which names it.
+      if (mine(e.owner) && !e.unit_name && events.some((x) => x.type === 'Battle' && ((x.defender.kind === 'Unit' && x.defender.unit === e.unit && x.defender_hp_after <= 0) || (x.attacker === e.unit && x.attacker_hp_after <= 0)))) continue;
     }
     if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number' && volleys.has(assaultKey(e.defender))) {
       const group = volleys.get(assaultKey(e.defender))!;
@@ -2240,7 +2251,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const tone: Tone = group.some((b) => mine(b.attacker_owner)) && !mine(d.owner)
         ? 'good'
         : mine(d.owner) && group.some((b) => !mine(b.attacker_owner)) ? 'bad' : 'neutral';
-      out.push(line('combat', `${cap(force)} ${verb} ${targetText} ${where}: ${result}`, {
+      const volleyLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
+      out.push(line(volleyLoss ? 'losses' : 'combat', `${cap(force)} ${verb} ${targetText} ${where}: ${result}`, {
         at: e.at, from: e.attacker_at ?? null,
         players: [...new Set([...group.map((b) => b.attacker_owner), d.owner])],
         weight: involved ? 2 : 1, tone,
@@ -2290,7 +2302,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
         : fallenName
           ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) fell ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
           : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : 'against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`;
-      out.push(line('combat', text, {
+      const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
+      out.push(line(assaultLoss ? 'losses' : 'combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,
         tone: mine(e.attacker_owner) && !mine(d.owner) ? 'good' : mine(d.owner) && !mine(e.attacker_owner) ? 'bad' : 'neutral',
         details: group.map((b, i) => {
