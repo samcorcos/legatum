@@ -122,5 +122,5 @@ The lessons, their triggers, their lines and the card are the same as on today's
 | Cities ("Click Cities at the top.") | the strip's Cities button (`cities-button`, today's button) | `app/e2e/desk-clear-map.spec.ts` (the button is on the strip) |
 | Yields ("Click Lens, then turn on Yields.") | the Lens label on the minimap's top edge, then the Yields switch | `app/e2e/desk-clear-map.spec.ts` (the label is there); walked once by hand in review |
 | Ping | today's Ping button (`ping-button`), in the console's link column | read in code; needs a human teammate |
-| An urgent prompt that names the turn block (a city under attack, an aircraft) | the turn block; the line names it with its kind, "Click City under attack: Bern." | `app/e2e/desk-clear-map.spec.ts` (the block's label) |
+| An urgent prompt that names the turn block (a city under attack, an aircraft) | the turn block; the line names it with its kind, "Click Bern (city under attack)." | `app/e2e/desk-clear-map.spec.ts` (the block's label) |
 

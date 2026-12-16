@@ -53,7 +53,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           // A chip says what kind of decision it is, in a word or two.
           const kind = d.kind === 'unit' && d.issue ? 'Fix order' : KIND[d.kind];
           return (
-            <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={`${kind}: ${w.what}`} disabled={busy || ready}
+            <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={w.what.toLowerCase().includes(kind.toLowerCase()) ? w.what : `${kind}: ${w.what}`} disabled={busy || ready}
               onClick={() => { useGame.getState().openDecision(d); feel.select(); }}>
               {w.art ? <img src={w.art} alt="" width={32} height={32} draggable={false} /> : <span className="d-chip-art"><Icon name={w.icon ?? 'mark-move'} size={20} /></span>}
               <span><small>{kind}</small><b>{w.what}</b></span>
@@ -93,8 +93,9 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
     top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;
-    what = w.what; target = 'turn-next'; // The advisor names the block by this label: a bare city or unit name would read as the thing on the map.
-    label = `Next decision: ${w.kicker === 'Next' ? w.what : `${w.kicker}: ${w.what}`}`;
+    what = w.what; target = 'turn-next';
+    // The advisor names the block by this label: a bare city name would read as the city on the map.
+    label = `Next decision: ${w.kicker === 'Next' ? w.what : `${w.what} (${w.kicker.charAt(0).toLowerCase()}${w.kicker.slice(1)})`}`;
     act = () => { useGame.getState().nextDecision(wrap); feel.select(); };
   } else {
     top = <span>All done <Kbd>Return</Kbd></span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;

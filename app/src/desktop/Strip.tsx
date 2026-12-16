@@ -141,7 +141,7 @@ function Faces({ view, onOpenRace }: { view: PlayerView; onOpenRace: () => void 
  * What the strip gives up, in order, when the window is too narrow for all of it (02-spec.md, section 4). Measured,
  * not media queries, because what the strip holds varies: 0 to 6 supplies, 1 to 8 faces, a faction's readout.
  */
-const COMPACTION = ['names', 'faces', 'cities', 'spare', 'meter', 'readout'] as const;
+const COMPACTION = ['names', 'faces', 'cities', 'spare', 'chip', 'meter', 'readout'] as const;
 
 function useStripFit() {
   const strip = useRef<HTMLElement>(null);
@@ -171,7 +171,7 @@ function Online() {
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   if (!net) return null;
   const room = hostedRoomId();
-  const tip = net.status.is_local ? `You host this game in this tab, so keep it open.${room ? ` In the game list it is “${listedRoomName(room)}”.` : ''}`
+  const tip = net.conn === 'taken' ? 'This seat is now being played in another window.' : net.status.is_local ? `You host this game in this tab, so keep it open.${room ? ` In the game list it is “${listedRoomName(room)}”.` : ''}`
     : net.conn === 'open' ? 'Connected to the host' : 'Connection lost: reconnecting automatically';
   return <Tip hoverOnly content={tip} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{net.conn === 'open' ? 'Online' : net.conn === 'taken' ? 'Seat taken' : 'Reconnecting'}</Tip>;
 }

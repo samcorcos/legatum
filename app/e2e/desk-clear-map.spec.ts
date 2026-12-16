@@ -1,5 +1,8 @@
 // The desktop-native frame (?desk=1, docs/design/desktop-native/02-spec.md, section 2): the map keeps its share of
 // the window on the turn, with a unit selected and with a city selected, and the frame is where the spec puts it.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openLateRace } from './lateRaceSave';
@@ -45,7 +48,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     // What the advisor's lessons point at is on the frame: Cities at the top, the lens on the minimap.
     await expect(page.locator('.d-strip [data-testid="cities-button"]')).toBeVisible();
     await expect(page.locator('.minimap .lens-toggle')).toBeVisible();
-    await expect(block).toHaveAttribute('aria-label', 'Next decision: Choose production: Bern');
+    await expect(block).toHaveAttribute('aria-label', 'Next decision: Bern (choose production)');
 
     // Three fixed places: the strip along the top, the console along the foot with the minimap in its left corner
     // and the turn block at its right end.
@@ -132,6 +135,25 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     const body = page.locator('.d-rail-body');
     await expect(body.locator('.panel.vp')).toBeVisible();
     expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
+  test('mid game with Age cards ready (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
+    test.setTimeout(150_000);
+    const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
+    await page.addInitScript((save) => {
+      if (!location.protocol.startsWith('http')) return;
+      localStorage.setItem('legatum.autosave.v1', save);
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    }, save);
+    await page.goto('/?client=wasm&desk=1');
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('desk-turn-block')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    await expect(page.locator('.d-strip [data-testid="point-ready"]')).toBeVisible();
+    await expect.poll(() => page.locator('.d-strip').evaluate((el) => {
+      const left = el.querySelector('.d-strip-left')!, name = el.querySelector('.d-research-name')!;
+      return el.scrollWidth <= el.clientWidth && left.scrollWidth <= left.clientWidth + 1 && name.scrollWidth <= name.clientWidth && name.clientWidth > 0;
+    })).toBe(true);
   });
 
   test('following the advisor ends turn 1', async ({ page }) => {
