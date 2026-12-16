@@ -164,18 +164,28 @@ impl Planner<'_> {
             return;
         }
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
-        for u in veterans {
-            if self.has_acted(u.id) {
-                continue;
-            }
-            let Some(to) = shrines
-                .iter()
-                .copied()
-                .filter(|h| self.ctx.reachable(u.pos, *h))
-                .min_by_key(|h| (u.pos.distance(*h), *h))
-            else {
-                continue;
-            };
+        if shrines.is_empty() {
+            return;
+        }
+        let mut chosen: Vec<(i32, u8, i32, &UnitView, Hex)> = veterans
+            .into_iter()
+            .filter(|u| !self.has_acted(u.id))
+            .filter_map(|u| {
+                let to = shrines
+                    .iter()
+                    .copied()
+                    .filter(|h| self.ctx.reachable(u.pos, *h))
+                    .min_by_key(|h| (u.pos.distance(*h), *h))?;
+                Some((u.pos.distance(to), u.level, u.hp, u, to))
+            })
+            .collect();
+        chosen.sort_by_key(|(dist, lvl, hp, u, _)| (*dist, *lvl, *hp, u.id));
+        let limit = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            need
+        } else {
+            chosen.len()
+        };
+        for (_, _, _, u, to) in chosen.into_iter().take(limit) {
             if to == u.pos {
                 self.mil_dest.insert(to);
                 self.unit_order(u.id, Order::SkipUnit { unit: u.id });
