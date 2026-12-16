@@ -9,3 +9,5 @@ A voice feature that runs in the background while the player looks at something 
 Related: hiding the tab paused listening but showing it again didn't resume it. A pause the app made on its own should be undone on its own; only a pause the player chose should wait for them.
 
 Separately, the desktop Notion app offers "Start transcribing" whenever any app turns on the microphone. That prompt is Notion's, not Legatum's.
+
+Once recovery is automatic, the player's controls must still beat it: keep Pause on screen during an outage (a manual Retry button there both hid Pause and was redundant), and don't start the mic in a tab that is already hidden when the feature mounts; the visibility listener only sees changes, not the starting state.

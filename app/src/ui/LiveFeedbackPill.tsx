@@ -92,14 +92,21 @@ export function LiveFeedbackPill() {
       return;
     }
     let ctrl = ctrlRef.current;
+    // Mounted in a hidden tab: wait until it is shown, then start once.
+    let startWhenVisible = false;
     if (!ctrl) {
       ctrl = createController();
       ctrlRef.current = ctrl;
-      ctrl.start();
+      if (document.visibilityState === 'hidden') startWhenVisible = true;
+      else ctrl.start();
     }
 
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
+      if (startWhenVisible) {
+        if (document.visibilityState === 'hidden') return;
+        startWhenVisible = false;
+        ctrl.start();
+      } else if (document.visibilityState === 'hidden') {
         if (statusRef.current !== 'paused' && statusRef.current !== 'error') {
           autoPausedRef.current = true;
           ctrl.pause();
@@ -201,7 +208,8 @@ export function LiveFeedbackPill() {
         {caption}
       </span>
       <span className="lf-controls">
-        {errored || offline ? (
+        {/* Retry only for a stopped mic; an outage retries on its own, and the player can still pause it. */}
+        {errored ? (
           <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => ctrlRef.current?.retry()}>
             Retry
           </button>

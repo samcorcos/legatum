@@ -182,7 +182,9 @@ describe('LiveFeedbackPill', () => {
       expect(screen.getByTestId('live-feedback-caption').textContent).toMatch(/^Speech offline since .+ · retrying$/);
       expect(pill.querySelector('.lf-dot.err')).not.toBeNull();
       expect(pill.classList.contains('attention')).toBe(true);
-      expect(screen.getByRole('button', { name: 'Retry' })).not.toBeNull();
+      // No manual Retry: it retries on its own, and Pause stays available.
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Pause' })).not.toBeNull();
 
       // It retries on its own: a new recognizer starts after the first wait.
       const dropped = lastRec;
@@ -211,6 +213,57 @@ describe('LiveFeedbackPill', () => {
       expect(pill.getAttribute('data-status')).toBe('paused');
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('lets the player pause an outage: no automatic retry or tab show undoes it', () => {
+    vi.useFakeTimers();
+    try {
+      useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+      render(<LiveFeedbackPill />);
+      const pill = screen.getByTestId('live-feedback-pill');
+      act(() => { lastRec!.onstart?.(); });
+      act(() => { lastRec!.onerror?.({ error: 'network' }); });
+      act(() => { vi.advanceTimersByTime(1000); });
+      // Mid-confirmation (a retry has started but still reads offline), the player pauses.
+      expect(pill.getAttribute('data-offline')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(pill.getAttribute('data-status')).toBe('paused');
+      const pausedRec = lastRec;
+      const startedAtPause = pausedRec!.started;
+      act(() => { vi.advanceTimersByTime(120_000); });
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      act(() => { vi.advanceTimersByTime(120_000); });
+      expect(lastRec).toBe(pausedRec);
+      expect(lastRec!.started).toBe(startedAtPause);
+      expect(pill.getAttribute('data-status')).toBe('paused');
+      expect(screen.getByRole('button', { name: 'Resume' })).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not start the mic in a tab that is hidden at mount, then starts once when shown', () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    try {
+      useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+      render(<LiveFeedbackPill />);
+      expect(lastRec).toBeNull();
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(lastRec).toBeNull();
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(lastRec).not.toBeNull();
+      expect(lastRec!.started).toBe(1);
+      const first = lastRec;
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(lastRec).toBe(first);
+      expect(lastRec!.started).toBe(1);
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     }
   });
 
