@@ -76,6 +76,21 @@ fn taking_rome_breaks_the_visible_hold_on_the_last_turn() {
     assert_eq!(wait.winner, Some(team));
     assert_eq!(wait.vp_holds[&team], hold.turns_needed);
 
+    // A successful capture elsewhere still loses the game on this turn.
+    let other = view
+        .cities
+        .iter()
+        .find(|c| c.owner == ROME && c.visible)
+        .unwrap();
+    let divert = vec![Order::MoveUnit {
+        unit,
+        to: other.pos,
+    }];
+    assert!(validate_orders(&state, US, &divert).is_empty());
+    let (side, _) = resolve_turn(&state, &BTreeMap::from([(US, divert)]));
+    assert_eq!(side.cities[&other.id].owner, US);
+    assert_eq!(side.winner, Some(team));
+
     let orders = vec![Order::MoveUnit { unit, to: city.pos }];
     assert!(validate_orders(&state, US, &orders).is_empty());
     let (take, events) = resolve_turn(&state, &BTreeMap::from([(US, orders)]));
