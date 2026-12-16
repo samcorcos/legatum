@@ -5593,6 +5593,12 @@ impl Planner<'_> {
                     && self.rule_on(legatum_core::experiments::FactionRule::RussiaCossack),
                 220,
             )
+            + class(
+                self.faction == Faction::Russia
+                    && self.difficulty == AiDifficulty::Hard
+                    && data::is_aircraft(unit),
+                160,
+            )
     }
 
     /// Whether `unit` is our Chariot Archer (Egypt's Archer with its rule on).

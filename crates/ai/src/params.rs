@@ -952,6 +952,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "veteran_value_percent", 65),
     (Faction::Russia, "escort_home_distance", 0),
     (Faction::Russia, "settler_open_cities", 6),
+    (Faction::Russia, "production_settler_percent", 130),
     (Faction::Russia, "settler_chain_priority", 1200),
     (Faction::Russia, "settler_min_site_score", 40),
     (Faction::Russia, "feudalism_bias", 260),
