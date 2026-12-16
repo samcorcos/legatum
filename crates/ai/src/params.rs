@@ -416,7 +416,7 @@ decision_params! {
     peace_follows_plan: 1, 0, 2, "Hard + Search: a searched plan that chose Peace with a team makes peace with it: no older veto, and the score floor is zero (playtest 8.4). 2: plain Hard's plan too (it never searches; playtest 8.9.17: 6 of the Celts' 11 refusals of Athens's Peace came under their own Peace plan, on the score)";
     fog_army_forward_percent: 70, 0, 100, "Share of unseen public army strength sampled toward the active front of a wartime rival or the top threat (0: all unseen units at home)";
     #[serde(alias = "tollkeeper_market_priority")]
-    swiss_market_priority: 300, 0, 600, "Hard Switzerland: add this production value to Markets while the treasury goal is pending (0: off)";
+    swiss_market_priority: 300, 0, 600, "Hard Switzerland: add this production value to Markets and Banks while the treasury goal is pending (0: off)";
     strain_percent: 20, 0, 100, "A rival whose weighted decadence reaches this percent is straining: its cities rank higher as campaign targets and are worth a slightly riskier siege (0: off)";
     strain_priority: 400, 0, 2000, "Campaign priority added per hundred percent of a straining rival's weighted decadence";
     decadence_weight: 200, 0, 1000, "Percent of a rival's decadence counted as burden (200 means 10% decadence counts as 20% burden; with decadence off, burden is zero)";
@@ -1014,17 +1014,18 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("army_banker", 1),
+    ("banking_bias", 60),
     ("conquest_bank_goal", 1),
     ("conquest_min_cities", 3),
-    ("currency_tech_bonus", 20),
+    ("currency_tech_bonus", 80),
     ("peace_credibility", 480),
     ("production_building_percent", 120),
-    ("research_economy_percent", 115),
+    ("research_economy_percent", 130),
     ("research_science_percent", 115),
     ("second_front_temperament", -50),
     ("settler_open_cities", 6),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 100),
+    ("surplus_purchase_percent", 220),
     ("swiss_hoard_any_war", 1),
     ("swiss_playbook", 3),
     ("toll_market_bonus", 60),
@@ -2805,5 +2806,22 @@ mod tests {
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn hard_switzerland_economy_and_treasury_defaults_preserve_easy_normal() {
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let d = DecisionParams::builtin_for_difficulty(Faction::Switzerland, difficulty);
+            assert_eq!(d.research_economy_percent, 78);
+            assert_eq!(d.currency_tech_bonus, 20);
+            assert_eq!(d.banking_bias, 0);
+            assert_eq!(d.surplus_purchase_percent, 169);
+        }
+
+        let hard = DecisionParams::builtin_for_difficulty(Faction::Switzerland, AiDifficulty::Hard);
+        assert_eq!(hard.research_economy_percent, 130);
+        assert_eq!(hard.currency_tech_bonus, 80);
+        assert_eq!(hard.banking_bias, 60);
+        assert_eq!(hard.surplus_purchase_percent, 220);
     }
 }

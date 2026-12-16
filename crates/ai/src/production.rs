@@ -4947,7 +4947,12 @@ impl Planner<'_> {
                                 0
                             }
                         }
-                        BuildingKind::Bank | BuildingKind::StockExchange => {
+                        BuildingKind::Bank => {
+                            120 + k.economy * 4
+                                + if !solvent { 300 } else { 0 }
+                                + self.swiss_market_priority()
+                        }
+                        BuildingKind::StockExchange => {
                             120 + k.economy * 4 + if !solvent { 300 } else { 0 }
                         }
                         BuildingKind::Agoge => {
@@ -8175,6 +8180,82 @@ mod swiss_market_priority_tests {
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
         planner.decisions.swiss_market_priority = 300;
         assert_eq!(planner.swiss_market_priority(), 0);
+    }
+
+    #[test]
+    fn hard_switzerland_prioritizes_bank_while_hoard_goal_is_pending() {
+        let bank_item = ProductionItem::Building {
+            building: BuildingKind::Bank,
+        };
+        let make_view = |goal_done: bool| {
+            let mut view = ViewBuilder::new(20, 20)
+                .faction(Faction::Switzerland)
+                .known_techs(&[
+                    legatum_core::TechId::Currency,
+                    legatum_core::TechId::Banking,
+                ])
+                .city(1, ME, off(5, 5), 4)
+                .build();
+            view.players[0].faction_goal_done = goal_done;
+            view
+        };
+        let tally = Tally {
+            army: 0,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+
+        let pending_view = make_view(false);
+        let bank_opt_pending = pending_view.cities[0]
+            .detail
+            .as_ref()
+            .unwrap()
+            .options
+            .iter()
+            .find(|o| o.item == bank_item)
+            .expect("Bank option should be available with Banking tech");
+        let mut pending = Planner::new(
+            &pending_view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        pending.difficulty = legatum_core::AiDifficulty::Hard;
+        pending.decisions = DecisionParams::builtin_for_difficulty(
+            Faction::Switzerland,
+            legatum_core::AiDifficulty::Hard,
+        );
+        let bank_pending = pending.item_value(0, &pending_view.cities[0], bank_opt_pending, &tally);
+
+        let done_view = make_view(true);
+        let bank_opt_done = done_view.cities[0]
+            .detail
+            .as_ref()
+            .unwrap()
+            .options
+            .iter()
+            .find(|o| o.item == bank_item)
+            .expect("Bank option should be available with Banking tech");
+        let mut done = Planner::new(
+            &done_view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        done.difficulty = legatum_core::AiDifficulty::Hard;
+        done.decisions = DecisionParams::builtin_for_difficulty(
+            Faction::Switzerland,
+            legatum_core::AiDifficulty::Hard,
+        );
+        let bank_done = done.item_value(0, &done_view.cities[0], bank_opt_done, &tally);
+
+        assert!(
+            bank_pending > bank_done,
+            "Hard Switzerland should score Bank higher while treasury goal is pending ({bank_pending} vs {bank_done})"
+        );
     }
 }
 
