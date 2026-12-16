@@ -38,7 +38,8 @@ export function gameplayFocusAllowed(target: EventTarget | null, key?: string): 
   const el = target as HTMLElement | null;
   const doc = el?.ownerDocument;
   if (!doc || !gameplayOpen(doc)) return false;
-  if (el === doc.body || el?.matches?.('[data-game-map]')) return true;
+  // A sheet that holds focus on its own container is not a control: its keys are the game's (`data-keys-pass`).
+  if (el === doc.body || el?.matches?.('[data-game-map], [data-keys-pass]')) return true;
   return !!key && CONTROL_PASS_KEYS.includes(key.toLowerCase()) && !ownsKeys(el!);
 }
 

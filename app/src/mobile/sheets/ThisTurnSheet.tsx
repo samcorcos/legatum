@@ -164,7 +164,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>
     <div className="m-dim" aria-hidden="true" onClick={close} />
-    <section ref={sheet} tabIndex={-1} className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label="This turn" data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
+    <section ref={sheet} tabIndex={-1} data-keys-pass="" className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label="This turn" data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
       <header className="m-sh">
         <h2>Turn {view.turn}</h2>
         <span className="m-mut">{calendarLabel(view.turn)}</span>
