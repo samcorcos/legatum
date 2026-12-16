@@ -162,7 +162,7 @@ function Page({ view }: { view: PlayerView }) {
     const turns = slot ? slot.turns : solo?.turns ?? null;
     const extra = c.order === null && c.state !== 'known' ? onTheWay(r, queue, c.tech) : 0;
     // The cost and a count of turns describe this technology alone; a date that counts others (queued ahead of it, or
-    // added on the way) is a date and says so.
+    // the ones it needs) is a date and says so.
     const arrival = slot?.arrivalTurn ?? solo?.arrival ?? null;
     const facts = c.state === 'known' ? null : <p className="m-tc-facts">
       {c.order !== null && <><b>{queuedWords(c.order)}</b> · </>}
@@ -170,7 +170,7 @@ function Page({ view }: { view: PlayerView }) {
       {' · '}{turns === null || arrival === null ? 'No Science yet'
         : c.order === 1 ? `${turnsText(turns)} · turn ${arrival}`
         : c.order !== null ? `turn ${arrival}`
-        : extra > 0 ? `turn ${arrival} with the ${extra} on the way`
+        : extra > 0 ? `turn ${arrival}, counting the ${extra} it needs`
         : `${turnsText(turns)} · turn ${arrival} if started now`}
     </p>;
     return <div className="m-tc-body">
@@ -200,7 +200,6 @@ function Page({ view }: { view: PlayerView }) {
         <small>{pause ? (pause.resumes ? `Resumes turn ${pause.resumes}` : 'Waits for your Treatise')
           : schedule[0]?.turns != null ? <><b>{turnsText(schedule[0].turns)}</b> · done turn {schedule[0].arrivalTurn}</> : 'No Science yet'}</small>
       </span>
-      {badge(1)}
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
       <span className="m-tc-text"><small>Researching now</small><b>Nothing</b><small>Tap a technology to choose</small></span>

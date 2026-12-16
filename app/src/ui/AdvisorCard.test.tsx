@@ -752,6 +752,18 @@ it('on the phone Research page, rings a technology’s card, then its Research o
   expect(targetElement({ kind: 'control', name: 'closeResearch' })?.dataset.testid).toBe('research-done');
 });
 
+it('on the phone Research page, a technology queued second rings its Research first once its card is open', () => {
+  const [first, second] = view.research.available;
+  act(() => useGame.setState({ techOpen: true, orders: [[{ type: 'SetResearchQueue', techs: [first.tech, second.tech] }]] }));
+  render(<ResearchPage />);
+  const target = { kind: 'control', name: 'tech', value: second.tech } as const;
+  fireEvent.click(targetElement(target)!);
+  const button = document.querySelector<HTMLElement>(`.m-rp .m-tc[data-tech="${second.tech}"] [data-research-first]`);
+  expect(button).not.toBeNull();
+  expect(targetElement(target)).toBe(button);
+  expect(stepInstruction({ instruction: `Tap ${TECH_NAME[second.tech]}.`, target }, targetElement(target))).toBe('Tap Research first.');
+});
+
 // The phone shell's city surface (mobile/trays): the strip's card, the build's detail, the city page's rows.
 function shellCity(v = view) {
   const city = v.cities.find((c) => c.owner === v.me && c.detail)!;

@@ -159,6 +159,8 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     const now = rp.locator('[data-now]');
     await expect(now).toBeInViewport();
     expect(await uncovered(page, '.m-rp-now-card')).toBe(true);
+    // Its lines are whole at 320 too (no order badge: Researching now already says it is first).
+    expect(await rp.locator('.m-rp-now-card small').evaluateAll((smalls) => smalls.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))).toEqual([]);
     // The scrubber: your era underlined in gilt, earlier eras in ink.
     const eras = rp.locator('.m-rp-eras button');
     expect(await eras.count()).toBeGreaterThanOrEqual(8);
@@ -239,6 +241,12 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     await expect(opened).toBeInViewport();
     await phoneRules(page);
     await shot(page, 'research-late-future');
+    // A far technology's date counts the ones it needs, and says so in the same line.
+    // (by name: once it is open its Needs links go, and the locator above would find another card)
+    const far = rp.locator(`.m-tc[data-tech="${await locked.getAttribute('data-tech')}"]`);
+    await far.locator('.m-tc-hd').tap();
+    await page.mouse.move(2, 2);
+    await expect(far.locator('.m-tc-facts').last()).toHaveText(/turn \d+, counting the \d+ it needs$/);
 
     // Done (or the back chevron) puts the page away.
     await page.getByTestId('research-done').tap();

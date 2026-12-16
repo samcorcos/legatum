@@ -74,7 +74,7 @@ export function repairQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: r
   return queue.reduce<TechId[]>((ahead, tech) => queueThrough(r, ahead, tech), []);
 }
 
-/** How many other technologies Research or + Queue would add on the way (`turn 422 with the 3 on the way`): neither known nor queued. */
+/** How many other technologies Research or + Queue would add on the way (`turn 422, counting the 3 it needs`): neither known nor queued. */
 export function onTheWay(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): number {
   return missingBefore(r, queue, tech).length;
 }
