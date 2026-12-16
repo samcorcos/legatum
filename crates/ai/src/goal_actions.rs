@@ -201,15 +201,18 @@ fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool)
     rite_pays(view, projected_vp + gain, BROADCAST_LATE_PERCENT, open_end)
 }
 
-/// Sparta's retirement window: +2 VP reaches target with time to hold, or late game.
-pub(crate) fn retire_window(view: &PlayerView, open_end: bool) -> bool {
-    view.actions.retire.is_some()
-        && rite_pays(
-            view,
-            standing(view).map_or(0, |(vp, _)| vp) + legatum_core::goals::spec(Faction::Sparta).vp,
-            RETIRE_LATE_PERCENT,
-            open_end,
-        )
+/// Sparta's retirement window: +2 VP reaches target with time to hold, or late game
+/// (Hard Sparta gathers and retires earlier once within 1 VP of target or from turn 130).
+pub(crate) fn retire_window(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+    if view.actions.retire.is_none() {
+        return false;
+    }
+    let Some((vp, target)) = standing(view) else {
+        return false;
+    };
+    let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
+    (hard && (net + 1 >= target || view.turn >= 130))
+        || rite_pays(view, net, RETIRE_LATE_PERCENT, open_end)
 }
 
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
@@ -238,7 +241,7 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
     ready.sort();
     let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    let hard_early = hard && (net + 1 >= target || view.turn >= 140);
+    let hard_early = hard && (net + 1 >= target || view.turn >= 130);
     if net <= vp || (!hard_early && !rite_pays(view, net, RETIRE_LATE_PERCENT, open_end)) {
         return Vec::new();
     }
