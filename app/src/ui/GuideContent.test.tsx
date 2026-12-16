@@ -92,7 +92,7 @@ it('names every scoring category and the current-era research queue controls', (
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   const controls = renderToStaticMarkup(<GuideContent section="controls" />);
   const cities = renderToStaticMarkup(<GuideContent section="cities" />);
-  expect(victory).toContain('members’ faction goals, scored Age cards, sacked capitals (Celts only), held rival original capitals, and held world wonders');
+  expect(victory).toContain('members’ faction goals, scored Age cards, held rival original capitals, and held world wonders');
   expect(victory).toContain('You lose points when you lose a held goal, capital or wonder');
   expect(controls).toContain('Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue.');
   expect(controls).not.toContain('Shift+click researches');

@@ -1642,10 +1642,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `${who(ctx, e.captor)} took the original capital ${e.name}: +1 VP while holding it`, {
         at: ctx.cityPos(e.capital), players: [e.captor], weight: 2, tone: toneFor(e.captor),
       });
-    case 'CapitalSacked':
-      return line('victory', `${who(ctx, e.captor)} sacked the original capital ${e.name}: +1 VP, kept for good`, {
-        players: [e.captor], weight: 2, tone: e.captor === ctx.me ? 'good' : 'neutral',
-      });
     case 'GoldGiven': {
       // Deals: a payment follows the accepted offer it pays for ("… 40 Gold for Peace").
       const before = ctx.events?.[ctx.events.indexOf(e) - 1];

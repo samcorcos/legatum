@@ -21,7 +21,7 @@ fn row(state: &legatum_core::GameState) -> Vec<serde_json::Value> {
         for (src, v) in scoring::vp(state, p.id) {
             match src {
                 VpSource::EraObjective { .. } => age += v,
-                VpSource::CapitalTaken { .. } | VpSource::CapitalSacked { .. } => cap += v,
+                VpSource::CapitalTaken { .. } => cap += v,
                 VpSource::GreatWork { .. } => wonder += v,
                 VpSource::FactionGoal { .. } => goal += v,
             }

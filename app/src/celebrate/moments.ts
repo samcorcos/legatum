@@ -192,7 +192,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       at,
       title: name,
       kicker: claimed ? 'Natural wonder discovered' : 'Natural wonder on the map',
-      effect: claimed ? 'Already discovered by another empire' : `Unclaimed. Move a unit within sight first to earn ${wonderRewardText(wonder, isNoGoldPlayer(after, viewer))}.`,
+      effect: claimed ? 'Another empire found it first.' : `Unclaimed. Move a unit within sight first to earn ${wonderRewardText(wonder, isNoGoldPlayer(after, viewer))}.`,
       lore: claimed ? 'A landmark enters the atlas, and the first witness carries its story home.' : '',
       details: claimed ? [bonus, wonderDiscoveryLine(wonder, true)] : [bonus],
       deltas: [],
@@ -842,14 +842,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             effect: e.bombed ? `Bombarded to ruins by ${nameOf(e.by)}` : `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered, emblem: 'captured' });
         }
-        break;
-      }
-      // A Celtic sack of a rival's original capital: 1 VP kept for good. The razed city's own card tells the sack; this tells the point.
-      case 'CapitalSacked': {
-        if (!team.has(e.captor)) break;
-        push(i, e.captor, { tier: 'major', at: events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.city === e.capital)?.at ?? null,
-          title: e.name, kicker: 'Original capital sacked', effect: '+1 VP, kept for good', lore: 'Nothing is left to retake.', details: [], deltas: [{ counter: 'vp', amount: 1 }], emblem: 'captured',
-          gain: { name: e.name, how: `${You(e.captor)} sacked ${e.name}, a rival’s original capital.`, keep: KEPT } });
         break;
       }
       // Barbarians broke into a capital and looted it: the city stands, poorer and smaller.
