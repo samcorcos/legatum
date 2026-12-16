@@ -28,6 +28,8 @@ export interface TileAim {
 }
 
 const gold = (n: number) => n.toLocaleString('en-US');
+/** Yields given up, as plain amounts ("2 Food, 1 Production"): a loss carries no plus sign. */
+const amounts = (y: Parameters<typeof yieldsText>[0]) => yieldsText(y).replace(/(^|, )\+/g, '$1');
 const VERB = { build: 'Build', queue: 'Queue', buy: 'Buy', tile: 'Buy' } as const;
 
 export function tileAim(view: PlayerView, city: CityView, place: Place, orders: Order[], errors: OrderError[]): TileAim {
@@ -44,7 +46,7 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
     const adds = tile && faction ? yieldsText(nileYields(faction, tileYields(faction, tile))) : 'no yield';
     return { title: `Buy ${tileWhere(view, city, at)}`, price: tag.price, confirm: 'Buy', ready: tag.affordable && !view.finished,
       short: !tag.affordable,
-      sub: tag.affordable ? `${adds === 'no yield' ? 'No yield' : adds} · tap it again to buy` : `You have ${gold(buy.funds)} Gold, ${gold(tag.price - buy.funds)} short` };
+      sub: tag.affordable ? `${adds === 'no yield' ? 'No yield' : adds} · tap the tile again to buy` : `You need ${gold(tag.price - buy.funds)} more Gold` };
   }
   const name = place.building ? itemName({ kind: 'Building', building: place.building as never }, faction) : 'the build';
   const sites = (city.detail?.options ?? []).filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building);
@@ -56,5 +58,5 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
   }
   const lost = site.wonder?.lost;
   return { title: `${name}: ${tileWhere(view, city, at)}`, price: null, confirm: verb, ready: !view.finished, short: false,
-    sub: `${lost && yieldsText(lost) !== 'no yield' ? `Gives up ${yieldsText(lost)}` : 'Gives up nothing'} · tap it again to ${verb.toLowerCase()}` };
+    sub: `${lost && yieldsText(lost) !== 'no yield' ? `Gives up ${amounts(lost)}` : 'Gives up nothing'} · tap the tile again to ${verb.toLowerCase()}` };
 }

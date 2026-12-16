@@ -5,17 +5,15 @@
 // Army overview's (armyStatus.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Star } from '../../brand/ornaments';
-import { cityRows, sortRows, type CityRow, type CitySortKey } from '../../citiesOverview';
+import type { CityRow, CitySortKey } from '../../citiesOverview';
 import { isNoGoldPlayer } from '../../data';
 import { feel } from '../../feel';
-import { tombOnAfterOrders } from '../../goalCities';
 import { useGame } from '../../store';
-import type { Faction, Order, PlayerView, ProductionItem } from '../../types';
+import type { Faction, PlayerView } from '../../types';
 import { Icon, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
 import { ItemPicture } from '../trays/CityTray';
-import { cityNow } from '../trays/cityCards';
-import { armyList, ARMY_SORTS, citySort, citySorts, DEFAULT_PHONE_CITY_SORT, nextArmySort, nextCitySort, sortArmy, type ArmyRow, type ArmySortKey } from './empireLists';
+import { armyList, ARMY_SORTS, cityList, citySorts, DEFAULT_PHONE_CITY_SORT, needYou, nextArmySort, nextCitySort, sortArmy, type ArmyRow, type ArmySortKey, type CityDoing } from './empireLists';
 import './empireList.css';
 
 const SORT_KEY = 'legatum.phone-cities-sort.v1';
@@ -46,29 +44,13 @@ function CityFigs({ row, sort, noGold }: { row: CityRow; sort: CitySortKey; noGo
   </span>;
 }
 
-/** What the city is making, short, in the city tray's own words (trays/cityCards.ts::cityNow): its name and turns,
- * "Idle" in red, or why it waits. */
-function cityDoing(view: PlayerView, row: CityRow, orders: Order[]): { item: ProductionItem | null; text: string; turns: number | null; bad: boolean } {
-  const city = view.cities.find((c) => c.id === row.id)!;
-  const now = cityNow({ view, city, orders }, !!row.focus);
-  // Egypt's Royal Tomb work stops every city: an empty one is not idle.
-  if (!now.item && tombOnAfterOrders(view, orders)) return { item: null, text: 'Royal Tomb', turns: null, bad: false };
-  if (!now.item) return row.focus ? { item: null, text: 'Automated', turns: null, bad: false } : { item: null, text: 'Idle', turns: null, bad: true };
-  const turns = /^(\d+) turns?$/.exec(now.status);
-  if (turns) return { item: now.item, text: now.name, turns: Number(turns[1]), bad: false };
-  // A queued build that starts when the turn ends is not a problem; any other wait, a stall or no output is.
-  const status = now.status.replace(/^Waiting: /, '');
-  return { item: now.item, text: status ? `${now.name} · ${status}` : now.name, turns: null, bad: status !== 'starts at turn end' && /^(Stalled|Under attack|No output|Waiting)/.test(now.status) };
-}
-
-function CityRowView({ view, orders, row, sort, noGold, faction, onGo }: { view: PlayerView; orders: Order[]; row: CityRow; sort: CitySortKey; noGold: boolean; faction?: Faction; onGo: () => void }) {
-  const doing = cityDoing(view, row, orders);
+function CityRowView({ row, doing, sort, noGold, faction, onGo }: { row: CityRow; doing: CityDoing; sort: CitySortKey; noGold: boolean; faction?: Faction; onGo: () => void }) {
   return <li><button type="button" className="m-row m-lrow" data-testid="list-city" data-city={row.id} onClick={onGo}>
     {doing.item ? <ItemPicture item={doing.item} faction={faction} size={40} className="m-row-art" />
       : <span className={`m-row-art m-emblem${doing.bad ? ' alarm' : ''}`}><Icon name={doing.bad ? 'ui-alert' : 'city'} size={18} /></span>}
     <span className="m-row-text">
       <span className="m-row-line m-lline">
-        <b className="m-lname">{row.name}</b>{row.isCapital && <span className="m-lcap" aria-label="capital"><Star size={10} /></span>}
+        <b className="m-lname">{row.name}</b>{row.isCapital && <span className="m-lcap" aria-label="capital"><Star size={14} /></span>}
         <span className={`m-ldoing${doing.bad ? ' m-neg' : ''}`}>{doing.text}{doing.turns !== null && <span className="m-lturns"><LineIcon name="turns" size={12} />{doing.turns}</span>}</span>
       </span>
       <small><CityFigs row={row} sort={sort} noGold={noGold} /></small>
@@ -97,7 +79,7 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
   const [cityKey, setCityKey] = useState<CitySortKey>(loadSort);
   const [armyKey, setArmyKey] = useState<ArmySortKey>('idle');
   const sortKey = noGold && cityKey === 'gold' ? DEFAULT_PHONE_CITY_SORT : cityKey;
-  const cities = useMemo(() => sortRows(cityRows(view, orders ?? []), citySort(sortKey)), [view, orders, sortKey]);
+  const cities = useMemo(() => cityList(view, orders ?? [], sortKey), [view, orders, sortKey]);
   const army = useMemo(() => sortArmy(armyList(view, orders ?? []), armyKey), [view, orders, armyKey]);
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -105,8 +87,7 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
     return () => window.removeEventListener('keydown', close);
   }, [onClose]);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const tomb = tombOnAfterOrders(view, orders ?? []);
-  const idleCities = tomb ? 0 : cities.filter((r) => r.idle).length;
+  const needCities = needYou(cities);
   const idleUnits = army.filter((r) => r.status === 'Idle').length;
   const go = (sel: { kind: 'city' | 'unit' | 'air'; id: number }) => {
     onClose();
@@ -119,9 +100,10 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
     else setArmyKey(nextArmySort(armyKey));
     feel.select();
   };
+  // The switch already counts the rows; the bar says only how many need you (the rows drawn red), or idle units.
   const count = tab === 'cities'
-    ? <>{cities.length} {cities.length === 1 ? 'city' : 'cities'}{idleCities > 0 && <> · <b className="m-neg">{idleCities} idle</b></>}</>
-    : <>{army.length} {army.length === 1 ? 'unit' : 'units'}{idleUnits > 0 && <> · <b>{idleUnits} idle</b></>}</>;
+    ? needCities > 0 && <b className="m-neg">{needCities} need{needCities === 1 ? 's' : ''} you</b>
+    : idleUnits > 0 && <b>{idleUnits} idle</b>;
 
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
@@ -138,12 +120,12 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
       <div className="m-lbar">
         <span className="m-mut" data-testid="list-count">{count}</span>
         <span className="m-grow" />
-        {(tab === 'cities' ? cities.length : army.length) > 1 && <button type="button" className="m-link m-lsort" data-testid="list-sort" aria-label={`Sorted by ${sortLabel}. Tap for the next order.`} onClick={stepSort}>
-          <Icon name="ui-chevron-down" size={12} />{sortLabel}</button>}
+        {(tab === 'cities' ? cities.length : army.length) > 1 && <button type="button" className="m-link m-lsort" data-testid="list-sort" aria-label={`Sorted by ${sortLabel}. Tap to change.`} onClick={stepSort}>
+          <LineIcon name="sort" size={14} />{sortLabel}</button>}
       </div>
       <div className="m-sheet-body">
         {tab === 'cities'
-          ? cities.length ? <ul className="m-rows" aria-label="Your cities">{cities.map((row) => <CityRowView key={row.id} view={view} orders={orders ?? []} row={row} sort={sortKey} noGold={noGold} faction={faction} onGo={() => go({ kind: 'city', id: row.id })} />)}</ul>
+          ? cities.length ? <ul className="m-rows" aria-label="Your cities">{cities.map(({ row, doing }) => <CityRowView key={row.id} row={row} doing={doing} sort={sortKey} noGold={noGold} faction={faction} onGo={() => go({ kind: 'city', id: row.id })} />)}</ul>
             : <p className="m-empty">No cities yet. A Settler founds one.</p>
           : army.length ? <ul className="m-rows" aria-label="Your army">{army.map((row) => <ArmyRowView key={`${row.air}-${row.id}`} row={row} faction={faction} onGo={() => go({ kind: row.air ? 'air' : 'unit', id: row.id })} />)}</ul>
             : <p className="m-empty">No units.</p>}

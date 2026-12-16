@@ -142,6 +142,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return queue || card?.querySelector<HTMLElement>('button.prod') || null;
     }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? first('[data-advisor-target="buyTile"]');
+    case 'buyConfirm': return first('[data-testid="aim-confirm"]');
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] .tree-done', 'dialog.tech-modal[open] button[aria-label="Close research"]');
     case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
@@ -517,17 +518,19 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, shell: phone && mobileShellOn(), touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, shell: phone && mobileShellOn(), touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
     forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
   // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).
+  // On the phone a previewed tile moves it on to the aim tray's button (buyConfirm).
+  const placeStep = (a: typeof advice) => { const t = a?.steps[a.current]?.target; return t?.kind === 'tile' || (t?.kind === 'control' && t.name === 'buyConfirm'); };
   const suggestion = placingTile !== null
-    ? (advice?.tip && advice.current === 2 ? advice : null)
+    ? (advice?.tip && advice.current >= 2 && placeStep(advice) ? advice : null)
     : placingBuild !== null
-      ? (advice && advice.id === `city:${placingBuild.city}` && advice.steps[advice.current]?.target?.kind === 'tile' ? advice : null)
+      ? (advice && advice.id === `city:${placingBuild.city}` && placeStep(advice) ? advice : null)
       : advice;
   const activeStep = suggestion?.steps[suggestion.current];
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';

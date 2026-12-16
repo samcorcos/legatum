@@ -14,6 +14,7 @@ import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
 import type { ImproveOverlay } from './render';
+import type { ConfirmMark } from './confirmMark';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -53,7 +54,11 @@ export function useImproveOverlay(view: PlayerView | null, selection: Selection,
   return useMemo(() => improveOverlayFor(view, selection, orders, improve), [selection, view, improve, orders]);
 }
 
-export interface PlaceOverlay { candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[] }
+export interface PlaceOverlay {
+  candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[];
+  /** The phone shell's previewed tile: the confirm mark (without its ✓ on a tile the treasury cannot pay), in place of the hover wash. */
+  mark?: ConfirmMark | null;
+}
 
 /** A tile-chosen build being placed from the selected city's panel: its eligible tiles, and what the hovered one gives up or adds. */
 export function usePlacePicker(view: PlayerView | null, selection: Selection, orders: Order[] | undefined, orderErrors: OrderErrors | undefined, hover: Hex | null | undefined) {
@@ -75,10 +80,16 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
   // The phone shell's previewed tile stands in for the pointer a touch screen does not have.
   const at = place?.preview ?? hover;
   const placeHover = placeSites && at ? placeSites.sites.find((x) => hexEq(x.tile, at)) ?? null : null;
-  const placeOverlay: PlaceOverlay | null = useMemo(() => placeSites ? placeSites.sites.some((x) => x.price > 0)
-    ? { candidates: placeSites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: placeHover && !placeHover.reason ? placeHover.tile : null,
-      prices: placeSites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })) }
-    : { candidates: placeSites.sites.map((x) => x.tile), hover: placeHover?.tile ?? null } : null, [placeSites, placeHover]);
+  const previewed = !!place?.preview && !!placeHover;
+  const placeOverlay: PlaceOverlay | null = useMemo(() => {
+    if (!placeSites) return null;
+    // The shell's previewed tile wears the confirm mark, not the hover wash.
+    const mark = previewed && placeHover ? { tile: placeHover.tile, ok: !placeHover.reason } : null;
+    return placeSites.sites.some((x) => x.price > 0)
+      ? { candidates: placeSites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: !mark && placeHover && !placeHover.reason ? placeHover.tile : null,
+        prices: placeSites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })), mark }
+      : { candidates: placeSites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark };
+  }, [placeSites, placeHover, previewed]);
   // Buying a tile: an affordable lit tile says what a click does; an unaffordable one is refused in place, in red, on the tile card.
   const placeRefusal = placeSites?.kind === 'tile' && hover && placeHover && placeHover.reason
     ? `Costs ${placeHover.price} Gold. You have ${placeHover.funds} Gold, ${placeHover.price - placeHover.funds} short.` : undefined;

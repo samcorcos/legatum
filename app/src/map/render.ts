@@ -63,6 +63,7 @@ import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx
 import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
 import { drawImproveHot, drawImproveTiles, drawPlaceTiles, drawPriceChips, drawQueuedBuys } from './pickerDraw';
+import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { aircraftAsUnit } from '../airWing';
 import { unworkedClaimIndexes } from './unworkedClaims';
@@ -253,7 +254,7 @@ export interface RenderInput {
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
   improve?: ImproveOverlay | null;
   /** A tile-chosen build being placed: every eligible tile, and the one under the pointer. */
-  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[] } | null;
+  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The phone's previewed tile: the confirm mark. */ mark?: ConfirmMark | null } | null;
   /** Tiles with a queued purchase, each marked with its price. */
   tileBuys?: { tile: Hex; price: number }[];
   /** The selected own city's aircraft: their range rings, and the open strike or rebase picker's candidates. */
@@ -1573,6 +1574,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     worldT();
     drawTileCandidates(ctx, [inp.place.hover], inp.place.hover, S.tone.gold, px, 0.3, 4.2);
     screenT();
+  }
+  // The phone's previewed tile: the confirm mark over the terrain, before the price chips so its price stays on top.
+  if (inp.place?.mark) {
+    const c = S2(inp.place.mark.tile);
+    screenT();
+    if (c) drawConfirmMark(ctx, c, hexPx, inp.place.mark.ok, S);
   }
 
   // Gold prices while a tile is being bought (greyed when the treasury cannot pay), and the mark on a queued purchase,

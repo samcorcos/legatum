@@ -10,6 +10,8 @@ import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
 import type { GameWindow } from './tour/helpers';
+import type { PlayerView } from '../src/types';
+import { setMapSeed } from './mapSeed';
 
 // The 390 px column is the gate; 320 px may fall at most 8 points below it. Aiming keeps the aim floor (65%), well over
 // the city tray's 50%.
@@ -99,6 +101,16 @@ const openTile = (page: Page, id: number, skip: { q: number; r: number }[] = [])
   return null;
 }, { id, skip });
 
+/** The map's confirm mark as last drawn (`legatumMap.place.mark`), and whether the hover wash is off. */
+const markState = (page: Page) => page.evaluate(() => {
+  const p = (window as unknown as { legatumMap: { place: { hover: unknown; mark?: { tile: { q: number; r: number }; ok: boolean } | null } | null } }).legatumMap.place;
+  return { mark: p?.mark ?? null, hover: p?.hover ?? null };
+});
+
+/** Overlap of two boxes, in px² (0 when apart). */
+const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
 const placeState = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState();
   return { place: s.place, buys: (s.orders[s.seat] ?? []).filter((o) => o.type === 'BuyTile'), zoom: (window as unknown as { legatumMap: { camera: { zoom: number } } }).legatumMap.camera.zoom };
@@ -146,12 +158,14 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
     await page.touchscreen.tap(tile!.x, tile!.y);
     await expect(tray.getByTestId('aim-title')).toHaveText(/^Buy .+, \d tiles? [NSEW]{1,2}/);
     await expect(tray.getByTestId('aim-price')).toHaveText(tile!.price.toLocaleString('en-US'));
-    await expect(tray.getByTestId('aim-sub')).toHaveText(/tap it again to buy$/);
+    await expect(tray.getByTestId('aim-sub')).toHaveText(/tap the tile again to buy$/);
     await expect(tray.getByTestId('aim-confirm')).toHaveText('Buy');
     expect(await filled(page)).toBe(1);
     const previewed = await placeState(page);
     expect(previewed.place?.preview).toEqual(tile!.tile);
     expect(previewed.buys).toEqual([]);
+    // The map wears the confirm mark on that tile (not the hover wash).
+    await expect.poll(() => markState(page)).toEqual({ mark: { tile: tile!.tile, ok: true }, hover: null });
     await expect.poll(() => clearMap(page), { message: 'clear map with a tile previewed' }).toBeGreaterThanOrEqual(size.aim);
     expect(await fits(page, '[data-testid="city-placement"]')).toEqual([]);
     expect(await uncovered(page, 'aim-confirm')).toBe(true);
@@ -222,19 +236,118 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
       for (const o of v.cities.find((c) => c.id === city)!.detail!.options) {
         if (o.item.kind !== 'Wonder' || o.item.building !== building) continue;
         const p = w.legatumMap.toScreen(o.item.tile), x = Math.round(p.x + b.left), y = Math.round(p.y + b.top);
-        if (x > 20 && y > 120 && x < innerWidth - 20 && y < innerHeight - 20 && document.elementFromPoint(x, y)?.closest('[data-game-map]')) return { x, y };
+        if (x > 20 && y > 120 && x < innerWidth - 20 && y < innerHeight - 20 && document.elementFromPoint(x, y)?.closest('[data-game-map]')) return { x, y, tile: o.item.tile };
       }
       return null;
     }, site!);
     test.skip(!at, 'no wonder site in open map');
     await page.touchscreen.tap(at!.x, at!.y);
-    await expect(tray.getByTestId('aim-sub')).toHaveText(/^Gives up .+ · tap it again to queue$/);
+    await expect(tray.getByTestId('aim-sub')).toHaveText(/^Gives up .+ · tap the tile again to queue$/);
     await expect(tray.getByTestId('aim-confirm')).toHaveText('Queue');
     expect(await filled(page)).toBe(1);
     await expect.poll(() => clearMap(page)).toBeGreaterThanOrEqual(size.aim);
+    const previewed = await placeState(page);
+    await expect.poll(() => markState(page)).toEqual({ mark: { tile: at!.tile, ok: true }, hover: null });
     await shot(page, info, size, 'wonder-preview');
-    await tray.getByTestId('aim-confirm').tap();
+    // A quick second tap on the site queues the wonder there, and never zooms.
+    await page.touchscreen.tap(at!.x, at!.y);
     await expect(tray).toHaveCount(0);
+    const queued = await page.evaluate(({ city, building }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return (s.orders[s.seat] ?? []).flatMap((o) => o.type === 'SetProductionQueue' && o.city === city ? o.queue : o.type === 'SetProduction' && o.city === city ? [o.item] : [])
+        .flatMap((i) => i && i.kind === 'Wonder' && i.building === building ? [i.tile] : []);
+    }, site!);
+    expect(queued).toContainEqual(at!.tile);
+    expect((await placeState(page)).zoom).toBe(previewed.zoom);
+  });
+
+  test('a tile the treasury cannot pay is previewed too: the mark without its tick, the shortfall, Buy off', async ({ page }, info) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    const id = await buyingCity(page);
+    await startBuying(page, id);
+    const tile = await openTile(page, id);
+    expect(tile, 'a tile in open map').not.toBeNull();
+    // Spend the treasury down in the seat's view (as the advisor tour does): now no tile is affordable.
+    await page.evaluate((price) => {
+      const g = (window as unknown as GameWindow).legatum, s = g.getState(), v = structuredClone(s.views![s.seat]);
+      v.economy = { ...v.economy, gold: price - 10 };
+      g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+    }, tile!.price);
+    const tray = page.getByTestId('city-placement');
+    await page.touchscreen.tap(tile!.x, tile!.y);
+    await expect(tray.getByTestId('aim-sub')).toHaveText('You need 10 more Gold');
+    await expect(tray.getByTestId('aim-confirm')).toBeDisabled();
+    expect(await filled(page)).toBe(0);
+    await expect.poll(() => markState(page)).toEqual({ mark: { tile: tile!.tile, ok: false }, hover: null });
+    await shot(page, info, size, 'aim-short');
+    // A second tap orders nothing.
+    await page.touchscreen.tap(tile!.x, tile!.y);
+    expect((await placeState(page)).buys).toEqual([]);
+  });
+
+  test('with the advisor on, its card keeps clear of the aim tray and the ringed tile, then rings Buy', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    const known = { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
+    await page.addInitScript((k) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(k)); sessionStorage.setItem('seeded', '1'); } }, known);
+    await page.goto('/?client=wasm&mobile=1');
+    await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
+    await setMapSeed(page, '424242');
+    await page.getByRole('button', { name: /^Start game/ }).tap();
+    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 60_000 });
+    const id = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; return v.cities.find((c) => c.owner === v.me)!.id; });
+    await page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.select({ kind: 'city', id }, true);
+      s.set({ place: { city: id, building: null, intent: 'tile', pick: null, preview: null } });
+    }, id);
+    await expect(page.getByTestId('city-placement')).toBeVisible();
+    await page.waitForTimeout(500);
+    // Put Iron on a buyable tile in open map, above the tray, and leave the empire short of it (advisorTips.test.ts's
+    // way): the advisor's Buy the Iron tile lesson guides the placement.
+    const tray = await page.getByTestId('city-placement').boundingBox();
+    const iron = await page.evaluate(({ id, floor }) => {
+      const w = window as unknown as GameWindow, g = w.legatum, s = g.getState(), v: PlayerView = structuredClone(s.views![s.seat]);
+      const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      const city = v.cities.find((c) => c.id === id)!;
+      v.turn = 30;
+      v.economy = { ...v.economy, gold: 400 };
+      for (const t of city.detail!.buyable_tiles) {
+        const p = w.legatumMap.toScreen(t.tile), x = Math.round(p.x + b.left), y = Math.round(p.y + b.top);
+        if (!(x > 40 && y > 160 && x < innerWidth - 40 && y < floor - 40 && document.elementFromPoint(x, y)?.closest('[data-game-map]'))) continue;
+        const r = t.tile.r, idx = r * v.width + (t.tile.q + Math.floor(r / 2));
+        v.tiles[idx] = { ...v.tiles[idx]!, resource: 'Iron' };
+        v.supply = [{ resource: 'Iron', revealed_by: 'BronzeWorking', revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0 } as unknown as NonNullable<PlayerView['supply']>[number]];
+        city.detail = { ...city.detail!, buyable_tiles: [t] };
+        g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+        return { tile: t.tile, x, y };
+      }
+      return null;
+    }, { id, floor: tray!.y });
+    expect(iron, 'a buyable tile in open map').not.toBeNull();
+    const card = page.locator('[data-testid="advisor"][data-advisor-id="tip:resource:Iron"]');
+    const ring = page.getByTestId('advisor-ring');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('the Iron tile');
+    await expect(ring).toBeVisible();
+    const clear = async (what: string) => {
+      const c = (await card.boundingBox())!;
+      const box = async (l: ReturnType<Page['locator']>) => (await l.count()) ? l.first().boundingBox() : null;
+      for (const [name, b] of [['aim-confirm', await box(page.getByTestId('aim-confirm'))],
+        ['city-placement-cancel', await box(page.getByTestId('city-placement-cancel'))], ['the ring', await box(ring)]] as const) {
+        if (b) expect(overlap(c, b), `${what}: the advisor card over ${name}`).toBe(0);
+      }
+    };
+    await clear('before a tap');
+    await shot(page, info, size, 'advisor-aim');
+    // The advised tile previewed: the lesson's last step is the tray's Buy, and the ring moves to it.
+    await page.touchscreen.tap(iron!.x, iron!.y);
+    await expect(page.getByTestId('aim-confirm')).toBeEnabled();
+    await expect(card).toContainText('Tap Buy.');
+    await expect.poll(async () => { const r = await ring.boundingBox(), b = await page.getByTestId('aim-confirm').boundingBox(); return !!r && !!b && overlap(r, b) > 0; }).toBe(true);
+    await clear('with the tile previewed');
+    await shot(page, info, size, 'advisor-aim-buy');
   });
 
   test('the menu Cities row opens a list of cities and units: rows of icons and numbers, one quiet sort, a tap selects', async ({ page }, info) => {
@@ -272,6 +385,16 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
     await expect(sort).toHaveText('Population');
     const pop = await rows.evaluateAll((els) => els.map((e) => Number(e.querySelector('[data-fig="population"]')!.textContent!.replace(/\D/g, ''))));
     expect(pop).toEqual([...pop].sort((a, b) => b - a));
+
+    // The bar counts exactly the rows drawn red ("2 need you"), and Needs you puts those rows first.
+    const red = await rows.evaluateAll((els) => els.map((e) => !!e.querySelector('.m-ldoing.m-neg')));
+    const needing = red.filter(Boolean).length;
+    await expect(list.getByTestId('list-count')).toHaveText(needing ? `${needing} need${needing === 1 ? 's' : ''} you` : '');
+    for (let i = 0; i < 8 && (await sort.textContent()) !== 'Needs you'; i++) await sort.tap();
+    await expect(sort).toHaveText('Needs you');
+    const firstRed = await rows.evaluateAll((els) => els.map((e) => !!e.querySelector('.m-ldoing.m-neg')));
+    expect(firstRed).toEqual([...firstRed].sort((a, b) => Number(b) - Number(a)));
+    await shot(page, info, size, 'cities-needs-you');
 
     // Army: the same kind of list; a tap selects the unit and puts the list away.
     await list.getByTestId('list-tab-army').tap();

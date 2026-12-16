@@ -24,13 +24,13 @@ describe('the phone aim tray', () => {
     expect(open).toMatchObject({ title: 'Tap a priced tile', sub: 'From 60 Gold (you have 1,226)', confirm: null, ready: false });
     const aimed = tileAim(view(1226, c), c, { city: 10, building: null, intent: 'tile', preview: { q: 2, r: 0 } }, [], []);
     expect(aimed).toMatchObject({ title: 'Buy Hills (Iron), 2 tiles E', price: 60, confirm: 'Buy', ready: true, short: false });
-    expect(aimed.sub).toMatch(/Production.* · tap it again to buy$/);
+    expect(aimed.sub).toMatch(/Production.* · tap the tile again to buy$/);
   });
 
   it('says how much Gold is missing for a tile the treasury cannot pay, with Buy off', () => {
     const c = city();
     const aimed = tileAim(view(1226, c), c, { city: 10, building: null, intent: 'tile', preview: { q: 0, r: 2 } }, [], []);
-    expect(aimed).toMatchObject({ price: 1290, ready: false, short: true, sub: 'You have 1,226 Gold, 64 short' });
+    expect(aimed).toMatchObject({ price: 1290, ready: false, short: true, sub: 'You need 64 more Gold' });
   });
 
   it('names a wonder site and what it gives up, with the placement verb', () => {
@@ -38,8 +38,8 @@ describe('the phone aim tray', () => {
     const open = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'queue', preview: null }, [], []);
     expect(open).toMatchObject({ title: 'Tap a marked tile for the Library of Alexandria', sub: 'Queue in Bern · 2 tiles to choose from', confirm: null });
     const aimed = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: { q: 1, r: 0 } }, [], []);
-    expect(aimed).toMatchObject({ title: 'Library of Alexandria: Grassland, 1 tile E', confirm: 'Build', ready: true, sub: 'Gives up +2 Food, +1 Production · tap it again to build' });
+    expect(aimed).toMatchObject({ title: 'Library of Alexandria: Grassland, 1 tile E', confirm: 'Build', ready: true, sub: 'Gives up 2 Food, 1 Production · tap the tile again to build' });
     const bare = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: { q: 0, r: 1 } }, [], []);
-    expect(bare.sub).toBe('Gives up nothing · tap it again to build');
+    expect(bare.sub).toBe('Gives up nothing · tap the tile again to build');
   });
 });
