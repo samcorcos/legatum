@@ -134,17 +134,18 @@ it('Ready anyway lists all pending decisions, focuses navigation, and offers one
 it('flags VP left unclaimed once, with the claim as the primary, then ends the turn without asking again (issue 2107)', () => {
   const client = new FixtureClient(); client.load(JSON.stringify(scorchedEarthState()));
   const view = client.view(0);
-  // Scorched Earth counts only once its 2 VP would win, the window its turn offer uses too: the offer was deferred.
+  // Scorched Earth counts only once its 2 VP would win, the window its turn offer uses too: the offer is not listed twice.
   const mine = view.standings.find((s) => s.team === view.team)!;
   mine.vp = mine.target - 2;
   const orders = [{ type: 'SkipUnit' as const, unit: 1 }, ...view.cities.filter((c) => c.owner === 0)
     .map((c) => ({ type: 'SetProduction' as const, city: c.id, item: { kind: 'Unit' as const, unit: 'Scout' as const } })),
   { type: 'SetResearch' as const, tech: view.research.available[0]!.tech }];
-  act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]], goalDecisionSeen: { 0: true } }));
+  act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]], goalDecisionSeen: {} }));
   act(() => requestReady(0));
   const dialog = host.querySelector<HTMLDialogElement>('dialog')!;
   expect(dialog.querySelector('h2')?.textContent).toBe('End turn with VP unclaimed?');
   expect(dialog.querySelector('[data-testid=end-turn-points]')?.textContent).toBe('+2 VP available: you can enact Scorched Earth (2 VP).');
+  expect(dialog.querySelector('ul')).toBeNull();
   expect(document.activeElement?.textContent).toBe('Enact Scorched Earth');
   act(() => (document.activeElement as HTMLButtonElement).click());
   expect(useGame.getState()).toMatchObject({ goalDialog: 'ScorchedEarth', endTurnConfirmation: null, ready: [false] });

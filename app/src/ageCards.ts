@@ -238,11 +238,6 @@ export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors
   });
 }
 
-/** The card the top bar and the sidebar lead with: a price you can pay now, the most VP first, then the oldest Age. */
-export function readyCard(cards: readonly AgeCard[]): AgeCard | null {
-  return [...cards].filter((c) => c.status === 'ready').sort((a, b) => b.vp - a.vp || a.era - b.era)[0] ?? null;
-}
-
 /** The button that pays: "Pay 450 Gold". */
 export const payLabel = (card: AgeCard): string => (card.price ? `Pay ${priceWords(card.price)}` : 'Pay');
 

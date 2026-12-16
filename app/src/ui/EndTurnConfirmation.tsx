@@ -45,13 +45,15 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [current, review]);
   if (!current || !review) return null;
-  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat, report, goalDecisionSeen: useGame.getState().goalDecisionSeen });
+  // VP you could still score this turn: the primary claims it when no decision comes first.
+  const points = pointsAvailable(review.view, review.orders, errors[review.seat]);
+  // A faction act the VP line already names is said once, there, not again as a decision.
+  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat, report, goalDecisionSeen: useGame.getState().goalDecisionSeen })
+    .filter((d) => !(d.kind === 'goal' && points.sources.some((s) => s.kind === 'goal' && s.action === d.action)));
   // Listed in the order the queue visits them; the primary goes to one decision, chosen once, and is named after it.
   const pending = queueOrder(listed, review.view);
   const first = reviewDecision(listed, selection, review.view);
   const who = namesList(away.map((a) => a.name));
-  // VP you could still score this turn: the primary claims it when no decision comes first.
-  const points = pointsAvailable(review.view, review.orders, errors[review.seat]);
   const claim = !first ? points.sources[0] ?? null : null;
   // Name the decision the primary button opens (pillar 9), not just "the first one".
   const go = claim ? claim.title : !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'

@@ -26,6 +26,9 @@ import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
+import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
+
+export { payDanger } from '../payDanger';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
@@ -63,20 +66,12 @@ function openCityStep(v: PlayerView, touch: boolean, selection: { kind: string; 
 const tile = (hex: Hex) => ({ kind: 'tile' as const, hex });
 
 function armyTip(v: PlayerView): Tip | null {
-  if (v.turn < 10) return null;
-  // Team totals: an ally's army counts as yours, and a rival's team counts as one.
-  const teamArmy = (team: number) => v.players.filter((p) => p.alive && p.team === team).reduce((n, p) => n + (p.army ?? 0), 0);
-  const mine = teamArmy(v.team);
-  const cities = ownCities(v);
-  const close = (owner: number) => v.cities.some((c) => c.owner === owner && cities.some((own) => distance(own.pos, c.pos) <= 10))
-    || v.units.some((u) => u.owner === owner && u.military && cities.some((own) => distance(own.pos, u.pos) <= 6));
-  const rival = v.players.filter((p) => p.alive && rivalTeam(v, p.id) && teamArmy(p.team) >= Math.max(mine * 1.5, mine + 10) && close(p.id))
-    .sort((a, b) => teamArmy(b.team) - teamArmy(a.team))[0];
+  const rival = strongerRivalClose(v);
   if (!rival) return null;
   const name = empireOfPlayer(v, rival.id);
   // One key for every rival: the warning is about your army, not about who is ahead this time.
   return { key: 'army', kind: 'army', title: 'Build up your army',
-    why: `Army points: ${name} ${teamArmy(rival.team)}, you ${mine}. They are close to you, and a weak army invites an attack.`,
+    why: `Army points: ${name} ${teamArmy(v, rival.team)}, you ${teamArmy(v, v.team)}. They are close to you, and a weak army invites an attack.`,
     steps: [{ instruction: 'Build military units, or Walls in your border cities.', target: null }] };
 }
 
@@ -567,20 +562,6 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   return null;
 }
 
-/**
- * Why paying an Age card now would be dangerous, or null when it is safe: a War, enemy units near a city, or a much
- * stronger army close by. A card's price weakens its payer for a while, and every rival sees the payment.
- */
-export function payDanger(v: PlayerView): string | null {
-  const war = v.diplomacy?.relations.find((r) => r.state === 'War' && [r.a, r.b].includes(v.team) && isTeamAlive(v, r.a === v.team ? r.b : r.a));
-  if (war) return `You are at War with ${headNameIfMet(v, war.a === v.team ? war.b : war.a)}.`;
-  const cities = ownCities(v);
-  const enemies = v.units.filter((u) => u.military && u.hp > 0 && rivalTeam(v, u.owner) && isThreat(v, u.owner));
-  const near = cities.map((city) => ({ city, units: enemies.filter((u) => distance(u.pos, city.pos) <= 6) })).filter((x) => x.units.length).sort((a, b) => b.units.length - a.units.length)[0];
-  if (near?.units[0]) return `${ownerName(v, near.units[0].owner)} has ${near.units.length} military ${near.units.length === 1 ? 'unit' : 'units'} near ${near.city.name}.`;
-  return armyTip(v) ? 'A rival close to you has a much larger army.' : null;
-}
-
 const turnsOf = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
 /** What paying costs you beyond the price, in one short sentence: said with every recommendation to pay. */
 function payRisk(v: PlayerView, c: AgeCardState): string {
@@ -613,6 +594,7 @@ const payable = (v: PlayerView) => unpaidCards(v).filter((c) => !scoresByItself(
 const payEra = (o: Order): number | null => (o.type === 'Action' && o.action.action === 'PayAgeCard' ? o.action.era : null);
 const paying = (orders: readonly Order[]) => orders.some((o) => payEra(o) !== null);
 const points = (vp: number) => (vp === 1 ? '1 VP' : `${vp} VP`);
+const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 
 /**
  * The next point first: an Age card that can be paid now, when paying is safe or the Hard plan pays it this turn.
@@ -625,13 +607,15 @@ function cardTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
   const planned = (plan ?? []).map(payEra).find((era) => era !== null) ?? null;
   const pick = recommendedCard(v, playCards(v, orders), plan);
   const card = pick ? payable(v).find((c) => c.ready && c.era === pick.era) : undefined;
-  if (!pick || !card?.price || (planned === null && payDanger(v))) return null;
+  // While exposed the card waits (the `cardRisk` tip), unless the Hard plan pays it this turn: `pointsAvailable` agrees.
+  if (!pick || !card?.price || (planned !== pick.era && payDanger(v))) return null;
   const later = card.nextPrice ? ` Wait for the next Age and it costs ${priceLabel(card.nextPrice)}.` : '';
   // "Available" means this turn; a Treatise or Food Tribute the stores cannot cover yet says when it scores.
   const turns = turnsToScore(v, pick);
   const title = turns === 1 ? availableWords(card.vp) : turns === null ? `Start paying ${theCard(card.name)}` : `+${card.vp} VP in about ${turnsOf(turns)}`;
   return { key: `card:${card.era}`, kind: 'card', title,
-    why: `You can pay ${theCard(card.name)} now: ${priceLabel(card.price)} for ${points(card.vp)}, kept for good. ${payRisk(v, card)}`.trim(),
+    // Emigration's price already says what it costs: no second sentence repeating it.
+    why: `You can pay the ${card.name} now: ${lowerFirst(priceLabel(card.price))}, for ${points(card.vp)} kept for good. ${card.price.price === 'People' ? '' : payRisk(v, card)}`.trim(),
     detail: `Every rival sees what you paid.${later}`,
     steps: [{ instruction: `${click(touch)} Pay on the ${card.age} card in the Victory race.`, target: { kind: 'control', name: 'ageCardPay', value: String(card.era) } }] };
 }
@@ -656,7 +640,7 @@ function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[]): Tip |
   return { key: `goal:${act.action}`, kind: 'goal', title: availableWords(act.vp),
     why: `You can ${act.title.charAt(0).toLowerCase()}${act.title.slice(1)} for ${points(act.vp)}, kept for good. ${actCost(v, act.action)}`,
     detail: 'You can wait: it stays ready.',
-    steps: [{ instruction: `${click(touch)} ${act.title}.`, target: { kind: 'control', name: 'goalAction' } }] };
+    steps: [{ instruction: `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
 }
 
 /**
@@ -666,10 +650,12 @@ function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[]): Tip |
 function cardWatchTip(v: PlayerView, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   if (paying(orders)) return null;
   const cards = payable(v);
-  const ready = cards.find((c) => c.ready);
-  const planned = paying(plan ?? []);
+  // The card the chip and the Pay tip would name (`recommendedCard`), else any ready one.
+  const pick = recommendedCard(v, playCards(v, orders), plan);
+  const ready = cards.find((c) => c.ready && c.era === pick?.era) ?? cards.find((c) => c.ready);
+  const planned = (plan ?? []).map(payEra).find((era) => era !== null) ?? null;
   const danger = payDanger(v);
-  if (ready && danger && !planned) {
+  if (ready && danger && planned !== ready.era) {
     return { key: `cardRisk:${ready.era}`, kind: 'cardRisk', title: `Wait before you pay ${theCard(ready.name)}`,
       why: `${danger} ${payWarning(v, ready)}`,
       detail: 'The card never expires. Pay it when you are safe.',
@@ -696,7 +682,6 @@ function cardWatchTip(v: PlayerView, orders: readonly Order[], plan: readonly Or
     steps: [{ instruction: `The ${card.age} card is in the Victory race.`, target: { kind: 'control', name: 'ageCard', value: String(card.era) } }] };
 }
 
-const teamArmy = (v: PlayerView, team: TeamId) => v.players.filter((p) => p.alive && p.team === team).reduce((n, p) => n + (p.army ?? 0), 0);
 const teamsAtWar = (v: PlayerView, a: TeamId, b: TeamId) => !!v.diplomacy?.relations.some((r) => ((r.a === a && r.b === b) || (r.a === b && r.b === a)) && r.state === 'War');
 /** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
 const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) =>

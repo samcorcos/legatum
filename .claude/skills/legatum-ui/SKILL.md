@@ -123,6 +123,8 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 
 - **'Available' means this turn (UI review of #2107, 2026-12-16):** a count of VP available or unclaimed includes only points that score when this turn resolves. A Treatise or Food Tribute the stores cannot cover yet is left out; the advisor says when it would score instead ("+1 VP in about 19 turns").
 - **One recommendation drives every surface (UI review of #2107):** when several surfaces recommend the same act (which Age card to pay), one selection function serves them all (`pointsAvailable.ts::recommendedCard` for the chip, the end-turn check and the advisor); a nudge for a costly or destructive act uses the same window as the turn offer and the Hard AI (`goalDecision.ts::closeToVictory`).
+- **One recommendation means every surface (UI review of #2107):** the chip, the end-turn check, the advisor text and ring, and the panel's unfolded card all read one picker. A surface that says "wait" (the advisor while exposed) and one that says "claim it" never disagree: the claim counts only when the advice would pay.
+- **An advisor ring that targets a named item never falls back to a sibling of the same kind** (UI review of #2107: the ring sat on the Treatise's Pay button while the tip named Emigration); it falls back to the named item's container.
 
 ## No hidden math (pillar 5)
 

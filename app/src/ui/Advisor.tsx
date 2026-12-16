@@ -56,8 +56,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ageCardPay':
     case 'ageCard': {
       const card = target.value ? `[data-advisor="age-card"][data-era="${target.value}"]` : null;
-      const pay = target.name === 'ageCardPay' ? [...(card ? [`${card} [data-advisor="age-card-pay"]`] : []), '[data-advisor="age-card-pay"]'] : [];
-      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip', '[data-advisor-target="race"]');
+      // A named card never falls back to another card's Pay button: only to that card, then the race.
+      const pay = target.name === 'ageCardPay' ? (card ? [`${card} [data-advisor="age-card-pay"]`] : ['[data-advisor="age-card-pay"]']) : [];
+      return first(...pay, ...(card ? [card] : ['[data-advisor="age-card"]']), '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip', '[data-advisor-target="race"]');
     }
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])', '[data-advisor-target="turn-end"]')

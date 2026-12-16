@@ -7,6 +7,7 @@ import { advisorOrders } from './automation';
 import { factionGoalVp } from './data';
 import { BROADCAST_OFFER_SLACK, closeToVictory, goalDecisionText } from './goalDecision';
 import { pendingAction } from './goalActions';
+import { payDanger } from './payDanger';
 import { treatiseTurns } from './ui/eraResearch';
 import type { Order, OrderError, PlayerView } from './types';
 
@@ -48,9 +49,10 @@ const payEra = (o: Order): number | null => (o.type === 'Action' && o.action.act
  * The one Age card to pay, for the top bar's chip, the end-turn check and the advisor alike: the card the Hard plan
  * pays this turn, else the oldest ready card that scores this turn, else the oldest ready card. Null when none is ready.
  */
-export function recommendedCard(view: PlayerView, cards: readonly AgeCard[], plan: readonly Order[] | null = advisorOrders(view)): AgeCard | null {
+export function recommendedCard(view: PlayerView, cards: readonly AgeCard[], plan?: readonly Order[] | null): AgeCard | null {
   const ready = cards.filter((c) => c.status === 'ready').sort((a, b) => a.era - b.era);
-  const planned = (plan ?? []).map(payEra).find((era) => era !== null) ?? null;
+  if (!ready.length) return null;
+  const planned = ((plan === undefined ? advisorOrders(view) : plan) ?? []).map(payEra).find((era) => era !== null) ?? null;
   return ready.find((c) => c.era === planned) ?? ready.find((c) => turnsToScore(view, c) === 1) ?? ready[0] ?? null;
 }
 
@@ -75,9 +77,13 @@ export function pointsAvailable(view: PlayerView, orders: readonly Order[] = [],
   let moreCards = 0;
   if (!pendingAgePayment(orders, errors)) {
     const cards = ageCards(view, orders, errors);
-    const card = recommendedCard(view, cards, plan === undefined ? advisorOrders(view) : plan);
-    // "Available" means this turn: a Treatise or Food Tribute the stores cannot cover yet scores turns later.
-    if (card && turnsToScore(view, card) === 1) {
+    // The Hard plan is read only when there is a card to choose between.
+    const hard = cards.some((c) => c.status === 'ready') ? (plan === undefined ? advisorOrders(view) : plan) : null;
+    const card = recommendedCard(view, cards, hard);
+    // "Available" means this turn: a Treatise or Food Tribute the stores cannot cover yet scores turns later. While
+    // exposed (`payDanger`) the advisor says to wait, so the card counts only when the Hard plan pays it anyway.
+    const planned = (hard ?? []).map(payEra).find((era) => era !== null) ?? null;
+    if (card && turnsToScore(view, card) === 1 && (planned === card.era || !payDanger(view))) {
       sources.push({ kind: 'age', vp: card.vp, card, title: `Pay the ${card.name}` });
       moreCards = cards.filter((c) => c !== card && c.status === 'ready' && turnsToScore(view, c) === 1).length;
     }
