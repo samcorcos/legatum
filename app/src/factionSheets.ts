@@ -272,6 +272,11 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         priceIcon: 'milestone-twenty-population',
       },
       {
+        strength: 'Your capital starts at population 2.',
+        strengthDetail: 'Your capital starts at population 2, so it can train a land military unit on turn 1. Cities you found later start at population 1.',
+        strengthIcon: 'capital',
+      },
+      {
         price: `Land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
         priceDetail: `Mass Conscription reduces the melee and ranged combat strength of Russian land military units by ${RULES.russiaConscriptPenaltyPercent}% (Scouts and Aircraft are unaffected).`,
         priceIcon: 'ui-trend-down',

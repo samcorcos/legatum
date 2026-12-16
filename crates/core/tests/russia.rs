@@ -777,3 +777,52 @@ fn research_unlock_preview_reflects_mass_conscription_cost_and_pop_gate() {
         rifle.cost_breakdown
     );
 }
+
+#[test]
+fn russia_capital_starts_at_population_2_and_can_queue_a_spearman_on_turn_1() {
+    let spear = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let mut setup = GameSetup::standard(77, [Faction::Russia, Faction::Rome]);
+    let s = new_game(&setup);
+    let capital = |s: &GameState, p: PlayerId| s.capital_of(p).expect("capital").id;
+    let ru = capital(&s, P0);
+    let ro = capital(&s, P1);
+    // Russia's capital is population 2 with its second tile claimed, as if it had grown.
+    assert_eq!(s.cities[&ru].population, 2);
+    assert_eq!(s.cities[&ru].grown_tiles.len(), 1);
+    assert_eq!(s.cities[&ru].food_stored, 0);
+    // Other factions still start at 1.
+    assert_eq!(s.cities[&ro].population, 1);
+    assert!(s.cities[&ro].grown_tiles.is_empty());
+    // Mass Conscription's population gate is met on turn 1: a Spearman can be queued.
+    assert!(economy::production_blocker(&s, &s.cities[&ru], spear, true).is_none());
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![Order::SetProduction {
+            city: ru,
+            item: spear,
+        }],
+    );
+    orders.insert(P1, vec![]);
+    let (next, events) = step(s, orders);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == P0)),
+        "{events:?}"
+    );
+    assert_eq!(next.cities[&ru].producing, Some(spear));
+
+    // Ablated: the ordinary population-1 start, and the Spearman is blocked.
+    setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::RussiaStartPopulation);
+    let off = new_game(&setup);
+    let ru = capital(&off, P0);
+    assert_eq!(off.cities[&ru].population, 1);
+    assert!(off.cities[&ru].grown_tiles.is_empty());
+    assert!(economy::production_blocker(&off, &off.cities[&ru], spear, true).is_some());
+}

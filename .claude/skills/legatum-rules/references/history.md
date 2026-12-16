@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 159 (2026-12-16).** Russia's starting capital begins at population 2 (#2080; `setup.md`, `factions.md`): `game::try_new_game` raises it to 2 and claims its grown tile with `settle_territory` (`game::starts_at_population_2`, ablation `FactionRule::RussiaStartPopulation`), so Mass Conscription's population-2 gate allows a land military unit on turn 1. Cities founded later still start at 1. The save format is unchanged.
+
 **Rules 158 (2026-12-16).** Upgrade lines follow the tech tree (#1996; `research-and-eras.md`): six new direct prerequisites in `eras::TECHS` (Gunpowder gains Feudalism, Metallurgy Chivalry, Combustion Military Science, Steel Ballistics, Heavy Ordnance Steel, Autonomous Systems Composite Armour), checked by `eras_tests::upgrade_lines_follow_the_tech_tree`. The save format is unchanged.
 
 **Rules 156 (2026-12-14).** The Levy World Age card's unit requirement also counts hangared aircraft that use a held levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). The save format is unchanged.
