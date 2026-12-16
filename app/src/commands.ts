@@ -97,7 +97,7 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);
   }, undefined, attack ? 'commitAttack' : 'commit');
   if (!attack) return;
-  if (air) return;
+  if (air) { st().airAnswered(attack.type === 'AirStrike' ? attack.plane : unit!); return; }
   const selected = st().selection;
   const plan = st().orders;
   setTimeout(() => { if (st().selection === selected && st().orders === plan) st().nextUnit(); }, 120);

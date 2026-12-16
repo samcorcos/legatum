@@ -6,7 +6,7 @@ import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { notePhoneNext } from './PhoneNextBuild';
-import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
+import { firstDecision, nextDecision as nextPendingDecision, pendingDecisions, sameTier } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
@@ -155,9 +155,9 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
   // within that priority; Return still cycles through the whole decision list.
-  const following = nextPendingDecision(decisions, selection);
-  const wrapPriority = !following?.issue && following?.kind !== decisions[0]?.kind;
-  const next = wrapPriority ? decisions[0] : following;
+  const following = nextPendingDecision(decisions, selection, view);
+  const wrapPriority = !following?.issue && !sameTier(following, decisions[0]);
+  const next = wrapPriority ? firstDecision(decisions, selection, view) : following;
   const goToPending = () => nextDecision(wrapPriority);
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
   const automationNeedsChoice = next?.kind === 'city' && next.label.includes(AUTOMATION_NO_CHOICE);
@@ -371,7 +371,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
   const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders)?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
-    || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection))
+    || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view))
     // The campaign offer's Launch is the one primary while it is open.
     || (!eliminated && !!campaignOffer(view, seatOrders, campaignDeclined, campaignOffersOn));
   return (

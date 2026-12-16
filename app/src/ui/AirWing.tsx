@@ -104,7 +104,7 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
   const ring = (at: Hex | null) => { const s = useGame.getState(); s.set({ air: { ...s.air, hover: at } }); };
   const faction = view.players.find((p) => p.id === plane.owner)?.faction;
-  const order = (o: Order) => { editOrders((ord) => setAirOrder(ord, o), 'commit'); setAir(null, null); };
+  const order = (o: Order) => { editOrders((ord) => setAirOrder(ord, o), 'commit'); setAir(null, null); if (o.type !== 'DisbandUnit') useGame.getState().airAnswered(airOrderPlane(o) ?? plane.id); };
   const cancel = (id: number) => editOrders((ord) => clearAirOrder(ord, id));
   // One primary button for the whole wing, on the first aircraft that still wants an answer: Strike when something is in reach
   // (hostile or at Peace), otherwise Hold, so a card with nothing to strike still shows what to do next.

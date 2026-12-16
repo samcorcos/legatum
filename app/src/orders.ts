@@ -29,6 +29,7 @@ import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
 import { perkName } from './promotion';
+import { sweepNext } from './sweep';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -219,7 +220,19 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
     .sort((a, b) => a.id - b.id);
 }
 
-/** The next unit needing orders after `current` (wrapping), or null when none remain. */
+/** Where a unit stands, or for an aircraft its base city; null if it is gone. Unit and aircraft ids share one space. */
+export function unitOrPlaneHex(view: PlayerView, id: UnitId): Hex | null {
+  const unit = view.units.find((u) => u.id === id);
+  if (unit) return unit.pos;
+  const plane = view.aircraft?.find((a) => a.id === id);
+  return (plane && view.cities.find((c) => c.id === plane.city)?.pos) ?? null;
+}
+
+/**
+ * The next unit or aircraft needing orders after `current`, or null when none remain. It sweeps the map
+ * (`sweep.ts`): the one nearest to `current` once that is answered (same tile or city first), or the next
+ * on the tour when `current` still waits; with no `current`, the tour's start.
+ */
 export function nextUnitNeedingOrders(
   view: PlayerView,
   orders: Order[],
@@ -227,12 +240,11 @@ export function nextUnitNeedingOrders(
   held?: Hold,
 ): { kind: 'unit' | 'air'; id: number } | null {
   const list = [
-    ...unitsNeedingOrders(view, orders).map((u) => ({ kind: 'unit' as const, id: u.id })),
-    ...aircraftNeedingOrders(view, orders, held).map(({ plane }) => ({ kind: 'air' as const, id: plane.id })),
-  ].sort((a, b) => a.id - b.id);
-  if (!list.length) return null;
-  if (current === null) return list[0];
-  return list.find((u) => u.id > current) ?? list[0];
+    ...unitsNeedingOrders(view, orders).map((u) => ({ kind: 'unit' as const, id: u.id, at: u.pos as Hex | null })),
+    ...aircraftNeedingOrders(view, orders, held).map(({ plane, city }) => ({ kind: 'air' as const, id: plane.id, at: city.pos as Hex | null })),
+  ];
+  const next = sweepNext(list, list.find((u) => u.id === current), current === null ? null : unitOrPlaneHex(view, current));
+  return next ? { kind: next.kind, id: next.id } : null;
 }
 
 /** A city's own production order (Build or a queue edit). */
