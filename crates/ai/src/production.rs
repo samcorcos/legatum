@@ -4883,7 +4883,12 @@ impl Planner<'_> {
                         && cities >= 3
                         && !threatened
                         && matches!(building, B::Market | B::Bank)
-                        && self.view().economy.gold_per_turn.total <= 2,
+                        && self.view().economy.gold_per_turn.total
+                            <= if self.faction == Faction::Russia {
+                                6
+                            } else {
+                                2
+                            },
                 ) * 350;
                 let byz_cap_fortress = self.byz_capital_fortress_bonus(c, building);
                 self.infrastructure_bonus(ci, c, building)
