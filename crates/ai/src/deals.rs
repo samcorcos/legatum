@@ -203,6 +203,11 @@ pub(crate) const TRUCE_OFFER_MAX: i32 = 200;
 pub(crate) const TRUCE_PAY_PERCENT: i32 = 33;
 /// ...and never more than this.
 pub(crate) const TRUCE_PAY_MAX: i32 = 300;
+/// A Hard AI fighting 2+ living rivals pays at most this percent of its spendable Gold
+/// (above deficit reserve and any live Swiss VP hoard) to buy peace with a secondary rival...
+pub(crate) const TWO_FRONT_TRUCE_PAY_PERCENT: i32 = 25;
+/// ...and never more than this.
+pub(crate) const TWO_FRONT_TRUCE_PAY_MAX: i32 = 200;
 /// A winning AI asks this percent of the loser's public treasury for Peace...
 pub(crate) const TRIBUTE_PERCENT: i32 = 25;
 /// ...up to this much.
@@ -350,9 +355,15 @@ impl Planner<'_> {
     }
 
     /// Gold we have free for deals this turn (`gold_left` already holds back what our open
-    /// offers may still have to pay).
+    /// offers may still have to pay). Never dips into a live held Swiss VP hoard.
     fn deal_gold(&self) -> i32 {
-        self.gold_left.max(0)
+        let free = self.gold_left.max(0);
+        if self.hoard_held() {
+            let floor = legatum_core::goals::SWISS_HOARD_GOLD + (-self.planned_net_gold(0)).max(0);
+            (free - floor).max(0)
+        } else {
+            free
+        }
     }
 
     /// Positive net Gold per turn available for new GPT deal commitments (excluding open outgoing
@@ -392,6 +403,33 @@ impl Planner<'_> {
     /// The most a losing AI pays for a Peace it is asked to pay for.
     pub(crate) fn truce_cap(&self) -> i32 {
         (self.deal_gold() * TRUCE_PAY_PERCENT / 100).min(TRUCE_PAY_MAX)
+    }
+
+    /// Maximum lump-sum Gold Hard AI will pay to buy peace with a secondary rival in a
+    /// two-front war (above deficit reserve and any live Swiss VP hoard, never while bankrupt).
+    pub(crate) fn two_front_truce_cap(&self) -> i32 {
+        if self.view().economy.bankruptcy.is_some() {
+            return 0;
+        }
+        let spendable = (self.deal_gold() - self.deficit_reserve()).max(0);
+        (spendable * TWO_FRONT_TRUCE_PAY_PERCENT / 100).min(TWO_FRONT_TRUCE_PAY_MAX)
+    }
+
+    /// Whether Hard AI in a two-front war (2+ living rivals at war) will accept a secondary
+    /// rival's lump-sum Peace tribute demand to collapse the conflict back to a single front.
+    pub(crate) fn pragmatic_two_front_tribute_ok(
+        &self,
+        other: TeamId,
+        lump_cost: i32,
+        gpt_cost: i32,
+    ) -> bool {
+        self.difficulty == legatum_core::AiDifficulty::Hard
+            && gpt_cost == 0
+            && lump_cost <= self.two_front_truce_cap()
+            && self.view().teams_at_war(self.view().team, other)
+            && !self.winning_war(other)
+            && self.active_war_teams().len() >= 2
+            && self.routed_plan().and_then(|p| p.kind.war_target()) != Some(other)
     }
 
     /// The most GPT a losing AI will commit for a Peace it is asked to pay for, respecting
@@ -793,10 +831,12 @@ impl Planner<'_> {
                 if asks_us {
                     let lump_cost = (-lump_pays_us).max(0);
                     let gpt_cost = (-gpt_pays_us).max(0);
-                    if !(self.losing_war(other)
+                    let losing_ok = self.losing_war(other)
                         && lump_cost <= self.truce_cap()
-                        && gpt_cost <= self.truce_gpt_cap())
-                    {
+                        && gpt_cost <= self.truce_gpt_cap();
+                    let two_front_ok =
+                        self.pragmatic_two_front_tribute_ok(other, lump_cost, gpt_cost);
+                    if !(losing_ok || two_front_ok) {
                         return Ok(-100);
                     }
                 }

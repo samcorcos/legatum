@@ -1603,6 +1603,7 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.diplomatic_target() == Some(other)
             && !self.endangered()
+            && !self.severe_war_reversal(other)
         {
             return Err(TreatyVeto::Private);
         }
@@ -1934,6 +1935,7 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.diplomatic_target() == Some(against)
             && !self.endangered()
+            && !self.severe_war_reversal(against)
         {
             Some("diplomatic target")
         } else if self.primitive_persist_siege(against) {
@@ -1974,10 +1976,12 @@ impl Planner<'_> {
         } else {
             self.endangered()
         };
+        let reversal = !danger_from_party && self.severe_war_reversal(other);
         let mut terms = vec![
             ("base", 10),
             ("war age", 2 * age.min(10) as i32),
             ("endangered", 30 * i32::from(danger_from_party)),
+            ("war reversal", 25 * i32::from(reversal)),
             // Holding our own target: a war can only cost us VP before the clock ends.
             (
                 "own hold",
@@ -1998,7 +2002,11 @@ impl Planner<'_> {
                 "rival would redeclare",
                 -(self.rival_redeclare_permille(other) * (horizon - truce).max(0)
                     / horizon
-                    / if danger_from_party { 40 } else { 10 }),
+                    / if danger_from_party || reversal {
+                        40
+                    } else {
+                        10
+                    }),
             ),
             ("army advantage", -(advantage / 2)),
             // A stronger army loses its chance to press this war for the truce window,
@@ -2441,6 +2449,81 @@ impl Planner<'_> {
         Some(target)
     }
 
+    /// Whether Hard AI has a live local counterattack opportunity on a damaged nearby city of
+    /// `against` (so a routine peace offer should not restore its HP while our units can retake it).
+    fn counterattack_on_damaged_city(&self, against: TeamId) -> bool {
+        self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.ctx.enemy_cities.iter().any(|city| {
+                city.visible
+                    && self.view().team_of(city.owner) == against
+                    && city.hp * 2 <= city.max_hp
+                    && self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|home| home.pos.distance(city.pos) <= 6)
+                    && self.ctx.own_units.iter().any(|u| {
+                        u.military
+                            && crate::composition::charges(u.kind)
+                            && u.hp >= 50
+                            && u.pos.distance(city.pos) <= 3
+                    })
+                    && self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .filter(|u| u.military && u.hp >= 50 && u.pos.distance(city.pos) <= 3)
+                        .count()
+                        >= 2
+            })
+    }
+
+    /// Hard AI has suffered a sharp war reversal against `against`: heavily outnumbered on this
+    /// front (`war_balance <= 55%`) with enemy military units advancing toward our cities (within
+    /// 8 hexes) or already endangering/damaging them, and no viable immediate strike or
+    /// counterattack on a damaged enemy city.
+    pub(crate) fn severe_war_reversal(&self, against: TeamId) -> bool {
+        let v = self.view();
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || !v.teams_at_war(v.team, against)
+            || self.war_balance(against) > 55
+            || self.strike_against(against).is_some()
+            || self.counterattack_on_damaged_city(against)
+        {
+            return false;
+        }
+        if self.endangered_by(against) || self.collapsing() {
+            return true;
+        }
+        self.ctx.own_cities.iter().any(|c| {
+            let mut advancing_count = 0usize;
+            let mut advancing_power = 0i32;
+            for e in self.ctx.enemy_units.iter().filter(|e| {
+                e.military
+                    && !e.owner.is_barbarian()
+                    && v.team_of(e.owner) == against
+                    && c.pos.distance(e.pos) <= 8
+                    && self.ctx.reachable(e.pos, c.pos)
+            }) {
+                advancing_count += 1;
+                advancing_power += crate::analysis::threat_power(v, e);
+            }
+            if advancing_count < 2 {
+                return false;
+            }
+            let local_ours: i32 = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| u.military && u.kind != UnitKind::Scout && c.pos.distance(u.pos) <= 8)
+                .map(|u| {
+                    crate::analysis::defense_power(v, u).max(crate::analysis::attack_power(v, u))
+                })
+                .sum();
+            advancing_power > local_ours
+        })
+    }
+
     pub(crate) fn wants_peace(&self, against: TeamId) -> bool {
         self.wants_peace_why(against).0
     }
@@ -2452,6 +2535,8 @@ impl Planner<'_> {
         } else {
             self.endangered()
         };
+        let reversal = self.severe_war_reversal(against);
+        let acute_danger = danger_from_party || reversal;
         if self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against) {
             return (true, "Roman victim walled");
         }
@@ -2485,13 +2570,14 @@ impl Planner<'_> {
         }
         // Gene `peace_redeclare`: not a Peace the next campaign would break (`plan.rs`).
         // Gene `dead_war_peace`: no plan would declare a dead war again.
-        if self.routed_plan().is_some()
+        if !reversal
+            && self.routed_plan().is_some()
             && self.peace_would_be_broken(against)
             && self.dead_war(against).is_none()
         {
             return (false, "peace would be broken");
         }
-        if !danger_from_party {
+        if !acute_danger {
             let continuation = self.leader_peace_continuation_value(against);
             let recovery: i32 = 25
                 + self
@@ -2505,7 +2591,7 @@ impl Planner<'_> {
                 return (false, "leader campaign continues");
             }
         }
-        if self.decisions.rival_redeclare_percent > 0 && !danger_from_party {
+        if self.decisions.rival_redeclare_percent > 0 && !acute_danger {
             let risk = self.rival_redeclare_permille(against)
                 * (self.plan_horizon() - legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32).max(0)
                 / self.plan_horizon()
@@ -2549,12 +2635,12 @@ impl Planner<'_> {
                 && self.persists_against(against)
             {
                 return (
-                    self.endangered_by(against) || self.collapsing(),
+                    self.endangered_by(against) || self.collapsing() || reversal,
                     "plan fights this enemy (own danger)",
                 );
             }
             return (
-                danger_from_party || plan.kind.war_target() != Some(against),
+                acute_danger || plan.kind.war_target() != Some(against),
                 if plan.kind.war_target() == Some(against) {
                     "plan fights this enemy"
                 } else {
@@ -2562,13 +2648,15 @@ impl Planner<'_> {
                 },
             );
         }
-        if self.campaigns.active.as_ref().is_some_and(|campaign| {
-            self.view().cities.iter().any(|c| {
-                c.id == campaign.target
-                    && self.view().team_of(c.owner) == against
-                    && campaign.expected_value > 0
+        if !reversal
+            && self.campaigns.active.as_ref().is_some_and(|campaign| {
+                self.view().cities.iter().any(|c| {
+                    c.id == campaign.target
+                        && self.view().team_of(c.owner) == against
+                        && campaign.expected_value > 0
+                })
             })
-        }) {
+        {
             return (false, "active campaign");
         }
         if !self.campaign_withdraw.is_empty() {
@@ -2596,39 +2684,15 @@ impl Planner<'_> {
         }
         // A conqueror's damaged new city is a counterattack opportunity. Do not let a
         // routine peace offer restore its city HP while our local force can retake it.
-        if self.difficulty == legatum_core::AiDifficulty::Hard
-            && self.ctx.enemy_cities.iter().any(|city| {
-                city.visible
-                    && self.view().team_of(city.owner) == against
-                    && city.hp * 2 <= city.max_hp
-                    && self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|home| home.pos.distance(city.pos) <= 6)
-                    && self.ctx.own_units.iter().any(|u| {
-                        u.military
-                            && crate::composition::charges(u.kind)
-                            && u.hp >= 50
-                            && u.pos.distance(city.pos) <= 3
-                    })
-                    && self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|u| u.military && u.hp >= 50 && u.pos.distance(city.pos) <= 3)
-                        .count()
-                        >= 2
-            })
-        {
+        if self.counterattack_on_damaged_city(against) {
             return (false, "counterattack on damaged city");
         }
         if (self.persist_conquest(against) || self.strike_against(against).is_some())
-            && !danger_from_party
+            && !acute_danger
         {
             return (false, "persist conquest or strike");
         }
-        if self.hard_defense() && self.diplomatic_target() == Some(against) && !danger_from_party {
+        if self.hard_defense() && self.diplomatic_target() == Some(against) && !acute_danger {
             return (false, "diplomatic target");
         }
         if self.primitive_persist_siege(against) {
@@ -2642,7 +2706,7 @@ impl Planner<'_> {
             .find(|r| r.between(v.team, against))
             .map_or(0, |r| v.turn.saturating_sub(r.effective_turn));
         (
-            danger_from_party
+            acute_danger
                 || coalition_disengage(v, against)
                 || (age
                     >= if self.strategy == Some(crate::Strategy::Rush) {
@@ -4179,5 +4243,288 @@ mod multifront_tests {
             !p_multi.losing_war(TeamId(1)),
             "pairwise losing_war (not combined-enemy)"
         );
+    }
+
+    fn peace_proposal_from(from: TeamId, gold: i32) -> legatum_core::diplomacy::PeaceProposal {
+        legatum_core::diplomacy::PeaceProposal {
+            id: legatum_core::diplomacy::ProposalId(1),
+            kind: TreatyKind::Peace,
+            from,
+            to: TeamId(0),
+            proposer: PlayerId(from.0),
+            created_turn: 110,
+            respond_by: 112,
+            relation_version: 1,
+            gold,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+            consents: Vec::new(),
+            needs: vec![TeamId(0)],
+            required_teams: vec![from, TeamId(0)],
+            explanation: None,
+        }
+    }
+
+    #[test]
+    fn hard_two_front_pragmatic_peace_tribute_and_guards() {
+        let mut v = multi_war_view(&[1, 2], &[(0, 100), (1, 100), (2, 100), (3, 100)]);
+        v.economy.gold = 600;
+        v.players[0].gold = 600;
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 1);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.plan_routing = true;
+        p.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(1),
+                target: CityId(2),
+            },
+            start_turn: 100,
+            review_turn: 115,
+            reserve: 0,
+            value: 50,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+
+        // Pairwise equal against secondary rival Team 2 (not losing_war, not winning_war).
+        assert!(!p.losing_war(TeamId(2)));
+        assert!(!p.winning_war(TeamId(2)));
+        assert_eq!(p.two_front_truce_cap(), 150);
+
+        let probe = Order::ProposeTreaty {
+            to: TeamId(2),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let base = p.treaty_score(TeamId(2), TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
+        assert!(
+            base.is_some_and(|s| s >= 0),
+            "wants peace on secondary front"
+        );
+
+        // Modest lump-sum tribute (120g <= 150g cap) is accepted to collapse to 1v1.
+        assert!(
+            p.deal_response_score(&peace_proposal_from(TeamId(2), -120), TeamId(2), base)
+                .is_some_and(|s| s >= 0),
+            "Hard AI accepts modest two-front peace tribute to secondary rival"
+        );
+        // Unaffordable demand above cap (160g > 150g) is refused.
+        assert_eq!(
+            p.deal_response_score(&peace_proposal_from(TeamId(2), -160), TeamId(2), base),
+            Some(-100),
+            "unaffordable two-front tribute demand is refused"
+        );
+        // Strategic veto (base = None) is never overridden by two-front tribute.
+        assert_eq!(
+            p.deal_response_score(&peace_proposal_from(TeamId(2), -50), TeamId(2), None),
+            None,
+            "strategic veto is preserved"
+        );
+
+        // Healthy single front (only Team 2 at war, not losing): refuses even modest tribute.
+        let mut v_single = multi_war_view(&[2], &[(0, 100), (1, 100), (2, 100), (3, 100)]);
+        v_single.economy.gold = 600;
+        v_single.players[0].gold = 600;
+        let mut p_single = Planner::new(
+            &v_single,
+            Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            1,
+        );
+        p_single.difficulty = legatum_core::AiDifficulty::Hard;
+        assert_eq!(
+            p_single.deal_response_score(&peace_proposal_from(TeamId(2), -50), TeamId(2), Some(20)),
+            Some(-100),
+            "healthy single front refuses peace tribute"
+        );
+    }
+
+    #[test]
+    fn hard_two_front_tribute_never_breaks_held_swiss_hoard() {
+        let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
+        let mut v = multi_war_view(&[1, 2], &[(0, 100), (1, 100), (2, 100), (3, 100)]);
+        v.players[0].faction = Faction::Switzerland;
+        v.economy.gold = hoard + 60;
+        v.players[0].gold = hoard + 60;
+        v.economy.gold_per_turn.total = 10;
+        v.faction_goal = Some(legatum_core::goals::FactionGoalView {
+            value: hoard + 60,
+            target: hoard,
+            label: "Reserve".to_string(),
+            live: true,
+            done: true,
+        });
+
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            1,
+        );
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(p.hoard_held());
+        // Only the 60g surplus above the held hoard is spendable: 25% of 60 = 15g.
+        assert_eq!(p.two_front_truce_cap(), 15);
+        assert_eq!(
+            p.deal_response_score(&peace_proposal_from(TeamId(2), -100), TeamId(2), Some(20)),
+            Some(-100),
+            "tribute that would break a held Swiss VP hoard is refused"
+        );
+        assert!(
+            p.deal_response_score(&peace_proposal_from(TeamId(2), -15), TeamId(2), Some(20))
+                .is_some_and(|s| s >= 0),
+            "tribute strictly within surplus above held Swiss hoard is allowed"
+        );
+
+        // At exact hoard floor, neither two-front nor losing-war truce can spend any Gold.
+        v.economy.gold = hoard;
+        v.players[0].gold = hoard;
+        v.players[0].army = 40;
+        let mut p_floor = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            1,
+        );
+        p_floor.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(p_floor.losing_war(TeamId(2)));
+        assert_eq!(p_floor.truce_cap(), 0);
+        assert_eq!(p_floor.two_front_truce_cap(), 0);
+        assert_eq!(
+            p_floor.deal_response_score(&peace_proposal_from(TeamId(2), -20), TeamId(2), Some(20)),
+            Some(-100),
+            "held Swiss hoard at floor refuses any Gold tribute even when losing"
+        );
+    }
+
+    #[test]
+    fn hard_post_reversal_accepts_white_peace_but_preserves_counterattack_and_healthy_front() {
+        let mut v = ViewBuilder::new(30, 20)
+            .city(1, ME, off(6, 10), 4)
+            .city(2, PlayerId(1), off(14, 10), 4)
+            .unit(10, PlayerId(1), UnitKind::Musketman, off(12, 10))
+            .unit(11, PlayerId(1), UnitKind::Musketman, off(13, 10))
+            .build();
+        v.turn = 110;
+        v.diplomacy.legacy = false;
+        v.diplomacy.deals = true;
+        v.diplomacy.relations = vec![Relation {
+            a: TeamId(0),
+            b: TeamId(1),
+            state: RelationState::War,
+            effective_turn: 106, // Recent war (age 4 < 8)
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(1),
+            declarers: vec![TeamId(1)],
+        }];
+        for p in &mut v.players {
+            p.team = TeamId(p.id.0);
+            p.alive = true;
+            p.cities = 2;
+            p.army = if p.id == ME { 40 } else { 100 };
+        }
+        v.standings = vec![
+            TeamStanding {
+                team: TeamId(0),
+                members: vec![PlayerId(0)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            },
+            TeamStanding {
+                team: TeamId(1),
+                members: vec![PlayerId(1)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+            },
+        ]
+        .into();
+
+        fn make_hard(view: &PlayerView) -> Planner<'_> {
+            let mut p = Planner::new(
+                view,
+                Knobs::for_faction(Faction::Athens),
+                Faction::Athens,
+                1,
+            );
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.plan_routing = true;
+            p.campaigns.plan.active = Some(crate::plan::Plan {
+                kind: crate::plan::PlanKind::Campaign {
+                    against: TeamId(1),
+                    target: CityId(2),
+                },
+                start_turn: 105,
+                review_turn: 115,
+                reserve: 0,
+                value: 30,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            p
+        }
+
+        let p = make_hard(&v);
+        // Enemy is 6-7 hexes away (outside endangered_by's 5-hex radius), but army is crushed (40%).
+        assert!(!p.endangered_by(TeamId(1)));
+        assert!(p.severe_war_reversal(TeamId(1)));
+        assert!(p.wants_peace(TeamId(1)));
+        let white_peace = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            resources: Vec::new(),
+        };
+        assert!(
+            p.treaty_score(
+                TeamId(1),
+                TreatyKind::Peace,
+                &white_peace,
+                &TreatyBudget::of(&v)
+            )
+            .is_some_and(|s| s >= 0),
+            "Hard AI accepts white peace after a sharp war reversal"
+        );
+
+        // Viable counterattack on a damaged nearby enemy city blocks reversal peace.
+        let mut v_counter = ViewBuilder::new(30, 20)
+            .city(1, ME, off(6, 10), 4)
+            .city(2, PlayerId(1), off(10, 10), 4)
+            .unit(10, PlayerId(1), UnitKind::Musketman, off(12, 10))
+            .unit(11, PlayerId(1), UnitKind::Musketman, off(13, 10))
+            .unit(20, ME, UnitKind::Musketman, off(9, 10))
+            .unit(21, ME, UnitKind::Archer, off(8, 10))
+            .build();
+        v_counter.turn = 110;
+        v_counter.diplomacy = v.diplomacy.clone();
+        v_counter.players = v.players.clone();
+        v_counter.standings = v.standings.clone();
+        v_counter
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(2))
+            .unwrap()
+            .hp = 80;
+        let p_counter = make_hard(&v_counter);
+        assert!(
+            !p_counter.severe_war_reversal(TeamId(1)),
+            "viable counterattack on damaged city prevents war-reversal peace"
+        );
+        assert!(!p_counter.wants_peace(TeamId(1)));
+
+        // Healthy single front (equal army 100 vs 100) does not trigger reversal peace.
+        let mut v_healthy = v.clone();
+        v_healthy.players[0].army = 100;
+        let p_healthy = make_hard(&v_healthy);
+        assert!(!p_healthy.severe_war_reversal(TeamId(1)));
+        assert!(!p_healthy.wants_peace(TeamId(1)));
     }
 }
