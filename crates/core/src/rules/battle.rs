@@ -1767,22 +1767,19 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     // its founder owns it, and end-of-turn scoring reports the change of hands. The one exception
     // is the Celtic sack below, which keeps the point for good.
     let rules = state.setup.rule_experiments;
-    // A city the captor founded comes home intact (designer, 2026-11-14): the sack is for
-    // everyone else's cities, teammates' included.
+    // A city the captor founded comes home intact (designer, 2026-11-14), and original capitals
+    // cannot be razed by any empire (#2044): the Celtic sack applies to non-capital cities only.
     let own_founding = state.cities.get(&city).is_some_and(|c| c.founder == captor);
+    let is_orig_cap = state.cities.get(&city).is_some_and(|c| c.original_capital);
     if state.player(captor).faction == Faction::Celts
         && !rules.rule_off(FactionRule::CeltsNoKeep)
         && !own_founding
+        && !is_orig_cap
     {
         let Some(victim) = state.cities.get(&city) else {
             return;
         };
         let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
-        // A rival's original capital burned in the sack keeps its point for good (Celtic
-        // exception to held capital VP; the city is gone, so nobody can take it back).
-        let sacked_capital = (original_capital
-            && state.team_of(victim.founder) != state.team_of(captor))
-        .then(|| victim.name.clone());
         let (prize, walled) = (
             crate::objectives::prize_city(victim),
             crate::objectives::walled_for_capture(state, victim, captor),
@@ -1832,17 +1829,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
                 city,
                 from,
                 to: captor,
-            });
-        }
-        if let Some(name) = sacked_capital {
-            state
-                .player_mut(captor)
-                .capitals_sacked
-                .push((city, name.clone()));
-            events.push(Event::CapitalSacked {
-                captor,
-                capital: city,
-                name,
             });
         }
         return;
@@ -3576,6 +3562,7 @@ mod tests {
         s.players[1].faction = Faction::Athens;
         s.players[1].techs.insert(TechId::Irrigation);
         let c = city(&mut s, 1, hex(5, 5), 3);
+        s.cities.get_mut(&c).unwrap().original_capital = false;
         let mut events = Vec::new();
         capture_city(&mut s, c, PlayerId(0), &mut events);
         assert!(!s.cities.contains_key(&c));
@@ -3654,38 +3641,38 @@ mod tests {
         let mut s = game(&[0, 1]);
         let capital = city(&mut s, 1, hex(5, 5), 3);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
+        let gold_before = s.player(PlayerId(0)).gold;
         let mut events = Vec::new();
         capture_city(&mut s, capital, PlayerId(0), &mut events);
-        assert!(!s.cities.contains_key(&capital));
-        assert!(events.iter().any(
-            |e| matches!(e, Event::CityRazed { city, original_capital: true, ordered: false, .. } if *city == capital)
-        ));
-        assert!(events.iter().any(
-            |e| matches!(e, Event::CapitalSacked { captor: PlayerId(0), capital: c, .. } if *c == capital)
-        ));
-        // The city is gone, but the Celts keep its point: nobody can take it back.
-        let sacked = (crate::VpSource::CapitalSacked { capital }, 1);
-        assert!(crate::scoring::vp(&s, PlayerId(0)).contains(&sacked));
+        // Original capitals cannot be razed even by the Celts (#2044): Celts keep it intact,
+        // earn no sack Gold, and score its +1 VP only while holding it.
+        assert_eq!(s.cities.get(&capital).map(|c| c.owner), Some(PlayerId(0)));
+        assert_eq!(s.player(PlayerId(0)).gold, gold_before);
+        assert!(!events.iter().any(|e| matches!(e, Event::CityRazed { .. })));
+        assert!(holds_capital_point(&s, PlayerId(0), capital));
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::new());
-        assert!(crate::scoring::vp(&next, PlayerId(0)).contains(&sacked));
-        assert!(!holds_capital_point(&next, PlayerId(0), capital));
+        assert!(holds_capital_point(&next, PlayerId(0), capital));
+        // If recaptured, the Celts lose the held capital VP.
+        let mut back = next;
+        capture_city(&mut back, capital, PlayerId(1), &mut Vec::new());
+        assert!(!holds_capital_point(&back, PlayerId(0), capital));
     }
 
     #[test]
-    fn celtic_sack_of_a_teammates_capital_scores_nothing() {
+    fn celtic_capture_of_a_teammates_capital_keeps_it_and_scores_nothing() {
         let mut s = game(&[0, 0, 1]);
         let capital = city(&mut s, 1, hex(5, 5), 3);
         s.cities.get_mut(&capital).unwrap().owner = PlayerId(2);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
         let mut events = Vec::new();
         capture_city(&mut s, capital, PlayerId(0), &mut events);
-        assert!(!s.cities.contains_key(&capital), "the sack still burns it");
-        assert!(s.player(PlayerId(0)).capitals_sacked.is_empty());
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, Event::CapitalSacked { .. }))
+        assert_eq!(
+            s.cities.get(&capital).map(|c| c.owner),
+            Some(PlayerId(0)),
+            "original capitals are kept intact even by the Celts"
         );
+        assert!(!events.iter().any(|e| matches!(e, Event::CityRazed { .. })));
+        assert!(!holds_capital_point(&s, PlayerId(0), capital));
     }
 
     fn razed(events: &[Event]) -> Event {
@@ -3703,6 +3690,7 @@ mod tests {
         s.player_mut(PlayerId(0)).gold = 17;
         s.player_mut(PlayerId(1)).gold = 103;
         let c = city(&mut s, 1, hex(5, 5), 4);
+        s.cities.get_mut(&c).unwrap().original_capital = false;
         let mut events = Vec::new();
         capture_city(&mut s, c, PlayerId(0), &mut events);
         // The victim's treasury plays no part: the Celts gain exactly what the forecast showed
@@ -3776,6 +3764,7 @@ mod tests {
         let mut s = game(&[0, 1]);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
         let c = city(&mut s, 1, hex(5, 5), 3);
+        s.cities.get_mut(&c).unwrap().original_capital = false;
         let mut events = Vec::new();
         capture_city(&mut s, c, PlayerId(0), &mut events);
         let Event::CityRazed { camp: Some(at), .. } = razed(&events) else {
@@ -3800,6 +3789,7 @@ mod tests {
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
         let home = city(&mut s, 0, hex(8, 5), 3);
         let victim = city(&mut s, 1, hex(5, 5), 3);
+        s.cities.get_mut(&victim).unwrap().original_capital = false;
         // The camp prefers a tile of the Celts' own territory that has no camp yet.
         for h in hex(8, 5).within(2) {
             if let Some(t) = s.map.get_mut(h) {
@@ -3825,6 +3815,7 @@ mod tests {
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
         s.player_mut(PlayerId(0)).gold = 17;
         let c = city(&mut s, 1, hex(5, 5), 4);
+        s.cities.get_mut(&c).unwrap().original_capital = false;
         let mut events = Vec::new();
         capture_city(&mut s, c, PlayerId(0), &mut events);
         assert!(!s.cities.contains_key(&c), "still burned");

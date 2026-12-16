@@ -883,6 +883,7 @@ mod tests {
         let (mut s, home, _) = arena();
         let source = city(&mut s, 0, hex(6, 2), 1);
         s.cities.get_mut(&source).unwrap().founder = P1;
+        s.cities.get_mut(&source).unwrap().original_capital = false;
         s.player_mut(P0)
             .techs
             .extend([TechId::AirPower, TechId::Combustion]);
@@ -1118,6 +1119,7 @@ mod tests {
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P0;
+            c.original_capital = false;
             c.is_capital = false;
             c.original_capital = false;
         }
@@ -2341,6 +2343,7 @@ mod tests {
         {
             let c = s.cities.get_mut(&captured).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         base_new(&mut s, captured, UnitKind::JetBomber);
@@ -2404,6 +2407,7 @@ mod tests {
         for cid in [cap_a, cap_b] {
             let c = s.cities.get_mut(&cid).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         base_new(&mut s, cap_a, UnitKind::JetBomber);
@@ -2545,6 +2549,7 @@ mod tests {
         for cid in [cap_a, cap_b] {
             let c = s.cities.get_mut(&cid).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         base_new(&mut s, cap_a, UnitKind::JetBomber);
@@ -2635,6 +2640,7 @@ mod tests {
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         s.player_mut(P0).gold = 5000;
@@ -2692,6 +2698,7 @@ mod tests {
         {
             let c = s.cities.get_mut(&city_a).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         base_new(&mut s, city_b, UnitKind::Fighter);
@@ -2740,6 +2747,7 @@ mod tests {
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         // Unlock Fighter (AirPower) and supply Oil so `home` can legally buy a Fighter.
@@ -2817,6 +2825,7 @@ mod tests {
         {
             let c = s.cities.get_mut(&source).unwrap();
             c.founder = P1;
+            c.original_capital = false;
             c.resistance = 0;
         }
         // One improved Oil deposit supplies exactly 3 Oil (2 base + 1 mine).
