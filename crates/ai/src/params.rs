@@ -972,8 +972,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
     // Hard Inca (#1490, #2063, #2068): preserve field units (no Gold rush-buy), fortify frontiers,
-    // avoid 2nd fronts, skip Gold-upkeep Walls-garrison tax (Inca pays Food upkeep + Mit'a +25%
-    // Production), and add modern Hard siege/close-out, science, and wide-expansion genes.
+    // avoid 2nd fronts, and add modern Hard siege/close-out, science, and wide-expansion genes.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
