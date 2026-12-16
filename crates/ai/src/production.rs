@@ -4068,23 +4068,10 @@ impl Planner<'_> {
                     } else {
                         0
                     };
-                    let inca_food_push = if self.no_gold()
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
-                        && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0)
-                        && (self.goal_pending()
-                            || self.inca_net_food()
-                                < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 15)
-                        && self.inca_net_food() >= 20
-                    {
-                        240
-                    } else {
-                        0
-                    };
                     let base = self.improvement_value(opt);
                     if base > 0 {
                         base + russia_goal_push
                             + oil_well_push
-                            + inca_food_push
                             + if food_support {
                                 self.decisions.settler_chain_priority * 3
                             } else {
@@ -4904,6 +4891,10 @@ impl Planner<'_> {
                                 } else {
                                     140 + k.economy * 2
                                 }
+                            } else if inca_granaries
+                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                            {
+                                320 + k.economy * 3 + k.expansion
                             } else if d.yields.total.food - 2 * c.population < 4 || inca_granaries {
                                 180 + k.economy * 3 + k.expansion
                             } else {
