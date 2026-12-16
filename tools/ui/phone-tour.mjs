@@ -122,8 +122,8 @@ for (const size of SIZES) {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return v.units.find((u) => u.owner === v.me && u.kind === 'Spearman')?.id; });
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'unit', id }, true); s.jumpTo(s.views[s.seat].units.find((u) => u.id === id).pos); }, id);
       await page.waitForTimeout(900); await shot(page, size, '22-unit-tray-spearman');
-      // The tray has no Move orb (the tiles in reach are the control): Move on the full card is what brings up the aiming line.
-      await step(size, 'move aim', async () => { await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.locator('.phone-sheet').getByRole('button', { name: /^Move/ }).tap({ timeout: 3000 }); await page.waitForTimeout(600); await shot(page, size, '23-move-aim'); await escape(page); });
+      // The tray has no Move orb (the tiles in reach are the control): Move on the unit page is what brings up the aiming line.
+      await step(size, 'move aim', async () => { await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.getByTestId('unit-page').getByRole('button', { name: /^Move/ }).tap({ timeout: 3000 }); await page.waitForTimeout(600); await shot(page, size, '23-move-aim'); await escape(page); });
       await closeAll(page);
     });
     await endTurn(page);
