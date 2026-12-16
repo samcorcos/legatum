@@ -8,4 +8,6 @@
 
 **Not decided here:** whether Legatum ships as a store app, pricing, the co-op version policy for installed apps and streaming music instead of bundling it. Those stay with issue 1343.
 
+**Changed 2026-12-16:** builds are also cut automatically from `master`: `16-iphone-test-builds-cut-automatically.md`.
+
 **Issue/PR:** #1968 (refs #1343)

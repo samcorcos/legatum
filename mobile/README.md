@@ -11,8 +11,9 @@ a new build.
   icon comes from `tools/design/app-icon/build.mjs`; the launch image is the page's own boot colour (`#e6dcc4`).
 - `scripts/add-licenses.mjs`: adds Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
 
-Test builds are cut on GitHub, not here: run the **iPhone test build** workflow
-(`.github/workflows/ios-testflight.yml`) from `master`. Setup and steps are in `docs/ops/releasing.md`.
+Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
+(`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
+the game changed, or by hand from `master`. Setup and steps are in `docs/ops/releasing.md`.
 
 ## Run it on a Mac
 

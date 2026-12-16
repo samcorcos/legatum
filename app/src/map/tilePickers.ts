@@ -181,6 +181,7 @@ export function pickerClick(h: Hex): boolean {
     if (plane && pick && !v.finished) {
       s.editOrders((ord) => setAirOrder(ord, s.air.what === 'strike' ? { type: 'AirStrike', plane: plane.id, target: h } : s.air.what === 'recon' ? { type: 'AirRecon', plane: plane.id, target: h } : { type: 'Rebase', plane: plane.id, to: pick.city!.id }), 'commit');
       s.set({ air: { plane: null, what: null, hover: null } });
+      useGame.getState().airAnswered(plane.id);
       return true;
     }
   }

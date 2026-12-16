@@ -49,6 +49,7 @@ import { ForeignCityActions } from './ForeignCityActions';
 import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
+import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
 import { claimSummary, growthProgress, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
 import { revealBelowStickyHead, revealIdleProductionPicker, revealPhoneChoice } from './cityPanelScroll';
@@ -154,6 +155,9 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   useEffect(() => () => { const s = useGame.getState(); if (s.territory.open || s.territory.claimHover) s.set({ territory: { open: false, claimHover: false } }); }, []);
   const owner = view.players.find((p) => p.id === city.owner);
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
+  const airHeld = useGame((s) => s.airHeld[view.me]);
+  const selection = useGame((s) => s.selection);
+  const acceptedOrders = orders.filter((_, i) => !errors.some((e) => e.index === i));
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
@@ -1298,8 +1302,11 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
           const a = based[i];
           if (!a) return <span key={`empty-${i}`} className="hangar-slot empty" role="img" aria-label="Empty hangar slot" data-testid="hangar-slot-empty" />;
           const name = baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction);
-          return <Tip key={a.id} content={`${name} · ${a.hp} health. Select it.`}>
-            <button className="hangar-slot filled" aria-label={`${name}, ${a.hp} health`} data-testid="hangar-slot" onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>
+          // What it does this turn, as its card says it ("Striking this turn, so it will not intercept"): the card moves on after an order.
+          const doing = a.owner === view.me ? airHeadline(a, city, airState(view, city, a, acceptedOrders, airHeld), view, orders) : null;
+          const active = selection?.kind === 'air' && selection.id === a.id;
+          return <Tip key={a.id} content={`${name} · ${a.hp} health${doing ? ` · ${doing}` : ''}. Select it.`}>
+            <button className={`hangar-slot filled${active ? ' active' : ''}`} aria-pressed={active} aria-label={`${name}, ${a.hp} health${doing ? `, ${doing}` : ''}`} data-testid="hangar-slot" data-plane-slot={a.id} onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>
               <Icon name={unitIconName(a.kind, owner?.faction)} size={18} />
               <span className="hangar-hp" aria-hidden="true"><span style={{ width: `${a.hp}%`, background: healthColor(a.hp / 100) }} /></span>
             </button>
