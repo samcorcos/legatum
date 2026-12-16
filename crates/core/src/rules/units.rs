@@ -2966,6 +2966,28 @@ mod tests {
     }
 
     #[test]
+    fn gunpowder_upgrades_skip_unresearched_feudalism() {
+        let mut s = game(&[0, 1]);
+        let player = PlayerId(0);
+        s.player_mut(player)
+            .techs
+            .extend([TechId::Mathematics, TechId::Gunpowder]);
+        for (from, expected, gold) in [
+            (
+                UnitKind::Spearman,
+                vec![UnitKind::Phalangite, UnitKind::Musketman],
+                260,
+            ),
+            (UnitKind::Phalangite, vec![UnitKind::Musketman], 200),
+        ] {
+            let (to, steps, price) = upgrade_plan(&s, player, from).unwrap();
+            assert_eq!(to, UnitKind::Musketman);
+            assert_eq!(steps, expected);
+            assert_eq!(price.total, gold);
+        }
+    }
+
+    #[test]
     fn upgrade_stops_at_the_most_advanced_form_its_supply_allows() {
         let mut s = game(&[0, 1]);
         city(&mut s, 0, hex(4, 4), 2);
