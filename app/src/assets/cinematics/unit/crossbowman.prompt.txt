@@ -1,12 +1,19 @@
-Crossbowman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: crossbowman (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/unit/crossbowman/e311d6e8a752b3d638c0856d5c60cad1cd7e424d35ee61c0372629fca4d94ee8.mp4
+# SHA-256: e311d6e8a752b3d638c0856d5c60cad1cd7e424d35ee61c0372629fca4d94ee8
+# Bytes: 5583328
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second cinematic of a medieval European crossbowman around 1400 on a grassy training field. One adult man in a simple steel kettle hat, ivory quilted gambeson, muted red shoulder cloth, green-brown hose and leather boots stands beside a tall rectangular wooden pavise with broad faded ochre and red diagonal paint bands, no emblem. Holding one wooden-stock crossbow, he plants the pavise firmly, crouches behind its edge, and lifts the already-spanned crossbow into a steady aim around the side, without firing or reloading. Whole figure, pavise and crossbow remain visible. Slow lateral camera move emphasizes the defensive cover and compact horizontal bow. Consistent two-handed grip, separate string and prod, natural knees and feet, rigid shield. Refined painterly realism, weathered wood, linen, iron, earth pigments and soft daylight. No flags, national crosses, coats of arms, writing, logos, modern objects or fantasy. Audio: wood touching earth, cloth and leather, light breeze only; no voices, speech, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Crisp late-afternoon golden sunlight on a weathered limestone medieval castle battlement around 1380 CE, overlooking rolling green European hills and distant forest far below. Seen from a front-three-quarter angle, one lone medieval crossbowman wearing a plain quilted dark-ochre linen gambeson, leather belt with a hip quiver of short feathered bolts, leather boots, and a plain hammered-iron kettle helmet steps one steady pace forward to the stone parapet. From the very first frame he holds a complete, already-spanned wooden-stocked medieval crossbow with a clear wide curved steel bow prod, taut bowstring, and one short iron-tipped quarrel bolt resting neatly in the flight groove. Smoothly raising the crossbow to his cheek, he settles into a calm, rock-steady aiming stance facing front-right over the open valley without firing. Completely consistent rigid steel bow prod and wooden stock, zero flags or heraldry. Soft boots on stone, subtle leather creak, open battlement wind, and distant rooks. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-
-Review: provisional visual accept full8s. Sheet/full2.5s/6s show coherent pavise planting, kneeling and hand transfer into aim. Distinct prod, string, stock and stirrup; shield grounded and rigid, body stable, costume matches. Readying and aiming only; cocked/loading mechanics not independently verified. No shot/reload. Independent art/listening pending.
-Audio screening: local Whisper returned no speech segments; final listening pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i crossbowman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-crossbowman.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart crossbowman.mp4

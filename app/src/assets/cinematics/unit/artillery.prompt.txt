@@ -1,12 +1,19 @@
-Artillery introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: artillery (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/unit/artillery/d10e1985be07034a44102325de4132d750f6d6d2270523a8bc3aac4bd65435e8.mp4
+# SHA-256: d10e1985be07034a44102325de4132d750f6d6d2270523a8bc3aac4bd65435e8
+# Bytes: 8892827
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second cinematic of a mid-twentieth-century 105mm field howitzer on a quiet training position. Olive-drab steel gun with a long plain tube without muzzle brake, hydraulic recoil cylinder, flat angular breech shield, two large pneumatic rubber tires on pressed-steel disc wheels and two spread box trails planted on earth. One adult crewman in plain olive fatigues and steel helmet checks the side of the breech and steps away, while a second holds position near the trail. A restrained lateral camera reveals the entire modern rubber-tired gun and crew, no firing or loading. Stable rigid barrel, recoil assembly, wheels and split trails, coherent hands and feet. Refined painterly cinematic realism, matte olive metal, tan dust and soft daylight. Entire gun completely unmarked: no stars, crosses, flags, numbers, stencils, words, logos or national insignia. No wooden wheels, fantasy or modern electronics. Audio: boots on earth, faint metal contact and breeze only; no voices, speech, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow gentle lateral dolly, zero cuts, zero transitions, zero wipes, zero fades. Overcast late-afternoon light in a muddy European meadow edge lined with autumn trees around 1943. Seen from a clean wide side-three-quarter angle with the entire gun fully visible inside the frame from start to finish, a completely stationary matte olive-drab WWII 155mm towed heavy field artillery piece rests firmly emplaced on heavy pneumatic rubber tires with split steel trails anchored in the damp earth, its long straight steel gun barrel elevated steadily at thirty-five degrees pointing right. Neat wooden ammunition crates and brass artillery shells rest beside the left trail. Standing calmly behind the breech well clear of the muzzle, two artillerymen in plain unmarked olive-drab wool field jackets and blank steel helmets prepare steadily—one leans in to inspect the optical dial sight on the breech, while the other raises binoculars calmly toward the distant horizon. Completely rigid unchanging barrel length and carriage geometry, zero markings or insignia. Open field wind, damp grass rustle, faint distant birds, and quiet leather and steel movement. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-Review: provisional visual accept full8s. Sheet/full5s/6.5s show two stable crew, side check then step away. Rigid tube/recoil assembly, rubber wheels, shield and split trails remain grounded; plausible hand contact, no firing/loading. Plain olive gun lacks definite markings. Clear technology distinction from older wooden-wheel guns. Independent review/listening pending.
-
-Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i artillery-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-artillery.mp4
-
-Audio screening: local Whisper returned no speech segments; final listening pending.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart artillery.mp4

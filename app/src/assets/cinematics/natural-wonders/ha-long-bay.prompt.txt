@@ -1,9 +1,19 @@
-Ha Long Bay (Natural Wonder discovery), #1113, 2026-12-07. Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s.
+# Natural wonder discovery: ha-long-bay (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/natural-wonders/ha-long-bay/6e1a1af4bbb40849a88cbc58ff55838b60f599b029d67573c24b554864c833b9.mp4
+# SHA-256: 6e1a1af4bbb40849a88cbc58ff55838b60f599b029d67573c24b554864c833b9
+# Bytes: 4597487
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt:
-Single continuous unbroken one-take aerial shot, zero cuts, zero transitions, zero wipes, zero fades. Slow tranquil forward glide low over calm emerald-jade sea water weaving steadily between towering jungle-draped limestone karst pillars of Ha Long Bay in soft pearl-gold morning mist, with gentle ripples catching pale dawn light on the water. Refined painterly cinematic realism, muted jade water, deep moss green foliage, weathered pale gray limestone and soft ivory mist. Completely untamed ancient wilderness: no boats, junks, kayaks, docks, buoys, buildings, people, signs, text, logos, or fantasy. Native ambient sound only: gentle sea lapping against limestone cliffs, soft morning breeze and distant seabirds; no speech, voices, narration, or music.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth elevated forward aerial glide, zero cuts, zero transitions, zero wipes, zero fades. Soft luminous golden-hour dawn sunlight over the untamed emerald waters of Ha Long Bay. The camera glides steadily forward at mid-altitude above calm, glassy jade-green water between towering, jungle-crowned limestone karst islands and sea stacks rising straight from the bay, with soft morning mist clinging to the sheer grey rock cliffs and distant karst silhouettes fading into warm atmospheric haze. Completely untouched pristine wilderness with zero boats, zero buildings, and realistic steady water reflections. Soft gentle bay water lapping against limestone caves, light coastal morning breeze, and tranquil open air. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Cut:
-ffmpeg -i wonder-ha-long-bay-1080p.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart ha-long-bay.mp4
-
-Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart ha-long-bay.mp4
