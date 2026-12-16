@@ -73,6 +73,7 @@ import { atWar, relationWith } from '../diplomacy';
 import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
 import { mobileShellOn } from '../mobile/flag';
+import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
@@ -123,6 +124,8 @@ interface Hover {
 
 export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const phone = usePhoneLayout();
+  // The desktop-native frame (GameScreen chooses it the same way): the lens is one label on the minimap.
+  const desk = useGame((st) => !st.observer.active) && !phone && deskShellOn();
   const reducedMotion = useReducedMotion();
   const combatFx = useCombatFx();
   const still = motionStill(reducedMotion, combatFx.enabled);
@@ -287,8 +290,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // story above and the command dock below. Only when neither side fits (a cramped iPad
     // layout), fall back to the centred slot between the story and the dock, or, when that is too
     // short as well (a 1000x600 laptop with the advisor card up), to the tallest clear band.
-    const above = [...document.querySelectorAll('.topbar, .advisor-card')];
-    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .minimap, .minimap .lens-legend, .map-lenses')];
+    const above = [...document.querySelectorAll('.topbar, .d-strip, .advisor-card')];
+    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
     const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
     const measure = () => {
@@ -691,7 +694,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
     // On a phone: the race strip, the turn bar, the sheet and the advisor's card, which stays in its slot there.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet, .m-fl, .m-menu-slot, .m-shell > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row, .game .toast' : '.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet, .m-fl, .m-menu-slot, .m-shell > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row, .game .toast' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -1008,7 +1011,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar';
+    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
@@ -1787,7 +1790,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {(() => {
-        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection} docked={!phone} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
+        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection || desk} docked={!phone && !desk} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
           useGame.getState().jumpTo(hex);
           setHover(null);
           setTapPreview(null);

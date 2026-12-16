@@ -567,7 +567,8 @@ export function Advisor() {
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
         const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools));
         const home = 76;
-        const floor = innerHeight - box.height - 8;
+        // The desktop frame's console runs along the foot: the card stays above it.
+        const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
         // A tile target takes the side away from the middle of the window; other steps keep the usual slot.
         const tileToClear = step?.target?.kind === 'tile' ? target : heldTile;
         // Only a tile under the card's own column moves it out of the usual slot.
@@ -590,7 +591,7 @@ export function Advisor() {
         const others = every.filter((r) => !named.includes(r));
         if (!slotFits(every)) {
           // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
           search: for (const rects of passes) {
