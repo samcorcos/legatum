@@ -17,6 +17,7 @@ import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandS
 import { healthColor } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { usePhoneLayout } from './usePhoneLayout';
+import { mobileShellOn } from '../mobile/flag';
 import { Action, UnitBadge } from './UnitAction';
 import { CampaignCard } from './Campaigns';
 import { PlayerBadge } from './PlayerBadge';
@@ -53,7 +54,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
   const phone = usePhoneLayout();
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { orders, mode, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, peekSlot, primaryImprovement } = useUnitCard(unit, view, peek);
+  const { orders, mode, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, peekSlot, primaryImprovement } = useUnitCard(unit, view, peek);
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
@@ -64,7 +65,8 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       onClick={toggleAutoExploreSelected}
       tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
-  const moveAction = movePrimary && !locked && (
+  // The phone shell's tray has no Move orb, so its full card always offers Move, even when an upgrade leads.
+  const moveAction = (movePrimary || (phone && mobileShellOn() && !roleAction && !doomed)) && !locked && (
     <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
       primary={lead === 'move'} onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined}
       tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />
