@@ -654,7 +654,8 @@ fn refine_diplomacy(
     }
     let dogpile_peace = matches!(
         faction,
-        Faction::Mongols
+        Faction::Athens
+            | Faction::Mongols
             | Faction::Rome
             | Faction::Inca
             | Faction::Sparta
@@ -985,7 +986,8 @@ fn refine_gold_spending(
                 };
                 let use_fresh_mil = matches!(
                     faction,
-                    Faction::Byzantium
+                    Faction::Athens
+                        | Faction::Byzantium
                         | Faction::Rome
                         | Faction::Aztecs
                         | Faction::Germany

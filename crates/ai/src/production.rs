@@ -4808,7 +4808,8 @@ impl Planner<'_> {
                     || (hard
                         && matches!(
                             self.faction,
-                            Faction::Aztecs
+                            Faction::Athens
+                                | Faction::Aztecs
                                 | Faction::Sparta
                                 | Faction::Byzantium
                                 | Faction::Switzerland
@@ -4827,7 +4828,8 @@ impl Planner<'_> {
                     B::Granary | B::Mill | B::Supermarket => {
                         hard && matches!(
                             self.faction,
-                            Faction::Inca
+                            Faction::Athens
+                                | Faction::Inca
                                 | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
