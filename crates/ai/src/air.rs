@@ -301,16 +301,18 @@ pub(crate) fn air_orders_with_offense(
             prefer_bomber,
         ) {
             gold_left -= cost;
-            if matches!(
-                to_kind,
-                UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
-            ) {
-                own_bombers += 1;
-            } else if matches!(
-                to_kind,
-                UnitKind::Fighter | UnitKind::JetFighter | UnitKind::StealthFighter
-            ) {
-                own_fighters += 1;
+            if plane.kind == UnitKind::Biplane {
+                if matches!(
+                    to_kind,
+                    UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
+                ) {
+                    own_bombers += 1;
+                } else if matches!(
+                    to_kind,
+                    UnitKind::Fighter | UnitKind::JetFighter | UnitKind::StealthFighter
+                ) {
+                    own_fighters += 1;
+                }
             }
             orders.push(order);
             continue;
@@ -1755,6 +1757,65 @@ mod tests {
                 Order::UpgradeAircraft {
                     plane: UnitId(31),
                     to: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn mixed_fleet_bomber_upgrade_does_not_double_count_before_biplane_choice() {
+        // Fleet starts tied at 1 Bomber (id 20) + 1 Fighter (id 25) + 1 Biplane (id 30).
+        // When Bomber 20 upgrades in place to JetBomber before Biplane 30 acts, the fleet is
+        // still tied (1 Bomber vs 1 Fighter), so Biplane 30 must still upgrade to Bomber.
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 6)
+            .aircraft(20, UnitKind::Bomber, 1)
+            .aircraft(25, UnitKind::Fighter, 1)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .gold(600)
+            .build();
+        view.economy.gold_per_turn.total = 50;
+        for plane in &mut view.aircraft {
+            match plane.id {
+                UnitId(20) => {
+                    plane.upgrade_cost = Some(140);
+                    plane.upgrade_options = vec![legatum_core::view::AircraftUpgradeOption {
+                        via: UnitKind::JetBomber,
+                        to: UnitKind::JetBomber,
+                        cost: 140,
+                    }];
+                }
+                UnitId(30) => {
+                    plane.upgrade_cost = Some(180);
+                    plane.upgrade_options = vec![
+                        legatum_core::view::AircraftUpgradeOption {
+                            via: UnitKind::Fighter,
+                            to: UnitKind::JetFighter,
+                            cost: 180,
+                        },
+                        legatum_core::view::AircraftUpgradeOption {
+                            via: UnitKind::Bomber,
+                            to: UnitKind::JetBomber,
+                            cost: 180,
+                        },
+                    ];
+                }
+                _ => {}
+            }
+        }
+
+        let orders = air_orders_with_offense(&view, true, true, &[], 100, true, false, true);
+        assert_eq!(
+            orders,
+            vec![
+                Order::UpgradeAircraft {
+                    plane: UnitId(20),
+                    to: None,
+                },
+                Order::UpgradeAircraft {
+                    plane: UnitId(30),
+                    to: Some(UnitKind::Bomber),
                 },
             ]
         );
