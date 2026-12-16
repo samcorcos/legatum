@@ -141,6 +141,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
       { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
+      { strength: `Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move', onCard: true },
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
       specialRow('Inca', 'unit-archer'),
     ],
