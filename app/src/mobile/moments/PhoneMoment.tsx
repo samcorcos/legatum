@@ -36,7 +36,7 @@ import { useGuide } from '../../ui/guideState';
 import { Icon } from '../../ui/index';
 import { RecordTally } from '../../ui/TallyMarks';
 import { Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
-import { eraBrings, eraProgress, naturalWonderLines, vpBoxes, wonderKicker } from './plateText';
+import { eraBrings, eraProgress, eraTitle, naturalWonderLines, vpBoxes, wonderKicker } from './plateText';
 import './moments.css';
 
 export interface PhoneMomentProps { card: Moment; dismiss(): void; reduced: boolean }
@@ -98,9 +98,9 @@ function EraPlate({ card, dismiss, reduced }: { card: EraUpCard; dismiss(): void
   const brings = eraBrings(card);
   const pieces = card.brings.map((b) => ({ key: b.key, url: itemArtUrl(b.item, b.faction, 64), x2: itemArtUrl(b.item, b.faction, 128) })).filter((b) => b.url).slice(0, 5);
   const research = card.primary === 'research';
-  return <PlateFilm id={card} url={film} title={`The ${card.eraName} Era`} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era)}>
-    <Plate testId="era-plate" label={`The ${card.eraName} era begins`} reduced={reduced} art={eraPic(card.era)}
-      kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral} begins`} title={`The ${card.eraName} Era`}
+  return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era)}>
+    <Plate testId="era-plate" label={`${eraTitle(card.eraName)} begins`} reduced={reduced} art={eraPic(card.era)}
+      kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral} begins`} title={eraTitle(card.eraName)}
       actions={<>
         {research && <PlateLink onClick={() => { feel.select(); dismiss(); }}>Later</PlateLink>}
         <PlateButton testId="era-continue" onClick={() => { feel.select(); dismiss(); activateEraUp(card); }}>{research ? 'Choose research' : 'Continue'}</PlateButton>
@@ -139,6 +139,9 @@ function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss():
   const payable = !!view && !!fresh && !fresh.paid && !card.replay
     && ageCards(view, orders ?? [], errors ?? []).some((c) => c.era === fresh.era && c.paid && c.status === 'ready');
   const boxes = vpBoxes(card);
+  // A card never expires but its price can rise with each Age: the old price is shown crossed out (the Guide says so).
+  const risen = card.board.unpaid.find((c) => c.was);
+  const rises = card.board.unpaid.filter((c) => c.was).length;
   const vp = card.track.find((s) => s.pieces.some((p) => p.isMine))?.vp ?? 0;
   const close = () => { feel.select(); dismiss(); };
   return <Plate testId="score-check" label={`Score check: the ${ageName(card.name)} begins`} reduced={reduced} className="age" art={eraPic(card.era - 1)}
@@ -159,6 +162,7 @@ function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss():
       <p><b>Age card: {fresh.name}</b><small>{fresh.paid ? 'Paid. Yours for good.' : `${fresh.rule} ${fresh.status}.`}</small></p>
       <b className="m-age-vp">+{fresh.vp} VP</b>
     </div>}
+    {risen && <p className="m-plate-lines one" data-testid="age-risen">{rises > 1 ? 'Older cards cost more now' : 'An older card costs more now'}: <b>{risen.name}</b> <s>{risen.was}</s> {risen.price}{rises > 1 ? `, and ${rises - 1} more` : ''}.</p>}
     {coach ? <div className="m-plate-coach" data-testid="score-coach" aria-label="Advisor">
       <b>How to win</b>
       <span>Hold <b>{card.target} VP</b> for <b>10 turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>

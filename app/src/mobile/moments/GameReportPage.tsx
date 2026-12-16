@@ -57,7 +57,7 @@ function Summary({ pg }: { pg: PostGame }) {
     {story.length > 0 && <>
       <h2 className="m-rp-head">Your story</h2>
       <ul className="m-rp-rows story" data-testid="report-story">
-        {story.map((t, i) => <li key={i} className={t.tone}><Icon name={t.icon} size={20} /><p>{t.text}</p><span className="m-mut">Turn {t.turn}</span></li>)}
+        {story.map((t, i) => <li key={i} className={t.tone}><Icon name={t.icon} size={20} fallback={<span className="m-rp-dot" />} /><p>{t.text.replace(/^Turn \d+: /, '')}</p><span className="m-mut">Turn {t.turn}</span></li>)}
       </ul>
     </>}
   </>;
@@ -105,16 +105,18 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
 function Battles({ pg }: { pg: PostGame }) {
   const fought = pg.stats.filter((r) => r.wars || r.captured || r.lost);
   return <>
+    {fought.length > 0 && <p className="m-rp-key"><Icon name="ui-tally-battle" size={14} /> wars · <Icon name="ui-tally-city" size={14} /> cities taken and lost</p>}
     {fought.length > 0 && <ol className="m-rp-rows compact" aria-label="Wars and cities" data-testid="report-battles">
       {fought.map((r) => <li key={r.empire.id} className={r.empire.mine ? 'mine' : undefined}>
         <Portrait faction={r.empire.faction} size={28} /><p><b>{r.empire.label}</b></p>
         <span className="m-rp-tally" aria-label={`${r.wars} wars, ${r.captured} cities taken, ${r.lost} lost`}>
-          <span><Icon name="ui-tally-battle" size={14} />{r.wars}</span><span><Icon name="ui-tally-city" size={14} />+{r.captured}</span><span className="m-neg">−{r.lost}</span>
+          <span><Icon name="ui-tally-battle" size={14} />{r.wars}</span><span><Icon name="ui-tally-city" size={14} />+{r.captured}</span>{r.lost > 0 && <span className="m-neg">−{r.lost}</span>}
         </span>
       </li>)}
     </ol>}
     {pg.markers.length > 0 ? <ul className="m-rp-rows story" data-testid="report-markers">
-      {pg.markers.map((m, i) => <li key={i} className={m.mine ? 'mine' : undefined}><Icon name={m.icon} size={20} /><p>{m.text}</p><span className="m-mut">Turn {m.turn}</span></li>)}
+      {pg.markers.map((m, i) => <li key={i} className={m.mine ? 'mine' : undefined}><Icon name={m.lane === 'war' ? 'ui-tally-battle' : 'ui-tally-city'} size={20} />
+        <p>{m.text.replace(/^Turn \d+: /, '')}</p><span className="m-mut">Turn {m.turn}</span></li>)}
     </ul> : <p className="m-plate-lines">No wars were fought this game.</p>}
   </>;
 }

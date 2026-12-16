@@ -29,10 +29,11 @@ async function ctxFor(size, init) {
   const context = await browser.newContext({ baseURL: server.url, viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await context.addInitScript(() => {
     try { localStorage.setItem('legatum.intro.v1', 'off'); localStorage.setItem('legatum.mobile-shell', '1'); } catch {}
-    // First contact: skip its film and close its plate.
+    // First contact: skip its film and close its plate (the desktop takeover, or the shell's plate).
     setInterval(() => {
       for (const b of document.querySelectorAll('[data-testid="moment-film"] .et-skip')) b.click();
       for (const p of document.querySelectorAll('[data-testid="meeting-takeover"]')) p.querySelector('button')?.click();
+      for (const b of document.querySelectorAll('[data-testid="meeting-continue"]')) b.click();
       if (window.__dismissPromo) for (const b of document.querySelectorAll('[data-testid="promo-modal-dismiss"]')) b.click();
     }, 400);
   });

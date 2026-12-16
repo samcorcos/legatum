@@ -170,8 +170,13 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await boot(page, late(), { enabled: true, seen: ['welcome', 'report', 'howToWin'] });
     const v = await view(page);
     const events: Event[] = [{ type: 'AgeBegan', era: v.eras?.at(-1)?.era ?? 6, first: v.me }];
-    await stage(page, momentsForTurn(events, v.me, null, v).filter((m) => m.scoreCheck), events);
+    const [check] = momentsForTurn(events, v.me, null, v).filter((m) => m.scoreCheck);
+    // The fullest it gets: a rival holding its target and an older card whose price rose, with the advisor's note.
+    check!.scoreCheck!.hold = 'Sparta holds 10 VP: it wins in 6 turns unless someone breaks the hold.';
+    check!.scoreCheck!.board.unpaid = [{ era: 3, age: 'Medieval Age', name: 'Tribute', vp: 1, rule: 'Pay 760 Gold.', price: '760 Gold', was: '600 Gold', status: 'You have 468 of 760 Gold', ready: false, later: null }];
+    await stage(page, [check!], events);
     const plate = await checkPlate(page, 'score-check', size, 'age');
+    await expect(plate.getByTestId('age-risen')).toContainText('600 Gold');
     await expect(plate.getByTestId('score-coach')).toBeVisible();
     await expect(plate.locator('.m-vp-box')).not.toHaveCount(0);
     await expect(plate.getByTestId('age-new-card')).toBeVisible();

@@ -1,0 +1,9 @@
+## 2026-12-16: Phone moment plates: the lane keeps the story, a player's era lags the world, and class names collide
+
+Issue 2084, increment 7 of `docs/design/phone-native/03-plan.md`.
+
+- **Hand the card to the phone, keep the lane.** `CelebrationProvider` and `MomentLane` own the queue, the hold, the timers and the keys (Return, Esc, the settling guard after a film). Rebuilding that in `mobile/` would fork it. Instead `MomentLane` takes a `phone` prop (`draws(card)` and a lazy `Plate`) from `GameScreen`; for a card the phone draws it renders the plate inside `.moment-lane` and skips the takeover, so every key and pointer rule still applies. The lane is a zero-height strip at `z-index: 4`: a full-screen plate inside it needs the lane raised (`.mobile-game .moment-lane:has(.m-plate) { z-index: 80 }`, as `.moment-film` already does).
+- **`PlayerPublic.era` is not the world's era.** It rises only when the empire knows every technology of its era, so on the turn-203 save every empire still reads era 1, and a painting keyed on it is the Ancient one in the Machine Age. The desktop end reveal (`GameReveal`, `heroEra`) has the same lag. The phone plates take the later of the player's era and the latest World Age (`view.eras`).
+- **A film chosen per render ends itself.** `momentFilm('victory')` returns null once `finishMomentFilm` marks it seen; calling it each render and marking it on start swapped the film's URL to null mid-play. `PlateFilm` keeps the URL it mounted with.
+- **A plate's class must not reuse a takeover's.** A naming plate with class `naming` matched every `.naming` selector meant for the desktop ceremony (tests, the lane's rules). The phone plate is `.m-plate.named`.
+- **Count filled buttons a tap can reach.** The shell's Next plaque stays mounted under a full-screen plate, so `:visible` counts two filled buttons; `e2e/phone-moments.spec.ts` counts only those `elementFromPoint` reaches.

@@ -5,11 +5,12 @@
 .mobile-game .moment-lane:has(.m-plate) { z-index: 80; }
 .m-plate-wrap { display: contents; }
 
-.m-plate { position: fixed; inset: 0; z-index: 30; background: var(--panel); color: var(--ink); pointer-events: auto; overflow: hidden;
+.m-plate { position: fixed; inset: 0; z-index: 30; background: var(--panel); color: var(--ink); pointer-events: auto; overflow: hidden; display: flex; flex-direction: column;
   container-type: inline-size; font: 500 14px/1.4 var(--sans); text-align: left; -webkit-tap-highlight-color: transparent; }
 /* Complete the moment it shows: hidden for the instant its pictures take to decode (Plate.tsx usePicturesReady). */
 .m-plate:not([data-ready]) { visibility: hidden; }
-.m-plate-art { position: absolute; left: 0; right: 0; top: 0; height: 60%; overflow: hidden;
+/* The painting takes what the words leave, up to 60% of the screen: more words, a shorter painting, never words on it. */
+.m-plate-art { position: relative; flex: 1 1 0; min-height: 24%; max-height: 60%; margin-bottom: -44px; overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); }
 .m-plate-art > img:first-child { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
 .m-plate-fig { position: absolute; left: 50%; pointer-events: none; filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--ink) 45%, transparent)); }
@@ -19,8 +20,10 @@
   border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2); filter: none; }
 .m-plate.grey .m-plate-art > img:first-child { filter: grayscale(.85) brightness(.8); }
 
-.m-plate-body { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - env(safe-area-inset-top, 0px) - 16px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-direction: column; }
+.m-plate-body { position: relative; flex: none; margin-top: auto; max-height: calc(76% + 44px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-direction: column;
+  /* The words win where they meet the painting: a paper wash under the kicker and title. */
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 70%, transparent), var(--panel) 44px); }
 .m-plate-kick { margin: 0; font: 600 12px/1.3 var(--sans); color: var(--accent); }
 .m-plate h1 { margin: 4px 0 8px; font: 600 36px/1.02 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
 .m-plate-lines { margin: 0 0 6px; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
@@ -80,7 +83,7 @@
 /* The end plate: the podium and a wide button over the quiet ways out. */
 .m-plate.end .m-plate-body { text-align: center; }
 /* The end plate's words are taller: its painting stops higher, so the kicker sits on paper. */
-.m-plate.end .m-plate-art { height: 46%; }
+.m-plate.end .m-plate-art { max-height: 46%; }
 .m-plate.end h1 { font-size: 46px; }
 .m-plate.end .m-plate-lines.one { color: var(--ink); }
 .m-podium { list-style: none; display: flex; justify-content: center; align-items: flex-end; gap: 18px; margin: 6px 0 4px; padding: 0; }
@@ -98,7 +101,7 @@
 @container (max-width: 330px) {
   .m-plate h1 { font-size: 30px; }
   .m-plate.end h1 { font-size: 38px; }
-  .m-plate-art { height: 52%; }
+  .m-plate-art { max-height: 52%; }
   .m-plate-fig.building, .m-plate-fig.unit { width: min(160px, 50%); }
   .m-plate-fig.portrait { width: 104px; height: 104px; }
   .m-plate-body { padding-left: 16px; padding-right: 16px; }
@@ -137,6 +140,9 @@
 .m-rp-rows button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .m-rp-rows button i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
 .m-rp-rows button[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--ink); padding-left: 8px; }
+.m-rp-key { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 12px; color: var(--ink-2); }
+.m-rp-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
+.m-rp-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
 .m-rp-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
 .m-rp-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
 :root .m-report .m-rp-metrics button { min-height: 36px; height: 36px; padding: 0 10px; border-radius: 18px; border: 1px solid var(--rule-2); background: none; color: var(--ink-2);

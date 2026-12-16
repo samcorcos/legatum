@@ -65,3 +65,6 @@ export function eraBrings(card: EraUpCard): string | null {
   if (more > 0) return `New: ${named.join(', ')} and ${more} more.`;
   return `New: ${named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0]}.`;
 }
+
+/** "The Industrial Era", but "The Machine Age" for an era whose name is already an Age. */
+export const eraTitle = (name: string): string => `The ${name}${/\bAge$/.test(name) ? '' : ' Era'}`;
