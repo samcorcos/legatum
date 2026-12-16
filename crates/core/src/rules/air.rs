@@ -2249,6 +2249,22 @@ mod tests {
     }
 
     #[test]
+    fn biplane_keeps_the_chosen_line_when_skipping_air_power() {
+        let (mut s, home, _) = arena();
+        base_new(&mut s, home, UnitKind::Biplane);
+        let plane = s.aircraft[0].id;
+        s.player_mut(P0).techs.insert(TechId::JetEngines);
+        assert_eq!(
+            upgrade_price(&s, P0, plane, None),
+            Ok((UnitKind::JetFighter, 260))
+        );
+        assert_eq!(
+            upgrade_price(&s, P0, plane, Some(UnitKind::Bomber)),
+            Ok((UnitKind::JetBomber, 400))
+        );
+    }
+
+    #[test]
     fn a_second_aircraft_upgrade_is_checked_against_the_gold_the_first_leaves() {
         let (mut s, _a, p1, p2, price) = two_fighters_ready_for_stealth();
         s.player_mut(P0).gold = 2 * price - 1;

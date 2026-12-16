@@ -198,7 +198,7 @@ pub fn upgrade_price(
     Some(step_price(state, player, kind, to, assume_logistics))
 }
 
-/// The price breakdown of one step from `kind` to `to` (one of `data::upgrade_choices(kind)`).
+/// The price breakdown of one step from `kind` to `to`.
 fn step_price(
     state: &GameState,
     player: PlayerId,
@@ -256,34 +256,70 @@ pub fn upgrade_plan_via(
             .then_some(choice)?,
         None => data::unit_stats(from).upgrades_to?,
     };
-    let mut next = Some(first);
-    let mut steps = Vec::new();
-    while let Some(to) = next {
-        if data::unit_stats(to)
-            .requires
-            .is_some_and(|tech| !state.player(player).techs.contains(&tech))
-        {
-            break;
-        }
-        steps.push(to);
-        next = data::unit_stats(to).upgrades_to;
-    }
+    let owner = state.player(player);
+    let steps: Vec<_> = researched_steps(
+        first,
+        owner.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        |t| owner.techs.contains(&t),
+    )
+    .collect();
     let to = *steps.last()?;
-    let price = steps_price(state, player, from, &steps);
+    let price = steps_price(state, player, from, &steps, false);
     Some((to, steps, price))
 }
 
+/// Follow the line even through a gap. Only researched forms can be priced or supplied.
+fn researched_steps(
+    first: UnitKind,
+    faction: Faction,
+    off: crate::experiments::FactionRuleSet,
+    known: impl Fn(TechId) -> bool,
+) -> impl Iterator<Item = UnitKind> {
+    std::iter::successors(Some(first), |&kind| data::unit_stats(kind).upgrades_to).filter(
+        move |&unit| {
+            data::unit_stats(unit).requires.is_none_or(&known)
+                && data::available_to_faction_rules(off, faction, ProductionItem::Unit { unit })
+        },
+    )
+}
+
+/// Default-line target and Gold before supply, optionally including a technology due soon.
+pub fn upgrade_forecast(
+    view: &PlayerView,
+    from: UnitKind,
+    soon: Option<TechId>,
+) -> Option<(UnitKind, i32)> {
+    let faction = view.faction_of(view.me);
+    let off = view.rule_experiments.faction_rules_off;
+    let known = |t| view.research.known.contains(&t) || Some(t) == soon;
+    let discounted = known(TechId::MilitaryEngineering);
+    let mut kind = from;
+    let mut gold = 0;
+    for to in researched_steps(data::unit_stats(from).upgrades_to?, faction, off, known) {
+        let cost = if faction == Faction::Inca && !data::no_gold_rules(off, faction) {
+            step_cost_for(Faction::India, kind, to)
+        } else {
+            step_cost_for(faction, kind, to)
+        };
+        gold += if discounted { cost / 2 } else { cost };
+        kind = to;
+    }
+    (kind != from).then_some((kind, gold))
+}
+
 /// The summed price of the paid steps from `from` through `steps`.
-fn steps_price(
+pub(crate) fn steps_price(
     state: &GameState,
     player: PlayerId,
     from: UnitKind,
     steps: &[UnitKind],
+    assume_logistics: bool,
 ) -> Breakdown {
     let mut kind = from;
     let mut price = Breakdown::default();
     for &to in steps {
-        for (label, value) in step_price(state, player, kind, to, false).parts {
+        for (label, value) in step_price(state, player, kind, to, assume_logistics).parts {
             price.add(label, value);
         }
         kind = to;
@@ -322,7 +358,7 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
             if k == steps.len() {
                 return Some((newest, steps, price));
             }
-            let price = steps_price(state, player, unit.kind, &steps[..k]);
+            let price = steps_price(state, player, unit.kind, &steps[..k], false);
             return Some((to, steps[..k].to_vec(), price));
         }
     }
@@ -389,18 +425,19 @@ pub fn check_upgrade(
     gold: i32,
 ) -> Result<(UnitKind, i32), String> {
     let u = &state.units[&unit];
-    let Some(first) = data::unit_stats(u.kind).upgrades_to else {
+    let Some((to, _, price)) = supplied_upgrade_plan(state, player, u, |_| 0) else {
+        if let Some(first) = data::unit_stats(u.kind).upgrades_to
+            && let Some(t) = data::unit_stats(first).requires
+            && !state.player(player).techs.contains(&t)
+        {
+            return Err(format!(
+                "upgrading to {} needs {}",
+                data::unit_name(first),
+                data::tech_name(t)
+            ));
+        }
         return Err(format!("{} has no upgrade", data::unit_name(u.kind)));
     };
-    if let Some(t) = data::unit_stats(first).requires
-        && !state.player(player).techs.contains(&t)
-    {
-        return Err(format!(
-            "upgrading to {} needs {}",
-            data::unit_name(first),
-            data::tech_name(t)
-        ));
-    }
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(player).faction,
@@ -411,8 +448,6 @@ pub fn check_upgrade(
     } else if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err("units upgrade only in own territory".into());
     }
-    let (to, _, price) =
-        supplied_upgrade_plan(state, player, u, |_| 0).expect("researched upgrade");
     let cost = price.total;
     if gold < cost {
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));
@@ -2985,6 +3020,95 @@ mod tests {
             assert_eq!(steps, expected);
             assert_eq!(price.total, gold);
         }
+    }
+
+    #[test]
+    fn a_skip_needs_only_final_supply_and_matches_the_research_card() {
+        let mut s = game(&[0, 1]);
+        let player = PlayerId(0);
+        let home = hex(4, 4);
+        city(&mut s, 0, home, 2);
+        let id = unit(&mut s, 0, UnitKind::Phalangite, home);
+        s.player_mut(player).techs.extend([
+            TechId::Mathematics,
+            TechId::Gunpowder,
+            TechId::IronWorking,
+        ]);
+        s.map.get_mut(home.neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
+        // Switzerland cannot fall back to its Reisläufer without Feudalism.
+        assert!(
+            check_upgrade(&s, player, id, 200)
+                .unwrap_err()
+                .contains("Niter")
+        );
+        s.map.get_mut(home.neighbors()[1]).unwrap().resource = Some(crate::Resource::Niter);
+        assert_eq!(
+            check_upgrade(&s, player, id, 200),
+            Ok((UnitKind::Musketman, 200))
+        );
+        let card = crate::research::tech_effects_for(&s, player, TechId::MilitaryEngineering);
+        let quote = card.upgrades.iter().find(|u| u.unit == id).unwrap();
+        assert!(quote.eligible);
+        assert_eq!(
+            (quote.to, quote.before, quote.after.total),
+            (UnitKind::Musketman, 200, 100)
+        );
+        s.player_mut(player)
+            .techs
+            .insert(TechId::MilitaryEngineering);
+        assert_eq!(
+            check_upgrade(&s, player, id, 100),
+            Ok((UnitKind::Musketman, 100))
+        );
+        s.player_mut(player).gold = 100;
+        let (next, _) = resolve_units(&s, &orders(0, vec![Order::UpgradeUnit { unit: id }]));
+        assert_eq!(next.units[&id].kind, UnitKind::Musketman);
+        assert_eq!(next.player(player).gold, 0);
+        s.player_mut(player).faction = Faction::Inca;
+        assert_eq!(
+            check_upgrade(&s, player, id, 0),
+            Ok((UnitKind::Musketman, 0))
+        );
+    }
+
+    #[test]
+    fn skipping_a_unique_form_prices_the_actual_endpoints() {
+        let mut s = game(&[0, 1]);
+        let player = PlayerId(0);
+        s.player_mut(player).faction = Faction::Byzantium;
+        s.player_mut(player).techs.insert(TechId::Gunpowder);
+        let plan = |s: &GameState| upgrade_plan(s, player, UnitKind::Phalangite).unwrap();
+        let (_, steps, price) = plan(&s);
+        assert_eq!(steps, [UnitKind::Musketman]);
+        assert_eq!(price.total, 220);
+        s.player_mut(player).techs.insert(TechId::Feudalism);
+        let (_, steps, full) = plan(&s);
+        assert_eq!(steps, [UnitKind::Pikeman, UnitKind::Musketman]);
+        assert_eq!(full.total, price.total);
+    }
+
+    #[test]
+    fn mounted_and_ranged_forecasts_skip_missing_technologies() {
+        use UnitKind::*;
+        let mut s = game(&[0, 1]);
+        let player = PlayerId(0);
+        s.player_mut(player).faction = Faction::Mongols;
+        s.player_mut(player)
+            .techs
+            .extend([TechId::Metallurgy, TechId::Gunpowder, TechId::Steel]);
+        for (from, expected) in [
+            (Cataphract, vec![Cuirassier]),
+            (Crossbowman, vec![Arquebusier, Howitzer]),
+        ] {
+            let (to, steps, price) = upgrade_plan(&s, player, from).unwrap();
+            assert_eq!(steps, expected);
+            assert_eq!(
+                upgrade_forecast(&crate::view::player_view(&s, player), from, None),
+                Some((to, price.total))
+            );
+        }
+        s.player_mut(player).faction = Faction::Aztecs;
+        assert!(upgrade_plan(&s, player, Cataphract).is_none());
     }
 
     #[test]

@@ -16,7 +16,7 @@
 //! now for each of up to four cities, which the war's purchases or the cap release.
 use crate::composition;
 use crate::scripted::Planner;
-use legatum_core::{AiDifficulty, ProductionItem, TechId, data};
+use legatum_core::{AiDifficulty, ProductionItem, data};
 
 /// Research turns ahead an upgrade's technology may be and still count toward the spike.
 const SPIKE_TURNS: i32 = 10;
@@ -37,30 +37,18 @@ impl Planner<'_> {
             return held;
         }
         let v = self.view();
-        let known = |t: TechId| v.research.known.contains(&t);
-        let due = |t: TechId| {
-            known(t)
-                || v.research.current == Some(t)
-                    && v.research.turns_left.is_some_and(|n| n <= SPIKE_TURNS)
-        };
-        let halve = known(TechId::MilitaryEngineering);
+        let due = v
+            .research
+            .current
+            .filter(|_| v.research.turns_left.is_some_and(|n| n <= SPIKE_TURNS));
         let spike: i32 = self
             .ctx
             .own_units
             .iter()
             .filter(|u| composition::is_combat(u.kind))
             .filter_map(|u| {
-                let mut kind = u.kind;
-                let mut total = 0;
-                while let Some(to) = data::unit_stats(kind).upgrades_to {
-                    if !data::unit_stats(to).requires.is_none_or(due) {
-                        break;
-                    }
-                    let cost = legatum_core::rules::units::upgrade_cost_for(self.faction, kind)?;
-                    total += if halve { cost / 2 } else { cost };
-                    kind = to;
-                }
-                (total > 0).then_some(total)
+                let (_, gold) = legatum_core::rules::units::upgrade_forecast(v, u.kind, due)?;
+                Some(gold)
             })
             .sum();
         // Emergencies: threatened cities, or one defender while at war with nothing in sight.

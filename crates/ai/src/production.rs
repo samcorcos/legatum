@@ -724,18 +724,8 @@ impl Planner<'_> {
             .collect();
         // A newly trained old unit still needs the whole researched refit chain. Its
         // purchase price alone understates what it costs to field in this war.
-        let mut refit = 0;
-        let mut next = kind;
-        while let Some(to) = data::unit_stats(next).upgrades_to {
-            if !data::unit_stats(to)
-                .requires
-                .is_none_or(|t| v.research.known.contains(&t))
-            {
-                break;
-            }
-            refit += legatum_core::rules::units::upgrade_cost_for(self.faction, next).unwrap_or(0);
-            next = to;
-        }
+        let refit =
+            legatum_core::rules::units::upgrade_forecast(v, kind, None).map_or(0, |(_, gold)| gold);
         let price = cost.saturating_add(refit).max(1);
         let mobility = 100 + (stats.moves - 2).max(0) * 18;
         if foes.is_empty() {
@@ -906,9 +896,8 @@ impl Planner<'_> {
         }
         self.ctx.own_units.iter().any(|u| {
             composition::is_combat(u.kind)
-                && data::unit_stats(u.kind)
-                    .upgrades_to
-                    .is_some_and(|to| data::unit_stats(to).requires == Some(tech))
+                && legatum_core::rules::units::upgrade_forecast(v, u.kind, Some(tech))
+                    .is_some_and(|(to, _)| data::unit_stats(to).requires == Some(tech))
         })
     }
 

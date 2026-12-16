@@ -189,11 +189,6 @@ impl Planner<'_> {
                     .own_cities
                     .iter()
                     .find(|c| c.pos == u.pos && self.exposed_city(c))?;
-                let next = data::unit_stats(u.kind).upgrades_to?;
-                let tech = data::unit_stats(next).requires?;
-                if !self.view().research.known.contains(&tech) {
-                    return None;
-                }
                 let cost = u.upgrade_breakdown.as_ref()?.total;
                 (cost > 0
                     && self.gold_left + self.view().economy.gold_per_turn.total.max(0) * 12 >= cost)

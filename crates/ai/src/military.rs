@@ -2187,7 +2187,7 @@ impl Planner<'_> {
     /// An upgrade that uses supply (Phalangite to Pikeman, 1 Iron) is worth the supply it takes
     /// from the Forges waiting for it (`supply_value::unit_outbids_industry`).
     fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
-        let (Some(iron), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to) else {
+        let (Some(iron), Some(to)) = (u.upgrade_need, u.upgrade_to) else {
             return true;
         };
         crate::supply_value::unit_outbids_industry(
@@ -2207,20 +2207,15 @@ impl Planner<'_> {
         if !crate::composition::dual(u.kind, u.ranged) {
             return true;
         }
-        let Some(to) = data::unit_stats(u.kind).upgrades_to else {
+        let Some(to) = u.upgrade_to else {
             return false;
         };
         let to_stats = self
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, to);
-        // Never stranded: once the unit it upgrades to is itself outdated (its own upgrade is
-        // known), take the step, so the line can climb on to current units.
-        let outdated = to_stats
-            .upgrades_to
-            .and_then(|next| data::unit_stats(next).requires)
-            .is_some_and(|t| self.view().research.known.contains(&t));
-        outdated
+        // A supply-limited intermediate step still lets us reach a newer researched form.
+        u.upgrade_held_back.is_some()
             || crate::composition::worth(to, to_stats.strength, to_stats.ranged)
                 > crate::composition::worth(u.kind, u.strength, u.ranged)
     }

@@ -253,6 +253,20 @@ it('an unsupplied unit with no loss from the core shows its strength unchanged',
   expect(container.querySelector('[data-testid="unit-strength-idle"]')).toBeNull();
 });
 
+it('shows Gunpowder and the quoted jump to Musketman without Feudalism', async () => {
+  const { view, unit } = await spearman({ tech: true, owned: true, gold: 260 });
+  view.research.known = ['Mathematics', 'Gunpowder'];
+  unit.upgrade_to = 'Musketman';
+  unit.upgrade_steps = ['Phalangite', 'Musketman'];
+  unit.upgrade_need = 'Niter';
+  view.supply![0]!.resource = 'Niter';
+  unit.upgrade_cost = 260;
+  unit.upgrade_breakdown = { total: 260, parts: [['Base upgrade Gold', 60], ['Base upgrade Gold', 200]] };
+  expect(upgradeCheck(unit, view, 260)).toMatchObject({ to: 'Musketman', cost: 260, blocker: null });
+  expect(upgradeStepBreakdown(unit.upgrade_breakdown, 'Spearman', unit.upgrade_steps, 'India').parts)
+    .toEqual([['Spearman → Phalangite', 60], ['Phalangite → Musketman', 200]]);
+});
+
 it('prices an upgrade one line per step, each with its own faction part', () => {
   const b = upgradeStepBreakdown({ total: 164, parts: [['Base upgrade Gold', 60], ['Faction', 20], ['Base upgrade Gold', 84]] }, 'Spearman', ['Phalangite', 'Pikeman'], 'Byzantium');
   expect(b.parts.map(([, v]) => v)).toEqual([80, 84]);

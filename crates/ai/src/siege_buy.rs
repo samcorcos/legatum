@@ -263,26 +263,18 @@ impl<'a> Planner<'a> {
             .research
             .current
             .filter(|_| v.research.turns_left.is_some_and(|t| t <= turns));
-        let halved = v
-            .research
-            .known
-            .contains(&legatum_core::TechId::MilitaryEngineering);
         let mut refits: Vec<(i32, UnitId)> = force
             .iter()
             .filter(|u| !data::has_siege(u.kind, u.siege))
             .filter_map(|u| {
-                if let Some(to) = u.upgrade_to {
+                if u.upgrade_to.is_some_and(data::built_in_siege) {
                     let cost = u.upgrade_breakdown.as_ref()?.total;
-                    return (data::built_in_siege(to) && u.upgrade_supply_blocker.is_none())
-                        .then_some((cost, u.id));
+                    return u.upgrade_supply_blocker.is_none().then_some((cost, u.id));
                 }
-                let next = data::unit_stats(u.kind).upgrades_to?;
-                let requires = data::unit_stats(next).requires?;
-                if !data::built_in_siege(next) || soon != Some(requires) {
-                    return None;
-                }
-                let cost = legatum_core::rules::units::upgrade_cost_for(self.faction, u.kind)?;
-                Some((if halved { cost / 2 } else { cost }, u.id))
+                let tech = soon?;
+                let (to, cost) = legatum_core::rules::units::upgrade_forecast(v, u.kind, soon)?;
+                (data::built_in_siege(to) && data::unit_stats(to).requires == Some(tech))
+                    .then_some((cost, u.id))
             })
             .collect();
         refits.sort();

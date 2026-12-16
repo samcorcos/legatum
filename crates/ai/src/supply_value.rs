@@ -157,10 +157,8 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
         .iter()
         .filter(|u| u.owner == view.me && u.upgrade_need == Some(resource))
         .filter_map(|u| {
-            let to = data::unit_stats(u.kind).upgrades_to?;
-            let tech = data::unit_stats(to).requires;
-            tech.is_none_or(|t| view.research.known.contains(&t))
-                .then(|| (strength_premium_milli(faction, u.kind, to) / 1000).max(1))
+            let to = u.upgrade_to?;
+            Some((strength_premium_milli(faction, u.kind, to) / 1000).max(1))
         })
         .collect();
     let mut aircraft: Vec<i32> = idle_aircraft

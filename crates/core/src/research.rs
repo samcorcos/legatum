@@ -403,16 +403,25 @@ pub(crate) fn tech_effects_for(state: &GameState, player: PlayerId, tech: TechId
         effects.upgrades = state
             .units_of(player)
             .filter_map(|unit| {
-                let to = data::unit_stats(unit.kind).upgrades_to?;
+                // Keep the first-step preview for units with no researched upgrade yet.
+                let first = data::unit_stats(unit.kind).upgrades_to?;
+                let plan = crate::rules::units::supplied_upgrade_plan(state, player, unit, |_| 0);
+                let eligible = plan.is_some();
+                let (to, steps, price) = match plan {
+                    Some(plan) => plan,
+                    None => (
+                        first,
+                        vec![first],
+                        upgrade_price(state, player, unit.kind, false)?,
+                    ),
+                };
                 Some(UpgradeChange {
                     unit: unit.id,
                     from: unit.kind,
                     to,
-                    before: upgrade_price(state, player, unit.kind, false)?.total,
-                    after: upgrade_price(state, player, unit.kind, true)?,
-                    eligible: data::unit_stats(to)
-                        .requires
-                        .is_none_or(|t| state.player(player).techs.contains(&t))
+                    before: price.total,
+                    after: crate::rules::units::steps_price(state, player, unit.kind, &steps, true),
+                    eligible: eligible
                         && state
                             .map
                             .get(unit.pos)
