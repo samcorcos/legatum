@@ -895,7 +895,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(82, 62, 95, 100, 48);
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(88, 52, 100, 100, 28);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
@@ -1056,8 +1056,8 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("peace_credibility", 450),
     ("planned_stage", 1),
     ("production_building_percent", 120),
-    ("research_economy_percent", 115),
-    ("research_science_percent", 115),
+    ("research_economy_percent", 120),
+    ("research_science_percent", 125),
     ("second_front_temperament", -50),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
