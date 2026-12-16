@@ -1,0 +1,234 @@
+// This turn: the sheet the turn medallion opens (docs/design/phone-native/02-spec.md, section 9). Two views under one
+// title: what still needs you, one row per decision, and last turn's report, one row per event. Each row is one tap
+// target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { automatedUnits } from '../../automation';
+import { calendarLabel, itemName } from '../../data';
+import { feel } from '../../feel';
+import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
+import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
+import { nextDecision as nextPendingDecision, pendingDecisions } from '../../turnFlow';
+import { commitReady, readyAndPass, requestReady } from '../../turnReady';
+import type { UnitKind } from '../../types';
+import { unitCardUrl } from '../../unitArt';
+import { Amounts } from '../../ui/Amounts';
+import { woundedNearEnemies } from '../../ui/forecastWarnings';
+import { Glyph } from '../../ui/glyph';
+import { Icon } from '../../ui/index';
+import { useCityAlarms } from '../../ui/useCityAlarms';
+import { nextWords } from '../shell/CommandCluster';
+import { decisionRows, reportSections, where, type Row } from './turnRows';
+
+function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
+  const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;
+  return url ? <img className="m-row-art" src={url} alt="" width={40} height={40} draggable={false} />
+    : <span className={`m-row-art m-emblem${row.alarm ? ' alarm' : ''}`}><Icon name={row.icon ?? 'mark-move'} size={20} /></span>;
+}
+
+/** One report line: its emblem, the sentence with each health change coloured from your side, and where. */
+function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: string; place: string | null; onGo: () => void }) {
+  const [open, setOpen] = useState(false);
+  const goes = !!line.at || !!line.reopenTech || !!line.reopenEra || line.openInboxTeam !== undefined || !!line.openLedger || !!line.reopenHold;
+  const more = line.details.length > 0;
+  const Tag = goes || more ? 'button' : 'div';
+  return (
+    <li className={`m-rrow ${line.tone}`} data-tone={line.tone}>
+      <Tag className="m-row" {...(Tag === 'button' ? { type: 'button', 'aria-expanded': more ? open : undefined } : {})}
+        onClick={() => { if (more && !open) { setOpen(true); return; } onGo(); }}>
+        <span className={`m-row-art m-emblem ${line.tone}`}><Glyph name={icon} size={22} /></span>
+        <span className="m-row-text">
+          <span className="m-row-line">{lineSegments(line).map((p, k) => p.tone ? <b key={k} className={p.tone === 'good' ? 'm-pos' : p.tone === 'bad' ? 'm-neg' : undefined}>{p.text}</b>
+            : p.literal ? <span key={k}>{p.text}</span> : <span key={k}><Amounts text={p.text} /></span>)}</span>
+          {(place || goes) && <small>{place ?? ''}{place && goes && !open ? ' · ' : ''}{goes && !open ? (line.at ? 'Show on map' : 'Show') : ''}</small>}
+        </span>
+        {more && !open ? <span className="m-row-more" aria-hidden="true">+</span> : goes ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : null}
+      </Tag>
+      {open && <div className="m-row-details">
+        {line.details.map((d, k) => <p key={k}><Amounts text={d} /></p>)}
+        {goes && <button type="button" className="m-link" onClick={onGo}>{line.at ? 'Show on map' : 'Show'}</button>}
+      </div>}
+    </li>
+  );
+}
+
+export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras?: ReactNode }) {
+  const view = useGame((s) => s.views?.[s.seat]);
+  const seat = useGame((s) => s.seat);
+  const spectator = useGame((s) => s.spectator);
+  const humans = useGame((s) => s.humans);
+  const ready = useGame((s) => !!s.ready[s.seat]);
+  const orders = useGame((s) => s.orders);
+  const errors = useGame((s) => s.errors);
+  const busy = useGame((s) => !!s.busy);
+  const resolvingToEnd = useGame((s) => s.resolvingToEnd);
+  const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
+  const siegeSeen = useGame((s) => s.siegeSeen);
+  const airHeld = useGame((s) => s.airHeld);
+  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
+  const latest = useGame((s) => s.report);
+  const report = useGame(viewedReport);
+  const history = useGame((s) => s.reportHistory);
+  const reportTab = useGame((s) => s.reportOpen && !!s.report);
+  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const alarms = useCityAlarms();
+  const [armed, setArmed] = useState(false);
+  const [everyone, setEveryone] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const disarm = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(disarm.current), []);
+  useEffect(() => { setEveryone(godView); }, [godView, report?.turn]);
+  const ctx = useMemo(() => (view ? contextFromViews(null, view) : null), [view]);
+  if (!view || !ctx) return null;
+
+  const remote = !!net;
+  const disconnected = remote && net.conn !== 'open';
+  const eliminated = isSeatEliminated(view, spectator);
+  const seatOrders = orders[seat] ?? [];
+  const decisions = eliminated || view.finished ? [] : pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection: null });
+  const rows = decisionRows(view, decisions, alarms);
+  const wounded = eliminated ? [] : woundedNearEnemies(view);
+  const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
+  const solo = !remote && humans.length === 1;
+  const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null }); onClose(); };
+  const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
+  const go = (i: number) => { const d = decisions[i]; if (!d) return; close(); useGame.getState().openDecision(d); feel.select(); };
+
+  // Report: your team's news first; everyone's is one tap away.
+  const filter: ReportFilter = everyone ? 'all' : 'team';
+  const allLines = report ? report.lines[seat] ?? [] : [];
+  const lines = filterLines(allLines, filter, ctx);
+  const sections = reportSections(view, lines);
+  const othersCount = everyone ? 0 : filterLines(allLines, 'all', ctx).filter((l) => l.category !== 'movement').length - lines.filter((l) => l.category !== 'movement').length;
+  const counts = latest ? toneCounts(filterLines(latest.lines[seat] ?? [], 'team', ctx).filter((l) => l.category !== 'movement')) : null;
+  const index = report ? history.findIndex((r) => r.turn === report.turn) : -1;
+  const older = index > 0 ? history[index - 1] : null;
+  const newer = index >= 0 && index < history.length - 1 ? history[index + 1] : null;
+  const goLine = (l: ReportLine) => {
+    const s = useGame.getState();
+    if (l.reopenTech) { close(); s.reopenUnlock(l.reopenTech); return; }
+    if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first, l.reopenEra.age); return; }
+    if (l.openInboxTeam !== undefined) { close(); s.set({ diplomacyOpen: true, diplomacyTeam: l.openInboxTeam }); return; }
+    if (l.openLedger) { close(); s.set({ vpExpanded: true }); return; }
+    if (l.reopenHold) { close(); s.set({ holdReopen: l.reopenHold }); return; }
+    if (!l.at) return;
+    onClose();
+    s.set({ reportOpen: false });
+    s.jumpTo(l.at, true);
+    if (l.category === 'combat') s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
+    feel.select();
+  };
+
+  // The foot: ending early takes a second tap on the same button; Next is the one filled button.
+  const following = nextPendingDecision(decisions, null);
+  const wrap = !following?.issue && following?.kind !== decisions[0]?.kind;
+  const next = wrap ? decisions[0] : following;
+  const blocked = busy || disconnected || resolvingToEnd;
+  let foot: ReactNode;
+  if (view.finished) {
+    foot = <button type="button" className="m-btn pri grow" disabled={!view.history} onClick={() => { close(); useGame.getState().openGameReport(); }}>Game report</button>;
+  } else if (eliminated) {
+    const can = canResolveToEnd(view, net, spectator);
+    foot = can ? <button type="button" className="m-btn pri grow" disabled={blocked || ready} onClick={() => { close(); readyAndPass(); }}>{ready ? 'Waiting…' : 'End turn'}</button> : null;
+  } else if (ready) {
+    foot = <button type="button" className="m-btn grow" disabled={busy} onClick={() => requestReady(seat)}>Keep planning</button>;
+  } else if (next) {
+    const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
+    foot = <>
+      <button type="button" className={`m-btn grow${armed ? ' armed' : ''}`} data-testid="phone-end-anyway" disabled={blocked}
+        onClick={() => {
+          if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
+          close(); commitReady(seat); feel.commit();
+        }}>{armed ? 'Tap again to end' : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+      <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
+        onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
+    </>;
+  } else {
+    foot = <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked} onClick={() => { close(); readyAndPass(); }}>{solo ? 'End turn' : 'Ready'}</button>;
+  }
+
+  const clock = remote && !view.finished && net.turnSecondsLeft != null
+    ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
+  const needLabel = decisions.length ? `${decisions.length} need${decisions.length === 1 ? 's' : ''} you` : 'All done';
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  return <>
+    <div className="m-dim" aria-hidden="true" onClick={close} />
+    <section className="m-fl m-sheet" role="dialog" aria-label="This turn" data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
+      <header className="m-sh">
+        <h2>Turn {view.turn}</h2>
+        <span className="m-mut">{calendarLabel(view.turn)}</span>
+        {clock && <span className="m-mut" role="timer">· {clock}</span>}
+        <span className="m-grow" />
+        <button type="button" className="m-x" aria-label="Close This turn" onClick={close}><Icon name="ui-cross" size={16} /></button>
+      </header>
+      <div className="m-seg" role="tablist" aria-label="This turn">
+        <button type="button" role="tab" aria-selected={!reportTab} className={!reportTab ? 'on' : ''} onClick={() => tab(false)}>
+          {needLabel}
+        </button>
+        <button type="button" role="tab" aria-selected={reportTab} className={reportTab ? 'on' : ''} disabled={!latest} onClick={() => tab(true)}
+          title={latest ? undefined : 'No report yet: one appears when this turn ends'}>
+          Last turn's report
+          {counts && counts.bad > 0 && <i className="m-count bad">{counts.bad}</i>}
+          {counts && counts.good > 0 && <i className="m-count good">{counts.good}</i>}
+        </button>
+      </div>
+
+      {!reportTab && <div className="m-sheet-body">
+        {rows.length === 0 && <p className="m-empty">Nothing needs you this turn.</p>}
+        {rows.length > 0 && <ul className="m-rows" aria-label="Still needs you">
+          {rows.map((r, i) => <li key={r.key}>
+            <button type="button" className={`m-row${r.alarm ? ' alarm' : ''}`} disabled={busy || ready} onClick={() => go(i)}>
+              <Art row={r} />
+              <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={r.sub} /></small>}</span>
+              <Icon name="ui-chevron-down" size={14} className="m-chev" />
+            </button>
+          </li>)}
+        </ul>}
+        {wounded.length > 0 && <>
+          <h3 className="m-sec">Worth a look</h3>
+          <ul className="m-rows">{wounded.map(({ unit }) => <li key={unit.id}>
+            <button type="button" className="m-row" onClick={() => { close(); useGame.getState().select({ kind: 'unit', id: unit.id }, true); feel.select(); }}>
+              <Art row={{ unit: { kind: unit.kind as UnitKind, faction } }} />
+              <span className="m-row-text"><span className="m-row-line"><b>{itemName({ kind: 'Unit', unit: unit.kind }, faction)}</b> is hurt next to enemies</span>
+                <small><b className="m-neg">{unit.hp}</b> health{where(view, unit.pos) ? ` · ${where(view, unit.pos)}` : ''}</small></span>
+              <Icon name="ui-chevron-down" size={14} className="m-chev" />
+            </button>
+          </li>)}</ul>
+        </>}
+        {extras}
+        {seatOrders.length + automated.length > 0 && <div className="m-orders">
+          <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
+            <span className="m-row-art m-emblem"><Icon name="mark-skip" size={18} /></span>
+            <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
+              <small>{ordersOpen ? 'Tap × to cancel one' : 'Carried out when the turn ends'}</small></span>
+            <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
+          </button>
+          {ordersOpen && <ul className="m-order-list">
+            {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: auto-explore</span>
+              <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
+                onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
+            {seatOrders.map((o, i) => { const text = describeOrder(o, view); return <li key={i}><span><Amounts text={text} /></span>
+              <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
+          </ul>}
+        </div>}
+      </div>}
+
+      {reportTab && report && <div className="m-sheet-body" data-report-turn={report.turn} aria-label="Turn report">
+        <div className="m-stepper" role="group" aria-label="Turn">
+          <button type="button" className="m-x" disabled={!older} aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} onClick={() => stepReport(-1)}><Icon name="ui-chevron-down" size={16} className="m-chev-l" /></button>
+          <b>Turn {report.turn} · {calendarLabel(report.turn)}</b>
+          <button type="button" className="m-x" disabled={!newer} aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} onClick={() => stepReport(1)}><Icon name="ui-chevron-down" size={16} className="m-chev" /></button>
+        </div>
+        {sections.length === 0 && <p className="m-empty">{everyone ? `Nothing happened on turn ${report.turn}.` : `Nothing happened to your empire on turn ${report.turn}.`}</p>}
+        {sections.map((s) => <section key={s.section} className="m-rsec">
+          <h3 className={`m-sec${s.section === 'War' ? ' war' : ''}`}>{s.section}</h3>
+          <ul className="m-rows">{s.rows.map((r, i) => <ReportRowView key={`${s.section}-${i}`} line={r.line} icon={r.icon} place={r.where} onGo={() => goLine(r.line)} />)}</ul>
+        </section>)}
+        {othersCount > 0 && <button type="button" className="m-link m-more" onClick={() => setEveryone(true)}>{othersCount} more from other empires</button>}
+        {everyone && !godView && <button type="button" className="m-link m-more" onClick={() => setEveryone(false)}>Only your team's news</button>}
+      </div>}
+
+      {foot && <footer className="m-sheet-foot">{foot}</footer>}
+    </section>
+  </>;
+}

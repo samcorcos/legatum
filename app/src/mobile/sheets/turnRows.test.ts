@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { ReportLine } from '../../format';
+import type { PendingDecision } from '../../turnFlow';
+import type { PlayerView } from '../../types';
+import { decisionRows, reportSections, short, where } from './turnRows';
+
+const view = {
+  me: 1, team: 1, turn: 12,
+  players: [{ id: 1, faction: 'Switzerland', team: 1 }, { id: 2, faction: 'Sparta', team: 2 }],
+  cities: [{ id: 10, name: 'Bern', owner: 1, pos: { q: 0, r: 0 }, detail: { idle_production_waste: 12 } }],
+  units: [{ id: 5, kind: 'Scout', owner: 1, pos: { q: 2, r: 0 } }, { id: 6, kind: 'Spearman', owner: 1, pos: { q: 0, r: 0 } }],
+  aircraft: [],
+  economy: { bankruptcy: null },
+  diplomacy: { proposals: [{ id: 3, kind: 'OpenBorders', from: 2, to: 1, respond_by: 14 }], calls: [] },
+  standings: [{ team: 1, members: [1] }, { team: 2, members: [2] }],
+} as unknown as PlayerView;
+
+describe('This turn rows', () => {
+  it('names a place by its nearest city, "In" when on it', () => {
+    expect(where(view, { q: 0, r: 0 })).toBe('In Bern');
+    expect(where(view, { q: 2, r: 0 })).toMatch(/^2 tiles \w+ of Bern$/);
+    expect(where(view, null)).toBeNull();
+  });
+
+  it('turns each decision into a few words, a picture and where', () => {
+    const decisions = [
+      { kind: 'siege', id: 10, label: '' },
+      { kind: 'unit', id: 5, label: 'Scout #5' },
+      { kind: 'unit', id: 6, label: 'Spearman #6', issue: 'Blocked', fix: 'Pick another tile' },
+      { kind: 'city', id: 10, label: 'Choose what Bern builds' },
+      { kind: 'research', label: 'Choose research' },
+      { kind: 'city', id: 10, label: "Bern can't start its Castle: choose another build" },
+      { kind: 'diplomacy', id: 3, team: 2, label: '' },
+    ] as PendingDecision[];
+    const alarms = [{ cityId: 10, forecast: { short: 'falls in about 4 turns' } }] as never;
+    const rows = decisionRows(view, decisions, alarms);
+    expect(rows[0]).toMatchObject({ alarm: true, subject: 'Bern', rest: 'is under attack', sub: 'Falls in about 4 turns' });
+    expect(rows[1]).toMatchObject({ subject: 'Scout', rest: 'needs orders', unit: { kind: 'Scout' } });
+    expect(rows[1].sub).toMatch(/of Bern$/);
+    expect(rows[2]).toMatchObject({ alarm: true, rest: 'order failed', sub: 'Pick another tile' });
+    expect(rows[3]).toMatchObject({ subject: 'Bern', rest: 'has nothing to build', sub: '12 Production wasted next turn' });
+    expect(rows[4]).toMatchObject({ subject: 'Research', rest: 'needs a choice' });
+    expect(rows[5]).toMatchObject({ subject: 'Bern', rest: "can't start its Castle", sub: 'Choose another build' });
+    expect(rows[6]).toMatchObject({ rest: 'offers Open Borders', sub: 'Reply by turn 14' });
+    // Every row is short: the subject and the rest make at most six words.
+    for (const r of rows) expect(`${r.subject} ${r.rest ?? ''}`.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
+  });
+
+  it('groups the report into War, Empire and World, worst news first, movement left out', () => {
+    const line = (category: ReportLine['category'], tone: ReportLine['tone'], weight: 0 | 1 | 2, text: string = category): ReportLine =>
+      ({ category, tone, weight, text, details: [], at: { q: 0, r: 0 }, players: [1] });
+    const sections = reportSections(view, [line('discoveries', 'good', 1), line('combat', 'good', 1, 'won'), line('combat', 'bad', 1, 'lost'),
+      line('cities', 'good', 0), line('movement', 'neutral', 0)]);
+    expect(sections.map((s) => s.section)).toEqual(['War', 'Empire', 'World']);
+    expect(sections[0].rows.map((r) => r.line.text)).toEqual(['lost', 'won']);
+    expect(sections[0].rows[0].where).toBe('In Bern');
+    expect(sections.flatMap((s) => s.rows).some((r) => r.line.category === 'movement')).toBe(false);
+  });
+
+  it('keeps a long line to its first sentence, the rest under it', () => {
+    const l = { category: 'economy', tone: 'bad', weight: 1, details: ['x'], at: null, players: [1],
+      text: 'Short of Niter: 2 buildings or units are idle. Idle: Bank in Biel, Bank in Thun. You have no Niter and need 2.' } as ReportLine;
+    expect(short(l).text).toBe('Short of Niter: 2 buildings or units are idle.');
+    expect(short(l).details).toEqual(['Idle: Bank in Biel, Bank in Thun. You have no Niter and need 2.', 'x']);
+    expect(short({ ...l, hp: [{ text: '-35', tone: 'good' }] } as never).text).toBe(l.text);
+  });
+});

@@ -12,7 +12,7 @@ import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 
 /** The plaque's two lines for a pending decision: a kicker and the thing itself, named as the map names it. */
-function nextWords(view: PlayerView, d: PendingDecision, alarmLine: string | undefined): { kicker: string; what: string; art?: string | null; icon?: string } {
+export function nextWords(view: PlayerView, d: PendingDecision, alarmLine: string | undefined): { kicker: string; what: string; art?: string | null; icon?: string } {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   switch (d.kind) {
     case 'diplomacy': return { kicker: 'Next', what: view.diplomacy?.calls?.some((c) => c.id === d.id) ? 'Call to arms' : 'Answer offer', icon: 'vp' };
