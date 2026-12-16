@@ -603,7 +603,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":159"));
+        assert!(save.contains("\"save_version\":160"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -614,7 +614,7 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(158);
+        old["save_version"] = Value::from(159);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
