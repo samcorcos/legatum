@@ -53,7 +53,7 @@ function Page({ view }: { view: PlayerView }) {
   const readOnly = useGame(isReadOnlyObserver);
   const editOrders = useGame((s) => s.editOrders);
   const [openTech, setOpenTech] = useState<TechId | null>(null);
-  const [inView, setInView] = useState(view.research.era);
+  const [inView, setInView] = useState<number | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const r = view.research;
@@ -78,7 +78,8 @@ function Page({ view }: { view: PlayerView }) {
     page.current?.focus({ preventScroll: true });
     const el = body.current, now = el?.querySelector<HTMLElement>('[data-now]');
     if (el && now) el.scrollTop = now.offsetTop - 8;
-  }, []);
+    onScroll();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // An opened card is brought fully into view (its buttons too).
   useEffect(() => {
     if (!openTech) return;
@@ -87,8 +88,9 @@ function Page({ view }: { view: PlayerView }) {
   const onScroll = () => {
     const el = body.current;
     if (!el) return;
+    // The era in view: the last era heading (or the now card, which leads its era) at or above the list's top.
     let at = sections[0]?.era ?? 0;
-    for (const s of el.querySelectorAll<HTMLElement>('[data-era-section]')) if (s.offsetTop - el.scrollTop <= 60) at = Number(s.dataset.eraSection);
+    for (const s of el.querySelectorAll<HTMLElement>('[data-era-at]')) if (s.offsetTop - el.scrollTop <= 60) at = Number(s.dataset.eraAt);
     setInView(at);
   };
   const jump = (era: number) => {
@@ -177,7 +179,7 @@ function Page({ view }: { view: PlayerView }) {
     </div>;
   }
 
-  const nowBlock = <div className="m-rp-now" data-now="">
+  const nowBlock = <div className="m-rp-now" data-now="" data-era-at={nowEra}>
     {now && nowCard ? <button type="button" className="m-rp-now-card" onClick={() => show(now)} aria-label={`Researching now: ${nowCard.name}`}>
       <Art entry={lead(nowEntries, faction)} faction={faction} size={56} />
       <span className="m-tc-text">
@@ -213,7 +215,7 @@ function Page({ view }: { view: PlayerView }) {
         {complete && <Conversion view={view} locked={locked} />}
         {sections.map((s) => <Fragment key={s.era}>
           {s.era === nowEra && !complete && nowBlock}
-          <section className="m-rp-era" data-era-section={s.era} aria-label={`${eraName(s.era)} technologies`}>
+          <section className="m-rp-era" data-era-section={s.era} data-era-at={s.era} aria-label={`${eraName(s.era)} technologies`}>
             <h2>{s.title} <small>{s.known} of {s.total} known</small></h2>
             {s.cards.map(card)}
           </section>

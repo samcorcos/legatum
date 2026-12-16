@@ -178,7 +178,10 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
       await page.mouse.move(2, 2);
       added++;
       await expect.poll(async () => (await queue(page)).length).toBe(before + added);
-      await expect(rp.locator(`.m-tc[data-tech="${tech}"] .m-tc-qn`)).toHaveText(String(before + added));
+      // Its order badge: last, unless the save's queue needed it earlier (this save's queue predates a prerequisite).
+      const order = (await queue(page)).indexOf(tech as never) + 1;
+      expect(order).toBeGreaterThan(0);
+      await expect(rp.locator(`.m-tc[data-tech="${tech}"] .m-tc-qn`)).toHaveText(String(order));
     }
     expect(added).toBeGreaterThan(0);
     // The engine takes every queue the page sends.
