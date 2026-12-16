@@ -116,8 +116,15 @@ Testers on iPhones get the game as an app through TestFlight. The app is the web
 (`mobile/`, see its README): the game files are copied into it when it is built, so it does not follow the
 website. A phone change reaches testers only when a new build is cut.
 
-To cut one: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional (default:
-`version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs three jobs:
+A build is cut on its own (maintainer, 2026-12-16):
+
+- when a merge to `master` changes the phone interface (`app/src/mobile/`) or the shell (`mobile/`);
+- every night at 08:17 UTC, if anything under `app/`, `crates/` or `mobile/` changed in the last 25 hours, so
+  phone work that lives elsewhere in `app/` reaches testers within a day. A failed nightly run is not retried: the
+  next night looks back 25 hours again, so run the workflow by hand after fixing it.
+
+To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
+(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs three jobs:
 
 1. `web` builds `app/dist` with `scripts/build-web.sh`, as the website's deploy does, and leaves out the files only
    the website needs (the teaser video, `_headers`, `404.html`).
@@ -125,7 +132,8 @@ To cut one: Actions → **iPhone test build** → Run workflow, on `master`. The
    notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive. The build number is the UTC minute
    (`202612151530`), so each upload is higher than the last.
 3. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,
-   and it checks out and installs nothing. It runs only for a manual run from `master`.
+   and it checks out and installs nothing. It runs only on `master` (a merge, the nightly run or a manual run),
+   never for a pull request.
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`
 or the workflow runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
