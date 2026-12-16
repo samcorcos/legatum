@@ -1,4 +1,4 @@
-import type { BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, UnitKind, UnitView } from '../types';
+import type { BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -314,30 +314,44 @@ export function idleProductionWarning(detail: CityDetail | null): string | null 
 }
 
 /**
- * Why a waiting queue's first item can't start, and what happens next (core keeps only two kinds
- * of waiting item: a unit with no free spawn tile, or an item short of its strategic resource).
- * Production meanwhile is held, up to that item's cost, and joins whatever starts next.
+ * What keeps a waiting queue's first item from starting, read from the view: the city can no longer
+ * build it (core drops it when the turn ends), it is short of a strategic resource, or it is a unit
+ * with no free tile. Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
+ */
+export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind: 'gone' | 'room' } | { kind: 'resource'; why: string } | null {
+  const option = detail.options.find((o) => sameItem(o.item, head));
+  if (!option) return { kind: 'gone' };
+  if (option.resource_blocker) return { kind: 'resource', why: option.resource_blocker };
+  return option.buy_block === 'no_spawn_tile' ? { kind: 'room' } : null;
+}
+
+/**
+ * Whether a waiting queue's first item starts, waits or is dropped, and what happens next.
+ * Production meanwhile is held, up to a waiting item's cost, and joins whatever starts next.
  */
 function waitingQueueText(detail: CityDetail, cityName: string, faction?: Faction): string | null {
   const head = detail.producing ? null : detail.production_queue?.[0];
   if (!head) return null;
   const name = itemName(head, faction);
-  const option = detail.options.find((o) => sameItem(o.item, head));
-  const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.`;
-  const waste = detail.idle_production_waste > 0 ? ` Otherwise ${detail.idle_production_waste} Production is wasted next turn.` : '';
-  if (option?.resource_blocker) return `${name} is waiting: ${option.resource_blocker.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}${waste}`;
-  if (head.kind === 'Unit') return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}${waste}`;
-  return `${name} is waiting for its requirement. ${held}${waste}`;
+  const block = queueHeadBlock(detail, head);
+  if (!block) return `${name} starts by itself when the turn ends.`;
+  const wasted = detail.idle_production_waste > 0 ? `${detail.idle_production_waste} Production is wasted next turn.` : '';
+  if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
+  const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
+  if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
+  return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
 }
 
-/** A short "waiting for" tag for the queue's first item ("waiting for Iron", "waiting for room"). */
+/** A short tag for the queue's first item ("starts when the turn ends", "waiting for Iron", "waiting for room to appear"). */
 export function waitingTag(detail: CityDetail): string | null {
   const head = detail.producing ? null : detail.production_queue?.[0];
   if (!head) return null;
-  const blocker = detail.options.find((o) => sameItem(o.item, head))?.resource_blocker;
-  const match = blocker ? /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(blocker) : null;
+  const block = queueHeadBlock(detail, head);
+  if (!block) return 'starts when the turn ends';
+  if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built" : 'waiting for room to appear';
+  const match = /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(block.why);
   const resource = match?.[1] ?? match?.[2];
-  return resource ? `waiting for ${resource}` : head.kind === 'Unit' ? 'waiting for room to appear' : 'waiting';
+  return resource ? `waiting for ${resource}` : 'waiting';
 }
 
 /** A queued replacement should not inherit the old item's stall or an idle warning. */
