@@ -198,7 +198,9 @@ test.describe('locked garrison lesson 1000x600', () => {
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     for (let i = 0; i < 8; i++) {
       // Switzerland's peace offer opens as its own takeover: Decide later (Esc) leaves the War, and the lock, in place.
-      if (await page.locator('.moment-card').isVisible() || await page.getByTestId('peace-talks').isVisible()) await page.keyboard.press('Escape');
+      // The Losses card owns no key (Esc never closes it) and the advisor waits behind it: close it with its ×.
+      if (await page.getByTestId('losses-card').isVisible()) await page.getByRole('button', { name: 'Dismiss losses' }).click();
+      else if (await page.locator('.moment-card:not(.losses-card)').isVisible() || await page.getByTestId('peace-talks').isVisible()) await page.keyboard.press('Escape');
       else if (await page.getByRole('button', { name: 'Close report' }).isVisible()) {
         await page.getByRole('button', { name: 'Close report' }).click();
         break;

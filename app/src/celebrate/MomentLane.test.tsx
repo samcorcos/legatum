@@ -326,6 +326,22 @@ describe('the Losses card (#2097)', () => {
     expect(host.querySelector('.report-group[data-category="losses"]')).not.toBeNull();
   });
 
+  it('the advisor stands down while it shows, and comes back once it is closed (advisor on, its default)', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    const { Advisor } = await import('../ui/Advisor');
+    const { useAdvisor } = await import('../ui/advisorModel');
+    await lossesCelebrationFixture();
+    act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
+    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
+    const advisor = () => host.querySelector('[data-testid="advisor"]');
+    expect(losses()).not.toBeNull();
+    expect(advisor()).toBeNull();
+    click('[data-testid="losses-card"] .moment-dismiss');
+    expect(losses()).toBeNull();
+    expect(advisor()).not.toBeNull();
+  });
+
   it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();

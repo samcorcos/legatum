@@ -31,7 +31,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test(`${width}: the Losses card stays and shows each loss on the map`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] }));
     });
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
@@ -48,6 +48,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // No timer ends it, and Return is not its key.
     await page.waitForTimeout(6000);
     await expect(card).toBeVisible();
+    // The advisor (on by default) stands down while the card shows: only one of them is up.
+    await expect(page.getByTestId('advisor')).toHaveCount(0);
     await card.getByRole('button', { name: 'Show on map' }).click();
     await page.waitForTimeout(600);
     await expect(card).toBeVisible();

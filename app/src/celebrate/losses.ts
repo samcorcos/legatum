@@ -65,11 +65,12 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
       return adj ? { key: `air:${theirs.owner}`, owner: theirs.owner, one: article(`${adj} air strike`), many: `${adj} air strikes` }
         : { key: 'air:?', owner: theirs.owner, one: 'an air strike', many: 'air strikes' };
     }
-    if (theirs.city) return { key: `city:${theirs.owner}`, owner: theirs.owner, one: adj ? `${adj} city walls` : 'city walls', many: adj ? `${adj} city walls` : 'city walls' };
+    // A city's own shot is "city fire": Walls is the building, not what fired (plain-language review, 2026-12-16).
+    if (theirs.city) return { key: `city:${theirs.owner}`, owner: theirs.owner, one: adj ? `${adj} city fire` : 'city fire', many: adj ? `${adj} city fire` : 'city fire' };
     if (!met(theirs.owner) && !isBarbarian(theirs.owner)) return { key: 'unknown', owner: theirs.owner, one: UNKNOWN_EMPIRE, many: UNKNOWN_EMPIRE };
     if (!theirs.kind) return { key: `empire:${theirs.owner}`, owner: theirs.owner, one: empire(theirs.owner), many: empire(theirs.owner) };
     const name = unitName(theirs.kind, theirs.owner);
-    return { key: `unit:${theirs.owner}:${theirs.kind}`, owner: theirs.owner, one: article(`${adj} ${name}`), many: `${adj} ${pluralUnit(name)}` };
+    return { key: `unit:${theirs.owner}:${theirs.kind}`, owner: theirs.owner, one: article(adj ? `${adj} ${name}` : name), many: adj ? `${adj} ${pluralUnit(name)}` : pluralUnit(name) };
   };
 
   const units: { kind: UnitKind; at: Hex; index: number; killer: Killer | null }[] = [];

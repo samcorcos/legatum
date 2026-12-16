@@ -259,7 +259,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     });
     expect(hasSettler).toBe(false);
     // Dismiss any celebration and the hint so the map is bare.
-    for (let i = 0; i < 4 && await page.locator('.moment-card').first().isVisible(); i++) await page.keyboard.press('Escape');
+    for (let i = 0; i < 4 && await page.locator('.moment-card:not(.losses-card)').first().isVisible(); i++) await page.keyboard.press('Escape');
     const group = page.getByRole('radiogroup', { name: 'Map lens', exact: true });
     await page.mouse.move(500, 20);
     await page.evaluate(() => {

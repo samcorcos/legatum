@@ -1,10 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { create } from 'zustand';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
 import { feel } from '../feel';
 import { Icon } from '../ui/bits';
 import { heldMoment, momentsForTurn, type Moment } from './moments';
 import { LOSSES_SHOWN } from './losses';
 import { useCelebration } from './MomentLane';
+
+/** Whether the Losses card (or its phone notice) is on screen: the advisor's card stands down while it is (advisor review of #2116). */
+export const useLossesShown = create<{ shown: boolean }>(() => ({ shown: false }));
 
 /** The turn's Losses moment for this seat, if any (`losses.ts`). */
 function useLosses(): { report: TurnReport | null; card: Moment | null } {
@@ -31,7 +35,10 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
   const [closed, setClosed] = useState<TurnReport | null>(null);
   // A takeover (era, VP, a meeting) or an alarm owns the screen: the card waits behind it.
-  if (!card?.losses || !report || closed === report || alarmUp || heldMoment(active)) return null;
+  const visible = !!card?.losses && !!report && closed !== report && !alarmUp && !heldMoment(active);
+  useEffect(() => { useLossesShown.setState({ shown: visible }); }, [visible]);
+  useEffect(() => () => useLossesShown.setState({ shown: false }), []);
+  if (!visible || !card?.losses || !report) return null;
   const close = () => setClosed(report);
   const show = (at: NonNullable<Moment['at']>) => { feel.select(); useGame.getState().jumpTo(at, true); };
   if (phone) {
