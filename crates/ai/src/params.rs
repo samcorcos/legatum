@@ -909,7 +909,7 @@ pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 72, 95, 100, 52);
 /// Hard Inca base knobs (#1972; Easy/Normal keep stock knobs).
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(90, 68, 95, 100, 52);
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(90, 62, 95, 100, 48);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -968,19 +968,19 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490/#1972): active era-current army (0-Gold Mit'a upgrades), wide 6-city
-    // expansion, Mill/Workshop tech focus, walled-target avoidance, and chain-press conversion.
+    // Hard Inca (#1490/#1972): v6 proven tempo + earlier Great Work planning (no Gold buy),
+    // wartime-only assault surge (army_war_extra), free-upgrade return, and chain-press.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Inca, "settler_open_cities", 6),
+    (Faction::Inca, "settler_open_cities", 5),
     (Faction::Inca, "settler_chain_priority", 1200),
     (Faction::Inca, "settler_min_site_score", 40),
-    (Faction::Inca, "feudalism_bias", 180),
-    (Faction::Inca, "industry_tech_bonus", 140),
     (Faction::Inca, "research_science_percent", 120),
     (Faction::Inca, "research_economy_percent", 110),
-    (Faction::Inca, "modernization_return", 200),
+    (Faction::Inca, "work_plan_turn", 80),
+    (Faction::Inca, "army_war_extra", 4),
+    (Faction::Inca, "modernization_return", 180),
     (Faction::Inca, "storm_forecast", 2),
     (Faction::Inca, "war_siege", 180),
     (Faction::Inca, "target_wall_cost", 180),
