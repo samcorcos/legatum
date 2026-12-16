@@ -146,7 +146,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
-      <button type="button" className={`m-btn grow${armed ? ' armed' : ''}`} data-testid="phone-end-anyway" disabled={blocked}
+      <button type="button" className={`m-btn grow${armed ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
         onClick={() => {
           if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
           close(); commitReady(seat); feel.commit();
