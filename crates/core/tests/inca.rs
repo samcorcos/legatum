@@ -958,7 +958,10 @@ fn inca_all_units_ignore_hills_forest_penalty_while_preserving_rivers_and_non_in
     );
     let view_river = player_view(&s, P0);
     let uv_river = view_river.units.iter().find(|u| u.id == settler).unwrap();
-    assert_eq!(view_river.unit_step_cost_from(uv_river, start, hills), Some(2));
+    assert_eq!(
+        view_river.unit_step_cost_from(uv_river, start, hills),
+        Some(2)
+    );
 
     // Bridging both sides removes the river penalty (cost 1).
     s.map.get_mut(start).unwrap().road = 1;
@@ -1006,18 +1009,36 @@ fn inca_terrain_mobility_ablation_restores_warakaq_only_and_double_ablation_disa
         .rule_experiments
         .faction_rules_off
         .insert(FactionRule::IncaTerrainMobility);
-    assert_eq!(s.unit_step_cost_from(&s.units[&warakaq], start, hills), Some(1));
-    assert_eq!(s.unit_step_cost_from(&s.units[&warakaq], hills, forest), Some(1));
-    assert_eq!(s.unit_step_cost_from(&s.units[&spear], start, hills), Some(2));
-    assert_eq!(s.unit_step_cost_from(&s.units[&settler], hills, forest), Some(2));
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], start, hills),
+        Some(1)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], hills, forest),
+        Some(1)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&spear], start, hills),
+        Some(2)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&settler], hills, forest),
+        Some(2)
+    );
 
     // Ablate IncaWarakaq as well: even Archer pays 2.
     s.setup
         .rule_experiments
         .faction_rules_off
         .insert(FactionRule::IncaWarakaq);
-    assert_eq!(s.unit_step_cost_from(&s.units[&warakaq], start, hills), Some(2));
-    assert_eq!(s.unit_step_cost_from(&s.units[&warakaq], hills, forest), Some(2));
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], start, hills),
+        Some(2)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], hills, forest),
+        Some(2)
+    );
 
     // With IncaWarakaq off but IncaTerrainMobility on: all Inca units still pay 1 on Hills/Forest.
     s.setup.rule_experiments.faction_rules_off = FactionRuleSet::EMPTY;
@@ -1026,7 +1047,12 @@ fn inca_terrain_mobility_ablation_restores_warakaq_only_and_double_ablation_disa
         .faction_rules_off
         .insert(FactionRule::IncaWarakaq);
     assert!(!s.is_warakaq(&s.units[&warakaq]));
-    assert_eq!(s.unit_step_cost_from(&s.units[&warakaq], start, hills), Some(1));
-    assert_eq!(s.unit_step_cost_from(&s.units[&spear], start, hills), Some(1));
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], start, hills),
+        Some(1)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&spear], start, hills),
+        Some(1)
+    );
 }
-
