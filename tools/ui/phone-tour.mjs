@@ -223,7 +223,7 @@ for (const size of SIZES) {
     await page.goto('/?client=wasm&mobile=1');
     await step(size, 'mp', async () => { await page.getByRole('button', { name: /^Multiplayer/ }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '80-multiplayer'); await page.getByTestId('page-back').tap(); });
     await step(size, 'title settings', async () => { await page.getByRole('button', { name: 'Settings' }).tap({ timeout: 5000 }); await page.waitForTimeout(600); await shot(page, size, '81-settings'); await page.getByTestId('page-back').tap(); });
-    await step(size, 'title guide', async () => { await page.getByRole('button', { name: 'How to play' }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '82-guide'); await page.getByTestId('page-back').tap(); });
+    await step(size, 'title guide', async () => { await page.getByRole('button', { name: 'How to Play' }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '82-guide'); await page.getByTestId('page-back').tap(); });
     await context.close();
   });
 }

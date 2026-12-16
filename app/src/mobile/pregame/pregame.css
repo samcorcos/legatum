@@ -39,16 +39,19 @@
 :root .m-medal { width: 54px; height: 54px; min-width: 54px; min-height: 54px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .m-medal-art { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--rule-2); }
 .m-medal .m-portrait.m-q { box-shadow: none; }
-:root .m-team-chip { min-height: 30px; min-width: 0; padding: 0 6px; border: 0; background: none; color: var(--ink); font: 600 14px/1 var(--display); white-space: nowrap; cursor: pointer; position: relative; }
+:root .m-team-chip { min-height: 30px; min-width: 0; padding: 0 6px; border: 0; background: none; color: var(--ink); font: 600 14px/1 var(--display); font-variant-numeric: lining-nums; white-space: nowrap; cursor: pointer; position: relative; }
 .m-team-chip::after { content: ''; position: absolute; inset: -7px -2px; }
 .m-team-chip svg { margin-left: 2px; color: var(--ink-2); vertical-align: middle; }
 .m-setup-teams { margin-top: 6px; }
 .m-setup .m-seg { margin: 4px 0 0; }
 .m-setup .m-page-body .m-sec { margin-top: 8px; }
 .m-setup .m-setup-teams .m-row, .m-setup .m-setup-more .m-row { min-height: 48px; padding-block: 4px; }
-/* The kicker and your team chip sit on the painting: a paper pill keeps them legible over any face. */
+/* The kicker, and your team chip after it, sit low on the painting: a paper pill keeps each legible over any face. */
+.m-hero-kick { display: flex; align-items: center; gap: 6px; }
 .m-hero .m-kick { display: inline-block; padding: 0 6px; border-radius: 8px; background: var(--tip-bg); }
-:root .m-hero .m-team-chip { padding: 0 8px; border-radius: 15px; background: var(--tip-bg); }
+/* Drawn as small as the kicker (over the global 44 px floor, hence the long selector); ::after keeps a 44 px target. */
+:root .m-hero .m-hero-kick button.m-team-chip { min-height: 22px; padding: 0 6px; border-radius: 8px; background: var(--tip-bg); font-size: 13px; }
+.m-hero-kick .m-team-chip::after { inset: -11px -4px; }
 .m-setup-more { margin-top: 12px; }
 .m-more-opts { padding-bottom: 6px; }
 .m-team-members { display: inline-flex; gap: 4px; flex: none; }
@@ -57,7 +60,9 @@
 @container (max-width: 330px) {
   .m-hero-name { font-size: 28px; }
   .m-page-body { padding-inline: 12px; }
-  .m-medals { gap: 6px 8px; }
+  .m-medals { gap: 6px 4px; }
+  /* Five opponents with team chips stay on one row. */
+  :root .m-medals .m-team-chip { padding: 0 1px; font-size: 13px; }
   :root .m-medal { width: 46px; height: 46px; min-width: 46px; min-height: 46px; }
   .m-medals .m-medal .m-portrait { width: 46px; height: 46px; }
   .m-dock { padding-inline: 12px; }
@@ -67,6 +72,13 @@
 .m-pager { touch-action: pan-y; }
 .m-pager-art { position: absolute; inset: 0 0 auto; height: 62%; background: var(--panel-3); overflow: hidden; }
 .m-pager-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; display: block; }
+/* A swipe slides the next painting in from the side it came from, 220 ms; still with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .m-pager-art img.m-slide-next { animation: m-slide-next 220ms ease-out; }
+  .m-pager-art img.m-slide-prev { animation: m-slide-prev 220ms ease-out; }
+  @keyframes m-slide-next { from { transform: translateX(18%); opacity: .2; } }
+  @keyframes m-slide-prev { from { transform: translateX(-18%); opacity: .2; } }
+}
 .m-pager-top { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; right: 8px; display: flex; align-items: center; gap: 8px; }
 :root .m-pager-back { background: var(--tip-bg); border: 1px solid var(--ink); box-shadow: var(--m-float); }
 .m-pager-seat { padding: 4px 12px; border-radius: 14px; background: var(--tip-bg); border: 1px solid var(--rule-2); font: 600 13px var(--sans); }
@@ -80,7 +92,7 @@
 .m-pager-lines { list-style: none; margin: 0; padding: 0; }
 .m-pager-lines li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; border-top: 1px solid var(--rule); font-size: 13.5px; line-height: 1.3; }
 .m-pager-lines li > :first-child { flex: none; }
-.m-pager-lines li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Never clamped: an ellipsis in a rule is hidden math. The words scroll in .m-pager-read instead. */
 .m-pager-rules { min-height: 36px; margin: 0; }
 .m-pager-strip { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 4px 0 10px; }
 :root .m-strip-dot { min-width: 40px; min-height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
@@ -89,10 +101,7 @@
 .m-strip-dot .m-portrait.m-q { font-size: 15px; }
 @container (max-width: 330px) {
   .m-pager-sheet { max-height: 76%; padding-inline: 14px; padding-top: 40px; }
-  /* The words scroll if they must; the strip and the button under them always show. */
-.m-pager-read { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.m-pager-strip, .m-pager-sheet > .m-go { flex: none; }
-.m-pager-sheet h1 { font-size: 32px; }
+  .m-pager-sheet h1 { font-size: 32px; }
   .m-pager-strip { gap: 4px; }
   .m-strip-dot.far { display: none; }
 }

@@ -57,7 +57,7 @@ export function SoloSetup() {
       onClick={() => { touchHaptic('select'); setTeamFor(i); }}>Team {label(lobby.slots[i]!.team)}<Icon name="ui-chevron-down" size={10} /></button>
   );
   const goLabel = busy ? busy : replacing ? 'Tap again to replace' : lobby.observer ? 'Watch AI vs AI' : 'Start game';
-  const goSub = replacing ? `Your saved game: ${replacing.label}, turn ${replacing.turn}` : `${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
+  const goSub = replacing ? `Replaces the saved game: ${replacing.label}, turn ${replacing.turn}` : `${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
   const problem = blockers[0];
 
   if (picking !== null) {
@@ -72,12 +72,12 @@ export function SoloSetup() {
       {youArt && <img src={youArt} alt="" loading="eager" draggable={false} />}
       <div className="m-hero-text">
         <div className="m-grow">
-          <div className="m-kick">{watching ? 'An AI plays this empire' : 'You play'}</div>
+          {/* The kicker and your team chip sit together on the faded paper, clear of the face in the painting. */}
+          <div className="m-hero-kick"><span className="m-kick">{watching ? 'An AI plays this empire' : 'You play'}</span>{teamsOn && teamChip(0)}</div>
           <div className="m-hero-name">{you.faction === 'Random' ? 'Random people' : FACTION_INFO[you.faction].name}</div>
           <div className="m-hero-motto">{you.faction === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[you.faction].identity}</div>
         </div>
         <div className="m-hero-acts">
-          {teamsOn && teamChip(0)}
           <button type="button" className="m-btn" aria-label={`${watching ? 'Empire 1' : 'Your'} faction: ${you.faction === 'Random' ? 'Random' : FACTION_INFO[you.faction].name}. Change`}
             onClick={() => { touchHaptic('select'); setPicking(0); }} data-testid="setup-change">Change</button>
         </div>
@@ -132,7 +132,7 @@ export function SoloSetup() {
       </div>
       {level === 'Training' && <p className="m-hint" data-testid="setup-level-note">{DIFFICULTY_INFO[level]}</p>}
 
-      <div className="m-sec">Map{size && <small>{MAP_SIZES[size].width}×{MAP_SIZES[size].height} · {MAP_SIZES[size].min === MAP_SIZES[size].max ? MAP_SIZES[size].min : `${MAP_SIZES[size].min}-${MAP_SIZES[size].max}`} empires</small>}</div>
+      <div className="m-sec">Map{size && <small>{MAP_SIZES[size].width}×{MAP_SIZES[size].height} · {MAP_SIZES[size].min === MAP_SIZES[size].max ? MAP_SIZES[size].min : `${MAP_SIZES[size].min}–${MAP_SIZES[size].max}`} empires</small>}</div>
       <div className="m-seg" role="radiogroup" aria-label="Map size">
         {(Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => <button key={id} type="button" role="radio" aria-checked={size === id} className={size === id ? 'on' : ''}
           onClick={() => { touchHaptic('select'); setLobby(setMapSize(lobby, id)); }}>{id}</button>)}
@@ -156,8 +156,9 @@ function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) =
   const watching = lobby.slots[0]?.kind === 'ai';
   return (
     <div className="m-more-opts" data-testid="setup-more-options">
-      <div className="m-sec">Your seat<small>{watching ? 'Every empire is AI' : 'You lead an empire'}</small></div>
-      <div className="m-seg" role="radiogroup" aria-label="Your seat">
+      {/* Reachable while watching too, so nothing here says "your" (legatum-ui). */}
+      <div className="m-sec">First empire<small>{watching ? 'Every empire is AI' : 'You lead it'}</small></div>
+      <div className="m-seg" role="radiogroup" aria-label="First empire: play or watch">
         {(['Play', 'Watch'] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={(v === 'Watch') === watching} className={(v === 'Watch') === watching ? 'on' : ''}
           onClick={() => { touchHaptic('select'); onChange(setSlot(lobby, 0, { kind: v === 'Watch' ? 'ai' : 'you' })); }}>{v}</button>)}
       </div>

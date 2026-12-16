@@ -4,6 +4,7 @@
 // The full rules are the Guide's chapter on the peoples.
 import { useRef, useState, type PointerEvent } from 'react';
 import { FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../../data';
+import { useCombatFx } from '../../feel';
 import { touchHaptic } from '../../feel/haptics';
 import { FACTION_SHEETS } from '../../factionSheets';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
@@ -31,16 +32,27 @@ const nameOf = (f: FactionChoice) => f === 'Random' ? 'Random people' : FACTION_
 
 export function FactionPager({ value, seat, onPick, onClose }: { value: FactionChoice; seat: PagerSeat; onPick: (f: FactionChoice) => void; onClose: () => void }) {
   const [at, setAt] = useState(() => Math.max(0, CHOICES.indexOf(value)));
+  // Which way the last move went: the painting slides in from that side (pregame.css; off with reduced motion or
+  // with Map animations off in Settings).
+  const [dir, setDir] = useState<'next' | 'prev' | null>(null);
+  const animate = useCombatFx((s) => s.enabled);
   const f = CHOICES[at]!;
   const start = useRef<{ x: number; y: number } | null>(null);
-  const go = (i: number) => { const next = (i + CHOICES.length) % CHOICES.length; if (next !== at) { setAt(next); touchHaptic('select'); } };
+  const go = (i: number, way?: 'next' | 'prev') => {
+    const next = (i + CHOICES.length) % CHOICES.length;
+    if (next === at) return;
+    const ahead = (next - at + CHOICES.length) % CHOICES.length;
+    setDir(way ?? (ahead <= CHOICES.length / 2 ? 'next' : 'prev'));
+    setAt(next);
+    touchHaptic('select');
+  };
   const onDown = (e: PointerEvent) => { start.current = { x: e.clientX, y: e.clientY }; };
   const onUp = (e: PointerEvent) => {
     const s = start.current;
     start.current = null;
     if (!s) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1), dx < 0 ? 'next' : 'prev');
   };
   const locked = f !== 'Random' && seat.locked?.(f) === true;
   const sheet = f === 'Random' ? null : FACTION_SHEETS[f];
@@ -56,8 +68,8 @@ export function FactionPager({ value, seat, onPick, onClose }: { value: FactionC
 
   return (
     <main className="m-page m-pager" data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
-      onKeyDown={(e) => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); else if (e.key === 'Escape') onClose(); }}>
-      <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} alt="" loading="eager" draggable={false} />}</div>
+      onKeyDown={(e) => { if (e.key === 'ArrowRight') go(at + 1, 'next'); else if (e.key === 'ArrowLeft') go(at - 1, 'prev'); else if (e.key === 'Escape') onClose(); }}>
+      <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
       <header className="m-pager-top">
         <button type="button" className="m-back m-pager-back" aria-label="Back" onClick={() => { touchHaptic('select'); onClose(); }}>
           <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
@@ -75,7 +87,7 @@ export function FactionPager({ value, seat, onPick, onClose }: { value: FactionC
             {goal && f !== 'Random' && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{goal.name}</b> · <Amounts text={factionGoalTerms(f)} /></span></li>}
             {locked && <li><Icon name="mark-lock" size={20} /><span>A paid faction. AI empires can play it.</span></li>}
           </ul>
-          {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>Full rules</button>}
+          {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>Full rules in How to Play</button>}
         </div>
         <div className="m-pager-strip" role="tablist" aria-label="Peoples">
           {strip.map(({ i, far }) => {

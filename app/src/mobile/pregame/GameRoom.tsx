@@ -30,6 +30,17 @@ const timerShort = (s: number) => s === 0 ? 'Off' : s < 60 ? `${s} s` : `${s / 6
 const settingsLine = (l: Lobby) => `${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
 const people = (s: Slot) => s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name;
 const art = (s: Slot) => s.faction === 'Random' ? null : leaderPortraitUrl(s.faction, true);
+type Occupant = StagingState['occupants'][number];
+
+/** One seat, worded the same for the host and a guest: an online seat nobody holds yet is an open seat with a dashed
+ * portrait, never a people (whoever takes it picks their own). `mine`: the viewer's own seat. */
+function seatText(s: Slot, o: Occupant | undefined, i: number, mine: boolean): { title: string; who: string; open: boolean } {
+  if (s.kind === 'closed') return { title: 'Closed seat', who: 'Closed', open: false };
+  const open = s.kind === 'human' && !o && !mine;
+  const who = mine ? (i === 0 ? 'You · host' : 'You') : i === 0 ? `${o?.name ?? 'The host'} · host` : s.kind === 'ai' ? 'AI'
+    : o ? (o.connected ? o.name : `${o.name} · reserved`) : 'Waiting for a player';
+  return { title: open ? 'Open seat' : people(s), who, open };
+}
 
 /** The host's room: every seat and setting is theirs to change. */
 export function HostRoom() {
@@ -68,15 +79,14 @@ export function HostRoom() {
       <h2 className="m-sec">Seats{open > 0 && <small>{ready} of {open} online {open === 1 ? 'player' : 'players'} ready</small>}</h2>
       <ul className="m-rows" data-testid="room-seats">
         {shown.slots.map((s, i) => {
-          const o = staging?.occupants[i];
-          const who = s.kind === 'you' ? 'You · host' : s.kind === 'ai' ? 'AI' : s.kind === 'closed' ? 'Closed' : o ? o.name : 'Open · waiting for a player';
+          const o = staging?.occupants[i] ?? undefined;
+          const t = seatText(s, o, i, s.kind === 'you');
           return <li key={i}>
             <button type="button" className={`m-row${s.kind === 'closed' ? ' quiet' : ''}`} data-testid="room-seat" onClick={() => { touchHaptic('select'); if (i === 0) setPicking(0); else setSeat(i); }}>
-              <Portrait url={s.kind === 'closed' ? null : art(s)} large={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction)} size={40} />
-              <span className="m-row-text"><span className="m-row-line"><b>{s.kind === 'closed' ? 'Closed seat' : people(s)}</b></span>
-                <small>{who}{s.kind !== 'closed' && ` · team ${label(s.team)}`}</small></span>
+              <Portrait url={s.kind === 'closed' || t.open ? null : art(s)} large={s.faction === 'Random' || t.open ? null : leaderPortraitUrl(s.faction)} size={40} />
+              <span className="m-row-text"><span className="m-row-line"><b>{t.title}</b></span>
+                <small>{t.who}{s.kind !== 'closed' && ` · team ${label(s.team)}`}</small></span>
               {o?.ready && o.connected ? <Icon name="ui-check" size={18} className="m-good" /> : null}
-              <span className="m-row-val m-mut">{i === 0 ? 'Change' : ''}</span>
               <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>
           </li>;
@@ -227,25 +237,22 @@ export function GuestRoom() {
   }
   const label = teamLabels(lobby);
   const allReady = everyoneReady(staging);
-  const host = staging.occupants[0]?.name;
   const leaveReason = !connected ? connectionFirst('leave') : leaving ? 'Leaving your seat…' : null;
   const wrong = rejected !== null && codeText === rejected;
-  const note = mySeat === null ? 'Take an open seat to play.'
-    : allReady ? 'Everyone is ready. Waiting for the host to start…'
-    : me?.ready ? 'Waiting for the other players to be ready.'
-    : 'Choose your people, then tap Ready.';
+  // Once you hold a seat, Ready and its sub-line say what to do and what you wait for: no note above them.
+  const readySub = !me?.ready ? 'Lock in your seat and people' : allReady ? 'Everyone is ready. Waiting for the host' : 'Waiting for the others. Tap to change your mind';
   const needCode = locked && mySeat === null;
   // One filled button: the first open seat's Take seat.
   const firstOpen = mySeat === null ? lobby.slots.findIndex((s, i) => s.kind !== 'closed' && canTakeSeat(staging, i)) : -1;
 
   return (
-    <Page title="Game room" onBack={back} side={host ? `Hosted by ${host}` : undefined} className="m-room" testid="game-room"
+    <Page title="Game room" onBack={back} className="m-room" testid="game-room"
       dock={<>
-        <p className="m-dock-note" role="status">{note}</p>
+        {mySeat === null && <p className="m-dock-note" role="status">Take an open seat to play.</p>}
         {mySeat !== null && me && <div className="m-dock-row">
           <button type="button" className="m-btn" disabled={!!leaveReason} onClick={() => { touchHaptic('select'); g().leaveStagingSeat(); }}>Leave seat</button>
           <button type="button" className={`m-go${me.ready ? ' quiet' : ''}`} data-testid="room-ready" onClick={() => { touchHaptic(me.ready ? 'select' : 'commit'); g().setStagingReady(!me.ready); }}>
-            {me.ready ? 'Ready ✓' : 'Ready'}<small>{me.ready ? 'Tap to change your mind' : 'Lock in your seat and people'}</small>
+            {me.ready ? 'Ready ✓' : 'Ready'}<small role="status">{readySub}</small>
           </button>
         </div>}
         {leaveReason && mySeat !== null && <p className="m-dock-note">{leaveReason}</p>}
@@ -261,14 +268,14 @@ export function GuestRoom() {
       <ul className="m-rows" data-testid="room-seats">
         {lobby.slots.map((s, i) => {
           if (s.kind === 'closed') return null;
-          const o = staging.occupants[i];
+          const o = staging.occupants[i] ?? undefined;
           const mine = i === mySeat;
           const takeable = mySeat === null && canTakeSeat(staging, i);
-          const who = mine ? 'You' : i === 0 ? `${o?.name ?? 'The host'} · host` : s.kind === 'ai' ? 'AI' : o ? (o.connected ? o.name : `${o.name} · reserved`) : 'Open seat';
+          const t = seatText(s, o, i, mine);
           return <li key={i}>
             <div className={`m-row${mine ? ' mine' : ''}`} data-testid="room-seat">
-              <Portrait url={art(s)} large={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction)} size={40} />
-              <span className="m-row-text"><span className="m-row-line"><b>{people(s)}</b></span><small>{who} · team {label(s.team)}</small></span>
+              <Portrait url={t.open ? null : art(s)} large={s.faction === 'Random' || t.open ? null : leaderPortraitUrl(s.faction)} size={40} />
+              <span className="m-row-text"><span className="m-row-line"><b>{t.title}</b></span><small>{t.who} · team {label(s.team)}</small></span>
               {mine ? <button type="button" className="m-btn" onClick={() => { touchHaptic('select'); setPicking(true); }}>Change</button>
                 : takeable ? <button type="button" className={`m-btn${i === firstOpen ? ' pri' : ''}`} disabled={needCode && !codeText} data-testid="room-take"
                   onClick={() => { touchHaptic('commit'); g().takeStagingSeat(i, name.trim() || 'Player'); }}>Take seat</button>

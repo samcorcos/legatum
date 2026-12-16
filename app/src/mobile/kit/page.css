@@ -5,6 +5,8 @@
   --m-float: 0 2px 6px color-mix(in srgb, var(--ink) 35%, transparent);
   position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; container-type: inline-size;
   background: var(--panel); color: var(--ink); font: 500 14px/1.35 var(--sans);
+  /* Digits stand on the line in every face: the display serif's old-style 1 reads as "ı" ("Team ı", "Banner ıı"). */
+  font-variant-numeric: lining-nums;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 }
 dialog.m-page { width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; }
@@ -24,8 +26,12 @@ dialog.m-page::backdrop { background: var(--panel); }
 :root .m-page .m-go { width: 100%; min-height: 50px; height: auto; padding: 4px 18px; border-radius: 25px; border: 1px solid var(--primary-bg); background: var(--primary-bg); color: var(--primary-ink);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; font: 600 21px/1.1 var(--display); cursor: pointer; }
 .m-go small { font: 500 12.5px/1.25 var(--sans); color: var(--primary-sub); }
-.m-go.armed { background: var(--accent); border-color: var(--accent); color: var(--spend-ink); }
-.m-go.armed small { color: var(--spend-ink); }
+/* A state class matches the base rule's specificity, or the base rule wins (e2e checks the armed colour). */
+:root .m-page .m-go.armed { background: var(--accent); border-color: var(--accent); color: var(--spend-ink); }
+:root .m-page .m-go.armed small { color: var(--spend-ink); }
+/* The display serif's old-style 1 reads as "ı" ("Team ı", "Banner ıı"). The font shorthand resets the inherited
+   lining-nums, so every display-serif part names it again here, after its own rule. */
+.m-page :is(.m-nav h1, .m-go, .m-sec, .m-sh h2, .m-hero-name, .m-hero-motto, .m-pager-sheet h1, .m-pager-motto, .m-portrait.m-q, .m-guide-text :is(h2, h3, h4)) { font-variant-numeric: lining-nums; }
 :root .m-page .m-go:disabled { background: var(--panel-3); border-color: var(--rule-2); color: var(--ink-2); cursor: default; }
 .m-go:disabled small { color: var(--ink-2); }
 /* A quiet button the width of the dock (Host a game when a game to join leads). */

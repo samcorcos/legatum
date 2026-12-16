@@ -53,15 +53,15 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     test.setTimeout(150_000);
     await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
     await page.goto('/?client=wasm&mobile=1');
-    // The title keeps its design with the spec's changes: New game, Multiplayer, Load game and How to play as rows in
+    // The title keeps its design with the spec's changes: New game, Multiplayer, Load game and How to Play as rows in
     // today's order, no account button over the painting (sign-in is in Settings), Settings as the corner gear.
     const newGame = page.getByRole('button', { name: /^New game/ });
     await expect(newGame).toBeVisible();
     await expect(page.getByRole('button', { name: /^Multiplayer/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'How to play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'How to Play' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Load game' })).toBeVisible();
     expect(await page.locator('.title-actions > button:visible').evaluateAll((els) => els.map((e) => e.firstChild?.textContent?.trim())))
-      .toEqual(['New game', 'Multiplayer', 'Load game', 'How to play']);
+      .toEqual(['New game', 'Multiplayer', 'Load game', 'How to Play']);
     await expect(page.getByTestId('title-account-btn')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
     await page.waitForTimeout(1200); // the menu rises in
@@ -79,6 +79,18 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     // One screen at 390×664: the dock and every control above it show without scrolling.
     if (size.width === 390) expect(await setup.locator('.m-page-body').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     await snap(page, 'setup');
+    // "Tap again to replace" is drawn in the accent: the state class must outweigh the base rule (it once lost).
+    expect(await go.evaluate((el) => {
+      const probe = document.createElement('i');
+      probe.style.background = 'var(--accent)';
+      el.closest('.m-page')!.append(probe);
+      const accent = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      el.classList.add('armed');
+      const drawn = getComputedStyle(el).backgroundColor;
+      el.classList.remove('armed');
+      return drawn === accent;
+    })).toBe(true);
 
     // Opponents: the stepper adds a medallion; a medallion opens the pager for that seat.
     const rivals = page.getByTestId('setup-rival');
@@ -104,7 +116,16 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     expect(await pager.textContent()).not.toMatch(/\(G\)|Esc|Return/);
     await fits(page);
     await uncovered(page, '[data-testid="pager-play"]');
+    // Rule lines are never clamped: an ellipsis in a rule is hidden math.
+    expect(await pager.locator('.m-pager-lines li > span').evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).webkitLineClamp !== 'none').length)).toBe(0);
     await snap(page, 'picker');
+    // Full rules opens the peoples' chapter; Back goes back to the pager, not to the contents.
+    await pager.getByRole('button', { name: 'Full rules in How to Play' }).tap();
+    const rules = page.getByTestId('guide-page');
+    await expect(rules.locator('h1')).not.toHaveText('How to Play');
+    await rules.getByRole('button', { name: 'Back' }).tap();
+    await expect(rules).toHaveCount(0);
+    await expect(pager).toHaveAttribute('data-faction', 'Switzerland');
     // The strip is the index: tap the people two along.
     await pager.locator('.m-strip-dot').nth(5).tap();
     await expect(pager).not.toHaveAttribute('data-faction', 'Switzerland');
@@ -120,10 +141,19 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await pager.getByRole('button', { name: 'Back' }).tap();
     await expect(setup).toBeVisible();
 
-    // Teams: the switch puts a team chip on every empire; a chip opens the teams sheet.
+    // Teams: the switch puts a team chip on every empire; a chip opens the teams sheet. Five opponents with their chips
+    // stay on one row, even at 320 px; your own chip sits after the kicker, clear of the painting's face.
+    await page.getByRole('button', { name: 'One fewer opponent' }).tap();
+    await expect(rivals).toHaveCount(n);
     await page.getByTestId('setup-teams').tap();
-    await expect(page.getByTestId('team-chip')).toHaveCount(n + 2);
+    await expect(page.getByTestId('team-chip')).toHaveCount(n + 1);
+    expect(new Set(await rivals.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))).size).toBe(1);
+    await expect(setup.locator('.m-hero-kick [data-testid="team-chip"]')).toHaveCount(1);
+    await fits(page);
+    await page.waitForTimeout(300); // the switch slides over
+    await snap(page, 'teams-on');
     await page.getByTestId('team-chip').nth(1).tap();
+    await expect(page.getByTestId('team-chip').first()).toHaveCSS('font-variant-numeric', /lining-nums/);
     const teams = page.getByTestId('team-sheet');
     await expect(teams).toBeVisible();
     await uncovered(page, '[data-testid="team-sheet"] [role=radio]');
@@ -138,7 +168,9 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     const seed = page.getByLabel('Map seed', { exact: true });
     await expect(seed).toBeVisible();
     expect(await seed.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+    await expect(page.getByRole('radiogroup', { name: 'First empire: play or watch' })).toBeVisible();
     await page.getByRole('radio', { name: 'Watch' }).tap();
+    await expect(page.getByTestId('setup-more-options')).not.toContainText(/your/i);
     // Watching: nothing says you or opponent.
     await expect(setup.locator('.m-kick')).toHaveText('An AI plays this empire');
     await expect(page.getByText('Opponents', { exact: false })).toHaveCount(0);
@@ -176,8 +208,8 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await settings.getByRole('button', { name: 'Close settings' }).tap();
     await expect(settings).toHaveCount(0);
 
-    // How to play: the contents as rows, each chapter a page of the Guide's own text.
-    await page.getByRole('button', { name: 'How to play' }).tap();
+    // How to Play: the contents as rows, each chapter a page of the Guide's own text.
+    await page.getByRole('button', { name: 'How to Play' }).tap();
     const guide = page.getByTestId('guide-page');
     await expect(guide).toBeVisible();
     await expect(guide.locator('.m-row')).toHaveCount(8);
@@ -191,7 +223,7 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await guide.getByTestId('guide-next').tap();
     await expect(guide.locator('h1')).toHaveText('The victory race');
     await guide.getByRole('button', { name: 'Contents' }).tap();
-    await expect(guide.locator('h1')).toHaveText('How to play');
+    await expect(guide.locator('h1')).toHaveText('How to Play');
     await guide.getByRole('button', { name: 'Close How to Play' }).tap();
     await expect(guide).toHaveCount(0);
 
@@ -230,11 +262,12 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await page.getByRole('button', { name: /^Multiplayer/ }).tap();
     const mp = page.getByTestId('mp-home');
     await expect(mp).toBeVisible();
-    await expect(mp.getByTestId('mp-join')).toHaveCount(3);
+    // A full game has no Join; its line says Full.
+    await expect(mp.getByTestId('mp-join')).toHaveCount(2);
+    await expect(mp.getByTestId('mp-games').locator('li').nth(1)).toContainText('Full');
     // The first joinable game's Join is the page's one filled button; Host a game waits quietly in the dock.
     await expect(mp.getByTestId('mp-join').first()).toHaveClass(/pri/);
     await expect(mp.getByTestId('mp-host')).toHaveClass(/quiet/);
-    await expect(mp.getByTestId('mp-join').nth(1)).toBeDisabled();
     for (const field of await mp.locator('input').all()) expect(await field.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
     await fits(page);
     await snap(page, 'mp');
@@ -270,12 +303,18 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     // No seat yet: the first open seat's Take seat is the one filled button.
     await expect(roomPage.getByTestId('room-take')).toHaveCount(2);
     await expect(roomPage.getByTestId('room-take').first()).toHaveClass(/pri/);
+    // An open seat is an open seat, worded as the host sees it: a dashed portrait, never a people.
+    await expect(roomPage.getByTestId('room-seat').nth(1)).toContainText('Open seat');
+    await expect(roomPage.getByTestId('room-seat').nth(1).locator('.m-portrait.m-q')).toHaveCount(1);
     await expect(roomPage).toContainText('Standard map · Hard AI · no turn timer');
     await fits(page);
     await snap(page, 'room-guest');
     await show(1);
     await expect(roomPage.getByTestId('room-ready')).toHaveText(/^Ready/);
     await expect(roomPage.getByTestId('room-take')).toHaveCount(0);
+    // Seated, Ready and its sub-line say it all: no note above them, no host name in the nav (the seat row says host).
+    await expect(roomPage.locator('.m-dock-note')).toHaveCount(0);
+    await expect(roomPage.locator('.m-nav')).not.toContainText('Hosted by');
     expect(await roomPage.getByLabel('Your name').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
     await fits(page);
     await snap(page, 'room');
@@ -284,14 +323,42 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     expect(await filled(page)).toBe(0);
 
     // The host's room before it opens online: every seat a row, the settings a row that opens a sheet.
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ screen: 'setup', setupMode: 'host', staging: null, stagingSeat: null }));
+    // The guest's room client goes first, or its retries would clear the room staged below.
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum; g.getState().exitStaging(); g.setState({ screen: 'setup', setupMode: 'host', staging: null, stagingSeat: null }); });
     await expect(roomPage.getByTestId('room-start')).toBeVisible();
     await expect(roomPage.getByTestId('room-seat').first()).toContainText('You · host');
+    await expect(roomPage.getByTestId('room-seat').first()).not.toContainText('Change');
+    await expect(roomPage.getByTestId('room-seat').nth(1)).toContainText('Open seat');
+    await expect(roomPage.getByTestId('room-seat').nth(1).locator('.m-portrait.m-q')).toHaveCount(1);
     await roomPage.getByTestId('room-settings').tap();
     await expect(page.getByRole('dialog', { name: 'Game settings' })).toBeVisible();
     await uncovered(page, '[role=dialog][aria-label="Game settings"] [role=radio]');
     await page.waitForTimeout(300); // the sheet rises in
     await fits(page);
     await snap(page, 'room-host-settings');
+    await page.keyboard.press('Escape');
+
+    // Once the room is open online: the invite band. No relay runs here, so the tab's hosting record and the room's
+    // state are staged the way the relay would leave them.
+    await page.evaluate(() => {
+      sessionStorage.setItem('legatum.online.hosting', JSON.stringify({ relay: 'http://127.0.0.1:8787', announce: { name: 'Scarlet Banner 11', build: 'x', rules_version: 0, protocol: 0 }, room: { room: 'room-aaaaaaaa', host_key: 'k' } }));
+      const seat = (kind: string, faction: string, team: number) => ({ kind, name: '', faction, team, difficulty: 'Hard' });
+      const g = (window as unknown as GameWindow).legatum;
+      // The relay's status says rooms are on (so the host's room is live), then the room itself.
+      g.setState({ net: { status: { staging: null, seats: [], is_local: true }, mySeat: null, seats: [], conn: 'closed', locked: false } as never });
+      g.setState({ stagingSeat: 0, stagingConnected: true, staging: { room_id: 'room-aaaaaaaa',
+        config: { width: 48, height: 32, turn_limit: null, deals: true, seats: [seat('host', 'Switzerland', 0), seat('open', 'Random', 1)] } as never,
+        occupants: [{ name: 'Sam', faction: 'Switzerland', ready: true, connected: true, is_host: true }, { name: 'Bo', faction: 'Rome', ready: false, connected: true, is_host: false }] as never } });
+    });
+    const invite = roomPage.getByTestId('room-invite');
+    await expect(invite).toBeVisible();
+    await expect(invite.getByRole('button', { name: 'Copy invite link' })).toBeVisible();
+    await expect(roomPage.getByTestId('room-seat').nth(1)).toContainText('Bo');
+    // Digits stand on the line in the display serif ("Banner 11", not "Banner ıı").
+    await expect(roomPage.locator('.m-nav h1')).toHaveCSS('font-variant-numeric', /lining-nums/);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ error: null })); // the settings POST had no relay
+    await fits(page);
+    await snap(page, 'room-invite');
+    await page.evaluate(() => sessionStorage.removeItem('legatum.online.hosting'));
   });
 });

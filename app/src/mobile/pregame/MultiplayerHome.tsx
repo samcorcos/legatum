@@ -78,7 +78,7 @@ export function MultiplayerHome({ hostSave, onBack, pickSave }: {
   const problem = error ?? hostError;
 
   return (
-    <Page title="Multiplayer" onBack={onBack} side={name.trim() || undefined} className="m-mp" testid="mp-home"
+    <Page title="Multiplayer" onBack={onBack} className="m-mp" testid="mp-home"
       dock={<>
         <button type="button" className={`m-go${leadRoom || cannotRetry ? ' quiet' : ''}`} disabled={busy || !!codeNote} data-testid="mp-host"
           onClick={() => { touchHaptic(leadRoom ? 'select' : 'commit'); if (hostSave) hostFromSave(); else void hostNew(); }}>
@@ -97,14 +97,15 @@ export function MultiplayerHome({ hostSave, onBack, pickSave }: {
               <span className="m-row-art m-emblem"><LineIcon name="listed" /></span>
               <span className="m-row-text">
                 <span className="m-row-line"><b>{r.room.name || 'Unnamed game'}</b>{r.room.locked && <Icon name="mark-lock" size={13} className="m-lock" />}</span>
-                <small>{seatsText(r.room)} · {r.yours ? 'Your seat is here' : phaseText(r.room)}</small>
+                <small>{seatsText(r.room)} · {r.yours ? 'You have a seat here' : phaseText(r.room)}</small>
                 {r.note && <small className={r.noteIsInfo ? '' : 'm-bad'} role={r.noteIsInfo ? 'status' : 'alert'}>{r.note}</small>}
               </span>
-              <button type="button" className={`m-btn${r.room.room === leadRoom ? ' pri' : ''}`} disabled={!r.canJoin || !!joining} data-testid="mp-join"
+              {/* A full game has no Join at all: its line already says Full. */}
+              {!r.full && <button type="button" className={`m-btn${r.room.room === leadRoom ? ' pri' : ''}`} disabled={!r.canJoin || !!joining} data-testid="mp-join"
                 aria-label={joining === r.room.room ? undefined : `${r.verb} ${r.room.name || 'this game'}`}
                 onClick={() => { touchHaptic(r.room.room === leadRoom ? 'commit' : 'select'); void join(r.room); }}>
                 {joining === r.room.room ? 'Joining…' : r.verb}
-              </button>
+              </button>}
             </div>
           </li>
         ))}
@@ -115,7 +116,7 @@ export function MultiplayerHome({ hostSave, onBack, pickSave }: {
       <h2 className="m-sec">Your game</h2>
       <label className="m-label" htmlFor="m-mp-code">Private code<small>optional</small></label>
       <div className="m-field">
-        <input id="m-mp-code" className="m-input" value={code} maxLength={JOIN_CODE_MAX} placeholder="Leave empty for an open game" autoComplete="off" autoCapitalize="off" spellCheck={false}
+        <input id="m-mp-code" className="m-input" value={code} maxLength={JOIN_CODE_MAX} autoComplete="off" autoCapitalize="off" spellCheck={false}
           aria-invalid={codeNote ? true : undefined} disabled={busy} onChange={(e) => setCode(typedJoinCode(e.target.value))} />
       </div>
       <p className={`m-hint${codeNote ? ' bad' : ''}`}>{codeNote ?? (code ? 'Friends type this code to take a seat.' : 'Add a code to lock your game.')}</p>

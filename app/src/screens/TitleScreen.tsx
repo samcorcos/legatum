@@ -48,7 +48,7 @@ const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').t
 
 /** Main menu: Single Player, online Multiplayer, Continue, Load Game. `phone`: a phone-sized window (App.tsx asks).
  * `native`: the phone-native layer is on (mobile/flag.ts): the same title with the spec's changes (02-spec.md,
- * section 14): New game, Multiplayer and How to play as rows, sign-in in Settings, and the phone pages behind them. */
+ * section 14): New game, Multiplayer, Load game and How to Play as rows, sign-in in Settings, and the phone pages behind them. */
 export function TitleScreen({ phone = false, native = false }: { phone?: boolean; native?: boolean }) {
   const [menu, setMenu] = useState<'main' | 'multi'>(() => {
     const launch = pageLaunch();
@@ -339,7 +339,7 @@ function MainMenu({ phone, native, onMultiplayer, onHostSave }: { phone: boolean
         <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
           {native ? 'Load game' : 'Load Game…'}
         </button>
-        <button className="btn big quiet" onClick={openGuide}>{native ? 'How to play' : 'How to Play'}</button>
+        <button className="btn big quiet" onClick={openGuide}>How to Play</button>
         {!phone && <Settings />}
       </div>
       {uploadsGames() && !isAstraPlaytestPage() && (
