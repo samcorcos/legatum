@@ -295,7 +295,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
             <b>{city.strength}</b>
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
-          {showWallsMeta && <Tip content={(hasWallsBar ? `${wallsLevelLine(city, baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction))} Walls ${city.walls_hp ?? 0} of ${city.walls_max_hp}. ` : '') + wallsBarRule(`${wallsRepairing(city, owner?.era ?? 1) ? 'Repair' : 'Upgrade'} ${baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}`, city)}>
+          {showWallsMeta && <Tip content={(hasWallsBar ? `${wallsLevelLine(city, baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)) || 'Walls'}: ${city.walls_hp ?? 0} of ${city.walls_max_hp}. ` : '') + wallsBarRule(city)}>
             <span className="lbl">Walls</span>
             {hasWallsBar ? <>
               <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />

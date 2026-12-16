@@ -35,9 +35,13 @@ describe('Walls upgrades on the city banner (#2103)', () => {
 describe('Walls level line (#2103)', async () => {
   const { wallsLevelLine } = await import('../format');
   it('names the level and the upgrades built', () => {
-    expect(wallsLevelLine(city(0, { walls_upgrades: 3 }))).toBe('Walls level III, 3 of 5 upgrades (+30% Walls).');
-    expect(wallsLevelLine(city(0, { walls_level: 1, walls_upgrades: 0 }))).toBe('Walls level I, 0 of 5 upgrades.');
-    expect(wallsLevelLine(city(0, { walls_upgrades: 1 }), 'Castrum')).toBe('Castrum level III, 1 of 5 upgrades (+10% Walls).');
+    expect(wallsLevelLine(city(0, { walls_upgrades: 3 }))).toBe('Walls level III, 3 of 5 upgrades');
+    expect(wallsLevelLine(city(0, { walls_level: 1, walls_upgrades: 0 }))).toBe('Walls level I, 0 of 5 upgrades');
+    expect(wallsLevelLine(city(0, { walls_upgrades: 1 }), 'Castrum')).toBe('Castrum level III, 1 of 5 upgrades');
     expect(wallsLevelLine(city(0, { walls: false }))).toBe('');
+  });
+  it('keeps the Walls tip rule to one sentence when the bar is full', async () => {
+    const { wallsBarRule } = await import('../format');
+    expect(wallsBarRule(city(0, { walls_hp: 200, walls_max_hp: 200 }))).toBe('Hits land on the Walls first.');
   });
 });
