@@ -33,6 +33,10 @@ export interface LiveFeedbackSnapshot {
   speaking: boolean;
   interim: string;
   error: string | null;
+  /** When the speech service went offline (ms since epoch); null while it works. Retries continue meanwhile. */
+  offlineSince: number | null;
+  /** Length of the last offline spell longer than a minute, until the next captured line (ms). */
+  lastGapMs: number | null;
 }
 
 export const INITIAL_LIVE_FEEDBACK_SNAPSHOT: LiveFeedbackSnapshot = {
@@ -40,6 +44,8 @@ export const INITIAL_LIVE_FEEDBACK_SNAPSHOT: LiveFeedbackSnapshot = {
   speaking: false,
   interim: '',
   error: null,
+  offlineSince: null,
+  lastGapMs: null,
 };
 
 /** Minimal structural subset of the browser's Web Speech API SpeechRecognition instance. */
@@ -140,8 +146,7 @@ function errorLabel(code: string | undefined): { message: string; fatal: boolean
       return { message: 'Mic blocked — allow in browser', fatal: true };
     case 'audio-capture':
       return { message: 'No microphone', fatal: true };
-    case 'network':
-      return { message: 'Speech service offline', fatal: true };
+    // A network blip is not the player's to fix: it is retried with backoff (see NETWORK_BACKOFF_MS).
     case 'language-not-supported':
       return { message: 'Language unsupported', fatal: true };
     default:
@@ -163,10 +168,17 @@ export interface LiveFeedbackControllerOptions {
   onFinalText(text: string): void;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout> | number;
   clearTimer?: (id: ReturnType<typeof setTimeout> | number) => void;
+  now?: () => number;
 }
 
 const MAX_CONSECUTIVE_RESTART_ERRORS = 3;
 const SPEECH_LANG = 'en-US';
+/** Waits between retries after the speech service drops (Chrome's runs on Google's servers); the last repeats forever. */
+export const NETWORK_BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000] as const;
+/** A recognizer that stays up this long after starting has reached the service again. */
+const ONLINE_CONFIRM_MS = 5000;
+/** Offline spells shorter than this are not reported once recovered. */
+const REPORT_GAP_MS = 60_000;
 
 /**
  * Truthful Web Speech controller: the `listening` state (red dot) is driven strictly by
@@ -185,6 +197,9 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   let fatalError: string | null = null;
   let consecutiveErrors = 0;
   let restartTimer: ReturnType<typeof setTimeout> | number | null = null;
+  let onlineTimer: ReturnType<typeof setTimeout> | number | null = null;
+  let networkFailures = 0;
+  const now = opts.now ?? (() => Date.now());
   let snap: LiveFeedbackSnapshot = { ...INITIAL_LIVE_FEEDBACK_SNAPSHOT };
   let localPackAvailability: 'unknown' | 'available' | 'unavailable' = 'unknown';
 
@@ -210,6 +225,18 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       clearTimer(restartTimer);
       restartTimer = null;
     }
+    if (onlineTimer !== null) {
+      clearTimer(onlineTimer);
+      onlineTimer = null;
+    }
+  };
+
+  /** The service answered again: clear the outage and, if it was long, report its length. */
+  const markOnline = () => {
+    networkFailures = 0;
+    if (snap.offlineSince === null) return;
+    const gap = now() - snap.offlineSince;
+    emit({ offlineSince: null, error: null, lastGapMs: gap >= REPORT_GAP_MS ? gap : snap.lastGapMs });
   };
 
   const detach = () => {
@@ -241,7 +268,15 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     inst.onstart = () => {
       if (rec !== inst) return;
       fatalError = null;
-      emit({ status: 'listening', error: null });
+      emit({ status: 'listening', ...(snap.offlineSince === null ? { error: null } : {}) });
+      // Chrome can start and then fail at once with a network error: count it as back only once it holds.
+      if (snap.offlineSince !== null) {
+        if (onlineTimer !== null) clearTimer(onlineTimer);
+        onlineTimer = setTimer(() => {
+          onlineTimer = null;
+          if (rec === inst) markOnline();
+        }, ONLINE_CONFIRM_MS);
+      }
     };
 
     inst.onspeechstart = () => {
@@ -257,13 +292,17 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     inst.onresult = (ev) => {
       if (rec !== inst) return;
       consecutiveErrors = 0;
+      markOnline();
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
         const transcript = res?.[0]?.transcript ?? '';
         if (res.isFinal) {
           const trimmed = transcript.replace(/\s+/g, ' ').trim();
-          if (trimmed) opts.onFinalText(trimmed);
+          if (trimmed) {
+            opts.onFinalText(trimmed);
+            if (snap.lastGapMs !== null) emit({ lastGapMs: null });
+          }
         } else {
           interim += transcript;
         }
@@ -277,6 +316,22 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       // Normal silence timeout or intentional pause/stop: let onend handle restart or stay paused.
       if (code === 'no-speech' || code === 'aborted') {
         emit({ speaking: false, interim: '' });
+        return;
+      }
+      if (code === 'network') {
+        // Keep trying for as long as the player has it on; the pill says since when.
+        cancelRestart();
+        detach();
+        const delay = NETWORK_BACKOFF_MS[Math.min(networkFailures, NETWORK_BACKOFF_MS.length - 1)];
+        networkFailures += 1;
+        emit({
+          status: 'restarting', speaking: false, interim: '', error: 'Speech service offline',
+          offlineSince: snap.offlineSince ?? now(),
+        });
+        restartTimer = setTimer(() => {
+          restartTimer = null;
+          if (wanted && !paused && !fatalError) launch();
+        }, delay);
         return;
       }
       const info = errorLabel(code);
@@ -360,6 +415,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       paused = false;
       fatalError = null;
       consecutiveErrors = 0;
+      networkFailures = 0;
       launch();
     },
     pause() {
@@ -367,13 +423,16 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       paused = true;
       cancelRestart();
       detach();
-      emit({ status: 'paused', speaking: false, interim: '', error: null });
+      // A paused mic loses nothing, so an outage stops counting here.
+      networkFailures = 0;
+      emit({ status: 'paused', speaking: false, interim: '', error: null, offlineSince: null });
     },
     resume() {
       if (!wanted) return;
       paused = false;
       fatalError = null;
       consecutiveErrors = 0;
+      networkFailures = 0;
       launch();
     },
     retry() {
@@ -381,6 +440,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       paused = false;
       fatalError = null;
       consecutiveErrors = 0;
+      networkFailures = 0;
       launch();
     },
     stop() {

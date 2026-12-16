@@ -81,6 +81,19 @@ test('the real Yields lesson on an open city sheet: tap Lens, turn on Yields, an
   }
 });
 
+test('opening All builds defers the Yields lesson while the full sheet hides Lens', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openLate(page);
+  const lesson = page.locator('[data-advisor-id="mapYields"]');
+  await expect(lesson).toBeVisible({ timeout: 15_000 });
+  const sheet = page.locator('.phone-sheet');
+  await sheet.getByRole('button', { name: /^All builds/ }).tap();
+  await expect(sheet).toHaveAttribute('data-tall', 'true');
+  await expect(page.locator('.map-lenses')).toBeHidden();
+  await expect(lesson).toHaveCount(0);
+  await expect(sheet.locator('.city-panel .cp-head')).toBeVisible();
+});
+
 test('during the Yields lesson the city sheet stays short, and nothing jumps when the lesson ends', async ({ page }) => {
   test.setTimeout(120_000);
   await openLate(page);
@@ -95,8 +108,8 @@ test('during the Yields lesson the city sheet stays short, and nothing jumps whe
   await expect(page.getByTestId('advisor')).not.toHaveAttribute('data-advisor-id', 'mapYields');
   await expect(sheet).not.toHaveAttribute('data-tall', 'true');
   expect(Math.abs((await sheet.boundingBox())!.y - top)).toBeLessThan(2);
-  // Back to normal: the handle grows the sheet again.
-  await sheet.locator('.phone-sheet-grip').tap();
+  // Back to normal: All builds grows the sheet again.
+  await sheet.getByRole('button', { name: 'All builds & Buy' }).tap();
   await expect(sheet).toHaveAttribute('data-tall', 'true');
 });
 
