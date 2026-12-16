@@ -3,14 +3,20 @@ name: iPhone test build
 # Builds the iPhone app (mobile/: the web build inside a Capacitor shell) and uploads it to TestFlight.
 # Setup, secrets and how to cut a build are described in docs/ops/releasing.md.
 #
-# Three jobs, so the job that holds the App Store Connect key runs no repository or dependency code:
+# `changed` decides whether the nightly run has anything to build. Then three jobs, so the job that holds the
+# App Store Connect key runs no repository or dependency code:
 #   web      builds app/dist exactly as the website's deploy does (no secrets)
 #   archive  wraps it in the shell and builds an unsigned archive on a Mac runner (no secrets)
 #   upload   signs that archive and sends it to TestFlight (the only job that reads the key)
 #
-# A manual run from master does all three. A pull request that touches the shell runs `web` and `archive` only,
-# so a broken shell is caught before merge and code from a fork never runs next to the key. A repository
-# without the key (a fork, or this one before it is added) skips the upload with a notice instead of failing.
+# All three run, from master only, when:
+#   - a merge changes the phone interface (app/src/mobile/) or the shell (mobile/);
+#   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
+#     elsewhere in app/ still reaches testers within a day;
+#   - someone runs the workflow by hand.
+# A pull request that touches the shell runs `web` and `archive` only, so a broken shell is caught before merge
+# and code from a fork never runs next to the key. A repository without the key (a fork, or this one before it
+# is added) skips the upload with a notice instead of failing.
 
 on:
   workflow_dispatch:
@@ -19,6 +25,13 @@ on:
         description: 'Version shown in TestFlight (default: the version in app/package.json)'
         required: false
         type: string
+  push:
+    branches: [master]
+    paths:
+      - 'mobile/**'
+      - 'app/src/mobile/**'
+  schedule:
+    - cron: '17 8 * * *' # daily 08:17 UTC
   pull_request:
     paths:
       - 'mobile/**'
@@ -37,8 +50,40 @@ env:
   LEGATUM_ACCOUNTS_URL: ${{ vars.LEGATUM_ACCOUNTS_URL }}
 
 jobs:
+  changed:
+    name: Is there anything new to build?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      # Only the nightly run can be skipped: every other trigger is already a reason to build.
+      - name: Skip the nightly run when the game has not changed in the last day
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          for path in app crates mobile; do
+            count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits" \
+              -f sha="$GITHUB_SHA" -f since="$since" -f path="$path" -f per_page=1 --jq length)
+            if [ "$count" != "0" ]; then
+              echo "build=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "build=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=No iPhone build::Nothing under app/, crates/ or mobile/ changed since $since."
+
   web:
     name: Build the web version
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -57,7 +102,7 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -166,9 +211,10 @@ jobs:
 
   upload:
     name: Sign and upload to TestFlight
-    # Only a manual run from master signs and uploads. This job checks out nothing and installs nothing:
-    # it runs Apple's export tool on the archive from the job above, and nothing else sees the key.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    # Only a run on master signs and uploads (a merge, the nightly run or a manual run), never a pull request.
+    # This job checks out nothing and installs nothing: it runs Apple's export tool on the archive from the
+    # job above, and nothing else sees the key.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     needs: archive
     runs-on: macos-26
     timeout-minutes: 45

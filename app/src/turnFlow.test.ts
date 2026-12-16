@@ -338,8 +338,15 @@ it('skipped and unordered units return next turn, Sleep persists until another o
 it('a quick Return after an order is not undone by the delayed auto-advance', () => {
   vi.useFakeTimers();
   try {
-    const s = useGame.getState();
-    s.nextDecision(); s.nextDecision(); // the second unit, the last one needing orders
+    // The queue sweeps the map (sweep.ts), so answer the first unit and let the move-on reach the other one, the last
+    // needing orders, whatever their ids.
+    useGame.getState().nextDecision();
+    const first = useGame.getState().selection;
+    sleepSelected();
+    vi.advanceTimersByTime(200);
+    const last = useGame.getState().selection;
+    expect(last?.kind).toBe('unit');
+    expect(last).not.toEqual(first);
     sleepSelected();
     useGame.getState().nextDecision(); // Return within 120 ms: the idle city
     const city = useGame.getState().selection;

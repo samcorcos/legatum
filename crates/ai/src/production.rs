@@ -1186,11 +1186,7 @@ impl Planner<'_> {
     /// unit's upkeep is paid the same turn it completes). Re-check after every purchase
     /// this turn is decided, using existing units (never the one just bought).
     pub(crate) fn disband_if_this_turn_overspent(&mut self) {
-        // `gold_per_turn.total` already deducted upkeep for the units that existed at the
-        // start of this turn (`view.units`, unaffected by ctx mutations below); credit that
-        // back and charge the current count (after any disbands so far) plus this turn's
-        // purchases, so each disband is actually reflected instead of only comparing
-        // purchases against a fixed, stale income figure.
+        // Credit back start-of-turn upkeep so disbands and this turn's buys reflect live income.
         let original = self
             .view()
             .units
@@ -1382,10 +1378,7 @@ impl Planner<'_> {
         self.start_settler_on_growth(&mut tally);
         let mut cities: Vec<(usize, &CityView)> =
             self.ctx.own_cities.iter().copied().enumerate().collect();
-        // Scarce Oil goes to the highest-valued available use, regardless of which city
-        // happens to have the lower id. The ordinary option scorer compares aircraft, ground
-        // units and Research Labs in the same units; within_budget spends the city-order share
-        // of supply in this order (upgrades have already claimed their supply).
+        // Allocate scarce Oil to the highest-valued option across aircraft, ground, and Labs.
         let oil = legatum_core::resources::Resource::Oil;
         let spare_oil = self
             .view()
@@ -1983,10 +1976,7 @@ impl Planner<'_> {
                 + self.decisions.army_rush_extra
                 + i32::from(self.view().turn > self.decisions.rush_window_turn as u32);
         }
-        // Hard funds garrisons and a faction-sized field contingent instead of continually
-        // adding upkeep when no city is threatened. Visible threats restore the full quota;
-        // plan_victory can separately fund a quoted sequence that wins a public Army title.
-        // The opening reinforcement is handled before this routine production quota.
+        // Hard funds garrisons plus a faction-sized contingent at peace; threats restore quota.
         if self.difficulty == legatum_core::AiDifficulty::Hard
             && !self.ctx.threat.iter().any(|t| *t > 0)
         {
@@ -2695,10 +2685,7 @@ impl Planner<'_> {
         let unfunded_troop = matches!(chosen, Some(ProductionItem::Unit { unit })
             if self.faction == Faction::India && self.troop_unfunded(ci, c, unit));
         let chosen = if diwan_reserved || unfunded_troop {
-            // Keep the city working without ordering a second Diwan or an unfunded troop.
-            // The option that adds the most Gold wins this fallback; if no non-unit
-            // building or improvement remains and the idle bank is full, fall back to an
-            // idle project instead of leaving the city idle past the cap.
+            // Fallback: pick highest-Gold non-unit build (or idle project if none remains).
             let detail = c.detail.as_ref()?;
             detail
                 .options
@@ -3094,11 +3081,7 @@ impl Planner<'_> {
     }
 
     fn choose_item_inner(&self, ci: usize, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
-        // Anticipatory defense precedes a greedy opening's fixed Settler quota.
-        // Hard Rome's capital keeps pumping its initial melee stream through T35 (while
-        // <=2 cities and <6 army) unless an at-war rival military unit is actually within 4
-        // hexes (or a non-ally Spartan military unit is within 6 hexes of an unwalled capital),
-        // rather than diverting 12+ turns into a peacetime Archer + Walls.
+        // Anticipatory defense precedes Settler quotas; Hard Rome keeps its capital melee stream.
         let rome_capital_melee_stream = self.faction == Faction::Rome
             && self.hard_defense()
             && self.decisions.roman_founders > 0
@@ -3270,11 +3253,7 @@ impl Planner<'_> {
             {
                 return self.early_choice(item, "anticipatory defense: Mongol second defender");
             }
-            // Gene `neighbour_alarm`: with a shooter already here and no Walls to build, a
-            // conqueror's alarm larger than the local defence still asks for a defender
-            // rather than letting a Workshop or Market outvote it (Sparta 8.9.57: the
-            // Mongols built Workshops at T38 to T42 with an alarm of 122 to 142 against a
-            // local defence of 0 to 107; Almaliq fell at T59).
+            // Gene `neighbour_alarm`: prioritize a defender when a conqueror's alarm exceeds local defence.
             if self.decisions.neighbour_alarm > 0
                 && alarm > self.local_defense(c)
                 && (!self.mongol_horde() || tally.army < self.desired_army())
@@ -3900,10 +3879,7 @@ impl Planner<'_> {
         let value = self.item_base_value(ci, c, opt, &modern_tally) * combat_percent / 100 * weight
             / 100
             - self.german_industry_food_cost(c, opt);
-        // Apply the shared shooter need after modernization and other general
-        // weights. A base-value bonus can be discounted below the melee quota,
-        // and a quota can give a needed shooter zero, recreating the
-        // emergency/routine alternation even though both saw the same threat.
+        // Apply shared shooter need after modernization so routine and emergency agree.
         let value = match opt.item {
             ProductionItem::Unit { unit }
                 if self.difficulty == AiDifficulty::Hard
@@ -4047,7 +4023,12 @@ impl Planner<'_> {
                         && c.population < 2
                         && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0))
                         || (self.faction == Faction::Russia
-                            && c.population < 3
+                            && c.population
+                                < if self.difficulty == AiDifficulty::Hard {
+                                    2
+                                } else {
+                                    3
+                                }
                             && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
                     let russia_goal_push = if self.faction == Faction::Russia
                         && self.goal_pending()
@@ -4288,10 +4269,7 @@ impl Planner<'_> {
                     } else {
                         value
                     };
-                    // In a quiet opening, keep the capital's Settler queue ahead of routine
-                    // military and infrastructure quotas. The existing threat assessment and
-                    // siege gates above remain authoritative; Walls and emergency defence are
-                    // still selected through their normal production paths when danger appears.
+                    // Quiet opening: keep capital's Settler queue ahead of routine quotas.
                     let quiet_chain = peaceful_opening_chain
                         && t.settler_pipeline < self.decisions.settler_pipeline
                         && !local_siege;
@@ -4336,10 +4314,7 @@ impl Planner<'_> {
                     } else {
                         value
                     };
-                    // Value-based expansion opportunity cost for Hard India: when the Imperial
-                    // Diwan (+2 VP) is nearly unlocked or a mature core already has 6+ cities,
-                    // price the added Revenue Office / Diwan-delay burden smoothly rather than
-                    // imposing a hard city cap, so exceptional sites still clear the bar.
+                    // Hard India: price Revenue Office / Diwan delay smoothly on 6+ city cores.
                     let value = if value > 0
                         && self.faction == Faction::India
                         && self.difficulty == legatum_core::AiDifficulty::Hard
@@ -4477,16 +4452,32 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
-                    // it has a Granary unless it is threatened or the empire is short on defenders.
-                    if self.faction == Faction::Russia
+                    // Russia Mass Conscription: avoid draining small unimproved cities when safe.
+                    let russia_conscript_hold = self.faction == Faction::Russia
                         && opt.consumes_population
-                        && c.population <= 2
                         && !threatened
                         && self.ctx.threat[ci] == 0
-                        && !data::has_building(&d.buildings, BuildingKind::Granary)
-                        && t.army >= cities
-                    {
+                        && ((c.population <= 2
+                            && !data::has_building(&d.buildings, BuildingKind::Granary)
+                            && t.army >= cities)
+                            || (self.difficulty == AiDifficulty::Hard
+                                && t.army >= cities + 2
+                                && c.population <= 5
+                                && d.options.iter().any(|o| {
+                                    matches!(
+                                        o.item,
+                                        ProductionItem::Building {
+                                            building: BuildingKind::Granary
+                                                | BuildingKind::Mill
+                                                | BuildingKind::Library
+                                                | BuildingKind::Market
+                                                | BuildingKind::University
+                                                | BuildingKind::Bank
+                                                | BuildingKind::ResearchLab
+                                        }
+                                    )
+                                })));
+                    if russia_conscript_hold {
                         return 0;
                     }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
@@ -4624,11 +4615,7 @@ impl Planner<'_> {
                             UnitKind::Archer => -40,
                             _ => 0,
                         };
-                    // Ranged support can answer the bombardment that city strength cannot.
-                    // One melee garrison plus two shooters is a useful force; repeatedly
-                    // choosing the cheaper Spearman fills a numerical quota without it.
-                    // Hard Mongols has no Walls and loses its Keshig bow upon upgrading to
-                    // Knight+, so it also needs ranged garrisons once past the Keshig window.
+                    // Keep ranged garrisons (incl. Hard Mongols post-Keshig) against bombardment.
                     let mongol_keshig_window = self.mongol_horde()
                         && d.options.iter().any(|o| {
                             o.item
@@ -4654,11 +4641,7 @@ impl Planner<'_> {
                     {
                         return 3300 + kind_bonus;
                     }
-                    // An army target that always loses to another overdue building is
-                    // not a garrison minimum. Fund the missing defenders before optional
-                    // infrastructure, including troops already in city queues.
-                    // Gene `swiss_playbook`: walled cities need no troop; the two free
-                    // units stay the floor (`guarded`).
+                    // Fund missing garrison minimums before optional infrastructure (`swiss_playbook`: walled cities skip troops).
                     let minimum = if self.redoubt_garrison() {
                         self.troop_garrison_cities().max(data::FREE_MILITARY_UNITS)
                     } else {
@@ -4719,11 +4702,7 @@ impl Planner<'_> {
                         if !war_near && has_guard {
                             0
                         } else {
-                            // Never pick obsolete low-tier defenders over modern era units when
-                            // defending Constantinople, while keeping the bonus independent of
-                            // build turns so `60 / (60 + turns)` still prefers faster defenders.
-                            // Scale by a constant 4x so a threatened Constantinople prioritizes
-                            // training a modern defender over routine economy/wonder builds.
+                            // Prioritize modern defenders (4x) for threatened Constantinople without biasing build turns.
                             let ref_val = self.byz_capital_reference_unit_value(c).max(1);
                             let unit_val = legatum_core::army::fresh_value(self.faction, unit);
                             if unit_val * 100 >= ref_val * 70 {
@@ -4863,7 +4842,8 @@ impl Planner<'_> {
                 };
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
                 let rome_market_pivot = i32::from(
-                    (rome_hard || (hard && self.faction == Faction::Sparta))
+                    (rome_hard
+                        || (hard && matches!(self.faction, Faction::Sparta | Faction::Russia)))
                         && cities >= 3
                         && !threatened
                         && matches!(building, B::Market | B::Bank)
@@ -4893,7 +4873,9 @@ impl Planner<'_> {
                                     .rule_on(legatum_core::experiments::FactionRule::RussiaZemstvo)
                             {
                                 // Zemstvo gives +4 Food and +1 Production, fueling Mass Conscription.
-                                if d.yields.total.food - 2 * c.population < 5 {
+                                if self.difficulty == legatum_core::AiDifficulty::Hard {
+                                    320 + k.economy * 3 + k.expansion
+                                } else if d.yields.total.food - 2 * c.population < 5 {
                                     240 + k.economy * 3 + k.expansion
                                 } else {
                                     140 + k.economy * 2
@@ -4905,11 +4887,7 @@ impl Planner<'_> {
                             }
                         }
                         BuildingKind::Forge | BuildingKind::Factory => {
-                            // Industry must earn back its construction before it can fund
-                            // the next investment. Use the same 30-turn planning horizon
-                            // as choose_item, and the quoted marginal yield (including
-                            // India's distance penalty), rather than a flat upgrade bonus.
-                            // plan_victory can still buy production for an immediate title.
+                            // Price industry over the 30-turn horizon using quoted marginal yield.
                             let gain = self
                                 .view()
                                 .research
@@ -4931,10 +4909,7 @@ impl Planner<'_> {
                                             .max(0)
                                     },
                                 );
-                            // The supply it uses is spare (an option without it is removed), so
-                            // its yield costs no one anything: priority by Production gained.
-                            // A city whose growth has stalled feeds itself first (the same
-                            // test as Mill).
+                            // Spare supply is valued by Production gained unless city growth has stalled.
                             let supply = if threatened || d.yields.total.food - 2 * c.population < 4
                             {
                                 0
@@ -5561,6 +5536,19 @@ impl Planner<'_> {
                 150,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
+            + class(
+                self.faction == Faction::Russia
+                    && self.difficulty == AiDifficulty::Hard
+                    && unit == UnitKind::Cavalry
+                    && self.rule_on(legatum_core::experiments::FactionRule::RussiaCossack),
+                220,
+            )
+            + class(
+                self.faction == Faction::Russia
+                    && self.difficulty == AiDifficulty::Hard
+                    && data::is_aircraft(unit),
+                160,
+            )
     }
 
     /// Whether `unit` is our Chariot Archer (Egypt's Archer with its rule on).
@@ -5647,10 +5635,7 @@ impl Planner<'_> {
     /// Current rules have permanent war. Count successful purchases in the owner view,
     /// not brain memory, so loading a save never resets this budget.
     pub(crate) fn military_purchase_available(&self) -> bool {
-        // Permanent war can span the whole game and several cities. Bound optional
-        // reinforcements and title investments so the opening cannot spend everything,
-        // but renew the allowance with time: a lifetime cap left later treasuries idle.
-        // One more purchase per 50 Standard turns.
+        // Bound optional purchases but renew +1 per 50 Standard turns in long wars.
         let base = if self.knobs.military >= 70 { 6 } else { 4 };
         let cap = base + self.view().turn / 50;
         let pending = self
@@ -5801,10 +5786,7 @@ impl Planner<'_> {
             {
                 continue;
             }
-            // Walls under way are the city's durable answer: finish them with Production,
-            // never swap them for a unit (gene `keep_walls`; playtest
-            // 8.4: a Byzantium capital swapped Walls at 86 of 91 Production for an Archer it
-            // never finished, and fell three turns later).
+            // Finish Walls under way instead of swapping for a unit (gene `keep_walls`).
             if self.hard_defense()
                 && self.decisions.keep_walls > 0
                 && let Some(ProductionItem::Building { building }) = d.producing
@@ -5815,10 +5797,7 @@ impl Planner<'_> {
             // Preserve an adequate defender under construction, a troop due next turn (#1262), and
             // a city investment finishing now unless the city is forecast to fall this turn.
             let falls = self.defense_risk(c, None).falls;
-            // A Settler well under way is finished, not swapped: it cost a citizen and most of
-            // its Production, and a swapped one waits for the next quiet turn (gene
-            // `keep_settler`; playtest 8.4 swapped one at 80 of 163 for a Spearman). Only a city
-            // that is forecast to fall, or has a hostile armed unit within two hexes, gives it up.
+            // Finish a committed Settler unless the city falls or a foe is within two hexes (`keep_settler`).
             if self.keep_committed_settler(c) {
                 continue;
             }
@@ -5913,10 +5892,7 @@ impl Planner<'_> {
                         std::cmp::Reverse(o.item),
                     )
                 });
-            // A troop under way that finishes no later than the replacement is kept: banked
-            // Production stays with its item, so a swap for a slower shooter delays both (#1262,
-            // recorded Lahore: Spearman at 38 of 80 swapped for an Archer, swapped back, neither
-            // finished before the capture). A fresh troop with nothing banked still yields.
+            // Keep a troop under way with banked Production that finishes no later than the replacement (#1262).
             let keep_current = best.is_some_and(|opt| {
                 d.producing.is_some_and(is_military_unit)
                     && d.production_stored > 0
@@ -6055,10 +6031,7 @@ impl Planner<'_> {
                     })
                     .collect();
                 choices.sort();
-                // The city absorbs attacks while it has HP (Civ 6): a garrison cannot spare
-                // it damage, but it must be beaten before the city is captured, and a ranged
-                // one shoots every turn in safety. Buy one that survives the projected
-                // attacks (or at least saves a falling city), preferring a shooter.
+                // Buy a garrison that survives projected attacks (or extends hold), preferring a shooter.
                 let mut best = None;
                 for (cost, unit, item) in choices {
                     let after =
@@ -6101,10 +6074,7 @@ impl Planner<'_> {
                     return true;
                 }
             }
-            // A melee garrison cannot answer repeated bombardment of its city. Buy
-            // ranged relief into an engine-quoted free spawn tile when local shooters
-            // cannot match the visible pressure. Defense uses an upkeep budget, not
-            // the lifetime allowance for optional Army-title purchases.
+            // Buy ranged relief into a free spawn tile when local shooters cannot match bombardment.
             let ranged_pressure: i32 = self
                 .ctx
                 .threat_units
@@ -6763,7 +6733,14 @@ impl Planner<'_> {
                     let ProductionItem::Unit { unit } = o.item else {
                         continue;
                     };
-                    if !is_military_unit(o.item) || o.buy_block.is_some() {
+                    if !is_military_unit(o.item)
+                        || o.buy_block.is_some()
+                        || (self.faction == Faction::Russia
+                            && self.difficulty == AiDifficulty::Hard
+                            && o.consumes_population
+                            && !exposed
+                            && c.population <= 4)
+                    {
                         continue;
                     }
                     let Some(cost) = o.buy_cost.filter(|c| *c > 0) else {

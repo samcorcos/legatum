@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Legatum desktop: three layouts</title>
+<link rel="stylesheet" href="proto.css"></head><body>
+<div class="bar0"><h1>Legatum desktop: three layouts to compare</h1><span style="font-size:12px;opacity:.85">Static mock at 1000×600 over captures of the live map (turn 203, Switzerland). Same game state in every column; only the layout differs.</span></div>
+<div id="app"></div>
+<script src="kit.js"></script>
+<script>
+const alarm=(st)=>`<div class="alarm" style="${st}">${mi('ui-alert',15)}Lucerne under attack · falls in 4 turns</div>`;
+const reach=`<svg class="ov" viewBox="0 0 1000 600"></svg>`;
+// ── A: Civ frame ──
+const aTop=`<div class="a-top"><div>${mi('yield-gold',15,'gold')}<b>1,226</b><span class="green">+38</span></div><div>${mi('yield-science',15,'sci')}<b>+50</b></div>
+ <div>${img('resources/iron-32.png','','width:18px')}<b>2</b>&nbsp;${img('resources/niter-32.png','','width:18px')}<b class="red">0</b>&nbsp;${img('resources/oil-32.png','','width:18px')}<b>5</b></div>
+ <div>${img('unlocks/building-stockexchange-64.png','','width:22px')}<span>Electricity</span><b>5 turns</b>${meter(52)}${K('T')}</div><span class="grow"></span>
+ <div class="r"><span class="serif" style="font-size:16px">1932 AD</span><span class="mut">Turn 203</span></div><div class="r">${g('menu')}</div></div>`;
+const aHeads=`<div class="a-heads">${EMP.map(e=>`<div class="h ${e[2]?'me':''}">${pt(e[0],32)}${e[1]}</div>`).join('')}</div>`;
+const aMm=`<div class="a-mm"><div class="tabs"><span class="on">Default</span><span>Settle</span><span>Yields ${K('Y')}</span></div><div class="mm"></div></div>`;
+const aTurn=(n='Field Cannon')=>`<div class="a-turn"><small>Next of 4 ${K('Return')}</small><b>${n}</b></div>`;
+const aNotes=`<div class="a-notes"><div class="al"><span class="ic" style="background:var(--bad);color:#fff">${mi('ui-alert',15)}</span>Lucerne under attack</div><div>${pt('sparta',26)}Sparta offers Peace</div><div><span class="ic">${img('unlocks/building-walls-64.png','','width:24px')}</span>Thun finished Castle</div></div>`;
+const aUnit=`<div class="a-unit"><img src="${unit('field-cannon',256)}"><h2>Field Cannon<small>Ranged · Level 1</small></h2>
+ <div class="stats">${meter(100)}<b>100</b>${pips(2)}${st('fortify','',37)}${st('unit-archer','','48 · range 2')}</div>
+ <div class="acts"><div class="act pri">${mi('unit-archer',20)}${K('R')}</div><div class="act">${mi('mark-move',20)}${K('M')}</div><div class="act">${mi('fortify',20)}${K('F')}</div><div class="act">${mi('mark-skip',20)}${K('␣')}</div><div class="act">${mi('ui-trend-up',20)}${K('U')}</div><div class="act">${g('more')}</div></div></div>`;
+const brow=(art,n,sub,t,c='')=>`<div class="brow ${c}">${img(art)}<span><b>${n}</b><small>${sub}</small></span><span class="t">${t}</span></div>`;
+const aCity=`<div class="a-city"><header><h2>Thun</h2><span class="mut">Capital · population 15 · grows in 3 turns</span><div class="ylds">${st('yield-food','food','+19')}${st('yield-production','prod','19')}${st('yield-gold','gold','16')}${st('yield-science','sci','14')}</div></header>
+ <div class="now">${img('unlocks/building-walls-64.png')}<span><b>Castle</b><br><span class="mut">25 of 240 · 12 turns</span></span><span class="grow"></span><span class="btn quiet">Buy 430</span></div>
+ <div class="list">${brow('units/rifleman-64.png','Rifleman','Melee line','4 turns')}${brow('units/howitzer-64.png','Howitzer','Needs Steel','Not yet','off')}${brow('units/settler-64.png','Settler','Founds a city','3 turns')}${brow('unlocks/building-university-64.png','University','+6 Science','9 turns')}${brow('unlocks/building-stockexchange-64.png','Stock Exchange','+8 Gold','11 turns')}${brow('unlocks/building-factory-64.png','Factory','+6 Production','10 turns')}${brow('unlocks/building-airdefence-64.png','Air Defence','Shoots at aircraft','7 turns')}</div>
+ ${aTurn('Field Cannon')}</div>`;
+// ── B: Console ──
+const bHeadsIn=`<div class="b-heads">${EMP.map(e=>`<div class="h ${e[2]?'me':''}">${pt(e[0],24)}<em>${e[1]}</em></div>`).join('')}</div>`;
+const bTop=`<div class="b-top">${mi('yield-gold',14,'gold')}<b>1,226</b><span class="green">+38</span><span class="sep"></span>${mi('yield-science',14,'sci')}<b>+50</b><span class="sep"></span>
+ <span class="res">${img('resources/iron-32.png')}<b>2</b>${img('resources/niter-32.png')}<span class="short">0</span>${img('resources/oil-32.png')}<b>5</b></span><span class="sep"></span>
+ ${img('unlocks/building-stockexchange-64.png','','width:20px')}<span>Electricity <b>5 turns</b></span>${meter(52)}${K('T')}<span class="grow"></span>${bHeadsIn}<span class="sep"></span>${g('menu',16)}</div>`;
+const bHeads='';
+const bMm=`<div class="mmw"><div class="lens"><span>Lens: Default ${K('L')}</span></div><div class="mm"></div></div>`;
+const bTurn=(n='Field Cannon',s='Next of 4')=>`<div class="turn"><small>${s} ${K('Return')}</small><b>${n}</b><span class="date">1932 AD · Turn 203</span></div>`;
+const bIdle=`<div class="mid"><div class="q-h">This turn<small>4 decisions</small><small style="text-decoration:underline">Last report</small></div>
+ <div class="qchip al">${img('cities/ancient-city-64.png')}<span><small>City under attack</small><b>Lucerne</b></span></div>
+ <div class="qchip on">${img('units/field-cannon-64.png')}<span><small>Unit needs orders</small><b>Field Cannon</b></span></div>
+ <div class="qchip">${pt('sparta',38)}<span><small>Offer · reply by 205</small><b>Sparta: Peace</b></span></div>
+ <div class="qchip" style="border-style:dashed"><span><small>and</small><b>1 more</b></span></div></div>`;
+const cact=(ic,l,k,c='')=>`<div class="cact ${c}">${ic}${l}${k?K(k):''}</div>`;
+const bUnit=`<div class="mid"><img class="c-port" src="${unit('field-cannon',256)}"><div class="c-id"><h2>Field Cannon</h2><small>Ranged · Level 1 · Switzerland</small>
+ <div class="stats" style="grid-template-columns:auto"><span>${meter(100)} <b>100</b> &nbsp; ${pips(2)}</span><span>${st('fortify','','37')} &nbsp; ${st('unit-archer','','48 · range 2')}</span></div></div>
+ <div class="c-acts">${cact(mi('unit-archer',22),'Shoot','R','pri')}${cact(mi('fortify',22),'Fortify','F')}${cact(mi('mark-skip',22),'Skip turn','␣')}${cact(mi('ui-trend-up',22),'Upgrade<br>needs Steel','U','off')}${cact(g('more',22),'More','')}</div></div>`;
+const card=(art,n,a,b,c='')=>`<div class="card ${c}">${img(art)}<b>${n}</b><span class="c">${a}<span class="mut">${b}</span></span></div>`;
+const bShelf=`<div class="shelf"><div class="tabs"><span class="on">Units</span><span>Buildings</span><span>Wonders</span><span class="grow"></span><span>${mi('yield-gold',13,'gold')} <b>1,226</b> to spend · Shift+click to queue</span></div>
+ <div class="cards">${card('units/rifleman-128.png','Rifleman','4 turns','')}${card('units/reislaufer-128.png','Reisläufer','5 turns','')}${card('units/howitzer-128.png','Howitzer','Needs Steel','','off')}${card('units/settler-128.png','Settler','3 turns','')}${card('units/scout-128.png','Scout','1 turn','')}${card('units/infantry-128.png','Infantry','Not yet','','off')}</div></div>`;
+const bCity=`<div class="mid"><div class="c-id"><h2>Thun</h2><small>Capital · population 15 · grows in 3 turns</small><div class="stats">${st('yield-food','food','+19')}${st('yield-production','prod','19')}${st('yield-gold','gold','16')}${st('yield-science','sci','14')}</div></div>
+ <div class="qchip on" style="height:64px">${img('unlocks/building-walls-64.png')}<span><small>Building · 25 of 240</small><b>Castle</b> · 12 turns<br>${meter(10)}</span></div>
+ <div class="qchip" style="height:64px;border-style:dashed"><span><small>Next in queue</small><b>Empty</b></span></div>
+ <div class="c-acts">${cact(mi('yield-gold',22),'Buy<br>430','B')}${cact(mi('mark-found',22),'Buy a tile','')}${cact(mi('mark-autofire',22),'Automate','I')}</div></div>`;
+// ── C: Floating instruments ──
+const cTop=`<div class="fl plq" style="left:8px;top:8px">${mi('yield-gold',15,'gold')}<b>1,226</b><span class="green">+38</span><span class="sep"></span>${mi('yield-science',15,'sci')}<b>+50</b></div>
+ <div class="fl plq" style="left:196px;top:8px">${img('resources/iron-32.png','r')}<b>2</b>${img('resources/niter-32.png','r')}<b class="red">0</b>${img('resources/oil-32.png','r')}<b>5</b></div>
+ <div class="fl plq" style="left:334px;top:8px">${img('unlocks/building-stockexchange-64.png','','width:22px')}Electricity <b>5 turns</b>${meter(52)}</div>
+ <div class="fl c-race">${EMP.map(e=>`<div class="h ${e[2]?'me':''}">${pt(e[0],30)}<em>${e[1]}</em></div>`).join('')}</div><div class="fl med" style="right:8px;top:8px">${g('menu')}</div>`;
+const cMm=`<div class="fl c-mm mm"></div><div class="fl med" style="left:196px;bottom:8px">${g('layers')}</div>`;
+const cTurn=`<div class="fl c-tt"><div><b>203</b><small>turn</small></div><em class="badge al">4</em></div><div class="fl c-next">${img('units/field-cannon-64.png')}<span><small>Next ${K('Return')}</small><b>Field Cannon</b></span></div>`;
+const orb=(ic,l,k,c='')=>`<div class="orb ${c}"><u>${ic}${k?K(k):''}</u>${l}</div>`;
+const cUnit=`<div class="fl c-tray" style="left:472px"><img src="${unit('field-cannon',256)}" style="width:84px;height:104px;object-fit:contain;margin:-34px 0 -6px -6px;filter:drop-shadow(0 2px 3px rgba(43,36,25,.4))"><div class="c-id"><h2>Field Cannon</h2>
+ <div class="stats" style="grid-template-columns:auto"><span>${meter(100)} <b>100</b> &nbsp;${pips(2)}</span><span>${st('fortify','',37)} &nbsp; ${st('unit-archer','','48 · range 2')}</span></div></div>
+ ${orb(mi('unit-archer',20),'Shoot','R','pri')}${orb(mi('fortify',20),'Fortify','F')}${orb(mi('mark-skip',20),'Skip','␣')}${orb(g('more',20),'More','')}</div>`;
+const cCity=`<div class="fl c-tray" style="left:472px;flex-direction:column;align-items:stretch;gap:8px;width:456px"><div style="display:flex;align-items:center;gap:14px"><div class="c-id"><h2>Thun</h2></div><span class="ylds" style="margin:0">${st('yield-food','food','+19')}${st('yield-production','prod','19')}${st('yield-gold','gold','16')}${st('yield-science','sci','14')}</span><span class="grow"></span><span class="mut"><b style="color:var(--ink)">Castle</b> · 12 turns</span></div>
+ <div class="cards">${card('units/rifleman-128.png','Rifleman','4 turns','')}${card('units/reislaufer-128.png','Reisläufer','5 turns','')}${card('units/howitzer-128.png','Howitzer','Needs Steel','','off')}${card('units/settler-128.png','Settler','3 turns','')}${card('unlocks/building-university-64.png','University','9 turns','')}</div></div>`;
+
+const dRail=`<div class="rail"><div class="tabs"><span class="on">Units</span><span>Buildings</span><span>Wonders</span><span class="grow"></span><span class="mut" style="font-weight:500">Shift+click queues</span></div>
+ <div class="list">${brow('units/rifleman-64.png','Rifleman','Melee line · beats mounted','4 turns','on')}${brow('units/reislaufer-64.png','Reisläufer','Melee line · only Switzerland','5 turns')}${brow('units/howitzer-64.png','Howitzer','Needs Steel','Not yet','off')}${brow('units/settler-64.png','Settler','Founds a city','3 turns')}${brow('units/scout-64.png','Scout','Explores','1 turn')}${brow('units/musketman-64.png','Musketman','Ranged','3 turns')}${brow('units/infantry-64.png','Infantry','Needs Replaceable Parts','Not yet','off')}${brow('units/field-cannon-64.png','Field Cannon','Ranged · hits Walls','6 turns')}${brow('units/pikeman-64.png','Pikeman','Melee line','2 turns')}</div>
+ <div class="foot">${mi('yield-gold',13,'gold')}<b style="color:var(--ink)">1,226</b> to spend<span class="grow"></span>Buy a tile · Automate ${K('I')}</div></div>
+ <div class="hov nochrome" style="right:292px;top:74px"><h4>Rifleman</h4><span class="mut">Melee line. Beats mounted units; weak to ranged.</span><div class="ln"><span>Strength</span><b>42</b></div><div class="ln"><span>Moves</span><b>2</b></div><div class="ln"><span>Cost</span><b>${mi('yield-production',12,'prod')} 76 · 4 turns</b></div><div class="ln"><span>Buy now</span><b>${mi('yield-gold',12,'gold')} 133</b></div><div class="ln"><span>Upkeep</span><b>3 Gold a turn</b></div></div>`;
+const dCity=`<div class="mid"><div class="c-id"><h2>Thun</h2><small>Capital · population 15 · grows in 3 turns</small><div class="stats">${st('yield-food','food','+19')}${st('yield-production','prod','19')}${st('yield-gold','gold','16')}${st('yield-science','sci','14')}</div></div>
+ <div class="qchip on" style="height:64px">${img('unlocks/building-walls-64.png')}<span><small>Building · 25 of 240</small><b>Castle</b> · 12 turns<br>${meter(10)}</span></div>
+ <div class="qchip" style="height:64px;border-style:dashed"><span><small>Next in queue</small><b>Empty</b></span></div>
+ <div class="c-acts">${cact(mi('yield-gold',22),'Buy<br>430','B')}</div></div>`;
+const V=[
+ ['D','Console with a build rail (recommended)','B’s console for the turn and for units, A’s production list for cities. The list has room to say what each thing does, and hovering a row shows the numbers beside it.',
+  [bTop+`<div class="console">${bMm}${bIdle}${bTurn()}</div>`, bTop+`<div class="console">${bMm}${bUnit}${bTurn('Bern: choose a build','Next of 3')}</div>`, bTop+dRail+`<div class="console">${bMm}${dCity}${bTurn()}</div>`]],
+ ['A','Civ frame','Bars and docked panels in Civ 6’s places: yields along the top, leaders top right, minimap bottom left, unit panel and the turn button bottom right, the city’s production list down the right edge.',
+  [aTop+aHeads+aMm+aNotes+aTurn(), aTop+aHeads+aMm+aUnit+aTurn('Bern: choose a build'), aTop+aMm+aCity]],
+ ['B','Console','One bar along the foot, as in Humankind, Old World and most strategy games: minimap, then whatever is selected, then the turn button. With nothing selected it lists this turn’s decisions. Nothing else is docked and nothing ever moves.',
+  [bTop+bHeads+`<div class="console">${bMm}${bIdle}${bTurn()}</div>`, bTop+bHeads+`<div class="console">${bMm}${bUnit}${bTurn('Bern: choose a build','Next of 3')}</div>`, bTop+bHeads+bShelf+`<div class="console">${bMm}${bCity}${bTurn()}</div>`]],
+ ['C','Floating instruments','The phone design’s desktop sibling, blank sheet: no bars at all. Small paper instruments float at Civ’s corners and the selection is a tray at the foot.',
+  [cTop+cMm+cTurn+alarm('left:50%;top:52px;transform:translateX(-50%)'), cTop+cMm+cTurn+cUnit, cTop+cMm+cTurn+cCity]],
+];
+const S=[['Your turn, nothing selected','m-t203-1000-idle',75],['Unit selected','m-t203-1000-unit',65],['City selected','m-t203-1000-city',55]];
+document.getElementById('app').innerHTML=V.map(v=>`<div class="grp">${v[0]}. ${v[1]}<small>${v[2]}</small></div><div class="row">${v[3].map((h,i)=>`<div class="cell"><h3>${S[i][0]}</h3><div class="desk" data-id="${v[0]}${i}" data-floor="${S[i][2]}" style="background-image:url(maps/${S[i][1]}.jpg)">${h}</div><p><span class="pct" data-pct></span></p></div>`).join('')}</div>`).join('');
+const only=new URLSearchParams(location.search).get('only');
+if(only){document.body.classList.add('only');for(const c of document.querySelectorAll('.cell'))if(c.querySelector('.desk').dataset.id!==only)c.remove();for(const r of document.querySelectorAll('.grp'))r.remove();}
+addEventListener('load',()=>setTimeout(measure,300));
+</script></body></html>

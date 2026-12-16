@@ -662,6 +662,7 @@ fn refine_diplomacy(
             | Faction::Aztecs
             | Faction::Switzerland
             | Faction::Germany
+            | Faction::Russia
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -989,9 +990,14 @@ fn refine_gold_spending(
                         | Faction::Aztecs
                         | Faction::Germany
                         | Faction::Sparta
+                        | Faction::Russia
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
+                    || (faction == Faction::Russia
+                        && opt.consumes_population
+                        && c.population <= 4
+                        && c.hp >= c.max_hp)
                     || ((is_swiss || use_fresh_mil)
                         && data::unit_era_tier(unit) + 1 < view.era_of(me))
                     || (faction == Faction::Rome
