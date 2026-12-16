@@ -53,6 +53,7 @@ pub struct Collector {
     settler_captures: u64,
     promotions: BTreeMap<u8, u64>,
     turn_50: Option<Turn50Snapshot>,
+    balance: Vec<BalanceRow>,
     faction_goal_turns: BTreeMap<u8, u32>,
     capital_vp_turns: Vec<(u8, u32)>,
     capture_objective_turns: Vec<(u8, u32)>,
@@ -116,6 +117,64 @@ pub struct CityCombatTelemetry {
 
 /// A siege with no hit on the city tile for this many turns is over.
 const SIEGE_GAP_TURNS: u32 = 5;
+
+/// Turns between rows of `GameTelemetry::balance`.
+const BALANCE_EVERY: u32 = 5;
+
+/// One empire in one `BalanceRow`: the fields an uploaded game's telemetry carries, so
+/// `tools/sim/diplomacy_metrics.py` reads simulated and uploaded games the same way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BalanceEmpire {
+    pub player: u8,
+    pub team: u8,
+    pub alive: bool,
+    pub vp: u32,
+    pub cities: u32,
+    pub population: i32,
+    pub science: i32,
+    pub gold: i32,
+    pub army_strength: i32,
+    pub techs: u32,
+    /// Living players of other teams this empire is at War with.
+    pub wars: Vec<u8>,
+}
+
+/// Every empire's public standing after one resolved turn (diplomacy system measure, #2071).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BalanceRow {
+    pub turn: u32,
+    pub players: Vec<BalanceEmpire>,
+}
+
+fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
+    let last = |series: &[i32]| series.last().copied().unwrap_or(0);
+    let players = state
+        .players
+        .iter()
+        .map(|p| {
+            let h = state.history.empires.get(usize::from(p.id.0));
+            BalanceEmpire {
+                player: p.id.0,
+                team: state.team_of(p.id).0,
+                alive: p.alive,
+                vp: h.and_then(|h| h.vp.last().copied()).unwrap_or(0),
+                cities: h.and_then(|h| h.cities.last().copied()).unwrap_or(0),
+                population: h.map_or(0, |h| last(&h.population)),
+                science: h.map_or(0, |h| last(&h.science)),
+                gold: h.map_or(0, |h| last(&h.gold)),
+                army_strength: h.map_or(0, |h| last(&h.army)),
+                techs: h.and_then(|h| h.techs.last().copied()).unwrap_or(0),
+                wars: state
+                    .players
+                    .iter()
+                    .filter(|q| q.alive && p.alive && q.id != p.id && state.at_war(p.id, q.id))
+                    .map(|q| q.id.0)
+                    .collect(),
+            }
+        })
+        .collect();
+    BalanceRow { turn, players }
+}
 
 impl Collector {
     pub fn new() -> Self {
@@ -555,6 +614,9 @@ impl Collector {
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.holds.observe_resolved_turn(resolved_turn);
+        if resolved_turn.is_multiple_of(BALANCE_EVERY) {
+            self.balance.push(balance_row(resolved_turn, state));
+        }
         self.goal_cities.observe_resolved_turn(resolved_turn, state);
         self.borders.observe_resolved_turn(resolved_turn, state);
         self.barbarians.observe_state(resolved_turn, state);
@@ -977,6 +1039,7 @@ impl Collector {
             elimination_count: elimination_count as u64,
             final_scores: FinalScores::of(state),
             turn_50: self.turn_50.clone(),
+            balance: self.balance.clone(),
             faction_goal_turns: self.faction_goal_turns.clone(),
             capital_vp_turns: self.capital_vp_turns.clone(),
             capital_capture_objective_stacks: self
@@ -1301,6 +1364,10 @@ pub struct GameTelemetry {
     /// Final observed state; only finished games enter the terminal-score aggregates.
     pub final_scores: FinalScores,
     pub turn_50: Option<Turn50Snapshot>,
+    /// Every empire's standing and wars, one row per `BALANCE_EVERY` resolved turns. Empty on
+    /// older reports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub balance: Vec<BalanceRow>,
     /// First resolved scoring turn to award each player their permanent goal.
     #[serde(default)]
     pub faction_goal_turns: BTreeMap<u8, u32>,

@@ -169,6 +169,10 @@ faction_rules! {
     // Inca empire-wide rough-terrain mobility (rules 157, #2000): all non-barbarian Inca units
     // spend 1 move to enter Hills or Forest (preserving roads, Coast, bridges, and river costs).
     IncaTerrainMobility => ("inca_terrain_mobility", Inca, Strength),
+    // Russia's starting capital begins at population 2 (rules 159, #2080): Mass Conscription
+    // needs population 2 to train a land military unit, so a population-1 start left only a
+    // Granary or a Scout on turn 1 (`game::try_new_game`). Later cities still found at 1.
+    RussiaStartPopulation => ("russia_start_population", Russia, Strength),
 }
 
 impl FactionRule {

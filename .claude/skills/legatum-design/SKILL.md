@@ -28,6 +28,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 - **No exceptions for edge cases** (user, 2026-10-20); a faction exception the player cannot see is a bug.
 - **No arbitrary caps, no tech boosts, no hard era cutovers** (user, 2026-10-17, 2026-10-09).
 - **Every VP is a trade-off, and an Age card is a price that leaves the payer exposed** (2026-10-20; restated 2026-12-05, superseding the 2026-11-13 "never bought with Gold or Production alone" rule). The test for a card is the engine-builder choice: invest in the engine, or run it for points. A card must never be met by accident (holding totals, ordinary fighting), must be paid by an explicit order, and must cost enough to put the payer in a compromising position: not certain defeat, but real risk of being conquered if too many are paid. Scale costs with the Age. A production-only monument card is rejected: a world wonder already is that card.
+- **Game length for AI and diplomacy changes** (maintainer, 2026-12-16, #2075): 250 to 300 turns is the target, so a change that lengthens games but keeps them in the 250 range passes; "longer than today" is not a limit.
 - **Game length:** the target is about 250 turns, with a calendar year beside the turn reaching about 2026 at turn 250; a win near turn 120 is a pacing failure; before adding a VP source show what it does to the end turn (user, 2026-11-11, 2026-11-14).
 - **Mid-late game must not be boring;** research is its core (user, 2026-10-09).
 

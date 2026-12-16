@@ -154,8 +154,9 @@ pub fn unit_with_id(
 
 /// Start a new game: generate the planet, found each capital, place the starting units, reveal the start.
 ///
-/// Each empire starts with `data::START_GOLD`, a population-1 capital on its start hex,
-/// then its two starting units (a Scout and a Spearman; Horseman for the Mongols; Warak'aq for
+/// Each empire starts with `data::START_GOLD`, a population-1 capital on its start hex
+/// (population 2 for Russia unless `RussiaStartPopulation` is off, its second tile claimed as
+/// growth claims it), then its two starting units (a Scout and a Spearman; Horseman for the Mongols; Warak'aq for
 /// the Inca) on the first two passable neighbors in hex order.
 pub fn new_game(setup: &GameSetup) -> GameState {
     try_new_game(setup).unwrap_or_else(|e| panic!("{e}"))
@@ -180,6 +181,17 @@ pub fn starting_units(
         UnitKind::Spearman
     };
     [UnitKind::Scout, military]
+}
+
+/// Whether this faction's starting capital begins at population 2: Russia, whose Mass
+/// Conscription needs population 2 to train any land military unit, unless
+/// `RussiaStartPopulation` is off. Cities founded later start at 1 as usual.
+pub fn starts_at_population_2(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+) -> bool {
+    faction == Faction::Russia
+        && !rules.rule_off(crate::experiments::FactionRule::RussiaStartPopulation)
 }
 
 /// Construct a game from an untrusted setup without panicking on impossible maps.
@@ -220,6 +232,11 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
             false,
             &mut events,
         );
+        if starts_at_population_2(rules, state.player(owner).faction) {
+            // As a city grows: one more population, and its new tile claimed at once.
+            state.cities.get_mut(&city).expect("capital").population = 2;
+            crate::rules::cities::settle_territory(&mut state, city, &mut events);
+        }
         state
             .history
             .chronicle
@@ -390,7 +407,13 @@ mod tests {
             let state = new_game(&setup);
             let capital = state.capital_of(PlayerId(0)).unwrap();
             assert_eq!(capital.pos, starts[0], "{faction:?}");
-            assert_eq!(capital.population, 1, "{faction:?}");
+            let population = if faction == Faction::Russia { 2 } else { 1 };
+            assert_eq!(capital.population, population, "{faction:?}");
+            assert_eq!(
+                capital.grown_tiles.len(),
+                population as usize - 1,
+                "{faction:?}"
+            );
             assert!(capital.original_capital, "{faction:?}");
             assert!(
                 state

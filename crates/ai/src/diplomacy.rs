@@ -507,6 +507,68 @@ impl Planner<'_> {
         teams.into_iter().collect()
     }
 
+    /// Gene `runaway_economy`: the economic runaway read from public numbers only. A living
+    /// team other than ours and not our ally, with at least 5 cities per member, as many cities
+    /// as any other living team and a public economy of at least the gene's percent of the next
+    /// richest living team's. Needs three living teams: with two there is nobody to side with.
+    pub(crate) fn economic_runaway(&self) -> Option<TeamId> {
+        let percent = i64::from(self.decisions.runaway_economy);
+        if percent <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
+            return None;
+        }
+        let v = self.view();
+        let mut teams: std::collections::BTreeMap<TeamId, (i64, u32, u32)> = Default::default();
+        for p in v.players.iter().filter(|p| p.alive) {
+            let t = teams.entry(p.team).or_default();
+            t.0 += i64::from(p.economy.max(0));
+            t.1 += p.cities;
+            t.2 += 1;
+        }
+        if teams.len() < 3 {
+            return None;
+        }
+        let (&team, &(economy, cities, members)) = teams
+            .iter()
+            .max_by_key(|(t, x)| (x.0, std::cmp::Reverse(**t)))?;
+        let others = || teams.iter().filter(|(t, _)| **t != team).map(|(_, x)| *x);
+        let next_economy = others().map(|x| x.0).max().unwrap_or(0);
+        let most_cities = others().map(|x| x.1).max().unwrap_or(0);
+        let allied = v
+            .diplomacy
+            .relations
+            .iter()
+            .any(|r| r.between(v.team, team) && r.state == RelationState::Alliance);
+        (team != v.team
+            && !allied
+            && cities >= 5 * members
+            && cities >= most_cities
+            && economy * 100 >= percent * next_economy.max(1))
+        .then_some(team)
+    }
+
+    /// Gene `settle_for_runaway`: what ending a live war with `enemy` is worth because the war
+    /// that matters is with a rival leader (`rival_leader_pull`'s leaders). None when the gene
+    /// is off, no such leader exists, or `enemy` is that leader's ally (a Peace with it frees
+    /// nothing against the leader).
+    pub(crate) fn settle_pull(&self, enemy: TeamId) -> Option<i32> {
+        let gene = self.decisions.settle_for_runaway;
+        if gene <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
+            return None;
+        }
+        let v = self.view();
+        if !v.teams_at_war(v.team, enemy) {
+            return None;
+        }
+        let allied_with = |t: TeamId| {
+            v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.between(enemy, t) && r.state == RelationState::Alliance)
+        };
+        let pull = self.rival_leader_pull_where(enemy, |t| !allied_with(t));
+        (pull > 0).then_some(gene * pull / 20)
+    }
+
     /// Public city counts plus a recent declared war identify a locally expanding
     /// aggressor before VP alone reaches the global coalition threshold. This is
     /// an inference of conquest risk, not knowledge of fogged captures or armies.
@@ -517,6 +579,9 @@ impl Planner<'_> {
         // The threat model (captures, eliminations, wars, armies at our border, momentum)
         // names a conqueror long before VP or the city-count rule below would.
         if let Some(team) = self.top_threat_team() {
+            return Some(team);
+        }
+        if let Some(team) = self.economic_runaway() {
             return Some(team);
         }
         let v = self.view();
@@ -1869,9 +1934,14 @@ impl Planner<'_> {
     /// leader), not our ally: 20 when one of its cities is within 12 hexes of ours, 10 if
     /// farther.
     fn rival_leader_pull(&self, enemy: TeamId) -> i32 {
+        self.rival_leader_pull_where(enemy, |_| true)
+    }
+
+    fn rival_leader_pull_where(&self, enemy: TeamId, also: impl Fn(TeamId) -> bool) -> i32 {
         let v = self.view();
         let candidate = |t: TeamId| {
             t != enemy
+                && also(t)
                 && t != v.team
                 && v.players.iter().any(|p| p.alive && p.team == t)
                 && !v
@@ -2055,6 +2125,13 @@ impl Planner<'_> {
         if let Some(turns) = dead {
             terms.push(("dead war", turns));
             terms.push(("rival leader", self.rival_leader_pull(other)));
+        }
+        // Gene `settle_for_runaway`: a live war is worth ending too while a rival leader is the
+        // war that matters.
+        if dead.is_none()
+            && let Some(pull) = self.settle_pull(other)
+        {
+            terms.push(("settle to face the leader", pull));
         }
         terms.retain(|(_, x)| *x != 0);
         terms
@@ -2574,6 +2651,7 @@ impl Planner<'_> {
             && self.routed_plan().is_some()
             && self.peace_would_be_broken(against)
             && self.dead_war(against).is_none()
+            && self.settle_pull(against).is_none()
         {
             return (false, "peace would be broken");
         }
