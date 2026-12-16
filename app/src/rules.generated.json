@@ -12196,7 +12196,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 158,
+  "saveVersion": 159,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -24663,7 +24663,8 @@
       "name": "Autonomous Systems",
       "prerequisites": [
         "MechanisedWarfare",
-        "GuidedMissiles"
+        "GuidedMissiles",
+        "CompositeArmour"
       ]
     },
     "Banking": {
@@ -24716,7 +24717,8 @@
       "era": 5,
       "name": "Combustion",
       "prerequisites": [
-        "Industrialization"
+        "Industrialization",
+        "MilitaryScience"
       ]
     },
     "CompositeArmour": {
@@ -24840,7 +24842,8 @@
       "name": "Gunpowder",
       "prerequisites": [
         "Machinery",
-        "IronWorking"
+        "IronWorking",
+        "Feudalism"
       ]
     },
     "Horsemanship": {
@@ -24935,7 +24938,8 @@
       "prerequisites": [
         "IronWorking",
         "Machinery",
-        "Gunpowder"
+        "Gunpowder",
+        "Chivalry"
       ]
     },
     "MilitaryEngineering": {
@@ -25028,7 +25032,8 @@
       "name": "Heavy Ordnance",
       "prerequisites": [
         "Combustion",
-        "Cannonry"
+        "Cannonry",
+        "Steel"
       ]
     },
     "Sailing": {
@@ -25062,7 +25067,8 @@
       "prerequisites": [
         "Metallurgy",
         "Industrialization",
-        "Combustion"
+        "Combustion",
+        "Cannonry"
       ]
     },
     "Writing": {

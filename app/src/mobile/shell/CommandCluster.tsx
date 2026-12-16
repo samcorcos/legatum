@@ -3,10 +3,11 @@
 import { nextWords } from '../../decisionWords';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
-import { nextDecision as nextPendingDecision, pendingDecisions } from '../../turnFlow';
+import { pendingDecisions } from '../../turnFlow';
 import { readyAndPass, requestReady } from '../../turnReady';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
+import { nextStep } from '../sheets/turnRows';
 
 export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
   const view = useGame((s) => s.views?.[s.seat]);
@@ -32,9 +33,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
   const canAdvance = canResolveToEnd(view, net, spectator);
   const decisions = eliminated ? [] : pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
   // The plaque keeps to the most urgent kind of decision; walking wraps within it (the desktop turn bar's rule).
-  const following = nextPendingDecision(decisions, selection);
-  const wrap = !following?.issue && following?.kind !== decisions[0]?.kind;
-  const next = wrap ? decisions[0] : following;
+  const { next, wrap } = nextStep(decisions, selection, view);
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).length;
   const solo = !remote && humans.length === 1;
   const clock = remote && !view.finished && net.turnSecondsLeft != null

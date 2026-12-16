@@ -73,3 +73,6 @@
 .mobile-game:has(.moment-lane .moment-card) .m-rail { display: none; }
 /* The open lens sheet takes the right edge: the world map button waits behind it. */
 .mobile-game:has(.map-lenses[data-open='true']) .minimap-button { display: none; }
+
+/* Moments (increment 7): a notice (story lane, era news) waits while This turn is open; the sheet carries the report. */
+.mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice) { display: none; }

@@ -152,8 +152,9 @@ pub mod rules;
 /// 155: Russia's Mass Conscription land military units (Melee, Ranged, Mounted; not Scouts or Aircraft) fight at -10% base combat strength (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT`, gated on `FactionRule::RussiaConscription`; #1863). Save shape is unchanged.
 /// 156: Levy World Age cards also count hangared aircraft that use a levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). Save shape is unchanged.
 /// 157: Inca start with a Warak'aq instead of a Spearman (`game::starting_units`, ablation `FactionRule::IncaStartWarakaq`) and all non-barbarian Inca units spend 1 move to enter Hills or Forest while preserving roads, Coast, bridges, and river costs (`data::ignores_rough_terrain_rules`, ablation `FactionRule::IncaTerrainMobility`; #2000). Save shape is unchanged.
-/// 158: Original capitals cannot be razed by any empire, including the Celts (`rules::cities::validate_city_order`, `rules::battle::capture_city`); Celts keep captured original capitals (normal capture, no sack Gold) and permanent `CapitalSacked` VP / `Player::capitals_sacked` are removed (#2044).
-pub const RULES_VERSION: u32 = 158;
+/// 158: Upgrade lines follow the tech tree (#1996): Gunpowder also requires Feudalism, Metallurgy Chivalry, Combustion Military Science, Steel Ballistics, Heavy Ordnance Steel, and Autonomous Systems Composite Armour, so every unit's technology requires the technology of the unit it upgrades from (`eras_tests::upgrade_lines_follow_the_tech_tree`). Save shape is unchanged.
+/// 159: Original capitals cannot be razed by any empire, including the Celts (`rules::cities::validate_city_order`, `rules::battle::capture_city`); Celts keep captured original capitals (normal capture, no sack Gold) and permanent `CapitalSacked` VP / `Player::capitals_sacked` are removed (#2044).
+pub const RULES_VERSION: u32 = 159;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

@@ -1,0 +1,16 @@
+# A queued build's blocker comes from the view, not from the item's kind
+
+2026-12-16, #2045.
+
+This Turn said "Lucerne can't start its Granary: choose another build" on the turn-203 save, and the next turn's report said Lucerne completed it. `turnFlow.ts::waitingReason` guessed the reason from the item's kind: any queued unit was "no room for it", any queued building "choose another build". Nothing checked whether the item was blocked at all.
+
+A city can sit with nothing in production and a queue behind it in four states, and the view tells them apart:
+
+- The item is not in `detail.options`: the city can no longer build it, and core drops it when the turn ends ("Bern skipped queued Castle: Build Upgrade Walls instead" on the same save). The city needs a new choice.
+- Its option has `resource_blocker`: it waits for a strategic resource and starts by itself.
+- Its option has `buy_block === 'no_spawn_tile'`: a unit with no room. This is the only place the view exposes core's `placement_blocker`.
+- None of these: nothing blocks it. Core's `advance_queue` starts it in the next production phase, so it is not a decision. Old saves hold this state; a lost wonder race creates it too, and that city still asks for a choice.
+
+The city panel's "waiting" tag and "is waiting for its requirement" line (`forecastWarnings.ts::waitingTag`, `waitingQueueText`) still guess the same way for a queue head nothing blocks (issue 2051).
+
+Checked against the real save by loading it into the WASM engine in a throwaway test and ending the turn: Lucerne gained its Granary, Bern's Castle was dropped.

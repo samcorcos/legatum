@@ -34,7 +34,7 @@ it('toggles with one selection haptic, queues a route at End turn, and keeps man
   expect(unitsNeedingOrders(before, useGame.getState().orders[0]).some((u) => u.id === 0)).toBe(false);
   const end = vi.spyOn(client, 'endTurn');
   await useGame.getState().toggleReady();
-  expect(describeOrder(useGame.getState().orders[0][0], before)).toContain('automated');
+  expect(describeOrder(useGame.getState().orders[0][0], before)).toContain('exploring by itself');
   await vi.waitFor(() => expect(useGame.getState().views![0].turn).toBe(2));
   expect(end.mock.calls[0][0][0][0]).toMatchObject({ type: 'SetAutomation', automation: 'Explore', path: expect.any(Array) });
   const after = useGame.getState().views![0];

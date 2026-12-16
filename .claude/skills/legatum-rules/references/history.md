@@ -5,6 +5,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 159 (2026-12-16).** Original capitals cannot be razed by any empire, including the Celts (#2044; `combat.md`, `factions.md`): `Order::Raze { razing: true }` is refused on any `City::original_capital` (`rules::cities::validate_city_order`, `process_razing`), and the Celts' automatic capture sack (`rules::battle::capture_city`) applies only to non-capital cities—Celts keep captured rival original capitals via normal capture (no sack Gold, no warband camp) and hold them for `+1 VP` like every other empire. Permanent `VpSource::CapitalSacked`, `Event::CapitalSacked`, `Player::capitals_sacked`, and `PlayerPublic::capitals_sacked` are removed.
+
+**Rules 158 (2026-12-16).** Upgrade lines follow the tech tree (#1996; `research-and-eras.md`): six new direct prerequisites in `eras::TECHS` (Gunpowder gains Feudalism, Metallurgy Chivalry, Combustion Military Science, Steel Ballistics, Heavy Ordnance Steel, Autonomous Systems Composite Armour), checked by `eras_tests::upgrade_lines_follow_the_tech_tree`. The save format is unchanged.
+
 **Rules 156 (2026-12-14).** The Levy World Age card's unit requirement also counts hangared aircraft that use a held levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). The save format is unchanged.
 
 **Rules 155 (2026-12-13).** Russia's Mass Conscription quality penalty (#1863): Russian land military units (`UnitClass::Melee | Ranged | Mounted`; not Scouts or Aircraft) fight at `-10%` base combat strength on attack, defence, and ranged fire (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT`, `combat::russia_conscript_penalty`, gated on `FactionRule::RussiaConscription`). The save format is unchanged.
