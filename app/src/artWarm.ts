@@ -7,7 +7,7 @@ import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
 import { midArtUrls, thumbArtUrls } from './unlockArt';
 import { RANDOM_PORTRAIT_URL, leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
 import { newLobby } from './lobby';
-import { eraArt } from './celebrate/eraArt';
+import { eraArt, worldEra } from './celebrate/eraArt';
 import { techTreeArtUrls } from './ui/techTreeArt';
 import type { PlayerView } from './types';
 
@@ -90,13 +90,14 @@ export function warmTechTreeArt(view: PlayerView): void {
 /** Warm the pictures a peace or War plate may show after the game reaches the map. */
 export function warmDiplomacyArt(view: PlayerView): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  const era = eraArt((view.players.find((p) => p.id === view.me)?.era ?? 1) - 1);
+  // The desktop plates paint the empire's own era; the phone's plates the world's (`worldEra`). Both, when they differ.
+  const paintings = [eraArt((view.players.find((p) => p.id === view.me)?.era ?? 1) - 1), eraArt(worldEra(view))];
   const met = new Set(view.diplomacy.met ?? view.players.map((p) => p.team));
   // The painting fills the screen (`sizes="100vw"`): warm the file the browser will pick, the 1920 px one when the
   // screen is wider than 1280 device pixels, or the plate fetches it (840 KB) as it opens.
   const wide = (globalThis.innerWidth ?? 0) * (globalThis.devicePixelRatio ?? 1) > 1280;
-  const urls = [wide ? era?.large : era?.small, ...view.players.filter((p) => p.team === view.team || met.has(p.team)).flatMap((p) => [leaderPortraitUrl(p.faction), smallCrestUrl(p.faction)])]
-    .filter((url): url is string => !!url && !diplomacyWarmed.has(url));
+  const urls = [...paintings.map((era) => (wide ? era?.large : era?.small)), ...view.players.filter((p) => p.team === view.team || met.has(p.team)).flatMap((p) => [leaderPortraitUrl(p.faction), smallCrestUrl(p.faction)])]
+    .filter((url, i, all): url is string => !!url && all.indexOf(url) === i && !diplomacyWarmed.has(url));
   for (const url of urls) diplomacyWarmed.add(url);
   if (urls.length) queueWarm(urls);
 }

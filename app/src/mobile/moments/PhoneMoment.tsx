@@ -8,7 +8,7 @@ import { ageCards } from '../../ageCards';
 import { deedStory } from '../../battleRecord';
 import { largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import { activateEraUp, asTheirs, momentPrimary, showMeetingPlace, showNamedUnit, whereLine } from '../../celebrate/momentActions';
-import { eraArt } from '../../celebrate/eraArt';
+import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/eraCinematic';
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
@@ -25,8 +25,9 @@ import { FACTION_SHEETS } from '../../factionSheets';
 import { feel } from '../../feel';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { useGame } from '../../store';
-import type { PlayerView } from '../../types';
-import { unitMiniatureUrl, unitMidUrl } from '../../unitArt';
+import type { Faction, PlayerView, UnitKind } from '../../types';
+import { unitMiniatureUrl, unitPanelUrl } from '../../unitArt';
+import { HOLD_TURNS } from '../../victoryHold';
 import { buildingArtSlug, itemArtUrl, slugUrl } from '../../unlockArt';
 import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
@@ -36,15 +37,20 @@ import { useGuide } from '../../ui/guideState';
 import { Icon } from '../../ui/index';
 import { RecordTally } from '../../ui/TallyMarks';
 import { Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
-import { eraBrings, eraProgress, eraTitle, naturalWonderLines, vpBoxes, wonderKicker } from './plateText';
+import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
 import './moments.css';
 
 export interface PhoneMomentProps { card: Moment; dismiss(): void; reduced: boolean }
 
-/** An era's painting for a plate: the 1280 px file, the 1920 px on a dense screen. */
-const eraPic = (era: number): Pic | null => { const a = eraArt(era); return a ? { src: a.small, x2: a.large } : null; };
+/** An era's painting across the plate: the 1280 px and 1920 px files by width (`warmDiplomacyArt` warms the same). */
+export const eraPic = (era: number): Pic | null => { const a = eraArt(era); return a ? { src: a.small, x2: a.large, wide: true } : null; };
 /** The world as the viewer sees it now (0-based): its own era, or the latest Age when the world is further on. */
-const myEra = (view: PlayerView | null) => Math.max(0, Math.max(view?.players.find((p) => p.id === view.me)?.era ?? 1, view?.eras?.at(-1)?.era ?? 1) - 1);
+const myEra = (view: PlayerView | null) => worldEra(view);
+/** A unit's miniature standing on the plate: the 256 px file, the 512 px panel on a dense screen. */
+const unitPic = (kind: UnitKind, faction?: Faction): (Pic & { kind: 'unit' }) | null => {
+  const mini = unitMiniatureUrl(kind, faction);
+  return mini ? { src: mini, x2: unitPanelUrl(kind, faction), kind: 'unit' } : null;
+};
 
 export default function PhoneMoment({ card, dismiss, reduced }: PhoneMomentProps) {
   if (card.scoreCheck) return <AgePlate key={card.id} card={card.scoreCheck} dismiss={dismiss} reduced={reduced} />;
@@ -67,13 +73,15 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
   const [more, setMore] = useState(false);
   const world = card.wonder;
   const history = world ? worldWonderHistory(world) : undefined;
-  const building = world ? slugUrl(buildingArtSlug(world, card.faction), 256) ?? slugUrl(buildingArtSlug(world), 256) : null;
+  // A wonder's piece has no file over 256 px: drawn at 128 px at most, sharp on a dense screen.
+  const pieceAt = (size: 128 | 256) => world ? slugUrl(buildingArtSlug(world, card.faction), size) ?? slugUrl(buildingArtSlug(world), size) : null;
+  const building = pieceAt(128);
   const film = reduced ? null : world ? filmUrl(`wonders/${world}`) : card.naturalWonder ? filmUrl(`natural-wonders/${WONDER_INFO[card.naturalWonder].slug}`) : null;
   const go = () => { feel.select(); momentPrimary(card).act(); dismiss(); };
   return <PlateFilm id={card} url={film} title={card.title} kicker={card.kicker ?? (world ? 'World wonder' : undefined)} testId="moment-film">
     <Plate testId="reveal-plate" label={card.title} reduced={reduced} className={world ? 'world' : 'natural'}
       art={world ? eraPic(myEra(view)) : card.art ? { src: card.art } : null}
-      figure={building ? { src: building, kind: 'building' } : null}
+      figure={building ? { src: building, x2: pieceAt(256), kind: 'building' } : null}
       kicker={world ? wonderKicker(card) : card.kicker} title={card.title}
       onBackdrop={card.noReward ? () => { feel.select(); dismiss(); } : undefined}
       actions={<>
@@ -82,8 +90,9 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
       </>}>
       {world ? <div className={`m-plate-text${more ? ' open' : ''}`} data-wonder-history data-testid="wonder-history">
         {history ? <>
-          <p className="m-plate-lines">{history.summary}</p>
+          {/* Opened, where and when comes first: on a small screen the scroll then never hides it. */}
           {more && <p className="m-plate-src">{history.place} · {history.period} · {history.sources.map((s, i) => <span key={s.url}>{i > 0 && ', '}<a href={s.url} target="_blank" rel="noreferrer">{s.label}</a></span>)}</p>}
+          <p className="m-plate-lines">{history.summary}</p>
         </> : <p className="m-plate-lines">{card.effect}</p>}
       </div>
         : <ul className="m-plate-rows">{naturalWonderLines(card).map((line, i) => <li key={line} className={i === 0 && !card.noReward ? 'gain' : undefined}>{line}</li>)}</ul>}
@@ -100,7 +109,7 @@ function EraPlate({ card, dismiss, reduced }: { card: EraUpCard; dismiss(): void
   const research = card.primary === 'research';
   return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era)}>
     <Plate testId="era-plate" label={`${eraTitle(card.eraName)} begins`} reduced={reduced} art={eraPic(card.era)}
-      kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral} begins`} title={eraTitle(card.eraName)}
+      kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral}`} title={eraTitle(card.eraName)}
       actions={<>
         {research && <PlateLink onClick={() => { feel.select(); dismiss(); }}>Later</PlateLink>}
         <PlateButton testId="era-continue" onClick={() => { feel.select(); dismiss(); activateEraUp(card); }}>{research ? 'Choose research' : 'Continue'}</PlateButton>
@@ -144,8 +153,10 @@ function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss():
   const rises = card.board.unpaid.filter((c) => c.was).length;
   const vp = card.track.find((s) => s.pieces.some((p) => p.isMine))?.vp ?? 0;
   const close = () => { feel.select(); dismiss(); };
-  return <Plate testId="score-check" label={`Score check: the ${ageName(card.name)} begins`} reduced={reduced} className="age" art={eraPic(card.era - 1)}
-    kicker={card.replay ? `The score now · turn ${card.turn}` : `Age ${card.numeral} begins · turn ${card.turn}`} title={`The ${ageName(card.name)}`}
+  // The first press anywhere on the check finishes its tally, as on a computer (the press still reaches a button).
+  const [skipped, setSkipped] = useState(false);
+  return <Plate testId="score-check" label={`Score check: the ${ageName(card.name)} begins`} reduced={reduced || skipped} onPress={skipped ? undefined : () => setSkipped(true)} className="age" art={eraPic(card.era - 1)}
+    kicker={card.replay ? `The score now · turn ${card.turn}` : `Age ${card.numeral} · turn ${card.turn}`} title={`The ${ageName(card.name)}`}
     actions={payable ? <>
       <PlateLink testId="age-not-now" onClick={close}>Not now</PlateLink>
       <PlateButton testId="age-pay" onClick={() => { feel.select(); dismiss(); useAgePay.getState().open(fresh!.era); }}>Pay the price</PlateButton>
@@ -162,11 +173,11 @@ function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss():
       <p><b>Age card: {fresh.name}</b><small>{fresh.paid ? 'Paid. Yours for good.' : `${fresh.rule} ${fresh.status}.`}</small></p>
       <b className="m-age-vp">+{fresh.vp} VP</b>
     </div>}
-    {risen && <p className="m-plate-lines one" data-testid="age-risen">{rises > 1 ? 'Older cards cost more now' : 'An older card costs more now'}: <b>{risen.name}</b> <s>{risen.was}</s> {risen.price}{rises > 1 ? `, and ${rises - 1} more` : ''}.</p>}
+    {risen && <p className="m-plate-lines one" data-testid="age-risen">{rises > 1 ? 'Older cards cost more now' : 'An older card costs more now'}: <b>{risen.name}</b> <span className="sr-only">was </span><s>{risen.was}</s> <span className="sr-only">now </span>{risen.price}{rises > 1 ? `, and ${rises - 1} more` : ''}.</p>}
     {coach ? <div className="m-plate-coach" data-testid="score-coach" aria-label="Advisor">
       <b>How to win</b>
-      <span>Hold <b>{card.target} VP</b> for <b>10 turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>
-    </div> : <p className="m-plate-lines one">First to hold <b>{card.target} VP</b> for <b>10 turns</b> wins.</p>}
+      <span>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>
+    </div> : <p className="m-plate-lines one">First to hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> wins.</p>}
   </Plate>;
 }
 
@@ -217,18 +228,17 @@ function UnitPlate({ card, dismiss, reduced }: { card: UnitIntroCard; dismiss():
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const copy = unitIntroCopy(card);
   const film = reduced ? null : filmUrl(`unit/${card.id}`);
-  const mini = unitMiniatureUrl(card.kind, card.faction);
-  return <PlateFilm id={card} url={film} title={copy.name} kicker="Your first" testId="unit-intro-film">
+  return <PlateFilm id={card} url={film} title={copy.name} kicker="New unit" testId="unit-intro-film">
     <Plate testId="unit-intro" label={`Introducing the ${copy.name}`} reduced={reduced} className="unit" art={eraPic(myEra(view))}
-      figure={mini ? { src: unitMidUrl(card.kind, card.faction) ?? mini, x2: mini, kind: 'unit' } : null}
-      kicker={`Your first ${copy.name}`} title={copy.name}
-      actions={<><PlateLink onClick={() => useGuide.getState().show(copy.guide)}>How to play</PlateLink><PlateButton testId="unit-intro-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton></>}>
+      figure={unitPic(card.kind, card.faction)}
+      kicker="New unit" title={copy.name}
+      actions={<><PlateLink onClick={() => useGuide.getState().show(copy.guide)}>How to Play</PlateLink><PlateButton testId="unit-intro-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton></>}>
       <p className="m-plate-stats">
         <span><Icon name="fortify" size={16} /><b>{copy.stats.strength}</b> strength</span>
         {copy.aircraft ? <span><Icon name="mark-move" size={16} /><b>{copy.strikeRange}</b> range</span> : <span><Icon name="mark-move" size={16} /><b>{copy.stats.moves}</b> moves</span>}
         {!copy.aircraft && copy.stats.ranged > 0 && <span><Icon name="unit-archer" size={16} /><b>{copy.stats.ranged}</b> range {copy.stats.range}</span>}
       </p>
-      <p className="m-plate-lines">{/[.!?]$/.test(copy.summary) ? copy.summary : `${copy.summary}.`}{copy.description ? ` ${copy.description}` : ''}</p>
+      <p className="m-plate-lines">{unitLines(copy.summary, copy.description)}</p>
     </Plate>
   </PlateFilm>;
 }
@@ -243,14 +253,13 @@ function NamingPlate({ card, dismiss, reduced }: { card: NamingCard; dismiss(): 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(card.name);
   const unitName = itemName({ kind: 'Unit', unit: card.kind }, card.faction);
-  const mini = unitMiniatureUrl(card.kind, card.faction);
   const save = () => {
     const next = cleanUnitName(draft);
     if (next && next !== name && unitNameFits(next) && renameUnit(card.unit, next)) { setName(next); feel.commit(); }
     setEditing(false);
   };
   return <Plate testId="naming-ceremony" label={`Your ${unitName} earned a name: ${name}`} reduced={reduced} className="named" art={eraPic(myEra(view))}
-    figure={mini ? { src: unitMidUrl(card.kind, card.faction) ?? mini, x2: mini, kind: 'unit' } : null}
+    figure={unitPic(card.kind, card.faction)}
     kicker={card.air ? 'A name earned in the air' : 'A name earned in battle'}
     title={editing
       ? <form className="m-plate-rename" data-naming-rename onSubmit={(e) => { e.preventDefault(); save(); }}

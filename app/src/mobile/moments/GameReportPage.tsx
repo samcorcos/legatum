@@ -22,13 +22,14 @@ function Portrait({ faction, size }: { faction: string; size: number }) {
     : <span className="m-rp-portrait" style={{ width: size, height: size }} />;
 }
 
-export function GameReportPage({ view, pg, onBack, onTitle, onMap }: { view: PlayerView; pg: PostGame; onBack(): void; onTitle(): void; onMap(): void }) {
+/** `leave` is the end plate's own word for the way out ("Back to title", or "Leave game" online), so both buttons match. */
+export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { view: PlayerView; pg: PostGame; leave: string; onBack(): void; onTitle(): void; onMap(): void }) {
   const [part, setPart] = useState<Part>('summary');
   return <section className="m-plate m-report" role="dialog" aria-modal="true" aria-label="Game report" data-testid="game-report" data-game-overlay data-ready>
     <header className="m-rp-nav">
       <button type="button" className="m-rp-back" aria-label="Back to the result" onClick={() => { feel.select(); onBack(); }}><Icon name="ui-chevron-down" size={18} /></button>
+      {/* No turn here: the end plate says the turn, once. */}
       <h1>Game report</h1>
-      <span className="m-mut">Turn {pg.lastTurn}</span>
     </header>
     <div className="m-seg" role="tablist">
       {PARTS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={part === p.id} className={part === p.id ? 'on' : undefined} data-part={p.id} onClick={() => { feel.select(); setPart(p.id); }}>{p.label}</button>)}
@@ -38,7 +39,7 @@ export function GameReportPage({ view, pg, onBack, onTitle, onMap }: { view: Pla
     </div>
     <footer className="m-rp-dock">
       <button type="button" className="m-plate-link" onClick={() => { feel.select(); onMap(); }}>View the map</button>
-      <button type="button" className="m-plate-go" data-primary-action onClick={() => { feel.select(); onTitle(); }}>Back to title</button>
+      <button type="button" className="m-plate-go" data-primary-action onClick={() => { feel.select(); onTitle(); }}>{leave}</button>
     </footer>
   </section>;
 }
@@ -78,10 +79,12 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
   const path = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
   const final = (values: number[]) => values.at(-1) ?? 0;
   return <>
+    {/* One row of icons (seven fit at 320 px); the chosen measure is named over the chart. */}
     <div className="m-rp-metrics" role="radiogroup" aria-label="Measure">
-      {metrics.map((m) => <button key={m} type="button" role="radio" aria-checked={metric === m} className={metric === m ? 'on' : undefined} onClick={() => { feel.select(); setMetric(m); }}>
-        <Icon name={METRICS[m].icon} size={16} />{METRICS[m].short}</button>)}
+      {metrics.map((m) => <button key={m} type="button" role="radio" aria-checked={metric === m} aria-label={METRICS[m].label} className={metric === m ? 'on' : undefined} onClick={() => { feel.select(); setMetric(m); }}>
+        <Icon name={METRICS[m].icon} size={20} /></button>)}
     </div>
+    <h2 className="m-rp-head" data-testid="report-metric">{METRICS[metric].label}</h2>
     <figure className="m-rp-chart" data-testid="report-chart">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRICS[metric].label} of every empire over the game`}>
         <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
@@ -110,7 +113,8 @@ function Battles({ pg }: { pg: PostGame }) {
       {fought.map((r) => <li key={r.empire.id} className={r.empire.mine ? 'mine' : undefined}>
         <Portrait faction={r.empire.faction} size={28} /><p><b>{r.empire.label}</b></p>
         <span className="m-rp-tally" aria-label={`${r.wars} wars, ${r.captured} cities taken, ${r.lost} lost`}>
-          <span><Icon name="ui-tally-battle" size={14} />{r.wars}</span><span><Icon name="ui-tally-city" size={14} />+{r.captured}</span>{r.lost > 0 && <span className="m-neg">−{r.lost}</span>}
+          <span><Icon name="ui-tally-battle" size={14} />{r.wars}</span>
+          {(r.captured > 0 || r.lost > 0) && <span><Icon name="ui-tally-city" size={14} />{r.captured > 0 && <span className="m-pos">+{r.captured}</span>}{r.lost > 0 && <span className="m-neg">−{r.lost}</span>}</span>}
         </span>
       </li>)}
     </ol>}

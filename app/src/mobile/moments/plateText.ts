@@ -4,6 +4,7 @@
 import type { EraUpCard } from '../../celebrate/eraUp';
 import type { Moment } from '../../celebrate/moments';
 import type { Box, ScoreCheckCard } from '../../celebrate/scoreCheckCards';
+import { ERA_NAMES, eraWords } from '../../data';
 
 /** The phone plate draws these held moments; every other card keeps its place in the moment lane. */
 export function phoneDraws(card: Moment): boolean {
@@ -50,11 +51,11 @@ export function vpBoxes(card: ScoreCheckCard): VpBox[] {
   return fitted;
 }
 
-/** The era-up's last line: how far the next era is. */
+/** The era-up's last line: how far the next era is ("5 of its 6 technologies still to research."). */
 export function eraProgress(card: EraUpCard): string {
   const remaining = card.techs.filter((t) => !t.known).length;
   if (remaining === 0) return 'Every technology of this era is already known.';
-  return card.techs.length === 1 ? 'Finish its one technology to enter the next era.' : `Finish all ${card.techs.length} technologies to enter the next era: ${remaining} to go.`;
+  return card.techs.length === 1 ? 'Its one technology is still to research.' : `${remaining} of its ${card.techs.length} technologies still to research.`;
 }
 
 /** "Knight, Castle and 4 more": the era's new pieces in one line, at most three named. */
@@ -67,4 +68,19 @@ export function eraBrings(card: EraUpCard): string | null {
 }
 
 /** "The Industrial Era", but "The Machine Age" for an era whose name is already an Age. */
-export const eraTitle = (name: string): string => `The ${name}${/\bAge$/.test(name) ? '' : ' Era'}`;
+export const eraTitle = (name: string): string => `The ${eraWords(name).replace(/ era$/, ' Era')}`;
+
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+/** "the Industrial age" in a unit's description is the Industrial Era; "the Machine age" is the Machine Age. */
+const eraNamed = (text: string) => ERA_NAMES.reduce((t, name) => t.replace(new RegExp(`\\b${name.replace(/ Age$/, '')} (?:age|era)\\b`, 'g'), /\bAge$/.test(name) ? name : `${name} Era`), text);
+
+/**
+ * A first unit's lines: what it is for, then what it does. A clause of the first that the second already says
+ * ("beats mounted units" beside "+40% strength against mounted units") is dropped.
+ */
+export function unitLines(summary: string, description: string): string {
+  const said = description.toLowerCase();
+  const clauses = summary.replace(/[.!?]$/, '').split('; ');
+  const kept = clauses.filter((c, i) => i === 0 || !said.includes(c.toLowerCase().split(' ').slice(-2).join(' ')));
+  return eraNamed([sentence(kept.join('; ')), description].filter(Boolean).join(' '));
+}

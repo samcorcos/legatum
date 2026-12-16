@@ -5,9 +5,9 @@
 // The words are the desktop reveal's own (`gameOutcome.ts`).
 import { useMemo, useState } from 'react';
 import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
-import { eraArt } from '../../celebrate/eraArt';
+import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
-import { FACTION_INFO } from '../../data';
+import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
 import { canKeepPlaying, gameWonReason, outcomeFor } from '../../gameOutcome';
 import { pluralPeople } from '../../plural';
@@ -47,7 +47,8 @@ export default function EndGamePlate() {
   const pg = useMemo(() => (view?.finished ? postGame(view) : null), [view]);
   if (!visible || !view) return null;
   const s = useGame.getState();
-  if (view.finished && pg && stage === 'report') return <GameReportPage view={view} pg={pg} onBack={() => s.set({ outcomeStage: 'reveal' })} onTitle={() => s.exitToTitle()} onMap={() => s.set({ outcomeDismissed: true })} />;
+  const leave = client?.kind === 'remote' ? 'Leave game' : 'Back to title';
+  if (view.finished && pg && stage === 'report') return <GameReportPage view={view} pg={pg} leave={leave} onBack={() => s.set({ outcomeStage: 'reveal' })} onTitle={() => s.exitToTitle()} onMap={() => s.set({ outcomeDismissed: true })} />;
 
   const tracks = buildTracks(view);
   const o = outcomeFor(view, tracks, {
@@ -57,21 +58,25 @@ export default function EndGamePlate() {
   const filmKind: MomentFilm | null = defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
   const film = !reduced && filmKind ? momentFilm(filmKind) : null;
   const canContinue = canKeepPlaying(view, client, { observer: false, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
-  const winnerName = o.winner ? o.winner.members.map((m) => FACTION_INFO[m.faction].name).join(' & ') : null;
+  // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
+  const winnerName = o.winner?.label ?? null;
   // The winner is the title of a loss (spec section 15); a fallen empire's plate says Defeat.
   const title = o.tone === 'lost' && winnerName ? `${winnerName} ${o.winner!.members.length > 1 || pluralPeople(winnerName) ? 'win' : 'wins'}` : o.title;
-  const heroEra = Math.max(1, ...o.hero.map((m) => m.era ?? 1));
-  const art = eraArt(heroEra - 1);
-  const podium = tracks.filter((t) => t.alive || t.isMine || t === o.winner).slice(0, 3);
+  // The world's era, as every phone plate paints it (the core's own era lags: `worldEra`).
+  const art = eraArt(worldEra(view, Math.max(1, ...o.hero.map((m) => m.era ?? 1))));
+  // The winner stands first even on a tie (the race sorts you first among equals), then the rest by the race.
+  const ranked = o.winner ? [o.winner, ...tracks.filter((t) => t !== o.winner)] : tracks;
+  const podium = ranked.filter((t) => t.alive || t.isMine || t === o.winner).slice(0, 3);
+  const top = o.winner ?? podium[0];
   // The winner (or first) stands in the middle, a step up.
   const order = podium.length === 3 ? [podium[1]!, podium[0]!, podium[2]!] : podium;
-  const leave = client?.kind === 'remote' ? 'Leave game' : 'Back to title';
+  const kicker = o.kicker === `Turn ${view.turn}` ? `${o.kicker} · ${calendarLabel(view.turn)}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
   return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>
     <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}`}
-      art={art ? { src: art.small, x2: art.large } : null}
-      kicker={o.kicker} title={title}
+      art={art ? { src: art.small, x2: art.large, wide: true } : null}
+      kicker={kicker} title={title}
       actions={defeated ? <div className="m-end-acts">
         <PlateButton testId="end-watch" onClick={go(() => s.watchAsSpectator())}>Watch the rest of the game</PlateButton>
         <div className="m-end-links">
@@ -82,7 +87,7 @@ export default function EndGamePlate() {
         {pg ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
           : <PlateButton testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateButton>}
         <div className="m-end-links">
-          {pg && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>Map</PlateLink>}
+          {pg && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
           {canContinue && <PlateLink testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateLink>}
           <PlateLink testId="end-title" onClick={go(toTitle)}>{leave}</PlateLink>
         </div>
@@ -93,9 +98,9 @@ export default function EndGamePlate() {
         {order.map((t) => {
           const lead = t.members[0]!;
           const small = leaderPortraitUrl(lead.faction, true), big = largePortraitUrl(lead.faction) ?? leaderPortraitUrl(lead.faction);
-          return <li key={t.team} className={`${t === podium[0] ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
+          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
-            <b>{t.vp}</b><small>{t.isMine ? 'You' : FACTION_INFO[lead.faction].name}</small>
+            <b>{t.vp}</b><small>{t.isMine ? 'You' : t.label}</small>
           </li>;
         })}
       </ol>}

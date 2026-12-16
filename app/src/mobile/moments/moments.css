@@ -9,16 +9,27 @@
   container-type: inline-size; font: 500 14px/1.4 var(--sans); text-align: left; -webkit-tap-highlight-color: transparent; }
 /* Complete the moment it shows: hidden for the instant its pictures take to decode (Plate.tsx usePicturesReady). */
 .m-plate:not([data-ready]) { visibility: hidden; }
-/* The painting takes what the words leave, up to 60% of the screen: more words, a shorter painting, never words on it. */
-.m-plate-art { position: relative; flex: 1 1 0; min-height: 24%; max-height: 60%; margin-bottom: -44px; overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); }
-.m-plate-art > img:first-child { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
-.m-plate-fig { position: absolute; left: 50%; pointer-events: none; filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--ink) 45%, transparent)); }
-.m-plate-fig.building { top: 10%; width: min(210px, 56%); transform: translateX(-50%); }
-.m-plate-fig.unit { top: 8%; width: min(190px, 50%); transform: translateX(-50%); }
-.m-plate-fig.portrait { top: 9%; width: 132px; height: 132px; border-radius: 50%; object-fit: cover; object-position: top; transform: translateX(-50%);
-  border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2); filter: none; }
-.m-plate.grey .m-plate-art > img:first-child { filter: grayscale(.85) brightness(.8); }
+/* The painting takes what the words leave, up to 60% of the screen: more words, a shorter painting, never words on it.
+   The words start 44 px above its foot; the painting has faded to nothing there (a fade in pixels, never a seam). */
+.m-plate-art { position: relative; flex: 1 1 0; min-height: 24%; max-height: 60%; margin-bottom: -44px; overflow: hidden; }
+.m-plate-paint { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px)); mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px)); }
+/* A piece stands on the paper at the painting's faded foot, its base on a soft umber contact shadow; never in the sky,
+   and small beside the painting's own buildings. */
+.m-plate-fig { position: absolute; left: 50%; pointer-events: none; transform: translateX(-50%); }
+.m-plate-fig:is(.building, .unit) { bottom: 50px; display: block; }
+.m-plate-fig:is(.building, .unit) img { position: relative; display: block; width: 100%; height: auto; }
+.m-plate-fig:is(.building, .unit)::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: -5px; height: 14px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 42%, transparent), transparent); }
+.m-plate-fig.building { width: 128px; }
+.m-plate-fig.unit { width: min(150px, 40%); }
+.m-plate-fig.portrait { top: 9%; width: 132px; height: 132px; border-radius: 50%; object-fit: cover; object-position: top;
+  border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2); }
+.m-plate.grey .m-plate-paint { filter: grayscale(.85) brightness(.8); }
+/* A natural wonder is a vignette with its own torn edge: drawn whole, at most 256 px, centred on the paper. */
+.m-plate.natural .m-plate-art { max-height: none; margin-bottom: 0; display: grid; place-items: center; }
+.m-plate.natural .m-plate-paint { width: min(256px, 76%); height: auto; max-height: calc(100% - 16px); object-fit: contain; -webkit-mask-image: none; mask-image: none; }
+.m-plate.natural .m-plate-body { background: none; }
 
 .m-plate-body { position: relative; flex: none; margin-top: auto; max-height: calc(76% + 44px); overflow-y: auto; overscroll-behavior: contain;
   padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-direction: column;
@@ -68,10 +79,19 @@
 .m-vp-box.held { background: var(--y-gold); border-color: var(--y-gold); color: var(--panel); box-shadow: inset 0 0 0 2px var(--panel); }
 .m-vp-box.new { border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); color: var(--y-gold); }
 .m-vp-box.open { border-style: dashed; border-color: var(--rule-2); }
+/* Motion starts when the plate shows (data-ready), never while it waits for its pictures. A tap or reduced motion
+   (`.still`) skips it all. Every plate inks its kicker and title in; the score check stamps its boxes; a name inks
+   in and its battle record stamps mark by mark, as the desktop ceremony does. */
 @media (prefers-reduced-motion: no-preference) {
-  .m-plate:not(.still) .m-vp-box:is(.kept, .held) { animation: m-stamp 240ms cubic-bezier(.2, .9, .3, 1.25) backwards; animation-delay: calc(500ms + var(--i) * 80ms); }
-  .m-plate:not(.still) .m-vp-box.new { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
+  .m-plate[data-ready]:not(.still, .m-report) :is(.m-plate-kick, h1) { animation: m-ink 300ms ease-out backwards; }
+  .m-plate[data-ready]:not(.still, .m-report) h1 { animation-delay: 80ms; }
+  .m-plate[data-ready]:not(.still) .m-vp-box:is(.kept, .held) { animation: m-stamp 240ms cubic-bezier(.2, .9, .3, 1.25) backwards; animation-delay: calc(500ms + var(--i) * 80ms); }
+  .m-plate[data-ready]:not(.still) .m-vp-box.new { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
+  .m-plate.named[data-ready]:not(.still) h1 { animation: m-ink-name 500ms ease-out backwards; }
+  .m-plate.named[data-ready]:not(.still) .m-plate-tally .tally-mark { animation: m-stamp 320ms cubic-bezier(.2, .9, .3, 1.2) backwards; animation-delay: calc(600ms + var(--i) * 60ms); }
   @keyframes m-stamp { from { transform: scale(1.7); opacity: 0; } }
+  @keyframes m-ink { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes m-ink-name { from { opacity: 0; letter-spacing: .04em; filter: blur(2px); } }
 }
 .m-age-card { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
 .m-age-card.paid { border-color: var(--rule-2); }
@@ -93,7 +113,7 @@
 .m-podium li.fallen img { filter: grayscale(1); }
 .m-podium b { font-size: 16px; }
 .m-podium li.first b { font-size: 19px; }
-.m-podium small { font-size: 12px; color: var(--ink-2); }
+.m-podium small { max-width: 92px; font-size: 12px; line-height: 1.2; color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
 .m-end-acts { display: grid; gap: 2px; width: 100%; }
 :root .m-plate .m-end-acts .m-plate-go { width: 100%; margin: 0; }
 .m-end-links { display: flex; justify-content: center; gap: 18px; }
@@ -102,7 +122,9 @@
   .m-plate h1 { font-size: 30px; }
   .m-plate.end h1 { font-size: 38px; }
   .m-plate-art { max-height: 52%; }
-  .m-plate-fig.building, .m-plate-fig.unit { width: min(160px, 50%); }
+  .m-plate-fig.building { width: 112px; }
+  .m-plate-fig.unit { width: min(120px, 38%); }
+  .m-podium small { max-width: 76px; }
   .m-plate-fig.portrait { width: 104px; height: 104px; }
   .m-plate-body { padding-left: 16px; padding-right: 16px; }
   .m-plate-rows li, .m-plate-lines { font-size: 13px; }
@@ -136,7 +158,8 @@
 .m-rp-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); background: var(--panel-3); }
 .m-rp-vp { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
 .m-rp-tally { display: inline-flex; gap: 10px; font: 600 13px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
-.m-rp-tally span { display: inline-flex; align-items: center; gap: 3px; }
+.m-rp-tally > span { display: inline-flex; align-items: center; gap: 3px; }
+.m-rp-tally .m-neg { margin-left: 2px; }
 .m-rp-rows button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .m-rp-rows button i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
 .m-rp-rows button[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--ink); padding-left: 8px; }
@@ -144,11 +167,12 @@
 .m-rp-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
 .m-rp-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
 .m-rp-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
-.m-rp-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
-:root .m-report .m-rp-metrics button { min-height: 36px; height: 36px; padding: 0 10px; border-radius: 18px; border: 1px solid var(--rule-2); background: none; color: var(--ink-2);
-  font: 600 13px var(--sans); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; position: relative; }
-.m-rp-metrics button::before { content: ''; position: absolute; inset: -4px 0; }
-.m-rp-metrics button.on { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--tip-bg); }
+/* The segmented control's look (`.m-seg`), one icon per segment at the 44 px floor. */
+/* Seven segments of 44 px fit at 320 px: the row reaches 10 px into the page's side margins, with no inner gaps. */
+.m-rp-metrics { display: flex; margin: 2px -10px 0; border: 1px solid var(--rule-2); border-radius: 23px; }
+:root .m-report .m-rp-metrics button { flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--ink-2);
+  display: grid; place-items: center; cursor: pointer; }
+:root .m-report .m-rp-metrics button.on { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--tip-bg); }
 .m-rp-chart { margin: 0 0 6px; }
 .m-rp-chart svg { display: block; width: 100%; height: 200px; }
 .m-rp-chart path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }

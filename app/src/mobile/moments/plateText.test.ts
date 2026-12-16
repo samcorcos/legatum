@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EraUpCard } from '../../celebrate/eraUp';
 import type { Moment } from '../../celebrate/moments';
 import type { ScoreCheckCard, SheetLine } from '../../celebrate/scoreCheckCards';
-import { eraBrings, eraProgress, eraTitle, naturalWonderLines, phoneDraws, vpBoxes, wonderKicker } from './plateText';
+import { eraBrings, eraProgress, eraTitle, naturalWonderLines, phoneDraws, unitLines, vpBoxes, wonderKicker } from './plateText';
 
 const moment = (extra: Partial<Moment>): Moment => ({ id: 'm', eventIndex: 0, tier: 'major', owner: 0, faction: 'Rome', partner: false, at: null, title: 'T', effect: '', lore: '', details: [], deltas: [], ...extra });
 
@@ -39,12 +39,22 @@ describe('phone moment plates', () => {
   it('an era title never says "Age Era"', () => {
     expect(eraTitle('Industrial')).toBe('The Industrial Era');
     expect(eraTitle('Machine Age')).toBe('The Machine Age');
+    expect(eraTitle('World War')).toBe('The World War Era');
   });
 
   it('an era names at most three new pieces and counts the rest', () => {
     const card = { techs: [{ known: false }, { known: true }], brings: ['Knight', 'Castle', 'Pikeman', 'Trebuchet'].map((name) => ({ name })) } as unknown as EraUpCard;
     expect(eraBrings(card)).toBe('New: Knight, Castle, Pikeman and 1 more.');
-    expect(eraProgress(card)).toBe('Finish all 2 technologies to enter the next era: 1 to go.');
+    expect(eraProgress(card)).toBe('1 of its 2 technologies still to research.');
     expect(eraBrings({ ...card, brings: card.brings.slice(0, 2) })).toBe('New: Knight and Castle.');
+  });
+});
+
+describe('a first unit\'s lines', () => {
+  it('drops a clause the description already says, and names the era', () => {
+    expect(unitLines('Holds ground and takes cities; beats mounted units.', 'The rifle line of the Industrial age. +40% strength against mounted units.'))
+      .toBe('Holds ground and takes cities. The rifle line of the Industrial Era. +40% strength against mounted units.');
+    expect(unitLines('Fast; scouts ahead', 'The Machine age tank.')).toBe('Fast; scouts ahead. The Machine Age tank.');
+    expect(unitLines('Founds a city', '')).toBe('Founds a city.');
   });
 });

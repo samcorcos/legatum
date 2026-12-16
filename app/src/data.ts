@@ -303,6 +303,8 @@ export const HOPLITE_PHALANX_STRENGTH: number = RULES.hoplitePhalanxStrength;
 
 /** Era names in order. */
 export const ERA_NAMES = RULES.eraNames as readonly string[];
+/** An era in a sentence: "the Industrial era", but "the Machine Age" for an era whose name is already an Age. */
+export const eraWords = (name: string): string => (/\bAge$/.test(name) ? name : `${name} era`);
 export const ERA_COUNT = ERA_NAMES.length;
 export const eraName = (era: number): string => ERA_NAMES[Math.min(Math.max(0, era), ERA_COUNT - 1)];
 /** An Age's name from its era's name: "Medieval Age"; "Machine Age" stays as it is, because that era's name already ends in Age. */
@@ -395,7 +397,6 @@ export const TECH_NAME: Record<TechId, string> = Object.fromEntries(TECHS.map((t
 
 
 /** The army-strength rule in plain words. One wording on every surface. */
-export const ARMY_RULE = 'Most army points: each military unit and hangar aircraft’s strength squared, divided by ' + RULES.armyStrengthReference + ', then scaled by health';
 
 /** Decadence is proportional to the lead: `L * c / 100` percent, `c` being the slope. The only place the app mirrors the core's default (`DEFAULT_DECADENCE_SLOPE`); the view's `rule_experiments` overrides it. */
 export const DEFAULT_DECADENCE_SLOPE = 0;

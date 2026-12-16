@@ -1,30 +1,36 @@
 // The phone's moment plate (docs/design/phone-native/02-spec.md, sections 12 and 15): full-screen paper with the
 // painting on its upper part, then a kicker, the title, at most three lines and one filled button in thumb reach.
 // No boxed card, no tracked capitals, no key names. A film plays before it, letterboxed, through the shared player.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { FILM_SETTLE_MS } from '../../celebrate/momentActions';
 import { Cinematic } from '../legacy';
 
-/** A picture by pixel density: the 1x file, and a sharper one for dense screens when it exists. */
-export interface Pic { src: string; x2?: string | null }
-const srcSet = (p: Pic) => p.x2 && p.x2 !== p.src ? `${p.src} 1x, ${p.x2} 2x` : undefined;
+/**
+ * A picture: the 1x file and a sharper one for dense screens, by pixel density; or, for a painting across the screen
+ * (`wide`), the 1280 px and 1920 px files by width with `sizes="100vw"`, the files `warmDiplomacyArt` warms.
+ */
+export interface Pic { src: string; x2?: string | null; wide?: boolean }
+const srcSet = (p: Pic) => !p.x2 || p.x2 === p.src ? undefined : p.wide ? `${p.src} 1280w, ${p.x2} 1920w` : `${p.src} 1x, ${p.x2} 2x`;
 
 /** How long a plate waits for its pictures before it shows anyway (a slow network must never hold a decision). */
 const PICTURE_WAIT_MS = 600;
 
-/** The plate is complete the moment it shows: its pictures are fetched and decoded first, for at most a moment. */
-function usePicturesReady(urls: (string | null | undefined)[]): boolean {
-  const key = urls.filter(Boolean).join('|');
-  const [ready, setReady] = useState(!key);
+/**
+ * The plate is complete the moment it shows: every picture mounted in it (painting, piece, the era's pieces, the
+ * podium's portraits) is decoded first, the very file its `srcset` chose, for at most a moment.
+ */
+function usePicturesReady(root: RefObject<HTMLElement | null>, key: string): boolean {
+  const [ready, setReady] = useState(false);
   useLayoutEffect(() => {
-    if (!key) { setReady(true); return; }
+    const imgs = [...(root.current?.querySelectorAll('img') ?? [])];
+    if (!imgs.length) { setReady(true); return; }
     let live = true;
     setReady(false);
     const done = () => { if (live) setReady(true); };
     const timer = window.setTimeout(done, PICTURE_WAIT_MS);
-    Promise.all(key.split('|').map((src) => { const img = new Image(); img.src = src; return img.decode().catch(() => undefined); })).then(done);
+    Promise.all(imgs.map((img) => img.decode().catch(() => undefined))).then(done);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [key]);
+  }, [root, key]);
   return ready;
 }
 
@@ -34,7 +40,7 @@ export interface PlateProps {
   label: string;
   /** The painting across the top (an era or a wonder's landscape). */
   art?: Pic | null;
-  /** A piece standing on the painting: a wonder, a unit's miniature, a leader's portrait. */
+  /** A piece standing on the paper at the painting's faded foot (a wonder, a unit's miniature), or a leader's portrait. */
   figure?: (Pic & { kind: 'building' | 'unit' | 'portrait' }) | null;
   kicker: ReactNode;
   title: ReactNode;
@@ -46,23 +52,29 @@ export interface PlateProps {
   /** A tap on the painting (not the words or buttons) closes the plate: only a card with nothing to claim. */
   onBackdrop?: () => void;
   className?: string;
+  /** No motion: reduced motion, Animations off, or a tap that skipped it. */
   reduced: boolean;
+  /** The first press anywhere on the plate (a score check's tap that skips its tally). */
+  onPress?: () => void;
 }
 
-export function Plate({ testId, label, art, figure, kicker, title, children, actions, grey, onBackdrop, className, reduced }: PlateProps) {
+export function Plate({ testId, label, art, figure, kicker, title, children, actions, grey, onBackdrop, className, reduced, onPress }: PlateProps) {
   const root = useRef<HTMLElement>(null);
-  const ready = usePicturesReady([art?.src, figure?.src]);
+  const ready = usePicturesReady(root, `${art?.src}|${figure?.src}`);
   useEffect(() => { if (ready) root.current?.querySelector<HTMLButtonElement>('[data-primary-action]')?.focus({ preventScroll: true }); }, [ready]);
   return <section ref={root} className={`m-plate${grey ? ' grey' : ''}${reduced ? ' still' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={label}
-    data-testid={testId} data-game-overlay data-ready={ready || undefined}
+    data-testid={testId} data-game-overlay data-ready={ready || undefined} onPointerDownCapture={onPress}
     onClick={onBackdrop ? (e) => {
       // Swallowed: a tap beside the words closes this card and never reaches the map or End turn under it.
       if ((e.target as Element).closest('.m-plate-body')) return;
       e.preventDefault(); e.stopPropagation(); onBackdrop();
     } : undefined}>
     <div className="m-plate-art" aria-hidden="true">
-      {art && <img src={art.src} srcSet={srcSet(art)} alt="" loading="eager" decoding="sync" draggable={false} />}
-      {figure && <img className={`m-plate-fig ${figure.kind}`} src={figure.src} srcSet={srcSet(figure)} alt="" loading="eager" decoding="sync" draggable={false} />}
+      {art && <img className="m-plate-paint" src={art.src} srcSet={srcSet(art)} sizes={art.wide ? '100vw' : undefined} alt="" loading="eager" decoding="sync" draggable={false} />}
+      {figure && (figure.kind === 'portrait'
+        ? <img className="m-plate-fig portrait" src={figure.src} srcSet={srcSet(figure)} alt="" loading="eager" decoding="sync" draggable={false} />
+        // A piece stands on the paper with a contact shadow under its base, never in the painting's sky.
+        : <span className={`m-plate-fig ${figure.kind}`}><img src={figure.src} srcSet={srcSet(figure)} alt="" loading="eager" decoding="sync" draggable={false} /></span>)}
     </div>
     <div className="m-plate-body">
       <p className="m-plate-kick">{kicker}</p>

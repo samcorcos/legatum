@@ -88,7 +88,7 @@ async function checkPlate(page: Page, testId: string, size: { width: number; hei
 test.describe.configure({ mode: 'parallel' });
 
 for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
-  test.use({ viewport: size, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' });
 
   test('wonders, the era, first contact, a first unit and a name are plates', async ({ page }) => {
     test.setTimeout(180_000);
@@ -114,7 +114,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // A natural wonder another empire already claimed: a tap on its painting closes it, and goes no further.
     v = await view(page);
     await stage(page, [blank(v, { tier: 'major', kicker: 'Natural wonder discovered', title: 'Mount Fuji', naturalWonder: 'MountFuji', noReward: true,
-      effect: 'Already discovered by another empire', details: ['Cities beside it get +2 Science. It scores no VP.'], art: '/wonders/mount-fuji-a-512.png' })]);
+      effect: 'Another empire found it first.', details: ['Cities beside it get +2 Science. It scores no VP.'], art: '/wonders/mount-fuji-a-512.png' })]);
     plate = await checkPlate(page, 'reveal-plate', size, 'natural-wonder');
     const turn = v.turn, orders = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.orders[s.seat] ?? []).length; });
     await page.touchscreen.tap(size.width / 2, 40);
@@ -172,6 +172,10 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const events: Event[] = [{ type: 'AgeBegan', era: v.eras?.at(-1)?.era ?? 6, first: v.me }];
     const [check] = momentsForTurn(events, v.me, null, v).filter((m) => m.scoreCheck);
     // The fullest it gets: a rival holding its target and an older card whose price rose, with the advisor's note.
+    // A possible state: Sparta holds 10 VP, so it leads and you stand second.
+    const mine = check!.scoreCheck!.track.find((t) => t.pieces.some((p) => p.isMine))?.vp ?? 0;
+    check!.scoreCheck!.standing = `You: ${mine} VP, 2nd of 8.`;
+    check!.scoreCheck!.leader = 'Leader: Sparta, 10 VP.';
     check!.scoreCheck!.hold = 'Sparta holds 10 VP: it wins in 6 turns unless someone breaks the hold.';
     check!.scoreCheck!.board.unpaid = [{ era: 3, age: 'Medieval Age', name: 'Tribute', vp: 1, rule: 'Pay 760 Gold.', price: '760 Gold', was: '600 Gold', status: 'You have 468 of 760 Gold', ready: false, later: null }];
     await stage(page, [check!], events);
@@ -192,9 +196,15 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(plate.locator('h1')).toHaveText(f === 'swiss-win' ? 'Victory' : /wins?$/);
     await expect(plate.getByTestId('end-reason')).toBeVisible();
     await expect(plate.getByTestId('end-podium').locator('li')).toHaveCount(3);
+    // The winner stands first, even on a tie with you.
+    await expect(plate.locator('.m-podium li.first small')).toHaveText(f === 'swiss-win' ? 'You' : 'Celts');
+    const podium = await plate.locator('.m-podium li').evaluateAll((lis) => lis.map((li) => [li.querySelector('small')!.textContent, li.querySelector('b')!.textContent]));
     await plate.getByTestId('end-report').tap();
     const report = page.getByTestId('game-report');
     await expect(report).toBeVisible();
+    // One number per empire: each podium VP is that empire's VP in the report.
+    const standings = Object.fromEntries(await report.getByTestId('report-standings').locator('li').evaluateAll((lis) => lis.map((li) => [li.querySelector('p b')!.textContent, li.querySelector('.m-rp-vp b')!.textContent])));
+    for (const [name, vp] of podium) expect(standings[name!], `${name} VP`).toBe(vp);
     for (const part of ['summary', 'time', 'battles']) {
       await report.locator(`[data-part="${part}"]`).tap();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
