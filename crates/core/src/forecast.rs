@@ -1364,7 +1364,9 @@ mod tests {
         s.player_mut(P2).gold = 103;
         let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
         let c = add_city(&mut s, P2, at(6, 5), 4);
-        s.cities.get_mut(&c).unwrap().population = 4;
+        let city = s.cities.get_mut(&c).unwrap();
+        city.population = 4;
+        city.original_capital = false;
         let v = view0(&mut s);
         let melee = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Melee).unwrap();
         assert_eq!(melee.sack_gold, Some(240));
@@ -1380,7 +1382,9 @@ mod tests {
         s.player_mut(P0).faction = Faction::Celts;
         let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
         let c = add_city(&mut s, P2, at(6, 5), 4);
-        s.cities.get_mut(&c).unwrap().founder = P0;
+        let city = s.cities.get_mut(&c).unwrap();
+        city.founder = P0;
+        city.original_capital = false;
         let v = view0(&mut s);
         let melee = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Melee).unwrap();
         assert_eq!(
