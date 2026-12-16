@@ -3,13 +3,13 @@
 // action is urgent (an attack on a city, an offer to answer, a treasury run dry, a faction goal ready to take, a broken order) or
 // nothing is pending at all (then End turn is the one primary and the card's choice steps back).
 import { useGame } from '../store';
-import { firstDecision, nextDecision, pendingDecisions, sameTier, type PendingDecision } from '../turnFlow';
+import { topDecision, nextDecision, pendingDecisions, sameTier, type PendingDecision } from '../turnFlow';
 import type { PlayerView } from '../types';
 
 /** The decision the dock's call to action names (SeatBar uses the same rule). */
 function ctaDecision(decisions: PendingDecision[], selection: Parameters<typeof nextDecision>[1], view?: PlayerView): PendingDecision | undefined {
   const following = nextDecision(decisions, selection, view);
-  return following?.issue ? following : !sameTier(following, decisions[0]) ? (firstDecision(decisions, selection, view) ?? undefined) : (following ?? undefined);
+  return following?.issue ? following : !sameTier(following, decisions[0]) ? (topDecision(decisions, selection, view) ?? undefined) : (following ?? undefined);
 }
 
 export function unitCardLeads(decisions: PendingDecision[], selection: Parameters<typeof nextDecision>[1], view?: PlayerView): boolean {

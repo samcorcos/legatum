@@ -131,7 +131,11 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
   const planeName = pendingRenameOrder(orders, plane.id)?.name ?? plane.name ?? null;
   const canRename = !observerActive && !view.finished && plane.owner === view.me && (plane.level ?? 0) >= 3;
   const supply = unitNeed(plane.kind);
-  const hangar = (view.aircraft ?? []).filter((a) => a.city === city.id).length;
+  const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
+  const hangar = based.length;
+  // Two of a kind in one hangar are told apart by their slot: "Bomber 2 of 2 · Bern".
+  const twins = based.filter((a) => a.kind === plane.kind);
+  const slot = twins.length > 1 ? `${name} ${twins.indexOf(plane) + 1} of ${twins.length} · ` : 'Air · ';
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
   const ready = state.kind === 'ready';
   // Held for this turn only (an aircraft put to sleep is waiting, not answered).
@@ -229,7 +233,7 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
       <UnitBadge unit={{ kind: plane.kind, owner: plane.owner, military: true }} faction={faction} />
       <div className="up-title">
         <div className="up-kind-row"><div className="up-kind" title={name}>{name}</div><PromotionLine unit={plane} faction={faction} inline /></div>
-        <div className="up-owner"><PlayerBadge id={plane.owner} /> {ownerName(view, plane.owner)} · Air · {city.name}</div>
+        <div className="up-owner"><PlayerBadge id={plane.owner} /> {ownerName(view, plane.owner)} · {slot}{city.name}</div>
         {(planeName || canRename) && <VeteranNameRow unitId={plane.id} name={planeName} canRename={canRename} />}
         {(plane.promotions?.length ?? 0) > 0 && <div className="up-perks" data-testid="air-veteran-perks">
           {plane.promotions!.map((perk) => <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>

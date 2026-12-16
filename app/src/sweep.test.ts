@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import { aircraftNeedingOrders } from './airWing';
 import { nextUnitNeedingOrders } from './orders';
-import { firstDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
+import { topDecision, nextDecision, pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from './turnFlow';
+import { airOrderLines, wingMarksFor } from './map/orderMarks';
 import { fromOffset } from './hex';
 import { useGame } from './store';
 import type { AircraftView, CityView, Order, PlayerView, UnitView } from './types';
@@ -70,6 +71,23 @@ describe('the Return queue sweeps the map', () => {
     expect(nextDecision(list, { kind: 'air', id: 20 }, v)).toMatchObject({ kind: 'air', id: 22 });
   });
 
+  it('a land unit in the same city, with an id between the two Bombers, does not split them', () => {
+    const v = war();
+    // The Spearman (id 21) stands in Bern itself, on the Bombers' tile; another (id 23) is beside it.
+    v.units = [unit(21, at(4, 6)), unit(23, at(5, 6))];
+    const here = [decision('unit', 21), decision('unit', 23), decision('air', 20, 1), decision('air', 22, 1)];
+    // Answered: the other Bomber, not the Spearman standing in Bern with the lower id.
+    expect(nextDecision(here.filter((d) => !(d.kind === 'air' && d.id === 20)), { kind: 'air', id: 20 }, v)).toMatchObject({ kind: 'air', id: 22 });
+    expect(nextUnitNeedingOrders(v, [{ type: 'AirStrike', plane: 20, target: at(8, 6) }], 20)).toEqual({ kind: 'air', id: 22 });
+    // Stepping past them: the tour keeps the two Bombers together.
+    const seen: number[] = [];
+    let cur: PendingDecision | null = topDecision(here, null, v);
+    for (let i = 0; i < 4; i++) { seen.push((cur as { id: number }).id); cur = nextDecision(here, cur, v); }
+    expect(seen).toEqual([20, 22, 21, 23]);
+    // Without a kind to match, the lowest id still breaks the tie.
+    expect(nearest([{ id: 21, at: at(4, 6), kind: 'unit' }, { id: 22, at: at(4, 6), kind: 'air' }], at(4, 6))?.id).toBe(21);
+  });
+
   it('the next pick is the nearest remaining item, and the far side of the map comes last', () => {
     const v = war();
     // After both Bombers, the Spearman beside Bern, then the one by Kyoto.
@@ -78,7 +96,7 @@ describe('the Return queue sweeps the map', () => {
     expect(nextDecision(left.filter((d) => 'id' in d && d.id !== 23), { kind: 'unit', id: 23 }, v)).toMatchObject({ kind: 'unit', id: 21 });
     // Stepping past every waiting item visits each once, west to east, then wraps.
     const seen: number[] = [];
-    let cur: PendingDecision | null = firstDecision(list, null, v);
+    let cur: PendingDecision | null = topDecision(list, null, v);
     for (let i = 0; i < 5; i++) { seen.push((cur as { id: number }).id); cur = nextDecision(list, cur, v); }
     expect(seen).toEqual([20, 22, 23, 21, 20]);
   });
@@ -128,9 +146,40 @@ describe('a strike answers the aircraft', () => {
     useGame.getState().airAnswered(20);
     vi.advanceTimersByTime(120);
     expect(useGame.getState().selection).toEqual({ kind: 'air', id: 22 });
+    // It opens as Return opens it: the aircraft's card is the picker's owner (nothing in reach here, so no picker).
+    expect(useGame.getState().air).toEqual({ plane: 22, what: null, hover: null });
     // Skip this turn on the second Bomber moves on too: the Spearman beside Bern.
     useGame.getState().holdAir(22);
     vi.advanceTimersByTime(120);
     expect(useGame.getState().selection).toEqual({ kind: 'unit', id: 23 });
+  });
+});
+
+describe('the end-turn dialog and the map follow the same queue', () => {
+  const list = [decision('unit', 21), decision('unit', 23), decision('air', 20, 1), decision('air', 22, 1)];
+
+  it('lists the decisions in the order the queue visits them, and goes to the selection while it still waits', () => {
+    const v = war();
+    expect(queueOrder(list, v).map((d) => 'id' in d && d.id)).toEqual([20, 22, 23, 21]);
+    // Nothing selected: the start of the sweep, which is also the first line of the list.
+    expect(reviewDecision(list, null, v)).toMatchObject({ kind: 'air', id: 20 });
+    // The selected Spearman still needs orders: the button names it and goes back to it.
+    expect(reviewDecision(list, { kind: 'unit', id: 21 }, v)).toMatchObject({ kind: 'unit', id: 21 });
+    // An answered selection: the nearest waiting one.
+    expect(reviewDecision(list.filter((d) => !('id' in d && d.id === 20)), { kind: 'air', id: 20 }, v)).toMatchObject({ kind: 'air', id: 22 });
+  });
+
+  it('a planned strike, recon or rebase leaves a line from the base, and every answer a badge on the wing', () => {
+    const v = war();
+    const strike: Order = { type: 'AirStrike', plane: 20, target: at(8, 6) };
+    expect(airOrderLines(v, [strike], [])).toEqual([{ from: at(4, 6), to: at(8, 6), attack: true, air: 'strike', plane: 20 }]);
+    expect(airOrderLines(v, [{ type: 'Rebase', plane: 22, to: 2 }], [])).toMatchObject([{ to: at(26, 6), air: 'rebase', attack: false }]);
+    // A refused order draws no line; its wing says it needs fixing.
+    expect(airOrderLines(v, [strike], [{ index: 0, message: 'no' }] as never)).toEqual([]);
+    expect(wingMarksFor(v, [strike], [{ index: 0, message: 'no' }] as never, undefined).get(1)).toBe('invalid');
+    expect(wingMarksFor(v, [strike], [], undefined).get(1)).toBe('ranged');
+    // Skip this turn is an answer too; nothing answered, no badge.
+    expect(wingMarksFor(v, [], [], { turn: 40, planes: [22] }).get(1)).toBe('skip');
+    expect(wingMarksFor(v, [], [], undefined).has(1)).toBe(false);
   });
 });

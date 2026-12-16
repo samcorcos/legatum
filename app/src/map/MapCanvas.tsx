@@ -52,7 +52,7 @@ import { shotBlockReason } from '../los';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
-import { campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor } from './orderMarks';
+import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { placeCompass as compassPlace, type Rect } from './compass';
@@ -190,6 +190,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const selection = useGame((s) => s.selection);
   const orders = useGame((s) => s.orders[s.seat]);
   const orderErrors = useGame((s) => s.errors[s.seat]);
+  const airHeld = useGame((s) => s.airHeld);
   const mode = useGame((s) => s.mode);
   const anim = useGame((s) => s.anim);
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
@@ -509,7 +510,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const pendingLines = useMemo(() => {
     if (!view) return [];
-    const lines: { from: Hex; to: Hex; attack: boolean }[] = [];
+    // An aircraft's strike, recon or rebase keeps a line from its base, as a land unit's order does (the card moves on).
+    const lines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[] = airOrderLines(view, orders, orderErrors);
     const seen = new Set<number>();
     for (const [i, o] of orders.entries()) {
       if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath' && o.type !== 'RangedAttack') continue;
@@ -532,6 +534,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [view, orders, orderErrors, ownSel]);
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
+  const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
   // A rename queued this turn shows on the unit's map ribbon at once, as it does on its unit card.
   const drawnView = useMemo(() => {
     if (!view || !orders.some((o) => o.type === 'RenameUnit')) return view;
@@ -648,6 +651,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathDoomed: previewDoomed,
     pendingLines,
     pendingMarks,
+    wingMarks,
     doomedUnits,
     campaigns,
     stops: [] as Hex[],
@@ -678,7 +682,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -941,6 +945,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       /** The improvement overlay as last built: improvable tiles, and tiles being improved or holding a placed Wonder site. */
       get improve() { return frame.current.improveOverlay; },
       /** The aircraft overlay as last built: ring radii and labels, the open picker's candidates. */
+      /** Planned air orders as last drawn: the strike, recon and rebase lines from each base, and each wing's badge. */
+      get airOrders() { const f = frame.current; return { lines: f.pendingLines.filter((l) => l.air).map((l) => ({ from: l.from, to: l.to, air: l.air })), wings: Object.fromEntries(f.wingMarks) }; },
       get air() { const a = frame.current.airOverlay; return a ? { center: a.center, rings: a.rings.map((r) => [r.radius, r.label]), pick: a.pickKind, candidates: a.candidates } : null; },
       camera: cam.current,
       redraw: () => (dirty.current = true),
@@ -1294,6 +1300,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathRisk: f.pathInfo?.risk?.hex ?? null,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
+        wingMarks: f.wingMarks,
         doomedUnits: f.doomedUnits,
         campaigns: f.campaigns,
         routeStops: f.stops,

@@ -6,7 +6,7 @@ import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { notePhoneNext } from './PhoneNextBuild';
-import { firstDecision, nextDecision as nextPendingDecision, pendingDecisions, sameTier } from '../turnFlow';
+import { topDecision, nextDecision as nextPendingDecision, pendingDecisions, sameTier } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
@@ -157,7 +157,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   // within that priority; Return still cycles through the whole decision list.
   const following = nextPendingDecision(decisions, selection, view);
   const wrapPriority = !following?.issue && !sameTier(following, decisions[0]);
-  const next = wrapPriority ? firstDecision(decisions, selection, view) : following;
+  const next = wrapPriority ? topDecision(decisions, selection, view) : following;
   const goToPending = () => nextDecision(wrapPriority);
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
   const automationNeedsChoice = next?.kind === 'city' && next.label.includes(AUTOMATION_NO_CHOICE);

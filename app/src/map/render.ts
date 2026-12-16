@@ -234,7 +234,10 @@ export interface RenderInput {
   pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
-  pendingLines: { from: Hex; to: Hex; attack: boolean }[];
+  /** Queued moves and shots of units other than the selected one, and every planned air order (`air`: from its base). */
+  pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
+  /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
+  wingMarks?: Map<number, PendingMark | 'guard'>;
   /** This seat's campaigns: a broad arrow from the army to its city (drawn under units). */
   campaigns?: CampaignArrow[];
   pendingMarks: Map<number, PendingMark>;
@@ -1070,6 +1073,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.setLineDash([3, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
+    // An air strike's or recon's target gets its reticle above the unit counters (below), not a dot a token would hide.
+    if (l.air === 'strike' || l.air === 'recon') continue;
     ctx.beginPath();
     ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2);
     ctx.fillStyle = l.attack ? S.ink.attack : S.ink.route;
@@ -1479,6 +1484,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(wing.length), x + 9, y + 9.5);
       ctx.restore();
+      // The wing's answer this turn, worn like a land unit's order badge, on the disc's other shoulder.
+      const answer = inp.wingMarks?.get(b.c.id);
+      if (answer) drawBadge(ctx, look, x - 11, y - 9, 7, '', true, answer === 'guard' ? 'fortify' : MARK_ICON[answer]);
     }
   }
 
@@ -1576,6 +1584,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     screenT();
   }
   if (chips.length && hexPx >= 22) drawPriceChips(ctx, chips, S2, hexPx, inp.seatColor, S, FONTS[look].sans);
+
+  // Planned air strikes and recons: the aircraft stays home, so the order's mark is on its target, above the unit
+  // counters so the unit struck never hides it. A strike wears a reticle, a recon a plain ring.
+  for (const l of inp.pendingLines) {
+    if (l.air !== 'strike' && l.air !== 'recon') continue;
+    const b = S2(l.to);
+    const r = Math.max(7, hexPx * 0.4);
+    const ink = l.attack ? S.ink.attack : S.ink.route;
+    ctx.save();
+    for (const [stroke, width] of [[S.tone.vellum, 4.5], [ink, 2.2]] as const) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+      if (l.air === 'strike') for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(b.x + dx * r * 0.55, b.y + dy * r * 0.55); ctx.lineTo(b.x + dx * r * 1.3, b.y + dy * r * 1.3); }
+      ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // The aircraft picker's candidates, above the unit counters so a unit standing on a target never hides it.
   if (inp.air?.pickKind) {

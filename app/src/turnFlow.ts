@@ -203,14 +203,36 @@ export function decisionHex(view: PlayerView | undefined, d: DecisionTarget | nu
 }
 
 const sameDecision = (a: DecisionTarget, b: DecisionTarget) => a.kind === b.kind && (!('id' in a) || ('id' in b && a.id === b.id));
-const spots = (view: PlayerView | undefined, list: PendingDecision[]) => list.map((d) => ({ id: 'id' in d ? d.id : 0, at: decisionHex(view, d), d }));
+const spots = (view: PlayerView | undefined, list: PendingDecision[]) => list.map((d) => ({ id: 'id' in d ? d.id : 0, at: decisionHex(view, d), kind: d.kind, d }));
 const tierOf = (view: PlayerView | undefined, list: PendingDecision[], rank: number) => spots(view, list.filter((d) => RANK[d.kind] === rank));
 
-/** The top priority class's decision nearest to `near` (the selection), the one after it if it is one, or the start of the sweep. */
-export function firstDecision(list: PendingDecision[], near: DecisionTarget | null, view?: PlayerView): PendingDecision | null {
+/**
+ * Where the queue's top priority class picks up from `near` (the selection): the decision after it on the tour if it is
+ * one of them, else the one nearest to it, or with nothing selected the start of the sweep.
+ */
+export function topDecision(list: PendingDecision[], near: DecisionTarget | null, view?: PlayerView): PendingDecision | null {
   if (!list.length) return null;
   const top = tierOf(view, list, RANK[list[0].kind]);
-  return sweepNext(top, near ? top.find((s) => sameDecision(s.d, near)) : undefined, decisionHex(view, near))?.d ?? list[0];
+  return sweepNext(top, near ? top.find((s) => sameDecision(s.d, near)) : undefined, decisionHex(view, near), near?.kind)?.d ?? list[0];
+}
+
+/**
+ * Where the end-turn dialog's primary goes, and so what it is named after (one rule for both): the selection itself
+ * while it still waits in the top class (the player was about to leave it unanswered), otherwise `topDecision`.
+ */
+export function reviewDecision(list: PendingDecision[], selection: DecisionTarget | null, view?: PlayerView): PendingDecision | null {
+  if (!list.length) return null;
+  const here = selection ? list.find((d) => RANK[d.kind] === RANK[list[0].kind] && sameDecision(d, selection)) : undefined;
+  return here ?? topDecision(list, selection, view);
+}
+
+/** Every pending decision in the order the queue visits it: class by class, a broken order first in its class, then the sweep. */
+export function queueOrder(list: PendingDecision[], view?: PlayerView): PendingDecision[] {
+  const ranks = [...new Set(list.map((d) => RANK[d.kind] as number))].sort((a, b) => a - b);
+  return ranks.flatMap((r) => {
+    const tier = tierOf(view, list, r);
+    return [...tier.filter((s) => s.d.issue), ...sweepOrder(tier.filter((s) => !s.d.issue))].map((s) => s.d);
+  });
 }
 
 /**
@@ -233,7 +255,7 @@ export function nextDecision(list: PendingDecision[], current: DecisionTarget | 
   // research (an offer or the treasury, listed first, still come first).
   const broken = list.find((d) => d.issue);
   if (broken && list[0].kind !== 'treasury') return broken;
-  if (!current || current.kind === 'research' || current.kind === 'treasury' || current.kind === 'freeTechs') return firstDecision(list, null, view);
+  if (!current || current.kind === 'research' || current.kind === 'treasury' || current.kind === 'freeTechs') return topDecision(list, null, view);
   const from = decisionHex(view, current);
   if (list[0].kind === 'city' && current.kind === 'city' && current.id === list[0].id) {
     return nearest(tierOf(view, list, RANK.unit), from)?.d ?? list.find((d) => d.kind === 'research') ?? list[0];
@@ -243,8 +265,8 @@ export function nextDecision(list: PendingDecision[], current: DecisionTarget | 
   const here = tier.find((s) => sameDecision(s.d, current));
   const tour = here ? sweepOrder(tier) : [];
   if (here && tour.indexOf(here) < tour.length - 1) return tour[tour.indexOf(here) + 1].d;
-  if (!here && tier.length) return nearest(tier, from)!.d;
+  if (!here && tier.length) return nearest(tier, from, current.kind)!.d;
   // This class is done: the next class, nearest first; past the last, back to the top class.
   const later = Object.values(RANK).filter((r) => r > rank && list.some((d) => RANK[d.kind] === r)).sort((a, b) => a - b)[0];
-  return later !== undefined ? nearest(tierOf(view, list, later), from)!.d : firstDecision(list, current, view);
+  return later !== undefined ? nearest(tierOf(view, list, later), from)!.d : topDecision(list, current, view);
 }

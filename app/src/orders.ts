@@ -243,7 +243,8 @@ export function nextUnitNeedingOrders(
     ...unitsNeedingOrders(view, orders).map((u) => ({ kind: 'unit' as const, id: u.id, at: u.pos as Hex | null })),
     ...aircraftNeedingOrders(view, orders, held).map(({ plane, city }) => ({ kind: 'air' as const, id: plane.id, at: city.pos as Hex | null })),
   ];
-  const next = sweepNext(list, list.find((u) => u.id === current), current === null ? null : unitOrPlaneHex(view, current));
+  const kind = current === null ? undefined : view.units.some((u) => u.id === current) ? 'unit' : 'air';
+  const next = sweepNext(list, list.find((u) => u.id === current), current === null ? null : unitOrPlaneHex(view, current), kind);
   return next ? { kind: next.kind, id: next.id } : null;
 }
 

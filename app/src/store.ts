@@ -33,7 +33,7 @@ import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomate
 import { addCampaignOrders, hasCampaigns } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
-import { firstDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
+import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { aircraftNeedingOrders, settleHealing, spotsIn, strikeRange, type Hold } from './airWing';
@@ -768,6 +768,17 @@ export function introEnabled(): boolean {
 
 export const useGame = create<State>((set, get) => {
   let pendingPurchase: { orders: string; changed: number[] } | null = null;
+  /** Open one aircraft from the queue (Return or the move-on after an order): its card, and the strike picker when it has a target. */
+  const openAircraft = (id: number) => {
+    get().select({ kind: 'air', id }, true);
+    const s = get();
+    const view = s.views?.[s.seat];
+    const plane = view?.aircraft?.find((a) => a.id === id);
+    const city = plane && view?.cities.find((c) => c.id === plane.city);
+    // The picker opens only with something to pick; otherwise the card alone.
+    const targets = view && plane && city ? spotsIn(view, city, strikeRange(plane.kind), s.orders[s.seat] ?? []).hostile.length : 0;
+    set({ air: { plane: id, what: targets ? 'strike' : null, hover: null } });
+  };
   const orderFeedback = (name: OrderFeedback, errors: OrderError[], changed: number[]) => {
     const error = errors.find((e) => e.index < 0 || changed.includes(e.index));
     if (error) {
@@ -2512,7 +2523,9 @@ export const useGame = create<State>((set, get) => {
       const seatErrors = errors[seat] ?? [];
       const valid = seatOrders.filter((_, i) => !seatErrors.some((e) => e.index === i));
       const u = nextUnitNeedingOrders(view, valid, cur, s.airHeld[view.me]);
-      if (u) get().select({ kind: u.kind, id: u.id }, true);
+      // Arriving by the move-on looks the same as arriving by Return: an aircraft opens with its strike picker.
+      if (u?.kind === 'air') openAircraft(u.id);
+      else if (u) get().select({ kind: u.kind, id: u.id }, true);
       else set({ selection: null });
     },
 
@@ -2583,7 +2596,7 @@ export const useGame = create<State>((set, get) => {
       const seatOrders = s.orders[s.seat] ?? [];
       const seatErrors = s.errors[s.seat] ?? [];
       const list = pendingDecisions(view, seatOrders, seatErrors, s);
-      const decision = first ? firstDecision(list, s.selection, view) : nextDecision(list, s.selection, view);
+      const decision = first ? topDecision(list, s.selection, view) : nextDecision(list, s.selection, view);
       if (decision) get().openDecision(decision);
     },
 
@@ -2612,14 +2625,7 @@ export const useGame = create<State>((set, get) => {
         } else set({ goalDialog: decision.action });
       }
       else if (decision.kind === 'siege') get().select({ kind: 'city', id: decision.id }, true);
-      else if (decision.kind === 'air') {
-        get().select({ kind: 'air', id: decision.id }, true);
-        // The picker opens only with something to pick; otherwise the card alone.
-        const plane = view.aircraft?.find((a) => a.id === decision.id);
-        const city = view.cities.find((c) => c.id === decision.city);
-        const targets = plane && city ? spotsIn(view, city, strikeRange(plane.kind), seatOrders).hostile.length : 0;
-        set({ air: { plane: decision.id, what: targets ? 'strike' : null, hover: null } });
-      }
+      else if (decision.kind === 'air') openAircraft(decision.id);
       else if (decision.kind === 'treasury') { if (decision.target) get().select(decision.target, true); else set({ selection: null }); }
       else {
         get().select({ kind: decision.kind, id: decision.id }, true);
