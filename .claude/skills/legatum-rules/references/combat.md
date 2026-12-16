@@ -440,7 +440,7 @@ capture... that explanation in the rules is too complicated"), and raises a warb
 nearest (`barbarians::raise_sack_camp`). A sack takes no technology (the 2026-10-23 steal was removed 2026-11-03: it
 fired in 0 of 2 sacks in the designer's 8.9.25 game and 12% of AI Celtic sacks). The 60 Gold value doubles the previous fixed sack payout (designer review, 2026-11-06).
 `CityRazed` carries `sack_gold` and `camp`, both public: `forecast.rs::forecast_attack_mode` shows the exact amount
-(`ForecastCard`: "Sack: +N Gold (60 per population)"), and `event_visibility.rs` no longer strips `sack_gold` (the
+(`BattleForecast::sack_gold`, `Some(0)` with `CeltsSack` off; `app/src/forecastModel.ts` turns it into the win line "You will sack X" and the phone strip's "The city burns: +N Gold.", and drops the occupation-lock warning, since a burnt city keeps no garrison), and `event_visibility.rs` no longer strips `sack_gold` (the
 ordered Raze's 10 per population is public math too); there is no optional sack order. Capture through a garrison uses the same path, so the sack, Swiss bounty and resistance all apply unchanged. A
 Sparta capture fully heals its melee infantry (`UnitClass::Melee`) within two hexes (`crates/core/src/rules/battle.rs::capture_city`).
 
