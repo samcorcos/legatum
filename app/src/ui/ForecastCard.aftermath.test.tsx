@@ -136,6 +136,22 @@ describe('ForecastCard', () => {
     expect(byTestId('forecast-capital-vp')).not.toBeNull();
   });
 
+  it('says a city you founded comes home with its full population, and only then (#2105)', async () => {
+    const { v, horse, target } = await scene();
+    const city = addCity(v, 2, 'Kazan', target);
+    const forecast = charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r)));
+    render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
+    expect(container.querySelector('[data-testid="forecast-homecoming"]')).toBeNull();
+    city.founder = 0;
+    render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
+    expect(byTestId('forecast-homecoming').textContent).toBe('You founded Kazan: it comes home with its full population.');
+    render(<ForecastSummary forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
+    expect(byTestId('forecast-homecoming').textContent).toBe('You founded Kazan: it comes home with its full population.');
+    // A shot never takes the city, so it says nothing about population.
+    render(<ForecastCard forecast={{ ...forecast, ranged: true }} ranged view={v} unit={horse} target={city.pos} />);
+    expect(container.querySelector('[data-testid="forecast-homecoming"]')).toBeNull();
+  });
+
   it('shows the Gold a Celtic city attack would sack', async () => {
     const { v, horse, target } = await scene();
     v.players.find((p) => p.id === v.me)!.faction = 'Celts';

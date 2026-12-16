@@ -434,6 +434,15 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
     : `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
 }
 
+/**
+ * A city you founded comes home with all its population when you retake it (core `battle.rs::capture_city`): say so,
+ * or the player assumes the usual halving (#2105). Null for any other city or attack.
+ */
+export function homecomingLine(city: { name: string; owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): string | null {
+  if (shot || !attacksInMelee(unit.kind) || city.owner === unit.owner || city.founder !== unit.owner) return null;
+  return `You founded ${city.name}: it comes home with its full population.`;
+}
+
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
 export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): string {
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
