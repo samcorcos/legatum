@@ -892,8 +892,8 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
+/// Hard Rome base knobs (#2035; Easy/Normal keep `Knobs::for_faction`).
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(90, 78, 98, 100, 68);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
@@ -988,14 +988,15 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Rome, "walls_near_enemy_bonus", 150),
+    (Faction::Rome, "walls_near_enemy_bonus", 200),
     (Faction::Rome, "second_front_temperament", -50),
+    (Faction::Rome, "unit_preservation", 125),
     (Faction::Rome, "veteran_value_percent", 50),
-    (Faction::Rome, "war_siege", 100),
-    (Faction::Rome, "recover_hp", 45),
-    (Faction::Rome, "production_building_percent", 115),
-    (Faction::Rome, "research_science_percent", 115),
-    (Faction::Rome, "research_economy_percent", 110),
+    (Faction::Rome, "war_siege", 220),
+    (Faction::Rome, "recover_hp", 55),
+    (Faction::Rome, "production_building_percent", 125),
+    (Faction::Rome, "research_science_percent", 130),
+    (Faction::Rome, "research_economy_percent", 120),
     (Faction::Rome, "storm_forecast", 2),
     (Faction::Rome, "conquest_min_cities", 0),
     (Faction::Rome, "conquest_walled_forecast", 1),
@@ -2173,7 +2174,7 @@ mod tests {
             }
         }
         assert_eq!(expected_hard.base, HARD_ROME_BASE_KNOBS);
-        assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 200);
 
         // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults
         // both before and after a serialize/deserialize round trip.
@@ -2217,7 +2218,7 @@ mod tests {
             AiDifficulty::Hard,
             &blank_rt,
         );
-        assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 200);
 
         // Case 1 — Rename-only parity on `--print-ai-params` export: changing only the
         // display `name` (leaving `decisions_mode: "stock_defaults"` and `source` intact)
@@ -2240,7 +2241,7 @@ mod tests {
                 AiDifficulty::Hard,
                 params,
             );
-            assert_eq!(rome.decisions.walls_near_enemy_bonus, 150);
+            assert_eq!(rome.decisions.walls_near_enemy_bonus, 200);
             assert_eq!(
                 params
                     .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
@@ -2346,7 +2347,7 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_untouched,
         );
-        assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 200);
         assert_eq!(
             legacy_untouched
                 .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
@@ -2377,7 +2378,7 @@ mod tests {
             AiDifficulty::Hard,
             &legacy_renamed,
         );
-        assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 150);
+        assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 200);
         assert_eq!(
             legacy_renamed
                 .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
@@ -2569,7 +2570,7 @@ mod tests {
         let rd =
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
-        assert_eq!(rd.walls_near_enemy_bonus, 150);
+        assert_eq!(rd.walls_near_enemy_bonus, 200);
     }
 
     #[test]
@@ -2695,7 +2696,7 @@ mod tests {
             stock_params
                 .decisions_for(Faction::Rome, AiDifficulty::Hard)
                 .walls_near_enemy_bonus,
-            150
+            200
         );
     }
 

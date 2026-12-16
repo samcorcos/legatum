@@ -27,7 +27,7 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 1100 }]) {
       await expect(actions.getByRole('button', { name: /^Stop auto-explore/ })).toHaveAttribute('aria-pressed', 'true');
       await revealSidebar(page, 'turn-more');
       await page.getByRole('button', { name: /^Pending orders/ }).click();
-      await expect(page.locator('#pending-orders')).toContainText('auto-explore (automated)');
+      await expect(page.locator('#pending-orders')).toContainText('exploring by itself');
       await revealSidebar(page, 'turn-more');
       await page.getByRole('button', { name: /^Pending orders/ }).click();
       const positions = new Set<string>(); const explored: number[] = [];

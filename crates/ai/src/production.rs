@@ -3472,16 +3472,14 @@ impl Planner<'_> {
             && self.hard_defense()
             && self.decisions.roman_founders > 0
             && (c.is_capital || c.population >= 3)
-            && self.ctx.own_cities.len() < 6
-            && self.view().turn <= 90
-            && {
-                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 6 {
-                    (self.ctx.own_cities.len() as i32 + 5).clamp(6, 9)
+            && self.ctx.own_cities.len() < 5
+            && self.view().turn <= 65
+            && tally.army
+                < if c.is_capital && self.view().turn <= 40 {
+                    (self.ctx.own_cities.len() as i32 + 3).clamp(4, 6)
                 } else {
-                    (self.ctx.own_cities.len() as i32 + 3).min(8)
-                };
-                tally.army < cap
-            }
+                    (self.ctx.own_cities.len() as i32 + 2).min(6)
+                }
             && let Some(item) = c
                 .detail
                 .as_ref()?

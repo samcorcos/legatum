@@ -2,7 +2,8 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
-import { LegacyMapTools, LegacyMenu, LegacyReadouts, LegacySelectionSheet, LegacyThisTurn, LegacyUnitCard } from './legacy';
+import { LegacyEndTurnReview, LegacyMapTools, LegacyMenu, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, LegacyUnitCard, useStoryHolds } from './legacy';
+import { ThisTurnSheet } from './sheets/ThisTurnSheet';
 import { CommandCluster } from './shell/CommandCluster';
 import { Hud } from './shell/Hud';
 import { UnitTray } from './trays/UnitTray';
@@ -17,6 +18,11 @@ export default function MobileShell() {
   const aiming = useGame((s) => s.mode !== 'normal');
   const openTurn = useCallback(() => { useGame.getState().select(null); setTurnOpen(true); }, []);
   const closeTurn = useCallback(() => setTurnOpen(false), []);
+  // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report.
+  const reportShown = useGame((s) => s.reportOpen && !!s.report);
+  useEffect(() => { if (reportShown) openTurn(); }, [reportShown, openTurn]);
+  // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
+  const waiting = useStoryHolds();
   // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
   useEffect(() => {
     setMore(false);
@@ -60,7 +66,8 @@ export default function MobileShell() {
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'card' && unit && <LegacyUnitCard unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
-      <LegacyThisTurn open={turnOpen} onClose={closeTurn} onOpen={openTurn} />
+      {turnOpen && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      <LegacyEndTurnReview />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>
   );
