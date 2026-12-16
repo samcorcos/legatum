@@ -8,3 +8,11 @@
 - Build after a choice moves to the next decision, as the old panel did; on turn 1 that is Research, which opens over the map. Tests that build and then look at the city again close Research first.
 - The old layout (web without `?mobile=1`) still uses `PhoneNextBuild`, `phoneCitySheet.css` and `phoneBuildTray.css`, so they stay until that layout goes; the advisor's pick moved to `app/src/cityBuildPick.ts` so both layouts ring the same card.
 - Two desktop-size failures here are not this branch's: `e2e/build-card-summary.spec.ts` (modern list, 1000×600) fails the same on the base commit (it wants 40% of the 39 summaries on one line and gets 15), and the desktop `yield-icons` tests fail where the network blocks `cinematics.playlegatum.com` (a first-contact video's failed load is a console error).
+
+## Review round 1 (PR 2061)
+
+- An older sheet rendered inside a phone host is not styled by rules written for `.m-shell > .phone-sheet`: the city page's Full city sheet mounts in `.m-city-host` (`display: contents`), so it lost its foot placement and docked under the top bar, where its grip opened the Score ledger. Every such selector (`legacy.css`, `MobileShell` tops, `MapCanvas` hud obstacles) needs the host's child too.
+- Escape while the Full city sheet is up reached the map's Escape (`gameKeyHandler.ts`, which deselects): the page it replaced carried `data-game-overlay`, the sheet does not, so `gameplayKeyAllowed` let the map handle it. A sheet that takes Escape listens in the capture phase and stops it.
+- A tray's height has to be checked with the advisor on: its line sits in the tray's foot (`--m-hint`), adding about 40 px. Tests with the advisor off measured 223 px where players saw 267 px. The tallest states are turn 1 with a build, a queue and the advisor's line, and a late city with a two-line card name.
+- The `sideways()` text check has to look at vertical clipping too: a `-webkit-line-clamp` name ("Upgrade Alpine…") overflows in height, not width.
+- A save from before Castle became Walls upgrades can hold `Castle` in a city's queue. Adding to that queue sends the whole queue, which the core refuses ("can't build Castle: build Upgrade Walls instead"), and the error toast covers the tray's head. Not fixed here.

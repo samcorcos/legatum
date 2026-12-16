@@ -21,6 +21,7 @@ import { SettingsDialog } from '../ui/SettingsDialog';
 import { GoalActionRow } from '../ui/GoalActions';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
+import { notePhoneNext } from '../ui/PhoneNextBuild';
 import { PingControl } from '../ui/PingControl';
 import { OnlineSeats } from '../ui/SeatBar';
 import { UnitPanel } from '../ui/UnitPanel';
@@ -78,7 +79,22 @@ export function LegacyUnitCard({ unit, view, onClose }: { unit: UnitView; view: 
 }
 
 /** The older full city sheet, for what the city page does not carry yet (Raze, where to build, upgrade chains, offers). */
+/** The shell's Next pill, like the old layout's: remember the city it opened, so the advisor's pick there is ringed (ui/PhoneNextBuild.tsx). */
+export { notePhoneNext };
+
 export function LegacyCityPanel({ city, view, onClose }: { city: CityView; view: PlayerView; onClose: () => void }) {
+  // Escape puts it away, back to the city page it was opened from (an open dialog above it, or the raze question inside it, takes Escape first).
+  useEffect(() => {
+    // Capture phase, ahead of the map's Escape, which would put the whole city away.
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [role="alertdialog"]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', close, true);
+    return () => window.removeEventListener('keydown', close, true);
+  }, [onClose]);
   return <PhoneSheet label={city.name} onClose={onClose}><CityPanel city={city} view={view} /></PhoneSheet>;
 }
 

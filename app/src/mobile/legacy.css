@@ -8,7 +8,9 @@
 .mobile-game .seat-frame { display: none; }
 
 /* Old sheets (city: increment 2; aircraft: 3; This turn and a unit's full card: 4) take the foot of the screen. */
-.mobile-game .m-shell > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
+/* The city page's Full city sheet (LegacyCityPanel) mounts inside the city surface's host (display: contents), not
+   directly in the shell: it gets the same placement. */
+.mobile-game .m-shell > .phone-sheet, .mobile-game .m-city-host > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
 
 /* Map tools (increment 1 follow-up): the lens and world map buttons as medallions on the right edge. */
 :root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 52px); max-width: none; z-index: 19; }
@@ -49,8 +51,8 @@
 .mobile-game .m-tray.m-promo { padding-bottom: calc(10px + var(--m-hint)); }
 :root:root:root .game.mobile-game:has(.m-tray) .advisor-card:not(.welcome, .in-dialog, .in-placement) {
   left: 20px !important; right: 20px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 21; padding: 4px 0 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; box-shadow: none; }
-/* The unit page asks no decision, so the advisor still teaches over it: its line sits just above the page, over the dim. */
-:root:root:root .game.mobile-game:has(.m-unit-page) .advisor-card:not(.welcome, .in-dialog, .in-placement) { z-index: 30; }
+/* The unit and city pages ask no decision, so the advisor still teaches over them: its line sits just above the page, over the dim. */
+:root:root:root .game.mobile-game:has(.m-unit-page, .m-city-page) .advisor-card:not(.welcome, .in-dialog, .in-placement) { z-index: 30; }
 /* The line steps back for the map's tile card, which says how to confirm. A line that asks for the turn buttons
    waits while a tray or a sheet stands in their place. */
 :root:root:root .game.mobile-game:has(.map-touch-card:not(.at-top)) .advisor-card:not(.welcome, .in-dialog, .in-placement),
@@ -75,3 +77,7 @@
 
 /* Moments (increment 7): a notice (story lane, era news) waits while This turn is open; the sheet carries the report. */
 .mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice) { display: none; }
+
+/* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
+   tray's status line (trays/CityTray.tsx); the floating notice steps back. */
+.mobile-game:has(.m-city-host > .m-tray) .decision-notice { display: none; }

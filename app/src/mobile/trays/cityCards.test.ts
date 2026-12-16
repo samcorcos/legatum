@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CityView, Order, PlayerView, ProductionOption, UnavailableOption } from '../../types';
-import { buildCards, cityNow, queueAfterStop, shortBuyWhy, shortWhy } from './cityCards';
+import { buildCards, cityNow, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
 
 const yields = { total: { food: 6, production: 4, gold: 3, science: 2 }, sources: [], focus: 'Balanced', focus_reason: '' };
 const opt = (item: ProductionOption['item'], cost: number, turns: number, extra: Partial<ProductionOption> = {}): ProductionOption =>
@@ -41,10 +41,10 @@ describe('city tray cards', () => {
   ];
   const unavailable = [notYet(settler, 'Settler needs population 4 (currently 3)'), notYet({ kind: 'Building', building: 'Library' }, 'Already built')];
 
-  it('leads with the advisor pick, then what can start, then what waits for supply, then what is not yet; built items are left out', () => {
+  it('leads with the advisor pick, then what can start (buildings, improvements, wonders, then units), then what waits for supply, then what is not yet; built items are left out', () => {
     const city = cityWith({ options, unavailable });
     const cards = buildCards({ view: viewWith(city), city, orders: [] }, 'b:Granary');
-    expect(cards.map((c) => c.key)).toEqual(['b:Granary', 'u:Spearman', 'i:Farm:1,0', 'p:Gold', 'u:Knight', 'u:Settler']);
+    expect(cards.map((c) => c.key)).toEqual(['b:Granary', 'i:Farm:1,0', 'u:Spearman', 'p:Gold', 'u:Knight', 'u:Settler']);
     expect(cards[0]).toMatchObject({ pick: true, state: 'ready', cost: 60, turns: 15, costUnit: 'Production' });
     expect(cards.find((c) => c.key === 'u:Knight')).toMatchObject({ state: 'blocked', why: 'Needs Iron' });
     expect(cards.find((c) => c.key === 'u:Settler')).toMatchObject({ state: 'notyet', why: 'Needs 4 population', cost: 80 });
@@ -56,7 +56,7 @@ describe('city tray cards', () => {
     const farmCard = buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.item.kind === 'Improvement')!;
     expect(farmCard.key).toBe('i:Farm:1,0');
     expect(farmCard.all.map((i) => (i as { tile: { q: number } }).tile.q)).toEqual([1, 2]);
-    expect(farmCard.where).toMatch(/· 2 tiles$/);
+    expect(farmCard).toMatchObject({ where: 'E of Bern', tiles: 2 });
     // A tile already queued is no longer free: the card moves on to the next, and one tile needs no Queue all.
     const queued: Order[] = [{ type: 'SetProductionQueue', city: 10, queue: [farm(1)] }];
     const next = buildCards({ view: viewWith(city), city, orders: queued }, null).filter((c) => c.item.kind === 'Improvement');
@@ -73,6 +73,42 @@ describe('city tray cards', () => {
   });
 });
 
+describe('unit lines, queueing behind a prerequisite, rates and Walls names', () => {
+  it('shows one card per unit line: the lead, a newer unit short of supply right after it, older ones folded under it', () => {
+    const city = cityWith({ options: [
+      opt({ kind: 'Unit', unit: 'Archer' }, 50, 5), opt({ kind: 'Unit', unit: 'Crossbowman' }, 80, 8),
+      opt({ kind: 'Unit', unit: 'Musketman' }, 120, 12, { resource_blocker: 'Needs 1 Niter to start', supply_need: 'Niter' }),
+      opt(granary, 60, 15),
+    ] });
+    const cards = buildCards({ view: viewWith(city), city, orders: [] }, null);
+    const lead = cards.find((c) => c.key === 'u:Crossbowman')!;
+    expect(cards.find((c) => c.key === 'u:Archer')).toMatchObject({ olderOf: 'u:Crossbowman' });
+    expect(lead.olderOf).toBeNull();
+    // Buildings come before units; the older Archer is only on the city page.
+    expect(cards.filter((c) => !c.olderOf).map((c) => c.key).slice(0, 2)).toEqual(['b:Granary', 'u:Crossbowman']);
+  });
+
+  it('lets an upgrade wait in the queue behind its building when that is queued', () => {
+    const mill = { kind: 'Building', building: 'Mill' } as const;
+    const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });
+    const free = buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Mill')!;
+    expect(free).toMatchObject({ state: 'notyet', queueable: false, why: 'Needs Granary' });
+    const queued = buildCards({ view: viewWith(city), city, orders: [{ type: 'SetProductionQueue', city: 10, queue: [granary] }] }, null).find((c) => c.key === 'b:Mill')!;
+    expect(queued).toMatchObject({ state: 'notyet', queueable: true, why: 'After Granary' });
+  });
+
+  it('says a rate in words with "a turn" and gives a card its icon and number', () => {
+    expect(rateParts('+5 Gold/turn')).toEqual({ text: '+5 Gold a turn', fig: { icon: 'gold', value: '+5' } });
+    expect(rateParts('Grows in 4 turns')).toEqual({ text: 'Grows in 4 turns', fig: { icon: 'grow', value: '4' } });
+    expect(rateParts('No surplus Food').fig).toBeNull();
+  });
+
+  it('keeps a Walls upgrade\'s percentage out of its name', () => {
+    expect(splitWallsName('Upgrade Alpine Redoubt (+10%)')).toEqual({ name: 'Upgrade Alpine Redoubt', note: '+10% Walls health' });
+    expect(splitWallsName('Repair Walls')).toEqual({ name: 'Repair Walls', note: null });
+  });
+});
+
 describe('the Now row and the queue', () => {
   it('an idle city with nothing queued asks for a choice, unless it is automated', () => {
     const city = cityWith({ options: [opt(spearman, 40, 10)] });
@@ -84,7 +120,18 @@ describe('the Now row and the queue', () => {
     const city = cityWith({ options: [opt(spearman, 40, 10), opt(granary, 60, 15)], producing: spearman, production_queue: [granary], production_cost: 40, production_stored: 8, turns_to_complete: 8 });
     const now = cityNow({ view: viewWith(city), city, orders: [] });
     expect(now).toMatchObject({ name: 'Spearman', status: '8 turns', stored: 8, cost: 40, choose: false, changed: false });
-    expect(now.rows).toEqual([expect.objectContaining({ index: 1, name: 'Granary', note: '15 turns' })]);
+    // A queued item is done after what is before it: 8 + 15.
+    expect(now.rows).toEqual([expect.objectContaining({ index: 1, name: 'Granary', note: 'Done in 23 turns' })]);
+    expect(now.next).toBe('then Granary');
+  });
+
+  it('says why the head of the queue waits', () => {
+    const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'Knight' }, 70, 18, { resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' }), opt(granary, 60, 15)],
+      unavailable: [notYet({ kind: 'Building', building: 'Mill' }, 'Requires Granary')], production_queue: [{ kind: 'Unit', unit: 'Knight' }] });
+    expect(cityNow({ view: viewWith(city), city, orders: [] }).status).toBe('Waiting: needs Iron');
+    expect(waitReason(city, granary)).toBe('starts at turn end');
+    expect(waitReason(city, { kind: 'Building', building: 'Mill' })).toBe('needs Granary');
+    expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
   });
 
   it('a build changed this turn reads from its own option', () => {

@@ -43,6 +43,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const [legacy, setLegacy] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
   if (legacy) return <LegacyCityPanel city={city} view={view} onClose={() => setLegacy(false)} />;
 
@@ -72,10 +73,31 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const idle = d.idle_buildings ?? [];
   const egyptBuilding = faction === 'Egypt' && !!act.producing && !isGrow(act.producing);
   const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item)) : undefined;
+  // The catalogue by kind, each folded to its best few (units by upgrade line; an older unit only in the open list,
+  // after its line's lead). A kind with a single build joins the others under "Other builds".
   const byKind = new Map<CardKind, BuildCard[]>();
   for (const c of cards) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), c]);
+  const groups: { key: string; title: string; list: BuildCard[] }[] = [];
+  const singles: BuildCard[] = [];
+  for (const [kind, list] of byKind) {
+    if (list.filter((c) => !c.olderOf).length > 1) groups.push({ key: kind, title: KIND_WORD[kind], list });
+    else singles.push(...list);
+  }
+  if (singles.length) groups.push({ key: 'other', title: groups.length ? 'Other builds' : 'Builds', list: singles });
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
   const kicker = `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
+  const gold = purchases.gold.toLocaleString('en-US');
+  // A row past the fold stays mounted, hidden, so the advisor can find it and ring the All row first.
+  const buildRow = (c: BuildCard, older = false, hidden = false) => <li key={c.key} hidden={hidden}><button type="button" className={`m-row${c.state === 'notyet' || older ? ' quiet' : ''}${older ? ' m-row-older' : ''}`} data-advisor-build="" data-item={c.key} data-name={c.name} data-unavailable={c.state === 'notyet' || undefined}
+    onClick={() => { onDetail(c.key); feel.select(); }}>
+    <ItemPicture item={c.item} faction={faction} size={40} className="m-row-art" />
+    <span className="m-row-text"><span className="m-row-line"><b>{c.name}</b>{c.state === 'active' ? ' · building' : c.queued ? ' · queued' : ''}</span>
+      <small>{c.state === 'notyet' ? (c.queueable ? c.why : `Not yet · ${c.why}`) : c.state === 'blocked' ? c.why
+        : c.rate ?? <span className="m-figs"><YieldIcon k={c.costUnit === 'Food' ? 'food' : 'production'} size={13} />{c.cost}<LineIcon name="turns" size={13} />{c.turns ?? '—'}
+          {c.note ? ` · ${c.note}` : ''}{c.where ? ` · ${c.where}` : ''}{c.tiles > 1 ? ` · ${c.tiles} tiles can take it` : ''}</span>}</small></span>
+    <Chev />
+  </button></li>;
+  const SHOWN = 3;
 
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
@@ -122,35 +144,21 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         {!noGold && <>
           <h3 className="m-sec">Gold</h3>
           <ul className="m-rows" data-testid="city-page-gold">
-            <Row art={<Emblem><YieldIcon k="gold" size={20} /></Emblem>} line={<><b>{purchases.gold.toLocaleString('en-US')}</b> Gold to spend</>} sub="One purchase per city each turn" />
             {buying && <Row testId="pending-purchase" art={<ItemPicture item={buying.item} faction={faction} size={40} className="m-row-art" />} line={<>Buying <b>{itemLabel(view, city, buying.item)}</b></>}
               sub={`Arrives at turn end${buyingPrice ? ` · ${buyingPrice} Gold` : ''} · tap to cancel`} onClick={done ? undefined : () => act.cancelBuy(buying.item)} />}
-            {!occupied && (tile.queued
-              ? <Row testId="city-buy-tile" advisor="buyTile" art={<Emblem><Icon name="ui-check" size={18} /></Emblem>} line={<>Buying <b>{tile.queued.what}</b></>} sub={`${tile.queued.price} Gold at turn end · tap to cancel`}
+            {occupied ? <Row art={<Emblem><YieldIcon k="gold" size={20} /></Emblem>} line={<><b>{gold}</b> Gold to spend</>} sub="One purchase per city each turn" />
+              : tile.queued
+              ? <Row testId="city-buy-tile" advisor="buyTile" art={<Emblem><Icon name="ui-check" size={18} /></Emblem>} line={<>Buying <b>{tile.queued.what}</b></>} sub={`${tile.queued.price} of your ${gold} Gold at turn end · tap to cancel`}
                 onClick={done ? undefined : () => useGame.getState().editOrders((o) => toggleBuyTile(o, city.id, tile.queued!.tile))} />
               : <li data-testid="city-buy-tile"><button type="button" className="m-row" data-advisor-target="buyTile" disabled={done || !!tile.reason} onClick={() => { onClose(); act.buyTile(); }}>
                 <span className="m-row-art m-emblem"><YieldIcon k="gold" size={18} /></span>
-                <span className="m-row-text"><span className="m-row-line"><b>Buy a tile</b></span><small>{tile.reason ?? `From ${tile.cheapest} Gold · pick it on the map`}</small></span>
+                <span className="m-row-text"><span className="m-row-line"><b>Buy a tile</b></span><small>{tile.reason ? `${tile.reason} · ${gold} Gold to spend` : `From ${tile.cheapest} of your ${gold} Gold · pick it on the map`}</small></span>
                 {!tile.reason && <Chev />}
-              </button></li>)}
+              </button></li>}
           </ul>
         </>}
 
-        {[...byKind.entries()].map(([kind, list]) => <section key={kind} aria-label={KIND_WORD[kind]}>
-          <h3 className="m-sec">{KIND_WORD[kind]}</h3>
-          <ul className="m-rows" data-testid={`city-page-builds-${kind}`}>
-            {list.map((c) => <li key={c.key}><button type="button" className={`m-row${c.state === 'notyet' ? ' quiet' : ''}`} data-advisor-build="" data-item={c.key} data-unavailable={c.state === 'notyet' || undefined}
-              onClick={() => { onDetail(c.key); feel.select(); }}>
-              <ItemPicture item={c.item} faction={faction} size={40} className="m-row-art" />
-              <span className="m-row-text"><span className="m-row-line"><b>{c.name}</b>{c.state === 'active' ? ' · building' : c.queued ? ' · queued' : ''}</span>
-                <small>{c.state === 'notyet' ? `Not yet · ${c.why}` : c.state === 'blocked' ? c.why
-                  : c.rate ?? <span className="m-figs"><YieldIcon k={c.costUnit === 'Food' ? 'food' : 'production'} size={12} />{c.cost}<LineIcon name="turns" size={12} />{c.turns ?? '—'}{c.where ? ` · ${c.where}` : ''}</span>}</small></span>
-              <Chev />
-            </button></li>)}
-          </ul>
-        </section>)}
-
-        <h3 className="m-sec">{city.name}</h3>
+        <h3 className="m-sec">Growth and defence</h3>
         <ul className="m-rows" data-testid="city-page-city">
           {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
@@ -180,13 +188,30 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             <span className="m-row-text"><span className="m-row-line"><b>{WONDER_INFO[w.wonder].name}</b></span><small>+{WONDER_PERCENT}% {wonderYieldWord(w.wonder)}{w.amount ? ` (+${w.amount})` : ''}</small></span>
           </div></li>)}
         </ul>
-        <h3 className="m-sec">Buildings</h3>
+        <h3 className="m-sec">Built</h3>
         {d.buildings.length ? <ul className="m-chips m-city-buildings" data-testid="city-buildings">
           {d.buildings.map((b) => {
             const off = idle.find((x) => x.building === b);
             return <li key={b}><span className={`m-chip${off ? ' off' : ''}`}>{itemName({ kind: 'Building', building: b }, faction)}{off ? ` · idle, no ${off.resource}` : ''}</span></li>;
           })}
-        </ul> : <p className="m-empty">None yet</p>}
+        </ul> : <p className="m-empty">Nothing yet</p>}
+
+        {groups.map((g) => {
+          const leads = g.list.filter((c) => !c.olderOf);
+          const all = open.has(g.key) || g.list.length <= SHOWN + 1;
+          const folded = all ? [] : [...leads.slice(SHOWN), ...g.list.filter((c) => c.olderOf)];
+          return <section key={g.key} aria-label={g.title} data-advisor-fold={all ? undefined : ''}>
+            <h3 className="m-sec">{g.title}</h3>
+            <ul className="m-rows" data-testid={`city-page-builds-${g.key}`}>
+              {leads.flatMap((c, i) => [buildRow(c, false, !all && i >= SHOWN), ...g.list.filter((o) => o.olderOf === c.key).map((o) => buildRow(o, true, !all))])}
+              {!all && <li><button type="button" className="m-row" data-testid={`city-page-all-${g.key}`} data-advisor-unfold="" onClick={() => setOpen(new Set([...open, g.key]))}>
+                <span className="m-row-art m-emblem"><Icon name="ui-chevron-down" size={16} /></span>
+                <span className="m-row-text"><span className="m-row-line"><b>All {g.list.length}</b> {g.title.toLowerCase()}</span><small>{folded.map((c) => c.name).join(', ')}</small></span>
+              </button></li>}
+            </ul>
+          </section>;
+        })}
+
         <ul className="m-rows m-city-more">
           {d.captured && <Row testId="city-raze-row" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>{city.razing ? 'Being razed' : 'Raze or keep'}</b>} sub="On the full city sheet" onClick={() => setLegacy(true)} end={<Chev />} />}
           <Row testId="city-page-legacy" art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<b>Full city sheet</b>} sub="Everything else about this city" onClick={() => setLegacy(true)} end={<Chev />} />

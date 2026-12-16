@@ -1,7 +1,8 @@
 // A build's detail (docs/design/phone-native/02-spec.md, section 8, Build detail): tapping a card swaps the city tray's
 // content for the item. Its painting, name and class in words, its stats as icon-and-number tiles, one line of effect.
-// Build (Build now when it replaces the current build) is the one filled button; + Queue and Buy stay quiet, and a
-// blocked item says why in a few words. Replacing a build or buying names what happened with Undo (G17).
+// While the city is idle, Build is the one filled button; while it is making something, + Queue is, and Build now
+// (which sets the work in progress aside) is quiet: the filled button never throws work away. Buy stays quiet; an item
+// not available yet shows only why (and + Queue when it can wait behind what it needs). Replacing a build or buying names what happened with Undo (G17).
 import { useMemo } from 'react';
 import { isNoGoldPlayer, sameItem } from '../../data';
 import { feel } from '../../feel';
@@ -38,7 +39,12 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
     onBack();
   };
   // + Queue: a build short of supply can wait behind other work, never at the head of an empty queue.
-  const canQueue = !done && card.state !== 'notyet' && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly);
+  const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly);
+  // The city is making something else: queueing behind it is the safe default.
+  const busy = !!act.producing && !active;
+  const buildFilled = canBuild && !busy;
+  const queueFilled = canQueue && (busy || card.state === 'notyet');
+  const notYet = card.state === 'notyet';
   const queue = () => { if (!canQueue) return; if (site && card.unplaced) act.place(site, 'queue'); else act.append([card.item], card.key); };
   const flash = act.flash?.key === card.key ? act.flash.label : null;
   const allFlash = act.flash?.key === `all:${card.key}` ? act.flash.label : null;
@@ -78,8 +84,8 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
           <div className="m-tiles m-build-tiles">
             {facts.tiles.map((t) => (
               <Tip key={t.key} className="m-tile" content={t.tip} summary={t.tip}>
-                <span className="m-tile-num">{t.yieldIcon ? <YieldIcon k={t.yieldIcon} size={14} /> : t.icon === 'turns' ? <LineIcon name="turns" size={15} /> : <Icon name={t.icon} size={14} />}<b className={t.bad ? 'm-neg' : undefined}>{t.value}</b></span>
-                <small>{t.word}</small>
+                <span className="m-tile-num">{t.yieldIcon ? <YieldIcon k={t.yieldIcon} size={15} /> : t.icon === 'turns' || t.icon === 'grow' ? <LineIcon name={t.icon} size={16} /> : <Icon name={t.icon} size={15} />}<b className={t.bad ? 'm-neg' : undefined}>{t.value}</b></span>
+                {t.word && <span className="m-sr">{t.word}</span>}
               </Tip>
             ))}
           </div>
@@ -87,11 +93,11 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
         </div>
       </div>
       <div className="m-build-acts" data-advisor-actions="">
-        <button type="button" className={`m-btn${canBuild ? ' pri' : ''} grow`} data-primary-action={canBuild || undefined} data-advisor-action="build" data-testid="build-now"
-          aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && card.state === 'ready' ? 'Build now' : 'Build'}</button>
-        <button type="button" className="m-btn grow" data-advisor-action="queueBuild" data-testid="build-queue" aria-label={`Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
+        {!notYet && <button type="button" className={`m-btn${buildFilled ? ' pri' : ''} grow`} data-primary-action={buildFilled || undefined} data-advisor-action="build" data-testid="build-now"
+          aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && card.state === 'ready' ? 'Build now' : 'Build'}</button>}
+        {(!notYet || card.queueable) && <button type="button" className={`m-btn${queueFilled ? ' pri' : ''} grow`} data-primary-action={queueFilled || undefined} data-advisor-action="queueBuild" data-testid="build-queue" aria-label={`Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
           {flash ?? (card.duplicate ? 'Queued' : act.full ? 'Queue full' : '+ Queue')}
-        </button>
+        </button>}
         {buyable && <button type="button" className={`m-btn grow${purchase!.selected ? ' on' : ''}`} data-advisor-action="buyItem" data-testid="build-buy" aria-pressed={purchase!.selected}
           aria-label={purchase!.selected ? `Cancel buying ${card.name}` : `Buy ${card.name}${price === null ? '' : ` for ${price} Gold`}`} disabled={done || (!purchase!.selected && !!buyWhy)} onClick={buy}>
           {purchase!.selected ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy{price !== null && <> <YieldIcon k="gold" size={13} />{price.toLocaleString('en-US')}</>}</>}

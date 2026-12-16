@@ -3,8 +3,7 @@
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { bearing } from '../../empires';
-import { costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitStatsFor, wallsRepairing, wallsUpgradeName } from '../../data';
-import { classWords } from '../pages/unitFacts';
+import { CLASS_NAME, costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { growthProgress, projectRate } from '../../cityProgress';
 import { tombWorking } from '../../goalCities';
 import { distance, tileIndex } from '../../hex';
@@ -12,11 +11,11 @@ import { improvementName, improvementShortTitle, improvementWhere } from '../../
 import { effectiveProduction, productionQueue } from '../../orders';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
-import { isPermanentlyUnavailable, unavailableText } from '../../ui/productionChoices';
-import { waitingTag } from '../../ui/forecastWarnings';
+import { isPermanentlyUnavailable, unavailableText, unitLines } from '../../ui/productionChoices';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
-const KIND_ORDER: CardKind[] = ['unit', 'building', 'improvement', 'wonder', 'project'];
+// Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
+const KIND_ORDER: CardKind[] = ['building', 'improvement', 'wonder', 'unit', 'project'];
 export const KIND_WORD: Record<CardKind, string> = { unit: 'Units', building: 'Buildings', improvement: 'Improvements', wonder: 'World wonders', project: 'Projects' };
 
 export interface BuildCard {
@@ -33,8 +32,20 @@ export interface BuildCard {
   cost: number | null;
   costUnit: 'Production' | 'Food';
   turns: number | null;
-  /** A project's per-turn result instead of a cost ("+3 Gold/turn", "Grows in 4 turns"). */
+  /** A project's per-turn result instead of a cost, in words ("+3 Gold a turn", "Grows in 4 turns"). */
   rate: string | null;
+  /** The same result as an icon and a number, for a card ("+3" with the Gold icon, "4" with the growth mark). */
+  fig: { icon: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string } | null;
+  /** A second line the name leaves out ("+10% Walls health" for a Walls upgrade). */
+  note: string | null;
+  /** How many tiles can take a terrain improvement (its card stands for the nearest). */
+  tiles: number;
+  /** An older unit of an upgrade line: the key of the line's lead. Only the city page lists it, folded under that lead. */
+  olderOf: string | null;
+  /** A newer unit short of supply, shown right after its line's lead ("Needs Iron"): the lead's key. */
+  betterOf: string | null;
+  /** Not available yet, but it can wait in the queue behind what it needs, which is queued (an upgrade's building). */
+  queueable: boolean;
   /** ready: can start now; active: what the city makes now; blocked: researched but short of something (it can queue);
    * notyet: cannot be chosen here yet. */
   state: 'ready' | 'active' | 'blocked' | 'notyet';
@@ -53,6 +64,21 @@ export interface BuildCard {
 }
 
 export interface CityCtx { view: PlayerView; city: CityView; orders: readonly Order[] }
+
+/** "Upgrade Alpine Redoubt (+10%)" as a name and a second line: "Upgrade Alpine Redoubt", "+10% Walls health". */
+export function splitWallsName(label: string): { name: string; note: string | null } {
+  const m = /^(.*) \((max )?\+(\d+)%\)$/.exec(label);
+  return m ? { name: m[1]!, note: m[2] ? null : `+${WALL_UPGRADE_BONUS_PERCENT}% Walls health` } : { name: label, note: null };
+}
+
+/** A project's rate as words ("+3 Gold a turn") and as a card's icon and number. */
+export function rateParts(rate: string): { text: string; fig: BuildCard['fig'] } {
+  const grows = /^Grows in (\d+) turns?$/.exec(rate);
+  if (grows) return { text: rate, fig: { icon: 'grow', value: grows[1]! } };
+  const per = /^([+−-]?\d+) (Gold|Science|Food|Production)\/turn$/.exec(rate);
+  if (per) return { text: `${per[1]} ${per[2]} a turn`, fig: { icon: per[2]!.toLowerCase() as 'gold', value: per[1]! } };
+  return { text: rate.replace(/\/turn\b/g, ' a turn'), fig: null };
+}
 
 const kindOf = (item: ProductionItem): CardKind => item.kind === 'Unit' ? 'unit' : item.kind === 'Building' ? 'building' : item.kind === 'Improvement' ? 'improvement' : item.kind === 'Wonder' ? 'wonder' : 'project';
 const factionOf = (view: PlayerView, owner: number): Faction | undefined => view.players.find((p) => p.id === owner)?.faction;
@@ -95,7 +121,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
   if (item.kind === 'Wonder') return `${itemName(item, faction)} ${bearing(city.pos, item.tile)}`;
   if (isUpgradeWalls(item)) {
     const repair = wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1);
-    return wallsUpgradeName((city.walls_upgrades ?? 0) + nthWalls - 1, itemName({ kind: 'Building', building: 'Walls' }, faction), repair && nthWalls === 1);
+    return splitWallsName(wallsUpgradeName((city.walls_upgrades ?? 0) + nthWalls - 1, itemName({ kind: 'Building', building: 'Walls' }, faction), repair && nthWalls === 1)).name;
   }
   return itemName(item, faction);
 }
@@ -128,6 +154,15 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     terrain.set(o.item.improvement, [...(terrain.get(o.item.improvement) ?? []), o]);
   for (const list of terrain.values()) list.sort((a, b) => distance(city.pos, (a.item as { tile: CityView['pos'] }).tile) - distance(city.pos, (b.item as { tile: CityView['pos'] }).tile));
 
+  // Units by upgrade line (legatum-ui): the best one that can start leads; a newer one short of supply follows it; the
+  // older ones only fold under it on the city page.
+  const lineRole = new Map<string, { olderOf: string | null; betterOf: string | null }>();
+  for (const line of unitLines(d.options, faction ?? 'India')) {
+    const lead = itemKey(line.main.item);
+    if (line.better) lineRole.set(itemKey(line.better.item), { olderOf: null, betterOf: lead });
+    for (const o of line.older) lineRole.set(itemKey(o.item), { olderOf: lead, betterOf: null });
+  }
+  const cityName = city.name;
   const cards: BuildCard[] = [];
   const positions = (item: ProductionItem) => queue.filter((q) => sameItem(q, item)).length;
   for (const o of d.options) {
@@ -140,17 +175,21 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     const imp = o.item.kind === 'Improvement' ? o.item : null;
     const repair = !!o.improvement?.repair;
     const n = positions(o.item);
+    const walls = isUpgradeWalls(o.item) ? splitWallsName(wallsUpgradeName((city.walls_upgrades ?? 0) + n, itemName({ kind: 'Building', building: 'Walls' }, faction), repairing && n === 0)) : null;
     const name = imp ? `${repair ? 'Repair ' : ''}${improvementName(imp.improvement, o.improvement?.resource ?? resourceAt(view, imp))}`
-      : isUpgradeWalls(o.item) ? itemLabel(view, city, o.item) : itemName(o.item, faction);
+      : walls ? walls.name : itemName(o.item, faction);
+    const rate = o.item.kind === 'Project' ? rateParts(projectRate(o.item.project, o.yields, faction, city.population, d)) : null;
+    const role = lineRole.get(itemKey(o.item));
     const all = view.finished || repair || blocked || o.item.kind === 'Wonder' ? []
       : terrainList ? terrainList.map((x) => x.item)
       : isUpgradeWalls(o.item) && wallsLeft - n > 1 ? Array.from({ length: wallsLeft - n }, () => o.item) : [];
     cards.push({
       key: itemKey(o.item), item: o.item, option: o, unavailable: null, kind: kindOf(o.item), name,
-      where: imp ? `${improvementWhere(imp, city.pos)}${terrainList && terrainList.length > 1 ? ` · ${terrainList.length} tiles` : ''}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
+      where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
       turns: o.item.kind === 'Project' || o.turns <= 0 ? null : o.turns,
-      rate: o.item.kind === 'Project' ? projectRate(o.item.project, o.yields, faction, city.population, d) : null,
+      rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
+      olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
       state: active ? 'active' : blocked || wallsUnderAttack ? 'blocked' : 'ready',
       why: wallsUnderAttack ? 'Under attack' : blocked ? o.supply_need ? `Needs ${o.supply_need}` : 'Waits for supply' : null,
       pick: false, queued: n,
@@ -163,10 +202,14 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     if (isPermanentlyUnavailable(u, faction) || u.reason.startsWith('Already built') || hallStands(u.reason)) continue;
     const label = isUpgradeWalls(u.item) ? itemLabel(view, city, u.item) : itemName(u.item, faction);
     const text = unavailableText(u, city.name, city.population, null, label);
+    // An upgrade whose building is already queued can wait behind it (the desktop panel's "+ Queue after").
+    const before = u.prerequisite_building ? queue.find((q) => q.kind === 'Building' && q.building === u.prerequisite_building) : undefined;
+    const n = positions(u.item);
     cards.push({
       key: itemKey(u.item), item: u.item, option: null, unavailable: u, kind: kindOf(u.item), name: label, where: null,
-      cost: u.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', u.cost), costUnit: unit, turns: null, rate: null,
-      state: 'notyet', why: shortWhy(u.reason, text.short), pick: false, queued: 0, duplicate: false, all: [], unplaced: false,
+      cost: u.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', u.cost), costUnit: unit, turns: null, rate: null, fig: null, note: null, tiles: 0,
+      olderOf: null, betterOf: null, queueable: !!before && n === 0,
+      state: 'notyet', why: before ? `After ${itemName(before, faction)}` : shortWhy(u.reason, text.short), pick: false, queued: n, duplicate: n > 0, all: [], unplaced: false,
     });
   }
   const rank = (c: BuildCard) => (c.pick ? 0 : c.state === 'active' ? 1 : c.state === 'ready' ? 2 : c.state === 'blocked' ? 3 : 4) * 10 + KIND_ORDER.indexOf(c.kind);
@@ -176,8 +219,16 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     : pick.startsWith('i:') ? c.item.kind === 'Improvement' && pick.split(':')[1] === c.item.improvement && !c.option?.improvement?.resource && !c.option?.improvement?.repair
     : pick.startsWith('w:') && c.item.kind === 'Wonder' && pick.split(':')[1] === c.item.building);
   const marked = cards.map((c) => same(c) && c.state !== 'notyet' ? { ...c, pick: true } : c);
-  // Sorting is stable: within a rank, cards keep the engine's own order.
-  return marked.map((c, i) => [c, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([c]) => c);
+  // Sorting is stable: within a rank, cards keep the engine's own order. A line's newer unit short of supply sits
+  // right after its lead.
+  const sorted = marked.map((c, i) => [c, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([c]) => c);
+  const better = sorted.filter((c) => c.betterOf && !c.pick && sorted.some((x) => x.key === c.betterOf));
+  const out: BuildCard[] = [];
+  for (const c of sorted) {
+    if (better.includes(c)) continue;
+    out.push(c, ...better.filter((b) => b.betterOf === c.key));
+  }
+  return out;
 }
 
 /** One line of the production queue after what is being made now. */
@@ -189,8 +240,10 @@ export interface CityNow {
   name: string;
   stored: number;
   cost: number | null;
-  /** "3 turns", "Stalled", "Waits for Iron", "+3 Gold/turn": the one figure the Now row shows. */
+  /** "3 turns", "Stalled", "Waiting: needs Iron", "+3 Gold a turn": the one figure the Now row shows. */
   status: string;
+  /** What follows it, for the Now row's second line: "then Forge", "then Forge and 2 more". */
+  next: string | null;
   /** The head waits (for supply, or a lost wonder race): it is not being built this turn. */
   waiting: boolean;
   /** The choice was changed this turn and starts at Ready. */
@@ -221,27 +274,45 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const walls = !!d.walls_blocked && producing?.kind === 'Building' && (isUpgradeWalls(producing) || producing.building === 'WallsOfConstantinople' || buildingFamily(producing.building) === 'Walls');
   const turns = changed ? option?.turns : d.turns_to_complete;
   const yields = changed && option ? option.yields : d.yields;
-  const tag = waiting ? waitingTag(d) : null;
-  const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? (tag ? tag.charAt(0).toUpperCase() + tag.slice(1) : 'Waiting')
-    : item.kind === 'Project' ? projectRate(item.project, yields, faction, city.population, d)
+  const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
+    : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'
     : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'No output';
   const stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   const cost = item?.kind === 'Project' ? null : changed ? option?.cost ?? null : d.production_cost ?? option?.cost ?? d.options.find((o) => sameItem(o.item, item))?.cost ?? null;
   let walled = 0;
+  // A queued item is done after everything before it: the turns add up (at today's yields).
+  let done = waiting ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
     if (isUpgradeWalls(q)) walled++;
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
+    done = done !== null && o && o.turns > 0 && !o.resource_blocker && q.kind !== 'Project' ? done + o.turns : null;
     const note = o?.resource_blocker && o.supply_need ? `Needs ${o.supply_need}` : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
-      : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : '';
+      : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
+  const first = rows[0];
+  const next = first ? `then ${first.name}${rows.length > 1 ? ` and ${rows.length - 1} more` : ''}` : null;
   return {
-    item, name: item ? itemLabel(view, city, item) : '', stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
+    item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
     choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb,
   };
+}
+
+/** Why the head of the queue has not started, in a few words, from what the view says the core checks: supply, the
+ * Walls rule under attack, a missing building or population; an item the city can start waits for the turn to end. */
+export function waitReason(city: CityView, item: ProductionItem): string {
+  const d = city.detail!;
+  const o = d.options.find((x) => sameItem(x.item, item));
+  if (o?.resource_blocker) return o.supply_need ? `needs ${o.supply_need}` : 'short of supply';
+  if (d.walls_blocked && item.kind === 'Building' && (isUpgradeWalls(item) || buildingFamily(item.building) === 'Walls')) return 'under attack';
+  const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
+  if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
+  if (!o) return "can't be built here";
+  if (item.kind === 'Unit') return 'room for the new unit';
+  return 'starts at turn end';
 }
 
 /** The queue after the Now row's ×: the next queued item that can start moves up (a Settler needs population 2, an item
@@ -267,7 +338,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   const item = card.item;
   const tiles: DetailTile[] = [];
   const o = card.option;
-  if (card.rate) tiles.push({ key: 'rate', icon: 'turns', value: card.rate.replace(/^Grows in /, '').replace(/\/turn$/, ''), word: item.kind === 'Project' && item.project === 'Grow' ? 'to grow' : 'a turn', tip: `${card.name}: ${card.rate}.` });
+  if (card.fig) tiles.push({ key: 'rate', icon: card.fig.icon === 'grow' ? 'grow' : card.fig.icon, yieldIcon: card.fig.icon === 'grow' ? undefined : card.fig.icon, value: card.fig.value, word: card.fig.icon === 'grow' ? 'turns to grow' : 'a turn', tip: `${card.name}: ${card.rate}.` });
+  else if (card.rate) tiles.push({ key: 'rate', icon: 'turns', value: card.rate, word: '', tip: `${card.name}: ${card.rate}.` });
   if (card.cost !== null) {
     const stored = o && o.production_stored > 0 ? ` ${o.production_stored} of it is ${o.production_banked > 0 ? 'banked' : 'stored'}.` : '';
     tiles.push({ key: 'cost', icon: 'cost', yieldIcon: card.costUnit === 'Food' ? 'food' : 'production', value: String(card.cost), word: card.costUnit, tip: `Costs ${card.cost} ${card.costUnit}.${stored}` });
@@ -279,7 +351,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   let classLine = KIND_WORD[card.kind].replace(/s$/, '');
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);
-    classLine = classWords(item.unit, stats.military);
+    const cls = unitClass(item.unit);
+    classLine = cls ? CLASS_NAME[cls] : stats.military ? 'Military unit' : 'Civilian';
     if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} in attack and defence.` });
     if (stats.ranged > 0) tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(stats.ranged), word: `range ${stats.range}`, tip: `Ranged strength ${stats.ranged}, up to ${stats.range} tile${stats.range === 1 ? '' : 's'} away.` });
     tiles.push({ key: 'moves', icon: 'mark-move', value: String(stats.moves), word: 'moves', tip: `${stats.moves} moves a turn.` });

@@ -1,34 +1,46 @@
 // The city tray (docs/design/phone-native/02-spec.md, section 8): the one bottom surface while one of your cities is
-// selected. The name and the city's yields as painted icons with numbers, what it makes now with the queue under it,
-// and a sideways strip of build cards, the advisor's pick first. A card opens its build detail in the same tray; the
+// selected. The name and the city's yields as painted icons with numbers, what it makes now (what follows it on the
+// same row's second line; the queue itself is on the city page), and a sideways strip of build cards, the advisor's
+// pick first. A card opens its build detail in the same tray; the
 // quiet City link opens the city page. While a tile is being chosen on the map (a wonder's site, a tile to buy) the tray
 // steps back to one aiming line.
 import { useEffect, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
-import { itemIcon, itemName } from '../../data';
+import { itemName } from '../../data';
 import { feel } from '../../feel';
+import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../../types';
-import { itemArtUrl } from '../../unlockArt';
-import { unitCardUrl } from '../../unitArt';
 import { loadedWasmModule, loadWasmModule } from '../../wasmClient';
 import { Icon, Tip, YieldIcon, YieldSourceTable } from '../../ui/index';
 import { cityOccupiedLine } from '../../ui/forecastWarnings';
+import { useCityAlarms } from '../../ui/useCityAlarms';
 import { LineIcon } from '../kit/lineIcons';
 import { BuildDetail } from './BuildDetail';
 import { buildCards, cityNow, cityStats, itemLabel, type BuildCard } from './cityCards';
+import { pictureArt, pictureIcon } from './itemPicture';
 import { useCityOrders, type CityOrders } from './useCityOrders';
 import { CityPage } from '../pages/CityPage';
 import './city.css';
 
-/** A build's painting: a unit's figure, a building's or improvement's miniature; the engraved icon while unpainted. */
+/** A build's painting: a unit's figure, a building's or improvement's miniature; an engraved icon while unpainted. */
 export function ItemPicture({ item, faction, size, className = '' }: { item: ProductionItem; faction?: Faction; size: number; className?: string }) {
-  const art = item.kind === 'Unit' ? unitCardUrl(item.unit, faction) ?? itemArtUrl(item, faction, 128) : itemArtUrl(item, faction, size > 64 ? 256 : 128);
+  const art = pictureArt(item, faction, size);
   return art ? <img className={`m-pic ${className}`} src={art} alt="" width={size} height={size} draggable={false} />
-    : <span className={`m-pic m-pic-icon ${className}`} style={{ width: size, height: size }}><Icon name={itemIcon(item, faction)} size={Math.round(size * 0.55)} /></span>;
+    : <span className={`m-pic m-pic-icon ${className}`} style={{ width: size, height: size }}><Icon name={pictureIcon(item, faction)} size={Math.round(size * 0.55)} /></span>;
 }
+
+/** A card's figure: a project's rate, else its cost and turns, each as an icon and a number. */
+export function CardFig({ card, size = 13 }: { card: BuildCard; size?: number }) {
+  if (card.fig) return <span className="m-bcard-fig">{card.fig.icon === 'grow' ? <LineIcon name="grow" size={size} /> : <YieldIcon k={card.fig.icon} size={size} />}{card.fig.value}</span>;
+  if (card.rate) return <span className="m-bcard-fig">{card.rate}</span>;
+  return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}<LineIcon name="turns" size={size} />{card.turns ?? '—'}</span>;
+}
+
+/** A card's name: a Walls upgrade's own name ("Upgrade Alpine Redoubt") would run to three lines, so the card says what it does; its detail and page row keep the name. */
+const cardName = (card: BuildCard) => (card.item.kind === 'Building' && card.item.building === 'UpgradeWalls' ? 'Upgrade Walls' : card.name);
 
 /** The advisor's pick for this idle city (the plan loads with the engine; until then nothing is ringed). */
 function useAdvisorPick(city: CityView, view: PlayerView): string | null {
@@ -60,15 +72,14 @@ export function CityStats({ city, view, big = false }: { city: CityView; view: P
 function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Faction; onOpen: () => void }) {
   const no = card.state === 'notyet' || card.state === 'blocked';
   return (
-    <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-unavailable={card.state === 'notyet' || undefined}
-      aria-label={`${card.name}: ${card.state === 'notyet' ? 'not yet' : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}, ${card.turns ?? 'no'} turns`)}`} aria-current={card.state === 'active' || undefined}
+    <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
+      aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}, ${card.turns ?? 'no'} turns`)}`} aria-current={card.state === 'active' || undefined}
       onClick={() => { onOpen(); feel.select(); }}>
-      <ItemPicture item={card.item} faction={faction} size={42} />
-      <b>{card.name}</b>
-      {card.state === 'notyet' ? <span className="m-bcard-no">Not yet</span>
+      <ItemPicture item={card.item} faction={faction} size={36} />
+      <b>{cardName(card)}</b>
+      {card.state === 'notyet' ? <span className="m-bcard-no">{card.queueable ? card.why : 'Not yet'}</span>
         : card.state === 'blocked' ? <span className="m-bcard-no">{card.why}</span>
-        : card.rate ? <span className="m-bcard-fig">{card.rate}</span>
-        : <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={12} />{card.cost}<LineIcon name="turns" size={12} />{card.turns ?? '—'}</span>}
+        : <CardFig card={card} />}
       {no ? null : card.queued > 0 && card.state !== 'active' ? <i className="m-bcard-q" aria-hidden="true">{card.queued > 1 ? `×${card.queued}` : 'Queued'}</i> : null}
     </button>
   );
@@ -82,20 +93,26 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders }, automated);
   const occupied = cityOccupiedLine(view, city);
-  const cards = occupied ? [] : buildCards({ view, city, orders }, pick);
+  // The strip: what the city could start; what it makes now is the row above, and older units are on the page.
+  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && (!c.olderOf || c.pick));
+  const notice = useGame((s) => s.notice);
+  const alarm = useCityAlarms().find((a) => a.cityId === city.id);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
   const d = city.detail!;
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const close = () => useGame.getState().select(null);
-  // One line, the most pressing: frozen, refused, being razed, waiting on the tomb, a wonder race lost.
-  const line: ReactNode = occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
+  // One line, the most pressing: what just happened with Undo (G17; the floating notice steps back while the tray is
+  // up), frozen, refused, being razed, under attack, a wonder race lost, a purchase waiting for the turn's end.
+  const line: ReactNode = notice ? <p className="m-line m-buying" role="status" data-testid="city-notice"><span>{notice.text}</span>
+      <button type="button" className="m-link" onClick={undoNotice}>Undo</button></p>
+    : occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
     : refused ? <p className="m-line warn" role="alert" data-testid="production-refused">{refusalLine(refused)} Choose another build.</p>
     : city.razing ? <p className="m-line warn" data-testid="city-razing-status">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
+    : alarm ? <p className="m-line warn" data-testid="city-alarm">{alarm.kind === 'attack' ? `${city.name} is under attack` : `Enemies are closing on ${city.name}`}</p>
     : d.wonder_lost && !now.item ? <p className="m-line warn">{itemName({ kind: 'Building', building: d.wonder_lost.building }, faction)} was completed elsewhere. Choose a new build.</p>
-    : buying ? <p className="m-line m-buying" data-testid="pending-purchase">Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end
+    : buying ? <p className="m-line m-buying" data-testid="pending-purchase"><span>Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end</span>
       <button type="button" className="m-link" disabled={view.finished} onClick={() => act.cancelBuy(buying.item)}>Cancel</button></p>
     : null;
-  const first = now.rows[0];
   const title = now.choose ? `Choose what ${city.name} builds` : automated && !now.item ? `${city.name} · automated` : city.name;
   return (
     <section className={`m-fl m-tray m-city${now.choose ? ' choose' : ''}`} data-testid="city-tray" data-advisor-actions="" aria-label={title}>
@@ -112,14 +129,9 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
       {line}
       {now.item && !occupied && <div className="m-now" data-testid="city-now">
         <ItemPicture item={now.item} faction={faction} size={28} className="round" />
-        <span className="m-now-name"><b>{now.name}</b><small>{now.status}</small></span>
+        <span className="m-now-name"><b>{now.name}</b><small>{now.status}{now.next ? ` · ${now.next}` : ''}</small></span>
         {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: 'var(--y-production)' }} /></span>}
         {!view.finished && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} data-testid="production-stop" onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
-      </div>}
-      {first && !occupied && <div className="m-qrow" data-testid="city-queue-row">
-        <ItemPicture item={first.item} faction={faction} size={22} className="round" />
-        <button type="button" className="m-qname" onClick={onPage}>{first.name}<small>{first.note}{now.rows.length > 1 ? ` · +${now.rows.length - 1} more` : ''}</small></button>
-        {!view.finished && <button type="button" className="m-x m-qx" aria-label={`Remove ${first.name} from queue`} onClick={() => act.remove(first.index)}><Icon name="ui-cross" size={12} /></button>}
       </div>}
       {cards.length > 0 && <div className="m-bcards" role="group" aria-label={`What ${city.name} can build`} data-testid="build-cards">
         {cards.map((c) => <CardButton key={c.key} card={c} faction={faction} onOpen={() => onDetail(c.key)} />)}

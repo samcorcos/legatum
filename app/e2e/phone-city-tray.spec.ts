@@ -1,7 +1,9 @@
 // The phone shell's city tray, build detail and city page (docs/design/phone-native/02-spec.md, section 8; issue 2060).
-// Your city's tray leaves at least half the map clear at 390 px: its name and yields, what it makes, and a sideways strip
-// of build cards. A card opens the build's detail, where Build is the one filled button and + Queue stays quiet. The
-// quiet City link opens the city page: 52 px rows in the sheet's language, nothing sideways, no tracked capitals.
+// Your city's tray leaves at least half the map clear at 390 px and stays within 252 px, in its tallest real state too
+// (a build, a queue and the advisor's line): its name and yields, what it makes and what follows, and a sideways strip of
+// build cards. A card opens the build's detail: Build is the filled button while the city is idle, + Queue while it is
+// busy. The quiet City link opens the city page: 44 px rows in the sheet's language, nothing sideways, no tracked
+// capitals; its Full city sheet docks at the foot like any sheet and puts itself away.
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -43,15 +45,37 @@ const untracked = (page: Page, selector: string) => page.evaluate((selector) => 
   }).map((el) => el.textContent?.slice(0, 30));
 }, selector);
 
-/** Nothing inside scrolls sideways or runs past the screen's edge (the tray's card strip is the one sideways list). */
+/** The ceiling on the city tray's height (spec section 4). */
+const TRAY_MAX = 252;
+
+/**
+ * Nothing inside scrolls sideways or runs past the screen's edge (the tray's card strip is the one sideways list), and no
+ * text in a build card or a stat tile is wider than its box (spilled past it, or cut off with an ellipsis).
+ */
 const sideways = (page: Page, selector: string) => page.evaluate((selector) => {
   const root = document.querySelector(selector)!;
-  return [root, ...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
+  const loose = [root, ...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
     if (el.closest('.m-bcards')) return false;
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     return (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) || (r.width > 0 && (r.right > innerWidth + 1 || r.left < -1));
-  }).map((el) => el.className || el.tagName).concat(document.documentElement.scrollWidth > innerWidth ? ['document'] : []);
+  }).map((el) => el.className || el.tagName);
+  const spilled = [...root.querySelectorAll<HTMLElement>('.m-bcard, .m-tile')].flatMap((box) => {
+    const b = box.getBoundingClientRect();
+    return [...box.querySelectorAll<HTMLElement>('*')].filter((el) => {
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      if (!r.width || cs.position === 'absolute' || el.classList.contains('m-sr')) return false;
+      // Cut off: spilled past the box, or clipped by an ellipsis or a line clamp.
+      return r.right > b.right + 1 || r.left < b.left - 1 || (cs.overflowX !== 'visible' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1));
+    }).map((el) => `${box.dataset.item ?? 'tile'}: "${el.textContent?.trim().slice(0, 24)}" cut off or wider than its box`);
+  });
+  return [...loose, ...spilled].concat(document.documentElement.scrollWidth > innerWidth ? ['document'] : []);
 }, selector);
+
+/** The city tray's height, the clear map and whether the advisor's line sits in its foot. */
+const trayState = (page: Page) => page.evaluate(() => ({
+  height: document.querySelector('[data-testid="city-tray"]')?.getBoundingClientRect().height ?? 0,
+  advisor: !!document.querySelector('.advisor-card:not(.welcome, .in-dialog, .in-placement)'),
+}));
 
 const cityState = (page: Page, id: number) => page.evaluate((id) => {
   const s = (window as unknown as GameWindow).legatum.getState(), orders = s.orders[s.seat] ?? [];
@@ -68,8 +92,8 @@ const selectCity = (page: Page, nth = 0) => page.evaluate((nth) => {
   return city.id;
 }, nth);
 
-async function startTurnOne(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+async function startTurnOne(page: Page, advisor = false) {
+  await page.addInitScript((advisor) => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: advisor ? ['welcome'] : [] })), advisor);
   await page.goto('/?client=wasm&mobile=1');
   await page.getByRole('button', { name: /^Single Player/ }).tap();
   await setMapSeed(page, '424242');
@@ -114,10 +138,9 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await untracked(page, '[data-testid="city-tray"]')).toEqual([]);
     expect(await sideways(page, '[data-testid="city-tray"]')).toEqual([]);
-    const tb = (await tray.boundingBox())!;
-    expect(tb.height, 'the tray stays short').toBeLessThanOrEqual(240);
+    expect((await trayState(page)).height, 'the tray stays short').toBeLessThanOrEqual(TRAY_MAX);
 
-    // The first ready card opens the build's detail: Build is the one filled button.
+    // The first ready card opens the build's detail: with the city idle, Build is the one filled button.
     const card = tray.locator('[data-advisor-build]:not([data-unavailable]):not(.blocked)').first();
     await card.tap();
     const detail = page.getByTestId('build-detail');
@@ -146,16 +169,25 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect(page.getByTestId('city-now')).toContainText(name);
     await expect(page.getByTestId('city-tray-title')).not.toHaveText(/^Choose/);
 
-    // + Queue adds behind it, and the tray's queue row names it.
-    const second = tray.locator('[data-advisor-build]:not([data-unavailable]):not(.blocked):not([aria-current])').first();
+    // What it makes leaves the strip. Another card's detail: the city is busy, so + Queue is the filled button and Build
+    // now (which sets the work aside) is quiet.
+    await expect(tray.locator(`[data-advisor-build][data-name="${name}"]`)).toHaveCount(0);
+    const second = tray.locator('[data-advisor-build]:not([data-unavailable]):not(.blocked)').first();
     await second.tap();
     const queued = (await detail.locator('h2').innerText()).trim();
+    await expect(detail.getByTestId('build-queue')).toHaveClass(/\bpri\b/);
+    await expect(detail.getByTestId('build-now')).not.toHaveClass(/\bpri\b/);
+    await expect(detail.getByTestId('build-now')).toHaveText('Build now');
+    expect(await filled(page)).toBe(1);
     await detail.getByTestId('build-queue').tap();
     await expect.poll(async () => (await cityState(page, id)).queue.length).toBe(2);
     await expect(detail.getByTestId('build-queue')).toHaveText(/^Queued/);
     await detail.getByTestId('build-detail-back').tap();
-    await expect(page.getByTestId('city-queue-row')).toContainText(queued);
+    // The now row's second line names what follows; the queue itself is managed on the page.
+    await expect(page.getByTestId('city-now')).toContainText(`then ${queued}`);
     await expect(tray).not.toContainText('Waiting in queue');
+    await expect.poll(() => clearMap(page), { message: 'clear map with a build and a queue' }).toBeGreaterThanOrEqual(size.clear);
+    expect((await trayState(page)).height, 'the tray with a build and a queue').toBeLessThanOrEqual(TRAY_MAX);
 
     // The City link opens the page; × closes it and the tray's × puts the city away.
     await page.getByTestId('city-tray-page').tap();
@@ -177,7 +209,20 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     const id = await selectCity(page, 1);
     const tray = page.getByTestId('city-tray');
     await expect(tray).toBeVisible();
-    await expect.poll(() => clearMap(page), { message: 'clear map with a grown city\'s tray up' }).toBeGreaterThanOrEqual(size.clear - 4);
+    // Its tallest real state: a build and a queue behind it.
+    if (!(await page.getByTestId('city-now').count())) {
+      await tray.locator('[data-advisor-build]:not([data-unavailable]):not(.blocked)').first().tap();
+      await page.getByTestId('build-now').tap();
+    }
+    if ((await cityState(page, id)).queue.length < 2) {
+      await tray.locator('[data-advisor-build]:not([data-unavailable]):not(.blocked)').first().tap();
+      await page.getByTestId('build-queue').tap();
+      await page.getByTestId('build-detail-back').tap();
+    }
+    await expect(page.getByTestId('city-now')).toContainText('then ');
+    await expect.poll(() => clearMap(page), { message: 'clear map with a grown city\'s tray up, a build and a queue' }).toBeGreaterThanOrEqual(size.clear);
+    expect((await trayState(page)).height, 'the tray with a build and a queue').toBeLessThanOrEqual(TRAY_MAX);
+    expect(await sideways(page, '[data-testid="city-tray"]')).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await untracked(page, '[data-testid="city-tray"]')).toEqual([]);
     await expect(tray).not.toContainText('Waiting in queue');
@@ -199,6 +244,7 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
 
     // Automate is a switch row.
     const automate = sheet.locator('[data-advisor-target="automate"]');
+    await automate.scrollIntoViewIfNeeded();
     const before = (await automate.getAttribute('aria-pressed')) === 'true';
     await automate.tap();
     await expect(automate).toHaveAttribute('aria-pressed', String(!before));
@@ -222,5 +268,63 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await sheet.getByTestId('city-page-close').tap();
     await expect(sheet).toHaveCount(0);
     await expect(tray).toBeVisible();
+  });
+
+  test('the Full city sheet docks at the foot under the top bar\'s reach, and × or Escape puts it away', async ({ page }) => {
+    test.setTimeout(180_000);
+    await openLate(page);
+    await selectCity(page, 1);
+    await page.getByTestId('city-tray-page').tap();
+    const open = async () => {
+      const row = page.getByTestId('city-page-legacy');
+      await row.scrollIntoViewIfNeeded();
+      await row.tap();
+      const legacy = page.locator('.m-city-host > .phone-sheet');
+      await expect(legacy).toBeVisible();
+      return legacy;
+    };
+    const legacy = await open();
+    // At the foot of the screen, its head clear of the top bar.
+    const box = await legacy.evaluate((el) => {
+      const r = el.getBoundingClientRect(), top = document.querySelector('.m-top')?.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, barBottom: top?.bottom ?? 0 };
+    });
+    expect(box.top, 'the sheet starts below the top bar').toBeGreaterThanOrEqual(box.barBottom - 1);
+    expect(box.bottom, 'the sheet sits at the foot').toBeGreaterThan(page.viewportSize()!.height - 80);
+    await legacy.locator('.phone-sheet-close').tap();
+    await expect(legacy).toHaveCount(0);
+    await expect(page.getByTestId('city-page')).toBeVisible();
+    const again = await open();
+    await page.keyboard.press('Escape');
+    await expect(again).toHaveCount(0);
+    await expect(page.getByTestId('city-page')).toBeVisible();
+  });
+
+  test('with the advisor on, its ring follows a card the strip has scrolled away, and the tray stays within its height', async ({ page }) => {
+    test.setTimeout(180_000);
+    await startTurnOne(page, true);
+    await selectCity(page);
+    const tray = page.getByTestId('city-tray'), ring = page.getByTestId('advisor-ring'), card = page.getByTestId('advisor');
+    await expect(tray).toBeVisible();
+    await expect(card).toContainText(/to see it\./, { timeout: 20_000 });
+    await expect(ring).toBeVisible();
+    expect((await trayState(page)).height, 'the tray with the advisor\'s line').toBeLessThanOrEqual(TRAY_MAX);
+    await expect.poll(() => clearMap(page), { message: 'clear map with the advisor\'s line in the tray' }).toBeGreaterThanOrEqual(size.clear);
+    // Scroll the strip to its far end: the ringed card leaves the screen, and the advisor brings it back.
+    const item = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-testid="advisor-ring"]')!.getBoundingClientRect();
+      const hit = [...document.querySelectorAll<HTMLElement>('[data-testid="build-card"]')].find((c) => {
+        const r = c.getBoundingClientRect();
+        return r.left >= el.left - 1 && r.right <= el.right + 1;
+      });
+      document.querySelector('.m-bcards')!.scrollLeft = 1e6;
+      return hit?.dataset.item ?? null;
+    });
+    expect(item, 'the ring sits on a build card').not.toBeNull();
+    await expect.poll(() => page.evaluate((item) => {
+      const r = document.querySelector(`[data-testid="build-card"][data-item="${item}"]`)!.getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth;
+    }, item), { message: 'the ringed card is brought back into view', timeout: 6_000 }).toBe(true);
+    await expect(ring).toBeVisible();
   });
 });

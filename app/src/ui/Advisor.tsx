@@ -26,9 +26,9 @@ import { expandForAdvisor } from './PhoneSheet';
 import './Advisor.css';
 
 /** The build the step names among `selector`'s matches: the exact item, else a free tile for its improvement or wonder. */
-function productionCard(value?: string, selector = '.city-panel .production-choice'): HTMLElement | null {
+function productionCard(value?: string, selector = '.city-panel .production-choice', shown = !selector.startsWith('.city-panel')): HTMLElement | null {
   if (!value) return null;
-  const cards = [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => selector.startsWith('.city-panel') || e.getClientRects().length);
+  const cards = [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => !shown || (e.getClientRects().length && !e.closest('[hidden]')));
   const exact = cards.find((e) => e.dataset.item === value);
   if (exact) return exact;
   const available = cards.filter((e) => !e.dataset.unavailable);
@@ -126,6 +126,10 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       }
       const shell = productionCard(target.value, '[data-advisor-build]');
       if (shell) return shell;
+      // The city page folds each kind to its best few rows (and an older unit under its line): its All row first.
+      const fold = productionCard(target.value, '[data-advisor-fold] [data-advisor-build]', false)?.closest('[data-advisor-fold]');
+      const unfold = fold?.querySelector<HTMLElement>('[data-advisor-unfold]');
+      if (unfold?.getClientRects().length) return unfold;
       const card = productionCard(target.value);
       const tray = card?.querySelector<HTMLElement>('.build-card');
       if (tray) return tray;
@@ -159,12 +163,29 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'default';
+export type TargetAnchorKind = 'production-card' | 'city-card' | 'city-fold' | 'build-back' | 'build-button' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'default';
+
+/** The words a shell anchor's instruction names: the build on a card, row or folded list, or a detail button's own label. */
+export function anchorLabel(target: AdvisorTarget | undefined, el: HTMLElement | null): string | undefined {
+  if (!el) return undefined;
+  if (el.matches('[data-advisor-detail] [data-advisor-action]')) {
+    const words = el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    return el.dataset.advisorAction === 'buyItem' ? 'Buy' : words || undefined;
+  }
+  if (el.matches('[data-advisor-build]')) return el.dataset.name;
+  if (el.matches('[data-advisor-unfold]') && target?.kind === 'control') return productionCard(target.value, '[data-advisor-fold] [data-advisor-build]', false)?.dataset.name;
+  return undefined;
+}
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (!el) return 'default';
-  if (el.matches('.build-card, [data-advisor-build]')) return 'production-card';
+  if (el.matches('.build-card')) return 'production-card';
+  // The phone shell's city surface (mobile/trays): a card or page row, a folded list, a build's detail.
+  if (el.matches('[data-advisor-build]')) return 'city-card';
+  if (el.matches('[data-advisor-unfold]')) return 'city-fold';
+  if (el.matches('[data-testid="build-detail-back"]')) return 'build-back';
+  if (el.matches('[data-advisor-detail] [data-advisor-action]')) return 'build-button';
   if (el.closest('.m-promo')) return el.dataset.testid === 'promo-choose' ? 'promo-choose' : 'promo-perk';
   if (el.matches('[data-advisor-actions] [data-advisor-action]')) return el.dataset.advisorAction === 'more' ? 'tray-more' : 'tray-orb';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
@@ -181,9 +202,16 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
 export function stepInstruction(
   step: { instruction: string; target?: AdvisorTarget },
   resolved: TargetAnchorKind | HTMLElement | null,
+  label = typeof resolved === 'string' ? undefined : anchorLabel(step.target, resolved),
 ): string {
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
   if (kind === 'production-card') return 'Tap the highlighted card to see the build options.';
+  // The phone shell's city: the build's card or row opens its detail, whose button does it. A sentence after the
+  // first ("It appears beside Bern.") still holds.
+  if (kind === 'city-card') return label ? `Tap ${label} to see it.` : 'Tap the highlighted card to see it.';
+  if (kind === 'city-fold') return label ? `Open the highlighted list, then tap ${label}.` : 'Open the highlighted list.';
+  if (kind === 'build-back') return 'Tap the back arrow, then the highlighted card.';
+  if (kind === 'build-button') return `Tap ${label ?? 'the highlighted button'}.${step.instruction.replace(/^[^.]*\./, '')}`;
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   // The phone shell's tray: an orb carries the short name, and what has no orb is on the unit's full card, behind More.
   if (kind === 'tray-more') return step.instruction.replace(/^Tap /, 'Tap More, then ');
@@ -242,6 +270,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 
 /** Controls found only in the full city or unit sheet. */
 const UNIT_CARD_CONTROLS = ['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran'];
+const SHELL_BUILDS = new Set(['build', 'buyItem', 'queueBuild']);
 const SHEET_CONTROLS = new Set([...UNIT_CARD_CONTROLS, 'automate', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
@@ -353,7 +382,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       const el = targetElement(target), r = el?.getBoundingClientRect();
       if (el?.closest('.prod-picker-row:not([open])')) return;
       // A lesson can reveal a secondary action (Automate, Heal, Upgrade...) in the full sheet.
-      if (!el && onPhone && !releaseSheet && SHEET_CONTROLS.has(target.name)) {
+      // The phone shell's city tray shows a strip of builds; one not in it (an older unit, a long list) is on the city page.
+      if (!el && onPhone && !releaseSheet && (SHEET_CONTROLS.has(target.name) || (SHELL_BUILDS.has(target.name) && document.querySelector('.m-city-host')))) {
         releaseSheet = expandForAdvisor();
         if (releaseSheet) afterExpand = requestAnimationFrame(bringIntoView);
       }
@@ -715,7 +745,7 @@ export function Advisor() {
         {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
-        <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
+        <strong>{stepInstruction(step, effectiveAnchorKind, anchorLabel(step.target, resolvedStepTarget))}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
       </div>}
       <div className="advisor-actions">
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>
