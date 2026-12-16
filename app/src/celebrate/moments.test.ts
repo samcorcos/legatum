@@ -135,6 +135,16 @@ describe('truthful ruin moments', () => {
     const science: RuinReward = { kind: 'Science', amount: 25, research: { tech: 'BronzeWorking', cost: 40, progress_before: 40, income: 5, turns_saved: 0, completes: false } };
     expect(map([find(science), { type: 'TechResearched', player: 0, tech: 'BronzeWorking' }]).find((m) => m.eventIndex === 0)?.tier).toBe('notable');
   });
+  it('says a find that the bank had already covered carries over, not "0 turns saved"', () => {
+    // A playtest: 49 stored toward a 26-Science tech, then +25 from ruins.
+    const science: RuinReward = { kind: 'Science', amount: 25, research: { tech: 'BronzeWorking', cost: 26, progress_before: 49, income: 3, turns_saved: 0, completes: false } };
+    const details = ruinText(science, () => 'Home').details;
+    expect(details).toEqual([
+      'Bronze Working completed this turn with Science you had stored.',
+      'The +25 is kept: 48 Science stored toward your next research.',
+    ]);
+    expect(details.join(' ')).not.toContain('turns saved');
+  });
   it('cannot turn even a visible rival ruin into a reward or disclose its private numbers', () => {
     const rival = find(gold, 2);
     expect(map([rival])).toEqual([]);
