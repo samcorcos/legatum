@@ -99,7 +99,8 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
     top = <>{w.kicker} · {at} of {decisions.length} <Kbd>Return</Kbd></>;
-    what = w.what; target = 'turn-next'; label = `Next decision: ${w.what}`;
+    what = w.what; target = 'turn-next'; // The advisor names the block by this label: a bare city or unit name would read as the thing on the map.
+    label = `Next decision: ${w.kicker === 'Next' ? w.what : `${w.kicker}: ${w.what}`}`;
     act = () => { useGame.getState().nextDecision(wrap); feel.select(); };
   } else {
     top = <>All done <Kbd>Return</Kbd></>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;

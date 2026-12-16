@@ -6,6 +6,7 @@ import { useGame } from '../store';
 import { confirmEndTurn } from '../turnReady';
 import type { PlayerView } from '../types';
 import { PointReadyChip } from '../ui/ageCard/PointReadyChip';
+import { CitiesButton } from '../ui/CitiesOverview';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { GameMenu } from '../ui/GameMenu';
@@ -18,15 +19,21 @@ import { VpTrack } from '../ui/VpTrack';
 /** The strip's menu button: the game's own menu (it also runs the play clock) until the pause page exists (increment 4). */
 export const LegacyMenu = memo(GameMenu);
 
-/** A faction's own readout (Egypt's tomb, Switzerland's Reserve) and the chip for a VP that can be paid for now. */
-export function LegacyReadouts({ view }: { view: PlayerView }) {
+/** The strip's Cities button (the Cities page takes its place in increment 6). */
+export const LegacyCities = CitiesButton;
+
+/** A faction's own readout (Egypt's tomb, Switzerland's Reserve) and the Age card chip. The chip's quiet form shows its
+ * card, which is in the Victory race: `onShowCard` opens the race when the card is not on screen. */
+export function LegacyReadouts({ view, onShowCard }: { view: PlayerView; onShowCard: () => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const hoard = !!view.faction_goal && view.players.find((p) => p.id === view.me)?.faction === 'Switzerland';
   return <>
     <TombReadout view={view} short />
     {hoard && <span className="stat"><HoardReadout view={view} /></span>}
-    <PointReadyChip view={view} orders={orders} errors={errors} />
+    <span style={{ display: 'contents' }} onClick={(e) => { if ((e.target as Element).closest('[data-testid="age-card-chip"]') && !document.querySelector('[data-advisor="age-card"]')) onShowCard(); }}>
+      <PointReadyChip view={view} orders={orders} errors={errors} />
+    </span>
   </>;
 }
 

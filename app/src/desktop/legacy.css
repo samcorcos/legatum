@@ -42,3 +42,6 @@
 /* The Victory race (increments 5 and 6): today's race panel, in the rail's column. */
 :root:root .game .d-rail .right-sidebar { position: static; display: block; max-width: none; pointer-events: auto; }
 :root:root .d-rail .panel.vp { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 0; align-items: stretch; }
+
+/* Cities (increment 6): today's button, at the strip's height. */
+:root .d-menu .tb-nav { height: 24px; min-height: 0; padding: 0 8px; margin-right: 6px; border: 1px solid var(--rule-2); background: var(--tip-bg); font: 600 12px/1 var(--sans); letter-spacing: 0; text-transform: none; display: inline-flex; align-items: center; gap: 4px; }

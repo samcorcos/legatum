@@ -109,7 +109,7 @@ The shell shows the advisor as one line with no title and no reason (`docs/desig
 
 ## The desktop frame (`?desk=1`, `app/src/desktop/`)
 
-The lessons, their triggers and the card are the same as on today's desktop. The card stays above the console and off the rail (`ui/Advisor.tsx`, the placement floor).
+The lessons, their triggers, their lines and the card are the same as on today's desktop, except where the table says so. The card stays above the console and off the rail (`ui/Advisor.tsx`, the placement floor).
 
 | What the lesson names | Where the ring lands on the frame | Evidence |
 | --- | --- | --- |
@@ -118,5 +118,9 @@ The lessons, their triggers and the card are the same as on today's desktop. The
 | The Victory race | the faces in the strip (`data-advisor-target="race"`) | `ui/AdvisorCard.test.tsx` |
 | A rival, Diplomacy, the coalition, an Age card | the faces first, with "Click the faces at the top right." before the line (`stepInstruction`, anchor `strip-faces`); the faces open today's Victory race in the rail, where the ring then finds the control itself | `ui/AdvisorCard.test.tsx`; not walked live |
 | Unit orders, a city's builds, Automate, Buy a tile | today's unit and city panels, unchanged | `app/e2e/desk-clear-map.spec.ts` (turn 1) |
-| Last turn's report | no ring; "Press L to open it." | read in code |
+| Last turn's report | no ring; "Press L to open it." (the console also shows Turn report with its key) | read in code |
+| Cities ("Click Cities at the top.") | the strip's Cities button (`cities-button`, today's button) | `app/e2e/desk-clear-map.spec.ts` (the button is on the strip) |
+| Yields ("Click Lens, then turn on Yields.") | the Lens label on the minimap's top edge, then the Yields switch | `app/e2e/desk-clear-map.spec.ts` (the label is there); walked once by hand in review |
+| Ping | today's Ping button (`ping-button`), in the console's link column | read in code; needs a human teammate |
+| An urgent prompt that names the turn block (a city under attack, an aircraft) | the turn block; the line names it with its kind, "Click City under attack: Bern." | `app/e2e/desk-clear-map.spec.ts` (the block's label) |
 

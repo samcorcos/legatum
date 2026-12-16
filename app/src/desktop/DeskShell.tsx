@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGame } from '../store';
 import { Kbd } from '../ui/index';
 import { Console } from './Console';
-import { LegacyEndTurn, LegacyMenu, LegacyRace, LegacyReadouts, LegacyThisTurn, LegacyTrainingLine, LegacyTurnTools } from './legacy';
+import { LegacyCities, LegacyEndTurn, LegacyMenu, LegacyRace, LegacyReadouts, LegacyThisTurn, LegacyTrainingLine, LegacyTurnTools } from './legacy';
 import { Strip } from './Strip';
 import './desktop.css';
 import './legacy.css';
@@ -16,6 +16,7 @@ export default function DeskShell() {
   const [rail, setRail] = useState<'turn' | 'race' | null>(null);
   const openTurn = useCallback(() => { useGame.getState().select(null); setRail('turn'); }, []);
   const openRace = useCallback(() => { useGame.getState().select(null); setRail((r) => (r === 'race' ? null : 'race')); }, []);
+  const showRace = useCallback(() => { useGame.getState().select(null); setRail('race'); }, []);
   const close = useCallback(() => setRail(null), []);
   // The rail closes when something is selected: a selection's own list takes its place.
   useEffect(() => { if (selection) setRail(null); }, [selection]);
@@ -32,7 +33,7 @@ export default function DeskShell() {
   if (!view) return null;
   return (
     <div className="d-shell">
-      <Strip view={view} menu={<LegacyMenu />} extras={<LegacyReadouts view={view} />} onOpenRace={openRace} />
+      <Strip view={view} menu={<><LegacyCities /><LegacyMenu /></>} extras={<LegacyReadouts view={view} onShowCard={showRace} />} onOpenRace={openRace} />
       {rail && <aside className="d-rail d-chrome" aria-label={rail === 'race' ? 'Victory race' : 'This Turn'} data-testid="desk-rail">
         <header><h3>{rail === 'race' ? 'Victory race' : 'This Turn'}</h3><button type="button" className="d-link" onClick={close}>Close <Kbd>Esc</Kbd></button></header>
         <div className="d-rail-body">{rail === 'race' ? <LegacyRace /> : <LegacyThisTurn onDone={close} />}</div>

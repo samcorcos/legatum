@@ -41,6 +41,10 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     await start(page);
     const block = page.getByTestId('desk-turn-block');
     await expect(page.locator('.topbar, .right-sidebar, .seatbar .cta')).toHaveCount(0);
+    // What the advisor's lessons point at is on the frame: Cities at the top, the lens on the minimap.
+    await expect(page.locator('.d-strip [data-testid="cities-button"]')).toBeVisible();
+    await expect(page.locator('.minimap .lens-toggle')).toBeVisible();
+    await expect(block).toHaveAttribute('aria-label', 'Next decision: Choose production: Bern');
 
     // Three fixed places: the strip along the top, the console along the foot with the minimap in its left corner
     // and the turn block at its right end.
