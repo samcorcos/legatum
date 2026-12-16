@@ -214,7 +214,10 @@ for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width} cou
     store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
   }, { leader, enemy });
   const strip = page.locator('.phone-vp-strip');
-  await expect(strip).toContainText('wins in 5');
+  await page.locator('.phone-turn-dock').getByRole('button', { name: /This turn/i }).click();
+  await expect(page.locator('.phone-sheet')).toBeVisible();
+  await expect(strip).toHaveAccessibleName(/wins in 5 turns/);
+  await expect(strip).toHaveText('5t');
   await strip.click();
   const sheet = page.getByTestId('objective-sheet');
   await expect(sheet.locator('.sl-countdown')).toBeInViewport();

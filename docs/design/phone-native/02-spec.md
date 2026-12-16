@@ -1,0 +1,301 @@
+# Legatum on a phone: zero-base design spec
+
+Date: 2026-12-15. Issue 2008. Status: approved by the maintainer on 2026-12-15 (`docs/design/decisions/2026-12/15-phone-native-zero-base.md`). Built in the increments of `03-plan.md`.
+
+Prototype: `prototype/index.html` (every screen, at 390×664 and 320×568). Each section below names its prototype screen in brackets.
+
+## 1. Premise
+
+Design as if the desktop game did not exist. The phone game is a hex map with instruments on it. It shares the game state, the orders, the engine and the map renderer with desktop, and nothing else: no desktop component, no desktop stylesheet, no `@media` override.
+
+Tacticus gives the feel (map first, numbers on the hex, tap again to commit, one line of teaching). The look is Atlas: paper, ink, hairlines, Cormorant titles, Libre Franklin numerals, painted art. Every colour is a `tokens.css` value. No brass, no glow, no gradients on chrome.
+
+## 2. Five laws
+
+1. **The map is the screen.** It runs edge to edge under everything, including the status bar area. Chrome floats on it. No element spans the full width except a tray or a sheet.
+2. **One bottom surface.** The thumb zone holds exactly one of: the command cluster, a tray, a sheet. Selecting something replaces the cluster; it never stacks on it.
+3. **Orders are given on the map.** Anything with a tile or a target is chosen by tapping it, priced on the tile, and confirmed by tapping it again. A tray names what will happen; it never hosts a confirm card.
+4. **Icon and number, tap to explain.** A stat is an icon and a figure. Tapping any icon or figure opens a slip with the name, the one-line rule and the breakdown (pillar 5). Sentences live in slips and pages, not in trays.
+5. **One filled button.** Each state has at most one ink-filled control, in the lower third. Everything else is paper with a hairline.
+
+## 3. Kit (`app/src/mobile/kit/`)
+
+Nine parts build every screen.
+
+| Part | What it is | Size |
+| --- | --- | --- |
+| **Plaque** | Floating capsule, paper, 1 px ink edge, soft shadow. Holds icon + number groups | 36 px tall, 44 px tap height |
+| **Medallion** | Floating round button with an engraved double ring | 40 px visual, 44 px tap; turn medallion 54 px |
+| **Coin** | Small round resource chip with a count badge | 32 px |
+| **Orb** | Round action button with a 12 px label under it; one may be ink-filled | 48 px in a 64 px column (58 px at 320) |
+| **Tray** | The floating bottom surface: 8 px from each edge, 18 px corners, opaque paper. No handle, no brass edge. × top right, tap the map to dismiss | 68 to 252 px |
+| **Sheet** | Edge-attached bottom surface over a dimmed map for lists and offers. No handle. × top right, tap the dim to dismiss | content height, max 70% |
+| **Page** | Full-screen paper. 52 px nav row (back chevron left, serif title), body, optional dock with the one primary | full screen |
+| **Slip** | Tap-to-explain popover anchored to what was tapped | max 280 px wide |
+| **Toast** | One-line teaching strip with the people's seal and × | 38 px |
+
+Shared pieces: `Stat` (icon + number), `Meter`, `Pips` (reuse `ui/vpParts` logic), `Segmented`, `Switch`, `Slider`, `Row` (52 px list row: art, two lines, value or chevron), `Tag` (on-map number), `ConfirmMark` (on-map ✓).
+
+Type: titles Cormorant 600 at 22 to 38 px; body Libre Franklin 13 to 15 px; nothing under 12 px; numerals always lining and tabular. Sentence case everywhere.
+
+Motion and touch follow `premium-mobile-feel`: 1-frame press state, `feel.select()` on selection, `feel.commit()` on a confirmed order, `feel.turnResolved()` at turn end; trays slide 160 ms, pages push 240 ms, none under reduced motion.
+
+Safe areas: the top row sits at `env(safe-area-inset-top) + 8px`; trays and docks add `env(safe-area-inset-bottom)`.
+
+## 4. Pixel budgets
+
+Measured from the prototype. "Clear map" is the share of the screen under no chrome. The 390 column is the gate; the 320 column must not fall more than 8 points below it.
+
+| State | Floor | 390×664 | 320×568 |
+| --- | --- | --- | --- |
+| Map, your turn [`hud`] | 70% | 87% | 83% |
+| Victory hold + alarm [`hud-hold`] | 70% | 86% | 81% |
+| Teaching toast up [`toast`] | 70% | 85% | 82% |
+| Unit selected [`unit`] | 65% | 74% | 70% |
+| Ranged unit, targets priced [`targets`] | 65% | 70% | 62% |
+| Combat forecast [`forecast`, `siege`] | 65% | 69% | 62% |
+| Air wing selected [`air`] | 65% | 70% | 64% |
+| Aiming: move, strike, tile [`move`, `strike`, `buytile`] | 65% | 84 to 87% | 81% |
+| Lens capsule open [`hud-end`] | 70% | 85% | 80% |
+| Promotion [`promote`] | 65% | 69% | 59% |
+| City selected [`city`] | 50% | 58% | 51% |
+| Build detail [`build`] | 50% | 60% | 53% |
+
+Heights as measured in the prototype at 390: top row 36 px at y 8; supply rail 32 px coins from y 54; command cluster 54 px at bottom 10; toast 38 px; aim strip 68 px; unit tray 156 px (170 px when orbs carry a second line); forecast strip 180 px; promotion tray 192 px; build detail 237 px; city tray 252 px. These are ceilings: a tray that grows past its figure fails the clear-map check.
+
+Top row width at 390: treasury 109 + race 132 + research 40 + menu 40 + three 6 px gaps = 339 of 374 (hold state: 96 + 145 + 80 + 18 = 339). At 320: treasury drops income and shortens Gold to `1.2k` (64) + race 120 + 80 + gaps = 279 of 304. The tomb readout and other faction readouts join the supply rail, not the top row.
+
+## 5. The map and its instruments
+
+### Top row [`hud`]
+- **Treasury plaque** (top left): Gold icon, treasury, income in green or red. Tap: slip with the income breakdown. Science per turn is not on the map screen; it is on the research slip and the Research page. A rate you cannot spend does not earn a permanent slot.
+- **Race pill**: VP icon, yours of the target, then the leader's seal and VP when another empire leads. Tap: Victory race page. The spoken label keeps the full sentence.
+- **Research medallion** (right): the current technology's painting, a Science-blue progress ring, turns left as a badge. No research chosen: accent badge `!`. Tap: Research page. Long name in the slip.
+- **Menu medallion** (far right): opens the menu sheet.
+
+### Supply rail [`hud`]
+Strategic resources are coins down the left edge under the treasury, one per resource you can see, with the spare count as a badge. A shortage rings the coin red with a red `0`. Tap: the "where it goes" slip. Faction readouts (Egypt's tomb) are coins here too.
+
+### Victory hold and alarms [`hud-hold`]
+- A live hold turns the race pill accent red: the holder's seal and `wins in 6 turns`. The Next plaque's first stop becomes the hold alarm.
+- An alarm (city under attack, city about to be bought) is one red chip under the top row, one line, and it goes to the place. It is never a card. It is also the first row of This turn.
+
+### Command cluster [`hud`, `hud-end`]
+- **Turn medallion** (bottom left): the turn number, with the count of pending decisions as an accent badge. Tap: This turn sheet.
+- **Next plaque** (bottom right, ink): the portrait of what needs you and its name, `Next / Field Cannon`. Tap: selects it and centres the map. When nothing is left it reads `End turn` and one tap ends the turn.
+- Ending with decisions pending is `End turn anyway` in the This turn sheet: first tap arms it (`Tap again to end turn`, accent, disarms after 4 s), second tap ends. No dialog.
+- Online: the plaque reads `Ready`, and the medallion badge counts players still planning.
+
+### Map tools [`hud-end`]
+Two medallions on the right edge above the Next plaque: Lens and Map (minimap). Lens opens a three-way capsule beside it (Default, Settle, Yields). Ping joins them only with a human teammate. A Settler selects the Settle lens by itself and it clears when the Settler is put down. Tools hide while any tray or sheet is open; a Settler's tray brings its lens with it.
+
+### Map marks drawn by the renderer
+These are canvas work in `app/src/map/`, switched on by the touch presentation, not DOM overlays:
+- reachable tiles: pale wash with a paper edge;
+- units that still need orders at full colour, units with orders at 70% with no ring (Tacticus `t038`);
+- target hex: accent edge and wash; **tag** above it with the damage (`−31`), ink with ✕ when it destroys, `Walls −28` for a city;
+- route: accent dotted line;
+- **confirm mark**: an ink disc with a paper ✓ and a pale halo on the tile to tap again;
+- prices on purchasable tiles.
+
+## 6. Teaching [`toast`]
+
+One line, 38 px, at most 8 words plus inline icons, headed by your people's seal, closed by ×. It sits above the command cluster by default and moves under the top row when its target is in the lower third. The thing to tap carries the gilt advisor ring on the map or on the control. No title, no body, no `Not now` link, no `Turn off` (that is in Settings). One lesson per turn at most; a lesson appears on the turn its rule first changes a decision. There is no people introduction wall on a phone: `Play as …` drops to the map with a two-second name plate.
+
+## 7. Units
+
+### Unit tray [`unit`]
+156 px. The unit's painted miniature (76 px) breaks the tray's top-left edge. Row 1: the faction's own unit name, ×. Row 2: health meter + number, move pips, strength, battle tally. Row 3: up to five orbs.
+
+Orbs by rule: the first is ink-filled only when it is actionable now (`Promote`, `Shoot` with a target in reach, `Found city` when legal). Idle orders (`Fortify` or `Sleep`, `Skip turn`, `Heal`, `Explore`) stay paper. A blocked orb is dashed with its 2 to 4 word reason under the label (`Needs Iron`) and its slip says the rest. Move has no orb: the reachable tiles are the control.
+
+A unit with orders shows them where the stats were (`Moving to 2 tiles NE of Neuchâtel · 2 turns`) with a `Cancel order` orb.
+
+Every order the unit card offers today has a place on the tray; `More` (the last orb) opens the Unit page only for its record, renaming and rules text, never for an order. The orb rules, in the order `unitLead` already ranks them:
+
+| Case | What the tray shows |
+| --- | --- |
+| **Upgrade** (`UpgradeUnit`) | An `Upgrade` orb whenever the unit has an upgrade. Its label is the target's name; under it the Gold cost, or the short reason when blocked (`Needs Steel`, `Not in your territory`). It is filled only when it is the unit's lead. The orb's slip gives strength before and after and the treasury before and after. |
+| **Siege** (`UpgradeSiege`) | A `Siege` orb on a unit that can take the siege upgrade, with the same cost and reason rules. |
+| **Bankruptcy** (`DisbandUnit`) | When next turn's Gold is negative and this unit is the one the game will disband, a red line replaces the stats (`Next turn −12 Gold: this unit will be disbanded`) and a red `Disband` orb leads. This turn lists it as `Treasury`, and the Next plaque stops on it. Once queued the line reads `Disbands at turn end` and the orb is pressed; tapping it again cancels. |
+| **Occupation lock** | A garrison holding an occupied city while its former owner still fights: the stats row is replaced by `Garrisoning Sardis until Peace with Persia`, and the tray has no Move, Shoot, Fortify or Disband orb. Reachable tiles are not lit. The one orb is `Skip turn`; the slip says what ends the lock (Peace, or that empire's elimination). |
+| **Doomed under city fire** | A unit that city fire destroys before anyone moves: a red line (`City fire destroys it this turn`) replaces the stats, and the only orbs are the ones that can still matter, `Upgrade` when the upgrade saves it (filled) and `Shoot` as a last shot. No Fortify, Sleep, Heal or Skip. |
+
+### Move [`move`]
+Tap a lit tile: route, confirm mark, and the tray shrinks to a 68 px aim strip: `Move 2 tiles NE of Neuchâtel / Arrives this turn · tap the tile again`, a `Confirm` button, ×. Second tap on the tile or `Confirm` queues the order. Tapping another tile re-aims. Warnings from the move forecast (city fire, a later-turn arrival) replace the second line in red; a move that cannot be saved has no Confirm.
+
+### Attack and the forecast [`targets`, `forecast`, `siege`]
+Selecting a unit that can attack tags every legal target with its damage at once. The orb reads `Shoot / 4 targets`.
+
+Tap a target: confirm mark on it and the tray becomes the forecast strip (180 px):
+- headline in words, coloured by its own claim (`You will destroy the enemy Samurai`);
+- two columns, yours and theirs: name, relation badge, `Health 100 → 63`, `−37 health` in red; for a city, `Walls 200 → 162` first, then health;
+- `Why? Strength 48 vs 30` opens the breakdown page (strength tables, notes, odds wording as the forecast rules require);
+- `Attack`, the one filled button. Tapping the target again does the same.
+
+"No attack this turn" cases show that headline and no fight numbers, as the forecast rules already say.
+
+### Air wing [`air`, `strike`]
+An aircraft is a unit and uses the unit tray: `Fighter · Based in Lucerne`, its reach drawn as a ring on the map, orbs `Strike`, `Recon`, `Guard`, `Rebase`, `Skip turn`, and by state `Heal`, `Upgrade` and `Disband` (rules below). `Strike` arms targeting: every target in reach is tagged, the tray becomes an aim strip (`Tap a target to strike / 3 in reach`) with a `List` button for targets off screen (a sheet of rows: target, empire, relation badge, damage). A tap on a target shows the forecast strip with the interception line.
+
+- **Heal**: offered to a damaged aircraft; it leads (filled) when the aircraft is hurt and has no target in reach. Under the label, `+N a turn`. Pressed while it is healing; tap again to stop.
+- **Upgrade** (`UpgradeAircraft`): an orb with the target's name and Gold cost. A Biplane has two targets (Fighter, Bomber): the orb opens the tray's choice view, two cards side by side as in Promotion, each with its painting, role line and the supply it uses (`Uses 1 Oil`). A blocked upgrade is dashed with its reason.
+- **Disband**: on the tray's `More` view as a red text button with what it frees (`Frees a hangar slot and 1 Oil`), armed by a second tap. It is not an orb, so it is never beside Strike.
+- **Unsupplied**: an aircraft short of its Oil or Silicon shows its strength in red with `−50%` and the line `No Oil: half strength` in place of the base line; the missing coin on the supply rail is ringed.
+- **Recon aiming**: `Recon` arms an aim strip (`Tap a tile to scout / you will see 2 tiles around it`); candidate tiles are those in range, with no damage tags. A blocked Recon is a dashed orb with its reason.
+- **Targets at Peace**: strike tags are drawn only on empires you are at War with. A unit or city of an empire at Peace in reach carries its relation badge and no damage tag; tapping it opens the tile's slip, never a forecast. Its slip's one action is `Declare War…`, which goes to the War plate (section 11). No tap on the map can start a war.
+
+### Promotion [`promote`]
+The tray becomes the choice. The miniature stays; the title reads `Promote Hoplite`; two or three perk cards sit side by side with the perk's name and its one line. Tap a card to select it, tap it again or its `Choose` to take it. The unit stays visible on the map. Naming ceremonies stay full-screen moments.
+
+## 8. Cities
+
+### City tray [`city`]
+252 px. Row 1: city name (tap for the City page), four yields as icon + number, ×. Row 2: what it builds now with a Production meter and turns. Row 3: a four-way control (Units, Buildings, Improvements, World wonders). Row 4: art cards, 92×112, each a painting, a name and `cost · turns`. The advisor's pick is first and ringed. A unit short of a resource is a dashed card that says `Needs Niter`. The row scrolls sideways within a kind; the fourth card is always cut by the edge so the scroll is visible.
+
+An idle city opens with the tray already on the advisor's kind.
+
+- **Improvements** is its own kind: Farms, Mines, Pastures, Oil Wells and the rest, plus repairs to pillaged tiles. A card shows the improvement's art, the tile it goes on (`Hills SE`), what it adds, and turns. A strategic deposit's card carries the resource coin and `+N supply`. When several tiles can take the same improvement the card reads `Mine · 3 tiles` and its detail offers `Queue all 3`. Choosing where is on the map (Tile choices, below).
+- **Walls under attack**: when the city has been attacked and cannot work on its Walls, row 2 shows the note in red with the alert mark (`Walls cannot be built while the city is under attack`) and the Walls card is dashed with `Under attack`.
+- **Occupied or razing cities** have no build rows. The tray is rows 1 and 2 only: the name, yields, and one status line (`Occupied: no production until Peace with Persia`, or `Being razed: 3 turns left`), 120 px.
+- **Rival cities**: a tap opens a short tray (name, owner with relation badge, Walls and health). For Byzantium, an eligible bordering rival city adds the one filled button `Buy Nicaea · 640 Gold` with the treasury before and after; queued, it reads `Buying Nicaea at turn end` with `Undo`.
+
+### Build detail [`build`]
+Tapping a card swaps the tray's content: back chevron, name, class badge, a 96 px painting, cost and turns, upkeep in red, the unit's own stats, one line of effect. Three buttons: `Build` (filled), `+ Queue`, `Buy 207`. Under them the treasury before and after a purchase. `Queue all N` appears as a text link when it saves a tap.
+
+Faction economies change this view, as they do on desktop:
+- **Inca** have no Gold: no `Buy` button and no treasury line; costs read in Production only.
+- **Egypt** builds with surplus Food: cost and the meter read in Food, with the Food icon, and the Buildings kind includes `Grow` as its first card.
+- **Switzerland** and anyone else with a changed price shows the changed number; the slip says why.
+
+### Tile choices [`buytile`]
+Buying a tile, placing a wonder and placing an improvement use the map: candidate tiles are dashed with a price tag, tap one for the confirm mark and an aim strip (`Buy Hills SE of Thun · 75 Gold / +2 Production worked next turn`), tap again or `Buy`.
+
+### City page [`citypage`]
+A page for everything the tray leaves out: growth with its meter, Walls and health meters, the queue as rows with drag to reorder and × to remove, buildings, worked tiles, `Automate` as a switch. Dock: `Buy a tile`, `Add a build` (filled).
+
+## 9. This turn and the Turn report
+
+### This turn [`thisturn`]
+A sheet from the turn medallion. Title `Turn 203`, the year, ×. A two-way control: `4 need you`, `Last turn's report`. Rows: the alarm first in accent, then each pending decision with its unit or building painting, 3 to 6 words, a second line of place, a chevron. A row is one tap target and goes to the decision. Foot: `End turn anyway` (tap twice) and `Next: Lucerne` (filled).
+
+### Turn report [`report`]
+A page. A turn stepper under the title. Sections `War`, `Cities`, `World`, each a list of rows: emblem or painting, one sentence with the number coloured from the viewer's side, a second line saying where. A row with a place goes to it on the map and closes the report.
+
+## 10. Research [`research`]
+
+A page. Nav: `Research`, and at the right `50 a turn · 29 of 50`.
+- **Era scrubber**: nine roman numerals in a row; known eras in ink, the current era underlined in gilt. Tap to jump.
+- **Now researching**: a card with the painting, name, Science meter, turns and finish turn, badge `1`.
+- **Era sections**: `VI · Machine Age  1 of 6 known`. Each technology is a card with a 44 px painting, its name, cost, and the headline unlock. States read without a tap: available is raised paper with a `+`; researched is sunk with a green edge and a check; locked is dashed and says what it needs.
+- **Tap a card**: it opens in place and lists every benefit with its painting (tap a benefit for its slip). Opening a card changes nothing: inspecting is never committing, the same rule as Build detail. The open card carries the buttons. Not queued: `Research` (filled; replaces what is being researched and keeps the rest of the queue behind it) and `+ Queue` (adds it at the end). A far technology says `Queues 3 on the way` under those buttons and adds the route only when one is pressed. Already queued: `Research first` and `Remove`.
+- **Free technologies** (`ChooseFreeTechs`, a decision the turn waits for): the medallion's badge becomes a gilt `Free` and the Next plaque stops on it. The page opens with a banner under the nav (`Choose 2 free technologies`), the cards that can be taken are raised and ringed, and tapping one opens it with `Take free` as the filled button. The dock counts `1 of 2 chosen` and its `Done` is filled only when all are chosen.
+- **Treatise pause** (`treatisePause`): while a treatise is being written and Science is paused, the medallion's ring is grey with a pause mark and its badge shows the turns until research resumes. On the page, Now researching reads `Paused · resumes turn 121` with the reason in one line, and `50 a turn` in the nav is struck through.
+- **Dock**: `2 queued / Electricity, Assembly Line` and `Done`, filled once anything is queued.
+
+No sideways tree on a phone. Prerequisites are named on the locked card and tapping the name scrolls to it.
+
+## 11. Victory race, Score ledger, Diplomacy
+
+One page with a three-way control: Race, Score ledger, Quick deals.
+
+### Race [`race`]
+One 62 px row per team, ranked: portrait, name, relation badge right after the name, pip track in the empire's colour (yours gilt), VP as a 30 px numeral, chevron. A holder's row replaces its pips with `Holding 10 VP · wins in 6 turns` in accent. Unmet empires fold into one `?` row. The dock holds the one action the race calls for, when there is one (`Stop Sparta: join the coalition`). A row opens the empire's page.
+
+**Age cards you have not paid.** `Not now` on a New Age card (section 12) only closes the moment. While the card can still be paid, the race pill carries a gilt dot and your row on the Race page has a second line, `Age card: 120 Gold for +1 VP`, with a `Pay` button that reopens the same New Age plate. It also stays in This turn as a quiet row (it never blocks End turn).
+
+**Faction goals you can act on.** Your row's goal line is a control when the goal has an action: Egypt's Royal Tomb shows its meter with `Pause` or `Resume`; Rome's Colonia shows `Show sites`; Sparta's shows `Retire this veteran` on a unit that qualifies. The same action is on the goal's own readout on the supply rail (tap the tomb coin), so it is one tap from the map.
+
+### Quick deals
+A list for acting on several empires at once. One section per agreement the game offers (Peace, Open Borders, Alliance and any a faction adds), and under each a row per met empire that would agree now: portrait, name, relation badge, and the price from your side (`−80` red, `+40` green, `Free`). A row opens the Deal table filled in with that deal; nothing is offered from the list itself. Empires that would refuse are folded into one line per section (`3 would refuse`), which opens them with `What would it take?`. An offer waiting for your answer is the first row of the page.
+
+### Score ledger [`ledger`]
+One empire per screen, yours first, swiped sideways, with a portrait strip as the index. Four rows per empire: Ages, World wonder, Rival capitals, the faction goal; each with its painting or icon, what was scored, how it can be lost, and `+N`. A goal in progress shows its meter. No table.
+
+### Empire page [`empire`]
+The leader screen. The people's painting across the top 30% fading into paper; name, rank, pips, relation badge. A row of four figures (Gold, army points, cities, Science). A pending offer is a bordered row with `Answer`. Then `Germany would agree to`: one row per agreement with its price from your side (`−80` red, `+40` green), each opening the deal table filled in. Dock: `Declare War` (quiet, accent text), `Give Gold`, `Make a deal` (filled when no offer waits).
+
+### Deal table [`deal`]
+A page. Agreement chips across the top. `You give` and `Germany gives` stacked, each a list of term rows with × and `+` chips to add terms. Gold has one stepper. Above the button a live answer: `Germany will accept. You pay 80 Gold when they accept, then 4 a turn.` `What would it take?` fills in their price. `Offer deal` is the filled button.
+
+### Proposal received [`offer`]
+A sheet over the dimmed map: both portraits overlapping its top edge with the treaty emblem between them, the offer as a serif headline, the treaty's two-sentence definition, cost and timing, then `Decline`, `Counter`, `Accept` (filled).
+
+### War and peace [`war`]
+Full-screen moments. Declaring War: the rival's painting, `Declare War on Germany?`, the consequences as icon rows (army points both sides, who leaves or joins, Gold lost), `Keep the Peace` first with focus and `Declare War` as the one filled button, in red. Peace talks and war declared on you use the same plate.
+
+## 12. Moments
+
+- **Wonder reveal** [`wonder`]: the painting on the top two thirds, a kicker with the city and the VP, the name, three lines of history with `Read more`, `Continue` in thumb reach. The film plays first, letterboxed, as today.
+- **New Age and score check** [`age`]: the Age painting, the Age's name, your VP as ten boxes with the new card outlined, a line on where you stand, the Age card as one row (name, ask, VP), then `Not now` and `Pay the price`.
+- **First contact, unit introductions, naming**: the same shape. Painting, kicker, title, at most three lines, one filled button at the foot.
+
+### Watching a game [not in the prototype]
+Observer games (AI against AI) and an eliminated player watching on use the same shell with the command cluster replaced by a **playback bar**, one floating capsule at the foot, 52 px: step back, Play or Pause (filled, the one primary), step forward, speed (`1×`, a tap cycles the speeds), and the perspective as a portrait (tap for a sheet: every empire, and `Everything`). The turn medallion stays at its left with no badge. Trays are read-only: stats and orders show, orbs do not. The top row keeps the race pill and Menu; Treasury and Research show the watched empire's. This is built in increment 4 with the command cluster's other states, so the old observer bar's phone CSS is replaced before increment 9 deletes it.
+
+## 13. Menu and Settings
+
+- **Menu** [`menu`]: a sheet. Head: your portrait, people, turn, year, autosave state. Rows at 52 px: Settings, How to play, Cities, Load an earlier turn, Save to file, Exit to title.
+- **Settings** [`settings`]: a page of grouped rows with crafted switches and sliders. Sound (switch, Effects, Music), Play (Advisor, Show every step again, Map animations, Vibration), Account (Sign in). The version line is at the foot.
+- **How to play**: a page with a contents list; each chapter is a page. Deep links from slips open the chapter.
+
+## 14. Before the map
+
+- **Title** [`title`]: as built on 2026-12-11, with `Continue` as the filled button when a game exists, `New game`, `Multiplayer`, `How to play` as serif rows, and Settings as the corner medallion. Sign-in moves into Settings.
+- **Single Player setup** [`setup`]: one screen, no scroll. Your people is the painting across the top with `Change`. Opponents are a row of medallions under a stepper; tap one to pick a people or a team. AI level and map size are three-way controls. `Start game` in the dock.
+- **Faction picker** [`picker`]: a pager. The painting is the page; swipe for the next people; a portrait strip is the index. Name, motto, two strengths, one price, the goal, each one line with an icon, then `Play as Switzerland`. `Full rules` is a link under the goal.
+- **Multiplayer** [`mp`]: joinable games as rows with `Join`, a private code field, `Host a game` in the dock.
+- **Game room** [`room`]: the invite band (code, `Copy invite link`), seats as rows with a ready check, the settings in one line, `Ready` or `Start` in the dock.
+
+## 15. End of game
+
+- **Victory** [`victory`]: painting, turn and year, `Victory`, the reason in one sentence, a podium of three portraits with VP, `Game report` (filled), `Back to title`.
+- **Defeat** [`defeat`]: the same plate greyed, the winner as the title, the reason, one `Next time` line taken from the post-game coach's top finding, and the same buttons.
+- **Game report**: a page per section (Summary, Empires over time, Battles), each chart one measure at a time, full width.
+
+## 16. Component architecture
+
+```
+app/src/mobile/
+  MobileGame.tsx        root: <MapCanvas presentation="touch"/> + Hud + BottomSurface + overlay stack
+  shell/
+    Hud.tsx             TreasuryPlaque, RacePill, ResearchMedallion, MenuMedallion, SupplyRail, AlarmChip
+    BottomSurface.tsx   one child at a time: command | unit | air | city | build | aim | forecast | promote
+    CommandCluster.tsx  TurnMedallion + NextPlaque (armed end-turn state)
+    MapTools.tsx
+    Toast.tsx
+    overlays.ts         a stack of at most one sheet and any number of pages
+  trays/    UnitTray, AirTray, PromotionTray, CityTray, BuildDetail, AimStrip, ForecastStrip
+  sheets/   ThisTurnSheet, MenuSheet, OfferSheet, TargetListSheet, TeamSheet
+  pages/    TurnReportPage, ResearchPage, RacePage (Race, Ledger, QuickDeals), EmpirePage, DealPage,
+            CityPage, UnitPage, BreakdownPage, SettingsPage, GuidePage, GameReportPage
+  moments/  RevealPlate (wonder, age, first contact, unit intro), WarPeacePlate, EndGamePlate
+  pregame/  Title, SoloSetup, FactionPager, MultiplayerHome, GameRoom
+  kit/      Plaque, Medallion, Coin, Orb, Tray, Sheet, Page, Slip, Toast, Stat, Meter, Segmented,
+            Switch, Slider, Row, mobile.css (tokens.css values only)
+```
+
+**What is shared, and only this:** the store and selectors, `orders`, the WASM engine, `map/` (renderer, hit testing, camera), `brand/tokens.css`, art assets, and pure view-model modules with no JSX: `advisorModel`, `advisorTips`, `vpModel`, `forecast` logic, `airWing`, `siege`, `empires`, `buildLabel`, `data`. Where the logic a tray needs lives inside a desktop `.tsx` today (`UnitPanel.tsx::unitLead`, `CityPanel.tsx::appendAll`, `EndTurnConfirmation.tsx::phoneDecisionLabel`, the forecast headline in `ForecastCard.tsx`), it is first moved to a pure module that both sides import. The mobile layer never imports the desktop component to get at it.
+
+**The switch is one branch at the root.** `App.tsx` chooses `MobileGame` or the desktop `Game` from `usePhoneLayout()`. No other component asks.
+
+**The boundary is enforced, not agreed:**
+- an ESLint `no-restricted-imports` rule: files under `app/src/mobile/` may import from `mobile/`, `brand/`, `map/`, the store, `orders`, assets and the listed pure modules; never from `ui/*.tsx`, `screens/`, `celebrate/*.tsx` or any `.css` outside `mobile/` and `brand/`;
+- a unit test, `app/src/mobile/boundary.test.ts`: the count of phone media-query blocks, `max-width: 699px` and `max-width: 700px` counted together (73 today: 65 and 8) and of components calling `usePhoneLayout()` (35 today) may only go down, and reaches 0 and 1 at the end;
+- `mobile.css` uses no `@media` width queries at all; the 320 floor is handled with container queries on the root.
+
+## 17. Proof
+
+- `e2e/mobile/clear-map.spec.ts` asserts the floors in section 4 at 390×664 by rasterising the bounding boxes of every element with `data-chrome`, the way the prototype measures itself.
+- `e2e/mobile/turn-one.spec.ts` plays turn 1 by following the toast and the ring, checking with `elementFromPoint` that each target is uncovered before the tap.
+- One tour spec per screen in `e2e/tour/mobile/`, at both sizes, with the longest label and a two-human seat.
+- Every state asserts at most one filled action (a selected segment of a control is not an action).
+
+## 18. Decisions (settled 2026-12-15, as proposed)
+
+1. **Science per turn leaves the map screen** (it moves to the research slip and page). The top row does not fit otherwise at 390 without shrinking the race pill.
+2. **The people introduction is cut on phones.** The picker is the introduction.
+3. **Research on a phone is a list by era, tap to open, not a tree.** Queuing takes two taps, not one.
+4. **The Score ledger is one empire per screen**, not a comparison table.
+5. **Sign-in moves from the title into Settings.**
+6. **`legatum-ui` phone section**: the "turn dock 54 px bar" and "top bar 44 px" rules are replaced by sections 4 and 5 once this is approved.

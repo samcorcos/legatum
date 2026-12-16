@@ -2696,9 +2696,11 @@ impl Planner<'_> {
             if self.faction == Faction::India && self.troop_unfunded(ci, c, unit));
         let chosen = if diwan_reserved || unfunded_troop {
             // Keep the city working without ordering a second Diwan or an unfunded troop.
-            // The option that adds the most Gold wins this fallback.
-            c.detail
-                .as_ref()?
+            // The option that adds the most Gold wins this fallback; if no non-unit
+            // building or improvement remains and the idle bank is full, fall back to an
+            // idle project instead of leaving the city idle past the cap.
+            let detail = c.detail.as_ref()?;
+            detail
                 .options
                 .iter()
                 .filter(|o| {
@@ -2708,6 +2710,7 @@ impl Planner<'_> {
                 })
                 .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
                 .map(|o| o.item)
+                .or_else(|| self.idle_project_when_full(detail))
         } else {
             chosen
         };
@@ -3631,15 +3634,19 @@ impl Planner<'_> {
                 best = Some((score, opt.item));
             }
         }
-        // An idle city banks Production for its next build up to the idle cap, and a project
-        // banks nothing, so run one only once idling would waste Production (or one runs already).
-        // Egypt on the Nile grows when idle (`egypt_nile_choice` picks Grow), which beats a project.
+        best.map(|(_, item)| item)
+            .or_else(|| self.idle_project_when_full(d))
+    }
+
+    /// An idle city banks Production for its next build up to the idle cap, and a project
+    /// banks nothing, so run one only once idling would waste Production (or one runs already).
+    /// Egypt on the Nile grows when idle (`egypt_nile_choice` picks Grow), which beats a project.
+    fn idle_project_when_full(&self, d: &legatum_core::view::CityDetail) -> Option<ProductionItem> {
         let nile = self.faction == Faction::Egypt && self.view().rule_experiments.egypt_nile();
         let store_full = !nile
             && (d.production_stored + d.yields.total.production.max(0) > d.idle_production_cap
                 || matches!(d.producing, Some(ProductionItem::Project { .. })));
-        best.map(|(_, item)| item)
-            .or_else(|| store_full.then(|| self.idle_project(d, None)).flatten())
+        store_full.then(|| self.idle_project(d, None)).flatten()
     }
 
     /// Whether a Gold-seeking swap (a campaign's Gold clock, a paused troop) may pick `item`. A
@@ -10626,6 +10633,99 @@ mod coastal_fish_tests {
         assert!(
             razed(&v).is_empty(),
             "already at target VP (short == 0) must not raze"
+        );
+    }
+
+    #[test]
+    fn india_unfunded_troop_and_diwan_reserved_fall_back_to_idle_project_when_store_full() {
+        use crate::Knobs;
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        use crate::production::Tally;
+        use crate::scripted::Planner;
+        use legatum_core::{IndustryProject, UnitKind};
+
+        let mut v = ViewBuilder::new(24, 18)
+            .faction(Faction::India)
+            .gold(2)
+            .city(1, ME, off(6, 6), 6)
+            .unit(10, ENEMY, UnitKind::Spearman, off(11, 6))
+            .build();
+        v.turn = 120;
+        v.economy.gold_per_turn.total = -5;
+        let gold_proj = ProductionItem::Project {
+            project: IndustryProject::Gold,
+        };
+        let science_proj = ProductionItem::Project {
+            project: IndustryProject::Science,
+        };
+        let diwan = ProductionItem::Building {
+            building: BuildingKind::ImperialDiwan,
+        };
+        {
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.options.retain(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    } | ProductionItem::Project {
+                        project: IndustryProject::Gold | IndustryProject::Science
+                    }
+                )
+            });
+            d.production_stored = d.idle_production_cap;
+            d.yields.total.production = 10;
+        }
+        let tally = Tally {
+            army: 0,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
+        p.difficulty = AiDifficulty::Hard;
+        assert_eq!(
+            p.choose_item(0, &v.cities[0], &tally),
+            Some(gold_proj),
+            "mature India city with unfunded troop and full idle bank must run Gold project"
+        );
+
+        // When the idle bank still has room, keep idling to bank Production.
+        v.cities[0].detail.as_mut().unwrap().production_stored = 0;
+        let mut p_bank = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
+        p_bank.difficulty = AiDifficulty::Hard;
+        assert_eq!(
+            p_bank.choose_item(0, &v.cities[0], &tally),
+            None,
+            "unfunded troop fallback should still bank Production while below idle cap"
+        );
+
+        // Same idle-project fallback when a second mature city only has a reserved Imperial Diwan.
+        v.economy.gold_per_turn.total = 20;
+        v.economy.gold = 500;
+        {
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.production_stored = d.idle_production_cap;
+            d.options
+                .retain(|o| matches!(o.item, ProductionItem::Project { .. }));
+            let mut diwan_opt = d.options[0].clone();
+            diwan_opt.item = diwan;
+            diwan_opt.cost = 120;
+            diwan_opt.turns = 12;
+            d.options.push(diwan_opt);
+        }
+        let mut p_diwan = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
+        p_diwan.difficulty = AiDifficulty::Hard;
+        p_diwan.orders.push(Order::SetProduction {
+            city: legatum_core::CityId(99),
+            item: diwan,
+        });
+        assert_eq!(
+            p_diwan.choose_item(0, &v.cities[0], &tally),
+            Some(science_proj),
+            "mature India city blocked by reserved Diwan with full idle bank must run Science project"
         );
     }
 }

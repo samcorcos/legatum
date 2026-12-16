@@ -1,18 +1,18 @@
 # Celebration overlay slots
 
 The game screen declares these slots with `data-overlay-slot`; the geometry is in
-`app/src/styles.css` and `app/src/touch.css`. `celebrate.css` owns only celebration styling.
+`app/src/styles.css`, `app/src/touch.css` and `app/src/ui/phoneLayout.css`. `celebrate.css` owns only celebration styling.
 All celebration tiers use the same reserved story lane.
 
 | Slot | Wide viewports | Compact viewports (960 px and below) |
 | --- | --- | --- |
-| `top-bar` | Gold, Science, Research, Turn, Menu | Five bounded controls below 700 px; stored Science and total population stay out of the phone bar |
-| `victory-race` | 320 px right column | 100 px strip below the top bar, with every team's crest, score and track; tap for the breakdown |
-| `story` | Left of the VP column; beyond the left selection dock on wide desktop | Compact banner below the VP strip, at most 184 px / 25% of viewport height; major adds a gold band and crest glow, legendary a gold caption strip and rays |
-| `story-report` | Same horizontal reservation as story; below any remaining card and overflow chip | Below the card/chip while they remain, otherwise below the VP strip |
-| `story-hint` | Existing centered hint slot; waits for celebrations | Below the VP strip |
+| `top-bar` | Gold, Science, Research, Turn, Menu | Phones include the race pill, with strategic supplies on a separate row when available |
+| `victory-race` | 320 px right column | Below 700 px, tap the top-bar score or hold countdown for the full race and coalition controls |
+| `story` | Left of the VP column; beyond the left selection dock on wide desktop | Compact banner below the top bar and supplies on phones, at most 184 px / 25% of viewport height; major adds a gold band and crest glow, legendary a gold caption strip and rays |
+| `story-report` | Same horizontal reservation as story; below any remaining card and overflow chip | Below the card/chip while they remain, otherwise below the top bar and supplies on phones |
+| `story-hint` | Existing centered hint slot; waits for celebrations | Below the top bar and supplies on phones |
 | `counter-flight` | Pointer-transparent layer above the cards and HUD, clipped out of the VP race | Same clipping; hidden counters are never flight destinations |
-| `selection-dock` | Left column / bottom unit bar | Below the card/chip while they remain, otherwise below the VP strip; choosing a unit interrupts celebrations |
+| `selection-dock` | Left column / bottom unit bar | Below the card/chip while they remain, otherwise below the top bar and supplies on phones; choosing a unit interrupts celebrations |
 | `turn-dock` | Bottom right | Existing bottom turn controls remain usable |
 | `map-preview`, `map-compass` | Map-local context and decorative compass | A map gesture interrupts the story before opening a preview |
 

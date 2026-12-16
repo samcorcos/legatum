@@ -1,0 +1,95 @@
+# Phone-native build plan
+
+Date: 2026-12-15. Issue 2008. Builds `02-spec.md`. Ordered by how much each step changes what the phone looks and feels like. Each step ships a game you can play from title to victory on a phone.
+
+## Rules that keep it from sliding back into desktop CSS
+
+Every pull request in this plan is held to these. A reviewer rejects on any one.
+
+1. **New files only under `app/src/mobile/`.** The pull request adds no `@media` width query and no `usePhoneLayout()` call anywhere.
+2. **The import boundary is linted** (`no-restricted-imports`): `mobile/` never imports a desktop `.tsx` or a stylesheet outside `mobile/` and `brand/`.
+3. **Logic is moved, not reached for.** If a tray needs a rule that lives in a desktop component, the same pull request moves it to a pure module both sides import, with its tests.
+4. **Each pull request deletes what it replaces.** When the unit tray lands, the phone rules for `UnitPanel` and its `usePhoneLayout()` branch go in the same change. `app/src/mobile/boundary.test.ts` holds the two counters (phone media queries, counting `max-width: 699px` and `max-width: 700px` together: 73 today, 65 and 8; `usePhoneLayout()` components: 35 today) and fails if either goes up.
+5. **The prototype screen is the acceptance picture.** The pull request posts its 390×664 and 320×568 shots beside the matching prototype screen. Differences are explained or fixed.
+6. **Budgets are asserted, not eyeballed:** `e2e/mobile/clear-map.spec.ts` checks the floor for every state the pull request touches, and that each state has at most one filled action.
+7. **Tokens only.** A colour that is not a `tokens.css` value fails review. No brass, no gradient on chrome.
+8. **Process as usual:** issue and draft pull request before work, `ci-ok` green, `legatum-ui-reviewer` on every one, `legatum-advisor-reviewer` on anything that moves a control the advisor points at, `legatum-plain-language-reviewer` on changed text, peer merge by another model family.
+
+## Increments
+
+### 1. Skateboard: the map screen and the unit tray
+The whole new shell, with everything not yet rebuilt opening today's phone dialogs from the new chrome. This is the step that changes the feel: it removes every bar.
+
+- `MobileGame` root behind `?mobile=1` (and on by default in the playtest build), one branch in `App.tsx`.
+- `kit/`: Plaque, Medallion, Coin, Orb, Tray, Toast, Stat, Meter, Slip, `mobile.css`.
+- `Hud`: treasury plaque, race pill (with the hold state), research medallion, menu medallion, supply rail, alarm chip.
+- `CommandCluster`: turn medallion with the pending count, Next plaque, End turn.
+- `Toast`: the advisor's instruction line from `advisorModel`, with the ring on the map or control. The advisor card does not render in `MobileGame`.
+- `UnitTray` and `AimStrip`: orbs from a moved `unitLead`, move by tap and tap again.
+- Renderer (`map/`, touch presentation): units with orders recede; reach wash; the confirm mark from PR 1918 stays.
+- Research medallion, race pill, a city tap, the menu and This turn open the current phone dialogs for now.
+- Proof: clear map ≥ 70% on turn and ≥ 65% with a unit selected; `e2e/mobile/turn-one.spec.ts` plays turn 1 by the toast.
+
+**Shows:** prototype screens `hud`, `hud-hold`, `hud-end`, `toast`, `unit`, `move` running on a phone.
+
+### 2. Scooter: cities
+`CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
+
+**Shows:** `city`, `build`, `buytile`, `citypage`.
+
+### 3. Scooter: combat
+Target tags and the forecast strip (pure forecast model moved out of `ForecastCard.tsx`), `AirTray` with strike aim and the target list sheet, `PromotionTray`. Deletes the phone forecast sheet and the promotion modal's phone path.
+
+**Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
+
+### 4. Bicycle: the turn
+`ThisTurnSheet` with the armed End turn anyway, `TurnReportPage`, `MenuSheet`. Deletes `EndTurnConfirmation`'s phone sheet and the phone dock rules in `SeatBar`.
+
+**Shows:** `thisturn`, `report`, `menu`.
+
+### 5. Bicycle: research
+`ResearchPage`: era scrubber, now-researching card, era lists, open-in-place cards, queue dock.
+
+**Shows:** `research`.
+
+### 6. Motorcycle: race and diplomacy
+`RacePage` (Race, Score ledger, Quick deals), `EmpirePage`, `DealPage`, `OfferSheet`, `WarPeacePlate`.
+
+**Shows:** `race`, `ledger`, `empire`, `deal`, `offer`, `war`.
+
+### 7. Motorcycle: moments and the end
+`RevealPlate` for wonders, Ages with the score check, first contact, unit introductions; `EndGamePlate`; `GameReportPage`.
+
+**Shows:** `wonder`, `age`, `victory`, `defeat`.
+
+### 8. Car: before the map, settings, rulebook
+`SoloSetup`, `FactionPager`, `MultiplayerHome`, `GameRoom`, `SettingsPage` with crafted switches and sliders, `GuidePage`. The title keeps its 2026-12-11 design with the three changes in the spec.
+
+**Shows:** `title`, `setup`, `picker`, `mp`, `room`, `settings`.
+
+### 9. Car: remove the old phone game
+Drop the `?mobile=1` flag. Delete the eleven `phone*.css` files and every remaining `usePhoneLayout()` branch; both counters in `boundary.test.ts` are pinned at 0 and 1. Rewrite the phone section of `legatum-ui` from the spec, update `legatum-rules` where a control moved, and update the advisor's steps.
+
+## Order and timing
+
+Increment 1 goes first and alone: it creates the shell and the kit that everything else stands on. Increments 2 to 8 then touch separate folders (`trays/`, `sheets/`, `pages/research`, `pages/race`, `moments/`, `pregame/`) and run as seven lanes at once. `BottomSurface` and the overlay stack take registrations, so two lanes never edit the same lines. Lanes 1 and 3 are the only ones that touch `map/`.
+
+| Step | Lanes | Earliest merge |
+| --- | --- | --- |
+| Decision recorded, issues opened for increments 1 to 9 | lead | 2026-12-16 morning |
+| 1. Skateboard | one agent, direct | 2026-12-16 evening |
+| Your phone check of 1 | you | 2026-12-17 morning |
+| 2 to 8 | seven lanes in parallel | 2026-12-17 to 2026-12-18 |
+| Your phone check of each lane as it merges | you | rolling, 2026-12-18 |
+| 9. Removal and skill rewrite | one agent | 2026-12-19 |
+
+These dates are the fastest realistic schedule, not a promise. Writing the code is not what limits it. What does:
+
+- **Your hands on a real phone.** Each increment needs your reaction before the next builds on it. Increment 1 most of all: if the shell feels wrong, seven lanes inherit it.
+- **The two-key merge queue.** Seven UI pull requests each need a tour at two sizes by `legatum-ui-reviewer` and a second model family to review and merge. Expect that queue, not authorship, to set the pace on 12-17 and 12-18.
+- **Review rounds.** UI pull requests here have usually taken more than one round. Each round is another tour.
+- **Unknowns that could add a day:** how much logic is tangled inside `UnitPanel.tsx`, `CityPanel.tsx` and `ForecastCard.tsx` and has to be moved out first, and whether the canvas marks (tags, receded units) cost frame time on a mid-range phone, which `legatum-perf-supervisor` should measure on increment 1.
+
+## What each lane is handed
+
+One issue per increment, each with: the prototype screen ids, the spec sections, the files it must delete, the pure modules it may import, the floors it must assert, and the reviewers it needs. A lane that cannot build its screen without importing a desktop component stops and says so.

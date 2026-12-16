@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Legatum phone-native prototype</title>
+<link rel="stylesheet" href="proto.css">
+</head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="g-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
+<symbol id="g-layers" viewBox="0 0 24 24"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
+<symbol id="g-map" viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"/></symbol>
+<symbol id="g-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="g-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="g-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="g-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="g-strike" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></symbol>
+<symbol id="g-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+<symbol id="g-rebase" viewBox="0 0 24 24"><path d="M4 18h16M6 14l12-7M14 6l4 1-1 4"/></symbol>
+<symbol id="g-up" viewBox="0 0 24 24"><path d="M5 14l7-7 7 7M5 19l7-7 7 7"/></symbol>
+<symbol id="g-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+<symbol id="g-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+<symbol id="g-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="g-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="g-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+<symbol id="g-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></symbol>
+<symbol id="g-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></symbol>
+</defs></svg>
+<div class="bar0"><h1>Legatum phone-native prototype</h1><span id="sizes"></span><span style="font-size:12px;opacity:.8">Static design mock. Map backgrounds are live captures with the HUD removed. “Clear map” is measured from the mock.</span></div>
+<div id="app"></div>
+<script>
+const A='../../../../app/src/assets/';
+const q=new URLSearchParams(location.search), W=q.get('w')==='320'?320:390, ONLY=q.get('only');
+const mi=(f,s=16,c='')=>`<i class="mi ${c}" style="--m:url(${A}icons/${f}.svg);width:${s}px;height:${s}px"></i>`;
+const g=(n,s=20)=>`<svg class="gi" width="${s}" height="${s}"><use href="#g-${n}"/></svg>`;
+const img=(p,c='',st='')=>`<img class="${c}" style="${st}" src="${A}${p}" alt="">`;
+const seal=(f,s=22)=>img(`heraldry/seal-${f}.svg`,'seal',`width:${s}px;height:${s}px`);
+const pt=(f,c='pt')=>img(`art/people-${f}-112.jpg`,c);
+const map=(m,inner='',dy=0)=>`<div class="stage" style="background-image:url(maps/${m}.jpg);transform:translateY(${dy}px)">${inner}</div>`;
+const hexPts=(x,y,r=31)=>[[0,-r],[.866*r,-r/2],[.866*r,r/2],[0,r],[-.866*r,r/2],[-.866*r,-r/2]].map(p=>(x+p[0])+','+(y+p[1])).join(' ');
+const hex=(x,y,st,r)=>`<polygon points="${hexPts(x,y,r)}" style="${st}"/>`;
+const ov=s=>`<svg class="ov" viewBox="0 0 390 664">${s}</svg>`;
+const tag=(x,y,t,c='')=>`<span class="tag ${c}" style="left:${x}px;top:${y}px">${t}</span>`;
+const cm=(x,y)=>`<span class="cm" style="left:${x}px;top:${y}px">${g('check',18)}</span>`;
+const vp=(n,c,me)=>`<span class="vp ${me?'me':''}" style="--c:${c||''}">${Array.from({length:10},(_,i)=>`<i class="${i<n?'f':''}"></i>`).join('')}</span>`;
+const st=(icon,cls,v)=>`<span class="st">${mi(icon,15,cls)}<b>${v}</b></span>`;
+const pips=(a,b=0)=>`<span class="pips">${'<i></i>'.repeat(a)}${'<i class="o"></i>'.repeat(b)}</span>`;
+const X=`<span class="x">${g('x',18)}</span>`;
+const orb=(icon,label,c='',sub='')=>`<div class="orb ${c}"><u>${icon}</u>${label}${sub?`<small>${sub}</small>`:''}</div>`;
+
+function hud(o={}){return `<div class="top">
+ <div class="fl plq">${mi('yield-gold',16,'gold')}<b class="g-full">${o.gold||'1,226'}</b><b class="g-short">${o.goldS||'1.2k'}</b><span class="inc">${o.inc||'+38'}</span></div>
+ ${o.hold?`<div class="fl plq race hold">${seal('sparta',20)}<span>wins in</span><b>6 turns</b></div>`
+   :`<div class="fl plq race">${mi('vp',16)}<b>${o.vp??7}</b><span class="mut">/10</span>${o.early?'':'<span class="sep"></span>'+seal('sparta',20)+'<b>8</b>'}</div>`}
+ <span class="grow"></span>
+ <div class="fl med res">${img('unlocks/'+(o.tech||'building-stockexchange')+'-64.png')}<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18.5" fill="none" stroke="#236b92" stroke-width="3" stroke-dasharray="${o.prog||52} 200"/></svg><em class="badge">${o.turns||5}</em></div>
+ <div class="fl med">${g('menu')}</div></div>
+ ${o.rail===false?'':`<div class="rail"><div class="coin">${img('resources/iron-32.png')}<em class="badge">2</em></div><div class="coin ${o.short?'short':''}">${img('resources/niter-32.png')}<em class="badge">${o.short?'0':'3'}</em></div><div class="coin">${img('resources/oil-32.png')}<em class="badge">5</em></div></div>`}`}
+function cmd(o={}){return `${o.tools===false?'':`<div class="tools"><div class="fl med">${g('layers')}</div><div class="fl med">${g('map')}</div></div>`}
+ <div class="fl tt"><div><b>${o.turn||203}</b><small>turn</small></div>${o.n===0?'':`<em class="badge al">${o.n||4}</em>`}</div>
+ ${o.end?`<div class="fl nxt end ${o.arm?'arm':''}"><span><small>${o.arm?'Tap again to':'All orders given'}</small><b>End turn</b></span>${g('chev')}</div>`
+   :`<div class="fl nxt">${img('units/'+(o.unit||'field-cannon')+'-128.png')}<span><small>Next</small><b>${o.name||'Field Cannon'}</b></span>${g('chev')}</div>`}`}
+const toast=(t,pos,f='switzerland')=>`<div class="fl toast" style="${pos}">${seal(f,24)}<span>${t}</span>${X}</div>`;
+const nav=(t,side='')=>`<div class="nav"><span class="bk">${g('back',24)}</span><h1>${t}</h1><span class="side">${side}</span></div>`;
+
+const S=[
+/* ---------- before the map ---------- */
+{g:'Before the map',gs:'Title, setup, faction picker, multiplayer. Painting first, one ink primary in thumb reach, no forms.'},
+{id:'title',t:'Title',n:'Kept from the 2026-12-11 phone title; Continue leads when a game exists, account moves into Settings.',h:`
+ <div class="full" style="background-image:url(${A}art/title-keyart-c-road-at-dawn-1600.jpg);background-position:62% center"></div>
+ <div style="position:absolute;left:0;right:0;top:11%;text-align:center;color:var(--ink)">${mi('logo-legatum',10)}<div style="font:500 46px/1 var(--display);letter-spacing:.18em;margin-right:-.18em">LEGATUM</div></div>
+ <div class="fl med" style="right:10px;top:10px">${g('gear')}</div>
+ <div class="scrim" style="padding-top:90px"><div class="btn pri wide" style="height:60px;border-radius:30px;flex-direction:column;gap:0;line-height:1.1">Continue<small style="font:500 12.5px var(--sans);color:var(--panel-3)">Switzerland · turn 203</small></div>
+ <div class="li" style="border:0;margin-top:6px"><p class="serif" style="font-size:21px">New game</p>${g('chev',18)}</div>
+ <div class="li"><p class="serif" style="font-size:21px">Multiplayer</p>${g('chev',18)}</div>
+ <div class="li"><p class="serif" style="font-size:21px">How to play</p>${g('chev',18)}</div></div>`},
+{id:'setup',t:'Single Player setup',n:'One screen, no scroll. Your people is a painting, opponents are medallions, choices are segments.',h:`<div class="page">${nav('New game')}
+ <div class="hero" style="height:31%;background-image:url(${A}art/people-switzerland-512.png)"><div style="position:absolute;left:16px;right:16px;bottom:4px;z-index:1;display:flex;align-items:flex-end;gap:8px"><div class="grow"><div class="kick">You play</div><div class="serif" style="font-size:32px;line-height:1">Switzerland</div><div style="font:italic 500 16px var(--display)">Alpine stewards of coin</div></div><div class="btn q" style="height:36px">Change</div></div></div>
+ <div class="body"><div class="sec">Opponents <small>5 AI empires</small><span class="grow"></span><span class="btn q" style="height:32px;padding:0 4px;gap:0"><span class="x">${g('minus',16)}</span><b style="width:18px;text-align:center">5</b><span class="x">${g('plus',16)}</span></span></div>
+ <div style="display:flex;gap:8px;margin:8px 0 4px">${pt('sparta','pm')}<div class="q0">?</div><div class="q0">?</div><div class="q0">?</div><div class="q0">?</div></div>
+ <div class="mut" style="font-size:12px">Tap a medallion to choose a people or a team.</div>
+ <div class="sec">AI level</div><div class="seg"><span>Easy</span><span class="on">Normal</span><span>Hard</span></div>
+ <div class="sec">Map</div><div class="seg"><span>Small</span><span class="on">Standard</span><span>Large</span></div></div>
+ <div class="dock"><div class="btn pri wide">Start game</div></div></div>`},
+{id:'picker',t:'Faction picker',n:'A pager, not a list: swipe between peoples, the painting is the page. Two strengths, two prices, the goal.',h:`
+ <div class="full" style="background-image:url(${A}art/people-switzerland-512.png);background-position:center top;background-size:auto 62%;background-repeat:no-repeat;background-color:var(--panel)"></div>
+ <div class="fl med" style="left:10px;top:10px">${g('back')}</div>
+ <div class="scrim" style="padding-top:60px"><h1>Switzerland</h1><div style="font:italic 500 17px var(--display)">“Guard the passes. Keep the accounts.”</div>
+ <div class="li" style="min-height:40px;margin-top:8px">${mi('ui-trend-up',20,'green')}<p>Every 100 ${mi('yield-gold',14,'gold')} in your treasury earns +1 ${mi('yield-gold',14,'gold')} a turn.</p></div>
+ <div class="li" style="min-height:40px">${mi('ui-trend-up',20,'green')}<p>You buy at 175% of Production cost. Others pay 200%.</p></div>
+ <div class="li" style="min-height:40px">${mi('ui-trend-down',20,'red')}<p>Military unit upkeep is triple: 3 ${mi('yield-gold',14,'gold')} a turn.</p></div>
+ <div class="li hide320" style="min-height:40px">${mi('vp',20)}<p><b>The Reserve</b> · +2 VP while you hold 5,000 ${mi('yield-gold',14,'gold')}</p></div>
+ <div style="display:flex;justify-content:center;gap:6px;margin:10px 0">${['rome','sparta','switzerland','mongols','egypt','athens','india'].map(f=>img(`art/people-${f}-112.jpg`,'',`width:${f==='switzerland'?34:26}px;height:${f==='switzerland'?34:26}px;border-radius:50%;object-fit:cover;border:1px solid var(--ink);${f==='switzerland'?'box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--ink)':'opacity:.7'};align-self:center`)).join('')}</div>
+ <div class="btn pri wide">Play as Switzerland</div></div>`},
+{id:'mp',t:'Multiplayer',n:'Two doors as rows; the first joinable game is the primary.',h:`<div class="page">${nav('Multiplayer','Sam')}
+ <div class="body"><div class="sec">Games you can join</div>
+ <div class="li">${pt('rome')}<p><b>Amber Harbour 07</b><small>Bo · 2 of 4 seats · standard map</small></p><span class="btn pri" style="height:40px">Join</span></div>
+ <div class="li">${pt('mongols')}<p><b>Quiet Ridge 12</b><small>Kai · 3 of 6 seats · locked</small></p>${mi('mark-lock',18,'mut')}</div>
+ <div class="li" style="min-height:44px"><p class="lnk">See all 5 games</p></div>
+ <div class="sec">Have a private code?</div>
+ <div style="display:flex;gap:8px;margin-top:6px"><div class="btn q grow" style="justify-content:flex-start;font-weight:500;color:var(--muted);font-size:16px">Private code</div><div class="btn">Join</div></div></div>
+ <div class="dock"><div class="btn wide">Host a game</div></div></div>`},
+{id:'room',t:'Game room',n:'Invite band first, seats as rows, Ready in the dock.',h:`<div class="page">${nav('Amber Harbour 07')}
+ <div class="body"><div style="border:1px solid var(--ink);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;background:var(--tip)"><div class="grow"><div class="mut" style="font-size:12px">Private code</div><div class="num" style="font-size:24px;font-weight:700;letter-spacing:.12em">K7QP</div></div><div class="btn">Copy invite link</div></div>
+ <div class="sec">Seats <small>3 of 4 ready</small></div>
+ <div class="li">${pt('switzerland')}<p><b>Switzerland</b><small>You · team 1</small></p><span class="btn q" style="height:36px">Change</span></div>
+ <div class="li">${pt('rome')}<p><b>Rome</b><small>Bo · team 1</small></p>${mi('ui-check',20,'green')}</div>
+ <div class="li">${pt('sparta')}<p><b>Sparta</b><small>AI · team 2</small></p>${mi('ui-check',20,'green')}</div>
+ <div class="li">${pt('mongols')}<p><b>Mongols</b><small>AI · team 3</small></p>${mi('ui-check',20,'green')}</div>
+ <div class="li" style="min-height:44px"><p class="mut">Standard map · Normal AI · no turn timer</p></div></div>
+ <div class="dock"><div class="btn pri wide">Ready</div></div></div>`},
+
+/* ---------- map HUD ---------- */
+{g:'The map and its instruments',gs:'No bars. Four floating instruments on top, two in the thumb zone. Everything is icon + number and opens on a tap.'},
+{id:'hud',map:1,t:'Map, your turn',n:'Treasury plaque (Gold and income), race pill (you and the leader), research medallion (turns left), menu. Supply coins on the left rail. Turn medallion (pending count) and the Next plaque.',h:map('peace')+hud()+cmd()},
+{id:'hud-hold',map:1,t:'Victory hold and alarm',n:'A rival hold turns the race pill red with the countdown. A city alarm is one red chip, never a card. Shortage coin rings red.',h:map('war')+hud({hold:1,short:1,gold:'657',goldS:'657',inc:'+12',sci:'+55'})+`<div class="fl alarm">${mi('ui-alert',16)}Lucerne under attack${g('chev',14)}</div>`+cmd({unit:'fighter',name:'Fighter'})},
+{id:'hud-end',map:1,t:'End turn and map tools',n:'Nothing pending: the plaque reads End turn. With decisions left, End turn lives in This turn and asks for a second tap, no dialog. Lens fan open.',h:map('peace')+hud()+`<div class="tools" style="bottom:74px"><div class="fl med">${g('layers')}</div><div class="fl med">${g('map')}</div></div>
+ <div class="fl plq" style="right:56px;bottom:122px;height:40px;border-radius:20px;gap:0;padding:0 4px"><span class="btn pri" style="height:32px;padding:0 12px;font-size:13px">Default</span><span class="btn" style="height:32px;border:0;background:none;padding:0 10px;font-size:13px">Settle</span><span class="btn" style="height:32px;border:0;background:none;padding:0 10px;font-size:13px">Yields</span></div>`+cmd({end:1,n:0,tools:false})},
+{id:'toast',map:1,t:'Teaching toast',n:'One line, 38 px, your people’s seal, ×. It sits above the thumb cluster and the lesson’s ring is on the map itself.',h:map('early',ov(hex(223,285,'fill:none;stroke:#80620d;stroke-width:3')+hex(223,285,'fill:rgba(128,98,13,.18);stroke:none')))+hud({gold:'60',goldS:'60',inc:'+4',sci:'+2',vp:0,early:1,tech:'building-granary',turns:9,prog:12,rail:false})+toast('Tap the ringed tile, then tap it again','bottom:72px;right:56px')+cmd({turn:1,n:3,unit:'spartan-hoplite',name:'Hoplite'})},
+
+/* ---------- selection ---------- */
+{g:'Units: select, move, fight',gs:'The tray replaces the thumb cluster: one bottom surface, never two. Orders with a target are given on the map; the tray only names what will happen.'},
+{id:'unit',map:1,t:'Unit selected',n:'Miniature breaks the tray edge. Health, moves and strength are icon + number. Move has no button: reachable tiles are lit, tap one.',h:map('early',ov([[166,285],[223,285],[139,332],[251,332],[110,285],[195,237],[251,237]].map(p=>hex(p[0],p[1],'fill:rgba(247,241,227,.30);stroke:rgba(247,241,227,.9);stroke-width:1.5')).join('')))+hud({gold:'60',goldS:'60',inc:'+4',sci:'+2',vp:0,early:1,tech:'building-granary',turns:9,prog:12,rail:false})+
+ `<div class="fl tray">${img('units/spartan-hoplite-256.png','mini')}<div class="th art"><h2>Hoplite</h2><span class="grow"></span>${X}</div>
+ <div class="th" style="min-height:22px;gap:14px"><span class="st"><span class="meter"><i style="width:100%"></i></span><b>100</b></span><span class="st">${pips(2)}</span><span class="st">${mi('fortify',15)}<b>22</b></span><span class="st mut hide320">${mi('ui-tally-battle',15)}3 battles</span></div>
+ <div class="orbs">${orb(g('up'),'Promote','pri')}${orb(mi('fortify',22),'Fortify')}${orb(mi('mark-skip',22),'Skip turn')}${orb(g('compass'),'Explore')}</div></div>`},
+{id:'move',map:1,t:'Move: tap, tap again',n:'First tap draws the route and inks the tile. The tray shrinks to one line. Second tap on the tile, or Confirm, gives the order.',h:map('early',ov(`<path d="M195 332 L223 285 L251 237" fill="none" stroke="#9a3322" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 9"/>`+hex(251,237,'fill:rgba(247,241,227,.35);stroke:#2b2419;stroke-width:2.5'))+cm(251,237))+hud({gold:'60',goldS:'60',inc:'+4',sci:'+2',vp:0,early:1,tech:'building-granary',turns:9,prog:12,rail:false})+
+ `<div class="fl tray"><div class="aim"><p>Move 2 tiles NE of Neuchâtel<small>Arrives this turn · tap the tile again</small></p><span class="btn pri">Confirm</span>${X}</div></div>`},
+{id:'targets',map:1,t:'Ranged unit: every target priced',n:'Selecting a unit that can attack prints the damage on every legal target at once. Ink tag = destroyed.',h:map('war',ov([[140,242],[195,242],[249,242],[304,242]].map(p=>hex(p[0],p[1],'fill:rgba(163,57,42,.16);stroke:#a3392a;stroke-width:2.5')).join(''))+tag(140,214,'−31')+tag(195,214,'−44 ✕','kill')+tag(249,214,'−38')+tag(304,214,'−29'))+hud({gold:'657',goldS:'657',inc:'+12',sci:'+55',short:1})+
+ `<div class="fl tray">${img('units/field-cannon-256.png','mini')}<div class="th art"><h2>Field Cannon</h2><span class="grow"></span>${X}</div>
+ <div class="th" style="min-height:22px;gap:14px"><span class="st"><span class="meter"><i style="width:100%"></i></span><b>100</b></span><span class="st">${pips(2)}</span><span class="st">${mi('mark-autofire',15)}<b>48</b></span><span class="st mut">In Lucerne</span></div>
+ <div class="orbs">${orb(g('strike'),'Shoot','pri','4 targets')}${orb(mi('fortify',22),'Fortify')}${orb(mi('mark-skip',22),'Skip turn')}${orb(mi('ui-siege',22),'Siege','off','Needs Iron')}</div></div>`},
+{id:'forecast',map:1,t:'Combat forecast',n:'Tap a target once: the outcome in words, both health lines, the math one tap away. Tap the target again to attack.',h:map('war',ov(hex(195,242,'fill:rgba(163,57,42,.22);stroke:#2b2419;stroke-width:3')+`<path d="M180 318 L193 262" stroke="#9a3322" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`)+cm(195,242)+tag(195,208,'−44 ✕','kill'))+hud({gold:'657',goldS:'657',inc:'+12',sci:'+55',short:1})+
+ `<div class="fl tray"><div class="th"><div class="hl green grow">You will destroy the enemy Samurai</div>${X}</div>
+ <div class="fc"><div><b>Your Field Cannon</b><small>Health 100 → 100</small><span class="mut" style="font-size:12px">It can’t hit back</span></div><div><b>Samurai</b> <span class="rb war">War</span><small>Health 41 → lost</small><b class="red" style="font-size:12px">−44 health</b></div></div>
+ <div class="aim" style="min-height:44px"><span class="lnk grow">Why? Strength 48 vs 30</span><span class="btn pri">Attack</span></div></div>`},
+{id:'siege',map:1,t:'City attack forecast',n:'Walls first, then health, then what the city fires back. Same strip, same place.',h:map('war',ov(hex(327,408,'fill:rgba(163,57,42,.22);stroke:#2b2419;stroke-width:3'))+cm(327,408),-40)+hud({gold:'657',goldS:'657',inc:'+12',sci:'+55',short:1})+
+ `<div class="fl tray"><div class="th"><div class="hl grow">Geneva holds. Its Walls fire back.</div>${X}</div>
+ <div class="fc"><div><b>Your Field Cannon</b><small>Health 100 → 80</small><b class="red" style="font-size:12px">−20 health</b></div><div><b>Geneva</b> <span class="rb war">War</span><small>Walls 200 → 162</small><small>Health 200 → 200</small></div></div>
+ <div class="aim"><span class="lnk grow">Why? Falls in about 5 turns</span><span class="btn pri">Attack</span></div></div>`},
+{id:'air',map:1,t:'Air wing selected',n:'An aircraft is a unit: same tray. Its reach is drawn on the map, its base is named.',h:map('war',ov(`<circle cx="180" cy="332" r="205" fill="rgba(247,241,227,.10)" stroke="#f7f1e3" stroke-width="2" stroke-dasharray="6 6"/>`))+hud({gold:'657',goldS:'657',inc:'+12',sci:'+55',short:1})+
+ `<div class="fl tray">${img('units/fighter-256.png','mini')}<div class="th art"><h2>Fighter</h2><span class="sub">Based in Lucerne</span><span class="grow"></span>${X}</div>
+ <div class="th" style="min-height:22px;gap:14px"><span class="st"><span class="meter"><i style="width:100%"></i></span><b>100</b></span><span class="st">${mi('mark-autofire',15)}<b>55</b></span><span class="st mut">Reach 5 tiles</span></div>
+ <div class="orbs">${orb(g('strike'),'Strike','pri','3 targets')}${orb(g('eye'),'Recon')}${orb(g('shield'),'Guard')}${orb(g('rebase'),'Rebase')}${orb(mi('mark-skip',22),'Skip turn')}</div></div>`},
+{id:'strike',map:1,t:'Air strike targeting',n:'Targets are priced on the map. The list is one tap away for anything off screen. Interception risk is on the tag.',h:map('war',ov([[140,140],[249,242],[327,408]].map(p=>hex(p[0],p[1],'fill:rgba(163,57,42,.16);stroke:#a3392a;stroke-width:2.5')).join(''))+tag(140,112,'−36')+tag(249,214,'−52 ✕','kill')+tag(327,380,'Walls −28'))+hud({gold:'657',goldS:'657',inc:'+12',sci:'+55',short:1})+
+ `<div class="fl tray"><div class="aim"><p>Tap a target to strike<small>3 in reach · Fighter from Lucerne</small></p><span class="btn">${g('list',18)}List</span>${X}</div></div>`},
+{id:'promote',map:1,t:'Promotion',n:'Not a dialog. The unit stays in view; the tray becomes the choice. Tap a perk, tap it again.',h:map('early')+hud({gold:'227',goldS:'227',inc:'+9',sci:'+4',vp:0,early:1,tech:'building-library',turns:3,prog:70,rail:false})+
+ `<div class="fl tray">${img('units/spartan-hoplite-256.png','mini')}<div class="th art"><h2>Promote Hoplite</h2><span class="grow"></span>${X}</div>
+ <div class="th" style="min-height:20px"><span class="mut" style="font-size:12.5px">Free: it still acts this turn. Kept when it upgrades.</span></div>
+ <div style="display:flex;gap:8px;margin-top:8px"><div class="perk on"><b>Bulwark</b><span>+15% defence</span><span class="btn pri" style="height:36px;margin-top:8px;display:flex">Choose</span></div><div class="perk"><b>Shock</b><span>+15% attack vs units</span><span class="btn q" style="height:36px;margin-top:8px;display:flex;color:var(--ink-2)">Tap to pick</span></div></div></div>`},
+
+/* ---------- city ---------- */
+{g:'Cities: build and buy',gs:'The city tray keeps half the map. Art cards, not rows. Detail swaps in place; the full city page is one tap on the name.'},
+{id:'city',map:1,t:'City selected',n:'Name + yields, what it builds now, then art cards by kind. The advisor’s pick is ringed and first. 252 px.',h:map('peace',ov(hex(193,327,'fill:none;stroke:rgba(43,36,25,.5);stroke-width:6',36)+hex(193,327,'fill:none;stroke:#fff;stroke-width:3',36)),-96)+hud()+
+ `<div class="fl tray"><div class="th"><h2>Thun</h2>${g('chev',14)}<span class="grow"></span><span class="st">${mi('yield-food',15,'food')}<b>+19</b></span><span class="st">${mi('yield-production',15,'prod')}<b>19</b></span><span class="st">${mi('yield-gold',15,'gold')}<b>16</b></span><span class="st hide320">${mi('yield-science',15,'sci')}<b>14</b></span>${X}</div>
+ <div class="now">${img('unlocks/building-walls-64.png')}<span><b>Castle</b></span><span class="meter"><i style="width:10%"></i></span><span class="mut">12 turns</span></div>
+ <div class="seg"><span class="on">Units</span><span>Buildings</span><span>Wonders</span><span>Projects</span></div>
+ <div class="cards">
+  <div class="bc pick">${img('units/musketman-128.png')}<b>Musketman</b><span class="st">${mi('yield-production',13,'prod')}118 · 6t</span></div>
+  <div class="bc">${img('units/settler-128.png')}<b>Settler</b><span class="st">${mi('yield-production',13,'prod')}378 · 20t</span></div>
+  <div class="bc">${img('units/scout-128.png')}<b>Scout</b><span class="st">${mi('yield-production',13,'prod')}54 · 3t</span></div>
+  <div class="bc no">${img('units/field-cannon-128.png')}<b>Field Cannon</b><span class="st">Needs Niter</span></div></div></div>`},
+{id:'build',map:1,t:'Build detail',n:'Tapping a card swaps the tray, same surface. One ink primary; Queue and Buy stay quiet. Buy shows the treasury after.',h:map('peace',ov(hex(193,327,'fill:none;stroke:rgba(43,36,25,.5);stroke-width:6',36)+hex(193,327,'fill:none;stroke:#fff;stroke-width:3',36)),-96)+hud()+
+ `<div class="fl tray"><div class="th"><span class="x" style="margin-left:-6px">${g('back',20)}</span><h2>Musketman</h2><span class="rb">Ranged</span><span class="grow"></span>${X}</div>
+ <div class="det">${img('units/musketman-256.png')}<div><span class="st">${mi('yield-production',15,'prod')}<b>118</b></span> · <b>6 turns</b><br><span class="st red">${mi('yield-gold',15)}<b>−3</b> a turn upkeep</span>
+  <div style="display:flex;gap:12px;margin-top:4px"><span class="st">${mi('mark-autofire',15)}<b>42</b></span><span class="st">${pips(2)}</span><span class="st mut">Reach 2</span></div>
+  <p>Beats the melee line; weak to mounted units.</p></div></div>
+ <div class="acts"><span class="btn pri">Build</span><span class="btn">+ Queue</span><span class="btn">Buy ${mi('yield-gold',15,'gold')}207</span></div>
+ <div class="mut" style="font-size:12px;text-align:right;margin-top:4px">1,226 → 1,019 ${mi('yield-gold',12,'gold')} if you buy</div></div>`},
+{id:'buytile',map:1,t:'Buy a tile / place a wonder',n:'Anything chosen on a tile is chosen on the map: prices sit on the tiles, tap one, tap again.',h:map('peace',ov([[110,205],[166,205],[83,252],[252,400],[280,352]].map(p=>hex(p[0],p[1],'fill:rgba(247,241,227,.35);stroke:#2b2419;stroke-width:1.5;stroke-dasharray:5 4')).join('')+hex(280,352,'fill:rgba(247,241,227,.5);stroke:#2b2419;stroke-width:3'))+tag(110,205,'60','price')+tag(166,205,'75','price')+tag(83,252,'60','price')+tag(252,400,'90','price')+cm(280,352),-30)+hud()+
+ `<div class="fl tray"><div class="aim"><p>Buy Hills SE of Thun · ${mi('yield-gold',14,'gold')} 75<small>+2 ${mi('yield-production',12,'prod')} worked next turn · tap the tile again</small></p><span class="btn pri">Buy</span>${X}</div></div>`},
+{id:'citypage',t:'City page',n:'The full city, for when you want it: growth, queue, buildings, Automate. A page, with the queue in thumb reach.',h:`<div class="page"><div class="hero" style="height:22%;background:var(--panel-2) url(${A}eras/renaissance-1280.jpg) center/cover"><div class="fl med bk">${g('back')}</div><div style="position:absolute;left:16px;bottom:0;z-index:1"><div class="serif" style="font-size:34px;line-height:1">Thun</div></div></div>
+ <div class="body"><div style="display:flex;gap:14px;margin-top:6px;font-size:14px"><span class="st">${mi('yield-food',16,'food')}<b>+19</b></span><span class="st">${mi('yield-production',16,'prod')}<b>19</b></span><span class="st">${mi('yield-gold',16,'gold')}<b>16</b></span><span class="st">${mi('yield-science',16,'sci')}<b>14</b></span><span class="grow"></span><span class="st">${g('person',16)}<b>15</b></span></div>
+ <div class="li" style="margin-top:8px"><p><b>Grows to 16 in 7 turns</b><small>Works 11 tiles · next tile Hills NW</small></p><span class="meter" style="width:70px"><i style="width:62%;background:var(--y-food)"></i></span></div>
+ <div class="li"><p><b>Walls II</b> · health 200<small>City strength 46</small></p><span class="meter" style="width:70px"><i style="width:100%;background:var(--rule-2)"></i></span></div>
+ <div class="sec">Queue <small>drag to reorder</small></div>
+ <div class="li">${img('unlocks/building-walls-64.png')}<p><b>Castle</b><small>25 of 240 · 12 turns</small></p><span class="x">${g('x',16)}</span></div>
+ <div class="li">${img('units/musketman-64.png')}<p><b>Musketman</b><small>118 · 6 turns after</small></p><span class="x">${g('x',16)}</span></div>
+ <div class="li"><p><b>Automate</b><small>The city picks builds for Gold, then Science</small></p><span class="sw"></span></div></div>
+ <div class="dock"><div class="btn">Buy a tile</div><div class="btn pri">Add a build</div></div></div>`},
+
+/* ---------- turn ---------- */
+{g:'This turn and the Turn report',gs:'This turn is a short list of things to tap. The report is a feed with emblems, not paragraphs in a box.'},
+{id:'thisturn',map:1,dim:1,t:'This turn',n:'Opens from the turn medallion. Alarm first. Each row goes to its decision. Ending early is a second tap here, no dialog.',h:map('peace')+`<div class="dim"></div><div class="fl sheet"><div class="sh"><h2>Turn 203</h2><span class="mut hide320">1932 AD</span>${X}</div>
+ <div class="seg" style="margin-bottom:6px"><span class="on">4 need you</span><span>Last turn’s report</span></div>
+ <div class="li hot" style="border:0">${mi('ui-alert',26,'red')}<p><b>Lucerne is under attack</b><small>Falls in about 4 turns</small></p>${g('chev',16)}</div>
+ <div class="li">${img('units/field-cannon-64.png')}<p><b>Field Cannon</b> can be promoted<small>In Lucerne</small></p>${g('chev',16)}</div>
+ <div class="li">${img('units/fighter-64.png')}<p><b>Fighter</b> needs orders<small>Based in Lucerne · 3 targets</small></p>${g('chev',16)}</div>
+ <div class="li">${img('unlocks/building-market-64.png')}<p><b>Basel</b> has nothing to build<small>12 ${mi('yield-production',12,'prod')} would be wasted</small></p>${g('chev',16)}</div>
+ <div style="display:flex;gap:8px;margin-top:10px"><span class="btn q grow">End turn anyway</span><span class="btn pri grow">Next: Lucerne</span></div></div>`},
+{id:'report',t:'Turn report',n:'A page. Step between turns at the top. Each line is an emblem, one sentence, and where it happened.',h:`<div class="page">${nav('Turn report')}
+ <div style="display:flex;align-items:center;justify-content:center;gap:18px;height:36px;flex:none"><span class="x">${g('back',18)}</span><b style="font-size:15px">Turn 202 · 1931 AD</b><span class="x" style="color:var(--rule)">${g('chev',18)}</span></div>
+ <div class="body"><div class="sec red" style="margin-top:4px">War</div>
+ <div class="li">${img('art/celebrations/moment-lost-104.png')}<p><b>Your Musketman was destroyed</b> near Lucerne<small>By a Sparta Samurai · Show on map</small></p></div>
+ <div class="li">${img('units/field-cannon-64.png')}<p>Your Field Cannon hit a Samurai <b class="green">−38 health</b><small>2 tiles N of Lucerne</small></p></div>
+ <div class="sec">Cities</div>
+ <div class="li">${img('art/celebrations/moment-growth-104.png')}<p><b>Thun grew to 15</b><small>Now works Hills NW</small></p></div>
+ <div class="li">${img('unlocks/building-university-64.png')}<p><b>Bern finished a University</b><small>+4 ${mi('yield-science',12,'sci')} a turn</small></p></div>
+ <div class="sec">World</div>
+ <div class="li">${seal('sparta',38)}<p><b>Sparta holds 10 VP</b><small>It wins in 6 turns unless it loses a point</small></p></div>
+ <div class="li">${seal('germany',38)}<p>Germany offers <b>Open Borders</b><small>Answer in Diplomacy</small></p></div></div></div>`},
+
+/* ---------- research ---------- */
+{g:'Research',gs:'A page with an era scrubber, the current research as a hero, and technology cards with their art. Tap opens a card in place; one tap more queues it.'},
+{id:'research',t:'Research',n:'Era pips jump between eras. Queue order is numbered on the cards. Done stays quiet until something is queued.',h:`<div class="page">${nav('Research',mi('yield-science',14,'sci')+' <b>50</b> a turn · 29 of 50')}
+ <div class="body"><div class="er"><span class="k">I</span><span class="k">II</span><span class="k">III</span><span class="k">IV</span><span class="k">V</span><span class="on">VI</span><span>VII</span><span>VIII</span><span>IX</span></div>
+ <div class="tc" style="margin-top:0;border-color:var(--ink);background:var(--panel)"><em class="qn">1</em>${img('unlocks/building-stockexchange-128.png','','width:56px;height:56px')}<div class="grow"><p>Researching now</p><h4>Electricity</h4><div class="meter" style="width:100%;margin:4px 0"><i style="width:52%;background:var(--y-science)"></i></div><p><b>5 turns</b> · done turn 208</p></div></div>
+ <div class="sec">VI · Machine Age <small>1 of 6 known</small></div>
+ <div class="tc open"><em class="qn">2</em><div class="hd">${img('unlocks/building-highlandparkfordplant-128.png')}<div class="grow"><h4>Assembly Line</h4><p>${mi('yield-science',12,'sci')} 280 · 6 turns after Electricity</p></div></div>
+  <div class="ben">${img('unlocks/building-highlandparkfordplant-64.png')}<span><b>Highland Park Ford Plant</b> · world wonder, +3 ${mi('yield-production',13,'prod')}</span></div>
+  <div class="ben">${img('unlocks/building-forge-64.png')}<span><b>Factories</b> +2 ${mi('yield-production',13,'prod')}</span></div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="mut grow" style="font-size:12.5px">Queued second</span><span class="btn q" style="height:36px">Remove</span><span class="btn" style="height:36px">Research first</span></div></div>
+ <div class="tc">${img('unlocks/building-university-128.png')}<div class="grow"><h4>Combustion</h4><p>${mi('yield-science',12,'sci')} 260 · unlocks Early Tank</p></div>${g('plus',18)}</div>
+ <div class="tc done">${img('unlocks/building-library-128.png')}<div class="grow"><h4>Replaceable Parts</h4><p class="green">Researched</p></div>${mi('ui-check',18,'green')}</div>
+ <div class="tc lock">${img('unlocks/building-airdefence-128.png','','filter:grayscale(1);opacity:.6')}<div class="grow"><h4>Flight</h4><p>Needs Combustion</p></div></div></div>
+ <div class="dock"><span class="grow" style="font-size:13px;line-height:1.3"><b>2 queued</b><br><span class="mut">Electricity, Assembly Line</span></span><div class="btn pri" style="flex:none;min-width:120px">Done</div></div></div>`},
+
+/* ---------- race and diplomacy ---------- */
+{g:'Victory race, Score ledger and Diplomacy',gs:'One list of empires is the way into everything: score on the left, relation on the right, the empire’s page behind the row.'},
+{id:'race',t:'Victory race',n:'Opens from the race pill. One row per team, pips and number. No table, no boxed cards. A row is one tap target.',h:`<div class="page">${nav('Victory race')}
+ <div class="body"><p style="font-size:13px;color:var(--ink-2)">Hold <b>10 VP</b> for 10 turns to win.</p>
+ <div class="seg" style="margin:8px 0 4px"><span class="on">Race</span><span>Score ledger</span><span>Quick deals</span></div>
+ <div class="li" style="border:0;min-height:62px">${pt('sparta')}<p><b class="serif" style="font-size:19px">Sparta</b> <span class="rb war">War</span><small class="red"><b>Holding 10 VP · wins in 6 turns</b></small></p><b class="serif" style="font-size:30px">10</b>${g('chev',16)}</div>
+ <div class="li" style="min-height:62px;background:var(--panel-2);box-shadow:inset 3px 0 0 var(--y-gold);padding-left:8px;margin-left:-8px">${pt('switzerland')}<p><b class="serif" style="font-size:19px">You</b><small>${vp(7,'',1)}</small></p><b class="serif" style="font-size:30px">7</b>${g('chev',16)}</div>
+ <div class="li" style="min-height:62px">${pt('germany')}<p><b class="serif" style="font-size:19px">Germany</b> <span class="rb">Peace</span><small>${vp(3,'#5b6e8a')}</small></p><b class="serif" style="font-size:30px">3</b>${g('chev',16)}</div>
+ <div class="li" style="min-height:62px">${pt('rome')}<p><b class="serif" style="font-size:19px">Rome</b> <span class="rb">Alliance</span><small>${vp(3,'#8a2f3a')}</small></p><b class="serif" style="font-size:30px">3</b>${g('chev',16)}</div>
+ <div class="li" style="min-height:62px">${pt('mongols')}<p><b class="serif" style="font-size:19px">Mongols</b> <span class="rb">Peace</span><small>${vp(2,'#7a5a2a')}</small></p><b class="serif" style="font-size:30px">2</b>${g('chev',16)}</div>
+ <div class="li" style="min-height:52px"><div class="q0" style="width:38px;height:38px;font-size:18px">?</div><p class="mut">1 empire not met yet</p><b class="serif mut" style="font-size:24px">1</b></div></div>
+ <div class="dock"><div class="btn pri">Stop Sparta: join the coalition</div></div></div>`},
+{id:'ledger',t:'Score ledger',n:'Ways to score as four tiles per empire, your column first. Swipe between empires; no sideways table.',h:`<div class="page">${nav('Victory race')}
+ <div class="body"><p style="font-size:13px;color:var(--ink-2)">Hold <b>10 VP</b> for 10 turns to win.</p>
+ <div class="seg" style="margin:8px 0 10px"><span>Race</span><span class="on">Score ledger</span><span>Quick deals</span></div>
+ <div style="display:flex;gap:8px;align-items:center">${pt('switzerland','pm')}<div class="grow"><b class="serif" style="font-size:22px">You</b><br>${vp(7,'',1)}</div><b class="serif" style="font-size:34px">7</b></div>
+ <div class="li" style="margin-top:8px">${mi('vp',26)}<p><b>Ages</b><small>Classical, Medieval, Renaissance, Industrial</small></p><b class="green">+5</b></div>
+ <div class="li">${img('unlocks/building-greatlibrary-64.png')}<p><b>World wonder</b><small>Great Library · lost if Bern falls</small></p><b class="green">+1</b></div>
+ <div class="li">${mi('capital',26)}<p><b>Rival capitals</b><small>Kyoto · lost if you lose it</small></p><b class="green">+1</b></div>
+ <div class="li">${mi('yield-gold',26,'gold')}<p><b>The Reserve</b><small>1,226 of 5,000 Gold</small></p><span class="meter"><i style="width:25%;background:var(--y-gold)"></i></span></div>
+ <div style="display:flex;justify-content:center;gap:8px;margin-top:14px">${['switzerland','sparta','germany','rome','mongols'].map((f,i)=>img(`art/people-${f}-112.jpg`,'',`width:${i?30:38}px;height:${i?30:38}px;border-radius:50%;object-fit:cover;border:1px solid var(--ink);${i?'opacity:.65':'box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--ink)'};align-self:center`)).join('')}</div>
+ <p class="mut" style="text-align:center;font-size:12px;margin-top:6px">Swipe for the next empire</p></div></div>`},
+{id:'empire',t:'Empire page (Diplomacy)',n:'A leader screen: painting, relation, four numbers, what they would agree to. One primary: Answer while an offer waits, otherwise Make a deal. The hostile act is quiet.',h:`<div class="page"><div class="hero" style="height:30%;background-image:url(${A}art/people-germany-512.png)"><div class="fl med bk">${g('back')}</div><div style="position:absolute;left:16px;right:16px;bottom:0;z-index:1;display:flex;align-items:flex-end"><div class="grow"><div class="serif" style="font-size:34px;line-height:1">Germany</div><div style="font:italic 500 15px var(--display)">3rd · ${vp(3,'#5b6e8a')}</div></div><span class="rb">Peace</span></div></div>
+ <div class="body"><div style="display:flex;justify-content:space-between;margin:10px 0 4px;font-size:14px"><span class="st">${mi('yield-gold',16,'gold')}<b>412</b></span><span class="st">${mi('fortify',16)}<b>410</b></span><span class="st">${mi('city',16)}<b>6</b></span><span class="st">${mi('yield-science',16,'sci')}<b>+44</b></span></div>
+ <div class="li" style="background:var(--tip);margin-top:8px;padding:0 8px;border:1px solid var(--rule-2);border-radius:12px">${mi('ui-alert',22,'red')}<p><b>Germany offers Open Borders</b><small>Free · answer by turn 205</small></p><span class="btn pri" style="height:38px">Answer</span></div>
+ <div class="sec">Germany would agree to</div>
+ <div class="li" style="border:0"><p><b>Alliance</b><small>Against Sparta · upkeep 4 ${mi('yield-gold',12,'gold')} a turn</small></p><b class="red">−80 ${mi('yield-gold',14)}</b>${g('chev',16)}</div>
+ <div class="li"><p><b>Their Gold for your Iron</b><small>You have 2 Iron to spare</small></p><b class="green">+40 ${mi('yield-gold',14)}</b>${g('chev',16)}</div>
+ <div class="li" style="min-height:44px"><p class="mut">Nearest city Essen, 6 tiles E of Basel</p><span class="lnk">Show</span></div></div>
+ <div class="dock"><div class="btn" style="flex:none;color:var(--bad);border-color:var(--rule-2);padding:0 12px">Declare War</div><div class="btn" style="padding:0 8px">Give Gold</div><div class="btn" style="padding:0 8px">Make a deal</div></div></div>`},
+{id:'deal',t:'Deal table',n:'Two sides stacked, terms as chips, and a live answer above the button. Gold is entered once.',h:`<div class="page">${nav('Deal with Germany')}
+ <div class="body"><div class="seg"><span>Open Borders</span><span class="on">Alliance</span><span>Peace</span></div>
+ <div class="sec">${img('art/people-switzerland-112.jpg','','width:26px;height:26px;border-radius:50%;object-fit:cover;align-self:center;border:1px solid var(--ink)')} You give</div>
+ <div class="li" style="border:0;background:var(--tip);border-radius:12px;padding:0 12px;border:1px solid var(--rule-2)">${mi('yield-gold',22,'gold')}<p><b>80 Gold</b><small>You have 1,226</small></p><span class="btn q" style="height:36px;padding:0 4px;gap:0"><span class="x">${g('minus',16)}</span><b style="width:30px;text-align:center">80</b><span class="x">${g('plus',16)}</span></span></div>
+ <div class="li" style="border:0;min-height:44px"><span class="btn q" style="height:34px;font-size:13px">${g('plus',14)}Iron</span><span class="btn q" style="height:34px;font-size:13px">${g('plus',14)}Open Borders</span></div>
+ <div class="sec">${img('art/people-germany-112.jpg','','width:26px;height:26px;border-radius:50%;object-fit:cover;align-self:center;border:1px solid var(--ink)')} Germany gives</div>
+ <div class="li" style="border:0;background:var(--tip);border-radius:12px;padding:0 12px;border:1px solid var(--rule-2)">${g('shield',22)}<p><b>Alliance</b><small>They join your War with Sparta</small></p><span class="x">${g('x',16)}</span></div>
+ <div class="li" style="border:0;min-height:44px"><span class="lnk">What would it take?</span></div></div>
+ <div class="dock" style="display:block"><div style="font-size:13px;line-height:1.35;margin-bottom:8px">${mi('ui-check',16,'green')} <b class="green">Germany will accept.</b> You pay 80 Gold when they accept, then 4 a turn.</div><div class="btn pri wide">Offer deal</div></div></div>`},
+{id:'offer',map:1,dim:1,t:'Proposal received',n:'An offer is a decision card at the thumb: two crests, the terms, three answers. Never a boxed dialog in the middle.',h:map('peace')+`<div class="dim"></div><div class="fl sheet" style="text-align:center"><div style="display:flex;justify-content:center;align-items:center;gap:14px;margin-top:-44px">${pt('germany','pm')}${g('shield',28)}${pt('switzerland','pm')}</div>
+ <div class="serif" style="font-size:26px;line-height:1.1;margin-top:10px">Germany offers Open Borders</div>
+ <p style="font-size:14px;margin:6px 0 4px">Your units may enter each other’s land. Either side can close the borders for free.</p>
+ <p class="mut" style="font-size:13px">Free · takes effect when you end the turn</p>
+ <div class="acts"><span class="btn q">Decline</span><span class="btn">Counter</span><span class="btn pri">Accept</span></div></div>`},
+{id:'war',t:'Declare War',n:'War and peace are full-screen moments. Consequences are icon rows. Keep the Peace sits first and holds focus; the one filled button is the hostile act, in red.',h:`
+ <div class="full" style="background:var(--ink) url(${A}art/people-germany-512.png) center top/cover;opacity:.9"></div>
+ <div class="scrim" style="padding-top:110px"><div class="kick">You are at Peace since turn 121</div><h1>Declare War on Germany?</h1>
+ <div class="li" style="min-height:44px;margin-top:10px">${mi('fortify',22)}<p>Army points: you <b>380</b>, Germany <b class="red">410</b></p></div>
+ <div class="li" style="min-height:44px">${seal('rome',24)}<p><b>Rome</b> leaves your Alliance</p></div>
+ <div class="li" style="min-height:44px">${mi('yield-gold',22,'gold')}<p>You lose <b class="red">−40 Gold</b> a turn in trade</p></div>
+ <div class="acts" style="margin-top:14px"><span class="btn">Keep the Peace</span><span class="btn war">Declare War</span></div></div>`},
+
+/* ---------- moments ---------- */
+{g:'Moments, menu, settings, end of game',gs:'Reveals are paintings with one Continue in thumb reach. Menu and Settings are native lists with real switches.'},
+{id:'wonder',t:'Wonder reveal',n:'Painting on top, the history in three lines, one primary. The film (letterboxed) plays before this card.',h:`
+ <div class="full" style="background:var(--panel-2) url(${A}eras/classical-1280.jpg) center top/auto 66% no-repeat"></div>
+ ${img('unlocks/building-greatlibrary-256.png','','position:absolute;left:50%;top:13%;width:210px;margin-left:-105px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))')}
+ <div class="scrim"><div class="kick">World wonder · built in Bern · ${mi('vp',13)} +1 VP while you hold it</div><h1>The Great Library</h1>
+ <p>Founded at Alexandria under the Ptolemies, it gathered the written knowledge of the ancient world in one place. Scholars there measured the Earth and catalogued the stars.</p>
+ <div style="display:flex;gap:12px;align-items:center"><span class="lnk grow">Read more</span><span class="btn pri" style="min-width:150px;height:50px;border-radius:25px;font:600 21px var(--display)">Continue</span></div></div>`},
+{id:'age',t:'New Age and score check',n:'The Age painting, the Age card’s ask and reward, your VP boxes. Pay or leave it; both in thumb reach.',h:`
+ <div class="full" style="background-image:url(${A}eras/machine-1280.jpg);background-position:center top;background-size:auto 60%;background-repeat:no-repeat;background-color:var(--panel)"></div>
+ <div class="scrim"><div class="kick">Age VI begins</div><h1>The Machine Age</h1>
+ <div style="margin:10px 0 4px">${'<span class="box f">★</span>'.repeat(7)}<span class="box n">+2</span><span class="box"></span><span class="box"></span></div>
+ <div class="mut" style="font-size:12.5px">You hold 7 of 10 VP. Sparta leads with 8.</div>
+ <div class="li" style="margin-top:10px;border:1px solid var(--ink);border-radius:12px;padding:8px 12px;background:var(--tip)">${mi('vp',26)}<p><b>Age card: Emigration</b><small>2 of your cities lose half their people</small></p><b class="green">+2 VP</b></div>
+ <div class="acts"><span class="btn">Not now</span><span class="btn pri">Pay the price</span></div></div>`},
+{id:'menu',map:1,dim:1,t:'Game menu',n:'A thumb sheet of big rows. Turn and year live here and on the turn medallion.',h:map('peace')+`<div class="dim"></div><div class="fl sheet"><div class="sh">${pt('switzerland','pm')}<div class="grow"><h2>Switzerland</h2><span class="mut">Turn 203 · 1932 AD · autosaved</span></div>${X}</div>
+ <div class="li"><p class="serif" style="font-size:20px">Settings</p>${g('chev',16)}</div>
+ <div class="li"><p class="serif" style="font-size:20px">How to play</p>${g('chev',16)}</div>
+ <div class="li"><p class="serif" style="font-size:20px">Cities</p><span class="mut">5</span>${g('chev',16)}</div>
+ <div class="li"><p class="serif" style="font-size:20px">Load an earlier turn</p>${g('chev',16)}</div>
+ <div class="li"><p class="serif" style="font-size:20px">Save to file</p>${g('chev',16)}</div>
+ <div class="li"><p class="serif" style="font-size:20px">Exit to title</p>${g('chev',16)}</div></div>`},
+{id:'settings',t:'Settings',n:'Crafted switches and sliders in grouped rows. No browser checkboxes, no dialog frame.',h:`<div class="page">${nav('Settings')}
+ <div class="body scroll"><div class="sec" style="margin-top:0">Sound</div>
+ <div class="li" style="border:0"><p>Sound</p><span class="sw on"></span></div>
+ <div class="li"><p>Effects</p><span class="sl" style="--v:70%"></span></div>
+ <div class="li"><p>Music</p><span class="sl" style="--v:45%"></span></div>
+ <div class="sec">Play</div>
+ <div class="li"><p>Advisor<small>One-line tips as you play</small></p><span class="sw on"></span></div>
+ <div class="li"><p>Show every step again</p>${g('chev',16)}</div>
+ <div class="li"><p>Map animations</p><span class="sw on"></span></div>
+ <div class="li"><p>Vibration</p><span class="sw on"></span></div>
+ <div class="sec">Account</div>
+ <div class="li"><p>Sign in<small>Keep your games across devices</small></p>${g('chev',16)}</div>
+ <p class="mut" style="font-size:12px;margin-top:12px">Version 1.42 · web 2026-12-15</p></div></div>`},
+{id:'victory',t:'Victory',n:'The painting, the fact, the podium, one primary.',h:`
+ <div class="full" style="background-image:url(${A}art/title-keyart-c-road-at-dawn-1600.jpg);background-position:70% center"></div>
+ <div class="scrim" style="padding-top:120px;text-align:center"><div class="kick">Turn 241 · 1970 AD</div><h1 style="font-size:52px">Victory</h1>
+ <p>Switzerland held 10 VP for 10 turns.</p>
+ <div style="display:flex;justify-content:center;align-items:flex-end;gap:18px;margin-bottom:16px"><div>${pt('sparta','pm')}<br><b>8</b></div><div>${img('art/people-switzerland-112.jpg','pm','width:72px;height:72px;box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--y-gold)')}<br><b style="font-size:18px">10</b></div><div>${pt('germany','pm')}<br><b>4</b></div></div>
+ <div class="btn pri wide">Game report</div><div class="li" style="border:0;justify-content:center;min-height:44px"><span class="lnk">Back to title</span></div></div>`},
+{id:'defeat',t:'Defeat',n:'Greyed painting, who won and how, one thing you could have done, and the same primary.',h:`
+ <div class="full" style="background-image:url(${A}art/title-keyart-c-road-at-dawn-1600.jpg);background-position:30% center;filter:grayscale(.85) brightness(.8)"></div>
+ <div class="scrim" style="padding-top:120px;text-align:center"><div class="kick">Turn 213 · 1942 AD</div><h1 style="font-size:46px">Sparta wins</h1>
+ <p>Sparta held 10 VP for 10 turns. You finished second with 7.</p>
+ <div class="li" style="text-align:left;border:1px solid var(--rule-2);border-radius:12px;padding:8px 12px;background:var(--tip);margin-bottom:14px">${seal('switzerland',30)}<p><b>Next time</b><small style="font-size:13px">Taking Sparta’s wonder city would have cost it 1 VP and broken the hold.</small></p></div>
+ <div class="btn pri wide">Game report</div><div class="li" style="border:0;justify-content:center;min-height:44px"><span class="lnk">Back to title</span></div></div>`},
+];
+
+document.body.classList.toggle('w320',W===320);
+document.getElementById('sizes').innerHTML=[390,320].map(w=>`<a class="${w===W?'on':''}" href="?w=${w}">${w===390?'390 × 664':'320 × 568'}</a>`).join(' ');
+const app=document.getElementById('app');let row;
+if(ONLY)document.body.classList.add('only');
+for(const s of S){
+  if(s.g){ if(!ONLY){app.insertAdjacentHTML('beforeend',`<h2 class="grp">${s.g}<small>${s.gs}</small></h2>`);} row=document.createElement('div');row.className='row';app.append(row);continue; }
+  if(ONLY&&ONLY!==s.id)continue;
+  row.insertAdjacentHTML('beforeend',`<div class="cell" id="c-${s.id}"><h3>${s.t}</h3><div class="phone" data-id="${s.id}" data-map="${s.map&&!s.dim?1:''}">${s.h}</div><p>${s.n} <span class="pct"></span></p></div>`);
+}
+// measured clear map: share of the phone not under any floating element
+addEventListener('load',()=>{for(const p of document.querySelectorAll('.phone[data-map="1"]')){
+  const r=p.getBoundingClientRect(),w=Math.round(r.width),h=Math.round(r.height),m=new Uint8Array(w*h);
+  for(const e of p.querySelectorAll('.fl,.coin')){const b=e.getBoundingClientRect();const x0=Math.max(0,Math.floor(b.left-r.left)),x1=Math.min(w,Math.ceil(b.right-r.left)),y0=Math.max(0,Math.floor(b.top-r.top)),y1=Math.min(h,Math.ceil(b.bottom-r.top));for(let y=y0;y<y1;y++)m.fill(1,y*w+x0,y*w+x1);}
+  let c=0;for(const v of m)c+=v;const pct=Math.round(100-100*c/(w*h));p.dataset.clear=pct;
+  const el=p.parentElement.querySelector('.pct');el.textContent=`Clear map ${pct}%.`;}});
+</script>
+</body></html>
