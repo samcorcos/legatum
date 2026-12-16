@@ -325,7 +325,8 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     // The host's room before it opens online: every seat a row, the settings a row that opens a sheet.
     // The guest's room client goes first, or its retries would clear the room staged below.
     await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum; g.getState().exitStaging(); g.setState({ screen: 'setup', setupMode: 'host', staging: null, stagingSeat: null }); });
-    await expect(roomPage.getByTestId('room-start')).toBeVisible();
+    // Not online yet, so the button names this step, as on desktop.
+    await expect(roomPage.getByTestId('room-start')).toHaveText(/^Host the game/);
     await expect(roomPage.getByTestId('room-seat').first()).toContainText('You · host');
     await expect(roomPage.getByTestId('room-seat').first()).not.toContainText('Change');
     await expect(roomPage.getByTestId('room-seat').nth(1)).toContainText('Open seat');
@@ -353,6 +354,9 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     const invite = roomPage.getByTestId('room-invite');
     await expect(invite).toBeVisible();
     await expect(invite.getByRole('button', { name: 'Copy invite link' })).toBeVisible();
+    // No private code: the band is the link button alone (the title already says the game's name).
+    await expect(invite).toHaveText('Copy invite link');
+    await expect(roomPage.getByTestId('room-start')).toHaveText(/^Start game/);
     await expect(roomPage.getByTestId('room-seat').nth(1)).toContainText('Bo');
     // Digits stand on the line in the display serif ("Banner 11", not "Banner ıı").
     await expect(roomPage.locator('.m-nav h1')).toHaveCSS('font-variant-numeric', /lining-nums/);
