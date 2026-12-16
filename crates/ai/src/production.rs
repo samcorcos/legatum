@@ -4898,10 +4898,6 @@ impl Planner<'_> {
                                 } else {
                                     140 + k.economy * 2
                                 }
-                            } else if inca_granaries
-                                && self.difficulty == legatum_core::AiDifficulty::Hard
-                            {
-                                320 + k.economy * 3 + k.expansion
                             } else if d.yields.total.food - 2 * c.population < 4 || inca_granaries {
                                 180 + k.economy * 3 + k.expansion
                             } else {
@@ -5024,15 +5020,7 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                if self.difficulty == AiDifficulty::Hard
-                                    && (self.goal_pending()
-                                        || self.inca_net_food()
-                                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 15)
-                                {
-                                    260 + k.economy * 3 + k.expansion
-                                } else {
-                                    150 + k.economy * 2 + k.expansion
-                                }
+                                150 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }
@@ -5343,10 +5331,9 @@ impl Planner<'_> {
                 // On the Nile, Production is converted to 0 while Food gets `egypt_nile_food_percent`.
                 4 * (y.food * nile_pct / 100) + 2 * y.gold + 3 * y.science
             } else if mita {
-                // Inca uses no Gold and needs Food for Mit'a army upkeep and Imperial Granaries.
-                5 * y.food
-                    + 3 * (y.production + y.production * data::INCA_MITA_PRODUCTION_PERCENT / 100)
-                    + 3 * y.science
+                // Inca uses no Gold, gains +25% Production, and needs Food for army upkeep and
+                // Imperial Granaries (+50 net Food).
+                5 * y.food + 3 * (y.production * 125 / 100) + 3 * y.science
             } else {
                 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science
             }
