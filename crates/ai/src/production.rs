@@ -6631,14 +6631,9 @@ impl Planner<'_> {
     fn buy_rome_melee(&mut self, tally: &mut Tally, hold: i32) -> bool {
         let eligible = (self.faction == Faction::Rome && self.decisions.roman_founders > 0)
             || (self.faction == Faction::Sparta && self.decisions.sparta_rome_opening > 0);
-        let turn_cap = if self.faction == Faction::Rome {
-            105
-        } else {
-            90
-        };
         if !eligible
             || !self.hard_defense()
-            || self.view().turn > turn_cap
+            || self.view().turn > 90
             || self.ctx.own_cities.len() >= 7
         {
             return false;
@@ -6660,9 +6655,8 @@ impl Planner<'_> {
         if melee_count >= target {
             return false;
         }
-        let early_push_cities = if self.faction == Faction::Rome { 5 } else { 4 };
-        let early_push = self.ctx.own_cities.len() < early_push_cities
-            && self.view().turn <= 85
+        let early_push = self.ctx.own_cities.len() < 4
+            && self.view().turn <= 70
             && self.planned_net_gold(1) >= -4
             && self.planned_runway(1) != Some(0);
         let floor = hold.max(if self.view().turn <= 40 { 0 } else { 20 });
