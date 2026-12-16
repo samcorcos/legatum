@@ -8,7 +8,7 @@ import { feel } from '../../feel';
 import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
-import { pendingDecisions, queueOrder } from '../../turnFlow';
+import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
 import type { UnitKind } from '../../types';
 import { unitCardUrl } from '../../unitArt';
@@ -18,7 +18,7 @@ import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
-import { decisionRows, nextStep, reportSections, where, type Row } from './turnRows';
+import { decisionRows, reportSections, where, type Row } from './turnRows';
 
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
   const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;

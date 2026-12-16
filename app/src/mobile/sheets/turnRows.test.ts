@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ReportLine } from '../../format';
 import type { PendingDecision } from '../../turnFlow';
 import type { PlayerView } from '../../types';
-import { nextDecision, queueOrder, topDecision } from '../../turnFlow';
-import { decisionRows, newPlace, nextStep, reportSections, short, where } from './turnRows';
+import { nextDecision, nextStep, queueOrder, topDecision } from '../../turnFlow';
+import { decisionRows, newPlace, reportSections, short, where } from './turnRows';
 
 const view = {
   me: 1, team: 1, turn: 12,
