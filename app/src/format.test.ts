@@ -48,8 +48,8 @@ it('reports the capture resistance', () => {
 
 it('says a city retaken by its founder came home with its full population (#2105)', () => {
   const home = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 0 });
-  expect(home.text).toBe('You captured Tithe Station from Hollow Crown. It came home with its full population');
-  expect(home.details.join(' ')).toContain('keeps its full population');
+  expect(home.text).toBe('You retook Tithe Station from Hollow Crown with its full population');
+  expect(home.details.join(' ')).toBe('It resists for 6 turns (no output).');
   expect(home.details.join(' ')).not.toContain('lose half');
   const taken = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 2 });
   expect(taken.text).not.toContain('full population');

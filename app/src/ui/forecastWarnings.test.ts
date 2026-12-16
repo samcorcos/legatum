@@ -476,6 +476,9 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   expect(s.captureTone).toBe('bad');
   const falls = assaultSummary({ ...a, capture_chance: 100, garrison: { ...a.garrison, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman');
   expect(falls.capture).toBe('Lugano is captured this turn.');
+  // A city you founded: the homecoming rides in the capture line (#2105 review).
+  expect(assaultSummary({ ...a, capture_chance: 100, garrison: null }, 'Lugano', null, true).capture).toBe('Lugano is captured this turn, with its full population.');
+  expect(assaultSummary(a, 'Lugano', 'Spearman', true).capture).toBe('Lugano is not captured this turn: its Spearman survives with 61 health.');
   expect(falls.rows[1].note).toBe('destroyed');
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');

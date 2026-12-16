@@ -1471,10 +1471,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const bounty = e.bounty ? ` and seized ${e.bounty} Gold` : '';
       // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
       const home = ctx.cityFounder?.(e.city) === e.to;
-      const homeText = home ? '. It came home with its full population' : '';
+      const homeText = home ? '. The city came home with its full population' : '';
       const text = assault
         ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}. Its counterattack was split, ${counterSplit(assault)}`
-        : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from ${whom(ctx, e.from)}${bounty}${homeText}`;
+        : home
+          ? `${who(ctx, e.to)} retook ${ctx.cityName(e.city)} from ${whom(ctx, e.from)} with its full population${bounty}`
+          : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from ${whom(ctx, e.from)}${bounty}`;
       return line('combat', text, {
         at: ctx.cityPos(e.city),
         players: [e.from, e.to],
@@ -1483,7 +1485,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [
           ...(assault ?? []).map((b) => `${unitLabel(ctx, b.attacker as number, b.attacker_owner)} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
           home
-            ? `A city retaken by the empire that founded it keeps its full population. It still resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
+            ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
             : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
         ],
       });

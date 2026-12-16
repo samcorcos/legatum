@@ -144,9 +144,11 @@ describe('ForecastCard', () => {
     expect(container.querySelector('[data-testid="forecast-homecoming"]')).toBeNull();
     city.founder = 0;
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
-    expect(byTestId('forecast-homecoming').textContent).toBe('You founded Kazan: it comes home with its full population.');
+    expect(byTestId('forecast-homecoming').textContent).toBe('If you take it, Kazan keeps its full population (you founded it).');
+    // A good line, never the red risk bar (#2110 review).
+    expect(byTestId('forecast-homecoming').className).toBe('forecast-vp');
     render(<ForecastSummary forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
-    expect(byTestId('forecast-homecoming').textContent).toBe('You founded Kazan: it comes home with its full population.');
+    expect(byTestId('forecast-homecoming').textContent).toBe('If you take it, Kazan keeps its full population (you founded it).');
     // A shot never takes the city, so it says nothing about population.
     render(<ForecastCard forecast={{ ...forecast, ranged: true }} ranged view={v} unit={horse} target={city.pos} />);
     expect(container.querySelector('[data-testid="forecast-homecoming"]')).toBeNull();
