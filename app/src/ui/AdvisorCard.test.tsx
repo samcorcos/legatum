@@ -738,7 +738,7 @@ it('on the phone Research page, rings a technology’s card, then its Research o
   fireEvent.click(pick.el!);
   const research = step('tech', first.tech, `Tap ${TECH_NAME[first.tech]}.`);
   expect(research.el?.textContent).toBe('Research');
-  expect(research.says).toBe('Tap Research.');
+  expect(research.says).toBe('Tap Research to start it.');
   fireEvent.click(research.el!);
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetResearchQueue', techs: [first.tech] });
   const later = step('queueTech', second.tech, `Tap + on ${TECH_NAME[second.tech]} to queue it next.`);

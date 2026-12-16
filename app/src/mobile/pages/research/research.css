@@ -12,7 +12,7 @@
 .m-rp-side b { color: var(--ink); font-weight: 700; }
 .m-rp-struck { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
-/* Era scrubber: nine numerals; eras reached in ink, yours underlined in gilt, the one in view in ink. */
+/* Era scrubber: nine numerals; eras reached in ink, yours underlined in a thick gilt bar, the one in view in a thin ink one. */
 .m-rp-eras { flex: none; display: flex; gap: 2px; padding: 0 12px 4px; border-bottom: 1px solid var(--rule); }
 :root:root .m-rp-eras button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted);
   font: 600 15px/1 var(--display); cursor: pointer; position: relative; }
@@ -20,11 +20,12 @@
 /* (as specific as the base rule above, which has to beat the touch floor) */
 :root:root .m-rp-eras button.k { color: var(--ink); }
 :root:root .m-rp-eras button.seen { border-bottom-color: var(--ink); }
-:root:root .m-rp-eras button.on { border-bottom-color: var(--y-gold); font-weight: 700; }
+:root:root .m-rp-eras button.on { box-shadow: inset 0 -4px 0 var(--y-gold); font-weight: 700; }
 
 .m-rp-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
-/* The advisor's one line sits over the foot of the list: the list scrolls clear of it. */
-.game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) .m-rp-body { padding-bottom: 64px; }
+/* The advisor's one line sits over the foot of the list: the list scrolls clear of it, and a card brought into view
+   stops above it. */
+.game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) .m-rp-body { padding-bottom: 72px; scroll-padding-bottom: 72px; }
 .m-rp-era h2 { margin: 16px 0 2px; font: 600 19px/1.2 var(--display); display: flex; align-items: baseline; gap: 8px; }
 .m-rp-era h2 small { font: 500 12px var(--sans); color: var(--ink-2); }
 .m-rp-note { margin: 6px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
@@ -39,7 +40,8 @@
 .m-rp-meter { display: block; height: 6px; margin: 4px 0 3px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
 .m-rp-meter i { display: block; height: 100%; background: var(--y-science); }
 
-/* Technology cards: available raised with a +, researched sunk with a green edge and a check, later ones dashed. */
+/* Technology cards: available raised with a +, researched a sunk one-line row with a green edge and a check, later
+   ones dashed. */
 .m-rp-art { flex: none; object-fit: contain; }
 .m-rp-art-none { display: grid; place-items: center; border-radius: 50%; background: var(--panel-3); color: var(--ink-2); }
 .m-tc { position: relative; margin-top: 8px; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--tip-bg); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent); }
@@ -54,23 +56,31 @@
 .m-tc-text b { font: 600 19px/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-tc-text small { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-tc-text small b { font: 700 12.5px var(--sans); color: var(--ink); }
-.m-tc.known .m-tc-text small { color: var(--good); }
+:root:root .m-tc.known .m-tc-hd { min-height: 44px; padding-block: 4px; }
+.m-tc.known .m-tc-text b { font-size: 17px; }
 .m-tc-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--ink); color: var(--ink); }
 .m-tc.known .m-tc-mark { border: 0; }
-.m-tc-qn { position: absolute; right: -5px; top: -7px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--y-science); color: var(--spend-ink);
-  font: 700 12px/22px var(--sans); font-style: normal; text-align: center; font-variant-numeric: lining-nums tabular-nums; }
+/* A queued card's place, where an available card's + is: inside the card, so nothing overhangs the toast or the card above. */
+.m-tc-qn { flex: none; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: var(--y-science); color: var(--spend-ink);
+  font: 700 13px/26px var(--sans); font-style: normal; text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .m-tc-needs { margin: -6px 12px 6px 64px; font-size: 12.5px; color: var(--ink-2); }
-:root:root .m-tc-link { position: relative; min-height: 0; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 600 12.5px var(--sans); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* An inline link keeps the line's height; its 44 px tap height comes from ::before. (Three :roots beat the touch floor.) */
+:root:root:root .m-tc-link { display: inline; position: relative; min-height: 0; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink);
+  font-family: var(--sans); font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .m-tc-link::before { content: ''; position: absolute; inset: -14px -4px; }
 
 /* An open card: every benefit with its painting, the forecast, then its buttons. */
 .m-tc-body { padding: 0 12px 12px 12px; }
-:root:root .m-rp-ben { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; line-height: 1.3; cursor: pointer; border-top: 1px solid var(--rule); }
+:root:root .m-rp-ben { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; line-height: 1.3; cursor: default; border-top: 1px solid var(--rule); }
+/* A benefit whose slip says more is dotted, the way a term with a definition is. */
+:root:root .m-rp-ben.slip { cursor: pointer; }
+.m-rp-ben.slip .m-rp-ben-t { text-decoration: underline dotted var(--ink-2); text-underline-offset: 3px; }
 .m-rp-yield { white-space: nowrap; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .m-tc-facts { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
 .m-tc-facts b { color: var(--ink); }
 .m-tc-acts { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.m-tc-way { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-2); }
+/* While the advisor rings one of these buttons the ring is the call: Research steps back to paper. */
+:root .m-tc-acts:has([data-advisor-target]) .m-btn.pri { background: var(--m-paper); color: var(--ink); }
 
 /* Dock: the queue in two lines and Done. */
 .m-rp-dock { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--rule); background: var(--panel); }
@@ -90,6 +100,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .m-rp { animation: m-rp-push 240ms ease-out; }
   @keyframes m-rp-push { from { transform: translateX(24px); opacity: 0; } }
+  .m-tc-qn.pop { animation: m-tc-pop 220ms cubic-bezier(.3, 1.6, .5, 1); }
+  @keyframes m-tc-pop { from { transform: scale(.4); opacity: 0; } }
 }
 
 /* The advisor's line rides just above the dock while the page is open, over it. */

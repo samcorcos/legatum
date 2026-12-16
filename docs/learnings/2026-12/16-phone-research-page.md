@@ -7,3 +7,5 @@
 - **Chromium's emulated mouse hovers after a touch tap.** In a Playwright `hasTouch` context the mouse stays where the finger was; when a card opens in place and the list scrolls, the row that slides under it gets a `pointerenter` with `pointerType: 'mouse'`, and a `Tip` opens over the buttons. A real phone does not do this. The spec parks the mouse on the nav after each tap (`page.mouse.move(2, 2)`).
 
 Also: `offsetTop` of an element in a scrolling list is measured from the nearest positioned ancestor. The page is positioned, the list was not, so scrolling the list to `offsetTop` overshot by the nav and scrubber (96 px). The list is now `position: relative`.
+
+Also: the touch floor (`touch.css`, `:root :is(button, select, input:not([type='checkbox']):not([type='radio']), …)`) weighs (0,3,1), because `:is()` takes its heaviest argument and the `input:not():not()` one counts two classes. `:root:root .x` is only (0,3,0) and loses, so an inline link's `min-height: 0` did nothing and each Needs name stood 44 px tall. It takes three `:root`s, with the tap height moved to `::before`.

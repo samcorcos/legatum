@@ -115,8 +115,16 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
       await page.mouse.move(2, 2);
       await page.waitForTimeout(500);
       if (await filled(page)) expect(await filled(page)).toBe(1);
+      // While the advisor rings a button on the open card the ring is the call: the toast's Got it is a quiet link and
+      // the card's Research steps back to paper.
+      const now = (await card.innerText()).replace(/\s+/g, ' ');
+      if (/Tap (Research to start it|\+ Queue)\./.test(now)) {
+        await expect(card.locator('.btn.primary')).toHaveCount(0);
+        expect(await page.locator('.m-rp').evaluate((rp) => [...rp.querySelectorAll<HTMLElement>('.m-tc-acts .m-btn.pri')]
+          .every((b) => getComputedStyle(b).backgroundColor === getComputedStyle(rp.querySelector('[data-testid="research-done"]')!).backgroundColor))).toBe(true);
+      }
     }
-    expect(seen.some((s) => /^tech: .*Tap Research\./.test(s)), seen.join('\n')).toBe(true);
+    expect(seen.some((s) => /^tech: .*Tap Research to start it\./.test(s)), seen.join('\n')).toBe(true);
     expect(seen.some((s) => /^queueTech: .*Tap \+ Queue\./.test(s)), seen.join('\n')).toBe(true);
     await expect(rp).toHaveCount(0);
     const picked = await queue(page);
@@ -188,8 +196,8 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.errors[s.seat] ?? []).map((e) => JSON.stringify(e)); })).toEqual([]);
     const full = await queue(page);
     await expect(rp.locator('.m-rp-q b')).toHaveText(new RegExp(`^${full.length} queued · until turn \\d+`));
-    // Every queued card names its arrival turn.
-    for (const t of full) await expect(rp.locator(`.m-tc[data-tech="${t}"] .m-tc-text small`)).toContainText(/Turn \d+/);
+    // Every queued card names its arrival turn (an open card's header keeps only its name; its label still says it).
+    for (const t of full) await expect(rp.locator(`.m-tc[data-tech="${t}"] .m-tc-hd`)).toHaveAttribute('aria-label', /turn \d+/);
     await phoneRules(page);
     await shot(page, 'research-late-queue');
 
@@ -212,6 +220,16 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     await eras.last().tap();
     const lastEra = rp.locator('[data-era-section]').last();
     await expect(lastEra.locator('h2')).toBeInViewport();
+    // A Needs line is text with inline links: each line is one line tall (the links take their 44 px from ::before).
+    expect(await rp.evaluate((root) => [...root.querySelectorAll<HTMLElement>('.m-tc-needs')].filter((p) => p.getClientRects().length).flatMap((p) => {
+      const lh = parseFloat(getComputedStyle(p).lineHeight) || parseFloat(getComputedStyle(p).fontSize) * 1.2;
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.bottom))).size;
+      const h = p.getBoundingClientRect().height;
+      const tall = [...p.querySelectorAll('.m-tc-link')].some((a) => a.getBoundingClientRect().height >= 2 * lh && a.getClientRects().length === 1);
+      return h > lines * lh + 2 || tall ? [`${p.textContent}: ${Math.round(h)} px for ${lines} lines of ${lh}`] : [];
+    }))).toEqual([]);
     const locked = rp.locator('.m-tc.locked:has(.m-tc-link)').last();
     const need = locked.locator('.m-tc-link').first();
     const needName = await need.innerText();

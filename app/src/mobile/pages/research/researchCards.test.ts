@@ -58,11 +58,12 @@ describe('Research page cards', () => {
     expect(onTheWay(r, [], 'Engineering')).toBe(0);
   });
 
-  it('the dock names the queue in order with its last arrival, and says what to do when it is empty', () => {
+  it('the dock names the queue in order with its last arrival, and one line when it is empty', () => {
     const r = research();
     const queue: TechId[] = ['IronWorking', 'Engineering'];
     expect(dockLines(queue, queueSchedule(r, queue, 10, 50))).toEqual({ head: '2 queued · until turn 63', names: 'Iron Working, Engineering' });
-    expect(dockLines([], [])).toEqual({ head: 'Nothing queued', names: 'Tap a technology to choose' });
+    expect(dockLines([], [])).toEqual({ head: 'Nothing queued', names: '' });
+    expect(dockLines([], [], true)).toEqual({ head: 'Every technology is known', names: '' });
     expect([1, 2, 3].map(queuedWords)).toEqual(['Researching now', 'Queued second', 'Queued third']);
   });
 

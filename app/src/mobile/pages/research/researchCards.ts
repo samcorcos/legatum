@@ -74,7 +74,7 @@ export function repairQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: r
   return queue.reduce<TechId[]>((ahead, tech) => queueThrough(r, ahead, tech), []);
 }
 
-/** How many other technologies Research or + Queue would add on the way (`Queues 3 on the way`): neither known nor queued. */
+/** How many other technologies Research or + Queue would add on the way (`turn 422 with the 3 on the way`): neither known nor queued. */
 export function onTheWay(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): number {
   return missingBefore(r, queue, tech).length;
 }
@@ -85,9 +85,9 @@ export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number,
   return { turns: slot?.turns ?? null, arrival: slot?.arrivalTurn ?? null };
 }
 
-/** The dock's two lines: `2 queued` and the names in order, or what to do when nothing is. */
-export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[]): { head: string; names: string } {
-  if (!queue.length) return { head: 'Nothing queued', names: 'Tap a technology to choose' };
+/** The dock's lines: `2 queued` and the names in order; one line when nothing is (the now card says what to do). */
+export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], complete = false): { head: string; names: string } {
+  if (!queue.length) return { head: complete ? 'Every technology is known' : 'Nothing queued', names: '' };
   const last = schedule[queue.length - 1]?.arrivalTurn;
   return { head: `${queue.length} queued${last ? ` · until turn ${last}` : ''}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
 }
