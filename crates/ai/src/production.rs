@@ -3476,43 +3476,14 @@ impl Planner<'_> {
         {
             return self.early_choice(item, "rush primitive priority");
         }
-        let rome_needs_castrum = !c.walls
-            && self.ctx.own_cities.len() >= 2
-            && self.view().turn >= 35
-            && c.detail.as_ref().is_some_and(|d| {
-                d.options.iter().any(|o| {
-                    o.item
-                        == ProductionItem::Building {
-                            building: BuildingKind::Walls,
-                        }
-                        && o.turns > 0
-                })
-            });
-        let rome_needs_siege = self.view().turn >= 30
-            && self.ctx.own_units.iter().filter(|u| u.siege).count() < 2
-            && self.ctx.enemy_cities.iter().any(|ec| {
-                !ec.owner.is_barbarian()
-                    && self.view().at_war(self.view().me, ec.owner)
-                    && ec.walls
-            })
-            && c.detail.as_ref().is_some_and(|d| {
-                d.options.iter().any(|o| {
-                    o.turns > 0
-                        && o.resource_blocker.is_none()
-                        && matches!(o.item, ProductionItem::Unit { unit } if legatum_core::data::built_in_siege(unit))
-                })
-            });
         if self.faction == Faction::Rome
             && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && !rome_needs_castrum
-            && !rome_needs_siege
             && (c.is_capital || c.population >= 3)
             && self.ctx.own_cities.len() < 6
             && self.view().turn <= 90
             && {
-                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 6
-                {
+                let cap = if c.is_capital && self.view().turn <= 50 && self.ctx.own_cities.len() < 6 {
                     (self.ctx.own_cities.len() as i32 + 5).clamp(6, 9)
                 } else {
                     (self.ctx.own_cities.len() as i32 + 3).min(8)
@@ -4843,10 +4814,12 @@ impl Planner<'_> {
                 let rome_castrum_guard = i32::from(
                     rome_hard
                         && cities >= 2
+                        && !c.is_capital
                         && !c.walls
-                        && self.view().turn <= 120
+                        && (c.population >= 2 || threatened)
+                        && self.view().turn <= 110
                         && building == B::Walls,
-                ) * 1100;
+                ) * 260;
                 let core_factions = self.mongol_horde()
                     || (hard
                         && matches!(

@@ -870,14 +870,7 @@ impl Planner<'_> {
                 })
                 .filter_map(|e| {
                     let f = self.melee_forecast(u, e.pos)?;
-                    let favorable = f.loss_chance <= 15
-                        && u.hp - f.expected_damage_to_attacker >= 35
-                        && (f.win_chance >= 50
-                            || f.expected_damage_to_defender >= f.expected_damage_to_attacker);
-                    let score = f
-                        .win_chance
-                        .max((f.expected_damage_to_defender - f.expected_damage_to_attacker).max(0) as u32);
-                    favorable.then_some((score, e.pos))
+                    (f.win_chance >= 70 && f.loss_chance <= 15).then_some((f.win_chance, e.pos))
                 })
                 .chain(
                     v.barbarian_camps
@@ -900,9 +893,8 @@ impl Planner<'_> {
             // cities with 12/14 walk/home limits, or 2 at 4–5 cities with 7/10; during war: 1
             // home recruit on a 4/8 detour; from turn 45+ at peace, surplus melee beyond 1/city
             // may range out to 18 hexes for distant camps).
-            let need_cities = self.ctx.own_cities.len() < 5;
             let max_hunters = if at_war_rival {
-                if need_cities { 3 } else { 1 }
+                1
             } else if self.ctx.own_cities.len() < 4 {
                 4
             } else {
@@ -923,7 +915,7 @@ impl Planner<'_> {
                     .count()
                     > self.ctx.own_cities.len();
             let max_home = if at_war_rival {
-                if need_cities { 14 } else { 8 }
+                8
             } else if surplus_midgame {
                 18
             } else if self.ctx.own_cities.len() < 4 {
@@ -932,7 +924,7 @@ impl Planner<'_> {
                 10
             };
             let max_walk = if at_war_rival {
-                if need_cities { 10 } else { 4 }
+                4
             } else if surplus_midgame {
                 18
             } else if self.ctx.own_cities.len() < 4 {

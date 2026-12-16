@@ -228,13 +228,7 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
             .count();
-        veterans.sort_by_key(|u| {
-            (
-                !legatum_core::goals::known_colonia_founder(v, u),
-                u.level,
-                u.id,
-            )
-        });
+        veterans.sort_by_key(|u| u.id);
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
         let min_score = if own_cities >= 3 { 15 } else { 0 };
         // Every tile the rules, as far as we know them, let us found on, away from active
@@ -293,9 +287,9 @@ impl Planner<'_> {
             // Never dissolve our standing army into undefended cities (keep at least 1 soldier
             // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
             // is actively threatened during war).
-            let min_army = if at_war_any || planned_cities >= 3 {
+            let min_army = if at_war_any {
                 planned_cities.clamp(2, 3)
-            } else if !any_city_threatened {
+            } else if !any_city_threatened && planned_cities < 6 {
                 1
             } else {
                 planned_cities.clamp(1, 2)

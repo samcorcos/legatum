@@ -893,7 +893,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 ];
 
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 42);
+pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(75, 55, 80, 95, 55);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
@@ -973,24 +973,27 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "veteran_value_percent", 50),
     (Faction::Rome, "war_siege", 200),
+    (Faction::Rome, "target_wall_cost", 200),
+    (Faction::Rome, "campaign_wall_cost", 150),
+    (Faction::Rome, "campaign_march_patience", 12),
     (Faction::Rome, "recover_hp", 45),
     (Faction::Rome, "production_building_percent", 115),
     (Faction::Rome, "research_science_percent", 115),
     (Faction::Rome, "research_economy_percent", 110),
     (Faction::Rome, "storm_forecast", 2),
-    (Faction::Rome, "conquest_min_cities", 2),
+    (Faction::Rome, "conquest_min_cities", 0),
     (Faction::Rome, "conquest_walled_forecast", 1),
-    (Faction::Rome, "army_hard_extra", 2),
-    (Faction::Rome, "unit_preservation", 135),
+    (Faction::Rome, "army_hard_extra", 4),
+    (Faction::Rome, "campaign_commit", 600),
+    (Faction::Rome, "strike_eagerness", 0),
+    (Faction::Rome, "roman_promotion_value", 60),
+    (Faction::Rome, "early_campaign_value", 120),
     (Faction::Rome, "chain_press", 1),
     (Faction::Rome, "open_followup", 1),
     (Faction::Rome, "walled_prize", 1),
     (Faction::Rome, "era_entry_percent", 45),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
-    (Faction::Rome, "target_wall_cost", 180),
-    (Faction::Rome, "campaign_wall_cost", 120),
-    (Faction::Rome, "campaign_march_patience", 12),
     // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),
