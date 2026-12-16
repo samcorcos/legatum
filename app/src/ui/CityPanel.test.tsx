@@ -51,18 +51,15 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
-it('warns about the point lost on destruction only for a scoring capital', async () => {
+it('hides the Raze section on a captured original capital', async () => {
   const { city, view } = await renderCity('Switzerland', undefined, 2);
   city.detail!.captured = true;
-  city.detail!.raze_blocker = undefined;
+  city.detail!.raze_blocker = `${city.name} is an original capital and cannot be razed`;
   city.original_capital_of = 1;
   city.original_capital = true;
   view.players[0].capitals_taken = [[city.id, city.name]];
   act(() => root.render(<CityPanel city={city} view={view} />));
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
-  const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
-  expect(confirm.textContent).toContain('+20 Gold total');
-  expect(confirm.querySelector('.raze-vp')?.textContent).toBe('You lose 1 VP when this capital is destroyed.');
+  expect(container.querySelector('[data-testid="city-raze"]')).toBeNull();
 });
 
 it('shows Raze toggle countdown, confirms turning it on, allows stopping, and explains protected cities', async () => {
@@ -152,6 +149,7 @@ it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mitâ€
   const { city, view } = await renderCity();
   view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland' }));
   city.population = 3;
+  city.original_capital = false;
   city.detail!.captured = true;
   city.detail!.raze_blocker = undefined;
   act(() => root.render(<CityPanel city={city} view={view} />));
@@ -1250,6 +1248,7 @@ it('shows Walls as Production only in the build list and disables its Buy contro
 
 it('the Raze confirm of a city holding a world wonder lists what burns, with the VP', async () => {
   const { city, view } = await renderCity();
+  city.original_capital = false;
   city.detail!.captured = true;
   city.detail!.raze_blocker = undefined;
   city.detail!.buildings = ['Granary', 'Workshop'];
