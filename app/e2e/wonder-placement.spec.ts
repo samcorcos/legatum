@@ -10,6 +10,18 @@ for (const [width, height] of [[390, 664], [375, 667], [1000, 600], [1440, 900]]
   test('the advisor stays in one row and map banners cannot show through the HUD', async ({ page }) => {
     const fixture = improvementCity({ techs: ['Masonry', 'IronWorking'] });
     await loadFixture(page, coreFixture(fixture), fixture.turn, true);
+    if (phone) {
+      // Phones skip Welcome, so the report and victory lessons precede city guidance on this turn.
+      const advisor = page.getByTestId('advisor');
+      await expect(advisor).toHaveAttribute('data-advisor-id', 'report');
+      await advisor.getByRole('button', { name: 'Got it' }).tap();
+      await expect(advisor).toHaveAttribute('data-advisor-id', 'howToWin');
+      await expect.poll(() => page.getByTestId('advisor-ring').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.phone-vp-pill');
+      })).toBe(true);
+      await advisor.getByRole('button', { name: 'Got it' }).tap();
+    }
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
       const views = [...s.views!];

@@ -162,7 +162,7 @@ describe('liveFeedback (#1888)', () => {
     expect(timers.length).toBe(0);
   });
 
-  it('surfaces fatal errors (not-allowed, audio-capture, network) and stops auto-restart until Retry', () => {
+  it('surfaces fatal errors (not-allowed, audio-capture) and stops auto-restart until Retry', () => {
     FakeRecognition.instances = [];
     const states: LiveFeedbackSnapshot[] = [];
     const timers: Array<() => void> = [];
@@ -185,6 +185,85 @@ describe('liveFeedback (#1888)', () => {
     expect(rec2.started).toBe(true);
     rec2.onstart?.();
     expect(states.at(-1)).toMatchObject({ status: 'listening', error: null });
+  });
+
+  it('retries a dropped speech service with backoff, says since when, and reports a long gap once back', () => {
+    FakeRecognition.instances = [];
+    const states: LiveFeedbackSnapshot[] = [];
+    const timers: Array<{ id: number; fn: () => void; ms: number }> = [];
+    let nextId = 0;
+    let clock = 1_000_000;
+    const finals: string[] = [];
+    const ctrl = createLiveFeedbackController({
+      ctor: FakeRecognition,
+      onState: (s) => states.push(s),
+      onFinalText: (t) => finals.push(t),
+      setTimer: (fn, ms) => { const id = ++nextId; timers.push({ id, fn, ms }); return id as unknown as ReturnType<typeof setTimeout>; },
+      clearTimer: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+      now: () => clock,
+    });
+    const runNext = () => { const t = timers.shift()!; clock += t.ms; t.fn(); return t.ms; };
+
+    ctrl.start();
+    FakeRecognition.instances[0]!.onstart?.();
+    FakeRecognition.instances[0]!.onerror?.({ error: 'network' });
+    // Not fatal: it says so and keeps trying, with growing waits that settle at 30 s.
+    expect(states.at(-1)).toMatchObject({ status: 'restarting', error: 'Speech service offline', offlineSince: 1_000_000 });
+    const waits: number[] = [];
+    for (let i = 1; i <= 6; i++) {
+      waits.push(runNext());
+      const inst = FakeRecognition.instances[i]!;
+      expect(inst.started).toBe(true);
+      inst.onstart?.();
+      inst.onerror?.({ error: 'network' });
+      expect(states.at(-1)).toMatchObject({ status: 'restarting', offlineSince: 1_000_000 });
+    }
+    expect(waits).toEqual([1000, 2000, 5000, 10_000, 30_000, 30_000]);
+    expect(timers.filter((t) => t.ms === 5000)).toHaveLength(0);
+
+    // The service answers again and holds: the outage clears and its length is reported until the next line.
+    runNext();
+    const back = FakeRecognition.instances[7]!;
+    back.onstart?.();
+    expect(states.at(-1)).toMatchObject({ status: 'listening', offlineSince: 1_000_000 });
+    runNext(); // the 5 s hold
+    const gap = clock - 1_000_000;
+    expect(states.at(-1)).toMatchObject({ status: 'listening', offlineSince: null, error: null, lastGapMs: gap });
+    back.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'back again' } }] });
+    expect(finals).toEqual(['back again']);
+    expect(states.at(-1)).toMatchObject({ lastGapMs: null });
+
+    // The backoff starts over after a recovery.
+    back.onerror?.({ error: 'network' });
+    expect(timers.at(-1)?.ms).toBe(1000);
+    ctrl.stop();
+  });
+
+  it('does not report a short network blip, and a pause ends the outage', () => {
+    FakeRecognition.instances = [];
+    const states: LiveFeedbackSnapshot[] = [];
+    const timers: Array<{ id: number; fn: () => void; ms: number }> = [];
+    let nextId = 0;
+    let clock = 0;
+    const ctrl = createLiveFeedbackController({
+      ctor: FakeRecognition,
+      onState: (s) => states.push(s),
+      onFinalText: () => {},
+      setTimer: (fn, ms) => { const id = ++nextId; timers.push({ id, fn, ms }); return id as unknown as ReturnType<typeof setTimeout>; },
+      clearTimer: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+      now: () => clock,
+    });
+    ctrl.start();
+    FakeRecognition.instances[0]!.onerror?.({ error: 'network' });
+    clock += 1000; timers.shift()!.fn();
+    FakeRecognition.instances[1]!.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: 'hm' } }] });
+    expect(states.at(-1)).toMatchObject({ offlineSince: null, lastGapMs: null, error: null });
+
+    FakeRecognition.instances[1]!.onerror?.({ error: 'network' });
+    expect(states.at(-1)?.offlineSince).toBe(1000);
+    ctrl.pause();
+    expect(states.at(-1)).toMatchObject({ status: 'paused', offlineSince: null });
+    ctrl.stop();
   });
 
   it('clips text and focus fields cleanly in makeFeedbackEntry and sanitizeLiveFeedback', () => {
