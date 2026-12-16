@@ -613,6 +613,17 @@ impl Planner<'_> {
             {
                 100
             }
+            TechId::Education
+            | TechId::PrintingPress
+            | TechId::Electronics
+            | TechId::Flight
+            | TechId::MilitaryScience
+                if self.faction == Faction::Russia
+                    && self.hard_defense()
+                    && self.view().research.known.contains(&TechId::Feudalism) =>
+            {
+                120
+            }
             _ => 0,
         };
         let work_priority = if self.view().turn >= self.decisions.work_plan_turn as u32
