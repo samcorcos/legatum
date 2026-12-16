@@ -927,14 +927,15 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
+    (Faction::Aztecs, "aztecs_playbook", 6),
     (Faction::Aztecs, "second_front_temperament", -50),
-    (Faction::Aztecs, "walls_near_enemy_bonus", 200),
+    (Faction::Aztecs, "walls_near_enemy_bonus", 180),
     (Faction::Aztecs, "unit_preservation", 135),
     (Faction::Aztecs, "veteran_value_percent", 35),
     (Faction::Aztecs, "peace_credibility", 450),
     (Faction::Aztecs, "escort_home_distance", 0),
     (Faction::Aztecs, "settler_open_cities", 6),
-    (Faction::Aztecs, "production_settler_percent", 130),
+    (Faction::Aztecs, "production_settler_percent", 135),
     (Faction::Aztecs, "settler_chain_priority", 1200),
     (Faction::Aztecs, "settler_min_site_score", 40),
     (Faction::Aztecs, "production_building_percent", 115),

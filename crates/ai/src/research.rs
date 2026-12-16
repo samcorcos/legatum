@@ -607,11 +607,11 @@ impl Planner<'_> {
                 120
             }
             TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
-                if self.faction == Faction::Byzantium
+                if matches!(self.faction, Faction::Byzantium | Faction::Aztecs)
                     && self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.view().research.known.contains(&TechId::IronWorking) =>
             {
-                100
+                120
             }
             TechId::Education
             | TechId::PrintingPress
