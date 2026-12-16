@@ -2,15 +2,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../store';
 import { canStepBack } from '../observer';
 import { hostingHere } from '../remote';
-import { buildTracks, type TeamTrack } from '../vp';
+import { buildTracks } from '../vp';
 import { closeTips } from './Tip';
-import { FACTION_INFO } from '../data';
-import type { PlayerPublic } from '../types';
-import { HOLD_TURNS, turnsWord } from '../victoryHold';
+import { HOLD_TURNS } from '../victoryHold';
+import { canKeepPlaying, gameWonReason, outcomeFor } from '../gameOutcome';
 import { postGame } from '../postgame';
-import { GameReveal, type RevealTone } from './GameReveal';
+import { GameReveal } from './GameReveal';
 import { PostGameReport } from './PostGameReport';
-import { pluralPeople } from '../plural';
 import './gameOver.css';
 import { Cinematic } from '../celebrate/Cinematic';
 import { momentFilm, finishMomentFilm, type MomentFilm } from '../celebrate/momentFilms';
@@ -18,24 +16,7 @@ import { FILM_SETTLE_MS } from '../celebrate/EraUpTakeover';
 import { useReducedMotion } from './useReducedMotion';
 import { useCombatFx } from '../feel';
 
-/** How the game was won: the last team standing, the last original capital, holding the VP target, or the most VP at the turn limit. */
-export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string, neutral = false): string {
-  const you = winner.members.length > 1 ? 'Your team' : 'You';
-  const name = !neutral && winner.isMine ? you : winner.label;
-  if (tracks.every((t) => t === winner || !t.alive)) {
-    const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
-    return `${name} ${plural ? 'are' : 'is'} the last empire standing.`;
-  }
-  if (gameWon !== undefined && /\bholds the last capital\b/.test(gameWon)) {
-    const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
-    return `${name} ${plural ? 'hold' : 'holds'} the last original capital: every rival's has been taken or destroyed.`;
-  }
-  // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
-  // a loaded save has no event, so a team at its target is taken to have held it.
-  const held = gameWon === undefined ? winner.vp >= winner.target : /\bheld \d+ of \d+ VP for \d+ turns?\b/.test(gameWon);
-  if (held) return `${name} held the ${winner.target} VP target for ${turnsWord(holdTurns)}.`;
-  return `${name} had the most VP at the turn limit.`;
-}
+export { winReason } from '../gameOutcome';
 
 /**
  * The end of a game (legatum-ui "The end of a game is an event"): a staged reveal of who won and how, then the
@@ -124,47 +105,11 @@ export function GameOver() {
   useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
   if (!visible || !view) return null;
   const tracks = buildTracks(view, { neutral: observerActive });
-  const winner = tracks.find((t) => t.team === view.winner);
-  const myTeam = myId !== null ? view.players.find((p) => p.id === myId)?.team ?? view.team : view.team;
-  const won = !observerActive && !defeated && view.winner === myTeam;
-  const draw = !defeated && view.finished && view.winner === null;
-  const resumable = !observerActive && view.finished && !view.continued_after_victory;
-  // Online, the host continues for everyone, whichever living human's team won.
-  const canContinue = resumable && (client?.kind === 'wasm'
-    ? typeof client.continueAfterVictory === 'function'
-      && won
-      && !isSeatEliminated(view, spectator)
-      && view.players.filter((p) => p.is_human).length === 1
-    : client?.kind === 'remote' && hostingHere()
-      && view.players.some((p) => p.is_human && p.alive && p.team === view.winner));
-  const mine = observerActive ? undefined : tracks.find((t) => myId !== null ? t.members.some((m) => m.id === myId) : t.isMine);
-  const chronicleWon = pg && view.history?.chronicle?.find((c) => c.kind === 'Won');
-  const gameWon = reportWon ?? (chronicleWon && chronicleWon.kind === 'Won' ? chronicleWon.reason : undefined);
-  // The hero is whoever the moment is about: the winner's leaders, or your own when you have fallen or nobody won.
-  const hero: PlayerPublic[] = defeated || !winner ? (mine?.members ?? tracks[0]?.members ?? []).slice(0, 3) : winner.members.slice(0, 3);
-  const heroTitle = hero.map((m) => FACTION_INFO[m.faction].name).join(' & ');
-  const ribbon = defeated ? 'Fallen'
-    : observerActive ? (winner ? 'Game complete' : 'No victor')
-    : winner ? (won ? heroTitle : `Victor: ${heroTitle}`) : 'No victor';
-  const title = defeated ? 'Defeat'
-    : observerActive ? (draw ? 'Draw' : winner ? `${heroTitle} wins` : 'Game over')
-    : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const reason = defeated
-    ? null
-    : winner ? winReason(winner, tracks, HOLD_TURNS, gameWon, observerActive) : 'No team prevailed.';
-  const tone: RevealTone = defeated ? 'fallen' : observerActive ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
-  // A loss says where you finished and by how much, so a close defeat reads as a story.
-  // For mid-game defeat, only show rank when recorded at the actual elimination transition (never infer from a later turn).
-  const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-  const tiedWithMine = !!mine && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
-  const finish = !observerActive && mine
-    ? (tone === 'lost' && winner
-        ? `${mine.members.length > 1 ? 'Your team' : 'You'} finished ${tiedWithMine ? 'tied for ' : ''}${ordinal(mine.rank)}${winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
-        : defeated && eliminationRank
-          ? `${mine.members.length > 1 ? 'Your team' : 'You'} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
-          : null)
-    : null;
-  const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${view.turn}`;
+  const { winner: found, won, draw, title, ribbon, reason, finish, kicker, tone, hero } = outcomeFor(view, tracks, {
+    myId, defeated, observer: observerActive, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon), eliminationTurn, eliminationRank,
+  });
+  const winner = found ?? undefined;
+  const canContinue = canKeepPlaying(view, client, { observer: observerActive, won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
   const toTitle = () => exitToTitle();
   const openReport = () => { setSettled(true); set({ outcomeStage: 'report' }); };
   const replay = () => { setSettled(false); setRevealKey((k) => k + 1); set({ outcomeStage: 'reveal' }); };

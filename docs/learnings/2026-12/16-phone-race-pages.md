@@ -28,4 +28,4 @@
   `.m-mut.m-offer-when`.
 - **"Their price" can be more Gold than you have.** The deal quote says what they would accept, not what you can pay;
   `dealDraft.ts` now exposes `price` and `overBudget` (against free Gold after queued orders), and the phone dock says
-  "X wants 160 Gold; you have 120." instead of filling an offer that the Gold check then blocks.
+  "X wants 160 Gold from you; you have 120." instead of filling an offer that the Gold check then blocks.

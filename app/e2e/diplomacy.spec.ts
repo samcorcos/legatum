@@ -138,7 +138,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
   await page.getByTestId('make-deal').click();
   const table = page.getByTestId('deal-table');
   await table.getByTestId('deal-kind-Alliance').click();
-  await expect(table.getByText(/Upkeep \d+ Gold\/turn/)).toBeVisible();
+  await expect(table.getByText(/Upkeep \d+ Gold a turn/)).toBeVisible();
   await table.getByTestId('deal-propose').click();
   await expect(table).toHaveCount(0);
   await expect(page.getByTestId('leader-agree').locator('[data-status=queued]')).toContainText('Offer queued');
@@ -189,7 +189,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await page.getByRole('button', { name: /Respond to offer/ }).first().click();
     const card = page.locator('.offer-card');
     await expect(card.getByRole('button', { name: 'Accept Alliance', exact: true })).toBeEnabled();
-    await expect(card).toContainText('Upkeep 1 Gold/turn');
+    await expect(card).toContainText('Upkeep 1 Gold a turn');
     await expect(card.getByRole('button', { name: 'Decline', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('alliance-no-signing-cost.png') });
   });
@@ -208,7 +208,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await expect(card.getByRole('button', { name: 'Show on map' })).toBeVisible();
     // G16: the upkeep, as a red cost (no net income line: designer, 2026-11-07).
     const forYou = card.locator('.offer-for-you li');
-    await expect(forYou.nth(0)).toContainText('Upkeep 1 Gold/turn');
+    await expect(forYou.nth(0)).toContainText('Upkeep 1 Gold a turn');
     await expect(card).not.toContainText('Net income');
     // The proposer is a face with a quote and the treaty's emblem; costs are red-ringed medallions; one primary.
     await expect(card.locator('.offer-portrait img')).toBeVisible();
@@ -255,7 +255,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     const card = page.locator('.offer-card');
     await expect(card).toHaveCount(1);
     const forYou = card.locator('.offer-for-you li');
-    await expect(forYou.filter({ hasText: 'Upkeep 1 Gold/turn' })).toHaveCount(1);
+    await expect(forYou.filter({ hasText: 'Upkeep 1 Gold a turn' })).toHaveCount(1);
     const accept = card.getByRole('button', { name: 'Accept Alliance', exact: true });
     await expect(accept).toBeEnabled();
     await expect(accept).toHaveClass(/primary/);

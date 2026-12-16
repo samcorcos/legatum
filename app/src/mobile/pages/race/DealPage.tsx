@@ -78,7 +78,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
     </div>
     <footer className="m-rp-dock m-dl-dock">
       {d.forecasts.map((f, i) => <p key={i} className={`m-dl-line ${f.error ? 'error' : f.tone}`} role={f.error ? 'alert' : undefined} data-testid="deal-forecast">{f.error ?? f.text}</p>)}
-      {short ? <p className="m-dl-verdict no" role="status" data-testid="deal-verdict" data-verdict="short">{name} wants {d.price!.toLocaleString('en-US')} Gold; you have {d.freeGold.toLocaleString('en-US')}.</p>
+      {short ? <p className="m-dl-verdict no" role="status" data-testid="deal-verdict" data-verdict="short">{name} wants {d.price!.toLocaleString('en-US')} Gold from you; you have {d.freeGold.toLocaleString('en-US')}.</p>
         : verdict && <p className={`m-dl-verdict ${verdict.tone}`} role="status" data-testid="deal-verdict" data-verdict={verdict.tone === 'muted' ? undefined : verdict.tone}>
           {verdict.tone === 'yes' && <Icon name="ui-check" size={14} className="m-rp-check" />}
           {verdict.strong && <b>{verdict.strong} </b>}{verdict.text}

@@ -43,7 +43,7 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
   if (isNoGoldPlayer(view)) return [];
   const terms = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const upkeep = action?.upkeep ?? terms.upkeep;
-  return [{ tone: 'cost', text: `Upkeep ${upkeep} Gold/turn`, icon: 'yield-gold' }];
+  return [{ tone: 'cost', text: `Upkeep ${upkeep} Gold a turn`, icon: 'yield-gold' }];
 }
 
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
@@ -255,7 +255,7 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
   const gold = goldTerm(p, view);
   if (gold.length) lines.push(...gold);
   else if (!noGold) lines.push({ tone: 'note' as const, text: 'Costs no Gold' });
-  lines.push({ tone: 'gain', text: `Peace guaranteed through turn ${view.turn + TREATY_TERMS.guaranteeTurns}; after that either side may declare war`, icon: 'fortify' });
+  lines.push({ tone: 'gain', text: `Peace guaranteed through turn ${view.turn + TREATY_TERMS.guaranteeTurns}; after that either side may declare War`, icon: 'fortify' });
   return lines;
 }
 

@@ -137,6 +137,8 @@ it('Make a deal opens the phone deal table: a chip per agreement, Gold on your s
 
 it('Declare War is last on the page and opens the full-screen war plate: Keep the Peace has focus, the red button declares', async () => {
   const view = await start();
+  act(() => $('give-gold-open')!.click());
+  expect($('give-gold')).toBeTruthy();
   const war = $('empire-declare-war')!;
   expect(war.closest('[data-testid="empire-war"]')!.nextElementSibling?.getAttribute('data-testid')).toBe('empire-where');
   act(() => war.click());
@@ -150,4 +152,8 @@ it('Declare War is last on the page and opens the full-screen war plate: Keep th
   act(() => $('war-declare')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'DeclareWar', against: 1 }));
   expect(useGame.getState().diplomacyTakeover).toBeNull();
+  // Back on the empire's page, the open Give Gold panel has been put away: no filled gift beside a queued War.
+  act(() => root.render(<RaceLayer view={view} />));
+  expect($('give-gold')).toBeNull();
+  expect($('give-gold-open')!.getAttribute('aria-expanded')).toBe('false');
 });

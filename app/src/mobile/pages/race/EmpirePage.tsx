@@ -64,6 +64,8 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const sent = d.proposals.filter((p) => p.from === view.team && p.to === team);
   const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === team);
   const warQueued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
+  // Declaring War on them puts an open Give Gold panel away: a filled gift beside a queued War reads as the next step.
+  useEffect(() => { if (warQueued) setGiving(false); }, [warQueued]);
 
   // What they would agree to now, each with its price; what they would refuse folds into one line; one that can't be
   // offered says why below. With War on them queued, an Alliance or open borders is beside the point.
