@@ -246,6 +246,37 @@ pub(crate) fn air_orders_with_offense(
     // Supply left after the ground and city orders; each upgrade below takes its share.
     let mut spare =
         (!view.supply.is_empty()).then(|| crate::supply::spare_after(view, ground_orders));
+    let mut own_bombers = view
+        .aircraft
+        .iter()
+        .filter(|a| {
+            a.owner == view.me
+                && matches!(
+                    a.kind,
+                    UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
+                )
+        })
+        .count();
+    let mut own_fighters = view
+        .aircraft
+        .iter()
+        .filter(|a| {
+            a.owner == view.me
+                && matches!(
+                    a.kind,
+                    UnitKind::Fighter | UnitKind::JetFighter | UnitKind::StealthFighter
+                )
+        })
+        .count();
+    let rival_air_evidence = view.air_sightings.iter().any(|a| {
+        !a.owner.is_barbarian()
+            && !view.same_team(view.me, a.owner)
+            && !view.allied(view.me, a.owner)
+    }) || view.air_contacts.iter().any(|a| {
+        !a.owner.is_barbarian()
+            && !view.same_team(view.me, a.owner)
+            && !view.allied(view.me, a.owner)
+    });
     let mut planes: Vec<_> = view
         .aircraft
         .iter()
@@ -254,10 +285,33 @@ pub(crate) fn air_orders_with_offense(
     // Upgrades resolve in aircraft id order, so they take spare supply in that order.
     planes.sort_by_key(|a| a.id);
     for plane in planes {
-        if let Some((order, cost)) =
-            hold_or_upgrade(view, plane, gold_left, net_gold, spare.as_mut())
-        {
+        let base_city = view.cities.iter().find(|c| c.id == plane.city);
+        let threatened_by_air = rival_air_evidence
+            || base_city.is_some_and(|c| bombers_likely(view, c, UnitKind::Fighter));
+        let prefer_bomber = forward_rebase
+            && plane.kind == UnitKind::Biplane
+            && own_bombers <= own_fighters
+            && !threatened_by_air;
+        if let Some((order, cost, to_kind)) = hold_or_upgrade(
+            view,
+            plane,
+            gold_left,
+            net_gold,
+            spare.as_mut(),
+            prefer_bomber,
+        ) {
             gold_left -= cost;
+            if matches!(
+                to_kind,
+                UnitKind::Bomber | UnitKind::JetBomber | UnitKind::StealthBomber
+            ) {
+                own_bombers += 1;
+            } else if matches!(
+                to_kind,
+                UnitKind::Fighter | UnitKind::JetFighter | UnitKind::StealthFighter
+            ) {
+                own_fighters += 1;
+            }
             orders.push(order);
             continue;
         }
@@ -511,12 +565,24 @@ fn hold_or_upgrade(
     gold_left: i32,
     net_gold: i32,
     spare: Option<&mut BTreeMap<legatum_core::resources::Resource, i32>>,
-) -> Option<(Order, i32)> {
+    prefer_bomber: bool,
+) -> Option<(Order, i32, UnitKind)> {
     // The engine upgrades along the default line to its newest researched form (a Biplane with
-    // Stealth Technology becomes a Stealth Fighter, which needs Silicon, not Oil).
-    let option = plane.upgrade_options.first()?;
+    // Stealth Technology becomes a Stealth Fighter, which needs Silicon, not Oil). When
+    // `prefer_bomber` is set for a Biplane, choose the Bomber branch if available.
+    let default_option = plane.upgrade_options.first()?;
+    let option = if prefer_bomber {
+        plane
+            .upgrade_options
+            .iter()
+            .find(|o| o.via == UnitKind::Bomber)
+            .unwrap_or(default_option)
+    } else {
+        default_option
+    };
+    let explicit_via = (option.via != default_option.via).then_some(option.via);
     let (to, cost) = (option.to, option.cost);
-    let need = crate::supply::aircraft_upgrade_need(plane, None);
+    let need = crate::supply::aircraft_upgrade_need(plane, explicit_via);
     let supplied = match (&spare, need) {
         (Some(spare), Some(resource)) => spare.get(&resource).copied().unwrap_or(0) > 0,
         _ => true,
@@ -536,9 +602,10 @@ fn hold_or_upgrade(
         Some((
             Order::UpgradeAircraft {
                 plane: plane.id,
-                to: None,
+                to: explicit_via,
             },
             cost,
+            to,
         ))
     } else {
         None
@@ -1630,6 +1697,66 @@ mod tests {
                 } if *plane == UnitId(30) && *to == legatum_core::CityId(2)
             )),
             "expected idle Bomber to forward-rebase to city 2: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn air_offense_upgrades_first_biplane_to_bomber_and_second_to_fighter() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 6)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .aircraft(31, UnitKind::Biplane, 1)
+            .gold(400)
+            .build();
+        view.economy.gold_per_turn.total = 50;
+        for plane in &mut view.aircraft {
+            plane.upgrade_cost = Some(120);
+            plane.upgrade_options = vec![
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Fighter,
+                    to: UnitKind::Fighter,
+                    cost: 120,
+                },
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Bomber,
+                    to: UnitKind::Bomber,
+                    cost: 120,
+                },
+            ];
+        }
+
+        // With air_offense (forward_rebase=true) and no enemy air threat, first Biplane upgrades
+        // to Bomber and second upgrades to Fighter (default line) to escort it.
+        let orders = air_orders_with_offense(&view, true, true, &[], 100, true, false, true);
+        assert_eq!(
+            orders,
+            vec![
+                Order::UpgradeAircraft {
+                    plane: UnitId(30),
+                    to: Some(UnitKind::Bomber),
+                },
+                Order::UpgradeAircraft {
+                    plane: UnitId(31),
+                    to: None,
+                },
+            ]
+        );
+
+        // With air_offense off (forward_rebase=false), legacy default line (Fighter) is preserved.
+        let legacy = air_orders_with_offense(&view, true, true, &[], 100, true, false, false);
+        assert_eq!(
+            legacy,
+            vec![
+                Order::UpgradeAircraft {
+                    plane: UnitId(30),
+                    to: None,
+                },
+                Order::UpgradeAircraft {
+                    plane: UnitId(31),
+                    to: None,
+                },
+            ]
         );
     }
 }
