@@ -1,0 +1,71 @@
+/* Bridge styles for the older parts the desktop frame still shows (legacy.tsx, and the map's own panels). Each block
+   names its part and the increment of docs/design/desktop-native/03-plan.md that deletes it. */
+/* The old layout's reservations, re-aimed at the new frame: a 32 px strip, no race column, a 104 px console. */
+:root .game.desk-game { --hud-height: 32px; --race-top: 44px; --race-width: 0px; --story-right: 16px; --lens-bottom: 112px; }
+.desk-game:has(.d-rail) { --story-right: 300px; }
+.desk-game .seat-frame { display: none; }
+
+/* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
+   with today's lens chooser as one label on its top edge. It never collapses and never moves aside for a panel. */
+:root:root .game.desk-game .minimap { left: 0; bottom: 0; width: 172px; height: 126px; z-index: 6; --minimap-max-w: 166px; --minimap-max-h: 96px;
+  border: 2px solid var(--ink); border-left: 0; border-bottom: 0; box-shadow: none; background: var(--panel-3); align-items: center; justify-content: flex-end; }
+.desk-game .minimap .minimap-toggle { display: none; }
+.desk-game .minimap .minimap-head { position: absolute; left: 0; top: 0; padding: 0; background: none; border: 0; }
+.desk-game .minimap .minimap-body { padding: 0 0 2px; max-width: 100%; overflow: hidden; }
+:root .game.desk-game .map-lenses { position: static; width: auto; }
+:root .game.desk-game .map-lenses .lens-toggle { width: auto; height: 22px; min-height: 0; padding: 0 8px; border: 0; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); font: 600 11px/1 var(--sans); }
+
+/* Unit, city and aircraft panels (increments 2 and 3 move them into the console and the rail): a column as wide as
+   the rail between the strip and the minimap, scrolling inside that band and drawn tight, so the map keeps its floor. */
+:root:root .game.desk-game .left-dock { top: 40px; bottom: 134px; left: 8px; width: 284px; }
+.desk-game .left-dock > * { max-height: 100%; }
+.desk-game .left-dock > .unit-panel { width: 264px; }
+.desk-game .unit-panel .up-head { padding-top: 6px; }
+.desk-game .unit-panel .unit-panel-body { padding-top: 2px; padding-bottom: 2px; }
+:root .desk-game .city-panel .cp-meta { flex-wrap: wrap; gap: 2px 8px; }
+
+/* The console's borrowed links (increment 6 puts the report in the rail): the way back to the last report as a link. */
+/* The good and bad counts stay in the report itself: the chips need the width. */
+.d-tools .last-turn-counts { display: none; }
+:root .d-tools .btn.last-turn { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; border: 0; background: none; font: 600 11px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+
+/* The strip's borrowed parts: the supply chips at the strip's size, a faction's readout and the menu button. The
+   chips give up their names, then all but the spare count; the Age card chip shortens; the readout goes last
+   (Strip.tsx, COMPACTION). */
+.d-strip .supplies { display: flex; align-items: center; gap: 10px; }
+:root .d-strip .stat { display: inline-flex; align-items: center; gap: 4px; height: 24px; min-height: 0; padding: 0; border: 0; }
+:root .d-strip .supply-stat :is(.supply-art, .supply-glyph, .icon:not(.supply-alert .icon)) { width: 18px; height: 18px; }
+:root .d-strip .supply-stat :is(b, .supply-name) { font: 600 12px/1 var(--sans); }
+.d-strip .supply-stat b { font-variant-numeric: tabular-nums; }
+.d-strip[data-compact~='names'] .supply-stat:not(.supply-short) .supply-name { display: none; }
+.d-strip[data-compact~='spare'] .supply-stat .supply-name, .d-strip[data-compact~='spare'] .supply-idle { display: none; }
+:root .d-strip[data-compact~='spare'] .supply-stat b { font-size: 0; }
+:root .d-strip[data-compact~='spare'] .supply-stat b::after { content: attr(data-spare); font-size: 12px; }
+/* The Age card chip keeps its seal and what is ready; the VP count, then a quiet chip's words, are in its tip. */
+.d-strip[data-compact~='chip'] .vp-ready-chip :is(.vp-ready-count, span) { display: none; }
+.d-strip[data-compact~='readout'] .gold-hoard-readout { display: none; }
+.d-strip[data-compact~='cities'] .tb-nav .tb-label { display: none; }
+.d-menu .icon-btn { width: 28px; height: 28px; min-width: 0; min-height: 0; }
+
+/* Turn report (increment 6 puts it in the rail): it ends above the console, with or without a moment card over it. */
+:root .game.desk-game .report { max-height: calc(100% - var(--story-top) - 116px); }
+:root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
+
+/* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */
+.d-rail .phone-turn-details { display: flex; flex-direction: column; gap: 10px; }
+.d-rail .turn-details > .ph { display: none; }
+.d-rail .phone-turn-pending ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.d-rail .phone-turn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; font: 400 13px/1.3 var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
+.d-rail .phone-turn-row:hover:not(:disabled) { background: var(--panel-2); }
+/* End turn anyway is under the turn block: the list does not repeat it. */
+.d-rail .phone-turn-anyway-foot { display: none; }
+
+/* The Victory race (increments 5 and 6): today's race panel, fitted to the rail's column. */
+:root:root .game .d-rail .right-sidebar { position: static; display: block; max-width: none; pointer-events: auto; }
+:root:root .d-rail .panel.vp { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 0; align-items: stretch; }
+:root:root .d-rail .right-sidebar :is(.sidebar-scroll, .hud-card, .leader-ribbon, .sidebar-goal, .age-cards) { width: auto; max-width: 100%; min-width: 0; box-sizing: border-box; }
+:root:root .d-rail .right-sidebar .sidebar-scroll { align-items: stretch; max-height: none; overflow: visible; }
+:root:root .d-rail .right-sidebar .lr-track { flex-wrap: wrap; }
+
+/* Cities (increment 6): today's button, at the strip's height. */
+:root .d-menu .tb-nav { height: 24px; min-height: 0; padding: 0 8px; margin-right: 6px; border: 1px solid var(--rule-2); background: var(--tip-bg); font: 600 12px/1 var(--sans); letter-spacing: 0; text-transform: none; display: inline-flex; align-items: center; gap: 4px; }

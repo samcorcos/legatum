@@ -1,0 +1,87 @@
+/* The desktop-native frame (docs/design/desktop-native/02-spec.md): the strip, the console and the rail. Chrome is
+   the same pixel size at every window size; the map gets all the extra room. No width or height media queries. */
+.d-shell { display: contents; --d-strip: 32px; --d-console: 104px; --d-mini: 172px; --d-turn: 196px; --d-rail: 284px; }
+.d-shell button { font-family: inherit; color: inherit; cursor: pointer; }
+.d-shell button:disabled { cursor: default; }
+.d-shell button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.d-link { padding: 0; border: 0; background: none; font: 600 11px/1.2 var(--sans); color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.d-link:hover:not(:disabled) { color: var(--accent); }
+.d-link .kbd { margin-left: 3px; }
+
+/* ── Strip ── */
+.d-strip { position: absolute; top: 0; left: 0; right: 0; height: var(--d-strip); z-index: 5; display: flex; align-items: center; gap: 14px; padding: 0 6px 0 10px;
+  background: var(--panel); border-bottom: 1px solid var(--ink); font: 600 12px/1 var(--sans); color: var(--ink); white-space: nowrap; }
+.d-strip:has(.menu-pop) { z-index: 30; }
+/* The left end compacts (Strip.tsx, COMPACTION) and, past its last step, clips; the race and the menu never give way. */
+.d-strip-left { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; gap: 14px; overflow: hidden; }
+.d-strip-left > * { flex: none; }
+.d-strip-left > .d-research { flex: 0 1 auto; }
+.d-strip[data-compact~='faces'] .d-face { padding: 0 2px 0 0; gap: 1px; }
+.d-strip[data-compact~='faces'] .d-face + .d-face:not(.me) { margin-left: -4px; }
+.d-strip[data-compact~='faces'] .d-face.me { margin-right: 8px; }
+.d-strip[data-compact~='meter'] .d-meter { display: none; }
+.d-stat { display: inline-flex; align-items: center; gap: 4px; cursor: help; font-variant-numeric: tabular-nums; }
+.d-stat.warn b { color: var(--bad); }
+.d-stat .pos, .d-strip .pos { color: var(--good); }
+.d-stat .neg { color: var(--bad); }
+.d-research { display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 110px; overflow: hidden; padding: 0 6px; border: 1px solid var(--rule-2); background: var(--tip-bg); }
+.d-research:hover { border-color: var(--ink); }
+.d-research.needs { border-color: var(--accent); color: var(--accent); }
+.d-research-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.d-research > :not(.d-research-name) { flex: none; }
+.d-meter { width: 44px; height: 5px; background: var(--panel-3); flex: none; }
+.d-meter i { display: block; height: 100%; background: var(--y-science); }
+.d-turns { font-weight: 400; color: var(--ink-2); }
+.d-net { flex: none; font-size: 11px; color: var(--good); cursor: help; }
+.d-net.warn { color: var(--bad); }
+.d-faces { display: flex; align-items: center; gap: 2px; flex: none; }
+.d-face { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 5px 0 2px; border: 0; background: none; font: 700 12px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.d-face:hover { background: var(--panel-2); }
+.d-face > :first-child { border-radius: 50%; }
+.d-face.me > :first-child { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink); }
+.d-face.lead > :first-child { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px #b8902f; }
+.d-face.me { margin-right: 6px; }
+.d-face.hold { color: var(--bad); }
+.d-face small { font: 700 10px/1 var(--sans); }
+.d-unmet { height: 24px; padding: 0 6px; border: 1px dashed var(--rule-2); background: none; font: 400 11px/1 var(--sans); color: var(--ink-2); }
+.d-unmet:hover { border-color: var(--ink); color: var(--ink); }
+.d-menu { position: relative; display: flex; align-items: center; flex: none; margin-left: -6px; }
+
+/* ── Console ── */
+.d-console { position: absolute; left: 0; right: 0; bottom: 0; height: var(--d-console); z-index: 5; display: flex; background: var(--panel); border-top: 2px solid var(--ink); color: var(--ink); }
+.d-mini { width: var(--d-mini); flex: none; }
+.d-mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+.d-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.d-chip { display: flex; align-items: center; gap: 6px; min-width: 0; height: 56px; padding: 0 8px 0 4px; border: 1px solid var(--rule-2); background: var(--tip-bg); text-align: left; }
+.d-chip:hover:not(:disabled) { border-color: var(--ink); }
+.d-chip.on { border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); transform: translateY(-2px); }
+.d-chip.alarm { border-color: var(--bad); }
+.d-chip.alarm small, .d-chip.alarm .d-chip-art { color: var(--bad); }
+.d-chip img { flex: none; width: 32px; height: 32px; object-fit: contain; }
+.d-chip-art { flex: none; width: 32px; height: 32px; display: grid; place-items: center; }
+.d-chip > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.d-chip small { font: 400 11px/1 var(--sans); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-chip b { font: 600 16px/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-more { flex: none; height: 56px; padding: 0 8px; border: 1px dashed var(--rule-2); background: none; font: 600 12px/1 var(--sans); color: var(--ink-2); }
+.d-more:hover { border-color: var(--ink); color: var(--ink); }
+.d-quiet { margin: 0; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
+.d-tools { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.d-turnbox { width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
+.d-turnbox.waiting { background: var(--ink-2); }
+.d-turn { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; background: none; text-align: center; }
+.d-shell :is(.d-turn, .d-anyway) { color: var(--primary-ink); }
+.d-turn:hover:not(:disabled), .d-anyway:hover:not(:disabled) { background: #3a3123; }
+.d-turn:disabled { opacity: 0.75; }
+/* Two whole pieces (what it is; where in the walk, with the key): a long one wraps between them, never inside a count. */
+.d-turn-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 6px; font: 400 11px/1.2 var(--sans); color: var(--primary-sub); }
+.d-turn-top > span { white-space: nowrap; }
+.d-turn b { max-width: 100%; font: 600 22px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-turn-date { font: 400 10px/1.2 var(--sans); color: var(--primary-sub); font-variant-numeric: tabular-nums; }
+.d-anyway { flex: none; height: 22px; padding: 0; border: 0; border-top: 1px solid var(--primary-rule); background: none; font: 400 10.5px/1 var(--sans); white-space: nowrap; }
+.d-turnbox .kbd { color: var(--primary-ink); background: none; border-color: var(--primary-rule); }
+
+/* ── Rail ── */
+.d-rail { position: absolute; top: var(--d-strip); right: 0; bottom: var(--d-console); width: var(--d-rail); z-index: 4; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--ink); color: var(--ink); }
+.d-rail > header { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 12px 6px; border-bottom: 1px solid var(--rule); }
+.d-rail h3 { margin: 0; font: 600 20px/1 var(--display); }
+.d-rail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 12px; }
