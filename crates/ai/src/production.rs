@@ -3995,7 +3995,16 @@ impl Planner<'_> {
         let undefended = threat > self.local_defense(c);
         let cities = ctx.own_cities.len() as i32;
         let solvent = if self.no_gold() {
-            t.army < 2 || self.inca_net_food() > 0
+            let net_food = self.inca_net_food();
+            let granaries_guard = self.difficulty == legatum_core::AiDifficulty::Hard
+                && !threatened
+                && self.view().faction_goal.as_ref().is_some_and(|g| {
+                    (g.done && net_food < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 6)
+                        || (!g.done
+                            && net_food >= legatum_core::goals::INCA_GRANARIES_NET_FOOD - 12
+                            && t.army >= cities)
+                });
+            t.army < 2 || (net_food > 0 && !granaries_guard)
         } else {
             self.view().economy.gold_per_turn.total > 0 || t.army < 2
         };
@@ -5568,12 +5577,6 @@ impl Planner<'_> {
                 150,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
-            + class(
-                self.faction == Faction::Inca
-                    && self.difficulty == legatum_core::AiDifficulty::Hard
-                    && composition::is_ranged_line(unit),
-                220,
-            )
     }
 
     /// Whether `unit` is our Chariot Archer (Egypt's Archer with its rule on).

@@ -909,7 +909,7 @@ pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 72, 95, 100, 52);
 /// Hard Inca base knobs (#1972; Easy/Normal keep stock knobs).
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(98, 52, 95, 100, 15);
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(94, 58, 95, 100, 32);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -968,19 +968,17 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490/#1972): calm Walls+ranged defense (3 Food/unit Mit'a upkeep), wide
-    // moneyless expansion (0 city Gold upkeep), building/food/science priority, and free refits.
-    (Faction::Inca, "unit_preservation", 160),
-    (Faction::Inca, "walls_near_enemy_bonus", 240),
+    // Hard Inca (#1490/#1972): lean Walls-backed peacetime army (3 Food/unit Mit'a upkeep),
+    // wide 7-city moneyless expansion, building/food/science priority, and free-upgrade returns.
+    (Faction::Inca, "unit_preservation", 150),
+    (Faction::Inca, "walls_near_enemy_bonus", 200),
     (Faction::Inca, "walls_garrison", 1),
     (Faction::Inca, "army_banker", 1),
-    (Faction::Inca, "second_front_temperament", -80),
+    (Faction::Inca, "second_front_temperament", -60),
     (Faction::Inca, "peace_credibility", 450),
-    (Faction::Inca, "peace_lean", 120),
-    (Faction::Inca, "settler_open_cities", 8),
+    (Faction::Inca, "settler_open_cities", 7),
     (Faction::Inca, "settler_pipeline", 3),
-    (Faction::Inca, "settler_priority", 900),
-    (Faction::Inca, "production_settler_percent", 140),
+    (Faction::Inca, "production_settler_percent", 120),
     (Faction::Inca, "settler_chain_priority", 1200),
     (Faction::Inca, "settler_min_site_score", 35),
     (Faction::Inca, "production_building_percent", 125),
