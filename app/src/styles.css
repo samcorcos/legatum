@@ -4444,6 +4444,8 @@ dialog.gameover::backdrop {
 .city-hangar .hangar-slot { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0 0 4px; border-radius: 4px; box-sizing: border-box; }
 .city-hangar .hangar-slot.filled { border: 1px solid color-mix(in srgb, var(--gilt) 60%, var(--rule)); background: color-mix(in srgb, var(--gilt) 8%, var(--panel)); color: var(--ink); cursor: pointer; }
 .city-hangar .hangar-slot.filled:hover, .city-hangar .hangar-slot.filled:focus-visible { border-color: var(--ink); }
+/* The aircraft whose card is open: two identical Bombers are told apart by their slot. */
+.city-hangar .hangar-slot.filled.active { border: 2px solid var(--pc, var(--ink)); background: color-mix(in srgb, var(--gilt) 22%, var(--panel)); }
 .city-hangar .hangar-slot.empty { border: 1px dashed var(--rule); opacity: 0.8; }
 .city-hangar .hangar-hp { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 2px; background: var(--rule); border-radius: 1px; overflow: hidden; }
 .city-hangar .hangar-hp > span { display: block; height: 100%; }

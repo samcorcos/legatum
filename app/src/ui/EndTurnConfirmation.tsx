@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { useGame } from '../store';
-import { pendingDecisions } from '../turnFlow';
+import { pendingDecisions, queueOrder, reviewDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
 import { closeTips } from './Tip';
 import { Icon } from './bits';
@@ -20,6 +20,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
   const report = useGame((s) => s.report);
+  const selection = useGame((s) => s.selection);
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
   const away = JSON.parse(awayKey) as AwayPlayer[];
   const offline = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
@@ -41,10 +42,12 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [current, review]);
   if (!current || !review) return null;
-  const pending = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat, report, goalDecisionSeen: useGame.getState().goalDecisionSeen });
-  const first = pending[0];
+  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat, report, goalDecisionSeen: useGame.getState().goalDecisionSeen });
+  // Listed in the order the queue visits them; the primary goes to one decision, chosen once, and is named after it.
+  const pending = queueOrder(listed, review.view);
+  const first = reviewDecision(listed, selection, review.view);
   const who = namesList(away.map((a) => a.name));
-  // Name the decision the primary button leads to (pillar 9), not just "the first one".
+  // Name the decision the primary button opens (pillar 9), not just "the first one".
   const go = !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'
     : first.kind === 'unit' ? `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders` : first.kind === 'city' ? 'Choose production' : 'Choose research';
   return <dialog ref={dialog} className={`modal end-turn-confirmation${phone ? ' phone-bottom-sheet' : ''}`} aria-labelledby={title} aria-describedby={description}
@@ -60,7 +63,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();
-        if (first) useGame.getState().nextDecision(true);
+        if (first) useGame.getState().openDecision(first);
       }}>{go}</button>
       <button className="btn" disabled={blocked} onClick={onConfirm}>End turn anyway</button>
     </div>
