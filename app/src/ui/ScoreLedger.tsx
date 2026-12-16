@@ -135,7 +135,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
   }
   if (kind === 'capital') {
     return <div className="sl-detail">
-      <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. You lose the point if anyone takes the city or you raze it. The Celts keep the point of a capital they sack.</p>
+      <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. Original capitals cannot be razed; you lose the point if anyone takes the city.</p>
       <ul className="sl-goals">
         {model.empires.filter((e) => !e.unmet).map((e) => {
           const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];

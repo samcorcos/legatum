@@ -99,9 +99,6 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
         if (goalCityKindOf(e.faction)) break;
         add(i, e.player, e.vp, `Faction goal: ${FACTION_GOAL[e.faction].name}.`);
         break;
-      case 'CapitalSacked':
-        add(i, e.captor, 1, `Sacked ${e.name}, an original capital. Kept for good.`);
-        break;
     }
   });
   return out;

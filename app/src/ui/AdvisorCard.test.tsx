@@ -11,10 +11,11 @@ import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
-import { PhoneSheet } from './PhoneSheet';
+import { expandForAdvisor, PhoneSheet } from './PhoneSheet';
 import { UnitPanel } from './UnitPanel';
 import { UnitTray } from '../mobile/trays/UnitTray';
 import { PromotionTray } from '../mobile/trays/PromotionTray';
+import { CitySurface } from '../mobile/trays/CityTray';
 import { UnitPage } from '../mobile/pages/UnitPage';
 import { TechTree } from './TechTree';
 
@@ -796,4 +797,77 @@ it("calls the tray's ranged orb Shoot and its picker's orb Promote", () => {
   expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Shoot.');
   expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
   tray.remove();
+});
+
+// The phone shell's city surface (mobile/trays): the strip's card, the build's detail, the city page's rows.
+function shellCity(v = view) {
+  const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
+  act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+  render(<div className="m-shell"><CitySurface city={city} view={v} /></div>);
+  return city;
+}
+const shellStep = (name: 'build' | 'queueBuild' | 'buyItem', card: HTMLElement) =>
+  ({ instruction: `Build ${card.dataset.name}.`, target: { kind: 'control', name, value: card.dataset.item } as const });
+
+it('the shell city: the step\'s card, then its detail\'s button; a detail open on another build rings the back arrow', () => {
+  shellCity();
+  const [first, second] = [...document.querySelectorAll<HTMLElement>('[data-testid="build-card"]')].filter((c) => !c.dataset.unavailable);
+  expect(first && second).toBeTruthy();
+  const build = shellStep('build', first!);
+  expect(targetElement(build.target)).toBe(first);
+  expect(stepInstruction(build, targetElement(build.target))).toBe(`Tap ${first!.dataset.name} to see it.`);
+  fireEvent.click(first!);
+  const now = targetElement(build.target);
+  expect(now?.dataset.testid).toBe('build-now');
+  expect(stepInstruction(build, now)).toBe(`Tap ${now!.textContent}.`);
+  const queue = shellStep('queueBuild', first!);
+  expect(targetElement(queue.target)?.dataset.testid).toBe('build-queue');
+  expect(stepInstruction({ ...queue, instruction: `Tap + Queue beside ${first!.dataset.name}.` }, targetElement(queue.target))).toBe('Tap + Queue.');
+  // A sentence after the first still holds once the detail is open.
+  expect(stepInstruction({ ...build, instruction: `Build ${first!.dataset.name}. It appears beside Bern.` }, now)).toBe(`Tap ${now!.textContent}. It appears beside Bern.`);
+  const other = shellStep('build', second!);
+  const back = targetElement(other.target);
+  expect(back?.dataset.testid).toBe('build-detail-back');
+  expect(stepInstruction(other, back)).toBe('Tap the back arrow, then the highlighted card.');
+  fireEvent.click(back!);
+  expect(targetElement(other.target)).toBe(document.querySelector(`[data-testid="build-card"][data-item="${second!.dataset.item}"]`));
+});
+
+it('the shell city page: the advisor opens it (advisor-expand) and rings Automate, Buy a tile and a folded build through its All row', () => {
+  shellCity();
+  expect(targetElement({ kind: 'control', name: 'automate' })).toBeNull();
+  let release: (() => void) | undefined;
+  act(() => { release = expandForAdvisor(); });
+  expect(release).toBeTypeOf('function');
+  expect(document.querySelector('[data-testid="city-page"]')).not.toBeNull();
+  expect(targetElement({ kind: 'control', name: 'automate' })?.closest('[data-testid="city-automate"]')).not.toBeNull();
+  const tile = targetElement({ kind: 'control', name: 'buyTile' });
+  expect(tile?.dataset.advisorTarget).toBe('buyTile');
+  // A build past the fold: the All row first, then the row itself.
+  const hidden = document.querySelector<HTMLElement>('li[hidden] [data-advisor-build]');
+  expect(hidden).not.toBeNull();
+  {
+    const step = shellStep('build', hidden!);
+    const all = targetElement(step.target);
+    expect(all?.matches('[data-advisor-unfold]')).toBe(true);
+    expect(stepInstruction(step, all)).toBe(`Open the highlighted list, then tap ${hidden!.dataset.name}.`);
+    act(() => { fireEvent.click(all!); });
+    const row = targetElement(step.target);
+    expect(row?.dataset.item).toBe(hidden!.dataset.item);
+    expect(stepInstruction(step, row)).toBe(`Tap ${hidden!.dataset.name} to see it.`);
+  }
+  act(() => release!());
+  expect(document.querySelector('[data-testid="city-page"]')).toBeNull();
+});
+
+it('the shell city page rings Egypt\'s Grow instead while the city builds something', async () => {
+  const egypt = new FixtureClient();
+  await egypt.newGame(await egypt.standardSetup('4545', 'Egypt', 'India', 'Ada', 'Bo'));
+  const v = egypt.view(0);
+  const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
+  const item = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
+  act(() => useGame.setState({ client: egypt, views: [v], orders: [[{ type: 'SetProduction', city: city.id, item }]] }));
+  shellCity(v);
+  act(() => { expandForAdvisor(); });
+  expect(targetElement({ kind: 'control', name: 'egyptGrow' })?.dataset.advisorTarget).toBe('egyptGrow');
 });

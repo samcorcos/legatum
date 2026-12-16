@@ -1,0 +1,12 @@
+/* How to Play on a phone (pages/GuidePage.tsx): the Guide's own chapter text in a page's body, sized for a phone. */
+.m-guide-num { font: 600 18px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+:root .m-guide-text.guide-page { overflow: visible; padding: 2px 0 8px; line-height: 1.55; }
+.m-guide-text.guide-page p, .m-guide-text.guide-page ul { font-size: 15px; }
+.m-guide-text.guide-page h3 { font-size: 22px; margin-top: 20px; }
+.m-guide-text.guide-page img, .m-guide-text.guide-page table { max-width: 100%; }
+.m-guide-text .guide-era-table { display: block; overflow-x: auto; }
+.m-guide-text .guide-modes, .m-guide-text .guide-heirs { grid-template-columns: 1fr; }
+.m-guide-text .guide-definitions > div { grid-template-columns: 1fr; gap: 4px; }
+.m-guide-text .guide-credit-tracks { columns: 1; }
+.m-guide-next { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-top: 8px; }
+.m-guide-next .m-row-text small { order: -1; }
