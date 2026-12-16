@@ -70,7 +70,7 @@ impl Knobs {
     pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
         match (faction, difficulty) {
             (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
-            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 56, 98, 100, 26),
+            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 66, 98, 100, 38),
             (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
             _ => Self::for_faction(faction),
         }
