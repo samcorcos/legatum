@@ -317,7 +317,7 @@ fn settler_evidence_says_whether_it_moved_or_sat_parked() {
     let e = settler_evidence(outside);
     assert!(
         e.contains("moved on 0, parked in an own city on 0")
-            && e.contains("this turn it stood still outside a city")
+            && e.contains("this turn it stood still outside any city")
             && e.contains("site eligibility not checked"),
         "{e}"
     );
@@ -334,6 +334,23 @@ fn settler_evidence_says_whether_it_moved_or_sat_parked() {
     assert!(
         e.contains("moved on 0, parked in an own city on 3")
             && e.contains("this turn it parked in an own city"),
+        "{e}"
+    );
+
+    // Standing in another player's city (a teammate's, say) is neither parked at home nor
+    // outside a city.
+    let mut guest = fixture();
+    let other = guest
+        .cities
+        .values()
+        .find(|c| c.owner != PlayerId(0))
+        .map(|c| c.pos)
+        .unwrap();
+    spawn_unit(&mut guest, PlayerId(0), UnitKind::Settler, other);
+    let e = settler_evidence(guest);
+    assert!(
+        e.contains("moved on 0, parked in an own city on 0")
+            && e.contains("this turn it stood still in another player's city"),
         "{e}"
     );
 }

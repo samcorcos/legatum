@@ -520,12 +520,16 @@ impl Detector {
                         tally.2 + u32::from(parked),
                     );
                     let (_, moved_turns, parked_turns) = *tally;
+                    let in_other_city =
+                        !moved && !parked && f.after.cities.values().any(|c| c.pos == next.pos);
                     let now = if moved {
                         "moved"
                     } else if parked {
                         "parked in an own city"
+                    } else if in_other_city {
+                        "stood still in another player's city"
                     } else {
-                        "stood still outside a city"
+                        "stood still outside any city"
                     };
                     self.sample(f, Behavior::SettlerWandering, Some(u.id), None, vec![], n, n > self.report.config.settler_turns, format!("settler survives unfounded for {n} observed turns (threshold >{}); moved on {moved_turns}, parked in an own city on {parked_turns}; this turn it {now}; age before anchor unknown; site eligibility not checked", self.report.config.settler_turns));
                 }
