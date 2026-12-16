@@ -129,6 +129,12 @@
   color: #8f4e00;
 }
 
+/* Not recording while the speech service is down: the frame says so too, so it is noticed mid-game. */
+.lf-pill.offline {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent), 0 2px 10px rgba(32, 26, 18, 0.16);
+}
+
 .lf-controls {
   flex: none;
   display: inline-flex;

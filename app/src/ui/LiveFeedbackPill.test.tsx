@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpeechRecognitionLike } from '../liveFeedback';
 import { useGame } from '../store';
-import { LiveFeedbackPill } from './LiveFeedbackPill';
+import { LiveFeedbackPill, gapWords } from './LiveFeedbackPill';
 
 class FakeRecognition implements SpeechRecognitionLike {
   continuous = false;
@@ -166,6 +166,57 @@ describe('LiveFeedbackPill', () => {
     fireEvent.click(retryBtn);
     expect(lastRec).not.toBe(beforeRetry);
     expect(lastRec!.started).toBe(1);
+  });
+
+  it('shows a dropped speech service as offline with its start time, keeps retrying, and resumes after the tab is shown again', () => {
+    vi.useFakeTimers();
+    try {
+      useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+      render(<LiveFeedbackPill />);
+      const pill = screen.getByTestId('live-feedback-pill');
+      act(() => { lastRec!.onstart?.(); });
+
+      act(() => { lastRec!.onerror?.({ error: 'network' }); });
+      expect(pill.getAttribute('data-offline')).toBe('true');
+      expect(screen.getByTestId('live-feedback-caption').textContent).toMatch(/^Speech service offline since .+ · retrying$/);
+      expect(pill.querySelector('.lf-dot.err')).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'Retry' })).not.toBeNull();
+
+      // It retries on its own: a new recognizer starts after the first wait.
+      const dropped = lastRec;
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(lastRec).not.toBe(dropped);
+      expect(lastRec!.started).toBe(1);
+
+      // Hiding the tab pauses (no outage while paused); showing it again resumes without a click.
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(pill.getAttribute('data-status')).toBe('paused');
+      expect(pill.getAttribute('data-offline')).toBeNull();
+      const hiddenRec = lastRec;
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(lastRec).not.toBe(hiddenRec);
+      act(() => { lastRec!.onstart?.(); });
+      expect(pill.getAttribute('data-status')).toBe('listening');
+
+      // A pause the player chose stays paused when the tab comes back.
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(pill.getAttribute('data-status')).toBe('paused');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('words an offline gap in minutes and hours', () => {
+    expect(gapWords(61_000)).toBe('1 min');
+    expect(gapWords(8 * 60_000)).toBe('8 min');
+    expect(gapWords(65 * 60_000)).toBe('1 h 5 min');
+    expect(gapWords(120 * 60_000)).toBe('2 h');
   });
 
   it('invokes SpeechRecognition.start() synchronously on Start listening click even when available() is pending', () => {
