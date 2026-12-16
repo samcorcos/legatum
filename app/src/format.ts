@@ -1382,9 +1382,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // The side that lost the unit sees it too (#2098): the Spartans' sudden full health has a cause.
       const lost = itemName({ kind: 'Unit', unit: e.unit_kind });
       const theirs = mine(e.victim_owner) ? `your ${lost}` : `${possessive(ctx, e.victim_owner)} ${lost}`;
-      return line('combat', `Spartan units ${mine(e.player) ? 'regained' : 'healed'} ${e.hp_healed} health by destroying ${theirs}`, {
+      return line('combat', `Spartan units recovered ${e.hp_healed} health by destroying ${theirs}`, {
         players: [e.player, e.victim_owner], tone: mine(e.player) ? 'good' : mine(e.victim_owner) ? 'bad' : 'neutral', weight: 2,
-        details: ['Spartan melee units that destroy a unit share up to 100 health of healing.'],
+        details: ['Destroying a unit heals the Spartan melee infantry that hit it. They share up to 100 health.'],
       });
     }
     case 'UnitAwakened':

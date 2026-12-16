@@ -468,7 +468,7 @@ HP shared evenly by the surviving Spartan melee infantry (`UnitClass::Melee`) th
 remainders go to lower unit IDs; healing above max HP is redistributed to wounded eligible participants.
 All stage damage and deaths resolve before this healing, so mutual kills revive nobody
 (`rules/battle.rs::apply_stage,heal_sparta_killers`, `rules/units.rs::resting_heal`).
-A Spartan melee defender whose counterattack destroys its attacker heals the same way (`kill_participants` counts a defender that damaged the attacker). Visibility (#2098): `Event::SpartaKillHeal` is reported to the Spartan's team and to the team that lost the unit ("Spartan units healed 60 health by destroying your Tank", `event_visibility.rs`, `format.ts`), and a melee attack's forecast on a Spartan melee unit says "Sparta: if the X destroys your Y, it heals up to 100 health." (`ForecastCard.tsx::spartanHealLine`; red when the attacker is lost).
+A Spartan melee defender whose counterattack destroys its attacker heals the same way (`kill_participants` counts a defender that damaged the attacker). Visibility (#2098): `Event::SpartaKillHeal` is reported to the Spartan's team and to the team that lost the unit ("Spartan units recovered 60 health by destroying your Tank", `event_visibility.rs`, `format.ts`), and a melee attack's forecast on a Spartan melee unit says "Sparta: if the X destroys your Y, it heals up to 100 health." (`ForecastCard.tsx::spartanHealLine`; red when the attacker is lost).
 A garrison killed by overflow damage (user decision 2026-10-04) counts as a kill: every surviving Spartan
 melee infantry unit (`UnitClass::Melee`) with a damaging Battle against the victim's own city tile this turn (any
 stage) joins the sharing, as if it had damaged the garrison itself.
