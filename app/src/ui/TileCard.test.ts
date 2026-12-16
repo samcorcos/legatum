@@ -377,4 +377,20 @@ it('shows veteran unit name on TileCard when present', async () => {
   await act(async () => root.unmount());
 });
 
+it('shows 1 move on Hills and Forest for the Inca, and 2 moves when inca_terrain_mobility is ablated', async () => {
+  const hex = { q: 1, r: 1 };
+  const incaHills = view('Inca');
+  expect(await render(incaHills, hex)).toContain('Costs 1 move');
+
+  const incaForest = view('Inca');
+  incaForest.tiles[tileIndex(hex, incaForest.width, incaForest.height)].terrain = 'Forest';
+  expect(await render(incaForest, hex)).toContain('Costs 1 move');
+
+  const ablated = { ...view('Inca'), rule_experiments: { faction_rules_off: ['inca_terrain_mobility'] } } as PlayerView;
+  expect(await render(ablated, hex)).toContain('Costs 2 moves');
+
+  const romeHills = view('Rome');
+  expect(await render(romeHills, hex)).toContain('Costs 2 moves');
+});
+
 

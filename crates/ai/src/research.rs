@@ -203,8 +203,8 @@ impl Planner<'_> {
                         o.tech,
                         TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship
                     ) && self.mongol_iron_push();
-                let mut value =
-                    self.tech_value_with(o.tech, &signals) + self.air_tech_bonus(o.tech);
+                let air_bonus = self.air_tech_bonus(o.tech, o.cost.total);
+                let mut value = self.tech_value_with(o.tech, &signals) + air_bonus;
                 if signals.war_plan && military {
                     value += self.decisions.war_lean;
                 }
@@ -213,10 +213,16 @@ impl Planner<'_> {
                 }
                 let cost = o.cost.total.max(1);
                 let score = value.max(1) * 2000 / cost + self.stable_jitter(o.tech);
+                let air_urgent = air_bonus > 0
+                    && matches!(
+                        o.tech,
+                        TechId::AirPower | TechId::JetEngines | TechId::GuidedMissiles
+                    );
                 Row {
                     tech: o.tech,
                     military_first: signals.urgent
                         && (military
+                            || air_urgent
                             || self.decisions.reveal_tech_first == 1 && reveals_resource(o.tech)),
                     cost: o.cost.total,
                     score,
@@ -269,14 +275,20 @@ impl Planner<'_> {
 
     /// `air_tech` & `air_offense` (bit 1): Air Power, Jet Engines and Guided Missiles while the
     /// air war is live (post-Flight at war, or doubled when a rival has shown aircraft). When
-    /// `air_offense & 1 != 0`, also proactively prioritises Flight, Air Power, Jet Engines and
-    /// Stealth Technology once Oil (or Silicon for Stealth) is held.
-    fn air_tech_bonus(&self, tech: TechId) -> i32 {
+    /// `air_offense & 1 != 0`, also proactively prioritises Flight, Air Power (plus any remaining
+    /// Era 4 foundation technologies blocking Air Power once Flight is known), Jet Engines and
+    /// Stealth Technology once Oil (or Silicon for Stealth) is held. Post-Flight air bonuses scale
+    /// with technology cost above Flight's base cost (520) so Era 6–8 costs do not dilute them
+    /// below cheaper Era 4/5 mop-up technologies.
+    fn air_tech_bonus(&self, tech: TechId, cost: i32) -> i32 {
+        const FLIGHT_BASE_COST: i32 = 520;
         let bonus = self.decisions.air_tech;
         if bonus == 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
             return 0;
         }
+        let scale = |val: i32| val * cost.max(FLIGHT_BASE_COST) / FLIGHT_BASE_COST;
         let v = self.view();
+        let has_flight = v.research.known.contains(&TechId::Flight);
         let proactive = (self.decisions.air_offense & 1) != 0;
         if proactive {
             let has_oil = v.supply.iter().any(|s| {
@@ -294,9 +306,21 @@ impl Planner<'_> {
             let proactive_bonus = match tech {
                 TechId::Combustion => bonus * 2,
                 TechId::Flight if has_oil => bonus * 2,
-                TechId::AirPower if has_oil => bonus * 4,
-                TechId::JetEngines if has_oil => bonus * 3,
-                TechId::StealthTechnology if has_silicon => bonus * 3,
+                TechId::AirPower if has_oil => {
+                    scale(if has_flight { bonus * 3 } else { bonus * 2 })
+                }
+                TechId::JetEngines if has_oil => scale(bonus * 2),
+                TechId::StealthTechnology if has_silicon => scale(bonus * 2),
+                // Once Flight + Oil are held, clear remaining Era 4 foundation techs blocking
+                // AirPower ahead of optional Era 5 detours.
+                _ if has_oil
+                    && has_flight
+                    && !v.research.known.contains(&TechId::AirPower)
+                    && legatum_core::eras::foundation_era(TechId::AirPower)
+                        .is_some_and(|era| legatum_core::eras::era_of_tech(tech) <= era) =>
+                {
+                    bonus * 2
+                }
                 _ => 0,
             };
             if proactive_bonus > 0 {
@@ -319,9 +343,9 @@ impl Planner<'_> {
             .iter()
             .any(|p| p.alive && rival(p.id) && v.at_war(v.me, p.id));
         if evidence {
-            4 * bonus
-        } else if at_war && v.research.known.contains(&TechId::Flight) {
-            bonus
+            scale(2 * bonus).max(4 * bonus)
+        } else if at_war && has_flight {
+            scale(bonus)
         } else {
             0
         }
@@ -1217,5 +1241,106 @@ mod tests {
             (TechId::Horsemanship, true)
         );
         assert!(!mk(Faction::Mongols, &bw_iw, Normal).1);
+    }
+
+    fn hard_oil_view(known: &[TechId], with_oil: bool, threatened: bool) -> PlayerView {
+        let mut b = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .known_techs(known)
+            .city(1, ME, off(5, 5), 6)
+            .city(2, ME, off(10, 5), 5);
+        if threatened {
+            b = b
+                .city(3, ENEMY, off(18, 5), 5)
+                .unit(20, ENEMY, UnitKind::Infantry, off(7, 5))
+                .unit(21, ENEMY, UnitKind::Infantry, off(7, 6));
+        }
+        let mut v = b.build();
+        v.turn_limit = None;
+        if with_oil {
+            v.supply.push(legatum_core::resources::SupplyView {
+                resource: legatum_core::Resource::Oil,
+                revealed_by: Some(TechId::Combustion),
+                revealed: true,
+                supplied: legatum_core::Breakdown {
+                    total: 2,
+                    parts: vec![("Oil Well".into(), 2)],
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                held: Vec::new(),
+                spare: 2,
+            });
+        }
+        v
+    }
+
+    #[test]
+    fn hard_ai_with_flight_and_oil_ranks_air_power_ahead_of_era5_mopup() {
+        use legatum_core::AiDifficulty::Hard;
+        // All Era 0..=4 techs known + Combustion + Flight; Era 5 mop-up techs (ReplaceableParts,
+        // Steel, Electricity) and Era 6 AirPower are all available simultaneously.
+        let mut known: Vec<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| eras::era_of_tech(*t) <= 4)
+            .collect();
+        known.push(TechId::Combustion);
+        known.push(TechId::Flight);
+
+        for threatened in [false, true] {
+            let v = hard_oil_view(&known, true, threatened);
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
+            p.difficulty = Hard;
+            p.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+            let order = p.research_order();
+            assert_eq!(
+                order.first().copied(),
+                Some(TechId::AirPower),
+                "Hard AI with Flight + Oil (threatened={threatened}) should rank AirPower first ahead of Era 5 mop-up: {order:?}"
+            );
+        }
+
+        // Without Oil (and not at air war), Hard AI does not force AirPower to the front.
+        let no_oil = hard_oil_view(&known, false, false);
+        let mut p_no_oil = Planner::new(
+            &no_oil,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            7,
+        );
+        p_no_oil.difficulty = Hard;
+        p_no_oil.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+        assert_ne!(
+            p_no_oil.research_order().first().copied(),
+            Some(TechId::AirPower),
+            "without Oil, proactive AirPower bonus must stay inactive"
+        );
+    }
+
+    #[test]
+    fn hard_ai_with_flight_and_oil_clears_era4_foundations_before_era5_detours() {
+        use legatum_core::AiDifficulty::Hard;
+        // Era 0..=3 complete, Era 4 missing SteamPower + Railways, plus Combustion + Flight known.
+        // AirPower is blocked by the Era 4 foundation while Era 5 Steel/Electricity are available.
+        let mut known: Vec<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| {
+                eras::era_of_tech(*t) <= 4 && !matches!(t, TechId::SteamPower | TechId::Railways)
+            })
+            .collect();
+        known.push(TechId::Combustion);
+        known.push(TechId::Flight);
+
+        let v = hard_oil_view(&known, true, false);
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
+        p.difficulty = Hard;
+        p.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+        let order = p.research_order();
+        assert_eq!(
+            order.first().copied(),
+            Some(TechId::SteamPower),
+            "Hard AI with Flight + Oil should clear Era 4 foundation (SteamPower) before Era 5 detours: {order:?}"
+        );
     }
 }
