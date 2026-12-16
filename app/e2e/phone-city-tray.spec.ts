@@ -163,7 +163,7 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect.poll(async () => (await cityState(page, id)).queue.length).toBe(1);
     // Build moves on to the next decision (on turn 1, Research): put it away and come back to the city.
     const research = page.locator('dialog.tech-modal[open]');
-    await page.waitForTimeout(600);
+    await research.waitFor({ timeout: 10_000 }).catch(() => {});
     if (await research.count()) { await research.locator('button[aria-label="Close research"], .tree-done').first().tap(); await expect(research).toHaveCount(0); }
     await selectCity(page);
     await expect(page.getByTestId('city-now')).toContainText(name);
