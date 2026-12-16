@@ -926,12 +926,10 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
-    (Faction::Aztecs, "aztecs_playbook", 3),
-    (Faction::Aztecs, "army_war_extra", 4),
+    // Hard Aztecs (#1088/#1460): lean-army + frontier Walls + unit preservation + econ/sci scaling.
     (Faction::Aztecs, "second_front_temperament", -50),
-    (Faction::Aztecs, "walls_near_enemy_bonus", 200),
-    (Faction::Aztecs, "unit_preservation", 135),
+    (Faction::Aztecs, "walls_near_enemy_bonus", 220),
+    (Faction::Aztecs, "unit_preservation", 140),
     (Faction::Aztecs, "veteran_value_percent", 50),
     (Faction::Aztecs, "peace_credibility", 450),
     (Faction::Aztecs, "escort_home_distance", 0),
@@ -939,7 +937,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "production_settler_percent", 130),
     (Faction::Aztecs, "settler_chain_priority", 1200),
     (Faction::Aztecs, "settler_min_site_score", 40),
-    (Faction::Aztecs, "production_building_percent", 120),
+    (Faction::Aztecs, "production_building_percent", 125),
     (Faction::Aztecs, "research_science_percent", 125),
     (Faction::Aztecs, "research_economy_percent", 115),
     (Faction::Aztecs, "feudalism_bias", 140),
@@ -947,9 +945,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "surplus_purchase_percent", 240),
     (Faction::Aztecs, "storm_forecast", 2),
     (Faction::Aztecs, "war_siege", 220),
-    (Faction::Aztecs, "chain_press", 1),
-    (Faction::Aztecs, "open_followup", 1),
-    (Faction::Aztecs, "walled_prize", 1),
     (Faction::Celts, "celts_wild_late", 95),
     (Faction::Celts, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "second_front_temperament", -50),

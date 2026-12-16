@@ -2853,17 +2853,7 @@ impl Planner<'_> {
     /// rival empire's known city within `open_prize_radius` hexes over land we can reach. A
     /// Settler already under way keeps its slot.
     fn aztec_frontier_walls(&self, c: &CityView) -> Option<ProductionItem> {
-        let v = self.view();
-        if !self.aztec_walls_playbook()
-            || c.walls
-            || (self.ctx.own_cities.len() < 4
-                && !v
-                    .players
-                    .iter()
-                    .any(|p| p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id))
-                && self.threat_exposure(c) == 0
-                && !self.assessed_border_threat(c.pos))
-        {
+        if !self.aztec_walls_playbook() || c.walls {
             return None;
         }
         let d = c.detail.as_ref()?;
