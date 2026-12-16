@@ -286,12 +286,10 @@ impl Planner<'_> {
         (work + self.tomb_site_denial(city)) * self.decisions.vp_denial / 100
     }
 
-    /// Whether our captures are priced as sacks (gene `sack_price`): the Celts burn every city
-    /// they take, so a capture brings no city, people, land, output, milestone or title.
-    /// Whether capturing `city` sacks it: the Celtic sack never touches a city we founded, which
-    /// comes home intact (designer, 2026-11-14).
+    /// Whether capturing `city` sacks it: the Celtic sack never touches a city we founded
+    /// (designer, 2026-11-14) or an original capital (#2044, rules 159), both of which are kept.
     pub(crate) fn sacks_city(&self, city: &CityView) -> bool {
-        self.sacks() && city.founder != Some(self.ctx.me)
+        self.sacks() && city.founder != Some(self.ctx.me) && !city.original_capital
     }
 
     pub(crate) fn sacks(&self) -> bool {
@@ -761,5 +759,46 @@ impl Planner<'_> {
             // goals; a building alone cannot finish those movement/exploration conditions.
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod celts_capital_tests {
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+    use crate::knobs::Knobs;
+    use crate::opportunity::sack_gold_value;
+    use crate::scripted::Planner;
+    use legatum_core::{AiDifficulty, Faction};
+
+    #[test]
+    fn celts_ai_keeps_original_capital_and_sacks_non_capital() {
+        let mut v = ViewBuilder::new(16, 12)
+            .faction(Faction::Celts)
+            .city_with_detail(1, ME, off(3, 5), 3)
+            .city(2, ENEMY, off(8, 5), 4)
+            .city(3, ENEMY, off(11, 5), 4)
+            .build();
+        v.cities[1].original_capital = true;
+        v.cities[2].original_capital = false;
+
+        let p = Planner::new(
+            &v,
+            Knobs::for_faction_difficulty(Faction::Celts, AiDifficulty::Hard),
+            Faction::Celts,
+            1,
+        );
+        let cap = &v.cities[1];
+        let non_cap = &v.cities[2];
+
+        assert!(!p.sacks_city(cap), "original capitals are kept, not sacked");
+        assert!(p.sacks_city(non_cap), "non-capitals are still sacked");
+        assert_eq!(
+            sack_gold_value(v.rule_experiments, cap, Faction::Celts, ME),
+            0
+        );
+        assert_eq!(
+            sack_gold_value(v.rule_experiments, non_cap, Faction::Celts, ME),
+            240
+        );
     }
 }

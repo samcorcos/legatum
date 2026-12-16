@@ -712,13 +712,14 @@ pub fn forecast_attack_mode(
         && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
     {
         let takes = !view.rule_experiments.rule_off(FactionRule::CeltsSack);
-        city.filter(|c| c.founder != Some(att.owner)).map(|c| {
-            if takes {
-                crate::economy::celts_sack_gold(c.population)
-            } else {
-                0
-            }
-        })
+        city.filter(|c| c.founder != Some(att.owner) && !c.original_capital)
+            .map(|c| {
+                if takes {
+                    crate::economy::celts_sack_gold(c.population)
+                } else {
+                    0
+                }
+            })
     } else {
         None
     };
@@ -2090,5 +2091,25 @@ mod tests {
             "no such unit"
         );
         assert!(forecast_attack(&v, a, at(4, 5)).is_some());
+    }
+
+    #[test]
+    fn celts_melee_attack_on_rival_original_capital_forecasts_no_sack_gold() {
+        let mut s = test_state(24, 16);
+        s.player_mut(P0).faction = Faction::Celts;
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
+        let cap = add_city(&mut s, P2, at(6, 5), 4);
+        s.cities.get_mut(&cap).unwrap().original_capital = true;
+        let non_cap = add_city(&mut s, P2, at(4, 5), 4);
+        s.cities.get_mut(&non_cap).unwrap().original_capital = false;
+        let v = view0(&mut s);
+
+        let cap_f = forecast_attack(&v, a, at(6, 5)).expect("forecast on original capital");
+        assert_eq!(
+            cap_f.sack_gold, None,
+            "original capitals are kept, not sacked"
+        );
+        let non_cap_f = forecast_attack(&v, a, at(4, 5)).expect("forecast on non-capital");
+        assert_eq!(non_cap_f.sack_gold, Some(240));
     }
 }

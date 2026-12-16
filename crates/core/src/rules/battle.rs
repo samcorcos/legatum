@@ -1764,8 +1764,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         None
     };
     // An original capital's VP is held, not scored here: `scoring::vp` counts it while a rival of
-    // its founder owns it, and end-of-turn scoring reports the change of hands. The one exception
-    // is the Celtic sack below, which keeps the point for good.
+    // its founder owns it, and end-of-turn scoring reports the change of hands.
     let rules = state.setup.rule_experiments;
     // A city the captor founded comes home intact (designer, 2026-11-14), and original capitals
     // cannot be razed by any empire (#2044): the Celtic sack applies to non-capital cities only.
@@ -1779,7 +1778,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         let Some(victim) = state.cities.get(&city) else {
             return;
         };
-        let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
+        let (from, at) = (victim.owner, victim.pos);
         let (prize, walled) = (
             crate::objectives::prize_city(victim),
             crate::objectives::walled_for_capture(state, victim, captor),
@@ -1816,7 +1815,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             from,
             by: captor,
             at,
-            original_capital,
+            original_capital: false,
             sack_gold: Some(sack_gold),
             camp,
             ordered: false,
