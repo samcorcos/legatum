@@ -895,7 +895,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(78, 65, 95, 100, 52);
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(82, 62, 95, 100, 48);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
@@ -1038,9 +1038,7 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
 /// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("approach_scout", 1),
-    ("army_hard_extra", 2),
     ("army_military_bonus", 0),
-    ("army_war_extra", 4),
     ("campaign_march_patience", 12),
     ("campaign_wall_cost", 120),
     ("chain_press", 1),
@@ -1062,10 +1060,10 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 260),
+    ("surplus_purchase_percent", 240),
     ("target_wall_cost", 180),
     ("unit_preservation", 135),
-    ("veteran_value_percent", 60),
+    ("veteran_value_percent", 70),
     ("walled_prize", 1),
     ("walls_near_enemy_bonus", 150),
     ("war_shrine_drive", 1),
