@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CityPanel } from './CityPanel';
+import { CityList } from './CityList';
 import { AdvisorRing, stepInstruction, targetElement } from './Advisor';
 import { PhoneSheet } from './PhoneSheet';
 import { buyCityState } from '../test/buyCityState';
@@ -765,6 +766,7 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
   const cost = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.cost;
   // A queued unit with no free spawn tile: the only waiting state besides a resource shortage.
+  city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.buy_block = 'no_spawn_tile';
   Object.assign(city.detail!, { producing: null, production_queue: [spearman], production_stored: 28, idle_production_cap: cost, idle_production_waste: 0 });
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
@@ -793,6 +795,43 @@ it('a waiting item short of a strategic resource says how long, and that it star
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for Iron');
   expect(container.querySelector('.production-warning')!.textContent).toBe(
     `Archer is waiting: Needs 10 Iron: you have 4, +2 per turn → 3 turns. It starts by itself once the resource is there. 12 Production is saved for it. Start something else to use it now.`);
+});
+
+it('a queued build nothing blocks starts when the turn ends: the panel and the list do not call it waiting (#2051)', async () => {
+  const { city, view } = await renderCity();
+  const spearman = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  const listed = () => {
+    act(() => root.render(<CityList view={view} />));
+    return [...container.querySelectorAll('.city-list-items button')].find((b) => b.textContent!.includes(city.name))!.querySelector('.city-list-production')!.textContent;
+  };
+  // Room beside the city and no resource needed: nothing blocks the unit.
+  Object.assign(city.detail!, { producing: null, production_queue: [spearman.item], production_stored: 28, idle_production_cap: spearman.cost, idle_production_waste: 3 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
+  expect(container.querySelector('.cp-now-tag')!.textContent).toBe('starts when the turn ends');
+  expect(container.querySelector('.production-warning')!.textContent).toBe('Spearman starts by itself when the turn ends.');
+  expect(listed()).toBe('Next: Spearman');
+  // The other three states keep their own words in the list.
+  spearman.buy_block = 'no_spawn_tile';
+  expect(listed()).toBe('Waiting: Spearman');
+  spearman.buy_block = undefined;
+  spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use.';
+  expect(listed()).toBe('Waiting: Spearman');
+  city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];
+  expect(listed()).toBe("Can't build: Stock Exchange");
+});
+
+it('a queued build the city can no longer build asks for another choice', async () => {
+  const { city, view } = await renderCity();
+  const exchange = { kind: 'Building', building: 'StockExchange' } as const;
+  expect(city.detail!.options.some((o) => o.item.kind === 'Building' && o.item.building === 'StockExchange')).toBe(false);
+  Object.assign(city.detail!, { producing: null, production_queue: [exchange], production_stored: 12, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-now-tag')!.textContent).toBe("can't be built");
+  expect(container.querySelector('.production-warning')!.textContent).toBe(`${city.name} can't build Stock Exchange. Choose another build.`);
+  city.detail!.idle_production_waste = 4;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.production-warning')!.textContent).toBe(`${city.name} can't build Stock Exchange. Choose another build, or 4 Production is wasted next turn.`);
 });
 
 it('greys out an unavailable Settler: clicking Build or + Queue adds no order and says why on the card', async () => {
