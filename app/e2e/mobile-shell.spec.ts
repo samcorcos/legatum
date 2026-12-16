@@ -71,12 +71,12 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
       // A step that names something highlighted or marked has its ring (a card further along a sideways row is scrolled in first).
       if (/highlighted|marked/.test(text)) await expect(ring, `the ring shows for: ${text}`).toBeVisible();
       const box = await ring.count() ? await ring.boundingBox() : null;
-      // The advisor's line (not its card inside Research or a placement) stands clear above a sheet or the turn plaque (a unit's tray carries the line in its own foot).
-      expect(await card.evaluate((el) => {
+      // The advisor's line (not its card inside Research or a placement) stands clear above a sheet or the turn plaque once a sheet has slid in (a unit's tray carries the line in its own foot).
+      await expect.poll(() => card.evaluate((el) => {
         if (el.matches('.welcome, .in-dialog, .in-placement')) return true;
         const line = el.getBoundingClientRect();
         return [...document.querySelectorAll('.m-shell > .phone-sheet, .m-next')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).every((r) => line.bottom <= r.top + 1);
-      }), `the advisor's line is not covered: ${text}`).toBe(true);
+      }), { message: `the advisor's line is not covered: ${text}` }).toBe(true);
       const key = `${text}|${box ? `${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)}` : ''}`;
       repeats = key === last ? repeats + 1 : 0;
       last = key;
