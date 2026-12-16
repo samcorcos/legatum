@@ -30,7 +30,7 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const capital = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.cities[0]!.id; });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }), capital);
-    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'sheet');
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'city');
 
     await page.getByTestId('menu-medallion').tap();
     const sheet = page.getByTestId('menu-sheet');
