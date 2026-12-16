@@ -1,0 +1,136 @@
+// The console along the foot: the minimap's fixed corner, this turn's decisions as chips, and the turn block, the one
+// primary on Return (docs/design/desktop-native/02-spec.md, section 5).
+import type { ReactNode } from 'react';
+import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
+import { counted } from '../plural';
+import { nextWords } from '../decisionWords';
+import { feel } from '../feel';
+import { useGame } from '../store';
+import { nextDecision as nextPendingDecision, pendingDecisions, type PendingDecision } from '../turnFlow';
+import { readyAndPass, requestReady } from '../turnReady';
+import type { PlayerView } from '../types';
+import { Icon, Kbd } from '../ui/index';
+
+/** The turn limit joins the turn number only this close to it. */
+const FINAL_TURNS = 25;
+const CHIPS = 3;
+const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Production', research: 'Research', freeTechs: 'Research', diplomacy: 'Diplomacy', goal: 'Goal', siege: 'Under attack', treasury: 'Treasury' };
+const keyOf = (d: PendingDecision) => `${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`;
+
+/** What the turn still waits for, in the order Return walks it, and the one the turn block names. */
+function useTurn(view: PlayerView) {
+  const seat = useGame((s) => s.seat);
+  const humans = useGame((s) => s.humans);
+  const orders = useGame((s) => s.orders);
+  const errors = useGame((s) => s.errors);
+  const selection = useGame((s) => s.selection);
+  const siegeSeen = useGame((s) => s.siegeSeen);
+  const airHeld = useGame((s) => s.airHeld);
+  const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
+  const report = useGame((s) => s.report);
+  // An eliminated seat never gets the frame (GameScreen keeps observers on the older layout).
+  const decisions = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
+  // The turn block keeps to the most urgent kind of decision; walking wraps within it.
+  const following = nextPendingDecision(decisions, selection);
+  const wrap = !following?.issue && following?.kind !== decisions[0]?.kind;
+  const next = wrap ? decisions[0] : following;
+  const words = (d: PendingDecision) => nextWords(view, d, undefined);
+  return { seat, decisions, next, wrap, words };
+}
+type Turn = ReturnType<typeof useTurn>;
+
+/** The middle of the console with nothing selected: the first decisions as chips, then the way to the full list. */
+function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: Turn; tools: ReactNode; onOpenList: () => void }) {
+  const { decisions, next, words } = turn;
+  const ready = useGame((s) => !!s.ready[s.seat]);
+  const busy = useGame((s) => !!s.busy);
+  const more = decisions.length - CHIPS;
+  return (
+    <div className="d-mid">
+      <div className="d-chips" data-pending-decisions={decisions.length}>
+        {decisions.slice(0, CHIPS).map((d) => {
+          const w = words(d);
+          // A chip says what kind of decision it is, in a word or two.
+          const kind = d.kind === 'unit' && d.issue ? 'Fix order' : KIND[d.kind];
+          return (
+            <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={w.what.toLowerCase().includes(kind.toLowerCase()) ? w.what : `${kind}: ${w.what}`} disabled={busy || ready}
+              onClick={() => { useGame.getState().openDecision(d); feel.select(); }}>
+              {w.art ? <img src={w.art} alt="" width={32} height={32} draggable={false} /> : <span className="d-chip-art"><Icon name={w.icon ?? 'mark-move'} size={20} /></span>}
+              <span><small>{kind}</small><b>{w.what}</b></span>
+            </button>
+          );
+        })}
+        {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}
+        {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}
+      </div>
+      <div className="d-tools">
+        {tools}
+        <button type="button" className="d-link" data-testid="desk-this-turn" onClick={onOpenList}>This Turn</button>
+      </div>
+    </div>
+  );
+}
+
+/** The ink block at the right end: the turn's next step, or End turn when nothing is left. */
+function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?: ReactNode }) {
+  const { seat, decisions, next, wrap, words } = turn;
+  const ready = useGame((s) => !!s.ready[s.seat]);
+  const busy = useGame((s) => !!s.busy);
+  const resolvingToEnd = useGame((s) => s.resolvingToEnd);
+  const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
+  const solo = useGame((s) => s.client?.kind !== 'remote' && s.humans.length === 1);
+  const disconnected = !!net && net.conn !== 'open';
+  const waiting = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
+  const clock = net && !view.finished && net.turnSecondsLeft != null
+    ? disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}` : null;
+  const last = effectiveTurnLimit(view.turn_limit);
+
+  let top: ReactNode, what: string, act: () => void, target: string | undefined, disabled = busy || disconnected, label: string | undefined;
+  if (view.finished) {
+    top = 'Game over'; what = 'Game report'; act = () => useGame.getState().openGameReport(); disabled = busy || !view.history;
+  } else if (ready) {
+    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat); disabled = busy;
+  } else if (next) {
+    const w = words(next), at = decisions.indexOf(next) + 1;
+    top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;
+    what = w.what; target = 'turn-next';
+    // The advisor names the block by this label: a bare city name would read as the city on the map.
+    label = `Next decision: ${w.kicker === 'Next' ? w.what : `${w.what} (${w.kicker.charAt(0).toLowerCase()}${w.kicker.slice(1)})`}`;
+    act = () => { useGame.getState().nextDecision(wrap); feel.select(); };
+  } else {
+    top = <span>All done <Kbd>Return</Kbd></span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
+  }
+  const left = Math.max(0, last - view.turn);
+  const dateTip = view.continued_after_victory ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
+    : `${counted(left, 'turn')} until turn ${last}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
+  const early = !!next && !ready && !view.finished;
+  return (
+    <div className={`d-turnbox${ready ? ' waiting' : ''}`}>
+      <button type="button" className="d-turn" data-testid="desk-turn-block" data-advisor-target={target} aria-label={label} disabled={disabled} onClick={act}>
+        <small className="d-turn-top">{top}</small>
+        <b>{what}</b>
+        <span className="d-turn-date" title={dateTip}>
+          <span data-testid="turn-year">{calendarLabel(view.turn)}</span> · Turn <span data-testid="turn-number">{view.turn}</span>
+          {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of"> of {last}</span>}
+          {view.continued_after_victory && <span data-testid="continued-badge"> · Post-victory</span>}
+          {clock && <> · <span role="timer">{clock}</span></>}
+        </span>
+        {extra}
+      </button>
+      {/* Ending early stays one click away, under the block as it sits under today's turn button; it still asks first. */}
+      {early && <button type="button" className="d-anyway" disabled={busy || disconnected} onClick={readyAndPass}>{solo ? 'End turn anyway' : 'Ready anyway'} <Kbd>Shift+Return</Kbd></button>}
+    </div>
+  );
+}
+
+/** `tools` (the last report, Ping) and `turnExtra` (the training line) are still the game's own parts. */
+export function Console({ view, tools, turnExtra, onOpenList }: { view: PlayerView; tools: ReactNode; turnExtra?: ReactNode; onOpenList: () => void }) {
+  const turn = useTurn(view);
+  return (
+    <footer className="d-console d-chrome" data-overlay-slot="turn-dock">
+      <div className="d-mini" aria-hidden="true" />
+      <ThisTurn view={view} turn={turn} tools={tools} onOpenList={onOpenList} />
+      <TurnBlock view={view} turn={turn} extra={turnExtra} />
+    </footer>
+  );
+}

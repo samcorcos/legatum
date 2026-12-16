@@ -1,10 +1,10 @@
 // The bridge to screens the phone shell has not rebuilt yet. This is the ONLY file under mobile/ that may import
 // the game's older panels (mobile/boundary.test.ts enforces it). Each increment of docs/design/phone-native/03-plan.md
 // replaces something here with a phone-native part and deletes the import; the file goes when nothing is left.
-import { memo, useCallback, useEffect, useState } from 'react';
-import { hasUnlimitedAirRange, strikeRange } from '../airWing';
+import { memo, useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
+import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { itemName } from '../data';
 import { Minimap } from '../map/Minimap';
 import { useGame } from '../store';
@@ -16,10 +16,11 @@ import { CityPanel } from '../ui/CityPanel';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { GameMenu } from '../ui/GameMenu';
+import { GoalActionRow } from '../ui/GoalActions';
+import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { PingControl } from '../ui/PingControl';
-import { SeatBar } from '../ui/SeatBar';
-import { TurnReport } from '../ui/TurnReport';
+import { OnlineSeats } from '../ui/SeatBar';
 import { UnitPanel } from '../ui/UnitPanel';
 
 /** The menu medallion: the game's own menu button (it also runs the play clock) until the phone menu sheet exists. */
@@ -41,29 +42,22 @@ export function LegacyMapTools() {
   return <><Minimap /><PingControl /></>;
 }
 
-/** This turn: what still needs you, the last report, cities and orders, in the old phone sheet. */
-export function LegacyThisTurn({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: () => void }) {
-  const reportShown = useGame((s) => s.reportOpen && !!s.report);
+/** The turn's story, or a card that asks for a choice, is on screen (This turn waits: it would cover their buttons). */
+export function useStoryHolds(): boolean {
   const { active, holding } = useCelebration();
-  // The report waits its turn behind the turn's story and behind any card that asks for a choice (a new technology's
-  // Choose research): this sheet would cover that card's buttons.
-  const waiting = holding || heldMoment(active);
-  const pingLesson = useAdvisor((s) => s.showing === 'teamPing');
-  // The turn report opens inside this sheet, one surface with a way back.
-  useEffect(() => {
-    if (!reportShown) return;
-    if (useGame.getState().selection) useGame.getState().select(null);
-    onOpen();
-  }, [reportShown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const close = useCallback(() => { onClose(); if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null }); }, [onClose]);
-  const back = useCallback(() => useGame.getState().set({ reportOpen: false, reportArrow: null }), []);
-  return <>
-    {open && !(reportShown && waiting) && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={close}
-      onBack={reportShown ? back : undefined} backLabel="This Turn" collapse={pingLesson}>
-      {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails onDone={close} />}
-    </PhoneSheet>}
-    <EndTurnConfirmation onConfirm={confirmEndTurn} />
-  </>;
+  return holding || heldMoment(active);
+}
+
+/** The review that asks before a turn ends without an away player (online). */
+export function LegacyEndTurnReview() {
+  return <EndTurnConfirmation onConfirm={confirmEndTurn} />;
+}
+
+/** Rows This turn still borrows from the older panels: a faction goal's action, campaigns, and the online seats
+ * (the race and diplomacy increment gives the goal its own row). */
+export function LegacyTurnExtras({ view }: { view: PlayerView }) {
+  const remote = useGame((s) => s.client?.kind === 'remote' && !!s.net);
+  return <div className="m-legacy-extras"><GoalActionRow /><CampaignRows view={view} />{remote && <OnlineSeats />}</div>;
 }
 
 /** A unit's full card (every order, its record, renaming), behind the tray's More. */

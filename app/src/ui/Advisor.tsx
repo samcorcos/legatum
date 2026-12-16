@@ -137,7 +137,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'default';
+export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'strip-faces' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -145,6 +145,8 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.matches('.build-card')) return 'production-card';
   if (el.matches('[data-advisor-actions] [data-advisor-action]')) return el.dataset.advisorAction === 'more' ? 'tray-more' : 'tray-orb';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
+  // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
+  if (el.matches('.d-faces')) return 'strip-faces';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -165,6 +167,7 @@ export function stepInstruction(
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
     : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
       .replace(/^Tap Ranged Attack/, 'Tap Shoot').replace(/tap Skip this turn/, 'tap Skip turn');
+  if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
       return step.instruction
@@ -567,7 +570,8 @@ export function Advisor() {
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
         const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools));
         const home = 76;
-        const floor = innerHeight - box.height - 8;
+        // The desktop frame's console runs along the foot: the card stays above it.
+        const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
         // A tile target takes the side away from the middle of the window; other steps keep the usual slot.
         const tileToClear = step?.target?.kind === 'tile' ? target : heldTile;
         // Only a tile under the card's own column moves it out of the usual slot.
@@ -590,7 +594,7 @@ export function Advisor() {
         const others = every.filter((r) => !named.includes(r));
         if (!slotFits(every)) {
           // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
           search: for (const rects of passes) {

@@ -1,6 +1,6 @@
 # Desktop-native UI: zero-base design
 
-Design only. No production code. Issue 2018.
+The design (issue 2018). The build follows [03-plan.md](03-plan.md) in `app/src/desktop/`, behind `?desk=1` until it is the default.
 
 The desktop UI grew one panel and one dialog at a time. This is a redesign from a blank sheet for a mouse, a keyboard and a 1000×600 window, staying close to what Civ and Humankind players expect.
 

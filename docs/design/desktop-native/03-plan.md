@@ -1,12 +1,12 @@
 # Build plan
 
-Nothing here is built. The maintainer approved the direction on 2026-12-16; this is the order to build it in.
+The maintainer approved the direction on 2026-12-16; this is the order to build it in. Built so far: increment 1 (issue 2034), behind `?desk=1`; what it still borrows from the old layout is listed in `docs/learnings/2026-12/16-desktop-frame-bridges.md`.
 
 ## Rules for the build
 
 1. **One layer, behind a flag.** New code lives in `app/src/desktop/` (kit, console, rail, books, plates), turned on by `?desk=1` until it is the default. `GameScreen` has one branch, as the phone shell does.
 2. **Every increment is playable.** Each pull request leaves a build where a whole game can be played with the flag on; screens not rebuilt yet show the current UI inside the new frame.
-3. **Each pull request deletes what it replaces** once the flag is the default for that surface. A boundary test counts `max-height: 700px` blocks (30 today) and distinct `z-index` values (34 today) and fails if either goes up.
+3. **Each pull request deletes what it replaces** once the flag is the default for that surface. A boundary test counts `max-height: 700px` blocks (30 today) and distinct `z-index` values, negatives included (35 today) and fails if either goes up.
 4. **Floors in e2e.** `e2e/desk-clear-map.spec.ts` asserts the clear-map floors at 1000×600 and 1440×900 from the first increment: turn 75%, unit 65%, city 55%.
 5. **Shared logic stays shared.** `unitLead`, the decision list, the forecast model, the build list model and the deal model are already separate from their panels or become so; desktop and phone read the same models.
 6. **Review.** Each pull request runs `legatum-ui-reviewer` at 1000×600 and 1440×900 and, where the advisor's targets move, `legatum-advisor-reviewer`.

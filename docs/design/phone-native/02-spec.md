@@ -83,7 +83,7 @@ Strategic resources are coins down the left edge under the treasury, one per res
 ### Command cluster [`hud`, `hud-end`]
 - **Turn medallion** (bottom left): the turn number, with the count of pending decisions as an accent badge. Tap: This turn sheet.
 - **Next plaque** (bottom right, ink): the portrait of what needs you and its name, `Next / Field Cannon`. Tap: selects it and centres the map. When nothing is left it reads `End turn` and one tap ends the turn.
-- Ending with decisions pending is `End turn anyway` in the This turn sheet: first tap arms it (`Tap again to end turn`, accent, disarms after 4 s), second tap ends. No dialog.
+- Ending with decisions pending is `End turn anyway` in the This turn sheet: first tap arms it (`Tap again to end turn`, accent, disarms after 4 s; online it reads `Ready anyway`, then `Tap again to be ready`), second tap ends. No dialog.
 - Online: the plaque reads `Ready`, and the medallion badge counts players still planning.
 
 ### Map tools [`hud-end`]
@@ -177,10 +177,10 @@ A page for everything the tray leaves out: growth with its meter, Walls and heal
 ## 9. This turn and the Turn report
 
 ### This turn [`thisturn`]
-A sheet from the turn medallion. Title `Turn 203`, the year, ×. A two-way control: `4 need you`, `Last turn's report`. Rows: the alarm first in accent, then each pending decision with its unit or building painting, 3 to 6 words, a second line of place, a chevron. A row is one tap target and goes to the decision. Foot: `End turn anyway` (tap twice) and `Next: Lucerne` (filled).
+A sheet from the turn medallion (built 2026-12-16, issue 2040: `app/src/mobile/sheets/ThisTurnSheet.tsx`). Title `Turn 203`, the year, ×. A two-way control: `4 need you`, `Last turn` (with a count of bad-news lines only; the control is hidden, and the sheet is just the need-you list under a `4 need you` heading, until a report exists; its accessible name is `Last turn's report`). Rows: the alarm first in accent, then each pending decision in the order Next visits them (one row per unit), with its unit or building painting, 3 to 6 words, a second line of place, a chevron. A row is one tap target and goes to the decision. Foot: `End turn anyway` (tap twice) and `Next: Lucerne` (filled).
 
 ### Turn report [`report`]
-A page. A turn stepper under the title. Sections `War`, `Cities`, `World`, each a list of rows: emblem or painting, one sentence with the number coloured from the viewer's side, a second line saying where. A row with a place goes to it on the map and closes the report.
+The second view of the This turn sheet (changed 2026-12-16, issue 2040: a full page for a quiet turn's one line was the lowest density possible, and the maintainer's note on the old drawer asked for density). The sheet grows to 86% of the screen for it and sizes to its content. A turn stepper under the two-way control. Sections `War`, `Empire`, `World`, each a list of rows: emblem, the line's first sentence with each health change coloured from the viewer's side (the rest opens under the row), a second line saying where and `Show on map`. A row with a place goes to it on the map and closes the sheet. Your team's news shows first; `N more from other empires` adds the rest. Movement lines stay out.
 
 ## 10. Research [`research`]
 

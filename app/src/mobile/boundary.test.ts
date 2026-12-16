@@ -8,7 +8,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const 
 const files = walk(SRC).filter((f) => !f.includes('/wasm-pkg/'));
 
 /** Shared primitives and view-model modules under ui/ that the phone layer may use. Panels are never on this list. */
-const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel']);
+const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph']);
 
 describe('phone-native boundary', () => {
   it('only legacy.tsx imports the older panels, and no mobile stylesheet uses a width media query', () => {

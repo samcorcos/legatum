@@ -368,7 +368,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}${cost} · takes effect turn ${view.turn + 1}`;
     case 'WithdrawProposal': return `Withdraw ${kind} ${offer('to')} · takes effect turn ${view.turn + 1}`;
     case 'SetAutomation':
-      return `${unit(o.unit)}: ${o.automation ? 'auto-explore (automated)' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
+      return `${unit(o.unit)}: ${o.automation ? 'exploring by itself' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
     case 'MoveUnitPath': case 'MoveUnit': {
       const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
