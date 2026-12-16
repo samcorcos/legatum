@@ -3636,7 +3636,7 @@ mod tests {
     }
 
     #[test]
-    fn celtic_sack_of_a_rival_original_capital_keeps_its_point_for_good() {
+    fn celtic_capture_of_a_rival_original_capital_keeps_city_until_retaken() {
         let mut s = game(&[0, 1]);
         let capital = city(&mut s, 1, hex(5, 5), 3);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;

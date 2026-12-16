@@ -287,7 +287,7 @@ impl Planner<'_> {
     }
 
     /// Whether capturing `city` sacks it: the Celtic sack never touches a city we founded
-    /// (designer, 2026-11-14) or an original capital (#2044, rules 159), both of which are kept.
+    /// (designer, 2026-11-14) or an original capital (#2044, rules 160), both of which are kept.
     pub(crate) fn sacks_city(&self, city: &CityView) -> bool {
         self.sacks() && city.founder != Some(self.ctx.me) && !city.original_capital
     }

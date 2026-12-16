@@ -32,7 +32,7 @@ pub(crate) fn sack_gold_value(
 ) -> i32 {
     use legatum_core::experiments::FactionRule;
     // A city we founded comes home intact (designer, 2026-11-14) and original capitals cannot be
-    // razed (#2044, rules 159): neither is sacked.
+    // razed (#2044, rules 160): neither is sacked.
     if captor != Faction::Celts
         || city.founder == Some(me)
         || city.original_capital

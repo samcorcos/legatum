@@ -221,7 +221,7 @@ function ageLine(view: PlayerView, newest: number): SheetLine {
   return { key: 'ages', name: 'Age cards', terms, boxes, how, detail, open: left, fresh: cards.some((c) => c.era === newest) };
 }
 
-/** Rival original capitals: 1 VP each while you hold it (rules 50; original capitals cannot be razed, rules 159). */
+/** Rival original capitals: 1 VP each while you hold it (rules 50; original capitals cannot be razed, rules 160). */
 function capitalLine(view: PlayerView, team: Set<PlayerId>): SheetLine {
   const me = view.players.find((p) => p.id === view.me)!;
   const rivals = view.players.filter((p) => !team.has(p.id));

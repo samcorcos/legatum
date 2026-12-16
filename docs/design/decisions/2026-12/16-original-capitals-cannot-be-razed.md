@@ -1,4 +1,4 @@
-# Decision: Original capitals cannot be razed, including by the Celts (`#2044`, Rules 159)
+# Decision: Original capitals cannot be razed, including by the Celts (`#2044`, Rules 160)
 
 - **Date:** 2026-12-16
 - **Decided by:** The maintainer, recorded on `#2044` (Option A)

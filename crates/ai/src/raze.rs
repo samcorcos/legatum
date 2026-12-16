@@ -49,7 +49,7 @@ impl Planner<'_> {
     /// The 1 VP an original capital we hold would give a rival that takes it from us: 1 while
     /// some other empire, neither us nor the capital's founder's team, could hold it (rules 50:
     /// the point is held, so whoever takes it next scores it; original capitals cannot be razed
-    /// since rules 159, #2044).
+    /// since rules 160, #2044).
     pub(crate) fn rival_capital_vp(&self, city: &CityView) -> i32 {
         if !city.original_capital {
             return 0;

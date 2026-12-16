@@ -1121,7 +1121,6 @@ mod tests {
             c.founder = P0;
             c.original_capital = false;
             c.is_capital = false;
-            c.original_capital = false;
         }
         base_new(&mut s, source, UnitKind::Bomber);
         let plane = s.aircraft[0].id;
