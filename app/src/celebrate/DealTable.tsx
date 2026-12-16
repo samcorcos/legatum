@@ -312,10 +312,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">{quote.status === 'none' && quote.reason === 'human'
-            ? <>Sent when you end the turn. {name} has up to 3 turns to answer; if they accept, it starts on turn {action.effective_turn}.</>
-            // An AI answers from what it holds when it answers: this turn's battles and its own spending can change its price (issue 2100).
-            : <>Sent when you end the turn. {name} has up to 3 turns to answer, and battles and spending before then can change the answer. If they accept, it starts on turn {action.effective_turn}.</>}</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn. {name} has up to 3 turns to answer. If they accept, it starts on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

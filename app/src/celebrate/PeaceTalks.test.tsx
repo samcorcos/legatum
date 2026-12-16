@@ -85,7 +85,7 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
   render();
   expect(host.querySelector('[data-testid=deal-kind-Peace]')!.getAttribute('aria-pressed')).toBe('true');
   expect(host.textContent?.match(/At War since turn 1/g)).toHaveLength(1);
-  expect(host.querySelector('[data-testid=deal-window]')?.textContent).toMatch(/has up to 3 turns to answer, and battles and spending before then can change the answer\. If they accept, it starts on turn \d+\./);
+  expect(host.querySelector('[data-testid=deal-window]')?.textContent).toMatch(/^Sent when you end the turn\. .+ has up to 3 turns to answer\. If they accept, it starts on turn \d+\.$/);
   expect(document.activeElement?.textContent).toBe('Propose deal');
   // A new term starts at what you can spare; more than that is refused in place.
   addTo('deal-you-give', '+ Gold');
