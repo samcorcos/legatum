@@ -193,6 +193,7 @@ pub(crate) fn air_orders_with_policy(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn air_orders_with_prizes(
     view: &PlayerView,
     fighters_strike: bool,
@@ -201,6 +202,29 @@ pub(crate) fn air_orders_with_prizes(
     defense: i32,
     rebase: bool,
     prize_guard: bool,
+) -> Vec<Order> {
+    air_orders_with_offense(
+        view,
+        fighters_strike,
+        marginal_strikes,
+        ground_orders,
+        defense,
+        rebase,
+        prize_guard,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn air_orders_with_offense(
+    view: &PlayerView,
+    fighters_strike: bool,
+    marginal_strikes: bool,
+    ground_orders: &[Order],
+    defense: i32,
+    rebase: bool,
+    prize_guard: bool,
+    forward_rebase: bool,
 ) -> Vec<Order> {
     // Air promotions are free actions (they never use the aircraft's one order): take each one
     // as soon as it is ready, so this turn's strike or interception already has it.
@@ -389,6 +413,7 @@ pub(crate) fn air_orders_with_prizes(
             defense,
             fighters_strike,
             prize_guard,
+            forward_rebase,
         );
     }
     orders
@@ -568,6 +593,18 @@ pub(crate) fn production_value_with_prizes(
     orders: &[Order],
     prize_guard: bool,
 ) -> i32 {
+    production_value_with_offense(view, city, unit, defense, orders, prize_guard, false)
+}
+
+pub(crate) fn production_value_with_offense(
+    view: &PlayerView,
+    city: &legatum_core::view::CityView,
+    unit: UnitKind,
+    defense: i32,
+    orders: &[Order],
+    prize_guard: bool,
+    bomber_offense: bool,
+) -> i32 {
     let me = view.me;
     if !city_has_hangar_space(view, city) {
         return 0;
@@ -578,46 +615,89 @@ pub(crate) fn production_value_with_prizes(
             .filter(|a| a.owner == me && a.kind == kind)
             .count()
     };
-    // One aircraft per city, so a small empire is not all hangar.
+    let own_bombers =
+        own(UnitKind::Bomber) + own(UnitKind::JetBomber) + own(UnitKind::StealthBomber);
+    let own_fighters =
+        own(UnitKind::Fighter) + own(UnitKind::JetFighter) + own(UnitKind::StealthFighter);
+    let total_air = own(UnitKind::Biplane) + own_bombers + own_fighters;
+    // One aircraft per city by default, so a small empire is not all hangar. With `air_offense`
+    // (bit 2), per-city Bomber scoring stays open while existing Bombers are below
+    // `cities.clamp(1, 6)` at war and `cities.clamp(1, 2)` at peace (scoring thresholds, not a
+    // cross-city lock, so multiple cities may start Bombers on the same turn).
     let cities = view.cities.iter().filter(|c| c.owner == me).count();
-    if own(UnitKind::Biplane)
-        + own(UnitKind::Bomber)
-        + own(UnitKind::JetBomber)
-        + own(UnitKind::StealthBomber)
-        + own(UnitKind::Fighter)
-        + own(UnitKind::JetFighter)
-        + own(UnitKind::StealthFighter)
-        >= cities.max(1)
+    let any_war = view.players.iter().any(|p| {
+        p.alive && !p.id.is_barbarian() && !view.same_team(me, p.id) && view.at_war(me, p.id)
+    });
+    let bomber_cap_room = bomber_offense
+        && data::is_bomber(unit)
+        && if any_war {
+            own_bombers < cities.clamp(1, 6)
+        } else {
+            own_bombers < cities.clamp(1, 2)
+        };
+    if total_air >= cities.max(1)
+        && !bomber_cap_room
         && !(data::is_fighter(unit)
             && (defense > 0 && coverage::guard_value(view, city, None, orders) > 0
                 || prize_guard && coverage::prize_guard_value(view, city, None, orders) > 0))
     {
         return 0;
     }
+    if bomber_offense
+        && data::is_bomber(unit)
+        && own_bombers
+            >= if any_war {
+                cities.clamp(1, 6)
+            } else {
+                cities.clamp(1, 2)
+            }
+    {
+        return 0;
+    }
     let unlimited = data::has_unlimited_air_range(unit);
     let reach = data::unit_stats(unit).range + 1;
-    let war_in_reach = view.units.iter().any(|u| {
-        u.military
-            && view.at_war(me, u.owner)
-            && !u.owner.is_barbarian()
-            && (unlimited || u.pos.distance(city.pos) <= reach)
-    }) || view
-        .cities
-        .iter()
-        .any(|c| view.at_war(me, c.owner) && (unlimited || c.pos.distance(city.pos) <= reach));
+    let war_from = |pos: legatum_core::Hex| {
+        view.units.iter().any(|u| {
+            u.military
+                && view.at_war(me, u.owner)
+                && !u.owner.is_barbarian()
+                && (unlimited || u.pos.distance(pos) <= reach)
+        }) || view
+            .cities
+            .iter()
+            .any(|c| view.at_war(me, c.owner) && (unlimited || c.pos.distance(pos) <= reach))
+    };
+    let war_in_reach = war_from(city.pos);
+    let any_own_war_in_reach = bomber_offense
+        && data::is_bomber(unit)
+        && any_war
+        && view.cities.iter().any(|c| c.owner == me && war_from(c.pos));
+    let peace_reserve = bomber_offense
+        && data::is_bomber(unit)
+        && !any_war
+        && own_bombers < cities.clamp(1, 3)
+        && view.cities.iter().any(|rival_c| {
+            !rival_c.owner.is_barbarian()
+                && !view.same_team(me, rival_c.owner)
+                && !view.allied(me, rival_c.owner)
+                && view.cities.iter().any(|own_c| {
+                    own_c.owner == me && (unlimited || own_c.pos.distance(rival_c.pos) <= reach)
+                })
+        });
     let legacy = match unit {
-        kind if data::is_bomber(kind) && war_in_reach => 1800,
+        kind if data::is_bomber(kind) && war_in_reach => {
+            if bomber_offense {
+                2400
+            } else {
+                1800
+            }
+        }
+        kind if data::is_bomber(kind) && any_own_war_in_reach => 2100,
+        kind if data::is_bomber(kind) && peace_reserve => 1600,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
         // short reach, below a Bomber.
         UnitKind::Biplane if war_in_reach => 1200,
-        kind if data::is_fighter(kind)
-            && own(UnitKind::Bomber) + own(UnitKind::JetBomber) + own(UnitKind::StealthBomber)
-                > own(UnitKind::Fighter)
-                    + own(UnitKind::JetFighter)
-                    + own(UnitKind::StealthFighter) =>
-        {
-            900
-        }
+        kind if data::is_fighter(kind) && own_bombers > own_fighters => 900,
         _ => 0,
     };
     if data::is_fighter(unit) && (defense > 0 || prize_guard) {
@@ -1499,6 +1579,57 @@ mod tests {
             !air_orders(&view, true)
                 .iter()
                 .any(|o| matches!(o, Order::AirStrike { target: t, .. } if *t == target))
+        );
+    }
+
+    #[test]
+    fn air_offense_allows_rear_city_bomber_and_caps_peacetime_reserve() {
+        // Rear city (0,8) is 12 hexes from enemy city (12,8) (outside Bomber range 8),
+        // while front city (6,8) is 6 hexes away (inside Bomber range 8).
+        let view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(0, 8), 6)
+            .city(2, ME, off(6, 8), 6)
+            .city(3, RIVAL, off(12, 8), 6)
+            .build();
+        let rear = view.cities[0].clone();
+        // Legacy scorer (offense=false) refuses rear-city Bomber builds.
+        assert_eq!(
+            production_value_with_offense(&view, &rear, UnitKind::Bomber, 100, &[], false, false),
+            0
+        );
+        // With air_offense enabled, the rear city builds Bombers to rebase to the front.
+        assert!(
+            production_value_with_offense(&view, &rear, UnitKind::Bomber, 100, &[], false, true)
+                > 0
+        );
+    }
+
+    #[test]
+    fn air_offense_forward_rebases_idle_bomber_toward_front() {
+        let view = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(0, 8), 6)
+            .city(2, ME, off(6, 8), 6)
+            .city(3, RIVAL, off(14, 8), 6)
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        // Enemy city at (14,8) is 14 hexes from city 1 and 8 hexes from city 2 (and fogged or
+        // out of strike range from city 1). Forward rebase moves the idle Bomber to city 2.
+        let mut v_fog = view;
+        for t in &mut v_fog.tiles {
+            t.visible = false;
+        }
+        let orders = air_orders_with_offense(&v_fog, true, true, &[], 100, true, false, true);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::Rebase {
+                    plane,
+                    to
+                } if *plane == UnitId(30) && *to == legatum_core::CityId(2)
+            )),
+            "expected idle Bomber to forward-rebase to city 2: {orders:?}"
         );
     }
 }

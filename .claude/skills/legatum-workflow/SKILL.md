@@ -7,7 +7,7 @@ description: This skill should be used when planning or running Legatum work: de
 
 Current rules only, one line each with the date and who. Detail, the user's full words and history are in `references/` (index at the bottom). Where an older reference disagrees with this file or with CLAUDE.md, this file and CLAUDE.md win.
 
-**Where work happens (2026-11-22).** The game is web-only: the engine runs as WASM in the browser, served from Cloudflare Pages, and playtests are Pages previews. All coding happens in Claude cloud sessions. The Tauri desktop app, the Mac app, the LAN server and the iOS build are removed; Mac-checkout, `/Applications/Legatum.app`, Codex-lane and battery guidance in the references is historical. Maintainer-only operations: `docs/ops/maintainer.md`.
+**Where work happens (2026-11-22).** The game is web-only: the engine runs as WASM in the browser, served from Cloudflare Pages, and playtests are Pages previews. All coding happens in Claude cloud sessions. The Tauri desktop app, the Mac app, the LAN server and the old iOS build are removed (since 2026-12-15 `mobile/` holds a thin iPhone shell for TestFlight test builds, cut by a manual GitHub workflow: `docs/ops/releasing.md`); Mac-checkout, `/Applications/Legatum.app`, Codex-lane and battery guidance in the references is historical. Maintainer-only operations: `docs/ops/maintainer.md`.
 
 ## Source of truth, merging and gates
 

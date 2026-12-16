@@ -1371,6 +1371,9 @@ impl Planner<'_> {
                 .filter(|o| !before_threat.contains(o)),
         );
         if !primitive_buy && self.opening.is_none() {
+            self.pass("air_offense_buy");
+            self.plan_air_offense_buys();
+            self.tag_buys("air_offense_buy");
             self.plan_buy(&mut tally);
             self.tag_buys("routine");
         }
@@ -1527,6 +1530,191 @@ impl Planner<'_> {
         self.veto_plan_reserve(&defensive_buys);
         self.trim_unfunded_army();
         self.disband_if_this_turn_overspent();
+    }
+
+    /// Remaining spare Oil after already-queued Oil-consuming upgrades and unit purchases.
+    fn remaining_spare_oil(&self) -> i32 {
+        let v = self.view();
+        let base = v
+            .supply
+            .iter()
+            .find(|s| s.resource == legatum_core::Resource::Oil)
+            .map_or(0, |s| s.spare);
+        let used = self
+            .orders
+            .iter()
+            .filter(|o| match o {
+                Order::UpgradeUnit { unit } => {
+                    v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
+                        legatum_core::resources::unit_need(u.kind)
+                            != Some(legatum_core::Resource::Oil)
+                            && u.upgrade_to.is_some_and(|to| {
+                                legatum_core::resources::unit_need(to)
+                                    == Some(legatum_core::Resource::Oil)
+                            })
+                    })
+                }
+                Order::BuyItem {
+                    item: ProductionItem::Unit { unit },
+                    ..
+                } => legatum_core::resources::unit_need(*unit) == Some(legatum_core::Resource::Oil),
+                _ => false,
+            })
+            .count() as i32;
+        (base - used).max(0)
+    }
+
+    /// Reserve up to 3 Oil for Bombers once AirPower is known or being researched, so ground
+    /// Oil units and upgrades (Trench Infantry, Early Tank, Howitzer) do not starve Bomber builds.
+    pub(crate) fn bomber_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
+        if need != Some(legatum_core::Resource::Oil)
+            || self.difficulty != AiDifficulty::Hard
+            || (self.decisions.air_offense & 2) == 0
+        {
+            return false;
+        }
+        let v = self.view();
+        let air_ready = v.research.known.contains(&legatum_core::TechId::AirPower)
+            || v.research.current == Some(legatum_core::TechId::AirPower);
+        if !air_ready {
+            return false;
+        }
+        let own_bombers = v
+            .aircraft
+            .iter()
+            .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
+            .count() as i32;
+        let want = (3 - own_bombers).max(0);
+        want > 0 && self.remaining_spare_oil() <= want
+    }
+
+    /// Shared Oil admission check for ground unit upgrades (`modernization.rs` and `military.rs`),
+    /// applied before spending Gold or marking the unit acted.
+    pub(crate) fn bomber_oil_blocks_upgrade(&self, u: &UnitView) -> bool {
+        let old_oil =
+            legatum_core::resources::unit_need(u.kind) == Some(legatum_core::Resource::Oil);
+        let new_oil = u.upgrade_to.is_some_and(|to| {
+            legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
+        });
+        new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
+    }
+
+    /// Proactive Bomber Gold purchase (`air_offense` bit 4): buy up to 1 Bomber per turn in a
+    /// front city with hangar room while below 4 Bombers, preserving the deficit reserve and any
+    /// held Swiss hoard.
+    pub(crate) fn plan_air_offense_buys(&mut self) {
+        if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense & 4) == 0 {
+            return;
+        }
+        // Let `decisive_buy` handle Swiss hoard-saving purchases so routine air buys never break
+        // the 5,000-Gold savings reserve (`spend_hoard_tests`).
+        if self.faction == Faction::Switzerland && self.saving_for_goal() {
+            return;
+        }
+        let v = self.view();
+        let own_bombers = v
+            .aircraft
+            .iter()
+            .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
+            .count();
+        if own_bombers >= 4 {
+            return;
+        }
+        let any_war = v.players.iter().any(|p| {
+            p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id) && v.at_war(v.me, p.id)
+        });
+        if !any_war && own_bombers >= 2 {
+            return;
+        }
+        let floor = 100.max(self.ordinary_gold_reserve());
+        let cap = if v
+            .research
+            .known
+            .contains(&legatum_core::TechId::StealthTechnology)
+        {
+            data::STEALTH_AIR_BASE_CAP
+        } else {
+            data::AIR_BASE_CAP
+        };
+        let mut best: Option<(i32, i32, legatum_core::CityId, ProductionItem)> = None;
+        for c in &self.ctx.own_cities {
+            let Some(detail) = c.detail.as_ref() else {
+                continue;
+            };
+            if detail.resistance > 0 {
+                continue;
+            }
+            let based = v
+                .aircraft
+                .iter()
+                .filter(|a| a.owner == v.me && a.city == c.id)
+                .count()
+                + self
+                    .orders
+                    .iter()
+                    .filter(|o| {
+                        matches!(
+                            o,
+                            Order::BuyItem {
+                                city,
+                                item: ProductionItem::Unit { unit }
+                            } if *city == c.id && data::is_aircraft(*unit)
+                        )
+                    })
+                    .count();
+            if based >= cap {
+                continue;
+            }
+            for opt in &detail.options {
+                let ProductionItem::Unit { unit } = opt.item else {
+                    continue;
+                };
+                if !data::is_bomber(unit) || opt.buy_block.is_some() {
+                    continue;
+                }
+                let Some(cost) = opt.buy_cost else {
+                    continue;
+                };
+                if self.gold_left - cost < floor {
+                    continue;
+                }
+                let unlimited = data::has_unlimited_air_range(unit);
+                let reach = data::unit_stats(unit).range;
+                let war_dist = v
+                    .cities
+                    .iter()
+                    .filter(|e| v.at_war(v.me, e.owner))
+                    .map(|e| c.pos.distance(e.pos))
+                    .min();
+                let rival_dist = war_dist.or_else(|| {
+                    v.cities
+                        .iter()
+                        .filter(|e| {
+                            !e.owner.is_barbarian()
+                                && !v.same_team(v.me, e.owner)
+                                && !v.allied(v.me, e.owner)
+                        })
+                        .map(|e| c.pos.distance(e.pos))
+                        .min()
+                });
+                let Some(dist) = rival_dist else {
+                    continue;
+                };
+                if !unlimited && dist > reach {
+                    continue;
+                }
+                let score = data::unit_stats(unit).ranged * 10 - dist;
+                if best.is_none_or(|(s, _, id, _)| {
+                    (score, std::cmp::Reverse(c.id)) > (s, std::cmp::Reverse(id))
+                }) {
+                    best = Some((score, cost, c.id, opt.item));
+                }
+            }
+        }
+        if let Some((_, cost, city, item)) = best {
+            self.gold_left -= cost;
+            self.orders.push(Order::BuyItem { city, item });
+        }
     }
 
     /// Air Oil first (`air_oil`): `supply::within_budget` gives spare supply to city orders in list
@@ -3495,8 +3683,8 @@ impl Planner<'_> {
     }
 
     /// What a city with nothing worth building runs instead (Sam, 2026-11-22: never junk such as
-    /// a late Scout): a Gold project when the treasury is losing Gold or research is finished,
-    /// otherwise Science. `want` (a human city's Gold or Science focus) overrides the choice.
+    /// a late Scout): a Gold project when losing Gold, research is done, or Hard Germany is under
+    /// 1,200 Gold, else Science. `want` (human Gold/Science focus) overrides the choice.
     pub(crate) fn idle_project(
         &self,
         d: &legatum_core::view::CityDetail,
@@ -3507,7 +3695,12 @@ impl Planner<'_> {
             let research_done = self.view().research.known.len() >= legatum_core::TechId::ALL.len();
             if self.no_gold() {
                 Science
-            } else if self.view().economy.gold_per_turn.total <= 0 || research_done {
+            } else if self.view().economy.gold_per_turn.total <= 0
+                || research_done
+                || (self.faction == Faction::Germany
+                    && self.difficulty == AiDifficulty::Hard
+                    && self.view().economy.gold < 1200)
+            {
                 Gold
             } else {
                 Science
@@ -3887,13 +4080,27 @@ impl Planner<'_> {
                             .as_ref()
                             .is_some_and(|se| se.standing < se.required)
                     {
-                        65
+                        if self.difficulty == AiDifficulty::Hard && self.view().turn >= 60 {
+                            160
+                        } else {
+                            65
+                        }
+                    } else {
+                        0
+                    };
+                    let oil_well_push = if self.difficulty == AiDifficulty::Hard
+                        && (self.decisions.air_offense & 2) != 0
+                        && opt.improvement.as_ref().and_then(|i| i.resource)
+                            == Some(legatum_core::Resource::Oil)
+                    {
+                        1200
                     } else {
                         0
                     };
                     let base = self.improvement_value(opt);
                     if base > 0 {
                         base + russia_goal_push
+                            + oil_well_push
                             + if food_support {
                                 self.decisions.settler_chain_priority * 3
                             } else {
@@ -4211,7 +4418,7 @@ impl Planner<'_> {
                     if threatened && undefended {
                         0
                     } else {
-                        let air_value = crate::air::production_value_with_prizes(
+                        let air_value = crate::air::production_value_with_offense(
                             self.view(),
                             c,
                             unit,
@@ -4219,11 +4426,20 @@ impl Planner<'_> {
                             &self.orders,
                             self.decisions.air_stage_read != 0
                                 && self.difficulty == legatum_core::AiDifficulty::Hard,
+                            (self.decisions.air_offense & 2) != 0
+                                && self.difficulty == legatum_core::AiDifficulty::Hard,
                         );
-                        let oil_alternative = crate::supply_value::aircraft_oil_opportunity(
-                            self.view(),
-                            self.decisions.supply_war_percent,
-                        );
+                        let oil_alternative = if (self.decisions.air_offense & 2) != 0
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && data::is_bomber(unit)
+                        {
+                            0
+                        } else {
+                            crate::supply_value::aircraft_oil_opportunity(
+                                self.view(),
+                                self.decisions.supply_war_percent,
+                            )
+                        };
                         let byz_fighter_guard = if self.faction == Faction::Byzantium
                             && self.difficulty == legatum_core::AiDifficulty::Hard
                             && c.is_capital
@@ -4276,6 +4492,13 @@ impl Planner<'_> {
                     }
                 }
                 unit if composition::is_combat(unit) => {
+                    // Reserve spare Oil for Bombers when `air_offense` (bit 2) is active and
+                    // Flight/AirPower is known or underway, unless this city is under immediate threat.
+                    if !threatened
+                        && self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
+                    {
+                        return 0;
+                    }
                     // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
                     // it has a Granary unless it is threatened or the empire is short on defenders.
                     if self.faction == Faction::Russia
@@ -4632,6 +4855,8 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Byzantium
                                 | Faction::Switzerland
+                                | Faction::Russia
+                                | Faction::Germany
                         ))
                     || (rome_hard && cities >= 2);
                 let want_core = match building {
@@ -4649,6 +4874,8 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
+                                | Faction::Russia
+                                | Faction::Germany
                         )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,

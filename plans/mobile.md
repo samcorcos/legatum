@@ -1,9 +1,10 @@
 # Mobile (in the browser)
 
 Goal: play Legatum on a phone or tablet in its browser, solo against AIs or in an online game, with the same engine
-and rules as everywhere else. There is no native app: the desktop and iOS apps were dropped on 2026-11-22 and the
-web build is the only way to play. A later native shell for the app stores is proposed in issue 1343 and waits on the
-results of this plan's first increments.
+and rules as everywhere else. The web build is the only way players get the game: the desktop and iOS apps were
+dropped on 2026-11-22. Testers can also install it on an iPhone from TestFlight, as the same web build inside a
+native shell (`mobile/`, since 2026-12-15; `docs/ops/releasing.md`). Whether that becomes a store app is still open
+(issue 1343).
 
 Phones were not a target until 2026-12-10; the README now says the game is built for a laptop or desktop and has a phone layout.
 This plan covers the work (increments below).

@@ -475,6 +475,7 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
+                || self.bomber_oil_blocks_upgrade(u)
                 || (byz_cap && self.gold_left < immediate)
                 || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
@@ -881,6 +882,144 @@ pub(crate) mod tests {
             !p.orders
                 .iter()
                 .any(|o| matches!(o,Order::SkipUnit{unit} if *unit==id))
+        );
+    }
+
+    #[test]
+    fn air_offense_reserves_oil_before_modernization_upgrade_so_bomber_buy_proceeds() {
+        use legatum_core::{ProductionItem, Resource, TechId, UnitKind};
+        let mut v = byzantium_refit_fixture();
+        v.economy.gold = 950;
+        v.economy.gold_per_turn.total = 100;
+        for tech in [TechId::Combustion, TechId::Flight, TechId::AirPower] {
+            if !v.research.known.contains(&tech) {
+                v.research.known.push(tech);
+            }
+        }
+        v.aircraft.retain(|a| a.owner != v.me);
+        // 1 spare Oil, 0 Bombers: enough Oil for EITHER the ground upgrade OR the Bomber buy.
+        let oil = v
+            .supply
+            .iter_mut()
+            .find(|s| s.resource == Resource::Oil)
+            .expect("Oil supply entry");
+        oil.spare = 1;
+        oil.supplied.total = oil.supplied.total.max(1);
+        // Pick one own unit already eligible to upgrade and make it an Oil-consuming refit (300 Gold).
+        let uid = v
+            .units
+            .iter_mut()
+            .find(|u| u.owner == v.me && u.upgrade_cost.is_some())
+            .map(|u| {
+                let st = data::unit_stats(UnitKind::Cavalry);
+                u.kind = UnitKind::Cavalry;
+                u.strength = st.strength;
+                u.ranged = st.ranged;
+                u.hp = data::UNIT_HP;
+                u.upgrade_to = Some(UnitKind::EarlyTank);
+                u.upgrade_cost = Some(300);
+                u.upgrade_need = Some(Resource::Oil);
+                u.id
+            })
+            .expect("own upgradable unit");
+        // Clear other units' upgrade eligibility so only our Oil refit competes with the Bomber.
+        for u in &mut v.units {
+            if u.owner == v.me && u.id != uid {
+                u.upgrade_cost = None;
+                u.upgrade_to = None;
+            }
+        }
+        // Ensure a front own city offers a Bomber Gold purchase for 800 Gold (so 950 Gold fits
+        // either the 300-Gold upgrade or the 800-Gold Bomber, never both).
+        let city = v
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == v.me && c.detail.is_some())
+            .expect("own city");
+        let city_pos = city.pos;
+        let detail = city.detail.as_mut().unwrap();
+        let mut bomber_opt = detail.options[0].clone();
+        bomber_opt.item = ProductionItem::Unit {
+            unit: UnitKind::Bomber,
+        };
+        bomber_opt.cost = 280;
+        bomber_opt.turns = 5;
+        bomber_opt.buy_cost = Some(800);
+        bomber_opt.buy_blocker = None;
+        bomber_opt.buy_block = None;
+        bomber_opt.resource_blocker = None;
+        bomber_opt.supply_need = Some(Resource::Oil);
+        detail.options.push(bomber_opt);
+        // Put a living rival city within Bomber range (4 hexes) and ensure we are at War.
+        let rival_idx = v
+            .cities
+            .iter()
+            .position(|c| c.owner != v.me && !v.same_team(v.me, c.owner))
+            .expect("rival city");
+        let rival_team = v.team_of(v.cities[rival_idx].owner);
+        v.cities[rival_idx].pos = legatum_core::Hex::new(city_pos.q + 4, city_pos.r);
+        for rel in &mut v.diplomacy.relations {
+            if (rel.a == v.team && rel.b == rival_team) || (rel.b == v.team && rel.a == rival_team)
+            {
+                rel.state = legatum_core::diplomacy::RelationState::War;
+            }
+        }
+
+        // Bit 2 OFF, Bit 4 ON: modernization takes the Oil refit, blocking the Bomber buy.
+        let mut p_off = fixture::planner(&v, 1);
+        p_off.difficulty = legatum_core::AiDifficulty::Hard;
+        p_off.decisions.modernization_upgrade = 100;
+        p_off.decisions.air_offense = 4;
+        p_off.plan_modernization();
+        p_off.plan_air_offense_buys();
+        assert!(
+            p_off.orders.contains(&Order::UpgradeUnit { unit: uid }),
+            "expected Cavalry upgrade with bit 2 off: {:?}",
+            p_off.orders
+        );
+        assert!(
+            !p_off.orders.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Bomber
+                    },
+                    ..
+                }
+            )),
+            "Bomber buy should be blocked once modernization spent the Gold/Oil: {:?}",
+            p_off.orders
+        );
+
+        // Bit 2 ON, Bit 4 ON: modernization skips the Oil refit before spending Gold or marking
+        // the unit acted, so the Bomber purchase proceeds and the unit remains available.
+        let mut p_on = fixture::planner(&v, 1);
+        p_on.difficulty = legatum_core::AiDifficulty::Hard;
+        p_on.decisions.modernization_upgrade = 100;
+        p_on.decisions.air_offense = 6;
+        p_on.plan_modernization();
+        assert!(
+            !p_on.has_acted(uid),
+            "skipped unit must remain available for other orders"
+        );
+        assert!(
+            !p_on.orders.contains(&Order::UpgradeUnit { unit: uid }),
+            "expected Rifleman Oil upgrade to be skipped with bit 2 on: {:?}",
+            p_on.orders
+        );
+        p_on.plan_air_offense_buys();
+        assert!(
+            p_on.orders.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    item: ProductionItem::Unit {
+                        unit: UnitKind::Bomber
+                    },
+                    ..
+                }
+            )),
+            "expected Bomber purchase to proceed with reserved Gold and Oil: {:?}",
+            p_on.orders
         );
     }
 
