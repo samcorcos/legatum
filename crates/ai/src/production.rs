@@ -4051,7 +4051,11 @@ impl Planner<'_> {
                             .as_ref()
                             .is_some_and(|se| se.standing < se.required)
                     {
-                        65
+                        if self.difficulty == AiDifficulty::Hard && self.view().turn >= 60 {
+                            160
+                        } else {
+                            65
+                        }
                     } else {
                         0
                     };
@@ -4824,6 +4828,7 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Byzantium
                                 | Faction::Switzerland
+                                | Faction::Russia
                                 | Faction::Germany
                         ))
                     || (rome_hard && cities >= 2);
@@ -4842,6 +4847,7 @@ impl Planner<'_> {
                                 | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
+                                | Faction::Russia
                                 | Faction::Germany
                         )
                     }
