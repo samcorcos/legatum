@@ -340,7 +340,8 @@ export function GameScreen() {
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}
       {!observerActive && <MemoFreeTechsPrompt />}
-      {!observerActive && <MemoPromotionModal />}
+      {/* The phone shell chooses a unit's perk on its tray (mobile/trays/PromotionTray.tsx): the card is only for aircraft there. */}
+      {!observerActive && <MemoPromotionModal airOnly={mobile} />}
       {!observerActive && <MemoAdvisor />}
       {!observerActive && <PhoneNextBuildRing />}
       <MemoObserverBar />

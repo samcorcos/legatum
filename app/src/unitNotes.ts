@@ -1,0 +1,24 @@
+// A unit's rules text in plain words, shared by the desktop unit card (ui/UnitPanel.tsx) and the phone's unit page
+// (mobile/pages/UnitPage.tsx), so they say the same thing.
+import { siegeTier } from './combat';
+import { builtInSiege, CLASS_NAME, CLASS_NOTE, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
+import type { PlayerView, UnitKind, UnitView } from './types';
+
+const SIEGE_REACH = ['', 'I', 'II', 'III'];
+
+/** What Siege does for this unit today: its owner's technology sets how high it reaches (core `data::siege_tier`); a
+ * rival's is private. An Industrial or later unit has it built in (core `data::built_in_siege`). */
+export function siegeNote(view: PlayerView, unit: Pick<UnitView, 'kind' | 'owner'>): string {
+  if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: full damage to Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))}.`;
+  const tier = unit.owner === view.me ? siegeTier(view.research.known) : 0;
+  return `Siege: full damage to Walls up to level ${SIEGE_REACH[Math.max(1, tier)]}.`;
+}
+
+/** The unit's class and what it does in the triangle. The triangle ends at the World War era (core
+ * `combat::TRIANGLE_END_ERA_TIER`): from then a unit has no class bonus, and the rule says only that. Null for a unit with no class. */
+export function classRule(kind: UnitKind): { name: string; rule: string } | null {
+  const cls = unitClass(kind);
+  if (!cls) return null;
+  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return { name: CLASS_NAME[cls], rule: 'No class bonuses from the World War era: it differs by strength, cost and moves.' };
+  return { name: CLASS_NAME[cls], rule: CLASS_NOTE[cls] };
+}

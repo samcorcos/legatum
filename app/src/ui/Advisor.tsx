@@ -82,8 +82,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'found': return unitAction(/^Found City/i, 'found');
     case 'pillage': return unitAction(/^Pillage/i, 'pillage');
-    // The tray's Promote orb opens the picker; naming a unit is on its full card.
-    case 'promote': return document.querySelector<HTMLElement>('[data-testid="veteran-promotion-picker"]') ?? orb('promote');
+    // The phone shell's promotion tray is the picker, and the unit tray's Promote orb opens it; naming a unit is on its
+    // full card or the phone's unit page, behind the tray's More.
+    case 'promote': return first('[data-testid="veteran-promotion-picker"]', '[data-advisor-target="promote"]') ?? orb('promote');
     case 'renameVeteran': return first('[data-testid="unit-rename-btn"]') ?? orb('more');
     case 'fortify': return unitAction(/^(Fortify|Sleep)/i, 'fortify');
     case 'skip': return unitAction(/^Skip/i, 'skip');
