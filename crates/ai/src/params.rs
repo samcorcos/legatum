@@ -909,7 +909,7 @@ pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 72, 95, 100, 52);
 /// Hard Inca base knobs (#1972; Easy/Normal keep stock knobs).
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(94, 58, 95, 100, 32);
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(90, 68, 95, 100, 52);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -968,29 +968,24 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490/#1972): lean Walls-backed peacetime army (3 Food/unit Mit'a upkeep),
-    // wide 7-city moneyless expansion, building/food/science priority, and free-upgrade returns.
-    (Faction::Inca, "unit_preservation", 150),
-    (Faction::Inca, "walls_near_enemy_bonus", 200),
-    (Faction::Inca, "walls_garrison", 1),
-    (Faction::Inca, "army_banker", 1),
-    (Faction::Inca, "second_front_temperament", -60),
-    (Faction::Inca, "peace_credibility", 450),
-    (Faction::Inca, "settler_open_cities", 7),
-    (Faction::Inca, "settler_pipeline", 3),
-    (Faction::Inca, "production_settler_percent", 120),
+    // Hard Inca (#1490/#1972): active era-current army (0-Gold Mit'a upgrades), wide 6-city
+    // expansion, Mill/Workshop tech focus, walled-target avoidance, and chain-press conversion.
+    (Faction::Inca, "unit_preservation", 135),
+    (Faction::Inca, "walls_near_enemy_bonus", 150),
+    (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "settler_open_cities", 6),
     (Faction::Inca, "settler_chain_priority", 1200),
-    (Faction::Inca, "settler_min_site_score", 35),
-    (Faction::Inca, "production_building_percent", 125),
+    (Faction::Inca, "settler_min_site_score", 40),
     (Faction::Inca, "feudalism_bias", 180),
     (Faction::Inca, "industry_tech_bonus", 140),
     (Faction::Inca, "research_science_percent", 120),
-    (Faction::Inca, "research_economy_percent", 115),
-    (Faction::Inca, "modernization_return", 180),
+    (Faction::Inca, "research_economy_percent", 110),
+    (Faction::Inca, "modernization_return", 200),
     (Faction::Inca, "storm_forecast", 2),
     (Faction::Inca, "war_siege", 180),
     (Faction::Inca, "target_wall_cost", 180),
     (Faction::Inca, "campaign_wall_cost", 120),
+    (Faction::Inca, "campaign_march_patience", 12),
     (Faction::Inca, "chain_press", 1),
     (Faction::Inca, "open_followup", 1),
     (Faction::Inca, "walled_prize", 1),

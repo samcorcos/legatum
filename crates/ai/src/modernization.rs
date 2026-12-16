@@ -551,6 +551,60 @@ impl Planner<'_> {
         if self.decisions.modernization_return == 0 {
             return;
         }
+        // Hard Inca (0-Gold Mit'a upgrades require standing inside an own city): vacate an
+        // already-upgraded garrison from an unthreatened city when an obsolete field unit waits
+        // nearby for its free upgrade.
+        if self.no_gold() && self.difficulty == legatum_core::AiDifficulty::Hard {
+            let need_city: Vec<Hex> = army
+                .iter()
+                .filter(|u| {
+                    !self.ctx.own_cities.iter().any(|c| c.pos == u.pos) && self.refit(u).is_some()
+                })
+                .map(|u| u.pos)
+                .collect();
+            if !need_city.is_empty() {
+                let safe_cities: Vec<Hex> = self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .enumerate()
+                    .filter(|(ci, city)| {
+                        self.ctx.threat[*ci] == 0
+                            && need_city.iter().any(|p| p.distance(city.pos) <= 3)
+                    })
+                    .map(|(_, city)| city.pos)
+                    .collect();
+                for city_pos in safe_cities {
+                    let Some(g) = army.iter().copied().find(|u| {
+                        u.pos == city_pos
+                            && self.refit(u).is_none()
+                            && (!self.has_acted(u.id)
+                                || self.orders.iter().any(
+                                    |o| matches!(o, Order::SkipUnit { unit } if *unit == u.id),
+                                ))
+                    }) else {
+                        continue;
+                    };
+                    if let Some(adj) = city_pos.neighbors().into_iter().find(|&h| {
+                        self.free_tile_for(g, h)
+                            && self.exposure_at(h) == 0
+                            && !self.mil_dest.contains(&h)
+                            && !self.ctx.own_cities.iter().any(|c| c.pos == h)
+                    }) {
+                        self.orders
+                            .retain(|o| !matches!(o, Order::SkipUnit { unit } if *unit == g.id));
+                        self.mil_dest.insert(adj);
+                        self.unit_order(
+                            g.id,
+                            Order::MoveUnit {
+                                unit: g.id,
+                                to: adj,
+                            },
+                        );
+                    }
+                }
+            }
+        }
         let mut spent = 0;
         for u in army
             .iter()
