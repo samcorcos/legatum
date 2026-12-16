@@ -4304,6 +4304,7 @@ dialog.gameover::backdrop {
 .cp-banked { margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 .cp-banked .lbl { margin-right: 4px; }
 .cp-now-tag { font: 600 11px/1.2 var(--sans); color: var(--bad); }
+.cp-now-tag.starts { color: var(--ink-2); }
 .cp-resume { margin: 6px 0 2px; }
 /* The queue's icon-button sizing (.production-queue button) must not squeeze this labelled button. */
 .production-queue .cp-resume .btn { display: inline-flex; width: auto; height: auto; min-width: 0; min-height: 28px; padding: 3px 14px 1px; color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); }

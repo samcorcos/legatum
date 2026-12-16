@@ -3,11 +3,10 @@
 import { nextWords } from '../../decisionWords';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
-import { pendingDecisions } from '../../turnFlow';
+import { nextStep, pendingDecisions } from '../../turnFlow';
 import { readyAndPass, requestReady } from '../../turnReady';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
-import { nextStep } from '../sheets/turnRows';
 import { notePhoneNext } from '../legacy';
 
 export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {

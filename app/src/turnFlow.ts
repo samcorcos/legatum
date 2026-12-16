@@ -3,7 +3,7 @@ import { goldForViewer } from './deals';
 import { effectiveResearchQueue, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
-import { idleCitiesNeedingProduction } from './ui/forecastWarnings';
+import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
 import { callEnding, incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
@@ -34,12 +34,13 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
  * when the turn ends (#2045).
  */
 function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
-  const option = city.detail?.options.find((o) => sameItem(o.item, item));
-  const supply = option?.resource_blocker?.match(/^[^:(.]+/)?.[0].trim();
+  const block = city.detail ? queueHeadBlock(city.detail, item) : { kind: 'gone' as const };
+  const supply = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
-    : !option ? 'choose another build'
-    : supply ? `${supply.charAt(0).toLowerCase()}${supply.slice(1)}`
-    : option.buy_block === 'no_spawn_tile' ? 'no room for it' : null;
+    : !block ? null
+    : block.kind === 'gone' ? 'choose another build'
+    : block.kind === 'room' ? 'no room for it'
+    : supply ? `${supply.charAt(0).toLowerCase()}${supply.slice(1)}` : null;
   return why && `${city.name} can't start its ${itemName(item, faction)}: ${why}`;
 }
 
@@ -237,6 +238,14 @@ export function reviewDecision(list: PendingDecision[], selection: DecisionTarge
   if (!list.length) return null;
   const here = selection ? list.find((d) => RANK[d.kind] === RANK[list[0].kind] && sameDecision(d, selection)) : undefined;
   return here ?? topDecision(list, selection, view);
+}
+
+/** What Next opens, named before the press: exactly what the store's `nextDecision(wrap)` will open. One rule for every
+ * surface that names it: the next decision in the most urgent class, wrapping to the start of that class's sweep. */
+export function nextStep(decisions: PendingDecision[], selection: DecisionTarget | null, view: PlayerView): { next: PendingDecision | null; wrap: boolean } {
+  const following = nextDecision(decisions, selection, view);
+  const wrap = !following?.issue && !sameTier(following, decisions[0]);
+  return { next: wrap ? topDecision(decisions, selection, view) : following, wrap };
 }
 
 /** Every pending decision in the order the queue visits it: class by class, a broken order first in its class, then the sweep. */

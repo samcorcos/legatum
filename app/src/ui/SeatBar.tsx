@@ -6,7 +6,7 @@ import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { notePhoneNext } from './PhoneNextBuild';
-import { topDecision, nextDecision as nextPendingDecision, pendingDecisions, sameTier } from '../turnFlow';
+import { nextStep, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
@@ -155,9 +155,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
   // within that priority; Return still cycles through the whole decision list.
-  const following = nextPendingDecision(decisions, selection, view);
-  const wrapPriority = !following?.issue && !sameTier(following, decisions[0]);
-  const next = wrapPriority ? topDecision(decisions, selection, view) : following;
+  const { next, wrap: wrapPriority } = nextStep(decisions, selection, view);
   const goToPending = () => nextDecision(wrapPriority);
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
   const automationNeedsChoice = next?.kind === 'city' && next.label.includes(AUTOMATION_NO_CHOICE);
