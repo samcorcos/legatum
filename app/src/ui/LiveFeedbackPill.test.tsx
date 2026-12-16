@@ -178,8 +178,9 @@ describe('LiveFeedbackPill', () => {
 
       act(() => { lastRec!.onerror?.({ error: 'network' }); });
       expect(pill.getAttribute('data-offline')).toBe('true');
-      expect(screen.getByTestId('live-feedback-caption').textContent).toMatch(/^Speech service offline since .+ · retrying$/);
+      expect(screen.getByTestId('live-feedback-caption').textContent).toMatch(/^Speech offline since .+ · retrying$/);
       expect(pill.querySelector('.lf-dot.err')).not.toBeNull();
+      expect(pill.classList.contains('attention')).toBe(true);
       expect(screen.getByRole('button', { name: 'Retry' })).not.toBeNull();
 
       // It retries on its own: a new recognizer starts after the first wait.

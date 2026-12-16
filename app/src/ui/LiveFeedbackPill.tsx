@@ -151,7 +151,7 @@ export function LiveFeedbackPill() {
     : paused
       ? 'Paused'
       : offline
-        ? `Speech service offline since ${clockTime(snap.offlineSince!)} · retrying`
+        ? `Speech offline since ${clockTime(snap.offlineSince!)} · retrying`
       : snap.status === 'restarting'
         ? 'Reconnecting…'
         : snap.status === 'starting'
@@ -167,7 +167,7 @@ export function LiveFeedbackPill() {
   const dotLabel = offline ? 'Not recording: speech service offline' : listening ? 'Recording live feedback' : errored ? 'Mic stopped' : paused ? 'Live feedback paused' : 'Connecting microphone';
 
   return (
-    <aside className={`lf-pill${offline ? ' offline' : ''}`} data-testid="live-feedback-pill" data-status={snap.status} data-offline={offline || undefined} aria-label="Live game feedback">
+    <aside className={`lf-pill${offline || errored ? ' attention' : ''}`} data-testid="live-feedback-pill" data-status={snap.status} data-offline={offline || undefined} aria-label="Live game feedback">
       <span className={`lf-dot ${dotClass}`} title={dotLabel} aria-hidden="true" />
       <span className={`lf-bars${listening && snap.speaking ? ' speaking' : ''}`} aria-hidden="true">
         <i /><i /><i />
