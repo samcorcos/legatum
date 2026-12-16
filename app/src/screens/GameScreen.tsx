@@ -203,7 +203,11 @@ const SelectionDock = memo(function SelectionDock() {
         {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}-${airPick}`}
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
           collapse={(!!unit && mode !== 'normal') || yieldsLesson || placing}
-          peek={city ? (expand) => <CityPanel city={city} view={view} peek={expand} /> : unit ? <>
+          peek={city ? (expand) => <CityPanel city={city} view={view} peek={() => {
+            // The full sheet hides Lens. Defer its lesson like Not now, without marking it learned.
+            if (yieldsLesson) useAdvisor.getState().skip('mapYields', view.turn);
+            expand();
+          }} /> : unit ? <>
             <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} bonus={moveBonusSource(view, unit)} /></span></div>
             <UnitPanel unit={unit} view={view} peek />
           </> : plane && airCity && <>

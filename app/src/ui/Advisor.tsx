@@ -196,7 +196,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 }
 
 /** Controls found only in the full city or unit sheet. */
-const SHEET_CONTROLS = new Set<string>(['automate', 'buyCity', 'buyTile', 'egyptGrow', 'ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
+const UNIT_CARD_CONTROLS = ['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran'];
+const SHEET_CONTROLS = new Set([...UNIT_CARD_CONTROLS, 'automate', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
 function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {

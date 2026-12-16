@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CityPanel } from './CityPanel';
-import { AdvisorRing, targetElement } from './Advisor';
+import { AdvisorRing, stepInstruction, targetElement } from './Advisor';
 import { PhoneSheet } from './PhoneSheet';
 import { buyCityState } from '../test/buyCityState';
 import { signed } from './bits';
@@ -1427,7 +1427,15 @@ it('follows the recommended card to Build, Queue and Buy even on a narrow mouse 
   expect(scout.classList.contains('build-card')).toBe(true);
   expect(target('queueBuild')).toBe(scout);
   expect(target('buyItem')).toBe(scout);
+  const instructions = { build: 'Build Scout.', queueBuild: 'Click + Queue beside Scout.', buyItem: 'Buy Scout.' };
+  const actions = ['build', 'queueBuild', 'buyItem'] as const;
+  for (const action of actions) {
+    expect(stepInstruction({ instruction: instructions[action] }, target(action))).toBe('Tap the highlighted card to see the build options.');
+  }
   act(() => scout.click());
+  for (const action of actions) {
+    expect(stepInstruction({ instruction: instructions[action] }, target(action))).toBe(instructions[action]);
+  }
   expect(target('build')?.getAttribute('aria-label')).toBe('Build Scout');
   expect(target('queueBuild')?.getAttribute('aria-label')).toBe('Queue Scout');
   expect(target('buyItem')?.getAttribute('aria-label')).toMatch(/^Buy Scout/);
