@@ -3,7 +3,7 @@
 // The queue rules are the research screens' own (`ui/eraResearch.ts`), so every screen queues the same way.
 import { TECH_NAME } from '../../../data';
 import type { ResearchView, TechId } from '../../../types';
-import { eraName, eraNumeral, legalQueue, missingBefore, queueSchedule, queueThrough, researchCatalog, type QueueSlot } from '../../../ui/eraResearch';
+import { eraName, eraNumeral, legalQueue, queueSchedule, queueThrough, researchCatalog, type QueueSlot } from '../../../ui/eraResearch';
 
 export type CardState = 'known' | 'researching' | 'queued' | 'available' | 'locked';
 
@@ -74,15 +74,13 @@ export function repairQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: r
   return queue.reduce<TechId[]>((ahead, tech) => queueThrough(r, ahead, tech), []);
 }
 
-/** How many other technologies Research or + Queue would add on the way (`turn 422, counting the 3 it needs`): neither known nor queued. */
-export function onTheWay(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): number {
-  return missingBefore(r, queue, tech).length;
-}
-
-/** When a technology that is not queued would arrive if it were researched now, route included; null with no Science. */
-export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number, turn: number, owed: number | null): { turns: number | null; arrival: number | null } {
-  const slot = queueSchedule(r, queueThrough(r, [], tech), science, turn, owed).at(-1);
-  return { turns: slot?.turns ?? null, arrival: slot?.arrivalTurn ?? null };
+/** When a technology that is not queued would arrive if it were researched now, route included; null with no Science.
+ *  `needs` counts that same route (every unknown technology ahead of it, queued or not), so the date and the count it
+ *  quotes (`turn 422, counting the 16 it needs`) always describe one route. */
+export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number, turn: number, owed: number | null): { turns: number | null; arrival: number | null; needs: number } {
+  const route = queueThrough(r, [], tech);
+  const slot = queueSchedule(r, route, science, turn, owed).at(-1);
+  return { turns: slot?.turns ?? null, arrival: slot?.arrivalTurn ?? null, needs: route.length - 1 };
 }
 
 /** The dock's lines: `2 queued` and the names in order; one line when nothing is (the now card says what to do). */

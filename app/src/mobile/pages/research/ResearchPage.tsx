@@ -13,7 +13,7 @@ import { Amount, Amounts } from '../../../ui/Amounts';
 import { eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, researchProgress, treatiseNotice, treatisePause, turnsText, unpaidTreatise, withOrderedTreatise } from '../../../ui/eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../../ui/index';
 import { techCardLine, techCardUnlocks, type TechCardUnlock } from '../../../ui/techCardUnlocks';
-import { arrivalIfStarted, dockLines, eraSections, onTheWay, queueLast, queuedWords, repairQueue, researchNow, type TechCard } from './researchCards';
+import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, repairQueue, researchNow, type TechCard } from './researchCards';
 import './research.css';
 
 /** A painting from a file at least twice its size: 64 px (128 on a dense screen), or 128 (256) for the now card. */
@@ -160,7 +160,7 @@ function Page({ view }: { view: PlayerView }) {
     const solo = c.order === null && c.state !== 'known' ? arrivalIfStarted(forecastView.research, c.tech, science, view.turn, owed) : null;
     const slot = c.order !== null ? schedule[c.order - 1] : undefined;
     const turns = slot ? slot.turns : solo?.turns ?? null;
-    const extra = c.order === null && c.state !== 'known' ? onTheWay(r, queue, c.tech) : 0;
+    const extra = solo?.needs ?? 0;
     // The cost and a count of turns describe this technology alone; a date that counts others (queued ahead of it, or
     // the ones it needs) is a date and says so.
     const arrival = slot?.arrivalTurn ?? solo?.arrival ?? null;
