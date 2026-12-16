@@ -22,3 +22,4 @@
 - The shell measured the bottom surface on DOM mutations only. A sheet slides in by transform, which reports no mutation, so the height was read mid-slide and the advisor's line sat 14 px under the sheet. It is measured again on `transitionend` and `animationend`.
 - An e2e that closes any step without a ring with "Not now" hides a missing ring. A step whose text says "highlighted" or "marked" must have one.
 - Tray orbs are found by `data-advisor-action`, not by label; what has no orb falls back to More, and `stepInstruction` rewrites the line to match.
+- The story lane (`--story-top`) and the supply rail start at the same height, and the rail's z-index is higher: a moment card's art was under the Reserve plaque. The rail hides while the lane holds a card.
