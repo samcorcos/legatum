@@ -28,19 +28,31 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
   /** The city's build was refused this turn ("Musketman can't start: No Niter to spare"): choose another. */
   refused?: string };
 
-/** Why a retained queue head can't start (core's placement blockers: population, spawn room), as a short row. */
-function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string {
-  const name = itemName(item, faction);
+/**
+ * Why a waiting queue head can't start, as a short row. Core keeps a head waiting for strategic supply or
+ * for room, and drops one the city can no longer build. Null when nothing blocks it: it starts by itself
+ * when the turn ends (#2045).
+ */
+function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
+  const option = city.detail?.options.find((o) => sameItem(o.item, item));
+  const supply = option?.resource_blocker?.match(/^[^:(.]+/)?.[0].trim();
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
-    : item.kind === 'Unit' ? 'no room for it' : 'choose another build';
-  return `${city.name} can't start its ${name}: ${why}`;
+    : !option ? 'choose another build'
+    : supply ? `${supply.charAt(0).toLowerCase()}${supply.slice(1)}`
+    : option.buy_block === 'no_spawn_tile' ? 'no room for it' : null;
+  return why && `${city.name} can't start its ${itemName(item, faction)}: ${why}`;
 }
 
-/** An idle city chooses a build; a waiting queue says what it waits for. */
-function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string {
+/**
+ * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
+ * itself: nothing to decide, unless the city lost a wonder race and waits for its owner's choice.
+ */
+function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
   const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
-  return waiting ? waitingReason(city, waiting, faction) : `Choose what ${city.name} builds`;
+  const blocked = waiting ? waitingReason(city, waiting, faction) : null;
+  if (waiting && !blocked && !city.detail?.wonder_lost) return null;
+  return blocked ?? `Choose what ${city.name} builds`;
 }
 
 /**
@@ -115,11 +127,12 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   const unchosen = new Set(cityAutomationPreview(view, valid)?.unchosen_cities ?? []);
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
     .filter((c) => !unchosen.has(c.id)).sort((a, b) => a.id - b.id)
-    .map((c) => {
+    .flatMap((c): PendingDecision[] => {
       // A build the engine refused leaves the city idle: say why, or the player sees their pick and a prompt that ignores it.
       const refusal = productionRefusal(orders, errors, c.id);
       const refused = (refusal && shortRefusal(refusal)) || undefined;
-      return { kind: 'city', id: c.id, label: refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid), ...(refused ? { refused } : {}) };
+      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid);
+      return label ? [{ kind: 'city', id: c.id, label, ...(refused ? { refused } : {}) }] : [];
     });
   const plans = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors).diplomacy.queued : [];
   return [
