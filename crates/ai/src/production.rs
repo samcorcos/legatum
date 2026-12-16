@@ -4898,10 +4898,6 @@ impl Planner<'_> {
                                 } else {
                                     140 + k.economy * 2
                                 }
-                            } else if inca_granaries
-                                && self.difficulty == legatum_core::AiDifficulty::Hard
-                            {
-                                260 + k.economy * 3 + k.expansion
                             } else if d.yields.total.food - 2 * c.population < 4 || inca_granaries {
                                 180 + k.economy * 3 + k.expansion
                             } else {

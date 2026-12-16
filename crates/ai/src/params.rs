@@ -909,7 +909,7 @@ pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 72, 95, 100, 52);
 /// Hard Inca base knobs (#1972; Easy/Normal keep stock knobs).
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(88, 60, 95, 100, 48);
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(82, 74, 92, 95, 52);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -968,15 +968,12 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490/#1972): preserve field units (no Gold rush-buy), fortify frontiers,
-    // trim only 1 peacetime unit (3 Food/turn Mit'a upkeep) without shrinking garrisons,
-    // widen to 5 open cities, and match the Hard tactical/science suite.
+    // Hard Inca (#1490/#1972): strong standing army (no Gold rush-buy), preserve veterans,
+    // fortify frontiers, avoid 2nd fronts, and match the Hard tactical/science suite.
     (Faction::Inca, "unit_preservation", 140),
-    (Faction::Inca, "veteran_value_percent", 50),
+    (Faction::Inca, "veteran_value_percent", 60),
     (Faction::Inca, "walls_near_enemy_bonus", 180),
-    (Faction::Inca, "army_hard_extra", 1),
     (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Inca, "settler_open_cities", 5),
     (Faction::Inca, "feudalism_bias", 160),
     (Faction::Inca, "research_science_percent", 115),
     (Faction::Inca, "storm_forecast", 2),
