@@ -4832,12 +4832,12 @@ impl Planner<'_> {
                         && matches!(
                             self.faction,
                             Faction::Aztecs
+                                | Faction::Sparta
                                 | Faction::Byzantium
                                 | Faction::Switzerland
                                 | Faction::Russia
                                 | Faction::Germany
                         ))
-                    || (hard && self.faction == Faction::Sparta && cities >= 4)
                     || (rome_hard && cities >= 2);
                 let want_core = match building {
                     B::Workshop
@@ -4848,14 +4848,15 @@ impl Planner<'_> {
                     | B::ResearchLab => core_factions || (hard && self.faction == Faction::Inca),
                     B::Market | B::Bank => core_factions,
                     B::Granary | B::Mill | B::Supermarket => {
-                        hard && (matches!(
+                        hard && matches!(
                             self.faction,
                             Faction::Inca
+                                | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
                                 | Faction::Russia
                                 | Faction::Germany
-                        ) || (self.faction == Faction::Sparta && cities >= 4))
+                        )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
                     _ => false,

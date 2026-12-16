@@ -895,7 +895,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(86, 68, 95, 100, 48);
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(88, 66, 95, 100, 48);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
@@ -1042,10 +1042,9 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("campaign_march_patience", 12),
     ("campaign_wall_cost", 120),
     ("chain_press", 1),
-    ("conquest_min_cities", 0),
+    ("conquest_min_cities", 2),
     ("contain_march_outlook", 1),
     ("contain_stack_weight", 35),
-    ("early_campaign_muster", 1),
     ("engaged_assault_keep", 1),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 140),
@@ -1057,6 +1056,7 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("research_economy_percent", 115),
     ("research_science_percent", 115),
     ("second_front_temperament", -50),
+    ("settler_open_cities", 5),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
