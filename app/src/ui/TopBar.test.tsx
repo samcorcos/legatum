@@ -165,7 +165,7 @@ it('explains era advancement in the era chip tooltip without the removed strict 
   expect(text).not.toMatch(/only this era.s technologies can be researched/i);
 });
 
-it('says "1 point ready" beside your VP only while an Age card can be paid, and opens its Pay plate', () => {
+it('says "+1 VP available" beside your VP only while an Age card can be paid, and opens its Pay plate', () => {
   act(() => root.render(<TopBar />));
   // Nothing to pay: the bar stays as it was.
   expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
@@ -173,8 +173,8 @@ it('says "1 point ready" beside your VP only while an Age card can be paid, and 
   const mine = view.standings.find((s) => s.team === view.team)!;
   act(() => useGame.setState({ views: [view] }));
   const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
-  expect(chip.textContent).toBe(`+1${mine.vp} of ${mine.target} VP1 point ready`);
-  expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. 1 point ready: pay the Tribute`);
+  expect(chip.textContent).toBe(`${mine.vp} of ${mine.target} VP+1 VP available`);
+  expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. +1 VP available: pay the Tribute (1 VP).`);
   useAgePay.setState({ era: null });
   act(() => chip.click());
   expect(useAgePay.getState().era).toBe(2);
@@ -182,6 +182,19 @@ it('says "1 point ready" beside your VP only while an Age card can be paid, and 
   // Once the payment is ordered the call is answered: the chip goes.
   act(() => useGame.setState({ orders: [payAgeCard([], 2)] }));
   expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
+});
+
+it('adds a one-time faction act to the VP available and opens the bigger reward first (issue 2107)', () => {
+  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
+  view.players.find((p) => p.id === view.me)!.faction = 'Russia';
+  view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 22, improvements: 22, strategic_deposits: 0, blocker: null } };
+  act(() => useGame.setState({ views: [view], goalDialog: null }));
+  act(() => root.render(<TopBar />));
+  const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
+  expect(chip.querySelector('em')?.textContent).toBe('+3 VP available');
+  expect(chip.title).toBe('You can enact Scorched Earth (2 VP) and pay the Tribute (1 VP).');
+  act(() => chip.click());
+  expect(useGame.getState().goalDialog).toBe('ScorchedEarth');
 });
 
 it('names the newest open Age card and your count while nothing can be paid yet', () => {
@@ -195,11 +208,11 @@ it('names the newest open Age card and your count while nothing can be paid yet'
   expect(chip.getAttribute('aria-label')).toMatch(/card: .+\. Show the card$/);
 });
 
-it('says "2 points ready" for a later Age\'s card', () => {
+it('says "+2 VP available" for a later Age\'s card', () => {
   const view = withV2(structuredClone(useGame.getState().views![0]), { era: 6, scored: [2, 3, 4, 5], progress: { '6:0': [3, 3] } });
   act(() => useGame.setState({ views: [view] }));
   act(() => root.render(<TopBar />));
-  expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('2 points ready');
+  expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('+2 VP available');
 });
 
 it('shortens the narrowest phone Gold figure from 1,000 and never rounds up past the next unit', () => {

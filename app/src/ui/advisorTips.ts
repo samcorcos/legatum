@@ -22,14 +22,16 @@ import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
-import { ERA_COUNT, eraName } from '../data';
+import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
+import { pointsAvailable } from '../pointsAvailable';
+import { BROADCAST_OFFER_SLACK, closeToVictory } from '../goalDecision';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { card: 8, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { card: 8, goal: 20, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -630,6 +632,31 @@ function cardTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
     steps: [{ instruction: `${click(touch)} Pay on the ${card.age} card in the Victory race.`, target: { kind: 'control', name: 'ageCardPay', value: String(card.era) } }] };
 }
 
+/** What a one-time faction act that scores at once costs you, in one short sentence. */
+function actCost(v: PlayerView, action: 'Swarm' | 'Broadcast' | 'ScorchedEarth'): string {
+  if (action === 'ScorchedEarth') {
+    const n = v.actions?.scorched_earth?.improvements ?? 0;
+    return `It destroys all ${n} of your tile ${n === 1 ? 'improvement' : 'improvements'}.`;
+  }
+  return action === 'Broadcast' ? `Every rival gains ${RULES.signalFreeTechs} free technologies.` : `Your cities give up ${RULES.swarmPopulation} population.`;
+}
+
+/**
+ * A one-time faction act that scores VP at once is ready (Scorched Earth, the New Fire, Share the Learning): say so,
+ * with its cost, so the points are never missed (issue 2107). It stays available, so the tip does not press for now.
+ * Share the Learning waits for the turn its VP would win, the window the Hard plan uses.
+ */
+function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[]): Tip | null {
+  const act = pointsAvailable(v, orders).sources.find((s) => s.kind === 'goal');
+  if (act?.kind !== 'goal') return null;
+  // Sharing the Learning hands every rival free technologies: as with the turn's offer, only once it would win.
+  if (act.action === 'Broadcast' && !closeToVictory(v, act.vp, BROADCAST_OFFER_SLACK)) return null;
+  return { key: `goal:${act.action}`, kind: 'goal', title: `${points(act.vp)} ready to score`,
+    why: `You can ${act.title.charAt(0).toLowerCase()}${act.title.slice(1)} for ${points(act.vp)}, kept for good. ${actCost(v, act.action)}`,
+    detail: 'It stays ready: you can wait for the turn the points matter most.',
+    steps: [{ instruction: `${click(touch)} ${act.title}.`, target: { kind: 'control', name: 'goalAction' } }] };
+}
+
 /**
  * Around the next point, when it cannot simply be paid: a warning before paying while exposed, what an open card
  * still needs, and a reminder that prices rise when a new Age is close.
@@ -797,7 +824,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan), allyTip(view, touch, phone, orders, plan), aidTip(view, touch, phone, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan), allyTip(view, touch, phone, orders, plan), aidTip(view, touch, phone, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };

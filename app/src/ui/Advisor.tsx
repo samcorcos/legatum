@@ -111,6 +111,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'autoFire': return unitAction(/^Auto-fire from city/i, 'autoFire');
     case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
+    // A one-time faction act: its button in the faction goal, else the top bar's VP chip that opens it.
+    case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="point-ready"]');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     case 'build':

@@ -125,3 +125,39 @@ describe('the ring', () => {
     document.body.innerHTML = '';
   });
 });
+
+describe('a one-time faction act ready to score (issue 2107)', () => {
+  const scorched = (blocker: string | null = null) => {
+    const view = ageView({ progress: [{ era: 3, ready: false }] });
+    view.players.find((p) => p.id === view.me)!.faction = 'Russia';
+    view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 23, improvements: 23, strategic_deposits: 0, blocker } };
+    return view;
+  };
+
+  it('says the VP, the cost and that it can wait, and rings the act', () => {
+    const t = tip(scorched())!;
+    expect(t.id).toBe('tip:goal:ScorchedEarth');
+    expect(t.title).toBe('2 VP ready to score');
+    expect(t.why).toBe('You can enact Scorched Earth for 2 VP, kept for good. It destroys all 23 of your tile improvements.');
+    expect(t.detail).toBe('It stays ready: you can wait for the turn the points matter most.');
+    expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth.', target: { kind: 'control', name: 'goalAction' } }]);
+  });
+
+  it('is silent while blocked or once ordered, and is rationed', () => {
+    expect(tip(scorched('Needs 20 standing tile improvements'))?.id).not.toBe('tip:goal:ScorchedEarth');
+    expect(tip(scorched(), {}, [{ type: 'Action', action: { action: 'ScorchedEarth' } } as Order])?.id).not.toBe('tip:goal:ScorchedEarth');
+    const view = scorched();
+    expect(tip(view, { 'goal:ScorchedEarth': view.turn - 1, '#goal': 1 })).toBeNull();
+    expect(TIP_COOLDOWN.goal).toBe(20);
+  });
+
+  it('waits to suggest Share the Learning until its VP would win, since it gifts every rival technologies', () => {
+    const view = ageView({ progress: [{ era: 3, ready: false }] });
+    view.players.find((p) => p.id === view.me)!.faction = 'Athens';
+    view.actions = { ...view.actions, broadcast: { techs_each: 2, blocker: null, receivers: [] } };
+    expect(tip(view)?.id).not.toBe('tip:goal:Broadcast');
+    const mine = view.standings.find((x) => x.team === view.team)!;
+    mine.vp = mine.target - 2;
+    expect(tip(view)?.id).toBe('tip:goal:Broadcast');
+  });
+});
