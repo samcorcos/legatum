@@ -51,7 +51,7 @@ function Plate({ view, team, label, title, testId, children, dock, onLater, army
     {onLater && <button ref={later} type="button" className="m-ep-back" aria-label="Decide later" data-testid="plate-later" onClick={() => { onLater(); feel.select(); }}>
       <Icon name="ui-cross" size={18} />
     </button>}
-    <div className="m-rp-body m-ep-body">
+    <div className="m-vr-body m-ep-body">
       <header className="m-ep-hero m-war-hero">
         {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
         <div className="m-ep-title">
@@ -59,14 +59,14 @@ function Plate({ view, team, label, title, testId, children, dock, onLater, army
           <h1>{title}</h1>
         </div>
       </header>
-      {facts.length > 0 && <p className="m-rp-why">{facts.join(' · ')}</p>}
+      {facts.length > 0 && <p className="m-vr-why">{facts.join(' · ')}</p>}
       {children}
       {rows && <dl className="m-war-army" aria-label="Army points">
         <dt><Icon name="title-strongest-army" size={16} /> Army points</dt>
         {rows.map((r) => <dd key={r.name} className={r.you ? 'you' : undefined}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
       </dl>}
     </div>
-    <footer className="m-rp-dock"><div className="m-rp-dock-row">{dock}</div></footer>
+    <footer className="m-vr-dock"><div className="m-vr-dock-row">{dock}</div></footer>
   </section>;
 }
 
@@ -93,7 +93,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
       {t.offers.map((o) => <Row key={o.text} icon="ui-check" testId="war-alliance-offer">{o.text}{o.cost ? <>: <b className="m-neg">{o.cost}</b>.</> : '.'}</Row>)}
       {t.pledge && <Row icon="ui-check" testId="war-coalition-pledge">{t.pledge}</Row>}
     </ul>
-    {!ok && <p className="m-rp-why" data-testid="war-blocked">{unavailable}</p>}
+    {!ok && <p className="m-vr-why" data-testid="war-blocked">{unavailable}</p>}
   </Plate>;
 }
 
@@ -126,7 +126,7 @@ export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView;
       <Row icon="fortify">Ends only your war with {name}.{others ? ' Your other wars continue.' : ''}</Row>
       {offerForecast(proposal, view, accept).map((l) => <Row key={l.text} icon={l.icon ?? TONE_ICON[l.tone]} bad={l.tone === 'cost'}>{l.text}{/[.!?]$/.test(l.text) ? '' : '.'}</Row>)}
     </ul>
-    {accept?.blocked_reason && <p className="m-rp-why" data-testid="peace-blocked">Can’t accept now: {accept.blocked_reason}</p>}
+    {accept?.blocked_reason && <p className="m-vr-why" data-testid="peace-blocked">Can’t accept now: {accept.blocked_reason}</p>}
     <p className="m-mut m-offer-when">Answer by turn {proposal.respond_by}. Peace starts next turn.</p>
   </Plate>;
 }

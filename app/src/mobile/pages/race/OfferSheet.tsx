@@ -78,7 +78,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
           </li>)}
         </ul>
         <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>
-        {accept?.blocked_reason && <p className="m-rp-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
+        {accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <QueuedLine name={`${answered === accept ? (call ? 'Join' : 'Accept') : 'Decline'} ${name}`} testId="offer-queued" focus={just}

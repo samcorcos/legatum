@@ -49,14 +49,14 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   const face = (t: TeamId): Faction | undefined => (t === view.team ? view.players.find((p) => p.id === view.me)?.faction : empireMembers(view, t)[0]?.faction);
   return <section className="m-rpage m-deal" role="dialog" aria-label={`Deal with ${name}`} data-testid="deal-page" data-game-overlay="">
     <PageNav title={`Deal with ${name}`} onBack={onClose} backLabel="Close the deal" />
-    <div className="m-rp-body">
+    <div className="m-vr-body">
       <div className="m-chips m-dl-kinds" role="group" aria-label="Agreement">
         {kinds.map(({ kind: k, why }) => <button key={k} type="button" className={`m-chip${d.kind === k ? ' on' : ''}`} aria-pressed={d.kind === k} disabled={!!why}
           data-testid={`deal-kind-${k}`} onClick={() => { d.setKind(k); feel.select(); }}>
           <TreatyMark kind={k} size={16} />{treatyLabel(k)}
         </button>)}
       </div>
-      {whyLines.length > 0 && <p className="m-rp-why" data-testid="deal-kinds-why">{whyLines.join(' ')}</p>}
+      {whyLines.length > 0 && <p className="m-vr-why" data-testid="deal-kinds-why">{whyLines.join(' ')}</p>}
       {d.deals ? <>
         <Side title="You give" faction={face(view.team)} testId="deal-you-give" gold={Math.max(0, d.gold)} gpt={Math.max(0, d.gpt)} resources={d.ours} addable={d.ourAddable}
           onGold={d.gold < 0 ? null : (n) => d.setGold(n)} onGpt={d.gpt < 0 ? null : (n) => d.setGpt(n)} onResource={(r, n) => d.setResource(r, n)}
@@ -65,7 +65,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
         <Side title={`${name} gives`} faction={face(team)} testId="deal-they-give" gold={Math.max(0, -d.gold)} gpt={Math.max(0, -d.gpt)} resources={d.theirs} addable={d.theirAddable}
           onGold={d.gold > 0 ? null : (n) => d.setGold(-n)} onGpt={d.gpt > 0 ? null : (n) => d.setGpt(-n)} onResource={(r, n) => d.setResource(r, -n)}
           startGold={50} startGpt={5} />
-      </> : <p className="m-rp-why">Gold trades are off in this game.</p>}
+      </> : <p className="m-vr-why">Gold trades are off in this game.</p>}
       {d.kind && <div className="m-dl-explain">
         {definition && <p><b>{treatyLabel(d.kind)}:</b> {firstSentences(definition)}</p>}
         {d.kind === 'Peace' && d.action && !d.action.blocked_reason && <p data-testid="deal-peace-scope">Ends only your war with {name}.{otherWars ? ' Your other wars continue.' : ''}</p>}
@@ -74,18 +74,18 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
           {consequences.map((t) => <li key={t.text} className={t.tone}><span aria-hidden="true">{t.tone === 'cost' ? '−' : t.tone === 'gain' ? '+' : '·'}</span>{t.text}</li>)}
         </ul>}
       </div>}
-      {d.replaces && <p className="m-rp-why" data-testid="deal-replaces">{d.replaces}</p>}
+      {d.replaces && <p className="m-vr-why" data-testid="deal-replaces">{d.replaces}</p>}
     </div>
-    <footer className="m-rp-dock m-dl-dock">
+    <footer className="m-vr-dock m-dl-dock">
       {d.forecasts.map((f, i) => <p key={i} className={`m-dl-line ${f.error ? 'error' : f.tone}`} role={f.error ? 'alert' : undefined} data-testid="deal-forecast">{f.error ?? f.text}</p>)}
       {short ? <p className="m-dl-verdict no" role="status" data-testid="deal-verdict" data-verdict="short">{name} wants {d.price!.toLocaleString('en-US')} Gold from you; you have {d.freeGold.toLocaleString('en-US')}.</p>
         : verdict && <p className={`m-dl-verdict ${verdict.tone}`} role="status" data-testid="deal-verdict" data-verdict={verdict.tone === 'muted' ? undefined : verdict.tone}>
-          {verdict.tone === 'yes' && <Icon name="ui-check" size={14} className="m-rp-check" />}
+          {verdict.tone === 'yes' && <Icon name="ui-check" size={14} className="m-vr-check" />}
           {verdict.strong && <b>{verdict.strong} </b>}{verdict.text}
           {verdict.retry && <> <button type="button" className="m-link" onClick={d.retry}>Ask again</button></>}
         </p>}
-      {d.engineBlocked && !(atWar && whyLines.length && d.kind !== 'Peace') && <p className="m-rp-why" data-testid="deal-blocked">{d.engineBlocked}</p>}
-      <div className="m-rp-dock-row">
+      {d.engineBlocked && !(atWar && whyLines.length && d.kind !== 'Peace') && <p className="m-vr-why" data-testid="deal-blocked">{d.engineBlocked}</p>}
+      <div className="m-vr-dock-row">
         {d.deals && <button type="button" className={`m-btn grow${more ? ' pri' : ''}`} data-testid="deal-suggest" disabled={!canAsk} onClick={() => { d.takeIt(); feel.select(); }}>What would it take?</button>}
         <button type="button" className={`m-btn grow${more || short || d.answer === 'no' || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} onClick={offer}>Offer deal</button>
       </div>
@@ -102,7 +102,7 @@ function Side({ title, faction, testId, gold, gpt, resources, addable, onGold, o
 }) {
   const empty = gold <= 0 && gpt <= 0 && resources.length === 0;
   return <section className="m-dl-side" data-testid={testId} aria-label={title}>
-    <h2 className="m-rp-sec m-dl-head"><Portrait faction={faction} size={28} />{title}</h2>
+    <h2 className="m-vr-sec m-dl-head"><Portrait faction={faction} size={28} />{title}</h2>
     <ul className="m-rows">
       {gold > 0 && onGold && <Term label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} onChange={onGold} />}
       {gpt > 0 && onGpt && <Term label={`${title}: Gold a turn`} unit={`Gold a turn, ${GPT_DEAL_TURNS} turns`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} onChange={onGpt} />}

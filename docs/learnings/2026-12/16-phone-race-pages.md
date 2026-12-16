@@ -5,7 +5,7 @@
   fixture engine with `setup.deals = true` (`mobile/pages/race/EmpirePage.test.tsx`), not on that save. The turn-1 game
   has deals but nobody met.
 - **The global touch floor beats a row's `min-height`.** `touch.css` sets `min-height: 44px` on every button at a higher
-  specificity than one class, so `.m-rp-row { min-height: 62px }` silently became 44. Size tall rows by padding (40 px
+  specificity than one class, so `.m-vr-row { min-height: 62px }` silently became 44. Size tall rows by padding (40 px
   portrait + 2 × 11 px) instead of fighting the floor.
 - **A page over the map needs its own bottom-surface name.** The shell's `data-bottom` decides what the advisor line and
   map tools make room for; the race layer sets `race` (and its dock is measured for `--m-surface`), otherwise the
@@ -29,3 +29,8 @@
 - **"Their price" can be more Gold than you have.** The deal quote says what they would accept, not what you can pay;
   `dealDraft.ts` now exposes `price` and `overBudget` (against free Gold after queued orders), and the phone dock says
   "X wants 160 Gold from you; you have 120." instead of filling an offer that the Gold check then blocks.
+- **Phone page class prefixes are global, so give each page its own.** The race pages, the Research page (PR 2091)
+  and the game report (PR 2089) were built in parallel lanes and all used `.m-rp-*` (`-body`, `-dock`, `-nav`,
+  `-back`, `-meter`, `-wide`). Every stylesheet is global, so Research's narrow-screen `.m-rp-wide { display: none }`
+  and `.m-rp-dock .m-btn { min-width }` reached the race dock. The race pages now use `.m-vr-*`. Before naming a
+  new phone page's classes, grep `app/src/mobile` for the prefix. Research and the game report still share theirs.

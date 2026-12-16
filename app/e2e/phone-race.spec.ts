@@ -116,7 +116,7 @@ async function tapTop(page: Page, target: Locator) {
 /** Ink-filled controls that act. */
 const filled = (page: Page) => page.locator('.m-btn.pri:visible:not(:disabled), .m-next:visible:not(.quiet)').count();
 /** Nothing on the page is wider than the screen. */
-const sideways = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.m-rpage, .m-rp-body')].some((el) => el.scrollWidth > el.clientWidth + 1)
+const sideways = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.m-rpage, .m-vr-body')].some((el) => el.scrollWidth > el.clientWidth + 1)
   || document.documentElement.scrollWidth > innerWidth + 1);
 /** Nothing readable under 12 px. */
 const tiny = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.m-rpage *')].filter((el) => {
@@ -140,13 +140,13 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     // The phone page, never the desktop sheet or diplomacy dialog.
     await expect(page.locator('.game .panel.vp')).toHaveCount(0);
     await expect(page.getByTestId('diplomacy-takeover')).toHaveCount(0);
-    const rows = race.locator('.m-rp-team');
+    const rows = race.locator('.m-vr-team');
     expect(await rows.count()).toBeGreaterThanOrEqual(3);
-    await expect(race.locator('.m-rp-team.mine')).toHaveCount(1);
+    await expect(race.locator('.m-vr-team.mine')).toHaveCount(1);
     // Every row carries its VP as a number and (unless holding) as pips.
-    for (let i = 0; i < await rows.count(); i++) await expect(rows.nth(i).locator('.m-rp-vp')).toHaveText(/^\d+$/);
+    for (let i = 0; i < await rows.count(); i++) await expect(rows.nth(i).locator('.m-vr-vp')).toHaveText(/^\d+$/);
     // A relation badge wraps under a long name rather than being cut ("Switzerland · AI 2" at 320 px).
-    for (const row of await race.locator('.m-rp-row:has(.m-rp-rel)').all()) await inside(row.locator('.m-rp-rel'), row);
+    for (const row of await race.locator('.m-vr-row:has(.m-vr-rel)').all()) await inside(row.locator('.m-vr-rel'), row);
     expect(await sideways(page)).toBe(false);
     expect(await tiny(page)).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
@@ -174,7 +174,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     // A rival's row opens its page over the race.
     await tapTop(page, page.getByTestId('race-tab-race'));
     // An ally: its page has Give Gold, leaving the Alliance, and Declare War on your ally last.
-    const rival = race.locator('button.m-rp-row[data-rival-team]:has(.m-rp-rel.alliance)').first();
+    const rival = race.locator('button.m-vr-row[data-rival-team]:has(.m-vr-rel.alliance)').first();
     const team = await rival.getAttribute('data-rival-team');
     await tapTop(page, rival);
     const empire = page.getByTestId('empire-page');
@@ -193,7 +193,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await tiny(page)).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await shot(page, `empire-${size.width}`);
-    await empire.locator('.m-rp-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await empire.locator('.m-vr-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await shot(page, `empire-end-${size.width}`);
 
     // Give Gold opens in place with its forecast; queued, it is a line with its own Cancel.
@@ -213,7 +213,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await tapTop(page, page.getByTestId('empire-back'));
     await expect(empire).toHaveCount(0);
     await expect(race).toBeVisible();
-    await tapTop(page, race.locator('.m-rp-back'));
+    await tapTop(page, race.locator('.m-vr-back'));
     await expect(race).toHaveCount(0);
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
   });
@@ -223,7 +223,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await openLate(page);
     await tapTop(page, page.locator('.m-race'));
     const race = page.getByTestId('race-page');
-    await tapTop(page, race.locator('button.m-rp-row[data-rival-team]:has(.m-rp-rel.war)').first());
+    await tapTop(page, race.locator('button.m-vr-row[data-rival-team]:has(.m-vr-rel.war)').first());
     const empire = page.getByTestId('empire-page');
     await expect(empire).toBeVisible();
     await expect(page.getByTestId('empire-war')).toHaveCount(0);
@@ -240,7 +240,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await tiny(page)).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await shot(page, `deal-${size.width}`);
-    await tapTop(page, deal.locator('.m-rp-back'));
+    await tapTop(page, deal.locator('.m-vr-back'));
     await expect(deal).toHaveCount(0);
     await expect(empire).toBeVisible();
   });
@@ -252,10 +252,10 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     const race = page.getByTestId('race-page');
     await expect(race).toBeVisible();
     await expect(page.getByTestId('race-unmet-fold')).toBeVisible();
-    await expect(page.getByTestId('race-unmet-fold').locator('.m-rp-unknown')).toBeVisible();
+    await expect(page.getByTestId('race-unmet-fold').locator('.m-vr-unknown')).toBeVisible();
     await expect(race.locator('[data-rival-team]')).toHaveCount(0);
     // Only your own face is shown.
-    await expect(race.locator('.m-rp-race img.m-rp-portrait')).toHaveCount(1);
+    await expect(race.locator('.m-vr-race img.m-vr-portrait')).toHaveCount(1);
     expect(await sideways(page)).toBe(false);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await shot(page, `race-t1-${size.width}`);
@@ -274,13 +274,13 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await openStaged(page, staged());
     await tapTop(page, page.locator('.m-race'));
     const race = page.getByTestId('race-page');
-    for (const row of await race.locator('.m-rp-row:has(.m-rp-rel)').all()) await inside(row.locator('.m-rp-rel'), row);
+    for (const row of await race.locator('.m-vr-row:has(.m-vr-rel)').all()) await inside(row.locator('.m-vr-rel'), row);
     await tapTop(page, page.getByTestId('race-tab-deals'));
     await expect(page.getByTestId('race-deals')).toBeVisible();
     expect(await sideways(page)).toBe(false);
     await shot(page, `deals-on-${size.width}`);
     await tapTop(page, page.getByTestId('race-tab-race'));
-    await tapTop(page, race.locator('button.m-rp-row[data-rival-team]').first());
+    await tapTop(page, race.locator('button.m-vr-row[data-rival-team]').first());
     const empire = page.getByTestId('empire-page');
     await expect(empire).toBeVisible();
     await page.waitForTimeout(1500);
@@ -290,10 +290,10 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(empire.getByText('under Empires')).toHaveCount(0);
     await shot(page, `empire-deals-${size.width}`);
     // The back control stays in view however far the page scrolls.
-    await empire.locator('.m-rp-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await empire.locator('.m-vr-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await tapTop(page, page.getByTestId('empire-back'));
     await expect(empire).toHaveCount(0);
-    await tapTop(page, race.locator('button.m-rp-row[data-rival-team]').first());
+    await tapTop(page, race.locator('button.m-vr-row[data-rival-team]').first());
     // Give Gold open: its Give button is the one filled action; Make a deal steps back.
     const open = page.getByTestId('give-gold-open');
     expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -312,7 +312,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(deal.getByTestId('deal-kind-Peace')).toHaveCount(0);
     await tapTop(page, deal.getByTestId('deal-kind-Alliance'));
     await page.waitForTimeout(2000);
-    const uncut = () => deal.locator('.m-rp-dock-row .m-btn').evaluateAll((bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth));
+    const uncut = () => deal.locator('.m-vr-dock-row .m-btn').evaluateAll((bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth));
     expect(await uncut()).toBe(true);
     // Their price above your free Gold: said in red, and What would it take? is neither filled nor tappable.
     if (await deal.locator('[data-verdict="short"]').count()) {
@@ -326,7 +326,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await tapTop(page, deal.getByTestId('deal-you-give-add-gold'));
     expect(await uncut()).toBe(true);
     await shot(page, `deal-gold-${size.width}`);
-    await tapTop(page, deal.locator('.m-rp-back'));
+    await tapTop(page, deal.locator('.m-vr-back'));
     // Declare War: the plate says where you stand.
     await tapTop(page, page.getByTestId('empire-declare-war'));
     const plate = page.getByTestId('war-plate');
@@ -344,7 +344,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
       s.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'OpenBorders', created_turn: STAGED, respond_by: STAGED + 1, relation_version: 0 }];
     }));
     await tapTop(page, page.locator('.m-race'));
-    await tapTop(page, page.getByTestId('race-page').locator('button.m-rp-row[data-rival-team]').first());
+    await tapTop(page, page.getByTestId('race-page').locator('button.m-vr-row[data-rival-team]').first());
     const empire = page.getByTestId('empire-page');
     await expect(page.getByTestId('empire-offer')).toBeVisible();
     // The offer on the page says what to do; nothing names a desktop place, and the dock adds no second reason.
@@ -389,7 +389,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await tapTop(page, page.getByTestId('plate-later'));
     await expect(plate).toHaveCount(0);
     await tapTop(page, page.locator('.m-race'));
-    await tapTop(page, page.getByTestId('race-page').locator('button.m-rp-row[data-rival-team]').first());
+    await tapTop(page, page.getByTestId('race-page').locator('button.m-vr-row[data-rival-team]').first());
     await expect(page.getByTestId('empire-offer')).toContainText('offers Peace');
     // Their offer is the page's one action: Make a deal waits, and the dock adds no second reason.
     await expect(page.getByTestId('make-deal')).toBeDisabled();
@@ -400,7 +400,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     test.setTimeout(160_000);
     await openStaged(page, staged(atWar));
     await tapTop(page, page.locator('.m-race'));
-    await tapTop(page, page.getByTestId('race-page').locator('button.m-rp-row[data-rival-team]').first());
+    await tapTop(page, page.getByTestId('race-page').locator('button.m-vr-row[data-rival-team]').first());
     await tapTop(page, page.getByTestId('make-deal'));
     const deal = page.getByTestId('deal-page');
     await expect(deal).toBeVisible();
@@ -429,10 +429,10 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(race).toBeVisible();
     // On the page: "Tap <empire>." and the ring on that row; the page's foot clears the card.
     await expect(card).toContainText(/Tap [^,]+\.Got it/);
-    const row = race.locator('.m-rp-row[data-rival-team]').filter({ has: page.locator('.m-rp-name', { hasText: ((await card.textContent())!.match(/Talk to (.+?)Open Diplomacy/) ?? [])[1] ?? '' }) }).first();
+    const row = race.locator('.m-vr-row[data-rival-team]').filter({ has: page.locator('.m-vr-name', { hasText: ((await card.textContent())!.match(/Talk to (.+?)Open Diplomacy/) ?? [])[1] ?? '' }) }).first();
     await row.scrollIntoViewIfNeeded();
     await ringedOn(page, row);
-    expect(await race.locator('.m-rp-body').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('132px');
+    expect(await race.locator('.m-vr-body').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('132px');
     await shot(page, `advisor-race-${size.width}`);
     await tapTop(page, row);
     await expect(page.getByTestId('empire-page')).toBeVisible();
