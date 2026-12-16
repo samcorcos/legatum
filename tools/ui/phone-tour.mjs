@@ -90,12 +90,12 @@ for (const size of SIZES) {
     const { context, page } = await ctxFor(size, { fn: () => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: [] })) });
     await page.goto('/?client=wasm&mobile=1');
     await shot(page, size, '00-title');
-    await page.getByRole('button', { name: /^Single Player/ }).tap();
+    // The phone-native setup (mobile/pregame/SoloSetup.tsx): New game on the title, the seed under More options.
+    await page.getByRole('button', { name: /^New game/ }).tap();
     await page.waitForTimeout(800);
     await shot(page, size, '01-setup');
-    await step(size, 'picker', async () => { await page.locator('[data-testid="phone-seats"] button').first().tap({ timeout: 3000 }); await page.waitForTimeout(800); await shot(page, size, '02-picker'); await escape(page); await tapIf(page.getByRole('button', { name: /^(Back|Close)$/ })); });
-    const details = page.locator('details.lobby-advanced');
-    if (!(await details.evaluate((d) => d.open))) await details.locator('> summary').tap();
+    await step(size, 'picker', async () => { await page.getByTestId('setup-change').tap({ timeout: 3000 }); await page.waitForTimeout(800); await shot(page, size, '02-picker'); await page.getByRole('button', { name: 'Back' }).tap(); });
+    await page.getByTestId('setup-more').tap();
     await page.getByLabel('Map seed', { exact: true }).fill('424242');
     await page.getByRole('button', { name: /^Start game/ }).tap();
     await page.locator('.m-shell').waitFor({ timeout: 90_000 });
@@ -222,7 +222,9 @@ for (const size of SIZES) {
   if (PHASES.includes('pre')) await step(size, 'pregame', async () => {
     const { context, page } = await ctxFor(size);
     await page.goto('/?client=wasm&mobile=1');
-    await step(size, 'mp', async () => { await page.getByRole('button', { name: /^Multiplayer/ }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '80-multiplayer'); await page.goBack().catch(() => {}); });
+    await step(size, 'mp', async () => { await page.getByRole('button', { name: /^Multiplayer/ }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '80-multiplayer'); await page.getByTestId('page-back').tap(); });
+    await step(size, 'title settings', async () => { await page.getByRole('button', { name: 'Settings' }).tap({ timeout: 5000 }); await page.waitForTimeout(600); await shot(page, size, '81-settings'); await page.getByTestId('page-back').tap(); });
+    await step(size, 'title guide', async () => { await page.getByRole('button', { name: 'How to Play' }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '82-guide'); await page.getByTestId('page-back').tap(); });
     await context.close();
   });
 }

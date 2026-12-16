@@ -186,6 +186,7 @@ mod tests {
     fn celtic_sack_destroys_the_site_and_its_held_points() {
         let mut s = test_game(&[(Faction::Athens, 0), (Faction::Celts, 1)]);
         let id = found(&mut s, P0, at(5, 5));
+        s.cities.get_mut(&id).unwrap().original_capital = false;
         found(&mut s, P1, at(12, 12));
         s.cities
             .get_mut(&id)

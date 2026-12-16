@@ -8,7 +8,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const 
 const files = walk(SRC).filter((f) => !f.includes('/wasm-pkg/'));
 
 /** Shared primitives and view-model modules under ui/ that the phone layer may use. Panels are never on this list. */
-const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph', 'TallyMarks', 'goalText', 'productionChoices', 'advisorModel', 'ageCard/payDialog', 'guideState']);
+const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph', 'TallyMarks', 'goalText', 'productionChoices', 'advisorModel', 'ageCard/payDialog', 'useReducedMotion', 'guideState']);
 /** Pure moment models under celebrate/ (no JSX, no stylesheet) that the phone's moment plates read. The takeovers are never on it. */
 const SHARED_CELEBRATE = new Set(['moments', 'momentActions', 'momentFilms', 'filmManifest', 'eraArt', 'eraCinematic', 'eraUp', 'scoreCheckCards', 'greetings', 'naming', 'unitIntroModel']);
 
@@ -34,4 +34,4 @@ describe('phone-native boundary', () => {
     expect(hooks).toBeLessThanOrEqual(HOOK_CEILING);
   });
 });
-const CSS_CEILING = 73, HOOK_CEILING = 36;
+const CSS_CEILING = 73, HOOK_CEILING = 35;

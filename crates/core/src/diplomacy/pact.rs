@@ -653,15 +653,28 @@ mod tests {
         state
     }
 
-    /// VP that stays put: sacked capitals score 1 each for the rest of the game.
+    /// VP that stays put: banked World Age cards (eras 2..7 score 1 VP each).
     fn give_vp(state: &mut GameState, p: PlayerId, n: u32) {
-        for i in 0..n {
-            let id = crate::CityId(900 + 10 * u32::from(p.0) + i);
-            state
-                .player_mut(p)
-                .capitals_sacked
-                .push((id, "Sacked".into()));
+        let eras = &mut state.player_mut(p).eras;
+        let mut added = 0;
+        for era in 2..crate::objectives::TWO_VP_FROM_ERA {
+            if added >= n {
+                break;
+            }
+            if eras.get(&era).and_then(|r| r.scored).is_some() {
+                continue;
+            }
+            eras.insert(
+                era,
+                crate::objectives::EraRecord {
+                    entered: 1,
+                    base: Default::default(),
+                    scored: Some(crate::objectives::EraScore { turn: 1, slot: 0 }),
+                },
+            );
+            added += 1;
         }
+        assert_eq!(added, n, "not enough 1-VP era slots for give_vp({n})");
     }
 
     fn team(p: PlayerId) -> TeamId {
