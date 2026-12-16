@@ -969,10 +969,26 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
-    (Faction::Inca, "unit_preservation", 135),
+    // Hard Inca (#1490/#2063): siege close-out, wide expansion, econ/sci conversion, frontier Walls.
+    (Faction::Inca, "conquest_min_cities", 3),
+    (Faction::Inca, "opening_chain_turn", 75),
+    (Faction::Inca, "settler_chain", 1),
+    (Faction::Inca, "settler_chain_priority", 1200),
+    (Faction::Inca, "settler_open_cities", 7),
+    (Faction::Inca, "settler_max_site_distance", 8),
+    (Faction::Inca, "production_building_percent", 120),
+    (Faction::Inca, "production_military_percent", 115),
+    (Faction::Inca, "research_science_percent", 120),
+    (Faction::Inca, "research_economy_percent", 115),
+    (Faction::Inca, "storm_forecast", 2),
+    (Faction::Inca, "war_siege", 180),
+    (Faction::Inca, "chain_press", 1),
+    (Faction::Inca, "open_followup", 1),
+    (Faction::Inca, "walled_prize", 1),
+    (Faction::Inca, "recover_hp", 45),
+    (Faction::Inca, "unit_preservation", 110),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
-    (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "second_front_temperament", -20),
     (Faction::Rome, "walls_near_enemy_bonus", 200),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 125),
@@ -2826,6 +2842,54 @@ mod tests {
         let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
+        assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn hard_inca_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+        use crate::scripted::ScriptedBrain;
+        use legatum_core::PlayerId;
+
+        let shared = DecisionParams::default();
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let brain = ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), difficulty);
+            assert_eq!(brain.base, Knobs::for_faction(Faction::Inca));
+            let d = brain.planner_decisions();
+            assert_eq!(d, shared, "{difficulty:?} Inca should keep shared defaults");
+        }
+
+        let hard =
+            ScriptedBrain::with_difficulty(Faction::Inca, 1, PlayerId(0), AiDifficulty::Hard);
+        assert_eq!(hard.base, Knobs::for_faction(Faction::Inca));
+        let hd = hard.planner_decisions();
+        assert_eq!(hd.conquest_min_cities, 3);
+        assert_eq!(hd.opening_chain_turn, 75);
+        assert_eq!(hd.settler_chain, 1);
+        assert_eq!(hd.settler_chain_priority, 1200);
+        assert_eq!(hd.settler_open_cities, 7);
+        assert_eq!(hd.settler_max_site_distance, 8);
+        assert_eq!(hd.production_building_percent, 120);
+        assert_eq!(hd.production_military_percent, 115);
+        assert_eq!(hd.research_science_percent, 120);
+        assert_eq!(hd.research_economy_percent, 115);
+        assert_eq!(hd.storm_forecast, 2);
+        assert_eq!(hd.war_siege, 180);
+        assert_eq!(hd.chain_press, 1);
+        assert_eq!(hd.open_followup, 1);
+        assert_eq!(hd.walled_prize, 1);
+        assert_eq!(hd.recover_hp, 45);
+        assert_eq!(hd.unit_preservation, 110);
+        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.second_front_temperament, -20);
+
+        let params: AiParams = serde_json::from_str(
+            r#"{"schema":1,"name":"inca-override","faction_overrides":{"Inca":{"war_siege":0,"second_front_temperament":0}}}"#,
+        )
+        .unwrap();
+        let over = params.decisions_for(Faction::Inca, AiDifficulty::Hard);
+        assert_eq!(over.war_siege, 0);
+        assert_eq!(over.second_front_temperament, 0);
+        assert_eq!(over.storm_forecast, 2);
         assert_eq!(over.walls_near_enemy_bonus, 150);
     }
 }
