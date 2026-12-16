@@ -1,0 +1,24 @@
+// Engraved line icons for the phone's menu rows and medallion: ink strokes on a 24 px grid, coloured by the control.
+const PATHS = {
+  menu: 'M5 7.5h14M5 12h14M5 16.5h14',
+  settings: 'M10.3 2.5h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.6.5v3.4l-2.6.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.5 2.6h-3.4l-.5-2.6-1.6-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.6-2.6-.5v-3.4l2.6-.5.7-1.6-1.5-2.2 2.4-2.4 2.2 1.5 1.6-.7zM12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 1 0 0-6.4z',
+  guide: 'M12 6.5C10 5 7.5 4.5 4.5 4.8v13c3-.3 5.5.2 7.5 1.7 2-1.5 4.5-2 7.5-1.7v-13c-3-.3-5.5.2-7.5 1.7zM12 6.5v13',
+  earlier: 'M5.5 8.5A7.5 7.5 0 1 1 4.5 12.5M5.5 4v4.5H10M12 8v4.5l3 2',
+  save: 'M12 4v10M8 10l4 4 4-4M5 15.5v4h14v-4',
+  load: 'M12 15V5M8 9l4-4 4 4M5 15.5v4h14v-4',
+  history: 'M7 3.5h8l3 3v14H7zM15 3.5v3h3M10 11h5M10 14h5M10 17h3',
+  account: 'M12 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM4.5 20c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+  exit: 'M14 4.5H6v15h8M10.5 12H20M16.5 8.5 20 12l-3.5 3.5',
+  listed: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17zM3.5 12h17M12 3.5c-2.5 2.5-3.5 5.3-3.5 8.5s1 6 3.5 8.5c2.5-2.5 3.5-5.3 3.5-8.5s-1-6-3.5-8.5z',
+} as const;
+
+export type LineIconName = keyof typeof PATHS;
+
+export function LineIcon({ name, size = 20 }: { name: LineIconName; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
+      <path d={PATHS[name]} fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 2.6 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

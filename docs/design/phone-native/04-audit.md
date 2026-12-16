@@ -57,7 +57,7 @@ Severity: **blocker** (the user would stop using it), **major** (reads as deskto
 
 Ordered by how often a player meets the screen, each its own issue and pull request:
 
-1. **Menu sheet** (increment 4, rest): spec section 13, replacing the popover; Cities as a row with a count, opening a phone cities list.
+1. **Menu sheet** (increment 4, rest; built 2026-12-16, issue 2047, `app/src/mobile/sheets/MenuSheet.tsx`): spec section 13, replacing the popover; Cities is a row with a count. It still opens the desktop cities panel (`citiesOpen`); a phone cities list is left to the city increment.
 2. **Promotion tray and unit page** (increment 3): the promotion choice as a tray, never a modal over the map; More as a phone unit page of icon-and-number stats.
 3. **City tray and city page** (increment 2).
 4. **Research page** (increment 5): one header line, no `+` boxes, the queue as the dock.

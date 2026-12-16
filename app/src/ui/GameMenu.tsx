@@ -54,6 +54,28 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
 }
 
 
+/** The active-play clock feeds each turn's recorded play time (store.ts) and the post-game report; whichever menu the
+ * game screen shows runs it (this one, or the phone shell's menu sheet), and shows none of it. */
+export function useActivePlayClock() {
+  const kind = useGame((s) => s.client?.kind);
+  const playClock = useRef<ReturnType<typeof startActivePlayClock> | null>(null);
+  const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
+    ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
+  const onlineConnected = useGame((s) => s.net?.conn === 'open');
+  useEffect(() => {
+    if (kind === 'remote' && !onlineKey) return;
+    const clock = startActivePlayClock(onlineKey);
+    playClock.current = clock;
+    return () => {
+      clock.dispose();
+      playClock.current = null;
+    };
+  }, [kind, onlineKey]);
+  useEffect(() => {
+    if (onlineKey) playClock.current?.setPlaying(onlineConnected);
+  }, [onlineKey, onlineConnected]);
+}
+
 export function GameMenu() {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -62,7 +84,6 @@ export function GameMenu() {
   const { session, syncState } = useAccount();
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const playClock = useRef<ReturnType<typeof startActivePlayClock> | null>(null);
   const loadSave = useGame((s) => s.loadSave);
   const set = useGame((s) => s.set);
   const goto = useGame((s) => s.goto);
@@ -78,22 +99,7 @@ export function GameMenu() {
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const inOnlineGame = useGame((s) => s.client?.kind === 'remote' || s.net !== null);
   const phone = usePhoneLayout();
-  const onlineKey = useGame((s) => s.client instanceof RemoteClient && s.client.gameId !== null
-    ? onlinePlayTimeKey(s.client.gameId, s.client.seat) : undefined);
-  const onlineConnected = useGame((s) => s.net?.conn === 'open');
-  // The active-play clock feeds each turn's recorded play time (store.ts) and the post-game report; the menu shows none of it.
-  useEffect(() => {
-    if (kind === 'remote' && !onlineKey) return;
-    const clock = startActivePlayClock(onlineKey);
-    playClock.current = clock;
-    return () => {
-      clock.dispose();
-      playClock.current = null;
-    };
-  }, [kind, onlineKey]);
-  useEffect(() => {
-    if (onlineKey) playClock.current?.setPlaying(onlineConnected);
-  }, [onlineKey, onlineConnected]);
+  useActivePlayClock();
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {

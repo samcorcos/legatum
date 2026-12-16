@@ -1,13 +1,13 @@
 // The bridge to screens the phone shell has not rebuilt yet. This is the ONLY file under mobile/ that may import
 // the game's older panels (mobile/boundary.test.ts enforces it). Each increment of docs/design/phone-native/03-plan.md
 // replaces something here with a phone-native part and deletes the import; the file goes when nothing is left.
-import { memo, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { itemName } from '../data';
 import { Minimap } from '../map/Minimap';
-import { useGame } from '../store';
+import { currentCampaign, useGame } from '../store';
 import { confirmEndTurn } from '../turnReady';
 import type { PlayerView, UnitView } from '../types';
 import { useAdvisor } from '../ui/advisorModel';
@@ -15,7 +15,9 @@ import { AirWing } from '../ui/AirWing';
 import { CityPanel } from '../ui/CityPanel';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
-import { GameMenu } from '../ui/GameMenu';
+import { AccountDialog } from '../ui/AccountDialog';
+import { EarlierTurnDialog } from '../ui/EarlierTurnDialog';
+import { SettingsDialog } from '../ui/SettingsDialog';
 import { GoalActionRow } from '../ui/GoalActions';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
@@ -23,8 +25,17 @@ import { PingControl } from '../ui/PingControl';
 import { OnlineSeats } from '../ui/SeatBar';
 import { UnitPanel } from '../ui/UnitPanel';
 
-/** The menu medallion: the game's own menu button (it also runs the play clock) until the phone menu sheet exists. */
-export const LegacyMenu = memo(GameMenu);
+/** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
+export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
+export { openGuide } from '../ui/guideState';
+
+/** The dialogs a menu row still opens: Settings, Account and Load an earlier turn (increment 8 makes them pages). */
+export function LegacyMenuDialog({ which, onClose }: { which: 'settings' | 'account' | 'earlier'; onClose: () => void }) {
+  const turn = useGame((s) => s.views?.[s.seat]?.turn);
+  if (which === 'settings') return <SettingsDialog onClose={onClose} />;
+  if (which === 'account') return <AccountDialog onClose={onClose} />;
+  return turn === undefined ? null : <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={onClose} />;
+}
 
 /** Faction readouts that used to sit in the top bar (Egypt's tomb, Switzerland's reserve), as small plaques on the supply rail. */
 export function LegacyReadouts({ view }: { view: PlayerView }) {

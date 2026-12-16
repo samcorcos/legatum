@@ -41,10 +41,9 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
   .m-tiny { display: inline; }
 }
 
-/* The menu medallion wraps the game's menu until the phone menu sheet replaces it (increment 4). */
+/* The menu medallion opens the menu sheet (mobile/sheets/MenuSheet.tsx). */
 .m-menu-slot { position: relative; width: 40px; height: 40px; flex: none; }
-.m-menu-slot .icon-btn { width: 40px; height: 40px; min-width: 0; border-radius: 50%; border: 1px solid var(--ink); background: var(--m-paper); color: var(--ink); display: grid; place-items: center; padding: 0;
-  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule), var(--m-float); }
+.m-top .m-menu { position: relative; }
 
 /* Supply rail and alarm */
 .m-rail { position: absolute; z-index: 19; left: 8px; top: calc(var(--m-top) + 50px); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; pointer-events: none; }
@@ -197,3 +196,21 @@ div.m-row { cursor: default; }
 .m-legacy-extras { margin: 4px 0; border-top: 1px solid var(--rule); font-size: 14px; }
 .m-legacy-extras ul { list-style: none; margin: 0; padding: 0; }
 .m-legacy-extras button { min-height: 44px; }
+
+/* Menu sheet: your people at its head, then rows. No filled button; leaving is a quiet row last. */
+.m-sheet.m-menu-sheet { max-height: 88%; }
+.m-menu-head { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.m-menu-portrait { width: 52px; height: 52px; flex: none; border-radius: 50%; object-fit: cover; object-position: top; background: var(--panel-3); box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--rule-2); }
+.m-menu-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m-menu-who h2 { font: 600 26px/1 var(--display); margin: 0 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-menu-who .m-mut { overflow: hidden; text-overflow: ellipsis; }
+.m-menu-head .m-x { align-self: flex-start; margin-top: -4px; }
+.m-row-val { flex: none; font: 700 15px var(--sans); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+.m-menu-sheet .m-row.quiet .m-row-line { color: var(--ink-2); }
+.m-menu-sheet .m-row.quiet b { font-weight: 600; }
+.m-menu-sheet .m-row.quiet .m-emblem { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule-2); }
+.m-menu-sheet .m-row.armed .m-row-line, .m-menu-sheet .m-row.armed .m-emblem { color: var(--accent); }
+.m-menu-sheet .m-row.armed .m-emblem { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.m-menu-more > .m-rows > li + li { border-top: 1px solid var(--rule); }
+.m-menu-more > .m-rows > li:not(:first-child) .m-row { padding-left: 24px; }
+.m-menu-state { margin: 0 0 8px 74px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
