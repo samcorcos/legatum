@@ -335,7 +335,8 @@ export function GameScreen() {
       <MemoTurnFailureDialog />
       <MemoEraNotice />
       <MemoTechPanel />
-      <MemoCitiesOverview />
+      {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
+      {!mobile && <MemoCitiesOverview />}
       <MemoGameOver />
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}
