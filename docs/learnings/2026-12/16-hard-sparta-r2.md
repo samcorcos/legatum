@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-16
 - **Issue / PR:** Closes #2011, PR #2014 (`gemini/hard-sparta-r3`)
-- **Scope:** Hard Sparta only; zero `crates/core` edits; `-2` net lines in `crates/ai/` (`+133 / -135`); Easy/Normal and non-Sparta lobbies bit-identical.
+- **Scope:** Hard Sparta only; zero `crates/core` edits; `-4` net production lines in `crates/ai/` (`+131 / -135`, plus `+28` regression test lines in `goal_sparta_wild_tests.rs`); Easy/Normal and non-Sparta lobbies bit-identical.
 
 ## Diagnosis
 
@@ -11,15 +11,15 @@ Following the post-#2006 1,024-game 6-player FFA census (`49736096152`), Hard Sp
 1. **Whole-army veteran recall bug (`goal_sparta_wild.rs::gather_veterans`):** Once `retire_window` opened, `gather_veterans()` iterated over *every* Level-2+ veteran in the empire without limiting to `need`, pulling Sparta's entire veteran army off the frontlines and issuing `Order::SkipUnit` at Agoge cities.
 2. **Wasting +50%-taxed Production on 3rd/4th Settlers (`params.rs`):** Under `FactionRule::SpartaPremium`, Settlers and non-military buildings pay +50% Production, whereas military units and war buildings (Agoge, Walls) pay normal cost. Training 4 taxed Settlers starved Sparta's early conquest window, whereas conquering enemy cities yields pre-built Population and buildings at zero tax.
 3. **Under-used Agoge Level-2 hubs & opening walled-target stalls (`goal_sparta_wild.rs`, `rome_finish.rs`, `rome_second_war.rs`, `production.rs`):** Every Spartan military unit trained in an Agoge city spawns at Level 2 (+20% strength), yet Hard Sparta only built one Agoge and dropped its training bonus after completing the goal. Meanwhile, Hard Sparta was excluded from Rome's walled-opening no-siege peace (`rome_walled_no_siege_peace`), early T25 `rome_second_war` pivot, `rome_siege_covers`, and early Gold melee buys (`buy_rome_melee`).
-4. **2nd-front discipline & `win_plan` parity (`params.rs`, `search/win_plan.rs`, `goal_actions.rs`):** Sparta was missing `second_front_temperament = -50`, `dogpile_peace`, `use_fresh_mil`, and earlier `retire_window` closing (`net + 1 >= target || turn >= 165`).
+4. **2nd-front discipline & `win_plan` parity (`params.rs`, `search/win_plan.rs`, `goal_actions.rs`):** Sparta was missing `second_front_temperament = -50`, `use_fresh_mil` in `win_plan.rs` (`dogpile_peace` already includes Sparta on `master`), and earlier `retire_window` closing (`net + 1 >= target || turn >= 165`).
 
 ## Changes
 
-- **`goal_sparta_wild.rs`:** Build Agoges in Hard Sparta's top 2 Production hubs (`650`/`420`) with permanent `+220` training bonus; fix `gather_veterans()` to sort by `(distance, level, hp, id)` and recall only the `need` closest veterans on Hard (Easy/Normal unchanged).
+- **`goal_sparta_wild.rs`:** Build Agoges in Hard Sparta's top 2 Production hubs (`650`/`420`) with permanent `+220` training bonus; fix `gather_veterans()` on Hard only to sort by `(distance, level, hp, id)` and recall only the `need` closest veterans (Easy/Normal traversal order and lapse behavior unchanged, covered by `gather_veterans_sort_and_limit_are_hard_only`).
 - **`goal_actions.rs`:** Hard Sparta `retire_window`/`retire_units` opens at `net + 1 >= target || turn >= 165` and allows closing retirement under threat when `net >= target`.
 - **`rome_finish.rs`, `rome_second_war.rs`, `production.rs`:** Extend `rome_walled_no_siege_peace`, T25+ `rome_second_war` pivot, `rome_siege_covers`, `rome_market_pivot`, and early Gold melee buys (`buy_rome_melee`) to Hard Sparta (`sparta_rome_opening > 0`).
-- **`params.rs` & `search/win_plan.rs`:** Set `HARD_SPARTA_BASE_KNOBS = (72, 68, 95, 100, 52)` and conquest-first Hard Sparta decisions (`settler_open_cities = 2`, `production_settler_percent = 65`, `army_war_extra = 3`, `second_front_temperament = -50`, `walls_near_enemy_bonus = 200`, `unit_preservation = 135`, `veteran_value_percent = 70`, `storm_forecast = 2`, `war_siege = 180`, `surplus_purchase_percent = 240`, `peace_credibility = 450`, `chivalry_bias = 120`, `feudalism_bias = 140`, `industry_tech_bonus = 140`, `research_economy_percent = 120`, `research_science_percent = 125`, `chain_press = 1`, `open_followup = 1`, `walled_prize = 1`, `escort_home_distance = 0`); add `Faction::Sparta` to `dogpile_peace` and `use_fresh_mil`.
-- **Line-budget compaction (`rome_finish.rs`, `rome_opening.rs`, `rome_second_war.rs`):** Reused existing `open_at` helper and tightened comments/expressions with zero behavioral change to bring `crates/ai/` to `-2` net lines.
+- **`params.rs` & `search/win_plan.rs`:** Set `HARD_SPARTA_BASE_KNOBS = (72, 68, 95, 100, 52)` and conquest-first Hard Sparta decisions (`settler_open_cities = 2`, `production_settler_percent = 65`, `army_war_extra = 3`, `second_front_temperament = -50`, `walls_near_enemy_bonus = 200`, `unit_preservation = 135`, `veteran_value_percent = 70`, `storm_forecast = 2`, `war_siege = 180`, `surplus_purchase_percent = 240`, `peace_credibility = 450`, `chivalry_bias = 120`, `feudalism_bias = 140`, `industry_tech_bonus = 140`, `research_economy_percent = 120`, `research_science_percent = 125`, `chain_press = 1`, `open_followup = 1`, `walled_prize = 1`, `escort_home_distance = 0`); add `Faction::Sparta` to `use_fresh_mil` (`dogpile_peace` already includes Sparta on `master`).
+- **Line-budget compaction (`rome_finish.rs`, `rome_opening.rs`, `rome_second_war.rs`):** Reused existing `open_at` helper and tightened comments/expressions with zero behavioral change to bring `crates/ai/` production code to `-4` net lines.
 
 ## Verification
 

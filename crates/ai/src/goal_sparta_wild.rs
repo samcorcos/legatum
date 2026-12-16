@@ -145,17 +145,13 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.level >= r.level && u.kind != legatum_core::UnitKind::Scout)
             .collect();
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
         if need == 0
             || veterans.len() < need
-            || !goal_actions::retire_window(
-                self.view(),
-                self.decisions.goal_open_end > 0,
-                self.difficulty == legatum_core::AiDifficulty::Hard,
-            )
+            || !goal_actions::retire_window(self.view(), self.decisions.goal_open_end > 0, hard)
         {
             return;
         }
-        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
         if shrines.is_empty() {
             return;
@@ -172,9 +168,11 @@ impl Planner<'_> {
                 Some(((u.pos.distance(to), u.level, u.hp, u.id), u, to))
             })
             .collect();
-        chosen.sort_by_key(|(k, _, _)| *k);
-        let limit = if hard { need } else { chosen.len() };
-        for (_, u, to) in chosen.into_iter().take(limit) {
+        if hard {
+            chosen.sort_by_key(|(k, _, _)| *k);
+            chosen.truncate(need);
+        }
+        for (_, u, to) in chosen {
             if to == u.pos {
                 self.mil_dest.insert(to);
                 self.unit_order(u.id, Order::SkipUnit { unit: u.id });

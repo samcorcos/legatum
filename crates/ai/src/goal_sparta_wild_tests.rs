@@ -236,6 +236,35 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
 }
 
 #[test]
+fn gather_veterans_sort_and_limit_are_hard_only() {
+    let mut v = sparta(70, 15, 17, 0, &[4, 4, 4, 4]);
+    for (i, u) in v.units.iter_mut().filter(|u| u.level >= 4).enumerate() {
+        u.pos = off(3, 10 - i as i32);
+    }
+    let ordered_units = |orders: &[Order]| -> Vec<u32> {
+        orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::MoveUnit { unit, .. }
+                | Order::MoveUnitPath { unit, .. }
+                | Order::SkipUnit { unit } => Some(unit.0),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut normal = planner(&v);
+    normal.gather_veterans();
+    assert_eq!(ordered_units(&normal.orders), vec![10, 11, 12, 13]);
+    let easy =
+        crate::difficulty::lapse(normal.orders, legatum_core::AiDifficulty::Easy, 1, &v, &[]);
+    assert_eq!(ordered_units(&easy), vec![10, 11, 13]);
+    let mut hard = planner(&v);
+    hard.difficulty = legatum_core::AiDifficulty::Hard;
+    hard.gather_veterans();
+    assert_eq!(ordered_units(&hard.orders), vec![13, 12, 11]);
+}
+
+#[test]
 fn the_agoge_goes_in_one_city_once_a_third_of_the_game_is_gone_or_a_veteran_exists() {
     let agoge = ProductionItem::Building {
         building: BuildingKind::Agoge,
