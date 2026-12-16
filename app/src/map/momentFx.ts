@@ -102,6 +102,8 @@ export function buildPhases(b: Pick<FxBuild, 'wonder' | 'walls' | 'to'>) {
 /** When the moves and fights of the turn are over: the combat plan's last step, else the plain glide. */
 export function movesEnd(plan: CombatPlan | null | undefined, glideMs: number): number {
   if (!plan) return glideMs;
+  // Your fights queued after the moves (#2097): the turn's payoffs do not wait for them.
+  if (plan.queue) return plan.queue.start;
   let end = plan.volley;
   for (const steps of plan.moves.values()) for (const s of steps) end = Math.max(end, s.t1);
   return end;

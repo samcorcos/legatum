@@ -40,7 +40,8 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   useEffect(() => () => useLossesShown.setState({ shown: false }), []);
   if (!visible || !card?.losses || !report) return null;
   const close = () => setClosed(report);
-  const show = (at: NonNullable<Moment['at']>) => { feel.select(); useGame.getState().jumpTo(at, true); };
+  // A loss shown on the map replays its fight there (#2097 Part 2), when map animations are on.
+  const show = (at: NonNullable<Moment['at']>) => { feel.select(); const s = useGame.getState(); s.jumpTo(at, true); s.replayFight(at); };
   if (phone) {
     return <div className="losses-toast" role="status" data-testid="losses-toast">
       <button type="button" className="losses-toast-open" onClick={() => {

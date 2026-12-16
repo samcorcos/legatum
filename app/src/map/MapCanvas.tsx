@@ -63,7 +63,7 @@ import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { beatAt, captureTime, fxLive, fxUnits, glideMoveMotion, QUEUE_SAFE_FRAME, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -738,6 +738,55 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } else focusAnimation.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
+
+  // The engagement queue (#2097): each of your fights in turn, the camera gliding to one only when it is outside the
+  // central frame, and never again once the player drags, zooms or arms an order. Esc or a map click or drag skips
+  // what is left (the click still acts); Space never does, it skips a unit.
+  useEffect(() => {
+    const q = anim?.plan?.queue;
+    const canvas = canvasRef.current;
+    if (!anim || !q || q.skipped || still || !canvas) return;
+    let taken = !!q.replay, shown = -1, frameId = 0;
+    const skip = () => { taken = true; useGame.getState().skipFights(); };
+    const take = () => { taken = true; };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) skip(); };
+    const unsubscribe = useGame.subscribe((s, p) => { if (s.mode !== p.mode || s.focus !== p.focus) taken = true; });
+    const tick = () => {
+      if (useGame.getState().anim !== anim) return;
+      const t = observerAnimElapsedMs(anim, performance.now());
+      const k = beatAt(q, t);
+      if (!taken && k >= 0 && k !== shown) {
+        shown = k;
+        const r = canvas.getBoundingClientRect(), c = cam.current, p = q.beats[k].center;
+        const sx = (p.x - c.x) * c.zoom + r.width / 2, sy = (p.y - c.y) * c.zoom + r.height / 2;
+        const mx = r.width * (1 - QUEUE_SAFE_FRAME) / 2, my = r.height * (1 - QUEUE_SAFE_FRAME) / 2;
+        if (r.width && (sx < mx || sx > r.width - mx || sy < my || sy > r.height - my)) {
+          cancelAnimationFrame(focusAnimation.current);
+          const start = { x: c.x, y: c.y }, t0 = performance.now();
+          const glide = (now: number) => {
+            if (taken) return;
+            const e = 1 - Math.pow(1 - Math.min(1, (now - t0) / 380), 3);
+            cam.current.x = start.x + (p.x - start.x) * e;
+            cam.current.y = start.y + (p.y - start.y) * e;
+            dirty.current = true;
+            if (e < 1) focusAnimation.current = requestAnimationFrame(glide);
+          };
+          focusAnimation.current = requestAnimationFrame(glide);
+        }
+      }
+      if (t < q.end) frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    canvas.addEventListener('pointerdown', skip);
+    canvas.addEventListener('wheel', take);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      cancelAnimationFrame(frameId); unsubscribe();
+      canvas.removeEventListener('pointerdown', skip);
+      canvas.removeEventListener('wheel', take);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
   useEffect(() => {

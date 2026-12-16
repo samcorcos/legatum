@@ -302,3 +302,13 @@
 .losses-toast-open > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .losses-toast-open .ui-mark { color: var(--bad); flex: none; }
 .losses-toast-x { flex: none; width: 40px; height: 100%; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+
+/* The engagement queue's playback strip (#2097): one line, what is hitting you, "n of m", Skip. */
+.fight-strip { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(560px, 100%); min-height: 36px; box-sizing: border-box; padding: 2px 4px 2px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ink); box-shadow: 0 3px 12px #0003; font: 600 13px var(--sans); color: var(--ink); }
+.fight-strip.loss { border-left-color: var(--bad); }
+.fight-strip-what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fight-strip-count { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fight-strip-skip { flex: none; min-height: 32px; }
+/* Phone: one line of at most 40 px. */
+.fight-strip.phone { width: 100%; max-width: 440px; height: 40px; min-height: 0; gap: 6px; padding: 0 0 0 8px; }
+.fight-strip.phone .fight-strip-skip { height: 100%; min-height: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; }

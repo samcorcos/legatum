@@ -30,6 +30,7 @@ import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
+import { FightStrip } from './FightStrip';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
 
@@ -303,6 +304,7 @@ export function MomentLane({ phoneShell = false }: { phoneShell?: boolean } = {}
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
       </article></MomentCardFilm>}
+      <FightStrip phone={phoneShell} />
       <LossesCard phone={phoneShell} />
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>

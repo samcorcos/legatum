@@ -39,12 +39,8 @@ const article = (s: string) => (/^[aeiou]/i.test(s) ? `an ${s}` : `a ${s}`);
 const listed = (parts: string[]) => parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 const count = (n: number, one: string, many: string) => (n === 1 ? article(one) : `${n} ${many}`);
 
-/**
- * The Losses card for the viewer's turn, or null when none of the viewer's own units was destroyed. Cities lost the
- * same turn are named on it too. Never names an empire the viewer has not met, and says "an air strike" when the
- * aircraft's empire is unknown.
- */
-export function lossesCard(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView): LossesCard | null {
+/** Names from the viewer's side: who an empire is, a unit's name, and who struck in a battle (never an unmet empire). */
+function namer(viewer: PlayerId, before: PlayerView | null, after: PlayerView) {
   const team = new Set(after.players.filter((p) => p.team === after.team).map((p) => p.id));
   const faction = (id: PlayerId) => after.players.find((p) => p.id === id)?.faction;
   const met = (id: PlayerId) => !isBarbarian(id) && !unmetTeam(after, after.players.find((p) => p.id === id)?.team ?? -1);
@@ -72,6 +68,51 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
     const name = unitName(theirs.kind, theirs.owner);
     return { key: `unit:${theirs.owner}:${theirs.kind}`, owner: theirs.owner, one: article(adj ? `${adj} ${name}` : name), many: adj ? `${adj} ${pluralUnit(name)}` : pluralUnit(name) };
   };
+  return { team, empire, cities, unitName, killerOf, own: (k: UnitKind) => unitName(k, viewer) };
+}
+
+/** "2 Tanks and a Howitzer", or "5 units" past two kinds. */
+function unitsPhrase(kinds: UnitKind[], name: (k: UnitKind) => string): string[] {
+  const counts = new Map<UnitKind, number>();
+  for (const k of kinds) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return counts.size <= 2 ? [...counts].map(([k, n]) => count(n, name(k), pluralUnit(name(k)))) : [`${kinds.length} units`];
+}
+
+/**
+ * The playback strip's words for one engagement of the viewer's team (#2097 Part 2): what is hitting you and what
+ * you lost ("Hit by Celtic air strikes: lost 2 Tanks"), or "Your attack on a Celtic Rifleman".
+ */
+export function fightLabel(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView): string {
+  const { team, empire, cities, killerOf, own } = namer(viewer, before, after);
+  const battles = events.filter((e): e is Battle => e.type === 'Battle');
+  const lost = events.flatMap((e) => (e.type === 'UnitDestroyed' && team.has(e.owner) ? [e.unit_kind] : []));
+  const lostCities = events.flatMap((e) => ((e.type === 'CityCaptured' || e.type === 'CityRazed') && team.has(e.from) && !team.has(e.type === 'CityCaptured' ? e.to : e.by) ? [cities.get(e.city)?.name ?? 'a city'] : []));
+  const lostPart = [...(lost.length ? unitsPhrase(lost, own) : []), ...lostCities];
+  const losses = lostPart.length ? `: lost ${listed(lostPart)}` : '';
+  const incoming = battles.filter((b) => team.has(b.defender.owner) && !team.has(b.attacker_owner));
+  if (incoming.length) {
+    const killers = incoming.map((b) => killerOf(b, b.defender.kind === 'Unit' ? b.defender.unit : -1)).filter((k): k is Killer => !!k);
+    const keys = new Set(killers.map((k) => k.key)), owners = new Set(killers.map((k) => k.owner));
+    const by = keys.size === 1 ? (killers.length > 1 ? killers[0].many : killers[0].one) : owners.size === 1 ? empire(killers[0].owner) : 'several empires';
+    return `Hit by ${by}${losses}`;
+  }
+  const out = battles.find((b) => team.has(b.attacker_owner) && !team.has(b.defender.owner));
+  if (out) {
+    const who = out.attacker_owner === viewer ? 'Your attack' : "Your ally's attack";
+    if (out.defender.kind === 'City') return `${who} on ${cities.get(out.defender.city)?.name ?? 'a city'}${losses}`;
+    const target = killerOf(out, attackerUnit(out.attacker) ?? -1);
+    return `${who}${target ? ` on ${target.one}` : ''}${losses}`;
+  }
+  return lostPart.length ? `Lost ${listed(lostPart)}` : 'Your fight';
+}
+
+/**
+ * The Losses card for the viewer's turn, or null when none of the viewer's own units was destroyed. Cities lost the
+ * same turn are named on it too. Never names an empire the viewer has not met, and says "an air strike" when the
+ * aircraft's empire is unknown.
+ */
+export function lossesCard(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView): LossesCard | null {
+  const { team, empire, cities, killerOf, own } = namer(viewer, before, after);
 
   const units: { kind: UnitKind; at: Hex; index: number; killer: Killer | null }[] = [];
   const lostCities: { city: number; at: Hex; index: number; killer: Killer | null; how: string }[] = [];
@@ -94,10 +135,7 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
   if (!units.length) return null;
 
   // What was lost: "2 Tanks and a Howitzer", or "5 units" past two kinds; then the city, or "2 cities".
-  const kinds = new Map<UnitKind, number>();
-  for (const u of units) kinds.set(u.kind, (kinds.get(u.kind) ?? 0) + 1);
-  const own = (k: UnitKind) => unitName(k, viewer);
-  const unitPart = kinds.size <= 2 ? [...kinds].map(([k, n]) => count(n, own(k), pluralUnit(own(k)))) : [`${units.length} units`];
+  const unitPart = unitsPhrase(units.map((u) => u.kind), own);
   const cityName = (id: number) => cities.get(id)?.name ?? 'a city';
   const cityPart = lostCities.length === 1 ? [cityName(lostCities[0].city)] : lostCities.length ? [`${lostCities.length} cities`] : [];
   const what = `Lost ${listed([...unitPart, ...cityPart])}`;

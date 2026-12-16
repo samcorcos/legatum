@@ -1,3 +1,4 @@
+import { fightLabel } from './losses';
 import { FACTION_ADJECTIVE, GREAT_WORKS, itemName, pluralUnit } from '../data';
 import { filmUrl } from './filmManifest';
 import { worldWonderHistory } from '../wonderHistory';
@@ -850,6 +851,17 @@ describe('the Losses card (#2097)', () => {
     expect(JSON.stringify(card)).not.toContain(FACTION_ADJECTIVE[rival.faction]);
     const [quiet] = map([destroyed(33, 'Settler', a)]).filter((m) => m.losses);
     expect(quiet.title).toBe(`Lost a ${name('Settler')}`);
+  });
+
+  it('names what is hitting you for the playback strip, never an empire you have not met', () => {
+    const rival = rivalOf();
+    const a = { q: 4, r: 4 }, b = { q: 5, r: 4 };
+    const adj = FACTION_ADJECTIVE[rival.faction];
+    expect(fightLabel([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, b), destroyed(32, 'Tank', b)], 0, view, view))
+      .toBe(`Hit by ${adj} air strikes: lost 2 ${pluralUnit(name('Tank'))}`);
+    const after = structuredClone(view);
+    after.diplomacy.met = after.diplomacy.met!.filter((t) => t !== rival.team);
+    expect(fightLabel([strike(31, rival.id, a)], 0, view, after)).toBe('Hit by an air strike');
   });
 
   it('is not made for a rival’s losses or a turn with none', () => {
