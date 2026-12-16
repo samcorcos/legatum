@@ -1,6 +1,6 @@
 # Legatum on a phone: zero-base design spec
 
-Date: 2026-12-15. Issue 2008. Status: proposal for the maintainer's review. Nothing here is built.
+Date: 2026-12-15. Issue 2008. Status: approved by the maintainer on 2026-12-15 (`docs/design/decisions/2026-12/15-phone-native-zero-base.md`). Built in the increments of `03-plan.md`.
 
 Prototype: `prototype/index.html` (every screen, at 390×664 and 320×568). Each section below names its prototype screen in brackets.
 
@@ -252,7 +252,7 @@ app/src/mobile/
 - One tour spec per screen in `e2e/tour/mobile/`, at both sizes, with the longest label and a two-human seat.
 - Every state asserts at most one filled action (a selected segment of a control is not an action).
 
-## 18. Decisions this needs from the maintainer
+## 18. Decisions (settled 2026-12-15, as proposed)
 
 1. **Science per turn leaves the map screen** (it moves to the research slip and page). The top row does not fit otherwise at 390 without shrinking the race pill.
 2. **The people introduction is cut on phones.** The picker is the introduction.
