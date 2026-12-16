@@ -907,7 +907,7 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
-pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 74, 98, 100, 50);
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(92, 60, 100, 100, 30);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {

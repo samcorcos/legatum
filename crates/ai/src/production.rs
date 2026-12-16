@@ -6780,7 +6780,14 @@ impl Planner<'_> {
                     let ProductionItem::Unit { unit } = o.item else {
                         continue;
                     };
-                    if !is_military_unit(o.item) || o.buy_block.is_some() {
+                    if !is_military_unit(o.item)
+                        || o.buy_block.is_some()
+                        || (self.faction == Faction::Russia
+                            && self.difficulty == AiDifficulty::Hard
+                            && o.consumes_population
+                            && !exposed
+                            && c.population <= 4)
+                    {
                         continue;
                     }
                     let Some(cost) = o.buy_cost.filter(|c| *c > 0) else {
