@@ -139,7 +139,7 @@ fn scorched_earth_now(view: &PlayerView, open_end: bool, hard: bool) -> bool {
     se.blocker.is_none()
         && net > vp
         && ((hard && net >= target) || !city_under_threat(view) || is_late(view, 95, open_end))
-        && rite_pays(view, net, if hard { 95 } else { 78 }, open_end)
+        && rite_pays(view, net, if hard { 88 } else { 78 }, open_end)
 }
 
 /// Instant VP from any `Action::PayAgeCard` already queued on this turn (excludes

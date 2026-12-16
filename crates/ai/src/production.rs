@@ -4477,16 +4477,32 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
-                    // it has a Granary unless it is threatened or the empire is short on defenders.
-                    if self.faction == Faction::Russia
+                    // Russia Mass Conscription: avoid draining a small or unimproved city before
+                    // it has its Food/Science core (Granary/Zemstvo/Library) unless it is
+                    // threatened or the empire is short on defenders.
+                    let russia_conscript_hold = self.faction == Faction::Russia
                         && opt.consumes_population
-                        && c.population <= 2
                         && !threatened
                         && self.ctx.threat[ci] == 0
-                        && !data::has_building(&d.buildings, BuildingKind::Granary)
-                        && t.army >= cities
-                    {
+                        && ((c.population <= 2
+                            && !data::has_building(&d.buildings, BuildingKind::Granary)
+                            && t.army >= cities)
+                            || (self.difficulty == AiDifficulty::Hard
+                                && t.army >= cities + 2
+                                && c.population <= 4
+                                && d.options.iter().any(|o| {
+                                    matches!(
+                                        o.item,
+                                        ProductionItem::Building {
+                                            building: BuildingKind::Granary
+                                                | BuildingKind::Mill
+                                                | BuildingKind::Library
+                                                | BuildingKind::Market
+                                                | BuildingKind::University
+                                        }
+                                    )
+                                })));
+                    if russia_conscript_hold {
                         return 0;
                     }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
