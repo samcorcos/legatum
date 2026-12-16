@@ -290,8 +290,11 @@ pub(crate) fn air_orders_with_offense(
             || base_city.is_some_and(|c| bombers_likely(view, c, UnitKind::Fighter));
         let prefer_bomber = forward_rebase
             && plane.kind == UnitKind::Biplane
-            && own_bombers <= own_fighters
-            && !threatened_by_air;
+            && if threatened_by_air {
+                own_bombers < own_fighters
+            } else {
+                own_bombers <= own_fighters
+            };
         if let Some((order, cost, to_kind)) = hold_or_upgrade(
             view,
             plane,
@@ -1815,6 +1818,56 @@ mod tests {
                 },
                 Order::UpgradeAircraft {
                     plane: UnitId(30),
+                    to: Some(UnitKind::Bomber),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn air_offense_under_air_threat_upgrades_first_biplane_to_fighter_and_second_to_bomber() {
+        let mut view = ViewBuilder::new(24, 16)
+            .faction(Faction::Inca)
+            .city(1, ME, off(5, 8), 6)
+            .city(2, RIVAL, off(14, 8), 5)
+            .aircraft(30, UnitKind::Biplane, 1)
+            .aircraft(31, UnitKind::Biplane, 1)
+            .gold(400)
+            .build();
+        view.economy.gold_per_turn.total = 50;
+        view.air_sightings.push(legatum_core::view::AirSighting {
+            owner: RIVAL,
+            kind: UnitKind::Biplane,
+            city: legatum_core::CityId(2),
+        });
+        for plane in &mut view.aircraft {
+            plane.upgrade_cost = Some(120);
+            plane.upgrade_options = vec![
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Fighter,
+                    to: UnitKind::Fighter,
+                    cost: 120,
+                },
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Bomber,
+                    to: UnitKind::Bomber,
+                    cost: 120,
+                },
+            ];
+        }
+
+        // Under threatened_by_air, 1st Biplane upgrades to Fighter (default line, air defense)
+        // and 2nd Biplane upgrades to Bomber (counter-strike) since own_bombers (0) < own_fighters (1).
+        let orders = air_orders_with_offense(&view, true, true, &[], 100, true, false, true);
+        assert_eq!(
+            orders,
+            vec![
+                Order::UpgradeAircraft {
+                    plane: UnitId(30),
+                    to: None,
+                },
+                Order::UpgradeAircraft {
+                    plane: UnitId(31),
                     to: Some(UnitKind::Bomber),
                 },
             ]
