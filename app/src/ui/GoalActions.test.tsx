@@ -455,6 +455,19 @@ it.each([
   expect(meter.querySelector('.pbar')!.classList.contains('paused')).toBe(label === 'Paused');
 });
 
+it('the Royal Tomb confirm names the build a city was given this turn, and opens at its heading', () => {
+  seat(tombState(0, false));
+  const city = useGame.getState().views![0].cities.find((c) => c.owner === 0)!;
+  const rowText = () => [...host.querySelectorAll('dialog[data-goal-dialog="Tomb"] .goal-rows tbody tr')].find((r) => r.querySelector('th')!.textContent === city.name)!.querySelector('td')!.textContent;
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [{ kind: 'Unit', unit: 'Spearman' }] }]], goalDialog: 'Tomb' }));
+  render(<GoalActionDialog />);
+  expect(rowText()).toBe('Spearman waits · no growth');
+  expect((host.querySelector('dialog[data-goal-dialog="Tomb"]') as HTMLDialogElement).scrollTop).toBe(0);
+  // A build cleared this turn no longer waits.
+  act(() => useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [] }]] }));
+  expect(rowText()).toBe('No growth');
+});
+
 it('India in an Alliance sees a disabled button and is told to leave it first', () => {
   const s = sakokuState();
   for (const r of s.diplomacy?.relations ?? []) if (r.a === 0 && r.b === 1) { r.state = 'Alliance'; r.security = { id: 1, started_turn: 1, protected_until: 11 } as never; }

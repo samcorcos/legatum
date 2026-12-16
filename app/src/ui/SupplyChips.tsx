@@ -205,6 +205,18 @@ export function chipSupplies(view: PlayerView): SupplyView[] {
 /** The hover line's last sentence: the chip opens the full list of what uses the supply. */
 export const CLICK_HINT = 'Click to see what uses it.';
 
+/** One supply as a chip shows it: whether it is short or missing, and the tip that explains it (the top bar's chips and the phone's supply coins). */
+export function supplyChip(view: PlayerView, s: SupplyView) {
+  const name = RESOURCE_INFO[s.resource].name;
+  const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => o.supply_need === s.resource && !!o.resource_blocker));
+  const upgradeShort = blockedUpgrade(view, s.resource);
+  const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
+  const missing = isMissing(view, s);
+  const tip = <SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s) : undefined} />;
+  const summary = `${missing ? missingLine(view, s) : `${supplySummary(s, levyUntil(view, s))}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
+  return { name, short, missing, tip, summary, idle: isShort(s) ? s.idle!.length : 0 };
+}
+
 /** Chips for revealed supplies. */
 export function SupplyChips({ view }: { view: PlayerView }) {
   const chips = chipSupplies(view);
@@ -212,19 +224,14 @@ export function SupplyChips({ view }: { view: PlayerView }) {
   const mine = eraResourceOf(view);
   return <div className="supplies">
     {chips.map((s) => {
-      const name = RESOURCE_INFO[s.resource].name;
-      const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => o.supply_need === s.resource && !!o.resource_blocker));
-      const upgradeShort = blockedUpgrade(view, s.resource);
-      const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
-      const missing = isMissing(view, s);
-      return <Tip key={s.resource} rich content={<SupplyTip s={s} idleEntries={idleEntries(view, s)} used={{ users: usedEntries(view, s), held: heldEntries(view, s) }} view={view} era={view.research.era} missing={missing ? missingNote(view, s) : undefined} />}
-        summary={`${missing ? missingLine(view, s) : `${supplySummary(s, levyUntil(view, s))}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`}
+      const { name, short, missing, tip, summary, idle } = supplyChip(view, s);
+      return <Tip key={s.resource} rich content={tip} summary={summary}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>
         {(short || missing) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={missing ? `Missing ${name}` : `No ${name} to spare`} />}
         <b data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)} aria-label={`${name}: ${supplyFraction(s)} spare and total`}>{supplyFraction(s)}</b>
-        {isShort(s) && <span className="supply-idle neg">{s.idle!.length} idle</span>}
+        {idle > 0 && <span className="supply-idle neg">{idle} idle</span>}
       </Tip>;
     })}
   </div>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyGesture, gestureStep, isDoubleTap, MAX_ZOOM, MIN_ZOOM, zoomCamera, type GestureEvent } from './gestures';
-import { tapOrder, type TapOrder } from './tapOrders';
+import { retapsPreview, tapOrder, type TapOrder } from './tapOrders';
 
 const size = { w: 1366, h: 1024 };
 const camera = { x: 120, y: 90, zoom: 0.9 };
@@ -83,5 +83,15 @@ describe('tap-to-confirm', () => {
   });
   it.each([{ unit: 8 }, { seat: 1 }, { turn: 2 }, { mode: 'ranged' as const }])('invalidates old previews when context changes: %j', (change) => {
     expect(tapOrder(preview, { ...context, ...change }, origin, target).action).toBe('preview');
+  });
+  it('takes a second tap at the same spot for the previewed tile once the map has glided under the finger', () => {
+    const made = { point: { x: 195, y: 332 }, cam: { x: 120, y: 90, zoom: 0.9 } };
+    const glided = { x: 120, y: 96, zoom: 0.9 };
+    expect(retapsPreview(made, { x: 195, y: 332 }, glided)).toBe(true);
+    expect(retapsPreview(made, { x: 203, y: 326 }, glided)).toBe(true);
+    // A tap somewhere else is a new choice, and a map that stood still is hit-tested as usual.
+    expect(retapsPreview(made, { x: 195, y: 360 }, glided)).toBe(false);
+    expect(retapsPreview(made, { x: 195, y: 332 }, made.cam)).toBe(false);
+    expect(retapsPreview(null, { x: 195, y: 332 }, glided)).toBe(false);
   });
 });

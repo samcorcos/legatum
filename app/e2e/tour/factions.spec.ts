@@ -142,7 +142,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await r2.getByRole('button', { name: /^Share the Learning/ }).click();
       const d2 = p2.locator('dialog[data-goal-dialog="Broadcast"][open]');
       await expect(d2).toBeVisible();
+      // Receivers are named only once met: the fixture has met the Celts and not the Mongols.
       await expect(d2.getByRole('listitem').filter({ hasText: 'Celts' })).toHaveCount(1);
+      await expect(d2.getByRole('listitem').filter({ hasText: 'Unknown empire' })).toHaveCount(1);
       await p2.mouse.move(5, size.height / 2);
       await shot(p2, size, '88-broadcast-confirm');
       await d2.getByRole('button', { name: 'Share the Learning' }).click();
