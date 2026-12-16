@@ -5017,7 +5017,15 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                150 + k.economy * 2 + k.expansion
+                                if self.difficulty == AiDifficulty::Hard
+                                    && (self.goal_pending()
+                                        || self.inca_net_food()
+                                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 15)
+                                {
+                                    260 + k.economy * 3 + k.expansion
+                                } else {
+                                    150 + k.economy * 2 + k.expansion
+                                }
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }
