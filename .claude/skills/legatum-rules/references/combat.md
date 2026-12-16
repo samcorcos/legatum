@@ -356,7 +356,7 @@ Used by `rules/battle.rs::ranged_target`, the melee step classification in
 attack on this city tile damage" for AI scoring. Client display uses `app/src/combat.ts::cityTileDefender`; WASM behavior checks in `app/src/test/cityStrike.wasm.test.ts`. UI: the forecast headline says "The city absorbs
 damage first. The hit that empties its health carries on to the garrison with the part of its damage the city did not absorb; later hits strike the garrison in full" (`app/src/ui/forecastWarnings.ts::garrisonHeadline`),
 the win line says what a win does (`forecastWinLabel`), and the Guide's combat entry explains it.
-Split counterattack and overflow in the UI (`app/src/ui/ForecastCard.tsx::forecastModel`): with
+Split counterattack and overflow in the UI (`app/src/forecastModel.ts::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
 attack, so you share the counterattack. You lose 7 health, not 21." (or "You lose N health to it." when the pooled share is not smaller) and counts the share in HP, loss and risk.
 A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
