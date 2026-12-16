@@ -602,7 +602,10 @@ impl Planner<'_> {
                 if (self.mongol_horde() && !self.mongol_iron_push())
                     || (self.faction == Faction::Rome
                         && self.hard_defense()
-                        && self.view().research.known.contains(&TechId::IronWorking)) =>
+                        && self.view().research.known.contains(&TechId::IronWorking))
+                    || (self.faction == Faction::Russia
+                        && self.hard_defense()
+                        && self.view().research.known.contains(&TechId::Feudalism)) =>
             {
                 120
             }

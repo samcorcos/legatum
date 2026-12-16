@@ -907,7 +907,7 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
-pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 74, 98, 100, 52);
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 74, 98, 100, 50);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -948,14 +948,14 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Conscription swarm & Gold buys + walled avoidance + chain-press conversion.
     (Faction::Russia, "army_hard_extra", 5),
     (Faction::Russia, "army_war_extra", 4),
-    (Faction::Russia, "currency_bias", 100),
-    (Faction::Russia, "banking_bias", 80),
+    (Faction::Russia, "unit_preservation", 140),
+    (Faction::Russia, "veteran_value_percent", 65),
     (Faction::Russia, "escort_home_distance", 0),
     (Faction::Russia, "settler_open_cities", 6),
     (Faction::Russia, "settler_chain_priority", 1200),
     (Faction::Russia, "settler_min_site_score", 40),
     (Faction::Russia, "feudalism_bias", 180),
-    (Faction::Russia, "research_science_percent", 115),
+    (Faction::Russia, "research_science_percent", 130),
     (Faction::Russia, "research_economy_percent", 110),
     (Faction::Russia, "surplus_purchase_percent", 240),
     (Faction::Russia, "walls_near_enemy_bonus", 220),
