@@ -38,8 +38,9 @@ export type ForecastHeadline = {
 };
 
 /** The forecast's win label as an action on this target: "destroy the Spearman", "capture Rome". */
-export function winAction(winLabel: string, defName: string, cityName: string | null): string {
-  if (/capture/.test(winLabel)) return `capture ${cityName ?? defName}`;
+export function winAction(winLabel: string, defName: string, cityName: string | null, sacked = false): string {
+  // A Celtic capture burns the city (core `rules/battle.rs`): it is sacked, never held.
+  if (/capture/.test(winLabel)) return `${sacked ? 'sack' : 'capture'} ${cityName ?? defName}`;
   if (winLabel === 'drop it to 0 health') return `drop ${cityName ?? defName} to 0 health`;
   if (winLabel === 'destroy it') return `destroy the ${defName}`;
   return winLabel;
@@ -56,8 +57,10 @@ export function forecastHeadline(p: {
   wallsLose?: number;
   /** A visible Air Defence meets an air strike: it does not land (core `forecast::AirDefenceForecast`). */
   intercepted?: boolean;
+  /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
+  sacked?: boolean;
 }): ForecastHeadline {
-  const action = winAction(p.winLabel, p.defName, p.cityName);
+  const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
   const target = p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
@@ -241,7 +244,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept,
+    wallsLose: wallsLoss, intercepted: !!intercept, sacked: f.sack_gold != null,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
     ? 'bad'
@@ -294,7 +297,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
   const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city) : null;
-  const lockWarning = !rebelWarning && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
+  // A sacked city burns (the core sends `sack_gold` exactly then): no garrison stays, so no lock.
+  const lockWarning = !rebelWarning && f.sack_gold == null && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
   const combinedReplyingCount = combinedMe
     ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length
@@ -488,7 +492,7 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   }
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
-  const sack = m.city && m.win >= 100 && /capture/.test(m.winLabel) && f.sack_gold != null ? `Sacked: it burns, +${f.sack_gold} Gold` : null;
+  const sack = m.city && m.win >= 100 && /capture/.test(m.winLabel) && f.sack_gold != null ? (f.sack_gold > 0 ? `The city burns: +${f.sack_gold} Gold.` : 'The city burns.') : null;
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {

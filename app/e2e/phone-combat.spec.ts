@@ -13,6 +13,7 @@ import type { Hex } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
 import { captureOrdersFixture } from '../src/test/captureOrdersFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
+import { spawnUnit } from '../src/test/fixtureEngine';
 
 // The shell's floors (02-spec.md, section 4): a unit selected leaves at least 65% of the map clear at 390 while aiming, and
 // 57% at 320 (the floor phone-promotion-tray.spec.ts holds the unit tray to there).
@@ -341,6 +342,24 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await expect(page.getByTestId('promotion-modal')).toHaveCount(0);
   });
 
+  test("An Archer in a besieged city tags the Spearmen beside it without covering the city's name", async ({ page }) => {
+    test.setTimeout(150_000);
+    // Waypost Seven under siege (three enemy Spearmen beside it), with an Archer of yours garrisoned in it.
+    const setup = siegeFixture();
+    const own = setup.fixture.cities.find((c) => c.id === setup.own)!;
+    spawnUnit(setup.fixture, 0, 'Archer', own.pos, false);
+    await openFixture(page, coreFixture(setup.fixture), setup.fixture.turn);
+    const archer = await page.evaluate((pos) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      return v.units.find((u) => u.owner === v.me && u.kind === 'Archer' && u.pos.q === pos.q && u.pos.r === pos.r)!.id;
+    }, own.pos);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), archer);
+    await expect.poll(async () => (await tags(page))?.length ?? 0).toBeGreaterThanOrEqual(3);
+    await centre(page, own.pos);
+    await page.waitForTimeout(600);
+    await snap(page, size.width, '11-siege-tags');
+  });
+
   test('A Celtic capture says the sack on the strip', async ({ page }) => {
     test.setTimeout(150_000);
     const { state, attackers } = captureOrdersFixture();
@@ -356,7 +375,11 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await page.touchscreen.tap(at.x, at.y);
     const strip = page.getByTestId('forecast-strip');
     await expect(strip).toBeVisible();
-    await expect(strip.getByTestId('strip-line')).toHaveText(/^Sacked: it burns, \+\d+ Gold$/);
+    await expect(strip.getByTestId('strip-headline')).toContainText('You will sack');
+    await expect(strip.getByTestId('strip-line')).toHaveText(/^The city burns: \+\d+ Gold\.$/);
+    // A burnt city keeps no garrison: no occupation lock is promised.
+    const warn = strip.getByTestId('strip-warning');
+    if (await warn.count()) await expect(warn).not.toContainText('Occupation');
     await expect(strip.getByTestId('strip-order')).toHaveText('Attack');
     expect(await filled(page)).toBe(1);
     await page.waitForTimeout(500);

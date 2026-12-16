@@ -60,4 +60,20 @@ describe('target tags', () => {
     // Nowhere clear of the chrome: not drawn.
     expect(placeTags([{ hex: at(2, 0), w: 40 }], screen, 30, { banners: [], keepOut: [{ left: 0, right: 1000, top: 0, bottom: 1000 }] })[0]).toBeNull();
   });
+
+  it('a target beside a city never covers its banner: the tag goes just above or below the banner instead', () => {
+    const screen = (h: { q: number; r: number }) => ({ x: h.q * 100, y: 300 });
+    const overlaps = (s: { x: number; y: number } | null, k: { left: number; right: number; top: number; bottom: number }, w = 40) =>
+      !!s && s.x - w / 2 < k.right && k.left < s.x + w / 2 && s.y - 10 < k.bottom && k.top < s.y + 10;
+    // A neighbouring city's wide banner lies across both targets' hexes, so above, below and beside each hex all hit it.
+    const banner = { hex: at(2, 1), box: { left: 50, right: 350, top: 280, bottom: 320 } };
+    const two = placeTags([{ hex: at(2, 0), w: 40 }, { hex: at(3, 0), w: 40 }], screen, 30, { banners: [banner], keepOut: [] });
+    expect(two).toEqual([{ x: 200, y: 268 }, { x: 300, y: 268 }]);
+    expect(two.some((s) => overlaps(s, banner.box))).toBe(false);
+    // Crowded: with below the banner under the chrome and wide tags, a second tag on the same hex overlaps the first tag, never the banner.
+    const chrome = { left: 0, right: 1000, top: 322, bottom: 1000 };
+    const crowd = placeTags([{ hex: at(2, 0), w: 120 }, { hex: at(2, 0), w: 120 }], screen, 30, { banners: [banner], keepOut: [chrome] });
+    expect(crowd).toEqual([{ x: 200, y: 268 }, { x: 200, y: 268 }]);
+    expect(crowd.some((s) => overlaps(s, banner.box, 120))).toBe(false);
+  });
 });

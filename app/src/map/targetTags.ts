@@ -81,7 +81,8 @@ export interface TagRoom { banners: readonly { hex: Hex; box: TagBox }[]; keepOu
 const overlaps = (a: TagBox, b: TagBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /** Where each tag goes: above its hex, or above a city's banner so the city's name stays readable; when that spot is
- * under the shell's chrome, another banner or a tag already placed, below the hex, then beside it. Pure, for tests. */
+ * under the shell's chrome, another banner or a tag already placed, below the hex, then beside it, then just above or
+ * below any banner one of those spots hit (a target beside a city). Pure, for tests. */
 export function placeTags(tags: readonly { hex: Hex; w: number }[], at: (h: Hex) => { x: number; y: number }, hexPx: number, room: TagRoom, hgt = 20): ({ x: number; y: number } | null)[] {
   const placed: TagBox[] = [];
   const box = (x: number, y: number, w: number): TagBox => ({ left: x - w / 2, right: x + w / 2, top: y - hgt / 2, bottom: y + hgt / 2 });
@@ -90,12 +91,23 @@ export function placeTags(tags: readonly { hex: Hex; w: number }[], at: (h: Hex)
     const banner = room.banners.find((b) => hexEq(b.hex, t.hex));
     const above = banner ? { x: p.x, y: banner.box.top - hgt / 2 - 2 } : { x: p.x, y: p.y - Math.max(14, hexPx * 0.92) };
     const spots = [above, { x: p.x, y: p.y + Math.max(14, hexPx * 0.62) }, { x: p.x + hexPx * 0.95 + t.w / 2, y: p.y }, { x: p.x - hexPx * 0.95 - t.w / 2, y: p.y }];
+    const underChrome = (b: TagBox) => room.keepOut.some((k) => overlaps(b, k));
+    const onBanner = (b: TagBox) => room.banners.some((k) => overlaps(b, k.box));
+    // A spot on a neighbouring city's banner gets two more: just above that banner and just below it.
+    for (const s of spots.slice()) {
+      for (const k of room.banners) {
+        if (overlaps(box(s.x, s.y, t.w), k.box)) spots.push({ x: s.x, y: k.box.top - hgt / 2 - 2 }, { x: s.x, y: k.box.bottom + hgt / 2 + 2 });
+      }
+    }
     const clear = (s: { x: number; y: number }) => {
       const b = box(s.x, s.y, t.w);
-      return !room.keepOut.some((k) => overlaps(b, k)) && !room.banners.some((k) => overlaps(b, k.box)) && !placed.some((k) => overlaps(b, k));
+      return !underChrome(b) && !onBanner(b) && !placed.some((k) => overlaps(b, k));
     };
-    // Crowded: a tag may overlap another banner or tag before it goes under the chrome (where no one would see it).
-    const spot = spots.find(clear) ?? spots.find((s) => !room.keepOut.some((k) => overlaps(box(s.x, s.y, t.w), k))) ?? null;
+    // Crowded: a tag may overlap another tag, then a banner, before it goes under the chrome (where no one would see it).
+    const spot = spots.find(clear)
+      ?? spots.find((s) => { const b = box(s.x, s.y, t.w); return !underChrome(b) && !onBanner(b); })
+      ?? spots.find((s) => !underChrome(box(s.x, s.y, t.w)))
+      ?? null;
     if (spot) placed.push(box(spot.x, spot.y, t.w));
     return spot;
   });

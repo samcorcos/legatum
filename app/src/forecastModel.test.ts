@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { forecastHeadline, forecastModel, forecastStrip, killHeals, targetTag } from './forecastModel';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import type { BattleForecast, PlayerView, UnitKind, UnitView } from './types';
+import type { BattleForecast, CityAssaultForecast, PlayerView, UnitKind, UnitView } from './types';
 
 const base = { win: 0, loss: 0, winLabel: 'destroy it', unitLabel: 'Spearman', defName: 'Spearman', cityName: null, youLose: 37, theyLose: 23, ranged: false };
 
@@ -28,6 +28,7 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
   it('names the city when the attack is on one, and a shot that takes no damage says so', () => {
     const city = { ...base, cityName: 'Lugano', defName: 'Lugano', winLabel: 'capture the city' };
     expect(forecastHeadline({ ...city, win: 100 }).title).toBe('You will capture Lugano');
+    expect(forecastHeadline({ ...city, win: 100, sacked: true }).title).toBe('You will sack Lugano');
     expect(forecastHeadline(city).title).toBe('Lugano holds this turn');
     expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose 50 health, Lugano 20.');
     expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses 31 health, you none.');
@@ -115,10 +116,22 @@ describe('the phone: target tags and the forecast strip read the same model as t
     // A Celtic capture sacks the city (the core sends no sack_gold for an original capital, rules 160).
     const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
     const take = fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0, sack_gold: 120 });
-    const sacked = forecastStrip(take, forecastModel(take, false, v, spear, city.pos, []), { ranged: false });
-    expect(sacked.line).toBe('Sacked: it burns, +120 Gold');
+    city.occupation_lock = 2;
+    v.players.find((p) => p.id === 2)!.cities = 2;
+    const capture = { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
+    const sackModel = forecastModel(take, false, v, spear, city.pos, [], capture);
+    const sacked = forecastStrip(take, sackModel, { ranged: false });
+    expect(sacked.line).toBe('The city burns: +120 Gold.');
+    expect(sacked.title).toBe('You will sack Geneva');
+    // A sacked city is gone: no garrison stays, so there is no occupation lock to warn about.
+    expect(sackModel.lockWarning).toBeNull();
+    // The sack's Gold switched off (rule experiment): the city still burns, for nothing.
+    const bare = { ...take, sack_gold: 0 };
+    expect(forecastStrip(bare, forecastModel(bare, false, v, spear, city.pos, [], capture), { ranged: false }).line).toBe('The city burns.');
     const held = { ...take, sack_gold: undefined };
-    expect(forecastStrip(held, forecastModel(held, false, v, spear, city.pos, []), { ranged: false }).line).toBeNull();
+    const heldModel = forecastModel(held, false, v, spear, city.pos, [], capture);
+    expect(forecastStrip(held, heldModel, { ranged: false })).toMatchObject({ line: null, title: 'You will capture Geneva' });
+    expect(heldModel.lockWarning).toMatch(/^Occupation: /);
   });
 
   it('a melee route that lands on a later turn promises no fight, and its order only confirms the move', async () => {
