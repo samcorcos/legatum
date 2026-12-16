@@ -72,6 +72,8 @@ fn planner(v: &PlayerView, gene: i32, plan: PlanKind) -> Planner<'_> {
     p.difficulty = AiDifficulty::Hard;
     p.plan_routing = true;
     p.decisions.dead_war_peace = gene;
+    // These tests read `dead_war_peace` alone; the settle tests below set their own gene.
+    p.decisions.settle_for_runaway = 0;
     p.campaigns.plan.active = Some(Plan {
         kind: plan,
         start_turn: v.turn - 5,
