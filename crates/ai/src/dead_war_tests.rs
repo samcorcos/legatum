@@ -72,6 +72,8 @@ fn planner(v: &PlayerView, gene: i32, plan: PlanKind) -> Planner<'_> {
     p.difficulty = AiDifficulty::Hard;
     p.plan_routing = true;
     p.decisions.dead_war_peace = gene;
+    // These tests read `dead_war_peace` alone; the settle tests below set their own gene.
+    p.decisions.settle_for_runaway = 0;
     p.campaigns.plan.active = Some(Plan {
         kind: plan,
         start_turn: v.turn - 5,
@@ -187,4 +189,84 @@ fn a_war_still_fought_or_worth_keeping_is_not_dead() {
     let p = planner(&leader, 12, peace_plan(&leader));
     assert!(p.leader_war(enemy));
     assert_eq!(p.dead_war(enemy), None);
+}
+
+/// Gene `settle_for_runaway`: a live war the plan fights, with the VP leader elsewhere.
+#[test]
+fn a_live_war_is_worth_settling_while_a_rival_leads() {
+    let v = dead_view();
+    let (enemy, third) = (v.team_of(ENEMY), v.team_of(THIRD));
+    let campaign = PlanKind::Contain { against: enemy };
+    let term = |p: &Planner<'_>| {
+        p.peace_terms(enemy, 20, 0, false)
+            .into_iter()
+            .find(|(name, _)| *name == "settle to face the leader")
+            .map(|(_, x)| x)
+    };
+    let off = planner(&v, 0, campaign.clone());
+    assert_eq!(off.settle_pull(enemy), None);
+    assert_eq!(term(&off), None);
+    let mut on = planner(&v, 0, campaign.clone());
+    on.decisions.settle_for_runaway = 30;
+    // The leader's cities are within 12 hexes of ours: the full gene.
+    assert_eq!(on.settle_pull(enemy), Some(30));
+    assert_eq!(term(&on), Some(30));
+    // Never toward the leader itself.
+    assert_eq!(on.settle_pull(third), None);
+    // The enemy is the leader's ally: a Peace with it frees nothing against the leader.
+    let mut allied = dead_view();
+    allied.diplomacy.relations[2].state = RelationState::Alliance;
+    let mut p = planner(&allied, 0, campaign);
+    p.decisions.settle_for_runaway = 30;
+    assert_eq!(p.settle_pull(enemy), None);
+}
+
+/// Gene `runaway_economy`: the richest team with the most cities, before VP shows it.
+#[test]
+fn an_economic_runaway_is_read_from_public_economy_and_cities() {
+    let mut v = dead_view();
+    let third = v.team_of(THIRD);
+    v.standings = v
+        .standings
+        .iter()
+        .cloned()
+        .map(|mut s| {
+            s.vp = 2;
+            s
+        })
+        .collect::<Vec<_>>()
+        .into();
+    let set = |v: &mut PlayerView, id: PlayerId, economy: i32, cities: u32| {
+        let p = v.players.iter_mut().find(|p| p.id == id).unwrap();
+        p.economy = economy;
+        p.cities = cities;
+    };
+    set(&mut v, ME, 100, 4);
+    set(&mut v, ENEMY, 110, 5);
+    set(&mut v, THIRD, 150, 6);
+    let read = |v: &PlayerView, gene: i32| {
+        let mut p = planner(v, 0, PlanKind::Economy);
+        p.decisions.runaway_economy = gene;
+        p.economic_runaway()
+    };
+    assert_eq!(read(&v, 0), None, "gene off");
+    assert_eq!(read(&v, 130), Some(third));
+    assert_eq!(
+        read(&v, 140),
+        None,
+        "136% of the next richest is under 140%"
+    );
+    // Fewer cities than another team: rich, not a runaway.
+    let mut small = v.clone();
+    set(&mut small, ENEMY, 110, 7);
+    assert_eq!(read(&small, 130), None);
+    // Under 5 cities: too early to call.
+    let mut early = v.clone();
+    set(&mut early, THIRD, 150, 4);
+    set(&mut early, ENEMY, 110, 3);
+    assert_eq!(read(&early, 130), None);
+    // Our ally is never our target.
+    let mut ally = v.clone();
+    ally.diplomacy.relations[1].state = RelationState::Alliance;
+    assert_eq!(read(&ally, 130), None);
 }
