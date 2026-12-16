@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tileAim } from './tileAim';
+import { tileAim } from './tileAimText';
 import type { CityView, PlayerView } from '../../types';
 
 const city = (detail: Record<string, unknown> = {}) => ({

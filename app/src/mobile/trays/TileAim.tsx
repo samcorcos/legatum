@@ -8,7 +8,7 @@ import { useGame } from '../../store';
 import type { CityView, PlayerView } from '../../types';
 import { Amounts } from '../../ui/Amounts';
 import { Icon, YieldIcon } from '../../ui/index';
-import { tileAim } from './tileAim';
+import { tileAim } from './tileAimText';
 
 const cancel = () => useGame.getState().set({ place: null });
 
