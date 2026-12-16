@@ -21,12 +21,14 @@
 //! - Opt-in behind `SearchConfig::win_plan`; shipped `AiDifficulty::Hard` never calls this module.
 
 use crate::search::value_fn::PositionFeatures;
-use legatum_core::data;
 use legatum_core::diplomacy::TreatyKind;
+use legatum_core::experiments::FactionRule;
 use legatum_core::resources::Resource;
 use legatum_core::rules::is_military;
 use legatum_core::types::{BuildingKind, ProductionItem};
-use legatum_core::{Order, PlayerView, TeamId, TechId, UnitId, UnitKind};
+use legatum_core::{
+    CityId, Faction, Order, PlayerView, TeamId, TechId, UnitClass, UnitId, UnitKind, data, goals,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit strategic victory posture committed across turns with hysteresis.
@@ -282,7 +284,7 @@ fn refine_research(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
-    faction: legatum_core::Faction,
+    faction: Faction,
     posture: WinPosture,
     orders: &mut Vec<Order>,
 ) {
@@ -393,12 +395,12 @@ fn refine_research(
     }
 
     // Preserve Hard Mongols' Keshig tech rush and Hard Rome's Legionary/Siege tech push.
-    if (faction == legatum_core::Faction::Mongols
+    if (faction == Faction::Mongols
         && matches!(
             hard_top,
             Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
         ))
-        || (faction == legatum_core::Faction::Rome
+        || (faction == Faction::Rome
             && matches!(
                 hard_top,
                 Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
@@ -452,11 +454,9 @@ fn tech_intrinsic_value(
     let mut val = 40i64; // Base era-step floor.
     let city_mult = i64::from(base.own_cities.clamp(1, 6));
     let mil_urgent = ctx.active_wars > 0 || ctx.threatened_cities > 0 || base.values[6] < -100;
-    let mongol_no_walls = view.faction_of(view.me) == legatum_core::Faction::Mongols
-        && !view
-            .rule_experiments
-            .rule_off(legatum_core::experiments::FactionRule::MongolsNoWalls);
-    let inca_no_gold = legatum_core::data::no_gold_rules(
+    let mongol_no_walls = view.faction_of(view.me) == Faction::Mongols
+        && !view.rule_experiments.rule_off(FactionRule::MongolsNoWalls);
+    let inca_no_gold = data::no_gold_rules(
         view.rule_experiments.faction_rules_off,
         view.faction_of(view.me),
     );
@@ -550,7 +550,7 @@ fn refine_diplomacy(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
-    faction: legatum_core::Faction,
+    faction: Faction,
     posture: WinPosture,
     orders: &mut Vec<Order>,
 ) {
@@ -605,10 +605,10 @@ fn refine_diplomacy(
     // B. Accept favorable peace on VP hold, losing 2+ wars, threatened Constantinople, or Mongol
     // multi-front war; veto new wars if Constantinople Walls <80% (earliest tier vs <75% repair
     // in `byzantium` and <=60% peace in `diplomacy`).
-    let byz_cap_threatened = faction == legatum_core::Faction::Byzantium
+    let byz_cap_threatened = faction == Faction::Byzantium
         && !view
             .rule_experiments
-            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
+            .rule_off(FactionRule::ByzantiumCollapse)
         && base.own_cities >= 2
         && view.cities.iter().any(|c| {
             c.owner == view.me
@@ -641,13 +641,14 @@ fn refine_diplomacy(
     }
     let dogpile_peace = matches!(
         faction,
-        legatum_core::Faction::Mongols
-            | legatum_core::Faction::Rome
-            | legatum_core::Faction::Inca
-            | legatum_core::Faction::Sparta
-            | legatum_core::Faction::Byzantium
-            | legatum_core::Faction::Aztecs
-            | legatum_core::Faction::Switzerland
+        Faction::Mongols
+            | Faction::Rome
+            | Faction::Inca
+            | Faction::Sparta
+            | Faction::Byzantium
+            | Faction::Aztecs
+            | Faction::Switzerland
+            | Faction::Germany
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -731,7 +732,7 @@ fn refine_gold_spending(
     view: &PlayerView,
     base: &PositionFeatures,
     ctx: &StrategicContext,
-    faction: legatum_core::Faction,
+    faction: Faction,
     posture: WinPosture,
     byz_city_buy_reserve: i32,
     orders: &mut Vec<Order>,
@@ -745,11 +746,11 @@ fn refine_gold_spending(
     let spent = crate::air::planned_gold_spent(view, orders);
     let mut available_gold = view.economy.gold - spent;
     let net_gpt = view.economy.gold_per_turn.total;
-    let is_swiss = faction == legatum_core::Faction::Switzerland;
-    let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
-    let goal_spec = legatum_core::goals::spec(faction);
+    let is_swiss = faction == Faction::Switzerland;
+    let hoard = goals::SWISS_HOARD_GOLD;
+    let goal_spec = goals::spec(faction);
     let swiss_goal = is_swiss
-        && !legatum_core::goals::rule_switched_off(view.rule_experiments, goal_spec.rule)
+        && !goals::rule_switched_off(view.rule_experiments, goal_spec.rule)
         && view.faction_goal.as_ref().is_some_and(|g| g.live);
     let swiss_strict = swiss_goal
         && (view.faction_goal.as_ref().is_some_and(|g| g.done)
@@ -772,14 +773,10 @@ fn refine_gold_spending(
         .find(|p| p.id == me)
         .map_or(0, |p| p.decadence_percent);
     let swiss_interest_at = |gold: i32| -> i32 {
-        if !is_swiss
-            || view
-                .rule_experiments
-                .rule_off(legatum_core::experiments::FactionRule::SwissInterest)
-        {
+        if !is_swiss || view.rule_experiments.rule_off(FactionRule::SwissInterest) {
             return 0;
         }
-        let gross = gold.max(0) / legatum_core::data::SWISS_INTEREST_THRESHOLD;
+        let gross = gold.max(0) / data::SWISS_INTEREST_THRESHOLD;
         gross
             - legatum_core::economy::decadence_cut(
                 legatum_core::Yields::new(0, 0, gross, 0),
@@ -824,8 +821,7 @@ fn refine_gold_spending(
     let mut spare_supply: BTreeMap<Resource, i32> =
         view.supply.iter().map(|s| (s.resource, s.spare)).collect();
 
-    let no_gold =
-        legatum_core::data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
+    let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
     // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
     if no_gold || available_gold > upgrade_reserve {
@@ -924,12 +920,12 @@ fn refine_gold_spending(
     if (matches!(
         posture,
         WinPosture::PressDomination | WinPosture::VpHoldDefense
-    ) || faction == legatum_core::Faction::Rome)
+    ) || faction == Faction::Rome)
         && (ctx.active_wars > 0 || ctx.threatened_cities > 0)
         && base.values[6] < 100
         && available_gold > mil_buy_reserve
     {
-        let mut best_mil: Option<(i64, i32, legatum_core::CityId, ProductionItem)> = None;
+        let mut best_mil: Option<(i64, i32, CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
             if cities_with_buy.contains(&c.id) {
                 continue;
@@ -955,18 +951,16 @@ fn refine_gold_spending(
                 };
                 let use_fresh_mil = matches!(
                     faction,
-                    legatum_core::Faction::Byzantium
-                        | legatum_core::Faction::Rome
-                        | legatum_core::Faction::Aztecs
+                    Faction::Byzantium | Faction::Rome | Faction::Aztecs | Faction::Germany
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
                     || ((is_swiss || use_fresh_mil)
                         && data::unit_era_tier(unit) + 1 < view.era_of(me))
-                    || (faction == legatum_core::Faction::Rome
+                    || (faction == Faction::Rome
                         && base.own_cities <= 2
                         && view.turn <= 120
-                        && data::unit_class(unit) == Some(legatum_core::UnitClass::Mounted))
+                        && data::unit_class(unit) == Some(UnitClass::Mounted))
                 {
                     continue;
                 }
@@ -1000,9 +994,9 @@ fn refine_gold_spending(
                     let s = data::unit_stats_for(faction, unit);
                     i64::from(s.strength.max(s.ranged))
                 };
-                if faction == legatum_core::Faction::Rome
+                if faction == Faction::Rome
                     && base.own_cities < 6
-                    && data::unit_class(unit) == Some(legatum_core::UnitClass::Melee)
+                    && data::unit_class(unit) == Some(UnitClass::Melee)
                 {
                     power = power * 125 / 100;
                 }
@@ -1020,18 +1014,18 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let econ_buy_reserve = if faction == legatum_core::Faction::Byzantium
-        && ctx.active_wars == 0
-        && ctx.threatened_cities == 0
-    {
-        220.max(byz_city_buy_reserve)
-    } else {
-        220
-    };
+    let econ_buy_reserve =
+        if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
+            220.max(byz_city_buy_reserve)
+        } else {
+            220
+        };
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
-    if available_gold >= 380 && ctx.threatened_cities == 0 {
+    let germ_goal_open =
+        faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);
+    if available_gold >= if germ_goal_open { 260 } else { 380 } && ctx.threatened_cities == 0 {
         let base_prob = i64::from(base.win_prob_bps());
-        let mut best_bldg: Option<(i64, i32, legatum_core::CityId, ProductionItem)> = None;
+        let mut best_bldg: Option<(i64, i32, CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
             if cities_with_buy.contains(&c.id) {
                 continue;
@@ -1043,8 +1037,10 @@ fn refine_gold_spending(
                 let ProductionItem::Building { building, .. } = opt.item else {
                     continue;
                 };
-                // Don't buy what the city is already building.
-                if detail.producing == Some(opt.item) {
+                let germ_forge_rush = germ_goal_open
+                    && matches!(building, BuildingKind::Forge | BuildingKind::Workshop);
+                // Don't buy what the city is already building (except Germany rushing Ruhr Forges).
+                if detail.producing == Some(opt.item) && !germ_forge_rush {
                     continue;
                 }
                 if data::is_great_work(building)
@@ -1092,6 +1088,9 @@ fn refine_gold_spending(
                     continue;
                 }
                 let mut roi = delta_bps * 1000 / i64::from(cost.max(1));
+                if germ_forge_rush {
+                    roi *= 3;
+                }
                 if stats.yields.science > 0 && posture == WinPosture::ScienceSprint {
                     roi = roi * 130 / 100;
                 }
@@ -1148,7 +1147,7 @@ mod tests {
                 }),
             },
             TeamStanding {
-                team: legatum_core::TeamId(1),
+                team: TeamId(1),
                 members: vec![ENEMY],
                 vp: 14,
                 target: 20,
@@ -1181,7 +1180,7 @@ mod tests {
         .into();
         let mut mem = WinPlanMemory::default();
         let orders = vec![Order::DeclareWar {
-            against: legatum_core::TeamId(1),
+            against: TeamId(1),
             breach: false,
         }];
         let refined = refine_turn(&mut mem, &view, orders);
@@ -1209,7 +1208,7 @@ mod tests {
                 victory_hold: None,
             },
             TeamStanding {
-                team: legatum_core::TeamId(1),
+                team: TeamId(1),
                 members: vec![ENEMY],
                 vp: 18,
                 target: 20,
@@ -1219,14 +1218,14 @@ mod tests {
         .into();
         let mut mem = WinPlanMemory::default();
         let orders = vec![Order::DeclareWar {
-            against: legatum_core::TeamId(1),
+            against: TeamId(1),
             breach: false,
         }];
         let refined = refine_turn(&mut mem, &view, orders);
         assert!(
             refined
                 .iter()
-                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == legatum_core::TeamId(1))),
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(1))),
             "expected containment war against VP leader to be preserved"
         );
     }
@@ -1269,7 +1268,7 @@ mod tests {
     fn gold_spending_leaves_a_queued_city_purchase_its_price() {
         use legatum_core::buy_city::CityBuyView;
         let mut view = ViewBuilder::new(20, 14)
-            .faction(legatum_core::Faction::Byzantium)
+            .faction(Faction::Byzantium)
             .gold(400)
             .city(1, ME, Hex::new(4, 5), 6)
             .city(2, ENEMY, Hex::new(14, 5), 4)
@@ -1282,7 +1281,7 @@ mod tests {
         let mut breakdown = legatum_core::Breakdown::default();
         breakdown.add("Base price", 350);
         view.city_buys.push(CityBuyView {
-            city: legatum_core::CityId(2),
+            city: CityId(2),
             buyer: ME,
             price: 350,
             breakdown,
@@ -1294,16 +1293,8 @@ mod tests {
             short_of_gold: 0,
         });
         let mut mem = WinPlanMemory::default();
-        let orders = refine_turn(
-            &mut mem,
-            &view,
-            vec![Order::BuyCity {
-                city: legatum_core::CityId(2),
-            }],
-        );
-        assert!(orders.contains(&Order::BuyCity {
-            city: legatum_core::CityId(2)
-        }));
+        let orders = refine_turn(&mut mem, &view, vec![Order::BuyCity { city: CityId(2) }]);
+        assert!(orders.contains(&Order::BuyCity { city: CityId(2) }));
         assert!(
             !orders.contains(&Order::UpgradeUnit { unit: UnitId(7) }),
             "{orders:?}"
@@ -1312,7 +1303,7 @@ mod tests {
 
     #[test]
     fn swiss_gold_spending_protects_reserve_and_skips_obsolete_and_post_tech_buys() {
-        use legatum_core::goals::FactionGoalView;
+        use goals::FactionGoalView;
         use legatum_core::{BuildingKind, CityId, Faction};
 
         let make_opt = |tpl: &legatum_core::view::ProductionOption, item, cost, turns| {
@@ -1329,7 +1320,7 @@ mod tests {
         let goal = |value, done| {
             Some(FactionGoalView {
                 value,
-                target: legatum_core::goals::SWISS_HOARD_GOLD,
+                target: goals::SWISS_HOARD_GOLD,
                 label: String::new(),
                 live: true,
                 done,
@@ -1448,7 +1439,7 @@ mod tests {
         war.faction_goal = goal(1_500, false);
         war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, spear, 150, 2)];
         assert!(!buys(&mut war_mem, &war, spear));
-        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Germany;
+        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::India;
         assert!(buys(&mut war_mem, &war, spear));
 
         // 4. Post-tech pure-Science ResearchLab filter (with non-Swiss control).
@@ -1469,6 +1460,21 @@ mod tests {
             .unwrap()
             .faction = Faction::Germany;
         assert!(buys(&mut mem, &view, lab));
+
+        // 5. Germany queued Workshop rush-buy fires only when Ruhr Foundries is pending (not done/disabled).
+        let ws = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let mut gview = view.clone();
+        gview.economy.gold = 350;
+        gview.cities[0].detail.as_mut().unwrap().producing = Some(ws);
+        gview.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, ws, 100, 3)];
+        gview.faction_goal = goal(4, false);
+        assert!(buys(&mut mem, &gview, ws));
+        gview.faction_goal = goal(4, true);
+        assert!(!buys(&mut mem, &gview, ws));
+        gview.faction_goal = None;
+        assert!(!buys(&mut mem, &gview, ws));
     }
 
     #[test]
@@ -1720,7 +1726,7 @@ mod tests {
 
     #[test]
     fn inca_zero_gold_upgrade_and_mita_tech_value() {
-        use legatum_core::Faction;
+        use Faction;
         let mut v = ViewBuilder::new(20, 20)
             .faction(Faction::Inca)
             .gold(0)

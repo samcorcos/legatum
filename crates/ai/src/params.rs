@@ -536,6 +536,7 @@ decision_params! {
     air_rebase: 1, 0, 1, "Rebase idle aircraft to useful own hangars and evacuate bases under immediate capture threat (0: never rebase)";
     air_oil: 1, 0, 1, "Hard: Oil goes to aircraft first. A city's top choice of an aircraft may replace a ground unit under way that uses Oil unless it finishes within 2 turns (the swap frees that unit's Oil), and this turn's aircraft production orders claim spare Oil before ground production orders, never ahead of a purchase (0: a ground Oil unit under way is kept and orders claim Oil in city order). Default 1 since 2026-12-12 with air_tech 150: before it, every spare Oil was held by ground builds and Hard never based a plane in a recorded human bomber-rush game; hybrid replays of that game from turns 150, 175 and 190 (Hard flies the human seat's Bombers) cut the bomber seat's wins from 11/96 to 0/96; held-out recorded Byzantium bomber game from turns 150 and 170, 57/64 to 50/64; AI-only league (half the seats, 240 six-player games) neutral, 16.3% vs 17.1% (docs/learnings/2026-12/12-ai-air-oil.md)";
     air_tech: 150, 0, 400, "Hard: research value added to Air Power and Jet Engines (Fighters and Bombers) and Guided Missiles (Air Defence) while we know Flight and are at war with a rival, or a rival has shown aircraft (sighted planes or reported air battles); doubled for that evidence (0: off). Default 150 since 2026-12-12 with air_oil 1 (see air_oil)";
+    air_offense: 7, 0, 7, "Hard (#1917): proactive Bomber offense bit mask (1: unconditional Combustion research bonus to reveal Oil, plus Flight/AirPower/JetEngines when Oil is supplied or deposited and StealthTechnology when Silicon is supplied or deposited; 2: per-city Bomber scoring thresholds of cities.clamp(1, 6) at war and cities.clamp(1, 2) at peace on existing Bombers, rear-city Bomber builds, OilWell priority, shared pre-spend 3-Oil admission check for ground builds/upgrades once AirPower is known or underway, and forward-rebasing idle Bombers toward rival borders; 4: proactive Gold purchases of up to 1 Bomber/turn in front cities while below 4 Bombers [2 at peace], respecting ordinary_gold_reserve and skipping Swiss saving_for_goal; 0: off). Default 7 since 2026-12-15; see docs/learnings/2026-12/15-ai-bomber-offense.md for held-out and census measurements";
     phalanx_formation: 1, 0, 1, "Hard Sparta: Spartan Hoplites stage and march next to each other, since a Hoplite beside another fights with the phalanx bonus (0: ignore adjacency)";
     scout_find: 200, 0, 2000, "Hard: value-scored scouting. In the opening (before turn 40) while a rival capital is unseen, the Scout's frontier choice adds, to the usual 3 points a tile it would reveal, this percent of a point per hex of reach (the map's expected spacing between capitals, about 24 on the 48x32 map) the tile lies inside our nearest city: the land around home is explored before the far edge, so sites and neighbours are known sooner (0: off; default 200 since 2026-10-18: league of 9,000 fresh 8-player games 58% against 51% for the control, 8 seats 57.7% on held-out seeds, 4 seats 54.5%, cities at turn 100 3.54 against 3.26; the fixed-map benchmark with each salt's own dice, seat-only +1.5 pp [-1.7, +4.5]; saturates from 200 to 1600)";
     focus_fire: 100, 0, 300, "Hard: battle tactics that concentrate on kills (AI war plan step 2). Before the ordinary passes pick each unit's attack alone, the free shooters and healthy chargers that can reach a visible enemy field unit this turn are priced as one plan: the exact kill chance of their summed rolls, a kill worth the target's cost plus the threat it carries (this percent), against the chargers' split counterattack, death chance and the fire they stand in after the kill, and each attacker's value as a lone hit; the best plan goes first until none pays (0: off)";
@@ -900,11 +901,15 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
-pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 25);
+pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
+/// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 72, 95, 100, 52);
+/// Hard Inca base knobs (#1972; Easy/Normal keep stock knobs).
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 35);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -916,6 +921,8 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
         (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
         (Faction::Celts, AiDifficulty::Hard) => HARD_CELTS_BASE_KNOBS,
+        (Faction::Russia, AiDifficulty::Hard) => HARD_RUSSIA_BASE_KNOBS,
+        (Faction::Inca, AiDifficulty::Hard) => HARD_INCA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -940,18 +947,50 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "research_science_percent", 115),
     (Faction::Celts, "research_economy_percent", 110),
     (Faction::Celts, "surplus_purchase_percent", 140),
-    // Hard Inca (#1490/#1972): preserve field units, fortify frontiers, wide 5-city opening,
-    // high science, and disciplined siege/storm tempo.
-    (Faction::Inca, "unit_preservation", 135),
-    (Faction::Inca, "walls_near_enemy_bonus", 150),
-    (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Inca, "settler_open_cities", 5),
+    // Hard Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
+    // Conscription swarm & Gold buys + walled avoidance + chain-press conversion.
+    (Faction::Russia, "army_hard_extra", 5),
+    (Faction::Russia, "army_war_extra", 4),
+    (Faction::Russia, "settler_open_cities", 6),
+    (Faction::Russia, "settler_chain_priority", 1200),
+    (Faction::Russia, "settler_min_site_score", 40),
+    (Faction::Russia, "feudalism_bias", 180),
+    (Faction::Russia, "research_science_percent", 115),
+    (Faction::Russia, "research_economy_percent", 110),
+    (Faction::Russia, "surplus_purchase_percent", 240),
+    (Faction::Russia, "walls_near_enemy_bonus", 150),
+    (Faction::Russia, "second_front_temperament", -50),
+    (Faction::Russia, "storm_forecast", 2),
+    (Faction::Russia, "war_siege", 180),
+    (Faction::Russia, "target_wall_cost", 180),
+    (Faction::Russia, "campaign_wall_cost", 120),
+    (Faction::Russia, "campaign_march_patience", 12),
+    (Faction::Russia, "chain_press", 1),
+    (Faction::Russia, "open_followup", 1),
+    (Faction::Russia, "walled_prize", 1),
+    // Hard Inca (#1490/#1972): lean Walls-backed peacetime army (3 Food/unit Mit'a upkeep),
+    // wide 6-city opening, building/food/science priority, free-upgrade return, and chain-press.
+    (Faction::Inca, "unit_preservation", 145),
+    (Faction::Inca, "walls_near_enemy_bonus", 180),
+    (Faction::Inca, "walls_garrison", 1),
+    (Faction::Inca, "army_banker", 1),
+    (Faction::Inca, "second_front_temperament", -60),
+    (Faction::Inca, "settler_open_cities", 6),
     (Faction::Inca, "settler_chain_priority", 1200),
     (Faction::Inca, "settler_min_site_score", 40),
+    (Faction::Inca, "production_building_percent", 125),
+    (Faction::Inca, "feudalism_bias", 180),
+    (Faction::Inca, "industry_tech_bonus", 140),
     (Faction::Inca, "research_science_percent", 120),
-    (Faction::Inca, "research_economy_percent", 110),
+    (Faction::Inca, "research_economy_percent", 115),
+    (Faction::Inca, "modernization_return", 180),
     (Faction::Inca, "storm_forecast", 2),
     (Faction::Inca, "war_siege", 180),
+    (Faction::Inca, "target_wall_cost", 180),
+    (Faction::Inca, "campaign_wall_cost", 120),
+    (Faction::Inca, "chain_press", 1),
+    (Faction::Inca, "open_followup", 1),
+    (Faction::Inca, "walled_prize", 1),
     (Faction::Rome, "walls_near_enemy_bonus", 150),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "veteran_value_percent", 50),
@@ -1044,22 +1083,23 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
 /// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
     ("conquest_min_cities", 3),
-    ("industry_tech_bonus", 100),
-    ("peace_credibility", 480),
-    ("peace_lean", 50),
+    ("feudalism_bias", 140),
+    ("industry_tech_bonus", 150),
+    ("peace_credibility", 450),
     ("production_building_percent", 120),
+    ("production_settler_percent", 120),
     ("recover_hp", 50),
     ("research_economy_percent", 115),
     ("research_science_percent", 115),
-    ("second_front_temperament", -50),
+    ("second_front_temperament", -60),
     ("settler_chain_priority", 1200),
     ("settler_min_site_score", 40),
     ("settler_open_cities", 6),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 150),
-    ("unit_preservation", 135),
+    ("surplus_purchase_percent", 280),
+    ("unit_preservation", 140),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 180),
+    ("war_siege", 220),
 ];
 
 /// Hard Byzantium replacement table (replaces 51 legacy entries; Easy/Normal stay bit-identical).

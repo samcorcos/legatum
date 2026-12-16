@@ -9,6 +9,7 @@
 //   app/public/favicon-32.png, favicon-16.png PNG fallbacks
 //   app/public/apple-touch-icon.png           180 px full-bleed
 //   app/public/icon-192.png, icon-512.png     the same square, for the installed web app (manifest.webmanifest)
+//   mobile/ios/.../AppIcon-512@2x.png         the same square at 1024 px, opaque, for the iPhone app (mobile/)
 // The parchment texture (parchment.jpg) was generated with Codex image generation; the mark itself
 // is pure vector.
 import fs from 'node:fs';
@@ -163,6 +164,7 @@ try {
   await render(browser, touchIconSvg(detailed()), path.join(pub, 'apple-touch-icon.png'), 180);
   await render(browser, touchIconSvg(detailed()), path.join(pub, 'icon-192.png'), 192);
   await render(browser, touchIconSvg(detailed()), path.join(pub, 'icon-512.png'), 512);
+  await render(browser, touchIconSvg(detailed()), path.join(ROOT, 'mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'), 1024);
 } finally {
   await browser.close();
 }

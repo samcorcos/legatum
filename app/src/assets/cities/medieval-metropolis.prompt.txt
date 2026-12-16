@@ -1,0 +1,8 @@
+Use the corresponding 512 px master at 54fd38f3 as the reference.
+Substitute the layout detail below for [landmark].
+
+Edit this original painted isometric miniature sprite. Preserve palette, perspective, old atlas pen and gouache, same wide oval footprint and position on transparent square canvas 93% wide, bottom at 89%. REMOVE EVERY PERIMETER WALL front AND back, remove gate and all perimeter towers. Replace them with an open irregular grassy edge with small bushes and outward roads. No rim, no fortifications around settlement. Preserve [landmark]. Simplify the busy residential bands into fewer bigger terracotta and slate roofs, distinct clusters of substantial half-timbered houses separated by cream streets, retain bustling metropolis density. Read clearly at 64px. No text, no shadows outside footprint, no background.
+
+Base — the dominant Gothic cathedral at rear right with its full spire, town fountain
+v2 — the dominant tall castle keep at rear left, smaller church on right
+v3 — the broad OPEN central market plaza with town hall left and church back right

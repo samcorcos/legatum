@@ -10,7 +10,7 @@ import { siegeTier } from '../combat';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
-import { effectiveProduction } from '../orders';
+import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
 import { clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
@@ -29,7 +29,7 @@ import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCa
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { card: 8, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { card: 8, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -198,6 +198,75 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
 export const SIEGE_TIP_RANGE = 8;
 const landMilitary = (u: UnitView) => u.military && u.kind !== 'Scout' && unitClass(u.kind) !== 'Air';
 const hasSiege = (u: UnitView) => !!u.siege || builtInSiege(u.kind);
+
+const FIGHTER_KINDS = new Set(['Biplane', 'Fighter', 'JetFighter', 'StealthFighter']);
+const isFighterItem = (item: ProductionItem | null | undefined) => item?.kind === 'Unit' && FIGHTER_KINDS.has(item.unit);
+const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind === 'Building' && item.building === 'AirDefence';
+
+/**
+ * Struck from the air with no Fighter or Air Defence guarding your cities: Fighters intercept one strike per turn
+ * within 4 tiles, and Air Defence intercepts one strike per turn on its city (rules, air).
+ */
+function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[]): Tip | null {
+  const cities = ownCities(v).filter((c) => c.occupation_lock == null);
+  if (!cities.length) return null;
+  const strikeEvent = events.find((e) => e.type === 'Battle' && e.air_strike
+    && rivalTeam(v, e.attacker_owner)
+    && !rivalTeam(v, e.defender.owner));
+  const recentContact = (v.air_contacts ?? []).find((c) => rivalTeam(v, c.owner) && atWar(v, c.owner) && v.turn - c.turn <= 2);
+  const attackerId = strikeEvent?.type === 'Battle' ? strikeEvent.attacker_owner : recentContact?.owner;
+  if (attackerId == null) return null;
+  // Already owns a guarding Fighter, an Air Defence building, or is building/buying one.
+  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && FIGHTER_KINDS.has(a.kind));
+  const hasAirDef = cities.some((c) => c.has_air_defence);
+  const queuedOrBuilding = cities.some((c) => {
+    const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
+    return queue.some((item) => isFighterItem(item) || isAirDefenceItem(item));
+  }) || orders.some((o) => o.type === 'BuyItem' && (isFighterItem(o.item) || isAirDefenceItem(o.item)));
+  if (hasFighter || hasAirDef || queuedOrBuilding) return null;
+  const people = empireOfPlayer(v, attackerId);
+  const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
+  const key = `airDefense:${attackerId}`;
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  // Prefer a city near the strike (or capital) that can build a Fighter or Air Defence now.
+  const hitAt = strikeEvent?.type === 'Battle' ? strikeEvent.at : null;
+  const ordered = hitAt ? [...cities].sort((a, b) => distance(a.pos, hitAt) - distance(b.pos, hitAt) || a.id - b.id) : cities;
+  for (const city of ordered) {
+    const opts = city.detail?.options ?? [];
+    const fighter = opts.find((o) => isFighterItem(o.item) && !o.resource_blocker);
+    const ad = opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
+    const pick = fighter?.item ?? ad?.item;
+    if (pick) {
+      const label = itemName(pick, faction);
+      const why = pick.kind === 'Building'
+        ? `${threat} Air Defence guards its city from air strikes.`
+        : pick.kind === 'Unit' && pick.unit === 'Biplane'
+          ? `${threat} Biplanes intercept air strikes within 2 tiles.`
+          : `${threat} Fighters intercept air strikes within 4 tiles.`;
+      return {
+        key, kind: 'airDefense', title: 'Defend against air strikes',
+        why,
+        current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
+        steps: [
+          openCityStep(v, touch, selection, city),
+          { instruction: `Build ${withArticle(label)}.`, target: { kind: 'control', name: 'build', value: itemKey(pick) } },
+        ],
+      };
+    }
+  }
+  const tech = !v.research.known.includes('AirPower') ? 'AirPower'
+    : !v.research.known.includes('GuidedMissiles') ? 'GuidedMissiles' : null;
+  if (!tech || v.research.current === tech || v.research.queue?.includes(tech)) return null;
+  const open = v.research.available.some((t) => t.tech === tech);
+  return {
+    key, kind: 'airDefense', title: `Research ${TECH_NAME[tech]} for air defence`,
+    why: `${threat} ${TECH_NAME[tech]} unlocks ${tech === 'AirPower' ? 'Fighters to intercept strikes within 4 tiles' : 'Air Defence to guard your cities'}.`,
+    steps: open
+      ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
+        { instruction: `${click(touch)} ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'tech', value: tech } }]
+      : [{ instruction: `${click(touch)} Research and plan a path to ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research' } }],
+  };
+}
 
 /**
  * At war beside a walled enemy city with no unit that can break Walls (rules, combat "Breakable Walls"): units without
@@ -728,7 +797,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan), allyTip(view, touch, phone, orders, plan), aidTip(view, touch, phone, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan), allyTip(view, touch, phone, orders, plan), aidTip(view, touch, phone, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };

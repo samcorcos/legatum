@@ -2109,6 +2109,7 @@ impl Planner<'_> {
             && (self.mongol_keshig_upgrade(u) || self.modernization_upgrade_worth(u))
             && self.upgrade_gains(u)
             && self.upgrade_supply_worth(u)
+            && !self.bomber_oil_blocks_upgrade(u)
         {
             self.gold_left -= cost;
             self.unit_order(u.id, Order::UpgradeUnit { unit: u.id });
@@ -4354,7 +4355,11 @@ impl Planner<'_> {
         against: Option<TeamId>,
         contain: bool,
     ) -> Option<Hex> {
-        if self.takes_no_cities() || (self.faction == Faction::Germany && !contain) {
+        if self.takes_no_cities()
+            || (self.faction == Faction::Germany
+                && self.difficulty != legatum_core::AiDifficulty::Hard
+                && !contain)
+        {
             return None;
         }
         if self.rushing()
