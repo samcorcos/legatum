@@ -235,7 +235,7 @@ Observer games (AI against AI) and an eliminated player watching on use the same
 
 ## 13. Menu and Settings
 
-- **Menu** [`menu`]: a sheet. Head: your portrait, people, turn, year, autosave state. Rows at 52 px: Settings, How to play, Cities, Load an earlier turn, Save to file, Exit to title.
+- **Menu** [`menu`]: a sheet. Head: your portrait, people, turn, year, autosave state. Rows at 52 px: Settings, How to play, Cities, Load an earlier turn, Save to file, Exit to title. Built in `app/src/mobile/sheets/MenuSheet.tsx` (rows chosen by `sheets/menuRows.ts`, by the desktop menu's rules): Account or Sign in sits under Settings when accounts exist; Load from file and Export game history sit under a quiet More row; an online game ends on Leave the game, or for its host on End the game for everyone (a second tap ends it), with the hosted game's Save to file and its listed name.
 - **Settings** [`settings`]: a page of grouped rows with crafted switches and sliders. Sound (switch, Effects, Music), Play (Advisor, Show every step again, Map animations, Vibration), Account (Sign in). The version line is at the foot.
 - **How to play**: a page with a contents list; each chapter is a page. Deep links from slips open the chapter.
 

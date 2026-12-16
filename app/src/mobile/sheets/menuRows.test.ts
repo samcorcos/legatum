@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { accountRow, keptLine, menuRows, type MenuContext } from './menuRows';
+
+const local: MenuContext = { kind: 'wasm', hostHere: false, turn: 12, godView: false, accounts: false, listed: false, hash: true };
+
+describe('menuRows', () => {
+  it('a local game: the spec rows, with Load from file and the game history under More, and Exit to title last', () => {
+    expect(menuRows(local)).toEqual({
+      rows: ['settings', 'guide', 'cities', 'earlier', 'save', 'more', 'exit'],
+      more: ['load', 'history'],
+    });
+  });
+
+  it('turn 1 has no earlier turn to load; accounts add a row under Settings', () => {
+    expect(menuRows({ ...local, turn: 1, accounts: true }).rows).toEqual(['settings', 'account', 'guide', 'cities', 'save', 'more', 'exit']);
+  });
+
+  it('an online guest leaves the game; nothing to save or load, and More holds only the state line', () => {
+    expect(menuRows({ ...local, kind: 'remote' })).toEqual({ rows: ['settings', 'guide', 'cities', 'more', 'leave'], more: [] });
+    expect(menuRows({ ...local, kind: 'remote', hash: false }).rows).toEqual(['settings', 'guide', 'cities', 'leave']);
+  });
+
+  it('an online host saves the hosted game, sees its public name, and ends the game for everyone', () => {
+    expect(menuRows({ ...local, kind: 'remote', hostHere: true, listed: true }).rows)
+      .toEqual(['settings', 'guide', 'cities', 'saveHosted', 'listed', 'more', 'end']);
+    expect(menuRows({ ...local, kind: 'remote', hostHere: true }).rows).not.toContain('listed');
+  });
+
+  it('god view reaches Research from the menu and has no cities of its own', () => {
+    const { rows } = menuRows({ ...local, godView: true });
+    expect(rows).toContain('research');
+    expect(rows).not.toContain('cities');
+  });
+});
+
+describe('head and account lines', () => {
+  it('say how the game is kept', () => {
+    expect(keptLine('wasm', false, false, 'idle')).toBe('Saved each turn');
+    expect(keptLine('wasm', false, true, 'synced')).toBe('Saved and synced each turn');
+    expect(keptLine('wasm', false, true, 'offline')).toBe('Saved each turn · offline');
+    expect(keptLine('remote', true, false, 'idle')).toMatch(/you host it/);
+    expect(keptLine('remote', false, true, 'synced')).toBe('Online · the host keeps the game');
+  });
+
+  it('the account row is Sign in until signed in', () => {
+    expect(accountRow(false, 'idle')).toEqual({ label: 'Sign in', sub: null });
+    expect(accountRow(true, 'syncing')).toEqual({ label: 'Account', sub: 'Syncing…' });
+    expect(accountRow(true, 'synced').sub).toBe('Synced');
+  });
+});

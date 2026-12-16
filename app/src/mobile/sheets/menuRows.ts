@@ -1,0 +1,59 @@
+// Which rows the phone menu sheet shows (docs/design/phone-native/02-spec.md, section 13), kept to the same rules as
+// the desktop menu (ui/GameMenu.tsx) so nothing it offers is lost on a phone.
+
+export type MenuRowId =
+  | 'settings' | 'account' | 'guide' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
+  | 'exit' | 'leave' | 'end';
+/** Rows that sit under the quiet More row: rarely used, still one tap away. */
+export type MoreRowId = 'load' | 'history';
+/** The older dialogs a row opens (increment 8 rebuilds them as pages). */
+export type MenuDialog = 'settings' | 'account' | 'earlier';
+export type SyncState = 'syncing' | 'offline' | string;
+
+export interface MenuContext {
+  /** The game's client: on this device (`wasm`) or online (`remote`). */
+  kind: 'wasm' | 'remote' | undefined;
+  /** This device hosts the online game. */
+  hostHere: boolean;
+  turn: number | undefined;
+  /** Watching every empire at once: no Cities of your own, and Research is reached from here. */
+  godView: boolean;
+  /** Accounts exist in this build (sign in to sync saves). */
+  accounts: boolean;
+  /** A hosted game listed under a public name. */
+  listed: boolean;
+  /** The game state's fingerprint is known (shown under More, for troubleshooting). */
+  hash: boolean;
+}
+
+export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[] } {
+  const local = c.kind !== 'remote';
+  const more: MoreRowId[] = [];
+  if (local) more.push('load');
+  if (c.kind === 'wasm') more.push('history');
+  const rows: MenuRowId[] = ['settings'];
+  if (c.accounts) rows.push('account');
+  rows.push('guide');
+  rows.push(c.godView ? 'research' : 'cities');
+  // Going back is for games on this screen only: an online game's host would rewind everyone.
+  if (c.kind === 'wasm' && c.turn !== undefined && c.turn > 1) rows.push('earlier');
+  if (local) rows.push('save');
+  if (!local && c.hostHere) rows.push('saveHosted');
+  if (!local && c.hostHere && c.listed) rows.push('listed');
+  if (more.length || c.hash) rows.push('more');
+  rows.push(local ? 'exit' : c.hostHere ? 'end' : 'leave');
+  return { rows, more };
+}
+
+/** The head's last line: how the game is kept. */
+export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn: boolean, sync: SyncState): string {
+  if (kind === 'remote') return hostHere ? 'Online · you host it: keep the game open' : 'Online · the host keeps the game';
+  if (!signedIn) return 'Saved each turn';
+  return sync === 'offline' ? 'Saved each turn · offline' : 'Saved and synced each turn';
+}
+
+/** The account row: Sign in, or Account with how syncing is going. */
+export function accountRow(signedIn: boolean, sync: SyncState): { label: string; sub: string | null } {
+  if (!signedIn) return { label: 'Sign in', sub: null };
+  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : 'Synced' };
+}
