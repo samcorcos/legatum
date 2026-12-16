@@ -4477,15 +4477,18 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
-                    // it has a Granary unless it is threatened or the empire is short on defenders.
+                    // Russia Mass Conscription: avoid draining small peacetime cities down to pop 1-2
+                    // unless threatened or short on defenders; Hard protects up to pop 3 so cities
+                    // keep growing Science/Gold yields instead of stalling in a conscription spiral.
+                    let hard_ru = self.difficulty == legatum_core::AiDifficulty::Hard;
                     if self.faction == Faction::Russia
                         && opt.consumes_population
-                        && c.population <= 2
                         && !threatened
                         && self.ctx.threat[ci] == 0
-                        && !data::has_building(&d.buildings, BuildingKind::Granary)
                         && t.army >= cities
+                        && ((hard_ru && c.population <= 3)
+                            || (c.population <= 2
+                                && !data::has_building(&d.buildings, BuildingKind::Granary)))
                     {
                         return 0;
                     }
