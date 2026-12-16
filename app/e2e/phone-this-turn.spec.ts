@@ -98,8 +98,15 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     // End turn anyway: the first tap only arms it, the second ends the turn (no dialog).
     await page.locator('.m-turn').tap();
     const anyway = sheet.getByTestId('phone-end-anyway');
+    // Measure once the sheet's slide-in has settled.
+    const y = async () => (await anyway.boundingBox())!.y;
+    await expect.poll(async () => { const a = await y(); await page.waitForTimeout(120); return (await y()) === a; }).toBe(true);
+    const before = (await anyway.boundingBox())!;
     await anyway.tap();
     await expect(anyway).toHaveText('Tap again to end turn');
+    // Arming changes the label, never the button's place: the second tap lands on the same button (issue 2078).
+    const after = (await anyway.boundingBox())!;
+    expect([after.x, after.y, after.width]).toEqual([before.x, before.y, before.width]);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await turn(page)).toBe(1);
     await anyway.tap();
