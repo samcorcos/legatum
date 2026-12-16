@@ -3,8 +3,12 @@
 //! their VP and opportunity cost; rivals price denial from public facts.
 
 use crate::scripted::Planner;
+use legatum_core::resources::Resource;
 use legatum_core::view::CityView;
-use legatum_core::{BuildingKind, Faction, Order, ProductionItem, VpSource, data, goals};
+use legatum_core::{
+    AiDifficulty, BuildingKind, Faction, Order, ProductionItem, TeamId, TechId, VpSource, data,
+    goals,
+};
 
 const LAST_FACTORY_VALUE_PER_VP: i32 = 1500;
 /// Denial value of a VP Byzantium's goal would lose: a capture of Constantinople destroys the
@@ -62,15 +66,10 @@ impl Planner<'_> {
     pub(crate) fn forge_open(&self) -> bool {
         self.faction == Faction::Germany
             && self.germany_goal_on()
-            && self
-                .view()
-                .research
-                .known
-                .contains(&legatum_core::TechId::IronWorking)
+            && self.view().research.known.contains(&TechId::IronWorking)
     }
 
-    /// The goal value of expansion before the minimum Foundry cities, as a negative cost.
-    /// It grows with the completed share; ordinary city value remains in the caller.
+    /// Goal value of expansion before the minimum Foundry cities, as a negative cost.
     pub(crate) fn factory_goal_expansion_cost(&self) -> i32 {
         if !self.forge_open() || self.ctx.own_cities.len() as i32 >= data::GERMANY_GOAL_CITIES {
             return 0;
@@ -81,9 +80,7 @@ impl Planner<'_> {
             / data::GERMANY_GOAL_CITIES
     }
 
-    /// Each needed Foundry earns a share of the held 2 VP. A prerequisite carries part of
-    /// that share because it makes the final Foundry possible; ordinary yields are priced
-    /// separately. The Foundry gets its whole share, including in the last city.
+    /// Share of the held 2 VP earned by each Foundry and its prerequisites (Workshop/Granary).
     pub(crate) fn factory_goal_stage_value(
         &self,
         c: &CityView,
@@ -95,18 +92,11 @@ impl Planner<'_> {
             return 0;
         }
         let d = c.detail.as_ref().expect("own city detail");
-        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
+        let hard = self.difficulty == AiDifficulty::Hard;
+        let has = data::has_building(&d.buildings, building);
         let percent = match building {
-            BuildingKind::Granary
-                if hard
-                    && c.population < 4
-                    && !data::has_building(&d.buildings, BuildingKind::Granary) =>
-            {
-                50
-            }
-            BuildingKind::Workshop if !data::has_building(&d.buildings, BuildingKind::Workshop) => {
-                if hard { 65 } else { 35 }
-            }
+            BuildingKind::Granary if hard && c.population < 4 && !has => 50,
+            BuildingKind::Workshop if !has => i32::from(hard) * 30 + 35,
             BuildingKind::Forge => 100,
             _ => 0,
         };
@@ -129,12 +119,8 @@ impl Planner<'_> {
 
     /// One spare Iron has a goal payoff when the remaining Foundries need it.
     /// The same share is the opportunity cost of spending that slot on another item.
-    pub(crate) fn factory_goal_supply_value(
-        &self,
-        resource: legatum_core::resources::Resource,
-    ) -> i32 {
-        use legatum_core::resources::Resource::Iron;
-        if !self.forge_open() || self.foundries_to_goal() == 0 || resource != Iron {
+    pub(crate) fn factory_goal_supply_value(&self, resource: Resource) -> i32 {
+        if !self.forge_open() || self.foundries_to_goal() == 0 || resource != Resource::Iron {
             return 0;
         }
         let need = (self.factories_missing() as i32).min(self.foundries_to_goal());
@@ -210,10 +196,10 @@ impl Planner<'_> {
         // can finish it in <= 24 turns (or turn >= 95) so a 40-turn build at T50-T90 does not
         // freeze early expansion, Science, and Gold infrastructure; once ready or started, scale
         // by build duration so short Farms/routine builds do not interrupt it.
-        if self.difficulty == legatum_core::AiDifficulty::Hard {
+        if self.difficulty == AiDifficulty::Hard {
             let already_started = c.detail.as_ref().is_some_and(|d| {
                 d.producing
-                    == Some(legatum_core::ProductionItem::Building {
+                    == Some(ProductionItem::Building {
                         building: BuildingKind::WallsOfConstantinople,
                     })
             });
@@ -240,7 +226,7 @@ impl Planner<'_> {
     /// Denial value of making war on `team`: it scores a faction goal a capture would end or take
     /// (the Walls of Constantinople, the Yam Relay Station, a goal city). Public: `vp_sources` carries `FactionGoal { of }`
     /// for the holder.
-    pub(crate) fn held_goal_denial(&self, against: legatum_core::TeamId) -> i32 {
+    pub(crate) fn held_goal_denial(&self, against: TeamId) -> i32 {
         let v = self.view();
         v.players
             .iter()

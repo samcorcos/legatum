@@ -20,7 +20,7 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
-use legatum_core::{Order, ScienceConversion, TechId};
+use legatum_core::{Faction, Order, ScienceConversion, TechId};
 
 /// Value every technology has for opening the next era, so no technology is worth nothing.
 pub(crate) const ERA_STEP_VALUE: i32 = 25;
@@ -464,10 +464,8 @@ impl Planner<'_> {
         let d = &self.decisions;
         let faction_priority = match tech {
             TechId::Masonry
-                if matches!(
-                    self.faction,
-                    legatum_core::Faction::Rome | legatum_core::Faction::Germany
-                ) && self.hard_defense()
+                if matches!(self.faction, Faction::Rome | Faction::Germany)
+                    && self.hard_defense()
                     && self.ctx.own_cities.len() == 1
                     && self.view().turn <= 25
                     && self.ctx.capital().is_some_and(|cap| {
@@ -483,14 +481,14 @@ impl Planner<'_> {
                                         && !e.owner.is_barbarian()
                                         && !v.same_team(v.me, e.owner)
                                         && !v.allied(v.me, e.owner)
-                                        && v.faction_of(e.owner) == legatum_core::Faction::Sparta
+                                        && v.faction_of(e.owner) == Faction::Sparta
                                         && e.pos.distance(cap.pos) <= 8
                                 })
                                 || v.cities.iter().any(|ec| {
                                     !ec.owner.is_barbarian()
                                         && !v.same_team(v.me, ec.owner)
                                         && !v.allied(v.me, ec.owner)
-                                        && v.faction_of(ec.owner) == legatum_core::Faction::Sparta
+                                        && v.faction_of(ec.owner) == Faction::Sparta
                                         && ec.pos.distance(cap.pos) <= 10
                                 }))
                     }) =>
@@ -501,7 +499,7 @@ impl Planner<'_> {
                 d.bronze_bias
                     + if self.mongol_iron_push() {
                         260
-                    } else if self.faction == legatum_core::Faction::Rome
+                    } else if self.faction == Faction::Rome
                         && self.hard_defense()
                         && !self.view().research.known.contains(&TechId::IronWorking)
                     {
@@ -510,18 +508,10 @@ impl Planner<'_> {
                         0
                     }
             }
-            TechId::IronWorking
-                if self.faction == legatum_core::Faction::Rome && self.hard_defense() =>
-            {
-                450
-            }
-            TechId::IronWorking
-                if self.faction == legatum_core::Faction::Germany && self.hard_defense() =>
-            {
-                200
-            }
+            TechId::IronWorking if self.faction == Faction::Rome && self.hard_defense() => 450,
+            TechId::IronWorking if self.faction == Faction::Germany && self.hard_defense() => 200,
             TechId::Mathematics
-                if self.faction == legatum_core::Faction::Rome
+                if self.faction == Faction::Rome
                     && self.hard_defense()
                     && self.view().research.known.contains(&TechId::IronWorking)
                     && self.has_reachable_enemy_city() =>
@@ -529,7 +519,7 @@ impl Planner<'_> {
                 180
             }
             TechId::Engineering
-                if self.faction == legatum_core::Faction::Rome
+                if self.faction == Faction::Rome
                     && self.hard_defense()
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
@@ -537,7 +527,7 @@ impl Planner<'_> {
                 120
             }
             TechId::Machinery
-                if self.faction == legatum_core::Faction::Rome
+                if self.faction == Faction::Rome
                     && self.hard_defense()
                     && self.view().research.known.contains(&TechId::Engineering)
                     && self.has_reachable_enemy_city() =>
@@ -558,14 +548,14 @@ impl Planner<'_> {
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
             TechId::Education | TechId::PrintingPress | TechId::Electronics
                 if (self.mongol_horde() && !self.mongol_iron_push())
-                    || (self.faction == legatum_core::Faction::Rome
+                    || (self.faction == Faction::Rome
                         && self.hard_defense()
                         && self.view().research.known.contains(&TechId::IronWorking)) =>
             {
                 120
             }
             TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
-                if self.faction == legatum_core::Faction::Byzantium
+                if self.faction == Faction::Byzantium
                     && self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.view().research.known.contains(&TechId::IronWorking) =>
             {
@@ -648,7 +638,7 @@ impl Planner<'_> {
                 TechId::Engineering => {
                     60 + k.military
                         + if arms_race { 80 } else { 0 }
-                        + if self.faction == legatum_core::Faction::Byzantium
+                        + if self.faction == Faction::Byzantium
                             && self.difficulty == legatum_core::AiDifficulty::Hard
                         {
                             40
@@ -680,7 +670,7 @@ impl Planner<'_> {
                         + self.decisions.industry_tech_bonus
                         + 50 * iron_users.min(4)
                         + if self.mongol_iron_push() { 250 } else { 0 }
-                        + if self.faction == legatum_core::Faction::Rome {
+                        + if self.faction == Faction::Rome {
                             200
                         } else {
                             0

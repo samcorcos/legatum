@@ -1035,7 +1035,6 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
 
 /// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
-    ("army_hard_extra", 2),
     ("conquest_min_cities", 3),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 150),
