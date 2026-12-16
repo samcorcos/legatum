@@ -55,6 +55,9 @@ pub(crate) struct Runaway {
     pub eliminations: u32,
     /// It is counting down to victory.
     pub hold: bool,
+    /// Gene `runaway_economy_read`: read from public economy and cities with no VP lead; its
+    /// economy as a percent of the next richest team's (0 for a VP read).
+    pub economy_percent: i32,
 }
 
 /// A team's public army: the sum of its members' Strongest Army values.
@@ -121,7 +124,10 @@ impl Planner<'_> {
             || self.decisions.busy_leader_front == 0
             || self.runaway_read().is_none_or(|r| {
                 !r.members.contains(&target)
-                    || (r.recent_captures == 0 && r.eliminations == 0 && r.vp_lead < 3)
+                    || (r.recent_captures == 0
+                        && r.eliminations == 0
+                        && r.vp_lead < 3
+                        && r.economy_percent == 0)
             })
             || self
                 .top_threat_team()
@@ -511,7 +517,7 @@ impl Planner<'_> {
             .unwrap_or(0);
         let hold = lead.victory_hold.is_some();
         if team == v.team || (lead.vp <= best_other && !hold) {
-            return None;
+            return self.economic_read();
         }
         let vp_lead = lead.vp as i32 - best_other as i32;
         let next_army = living
@@ -540,6 +546,47 @@ impl Planner<'_> {
             recent_captures,
             eliminations,
             hold,
+            economy_percent: 0,
+        })
+    }
+
+    /// Gene `runaway_economy_read`: with no strict VP leader, the economic runaway
+    /// (`economic_lead`) is the read. Its score is its economy lead in percent points, up to
+    /// 60, plus the army, capture and elimination signs every read counts.
+    fn economic_read(&self) -> Option<Runaway> {
+        if self.decisions.runaway_economy_read == 0 {
+            return None;
+        }
+        let v = self.view();
+        let (team, economy_percent) = self.economic_lead()?;
+        let next_army = v
+            .standings
+            .iter()
+            .filter(|s| s.team != team && alive(v, s.team))
+            .map(|s| army(v, s.team))
+            .max()
+            .unwrap_or(0);
+        let army_percent = army(v, team) * 100 / next_army.max(1);
+        let (recent_captures, eliminations) = self.opponents.map_or((0, 0), |m| {
+            m.threats
+                .scores
+                .values()
+                .filter(|t| v.team_of(t.rival) == team)
+                .fold((0, 0), |(c, e), t| {
+                    (c + t.recent_captures, e + t.eliminations)
+                })
+        });
+        Some(Runaway {
+            team,
+            members: vec![team],
+            score: (economy_percent - 100).clamp(0, 60)
+                + runaway_score(0, army_percent, recent_captures, eliminations, false),
+            vp_lead: 0,
+            army_percent,
+            recent_captures,
+            eliminations,
+            hold: false,
+            economy_percent,
         })
     }
 

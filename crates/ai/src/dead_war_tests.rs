@@ -270,3 +270,60 @@ fn an_economic_runaway_is_read_from_public_economy_and_cities() {
     ally.diplomacy.relations[1].state = RelationState::Alliance;
     assert_eq!(read(&ally, 130), None);
 }
+
+/// Gene `enemy_of_enemy`: the enemy fights a bigger enemy of ours.
+#[test]
+fn an_enemy_that_fights_our_bigger_enemy_is_worth_a_peace() {
+    let mut v = dead_view();
+    let (enemy, third) = (v.team_of(ENEMY), v.team_of(THIRD));
+    // We and the enemy (army 150) are both at War with the third (army 300).
+    v.diplomacy.relations[1].state = RelationState::War;
+    v.diplomacy.relations[2].state = RelationState::War;
+    let mut p = planner(&v, 0, PlanKind::Contain { against: third });
+    assert_eq!(p.enemy_of_enemy(enemy), 0, "gene off");
+    p.decisions.enemy_of_enemy = 20;
+    assert_eq!(p.enemy_of_enemy(enemy), 20);
+    assert!(
+        p.peace_terms(enemy, 20, 0, false)
+            .contains(&("enemy of our enemy", 20))
+    );
+    // The bigger of the two is not bought off by the smaller one's war.
+    assert_eq!(p.enemy_of_enemy(third), 0);
+    // No shared enemy, no favour.
+    let peaceful = dead_view();
+    let mut p = planner(&peaceful, 0, PlanKind::Economy);
+    p.decisions.enemy_of_enemy = 20;
+    assert_eq!(p.enemy_of_enemy(enemy), 0);
+}
+
+/// Gene `runaway_economy_read`: the economic runaway is the runaway read without a VP lead.
+#[test]
+fn an_economic_runaway_is_the_runaway_read_when_vp_is_level() {
+    let mut v = dead_view();
+    let third = v.team_of(THIRD);
+    v.standings = v
+        .standings
+        .iter()
+        .cloned()
+        .map(|mut s| {
+            s.vp = 2;
+            s
+        })
+        .collect::<Vec<_>>()
+        .into();
+    for (id, economy, cities) in [(ME, 100, 4), (ENEMY, 110, 5), (THIRD, 150, 6)] {
+        let p = v.players.iter_mut().find(|p| p.id == id).unwrap();
+        p.economy = economy;
+        p.cities = cities;
+    }
+    let mut p = planner(&v, 0, PlanKind::Economy);
+    p.decisions.runaway_economy = 115;
+    assert_eq!(p.runaway_read(), None, "read gene off");
+    p.decisions.runaway_economy_read = 1;
+    let read = p.runaway_read().expect("economic read");
+    assert_eq!(
+        (read.team, read.economy_percent, read.vp_lead),
+        (third, 136, 0)
+    );
+    assert!(read.score >= 36, "{read:?}");
+}
