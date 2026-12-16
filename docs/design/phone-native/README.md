@@ -7,6 +7,7 @@ A zero-base design of every Legatum phone screen, approved on 2026-12-15 (`docs/
 | `01-teardown.md` | What reads as an adapted web app on each current phone screen, and why |
 | `02-spec.md` | The design: laws, kit, pixel budgets, every screen, the `app/src/mobile/` architecture, the six decisions it settled |
 | `03-plan.md` | Nine increments, most visible first, with the rules that stop a slide back into desktop CSS |
+| `04-audit.md` | 2026-12-16 tour of every phone screen after increment 1: what still reads as desktop, by screen, and the order of fixes |
 | `prototype/index.html` | All 36 screens as a static HTML/CSS mock, at 390×664 and 320×568 |
 | `shots/` | Contact sheets of the prototype at both sizes. Generated locally and not committed (`.gitignore`) |
 

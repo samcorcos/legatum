@@ -18,9 +18,14 @@ Never use the Claude app's built-in browser pane (mcp__Claude_Browser__* tools).
 The branch or commit you are given (default: master). If it's a branch, focus on screens it changes, but always run the full tour before a release.
 
 ## How
-1. Build and run the screen tour: `cd app && npx playwright test e2e/tour` (run with `nice -n 15` and at most 4 workers; the user may be playing). Screenshots land in `app/test-results/screen-tour/<size>/<domain>/`, one directory per tour domain (`e2e/tour/<domain>.spec.ts`; run one alone with `npx playwright test e2e/tour/<domain>`). It saves screenshots of every screen and panel, in the states that matter, at two desktop sizes (the user doesn’t play on phone; decided 2026-10-03):
+1. Build and run the screen tour: `cd app && npx playwright test e2e/tour` (run with `nice -n 15` and at most 4 workers; the user may be playing). Screenshots land in `app/test-results/screen-tour/<size>/<domain>/`, one directory per tour domain (`e2e/tour/<domain>.spec.ts`; run one alone with `npx playwright test e2e/tour/<domain>`). It saves screenshots of every screen and panel, in the states that matter, at two desktop sizes (and the phone sizes below):
    - **1000x600**: the user's laptop window, the primary desktop size;
    - **1440x900**.
+
+   **Phone shell (user, 2026-12-16).** The game is also played on iPhone (the TestFlight app runs the phone-native shell). On any branch that touches `app/src/mobile/`, a phone stylesheet, or a screen a phone shows, and before every release, also tour the phone shell (`?mobile=1`) at **390×664** and **320×568** with `hasTouch` and `isMobile`: `node tools/ui/phone-tour.mjs` (one PNG per phone state in `app/test-results/phone-tour/`), the `e2e/phone-*.spec.ts` and `e2e/mobile-shell.spec.ts` specs, plus a shot of every phone state the branch changes (map, unit tray, city, This turn and its report, research, race, diplomacy, menu, settings, moments, pregame). Judge each phone shot against `docs/design/phone-native/02-spec.md` (five laws, kit, pixel budgets) and the phone rules in `legatum-ui`, and add these checks to the rubric below:
+   - **Density:** would a player glance at this on a phone, and does it say something in its first second? Flag a sheet taller than its content, a control or heading before the content, one line of news in a big box, and a row that needs two taps or a sentence to read.
+   - **One bottom surface, one filled button,** clear map at or above the floors in spec section 4, every tap target 44 px or more, nothing under 12 px, no sideways scroll, nothing hover-only.
+   - **Desktop in disguise:** a desktop panel, table, dialog or tracked-caps heading reached from the phone shell is a **major** finding; name the increment of `docs/design/phone-native/03-plan.md` that replaces it.
 
    If a screen or state is missing from the tour, add it to the tour spec; that is the one code change you may make.
 2. **Look at every screenshot** (Read the PNG). Do not judge from DOM or test results alone; the tech-panel regression passed its tests and still looked broken.

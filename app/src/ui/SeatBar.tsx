@@ -317,7 +317,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
       </button>
     </div>
   );
-  if (phone && phoneDetails) return <div className="phone-turn-details">{countdown}{details}{observerControl}{phoneEndAnyway}</div>;
+  if (phoneDetails) return <div className="phone-turn-details">{countdown}{details}{observerControl}{phoneEndAnyway}</div>;
   // Pillar 9: one primary on screen. A selected unit or city of ours shows its own primary action
   // in the sheet above, and the open diplomacy inbox has its Accept, so the turn row steps back
   // until the selection or the inbox is closed.
