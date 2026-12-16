@@ -607,11 +607,18 @@ impl Planner<'_> {
                 120
             }
             TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
-                if self.faction == Faction::Byzantium
+                if (self.faction == Faction::Byzantium
                     && self.difficulty == legatum_core::AiDifficulty::Hard
-                    && self.view().research.known.contains(&TechId::IronWorking) =>
+                    && self.view().research.known.contains(&TechId::IronWorking))
+                    || (self.faction == Faction::Sparta
+                        && self.hard_defense()
+                        && self.view().research.known.contains(&TechId::IronWorking)) =>
             {
-                100
+                if self.faction == Faction::Byzantium {
+                    100
+                } else {
+                    120
+                }
             }
             _ => 0,
         };
