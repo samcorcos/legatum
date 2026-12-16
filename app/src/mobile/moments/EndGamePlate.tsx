@@ -1,0 +1,104 @@
+// The end of the game on a phone (docs/design/phone-native/02-spec.md, section 15, `victory` and `defeat`): the film,
+// then the plate. The hero's era painting (greyed for a loss), the turn, Victory or the winner's name, the reason in
+// one sentence, a podium of the first three with their VP, Game report as the one filled button and the quiet ways
+// out under it. An empire that falls while the game goes on gets the same plate with Watch the rest of the game.
+// The words are the desktop reveal's own (`gameOutcome.ts`).
+import { useMemo, useState } from 'react';
+import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
+import { eraArt } from '../../celebrate/eraArt';
+import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
+import { FACTION_INFO } from '../../data';
+import { feel } from '../../feel';
+import { canKeepPlaying, gameWonReason, outcomeFor } from '../../gameOutcome';
+import { pluralPeople } from '../../plural';
+import { postGame } from '../../postgame';
+import { hostingHere } from '../../remote';
+import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
+import { HOLD_TURNS } from '../../victoryHold';
+import { buildTracks } from '../../vp';
+import { useCelebration } from '../legacy';
+import { GameReportPage } from './GameReportPage';
+import { Plate, PlateButton, PlateFilm, PlateLink } from './Plate';
+import './moments.css';
+
+export default function EndGamePlate() {
+  const view = useGame((s) => (s.views ? s.views[s.seat] : null));
+  const seatCount = useGame((s) => s.views?.length ?? 0);
+  const seat = useGame((s) => s.seat);
+  const spectator = seatSpectator(useGame((s) => s.spectator), seat, seatCount);
+  const dismissed = useGame((s) => s.outcomeDismissed);
+  const stage = useGame((s) => s.outcomeStage);
+  const defeatDismissed = useGame((s) => s.defeatDismissed);
+  const reportWon = useGame((s) => {
+    const won = s.report?.events[s.seat]?.find((e) => e.type === 'GameWon');
+    return won?.type === 'GameWon' ? won.reason : undefined;
+  });
+  const eliminationTurns = useGame((s) => s.eliminationTurns);
+  const eliminationRanks = useGame((s) => s.eliminationRanks);
+  const client = useGame((s) => s.client);
+  const net = useGame((s) => s.client?.kind === 'remote' ? s.net : null);
+  const disconnected = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
+  const { reduced } = useCelebration();
+  // One film token per showing: dismissing the plate and coming back to it never replays the film.
+  const [filmId] = useState(() => ({}));
+  const myId = view ? seatPlayerId(view, spectator) : null;
+  const defeated = !!view && !view.finished && isSeatEliminated(view, spectator);
+  const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
+  const pg = useMemo(() => (view?.finished ? postGame(view) : null), [view]);
+  if (!visible || !view) return null;
+  const s = useGame.getState();
+  if (view.finished && pg && stage === 'report') return <GameReportPage view={view} pg={pg} onBack={() => s.set({ outcomeStage: 'reveal' })} onTitle={() => s.exitToTitle()} onMap={() => s.set({ outcomeDismissed: true })} />;
+
+  const tracks = buildTracks(view);
+  const o = outcomeFor(view, tracks, {
+    myId, defeated, observer: false, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
+    eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined,
+  });
+  const filmKind: MomentFilm | null = defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
+  const film = !reduced && filmKind ? momentFilm(filmKind) : null;
+  const canContinue = canKeepPlaying(view, client, { observer: false, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
+  const winnerName = o.winner ? o.winner.members.map((m) => FACTION_INFO[m.faction].name).join(' & ') : null;
+  // The winner is the title of a loss (spec section 15); a fallen empire's plate says Defeat.
+  const title = o.tone === 'lost' && winnerName ? `${winnerName} ${o.winner!.members.length > 1 || pluralPeople(winnerName) ? 'win' : 'wins'}` : o.title;
+  const heroEra = Math.max(1, ...o.hero.map((m) => m.era ?? 1));
+  const art = eraArt(heroEra - 1);
+  const podium = tracks.filter((t) => t.alive || t.isMine || t === o.winner).slice(0, 3);
+  // The winner (or first) stands in the middle, a step up.
+  const order = podium.length === 3 ? [podium[1]!, podium[0]!, podium[2]!] : podium;
+  const leave = client?.kind === 'remote' ? 'Leave game' : 'Back to title';
+  const toTitle = () => s.exitToTitle();
+  const go = (act: () => void) => () => { feel.select(); act(); };
+  return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>
+    <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}`}
+      art={art ? { src: art.small, x2: art.large } : null}
+      kicker={o.kicker} title={title}
+      actions={defeated ? <div className="m-end-acts">
+        <PlateButton testId="end-watch" onClick={go(() => s.watchAsSpectator())}>Watch the rest of the game</PlateButton>
+        <div className="m-end-links">
+          {canResolveToEnd(view, net, spectator) && !disconnected && <PlateLink onClick={go(() => s.resolveToEnd())}>Resolve to the end</PlateLink>}
+          <PlateLink onClick={go(toTitle)}>{leave}</PlateLink>
+        </div>
+      </div> : <div className="m-end-acts">
+        {pg ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
+          : <PlateButton testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateButton>}
+        <div className="m-end-links">
+          {pg && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>Map</PlateLink>}
+          {canContinue && <PlateLink testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateLink>}
+          <PlateLink testId="end-title" onClick={go(toTitle)}>{leave}</PlateLink>
+        </div>
+      </div>}>
+      {o.reason && <p className="m-plate-lines one" data-testid="end-reason">{o.reason}</p>}
+      {o.finish && <p className="m-plate-lines one" data-testid="end-finish">{o.finish}</p>}
+      {!defeated && order.length > 1 && <ol className="m-podium" aria-label="Final standings" data-testid="end-podium">
+        {order.map((t) => {
+          const lead = t.members[0]!;
+          const small = leaderPortraitUrl(lead.faction, true), big = largePortraitUrl(lead.faction) ?? leaderPortraitUrl(lead.faction);
+          return <li key={t.team} className={`${t === podium[0] ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
+            {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
+            <b>{t.vp}</b><small>{t.isMine ? 'You' : FACTION_INFO[lead.faction].name}</small>
+          </li>;
+        })}
+      </ol>}
+    </Plate>
+  </PlateFilm>;
+}

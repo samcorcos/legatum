@@ -59,6 +59,14 @@ const MemoGameOver = lazyPanel(
   }),
   () => import('../ui/GameOver').then((m) => ({ default: m.GameOver })),
 );
+// The phone's end plate and game report (mobile/moments/EndGamePlate.tsx), on the same condition as GameOver.
+const MemoPhoneEnd = lazyPanel(
+  () => useGame((s) => {
+    const v = s.views?.[s.seat];
+    return !!v && (v.finished || isSeatEliminated(v, seatSpectator(s.spectator, s.seat, s.views?.length ?? 0)));
+  }),
+  () => import('../mobile/moments/EndGamePlate'),
+);
 const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
@@ -102,6 +110,7 @@ import '../ui/phonePolishHud.css';
 import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { mobileShellOn } from '../mobile/flag';
+import { phoneDraws } from '../mobile/moments/plateText';
 import { deskShellOn } from '../desktop/flag';
 // Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
 import '../desktop/desktop.css';
@@ -109,6 +118,8 @@ import '../desktop/legacy.css';
 
 // The phone-native shell (app/src/mobile/): its own chunk, so a desktop never downloads it.
 const MobileShell = lazy(() => import('../mobile/MobileShell'));
+// The phone's moment plates (mobile/moments/), drawn in the moment lane in place of the desktop takeovers.
+const PHONE_MOMENTS = { draws: phoneDraws, Plate: lazy(() => import('../mobile/moments/PhoneMoment')) };
 // The desktop-native frame (app/src/desktop/), behind ?desk=1 until it is the default.
 const DeskShell = lazy(() => import('../desktop/DeskShell'));
 
@@ -316,7 +327,7 @@ export function GameScreen() {
       <MemoMapCanvas />
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
-      <MemoMomentLane />
+      <MemoMomentLane phone={mobile ? PHONE_MOMENTS : undefined} />
       <MemoPeaceTalks />
       <MemoObjectiveSheet />
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
@@ -336,7 +347,7 @@ export function GameScreen() {
       <MemoEraNotice />
       <MemoTechPanel />
       <MemoCitiesOverview />
-      <MemoGameOver />
+      {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}
       {!observerActive && <MemoFreeTechsPrompt />}

@@ -1,0 +1,155 @@
+/* The phone's moment plates, end plate and game report (docs/design/phone-native/02-spec.md, sections 12 and 15).
+   tokens.css colours only; no width media queries (the 320 px floor is a container query on the plate). */
+
+/* The moment lane is a zero-height strip under the HUD: a plate in it covers the whole screen, as a film does. */
+.mobile-game .moment-lane:has(.m-plate) { z-index: 80; }
+.m-plate-wrap { display: contents; }
+
+.m-plate { position: fixed; inset: 0; z-index: 30; background: var(--panel); color: var(--ink); pointer-events: auto; overflow: hidden;
+  container-type: inline-size; font: 500 14px/1.4 var(--sans); text-align: left; -webkit-tap-highlight-color: transparent; }
+/* Complete the moment it shows: hidden for the instant its pictures take to decode (Plate.tsx usePicturesReady). */
+.m-plate:not([data-ready]) { visibility: hidden; }
+.m-plate-art { position: absolute; left: 0; right: 0; top: 0; height: 60%; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 62%, transparent 100%); }
+.m-plate-art > img:first-child { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.m-plate-fig { position: absolute; left: 50%; pointer-events: none; filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--ink) 45%, transparent)); }
+.m-plate-fig.building { top: 10%; width: min(210px, 56%); transform: translateX(-50%); }
+.m-plate-fig.unit { top: 8%; width: min(190px, 50%); transform: translateX(-50%); }
+.m-plate-fig.portrait { top: 9%; width: 132px; height: 132px; border-radius: 50%; object-fit: cover; object-position: top; transform: translateX(-50%);
+  border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2); filter: none; }
+.m-plate.grey .m-plate-art > img:first-child { filter: grayscale(.85) brightness(.8); }
+
+.m-plate-body { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - env(safe-area-inset-top, 0px) - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-direction: column; }
+.m-plate-kick { margin: 0; font: 600 12px/1.3 var(--sans); color: var(--accent); }
+.m-plate h1 { margin: 4px 0 8px; font: 600 36px/1.02 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
+.m-plate-lines { margin: 0 0 6px; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.m-plate-lines.one { -webkit-line-clamp: 2; line-clamp: 2; color: var(--ink-2); font-size: 13.5px; }
+.m-plate-lines.warn { color: var(--accent); font-weight: 600; }
+.m-plate-text.open { max-height: 38vh; overflow-y: auto; overscroll-behavior: contain; }
+.m-plate-text.open .m-plate-lines { display: block; -webkit-line-clamp: none; line-clamp: none; }
+.m-plate-src { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); }
+.m-plate-src a { color: var(--accent); }
+.m-plate-rows { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; }
+.m-plate-rows li { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.35; }
+.m-plate-rows li .icon { flex: none; margin-top: 1px; }
+.m-plate-rows li.gain { color: var(--good); font-weight: 600; }
+.m-plate.contact .m-plate-rows li.gain { font-weight: 500; }
+.m-plate-rows li.cost { color: var(--bad); }
+.m-plate-greet { margin: 0 0 6px; font: 500 italic 17px/1.3 var(--display); }
+.m-plate-greet i { font-weight: 600; }
+.m-plate-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 6px; font-size: 13px; color: var(--ink-2); }
+.m-plate-stats span { display: inline-flex; align-items: center; gap: 4px; }
+.m-plate-stats b { color: var(--ink); font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
+.m-plate-pieces { display: flex; gap: 6px; margin: 0 0 6px; }
+.m-plate-pieces img { width: 40px; height: 40px; object-fit: contain; }
+.m-plate-tally .record-tally { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.m-plate-tally .record-tally-group { display: inline-flex; align-items: center; gap: 4px; }
+.m-plate-tally .record-tally-words { font-size: 12.5px; color: var(--ink-2); }
+
+/* The foot: one filled button in thumb reach, quiet choices beside it. */
+.m-plate-acts { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+:root .m-plate .m-plate-go { margin-left: auto; min-width: 150px; height: 50px; min-height: 50px; padding: 0 22px; border-radius: 25px; border: 1px solid var(--primary-bg);
+  background: var(--primary-bg); color: var(--primary-ink); font: 600 21px/1 var(--display); cursor: pointer; touch-action: manipulation; }
+:root .m-plate .m-plate-go:active { transform: translateY(1px); }
+:root .m-plate .m-plate-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: 600 14px var(--sans); text-decoration: underline; text-underline-offset: 3px;
+  cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+.m-plate-rename { margin: 0; }
+:root .m-plate-rename input { width: 100%; min-height: 44px; font: 600 30px/1.1 var(--display); color: var(--ink); background: var(--tip-bg); border: 1px solid var(--ink); border-radius: 8px; padding: 2px 10px; }
+
+/* The score check: your VP as the target's boxes, the new Age card outlined; then the card as one row. */
+.m-vp-boxes { display: flex; gap: 4px; margin: 2px 0 8px; }
+.m-vp-box { flex: 1 1 0; min-width: 0; height: 26px; display: grid; place-items: center; border: 1.5px solid var(--ink-2); border-radius: 2px; font: 600 12px var(--sans); color: var(--ink-2); }
+.m-vp-box.kept { background: var(--y-gold); border-color: var(--y-gold); color: var(--panel); }
+/* Held: filled too, with a second mark (an inner paper ring): yours only while you keep it. */
+.m-vp-box.held { background: var(--y-gold); border-color: var(--y-gold); color: var(--panel); box-shadow: inset 0 0 0 2px var(--panel); }
+.m-vp-box.new { border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); color: var(--y-gold); }
+.m-vp-box.open { border-style: dashed; border-color: var(--rule-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .m-plate:not(.still) .m-vp-box:is(.kept, .held) { animation: m-stamp 240ms cubic-bezier(.2, .9, .3, 1.25) backwards; animation-delay: calc(500ms + var(--i) * 80ms); }
+  .m-plate:not(.still) .m-vp-box.new { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
+  @keyframes m-stamp { from { transform: scale(1.7); opacity: 0; } }
+}
+.m-age-card { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
+.m-age-card.paid { border-color: var(--rule-2); }
+.m-age-card p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.25; }
+.m-age-card small { display: block; font-size: 12.5px; color: var(--ink-2); }
+.m-age-vp { color: var(--good); font-size: 15px; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.m-plate-coach { display: grid; gap: 2px; margin: 0 0 4px; padding: 6px 10px; border-left: 3px solid var(--y-gold); background: var(--tip-bg); font-size: 13px; line-height: 1.3; }
+
+/* The end plate: the podium and a wide button over the quiet ways out. */
+.m-plate.end .m-plate-body { text-align: center; }
+/* The end plate's words are taller: its painting stops higher, so the kicker sits on paper. */
+.m-plate.end .m-plate-art { height: 46%; }
+.m-plate.end h1 { font-size: 46px; }
+.m-plate.end .m-plate-lines.one { color: var(--ink); }
+.m-podium { list-style: none; display: flex; justify-content: center; align-items: flex-end; gap: 18px; margin: 6px 0 4px; padding: 0; }
+.m-podium li { display: grid; justify-items: center; gap: 2px; font-variant-numeric: lining-nums tabular-nums; }
+.m-podium img, .m-podium-blank { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--ink); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--rule-2); background: var(--panel-3); }
+.m-podium li.first img { width: 68px; height: 68px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--y-gold); }
+.m-podium li.fallen img { filter: grayscale(1); }
+.m-podium b { font-size: 16px; }
+.m-podium li.first b { font-size: 19px; }
+.m-podium small { font-size: 12px; color: var(--ink-2); }
+.m-end-acts { display: grid; gap: 2px; width: 100%; }
+:root .m-plate .m-end-acts .m-plate-go { width: 100%; margin: 0; }
+.m-end-links { display: flex; justify-content: center; gap: 18px; }
+
+@container (max-width: 330px) {
+  .m-plate h1 { font-size: 30px; }
+  .m-plate.end h1 { font-size: 38px; }
+  .m-plate-art { height: 52%; }
+  .m-plate-fig.building, .m-plate-fig.unit { width: min(160px, 50%); }
+  .m-plate-fig.portrait { width: 104px; height: 104px; }
+  .m-plate-body { padding-left: 16px; padding-right: 16px; }
+  .m-plate-rows li, .m-plate-lines { font-size: 13px; }
+  .m-plate-lines.one { font-size: 12.5px; }
+  :root .m-plate .m-plate-go { min-width: 132px; font-size: 19px; }
+  .m-podium { gap: 12px; }
+  .m-podium img, .m-podium-blank { width: 44px; height: 44px; }
+  .m-podium li.first img { width: 56px; height: 56px; }
+}
+
+/* The game report: a page, one part at a time. */
+.m-report { display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top, 0px) + 4px) 14px 0; }
+.m-rp-nav { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.m-rp-nav h1 { flex: 1; margin: 0; font: 600 24px/1 var(--display); }
+:root .m-report .m-rp-back { width: 44px; height: 44px; min-height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.m-rp-back .icon { transform: rotate(90deg); }
+.m-report .m-seg { margin: 0 0 8px; }
+.m-rp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 0 14px 8px; }
+.m-rp-head { margin: 14px 0 4px; font: 600 19px/1.1 var(--display); }
+.m-rp-rows { list-style: none; margin: 0; padding: 0; }
+.m-rp-rows > li { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--rule); }
+.m-rp-rows > li:first-child { border-top: 0; }
+.m-rp-rows.compact > li { min-height: 44px; }
+.m-rp-rows > li > p, .m-rp-rows button > p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.25; }
+.m-rp-rows small { display: block; font-size: 12px; color: var(--ink-2); }
+.m-rp-rows > li.mine b { color: var(--accent); }
+.m-rp-rows > li.fallen .m-rp-portrait { filter: grayscale(1); }
+.m-rp-rows.story > li { align-items: flex-start; padding: 8px 0; min-height: 0; }
+.m-rp-rows.story > li > p { font-size: 13.5px; }
+.m-rp-rows.story > li.against { color: var(--bad); }
+.m-rp-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); background: var(--panel-3); }
+.m-rp-vp { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
+.m-rp-tally { display: inline-flex; gap: 10px; font: 600 13px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-rp-tally span { display: inline-flex; align-items: center; gap: 3px; }
+.m-rp-rows button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.m-rp-rows button i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.m-rp-rows button[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--ink); padding-left: 8px; }
+.m-rp-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
+.m-rp-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+:root .m-report .m-rp-metrics button { min-height: 36px; height: 36px; padding: 0 10px; border-radius: 18px; border: 1px solid var(--rule-2); background: none; color: var(--ink-2);
+  font: 600 13px var(--sans); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; position: relative; }
+.m-rp-metrics button::before { content: ''; position: absolute; inset: -4px 0; }
+.m-rp-metrics button.on { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--tip-bg); }
+.m-rp-chart { margin: 0 0 6px; }
+.m-rp-chart svg { display: block; width: 100%; height: 200px; }
+.m-rp-chart path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.m-rp-chart path.mine { stroke-width: 3; }
+.m-rp-chart path.dim { opacity: .25; }
+.m-rp-chart line.axis { stroke: var(--rule-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.m-rp-chart line.target { stroke: var(--y-gold); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.m-rp-chart figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.m-rp-chart figcaption span:nth-child(2) { text-align: center; }
+.m-rp-dock { display: flex; align-items: center; gap: 12px; padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--rule); }
