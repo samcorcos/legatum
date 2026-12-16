@@ -1025,7 +1025,7 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("second_front_temperament", -50),
     ("settler_open_cities", 6),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 220),
+    ("surplus_purchase_percent", 100),
     ("swiss_hoard_any_war", 1),
     ("swiss_playbook", 3),
     ("toll_market_bonus", 60),
@@ -2822,6 +2822,6 @@ mod tests {
         assert_eq!(hard.research_economy_percent, 130);
         assert_eq!(hard.currency_tech_bonus, 80);
         assert_eq!(hard.banking_bias, 60);
-        assert_eq!(hard.surplus_purchase_percent, 220);
+        assert_eq!(hard.surplus_purchase_percent, 100);
     }
 }
