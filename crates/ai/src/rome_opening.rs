@@ -327,11 +327,7 @@ impl Planner<'_> {
         let target = city.pos;
         let at_war = self.view().at_war(self.view().me, city.owner);
         let finish = self.rome_finish();
-        // Gene `rome_opening_finish`: out of a walled city's fire, and at peace two hexes out
-        // where the land is open, so the declaration turn lands hits.
-        let radius = if finish && at_war && city.walls && city.hp > 0 {
-            3
-        } else if at_war {
+        let radius = if at_war && !(finish && city.walls && city.hp > 0) {
             1
         } else {
             3
@@ -368,23 +364,12 @@ impl Planner<'_> {
                 self.go_to(unit, unit.pos);
                 continue;
             }
-            let spot = target
+            if let Some(spot) = target
                 .ring(radius)
                 .into_iter()
-                .filter(|h| {
-                    self.free_tile_for(unit, *h)
-                        && self.ctx.reachable(unit.pos, *h)
-                        && self.view().tile(*h).is_some_and(|tile| {
-                            tile.terrain.is_some()
-                                && self.view().passage_allowed(
-                                    self.view().me,
-                                    unit.kind,
-                                    tile.owner,
-                                )
-                        })
-                })
-                .min_by_key(|h| (unit.pos.distance(*h), *h));
-            if let Some(spot) = spot {
+                .filter(|h| open_at(self, unit, *h))
+                .min_by_key(|h| (unit.pos.distance(*h), *h))
+            {
                 self.go_to(unit, spot);
             }
         }

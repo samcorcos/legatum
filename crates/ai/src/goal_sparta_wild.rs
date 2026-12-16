@@ -35,25 +35,27 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// Best non-resisting city for Sparta's Agoge (highest Production), or None once planned/done.
-    pub(crate) fn agoge_site(&self) -> Option<CityId> {
-        if self.faction != Faction::Sparta
-            || self.view().actions.retire.is_none()
-            || self.agoge_planned()
-        {
-            return None;
-        }
-        self.ctx
+    fn agoge_candidates(&self) -> Vec<CityId> {
+        let mut ranked: Vec<_> = self
+            .ctx
             .own_cities
             .iter()
-            .filter(|c| c.detail.as_ref().is_some_and(|d| d.resistance <= 0))
-            .max_by_key(|c| {
-                (
-                    c.detail.as_ref().map_or(0, |d| d.yields.total.production),
-                    std::cmp::Reverse(c.id),
-                )
+            .filter_map(|c| {
+                let d = c.detail.as_ref().filter(|d| d.resistance <= 0)?;
+                Some((std::cmp::Reverse(d.yields.total.production), c.id))
             })
-            .map(|c| c.id)
+            .collect();
+        ranked.sort();
+        ranked.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Best non-resisting city for Sparta's Agoge (highest Production), or None once planned/done.
+    pub(crate) fn agoge_site(&self) -> Option<CityId> {
+        (self.faction == Faction::Sparta
+            && self.view().actions.retire.is_some()
+            && !self.agoge_planned())
+        .then(|| self.agoge_candidates().into_iter().next())
+        .flatten()
     }
 
     /// An Agoge stands or is being built anywhere in the empire.
@@ -73,8 +75,23 @@ impl Planner<'_> {
         })
     }
 
-    /// Production value of the Agoge in `c` once past 25% of the game or a veteran exists.
+    /// Production value of the Agoge in `c` (Hard Sparta builds in its top 2 Prod hubs for L2 units).
     pub(crate) fn agoge_value(&self, c: &CityView) -> i32 {
+        if self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.faction == Faction::Sparta
+            && !Self::city_has_agoge(c)
+            && self
+                .agoge_candidates()
+                .into_iter()
+                .take(2)
+                .any(|id| id == c.id)
+        {
+            return if self.agoge_cities().is_empty() {
+                650
+            } else {
+                420
+            };
+        }
         if self.agoge_site() != Some(c.id) {
             return 0;
         }
@@ -90,16 +107,18 @@ impl Planner<'_> {
         goals::spec(Faction::Sparta).vp as i32 * 150
     }
 
-    /// Small training preference for Sparta military in an Agoge city while the goal is open.
+    /// Training preference for Sparta military in an Agoge city (spawns at level 2 / +20% strength).
     pub(crate) fn agoge_training_bonus(&self, c: &CityView, unit: legatum_core::UnitKind) -> i32 {
-        if self.faction == Faction::Sparta
-            && self.view().actions.retire.is_some()
-            && Self::city_has_agoge(c)
-            && legatum_core::data::unit_stats(unit).military
+        if self.faction != Faction::Sparta
+            || !Self::city_has_agoge(c)
+            || !legatum_core::data::unit_stats(unit).military
         {
-            AGOGE_TRAINING_BONUS
+            return 0;
+        }
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
+            220
         } else {
-            0
+            i32::from(self.view().actions.retire.is_some()) * AGOGE_TRAINING_BONUS
         }
     }
 
@@ -116,25 +135,34 @@ impl Planner<'_> {
             .copied()
             .filter(|u| u.military && u.level >= r.level && u.kind != legatum_core::UnitKind::Scout)
             .collect();
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
         if need == 0
             || veterans.len() < need
-            || !goal_actions::retire_window(self.view(), self.decisions.goal_open_end > 0)
+            || !goal_actions::retire_window(self.view(), self.decisions.goal_open_end > 0, hard)
         {
             return;
         }
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
-        for u in veterans {
-            if self.has_acted(u.id) {
-                continue;
-            }
-            let Some(to) = shrines
-                .iter()
-                .copied()
-                .filter(|h| self.ctx.reachable(u.pos, *h))
-                .min_by_key(|h| (u.pos.distance(*h), *h))
-            else {
-                continue;
-            };
+        if shrines.is_empty() {
+            return;
+        }
+        let mut chosen: Vec<_> = veterans
+            .into_iter()
+            .filter(|u| !self.has_acted(u.id))
+            .filter_map(|u| {
+                let to = shrines
+                    .iter()
+                    .copied()
+                    .filter(|h| self.ctx.reachable(u.pos, *h))
+                    .min_by_key(|h| (u.pos.distance(*h), *h))?;
+                Some(((u.pos.distance(to), u.level, u.hp, u.id), u, to))
+            })
+            .collect();
+        if hard {
+            chosen.sort_by_key(|(k, _, _)| *k);
+            chosen.truncate(need);
+        }
+        for (_, u, to) in chosen {
             if to == u.pos {
                 self.mil_dest.insert(to);
                 self.unit_order(u.id, Order::SkipUnit { unit: u.id });

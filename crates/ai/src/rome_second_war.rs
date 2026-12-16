@@ -22,7 +22,7 @@ impl Planner<'_> {
             && self.decisions.rome_second_war > 0
             && self.view().turn <= LAST_TURN
             && (self.view().turn >= FIRST_TURN
-                || (self.faction == Faction::Rome
+                || (self.conquest_opening_faction()
                     && self.view().turn >= 25
                     && !self.rome_opening_active()
                     && self.campaigns.rome_victim.is_none())
@@ -79,7 +79,7 @@ impl Planner<'_> {
     }
 
     fn rome_siege_covers(&self, city: &CityView) -> bool {
-        if self.faction != Faction::Rome || !city.walls {
+        if !self.conquest_opening_faction() || !city.walls {
             return false;
         }
         self.ctx
@@ -137,11 +137,8 @@ impl Planner<'_> {
                 Faction::Athens | Faction::India | Faction::Switzerland
             )
         };
-        let colony_bonus = if self.faction == Faction::Rome && !city.is_capital && !city.walls {
-            6
-        } else {
-            0
-        };
+        let colony_bonus =
+            6 * i32::from(self.faction == Faction::Rome && !city.is_capital && !city.walls);
         (
             faction == Faction::Sparta,
             faction == Faction::Mongols,
@@ -174,10 +171,7 @@ impl Planner<'_> {
             .iter()
             .filter(|city| self.rome_second_soft(city))
             .collect();
-        // Finish a reachable open city of the opening victim before choosing a new war.
-        // Non-Roman seats (Sparta) keep their prior deferral unconditionally; for Hard Rome,
-        // once the T50 opening window ends, hand the living victim's open city straight to
-        // `rome_second_war` instead of dropping it.
+        // Finish a reachable open city of the opening victim first (Hard Rome hands it here post-T50).
         let victim_open = self.campaigns.rome_victim.and_then(|victim| {
             v.players
                 .iter()
