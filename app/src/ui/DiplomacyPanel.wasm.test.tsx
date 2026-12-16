@@ -118,12 +118,12 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     act(() => root.render(<><VpTrack /><DiplomacyPanel /><PeaceTalks /></>));
     click('Make a deal');
     click('Alliance');
-    expect(container.querySelector('[data-testid="deal-table"]')!.textContent).toContain(`Upkeep ${upkeep} Gold/turn`);
+    expect(container.querySelector('[data-testid="deal-table"]')!.textContent).toContain(`Upkeep ${upkeep} Gold a turn`);
     expect(container.textContent).not.toContain('Net income');
     click('Propose deal');
     client.endTurn({ 0: useGame.getState().orders[0] }); refresh(client, 1);
     expect(container.textContent).toContain('India offers an Alliance');
-    expect(container.querySelector('.offer-for-you')!.textContent).toContain(`Upkeep ${upkeep} Gold/turn`);
+    expect(container.querySelector('.offer-for-you')!.textContent).toContain(`Upkeep ${upkeep} Gold a turn`);
     click('Accept Alliance');
     client.endTurn({ 1: useGame.getState().orders[1] }); refresh(client);
     act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
