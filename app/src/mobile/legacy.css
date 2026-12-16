@@ -1,0 +1,51 @@
+/* Bridge styles for the older phone parts the shell still shows (legacy.tsx, and the map's and advisor's own cards).
+   Each block names its part and the increment of docs/design/phone-native/03-plan.md that deletes it. */
+.m-shell { display: contents; }
+/* The old layout's variables, re-aimed: nothing is docked at the foot any more, and the top row is 52 px. */
+:root:root .game.mobile-game { --phone-dock-h: env(safe-area-inset-bottom, 0px); --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; }
+.mobile-game .seat-frame { display: none; }
+
+/* Menu (increment 4): the game's menu button, drawn as a medallion. */
+.m-menu-slot > * { position: static; margin: 0; padding: 0; border: 0; }
+:root:root .mobile-game .m-menu-slot .icon-btn { position: absolute; inset: 0; width: 40px; height: 40px; min-width: 0; min-height: 0; margin: 0; }
+
+/* Old sheets (city: increment 2; aircraft: 3; This turn and a unit's full card: 4) take the foot of the screen. */
+.mobile-game .m-shell > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
+
+/* Map tools (increment 1 follow-up): the lens and world map buttons as medallions on the right edge. */
+:root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 108px); max-width: none; z-index: 19; }
+:root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle,
+:root:root .mobile-game .minimap-button { width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--ink); background: var(--tip-bg); color: var(--ink);
+  font: 600 11px/1 var(--sans); letter-spacing: 0; text-transform: none; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px var(--rule), var(--m-float); }
+:root:root .mobile-game .minimap-button { right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 56px); z-index: 19; }
+:root:root .mobile-game .minimap-button svg { width: 18px; height: 18px; }
+:root:root .mobile-game .m-tools > .ping-row { position: absolute; right: 60px; bottom: calc(var(--m-foot) + var(--m-surface) + 56px); padding: 0; background: none; border: 0; z-index: 19; }
+/* One bottom surface: the tools step aside for a tray or a sheet unless a lesson names them. */
+.mobile-game .m-shell:not([data-bottom='command']) ~ * .map-lenses:not([data-open='true']),
+.mobile-game:has(.m-shell:not([data-bottom='command'])):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses:not([data-open='true']),
+.mobile-game:has(.m-shell:not([data-bottom='command'])) .minimap-button,
+.mobile-game:has(.m-shell:not([data-bottom='command'])):not(:has(.advisor-card[data-advisor-id='teamPing'])) .m-tools > .ping-row,
+.mobile-game:has(.map-touch-card) :is(.map-lenses:not([data-open='true']), .minimap-button) { display: none; }
+
+/* The map's own tile card (increment 3 turns it into the aim and forecast strips): it is the bottom surface while
+   it is up, so the tray and the command cluster step back. */
+:root:root .mobile-game .map-touch-card:not(.at-top) { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); border-radius: 18px; border: 1px solid var(--ink); z-index: 22; max-height: 46%; }
+.mobile-game:has(.map-touch-card) :is(.m-tray, .m-turn, .m-next) { display: none; }
+
+/* The advisor (its phone toast replaces this card when the advisor's logic is split from its card): one line above
+   the bottom surface, the instruction only. Lessons with nothing to tap keep their sentence. */
+:root:root:root .game.mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) {
+  position: absolute; top: auto !important; left: 8px !important; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 10px); width: auto; max-width: none; z-index: 18;
+  display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 6px 4px 8px; border: 1px solid var(--ink); border-radius: 19px; background: var(--tip-bg); box-shadow: var(--m-float); }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-copy { display: contents; }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) h3 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 13px/1.25 var(--sans); min-width: 0; }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement):has(.advisor-step) :is(h3 > span:not(.advisor-seal), .advisor-copy p),
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) :is(.advisor-count, .advisor-detail, .advisor-actions > button:last-child:nth-child(n + 2)) { display: none; }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement):not(:has(.advisor-step)) { flex-wrap: wrap; border-radius: 16px; padding: 8px 10px; }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement):not(:has(.advisor-step)) .advisor-copy p { flex: 1 1 100%; margin: 0; font-size: 13px; line-height: 1.35; }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-step { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; font: 600 13px/1.25 var(--sans); }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-actions { flex: none; margin: 0 0 0 auto; padding: 0; border: 0; }
+:root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) .advisor-link { min-height: 30px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+/* A tray's miniature stands 30 px above its edge: the advisor's line clears it. */
+:root:root:root .game.mobile-game:has(.m-mini) .advisor-card:not(.welcome, .in-dialog, .in-placement) { bottom: calc(var(--m-foot) + var(--m-surface) + 38px); }
+:root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { font-size: 9px; overflow: hidden; }

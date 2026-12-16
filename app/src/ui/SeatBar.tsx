@@ -9,9 +9,9 @@ import { notePhoneNext } from './PhoneNextBuild';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
-import { readySelected } from '../commands';
+import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { feel, useCombatFx } from '../feel';
-import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, seatSpectator, useGame, type Seat } from '../store';
+import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName } from '../diplomacy';
@@ -22,7 +22,6 @@ import { CrestMedallion, PanelHead } from '../brand/ornaments';
 import { CityList } from './CityList';
 import { AirWatch } from './AirWatch';
 import { OpenSeatButton } from './OpenSeatButton';
-import { awayPlayers } from '../awayPlayers';
 import { RemoveSeatButton } from './RemoveSeatButton';
 import { BUILDING_NAME, itemName } from '../data';
 import { empireOfPlayer } from '../empires';
@@ -75,59 +74,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   </>;
 }
 
-/** Mark this browser's seat Ready. */
-export function readyAndPass() {
-  requestReady(useGame.getState().seat);
-}
-
-/** Every user-facing Ready/End Turn entry point must pass through this review gate. */
-export function requestReady(seat: Seat) {
-  const s = useGame.getState();
-  const view = s.views?.[seat];
-  if (!view || view.finished || s.busy || s.resolvingToEnd) return;
-  if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
-  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
-  // Eliminated spectators submit no orders and must never be blocked by a viewed living empire's pending decisions.
-  if (isSeatEliminated(view, spec)) {
-    if (canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) commitReady(seat);
-    return;
-  }
-  // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
-  // longer holds the turn, so it can end without them).
-  const seatOrders = s.orders[seat] ?? [];
-  const seatErrors = s.errors[seat] ?? [];
-  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || awayPlayers(s).length)) {
-    s.set({ endTurnConfirmation: { seat, view, orders: seatOrders } });
-    feel.select();
-    return;
-  }
-  commitReady(seat);
-}
-
-export function confirmEndTurn() {
-  const s = useGame.getState();
-  const review = s.endTurnConfirmation;
-  s.set({ endTurnConfirmation: null });
-  // A seat change, new turn, or edited plan needs its own review.
-  if (!review || s.views?.[review.seat] !== review.view || s.orders[review.seat] !== review.orders) return;
-  commitReady(review.seat);
-}
-
-function commitReady(seat: Seat) {
-  const s = useGame.getState();
-  const view = s.views?.[seat];
-  if (!view || view.finished || s.busy || s.resolvingToEnd) return;
-  if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
-  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
-  if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {
-    return;
-  }
-  if (s.client?.kind === 'remote') {
-    readySelected();
-    return;
-  }
-  void readySelected(seat);
-}
+export { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 
 export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: { phoneDetails?: boolean; onOpenDetails?: () => void; onDone?: () => void; race?: ReactNode }) {
   const views = useGame((s) => s.views);

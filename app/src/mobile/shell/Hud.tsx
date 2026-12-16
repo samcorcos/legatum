@@ -1,0 +1,160 @@
+// The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
+// strategic supplies down the left edge, and one red chip when a city is in danger (02-spec.md, section 5).
+import { useMemo, type ReactNode } from 'react';
+import { TECH_NAME } from '../../data';
+import { feel } from '../../feel';
+import { effectiveResearchQueue } from '../../orders';
+import { isReadOnlyObserver, useGame } from '../../store';
+import type { PlayerView } from '../../types';
+import { unlockEntryArt } from '../../unlockArt';
+import { buildVpModel } from '../../vpModel';
+import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../../ui/forecastWarnings';
+import { queueSchedule, researchProgress, unpaidTreatise, withOrderedTreatise } from '../../ui/eraResearch';
+import { Amounts } from '../../ui/Amounts';
+import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
+import { signed } from '../../ui/bits';
+import { pendingSpend } from '../../ui/productionPurchases';
+import { chipSupplies, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { techCardUnlocks } from '../../ui/techCardUnlocks';
+import { useCityAlarms } from '../../ui/useCityAlarms';
+import { compactNumber, tinyNumber } from '../kit/format';
+
+function Treasury({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const readOnly = useGame(isReadOnlyObserver);
+  const e = view.economy;
+  const gold = pendingSpend(view, orders, errors).gold;
+  const queued = e.gold - gold;
+  const bankruptcy = readOnly ? null : bankruptcyWarning(view);
+  const warn = !!bankruptcy && !!e.bankruptcy;
+  // The Inca keep no treasury: their plaque shows Science instead.
+  const inca = view.players.find((p) => p.id === view.me)?.faction === 'Inca';
+  if (inca) return (
+    <Tip className="m-fl m-plq m-treasury" content={<BreakdownTable b={e.science_per_turn} title="Science per turn" />} summary={`Science per turn: ${e.science_per_turn.total}`}>
+      <YieldIcon k="science" size={18} /><b className="m-pos" data-celebration-counter="science">{signed(e.science_per_turn.total)}</b>
+    </Tip>
+  );
+  return (
+    <Tip className={`m-fl m-plq m-treasury${warn ? ' warn' : ''}`} summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn`}
+      content={<>
+        {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
+        <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
+        {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
+        <div className="bd-note"><Amounts text={`Science ${signed(e.science_per_turn.total)} a turn.`} /></div>
+        <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
+      </>}>
+      {warn && <Icon name="ui-alert" size={14} label="Treasury warning" />}
+      <YieldIcon k="gold" size={18} />
+      <b data-celebration-counter="gold"><span className="m-full">{compactNumber(gold)}</span><span className="m-tiny">{tinyNumber(gold)}</span></b>
+      <span className={`m-inc ${e.gold_per_turn.total < 0 ? 'm-neg' : 'm-pos'}`}>{signed(e.gold_per_turn.total)}</span>
+    </Tip>
+  );
+}
+
+function Race({ view }: { view: PlayerView }) {
+  const model = useMemo(() => buildVpModel(view), [view]);
+  const mine = model.rows.find((row) => row.isMine);
+  const leader = model.rows[0];
+  const holder = !view.finished && !view.continued_after_victory ? model.holds[0] : undefined;
+  const rival = holder ?? (mine?.rank !== 1 ? leader : undefined);
+  const member = rival && !rival.unmet ? rival.members[0] : undefined;
+  const seal = rival && !rival.isMine ? <span className="m-seal">{member ? <Icon name={`faction-${member.faction.toLowerCase()}`} size={15} /> : '?'}</span> : null;
+  const score = mine ? `you ${mine.vp} of ${mine.target} VP; ` : '';
+  const turns = holder?.hold?.left ?? 0;
+  const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} wins`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
+    : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
+  return (
+    <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
+      aria-label={`Victory race: ${score}${status}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
+      {holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
+        <Icon name="vp" size={16} />
+        {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
+        {rival && <><span className="m-sep" aria-hidden="true" />{seal}<b aria-hidden="true">{rival.vp}</b></>}
+      </>}
+    </button>
+  );
+}
+
+function Research({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const readOnly = useGame(isReadOnlyObserver);
+  const queue = effectiveResearchQueue(orders, view.research);
+  const tech = queue[0];
+  const forecastView = withOrderedTreatise(view, orders, errors);
+  const turns = tech ? queueSchedule(forecastView.research, queue, view.economy.science_per_turn.total, view.turn, unpaidTreatise(forecastView))[0]?.turns : undefined;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const art = useMemo(() => {
+    if (!tech || !faction) return null;
+    for (const entry of techCardUnlocks(view.research, tech, faction)) {
+      const url = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 64);
+      if (url) return url;
+    }
+    return null;
+  }, [view.research, tech, faction]);
+  const r = view.research;
+  const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost)) : 0;
+  const C = 2 * Math.PI * 18;
+  const label = tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
+  return (
+    <button type="button" className="m-fl m-med m-research" data-advisor-target="research" aria-label={label} aria-haspopup="dialog"
+      onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
+      {art ? <img src={art} alt="" width={28} height={28} draggable={false} /> : <Icon name="milestone-six-techs" size={20} />}
+      {tech && <svg className="m-ring" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill="none" stroke="var(--panel-3)" strokeWidth="3" />
+        <circle cx="20" cy="20" r="18" fill="none" stroke="var(--y-science)" strokeWidth="3" strokeDasharray={`${done * C} ${C}`} />
+      </svg>}
+      {tech ? turns != null && <i className="m-badge" aria-hidden="true">{turns}</i> : !readOnly && <i className="m-badge alert" aria-hidden="true">!</i>}
+    </button>
+  );
+}
+
+function SupplyRail({ view, extras }: { view: PlayerView; extras?: ReactNode }) {
+  const chips = chipSupplies(view);
+  return (
+    <div className="m-rail">
+      {extras && <div className="m-extras">{extras}</div>}
+      {chips.map((s) => {
+        const { name, short, missing, tip, summary } = supplyChip(view, s);
+        return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
+          <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${Math.max(0, s.spare)} spare of ${s.supplied.total}`}>
+            <SupplyIcon resource={s.resource} size={24} />
+            <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)}>{Math.max(0, s.spare)}</i>
+          </span>
+        </Tip>;
+      })}
+    </div>
+  );
+}
+
+function Alarm() {
+  const alarms = useCityAlarms();
+  const first = alarms[0];
+  if (!first) return null;
+  const more = alarms.length - 1;
+  return (
+    <button type="button" className="m-fl m-alarm" data-testid="mobile-alarm" onClick={() => { useGame.getState().select({ kind: 'city', id: first.cityId }, true); feel.select(); }}>
+      <Icon name="ui-alert" size={15} />
+      <span>{first.name} {first.kind === 'attack' ? 'under attack' : 'in danger'}{more > 0 ? ` · +${more}` : ''}</span>
+    </button>
+  );
+}
+
+/** `menu` is the menu medallion's content and `extras` any faction readouts for the supply rail (both still the game's own until rebuilt). */
+export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
+  const view = useGame((s) => s.views?.[s.seat]);
+  if (!view) return null;
+  const rail = chipSupplies(view).length > 0;
+  return <>
+    <header className="m-top" data-overlay-slot="top-bar">
+      <Treasury view={view} />
+      <Race view={view} />
+      <span className="m-grow" />
+      <Research view={view} />
+      <span className="m-menu-slot">{menu}</span>
+    </header>
+    <SupplyRail view={view} extras={extras} />
+    <span style={rail ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
+  </>;
+}

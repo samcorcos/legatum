@@ -1,0 +1,58 @@
+// The phone-native shell: everything a phone draws over the full-bleed map. One bottom surface at a time, either the
+// command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useGame } from '../store';
+import { LegacyMapTools, LegacyMenu, LegacyReadouts, LegacySelectionSheet, LegacyThisTurn, LegacyUnitCard } from './legacy';
+import { CommandCluster } from './shell/CommandCluster';
+import { Hud } from './shell/Hud';
+import { UnitTray } from './trays/UnitTray';
+import './kit/mobile.css';
+import './legacy.css';
+
+export default function MobileShell() {
+  const view = useGame((s) => s.views?.[s.seat]);
+  const selection = useGame((s) => s.selection);
+  const [turnOpen, setTurnOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const openTurn = useCallback(() => { useGame.getState().select(null); setTurnOpen(true); }, []);
+  const closeTurn = useCallback(() => setTurnOpen(false), []);
+  // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
+  useEffect(() => {
+    setMore(false);
+    if (!selection) return;
+    setTurnOpen(false);
+    if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
+  }, [selection?.kind, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What floats just above the foot (the advisor's line, the map tools) needs the bottom surface's height.
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const game = root.current?.closest<HTMLElement>('.game');
+    if (!game) return;
+    const publish = () => {
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
+        .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
+      const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
+      const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
+      game.style.setProperty('--m-surface', `${Math.round(h)}px`);
+    };
+    publish();
+    const watch = new MutationObserver(publish);
+    watch.observe(game, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek'] });
+    window.addEventListener('resize', publish);
+    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.style.removeProperty('--m-surface'); };
+  }, []);
+  if (!view) return null;
+  const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;
+  const bottom = turnOpen ? 'turn' : unit ? (more ? 'card' : 'tray') : selection ? 'sheet' : 'command';
+  return (
+    <div ref={root} className="m-shell" data-bottom={bottom}>
+      <Hud menu={<LegacyMenu />} extras={<LegacyReadouts view={view} />} />
+      {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
+      {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
+      {bottom === 'card' && unit && <LegacyUnitCard unit={unit} view={view} onClose={() => setMore(false)} />}
+      {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
+      <LegacyThisTurn open={turnOpen} onClose={closeTurn} onOpen={openTurn} />
+      <div className="m-tools"><LegacyMapTools /></div>
+    </div>
+  );
+}

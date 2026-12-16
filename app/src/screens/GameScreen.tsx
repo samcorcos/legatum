@@ -101,6 +101,10 @@ import '../ui/phonePolishViews.css';
 import '../ui/phonePolishHud.css';
 import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
+import { mobileShellOn } from '../mobile/flag';
+
+// The phone-native shell (app/src/mobile/): its own chunk, so a desktop never downloads it.
+const MobileShell = lazy(() => import('../mobile/MobileShell'));
 
 export function GameErrorToast() {
   const error = useGame((s) => s.error);
@@ -263,6 +267,8 @@ export function GameScreen() {
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
+  // The one place the phone-native shell is chosen (observers keep the older layout until it has an observer bar).
+  const mobile = usePhoneLayout() && mobileShellOn() && !observerActive;
 
   useEffect(() => {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
@@ -296,15 +302,14 @@ export function GameScreen() {
   if (me === null) return null;
 
   return (
-    <CelebrationProvider><div className={`game${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
+    <CelebrationProvider><div className={`game${mobile ? ' mobile-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
       <MemoMapCanvas />
       <div className="seat-frame" />
-      <MemoTopBar />
+      {!mobile && <MemoTopBar />}
       <MemoMomentLane />
       <MemoPeaceTalks />
       <MemoObjectiveSheet />
-      <RightSidebar />
-      <SelectionDock />
+      {mobile ? <Suspense fallback={null}><MobileShell /></Suspense> : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
       <MemoDiplomacyPanel />
       {!observerActive && <MemoDeclareWarPrompt />}
