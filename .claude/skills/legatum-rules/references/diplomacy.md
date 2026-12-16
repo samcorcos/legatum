@@ -256,8 +256,16 @@ says whether it is on.
   (`LOSING_PERCENT`) of theirs. "Winning"
   (`deals.rs::winning_war`): our side's public army is at least 150% (`WINNING_PERCENT`) of theirs, none of our cities
   is in danger.
-  - A losing AI's Peace offer pays 20% of its free Gold, at most 200 (nothing if that is under 20). It pays for a Peace
-    it is asked to pay for only while losing, and only up to a third of its free Gold, at most 300.
+  - A losing AI's Peace offer pays 20% of its free Gold, at most 200 (nothing if that is under 20); `deal_gold` never
+    dips below a live held Swiss VP hoard (`SWISS_HOARD_GOLD` plus any turn deficit). It pays for a Peace it is asked to
+    pay for while losing (up to a third of its free Gold, at most 300), or on Hard when fighting 2+ living rivals and
+    buying peace with a secondary rival (`pragmatic_two_front_tribute_ok`: 0 GPT, not `winning_war`, not the routed
+    plan's war target, up to `two_front_truce_cap`: 25% of free Gold above `deficit_reserve` and any held Swiss hoard,
+    at most 200, 0 while bankrupt; strategic vetoes are never overridden). On Hard, `diplomacy.rs::severe_war_reversal`
+    also reassesses Peace when heavily outnumbered (`war_balance <= 55%`) with advancing enemy units within 8 hexes
+    outweighing local own units (or endangering/collapsing a city) and no strike or counterattack on a damaged city,
+    adding a `+25` `"war reversal"` peace term when not already `endangered_by` while preserving runaway, VP, operation,
+    forecast-capture, and counterattack protections.
   - A winning AI asks 25% of the smallest public treasury among the enemy team's empires, at most 250 (no price under
     20): its own Peace offers carry that ask, and it refuses a Peace that pays under half of it (it must still want
     Peace: with no plan, an army at 130% of the enemy's or more wants Peace only to leave a coalition's war).
