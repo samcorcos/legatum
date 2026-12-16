@@ -29,6 +29,8 @@ pub(crate) struct Detector {
     counts: BTreeMap<(Faction, Behavior, Option<Faction>), Counts>,
     streaks: BTreeMap<(PlayerId, Behavior, u32), (u32, u32)>,
     positions: BTreeMap<(PlayerId, UnitId), (u32, VecDeque<Hex>)>,
+    /// Per Settler: (last observed turn, turns it moved, turns it ended parked in an own city).
+    settler_moves: BTreeMap<(PlayerId, UnitId), (u32, u32, u32)>,
 }
 
 struct Frame<'a> {
@@ -284,6 +286,7 @@ impl Detector {
             counts,
             streaks: BTreeMap::new(),
             positions: BTreeMap::new(),
+            settler_moves: BTreeMap::new(),
         }
     }
 
@@ -498,7 +501,33 @@ impl Detector {
                 }
                 if u.kind == UnitKind::Settler {
                     let n = self.streak(f, Behavior::SettlerWandering, u.id.0, true);
-                    self.sample(f, Behavior::SettlerWandering, Some(u.id), None, vec![], n, n > self.report.config.settler_turns, format!("settler survives unfounded for {n} observed turns (threshold >{}); age before anchor unknown", self.report.config.settler_turns));
+                    let moved = next.pos != u.pos;
+                    let parked = !moved
+                        && f.after
+                            .cities
+                            .values()
+                            .any(|c| c.owner == u.owner && c.pos == next.pos);
+                    let tally = self
+                        .settler_moves
+                        .entry((u.owner, u.id))
+                        .or_insert((0, 0, 0));
+                    if n == 1 || tally.0.checked_add(1) != Some(f.before.turn) {
+                        *tally = (0, 0, 0);
+                    }
+                    *tally = (
+                        f.before.turn,
+                        tally.1 + u32::from(moved),
+                        tally.2 + u32::from(parked),
+                    );
+                    let (_, moved_turns, parked_turns) = *tally;
+                    let now = if moved {
+                        "moved"
+                    } else if parked {
+                        "parked in an own city"
+                    } else {
+                        "stood still outside a city"
+                    };
+                    self.sample(f, Behavior::SettlerWandering, Some(u.id), None, vec![], n, n > self.report.config.settler_turns, format!("settler survives unfounded for {n} observed turns (threshold >{}); moved on {moved_turns}, parked in an own city on {parked_turns}; this turn it {now}; age before anchor unknown; site eligibility not checked", self.report.config.settler_turns));
                 }
             }
         }

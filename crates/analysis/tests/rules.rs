@@ -303,6 +303,42 @@ fn settler_age_is_observed_and_founding_ends_it() {
 }
 
 #[test]
+fn settler_evidence_says_whether_it_moved_or_sat_parked() {
+    let settler_evidence = |s: GameState| -> String {
+        let r = report(&tape(s, vec![OrderMap::new(); 3]));
+        r.incidents
+            .iter()
+            .find(|i| i.behavior == Behavior::SettlerWandering)
+            .map(|i| i.evidence.clone())
+            .expect("long-lived settler is flagged")
+    };
+    let mut outside = fixture();
+    spawn_unit(&mut outside, PlayerId(0), UnitKind::Settler, h(10, 5));
+    let e = settler_evidence(outside);
+    assert!(
+        e.contains("moved on 0, parked in an own city on 0")
+            && e.contains("this turn it stood still outside a city")
+            && e.contains("site eligibility not checked"),
+        "{e}"
+    );
+
+    let mut home = fixture();
+    let city = home
+        .cities
+        .values()
+        .find(|c| c.owner == PlayerId(0))
+        .map(|c| c.pos)
+        .unwrap();
+    spawn_unit(&mut home, PlayerId(0), UnitKind::Settler, city);
+    let e = settler_evidence(home);
+    assert!(
+        e.contains("moved on 0, parked in an own city on 3")
+            && e.contains("this turn it parked in an own city"),
+        "{e}"
+    );
+}
+
+#[test]
 fn idle_research_and_production_do_not_flag_completion_turns() {
     let mut s = fixture();
     s.cities

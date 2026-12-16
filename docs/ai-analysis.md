@@ -63,7 +63,7 @@ All thresholds are explicit:
 | `repeated_bounce` | Actual engine `Bounce` events in 2+ consecutive turns for the same unit | Unit-turns containing at least one Bounce (multiple movement rounds count once) |
 | `movement_oscillation` | Four successive boundary positions are A-B-A-B, A != B | Surviving AI unit-turns with four observed positions |
 | `gold_hoarded_under_attack` | Own city/garrison attacked for 2+ turns, treasury >= 400, affordable legal military/walls purchase, no successful purchase or upgrade | Player-turns with an attacked own city and an affordable defensive purchase |
-| `settler_wandering` | Surviving unfounded Settler for more than N observed turns, including stationary turns | Surviving owned settler-turns |
+| `settler_wandering` | Surviving unfounded Settler for more than N observed turns, including stationary turns; the evidence counts the turns it moved and the turns it ended parked in an own city, and says what it did this turn (site eligibility is not checked) | Surviving owned settler-turns |
 | `research_idle` | Research empty both before and after resolution, positive science income, available technology, no research completed this turn | Player-turns with positive science income and an available technology |
 | `production_idle` | Production empty before and after resolution, legal build options, no resistance, no build completed this turn | Own city-turns with build options and no resistance |
 
