@@ -3654,8 +3654,8 @@ impl Planner<'_> {
     }
 
     /// What a city with nothing worth building runs instead (Sam, 2026-11-22: never junk such as
-    /// a late Scout): a Gold project when the treasury is losing Gold or research is finished,
-    /// otherwise Science. `want` (a human city's Gold or Science focus) overrides the choice.
+    /// a late Scout): a Gold project when losing Gold, research is done, or Hard Germany is under
+    /// 1,200 Gold, else Science. `want` (human Gold/Science focus) overrides the choice.
     pub(crate) fn idle_project(
         &self,
         d: &legatum_core::view::CityDetail,
