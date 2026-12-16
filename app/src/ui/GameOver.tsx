@@ -15,6 +15,7 @@ import { momentFilm, finishMomentFilm, type MomentFilm } from '../celebrate/mome
 import { FILM_SETTLE_MS } from '../celebrate/EraUpTakeover';
 import { useReducedMotion } from './useReducedMotion';
 import { useCombatFx } from '../feel';
+import { worldEra } from '../celebrate/eraArt';
 
 export { winReason } from '../gameOutcome';
 
@@ -144,7 +145,7 @@ export function GameOver() {
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (
-        <GameReveal key={revealKey} tracks={tracks} winner={winner ?? null} hero={hero} titleId={titleId} title={title} ribbon={ribbon}
+        <GameReveal key={revealKey} tracks={tracks} winner={winner ?? null} hero={hero} era={worldEra(view, Math.max(1, ...hero.map((m) => m.era ?? 1)))} titleId={titleId} title={title} ribbon={ribbon}
           reason={reason} finish={finish} kicker={kicker} tone={tone} settled={settled} onSettle={() => setSettled(true)}
           actions={observerActive ? [
             ...(pg ? [{ label: 'See the game report', primary: true, onClick: openReport }] : []),

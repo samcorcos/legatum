@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GameOver, winReason } from './GameOver';
+import { eraArt } from '../celebrate/eraArt';
 import type { TeamTrack } from '../vp';
 import { saveFile, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -813,4 +814,14 @@ it('in an all-AI observer game, shows seat 0 empire name instead of You in final
   const timelineTab = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Timeline'))!;
   act(() => timelineTab.click());
   expect([...dialog.querySelectorAll('.pg-switch button')].map((b) => b.textContent)).toEqual(['Key events', 'Every empire']);
+});
+
+it('paints the latest Age when the winner skipped an old technology (issue 2108)', () => {
+  const view = useGame.getState().views![0];
+  // The core keeps an empire's era at the first era with a technology it does not know.
+  const late = { ...view, players: view.players.map((p) => ({ ...p, era: 1 })), eras: [{ ...view.eras[0], era: 1 }, { ...view.eras[0], era: 6 }] };
+  act(() => useGame.setState({ views: [late] }));
+  const painted = host.querySelector<HTMLImageElement>('.gr-art img')!.getAttribute('src');
+  expect(painted).toBe(eraArt(5)!.small);
+  expect(painted).not.toBe(eraArt(0)!.small);
 });

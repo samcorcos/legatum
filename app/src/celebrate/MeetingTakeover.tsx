@@ -9,7 +9,7 @@ import { Crest } from '../brand/ornaments';
 import { MedallionRow, PortraitFrame } from '../ui/premium';
 import { TreatyEmblem } from '../ui/ringMedallion';
 import { useReducedMotion } from '../ui/useReducedMotion';
-import { eraArt } from './eraArt';
+import { eraArt, worldEra } from './eraArt';
 import { GREETING } from './greetings';
 import type { Moment } from './moments';
 import { asTheirs, showMeetingPlace, whereLine } from './momentActions';
@@ -48,8 +48,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const sheet = FACTION_SHEETS[lead.faction];
   const greeting = GREETING[lead.faction];
   const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), view.players);
-  const me = view.players.find((p) => p.id === view.me);
-  const art = eraArt((me?.era ?? 1) - 1);
+  const art = eraArt(worldEra(view));
   // A team of two describes both peoples (UI review of PR 184): each column gives each people its own labelled rows,
   // fewer of them, so the plate still fits at 1000x600.
   const peoples = [...new Set(card.members.map((m) => m.faction))];
