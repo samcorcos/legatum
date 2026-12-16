@@ -85,7 +85,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
       case 'saveHosted': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" sub="To host this game again later" onTap={go(() => void saveHostedGameToFile())} />;
       case 'listed': return <li key={id}><div className="m-row" data-testid="menu-listed">
         <span className="m-row-art m-emblem">{line('listed')}</span>
-        <span className="m-row-text"><span className="m-row-line">Listed as <b>“{listed}”</b></span><small>Its name in the game list</small></span>
+        <span className="m-row-text"><span className="m-row-line">Listed as <b>“{listed}”</b></span><small>The name players see in the game list</small></span>
       </div></li>;
       case 'more': return <li key={id} className="m-menu-more">
         <ul className="m-rows">
@@ -97,7 +97,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
               ? go(() => pickSaveFile((save) => s().loadSave(save, true), (msg) => s().set({ error: `${msg} Your current game is unchanged.` })))
               : go(() => void exportRetainedHistories(s().client?.archive?.()).catch(fail))} />)}
         </ul>
-        {moreOpen && (hash || kind === 'remote') && <p className="m-menu-state">{kind === 'remote' && 'Online player'}{kind === 'remote' && hash && ' · '}{hash && <span className="mono">state {hash.slice(0, 10)}…</span>}</p>}
+        {moreOpen && (hash || kind === 'remote') && <p className="m-menu-state">{kind === 'remote' && 'Online game'}{kind === 'remote' && hash && ' · '}{hash && <span className="mono">Check code {hash.slice(0, 10)}…</span>}</p>}
       </li>;
       case 'exit': return <Row key={id} testid="menu-exit" className="quiet" icon={line('exit')} label="Exit to title" onTap={go(() => s().goto('title'))} />;
       case 'leave': return <Row key={id} testid="menu-leave" className="quiet" icon={line('exit')} label="Leave the game" sub="Frees your seat" onTap={go(() => s().leaveOnline())} />;

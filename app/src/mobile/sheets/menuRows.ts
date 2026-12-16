@@ -49,11 +49,13 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
 export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn: boolean, sync: SyncState): string {
   if (kind === 'remote') return hostHere ? 'Online · you host it: keep the game open' : 'Online · the host keeps the game';
   if (!signedIn) return 'Saved each turn';
-  return sync === 'offline' ? 'Saved each turn · offline' : 'Saved and synced each turn';
+  if (sync === 'offline') return 'Saved each turn · offline';
+  // "Synced" only once a sync has worked: signed in but idle has synced nothing yet.
+  return sync === 'synced' ? 'Saved and synced each turn' : 'Saved each turn';
 }
 
 /** The account row: Sign in, or Account with how syncing is going. */
 export function accountRow(signedIn: boolean, sync: SyncState): { label: string; sub: string | null } {
   if (!signedIn) return { label: 'Sign in', sub: null };
-  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : 'Synced' };
+  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : sync === 'synced' ? 'Synced' : null };
 }
