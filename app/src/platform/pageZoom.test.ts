@@ -1,41 +1,48 @@
-// @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { installPageZoomGuard } from './pageZoom';
 
-describe('page zoom guard (#2101)', () => {
-  let uninstall: (() => void) | null = null;
-  afterEach(() => { uninstall?.(); uninstall = null; });
-
-  const wheel = (ctrlKey: boolean) => {
-    const panel = document.createElement('div');
-    document.body.appendChild(panel);
-    const e = new WheelEvent('wheel', { deltaY: -4, ctrlKey, bubbles: true, cancelable: true });
-    panel.dispatchEvent(e);
-    panel.remove();
-    return e.defaultPrevented;
+/** A stand-in window: records listeners and dispatches stubbed events to them. */
+function fakeWindow() {
+  const listeners = new Map<string, Set<(e: unknown) => void>>();
+  const target = {
+    addEventListener: (type: string, fn: (e: unknown) => void, opts?: AddEventListenerOptions) => {
+      expect(opts?.passive, `${type} must be non-passive to cancel zoom`).toBe(false);
+      (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(fn);
+    },
+    removeEventListener: (type: string, fn: (e: unknown) => void) => { listeners.get(type)?.delete(fn); },
   };
+  const fire = (type: string, extra: Record<string, unknown> = {}) => {
+    let prevented = false;
+    const e = { type, ...extra, preventDefault: () => { prevented = true; } };
+    for (const fn of listeners.get(type) ?? []) fn(e);
+    return prevented;
+  };
+  return { win: target as unknown as Window, fire, count: () => [...listeners.values()].reduce((n, s) => n + s.size, 0) };
+}
 
+describe('page zoom guard (#2101)', () => {
   it('stops a pinch (ctrl+wheel) over a panel from zooming the page', () => {
-    uninstall = installPageZoomGuard();
-    expect(wheel(true)).toBe(true);
+    const { win, fire } = fakeWindow();
+    installPageZoomGuard(win);
+    expect(fire('wheel', { ctrlKey: true, deltaY: -4 })).toBe(true);
   });
 
   it('leaves plain scrolling alone', () => {
-    uninstall = installPageZoomGuard();
-    expect(wheel(false)).toBe(false);
+    const { win, fire } = fakeWindow();
+    installPageZoomGuard(win);
+    expect(fire('wheel', { ctrlKey: false, deltaY: -4 })).toBe(false);
   });
 
   it("stops Safari's gesture events", () => {
-    uninstall = installPageZoomGuard();
-    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
-      const e = new Event(type, { bubbles: true, cancelable: true });
-      document.body.dispatchEvent(e);
-      expect(e.defaultPrevented).toBe(true);
-    }
+    const { win, fire } = fakeWindow();
+    installPageZoomGuard(win);
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) expect(fire(type)).toBe(true);
   });
 
   it('uninstalls cleanly', () => {
-    installPageZoomGuard()();
-    expect(wheel(true)).toBe(false);
+    const { win, fire, count } = fakeWindow();
+    installPageZoomGuard(win)();
+    expect(count()).toBe(0);
+    expect(fire('wheel', { ctrlKey: true })).toBe(false);
   });
 });
