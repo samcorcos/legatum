@@ -1046,6 +1046,7 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("contain_march_outlook", 1),
     ("contain_stack_weight", 35),
     ("engaged_assault_keep", 1),
+    ("escort_home_distance", 0),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 140),
     ("infantry_bonus", 100),
