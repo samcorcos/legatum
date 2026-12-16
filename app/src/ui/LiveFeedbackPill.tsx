@@ -8,6 +8,7 @@ import {
   type LiveFeedbackSnapshot,
 } from '../liveFeedback';
 import { useGame } from '../store';
+import { feel } from '../feel';
 import { usePhoneLayout } from './usePhoneLayout';
 import './liveFeedback.css';
 
@@ -38,6 +39,19 @@ function currentFocus(): LiveFeedbackFocus | undefined {
 
 const keepMapFocus = (e: React.MouseEvent) => e.preventDefault();
 
+/** A dropped speech service is heard once it has lasted this long (shorter blips recover unheard)... */
+export const OFFLINE_ALERT_AFTER_MS = 10_000;
+/** ...and again this often while it stays down, since the player is looking at the map, not the pill. */
+export const OFFLINE_ALERT_REPEAT_MS = 5 * 60_000;
+
+/** "14:32" in the player's own clock. */
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** "8 min", or "1 h 5 min" for a long gap. */
+export function gapWords(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+}
+
 /**
  * Unmistakable, non-intrusive HUD pill shown only when opt-in Live Game Feedback is enabled (#1888).
  * Red dot is driven strictly by Web Speech onstart/onend/onerror; 3-bar indicator animates on
@@ -54,6 +68,10 @@ export function LiveFeedbackPill() {
   const deleteLast = useGame((s) => s.deleteLastLiveFeedback);
   const [snap, setSnap] = useState<LiveFeedbackSnapshot>(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
   const ctrlRef = useRef<LiveFeedbackController | null>(null);
+  // Paused by hiding the tab (not by the player), so showing it again resumes.
+  const autoPausedRef = useRef(false);
+  const statusRef = useRef(snap.status);
+  statusRef.current = snap.status;
 
   const createController = () =>
     createLiveFeedbackController({
@@ -74,15 +92,28 @@ export function LiveFeedbackPill() {
       return;
     }
     let ctrl = ctrlRef.current;
+    // Mounted in a hidden tab: wait until it is shown, then start once.
+    let startWhenVisible = false;
     if (!ctrl) {
       ctrl = createController();
       ctrlRef.current = ctrl;
-      ctrl.start();
+      if (document.visibilityState === 'hidden') startWhenVisible = true;
+      else ctrl.start();
     }
 
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        ctrl.pause();
+      if (startWhenVisible) {
+        if (document.visibilityState === 'hidden') return;
+        startWhenVisible = false;
+        ctrl.start();
+      } else if (document.visibilityState === 'hidden') {
+        if (statusRef.current !== 'paused' && statusRef.current !== 'error') {
+          autoPausedRef.current = true;
+          ctrl.pause();
+        }
+      } else if (autoPausedRef.current) {
+        autoPausedRef.current = false;
+        ctrl.resume();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -92,6 +123,25 @@ export function LiveFeedbackPill() {
       if (ctrlRef.current === ctrl) ctrlRef.current = null;
     };
   }, [phone, enabled, consented, addEntry]);
+
+  // Heard as well as seen: the player narrates while looking at the map, so a stopped mic must make a sound.
+  const offlineSince = snap.status === 'paused' || snap.status === 'error' ? null : snap.offlineSince;
+  const stopped = snap.status === 'error';
+  useEffect(() => {
+    if (stopped) feel.warning();
+  }, [stopped]);
+  useEffect(() => {
+    if (offlineSince === null) return;
+    let repeat: ReturnType<typeof setInterval> | null = null;
+    const first = setTimeout(() => {
+      feel.warning();
+      repeat = setInterval(() => feel.warning(), OFFLINE_ALERT_REPEAT_MS);
+    }, Math.max(0, offlineSince + OFFLINE_ALERT_AFTER_MS - Date.now()));
+    return () => {
+      clearTimeout(first);
+      if (repeat !== null) clearInterval(repeat);
+    };
+  }, [offlineSince]);
 
   if (phone || !enabled) return null;
 
@@ -125,41 +175,47 @@ export function LiveFeedbackPill() {
   const listening = snap.status === 'listening';
   const paused = snap.status === 'paused';
   const errored = snap.status === 'error';
-  const dotClass = listening ? 'live' : errored ? 'err' : 'paused';
+  const offline = snap.offlineSince !== null && !paused && !errored;
+  const dotClass = listening && !offline ? 'live' : errored || offline ? 'err' : 'paused';
 
   const caption = errored
     ? (snap.error ?? 'Speech stopped')
     : paused
       ? 'Paused'
+      : offline
+        ? `Speech offline since ${clockTime(snap.offlineSince!)} · retrying`
       : snap.status === 'restarting'
         ? 'Reconnecting…'
         : snap.status === 'starting'
           ? 'Starting mic…'
           : snap.interim
             ? snap.interim
+            : snap.lastGapMs !== null
+              ? `Back · ${gapWords(snap.lastGapMs)} not recorded`
             : last
               ? `T${last.turn} · ${last.text}`
               : 'Listening — speak anytime';
 
-  const dotLabel = listening ? 'Recording live feedback' : errored ? 'Mic stopped' : paused ? 'Live feedback paused' : 'Connecting microphone';
+  const dotLabel = offline ? 'Not recording: speech service offline' : listening ? 'Recording live feedback' : errored ? 'Mic stopped' : paused ? 'Live feedback paused' : 'Connecting microphone';
 
   return (
-    <aside className="lf-pill" data-testid="live-feedback-pill" data-status={snap.status} aria-label="Live game feedback">
+    <aside className={`lf-pill${offline || errored ? ' attention' : ''}`} data-testid="live-feedback-pill" data-status={snap.status} data-offline={offline || undefined} aria-label="Live game feedback">
       <span className={`lf-dot ${dotClass}`} title={dotLabel} aria-hidden="true" />
       <span className={`lf-bars${listening && snap.speaking ? ' speaking' : ''}`} aria-hidden="true">
         <i /><i /><i />
       </span>
-      <span className={`lf-caption${snap.interim ? ' interim' : ''}${errored ? ' err' : ''}`} data-testid="live-feedback-caption" title={caption}>
+      <span className={`lf-caption${snap.interim && !offline ? ' interim' : ''}${errored || offline ? ' err' : ''}`} data-testid="live-feedback-caption" title={caption}>
         {caption}
       </span>
       <span className="lf-controls">
+        {/* Retry only for a stopped mic; an outage retries on its own, and the player can still pause it. */}
         {errored ? (
           <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus} onClick={() => ctrlRef.current?.retry()}>
             Retry
           </button>
         ) : (
           <button type="button" className="lf-btn" tabIndex={-1} onMouseDown={keepMapFocus}
-            onClick={() => (paused ? ctrlRef.current?.resume() : ctrlRef.current?.pause())}>
+            onClick={() => { autoPausedRef.current = false; if (paused) ctrlRef.current?.resume(); else ctrlRef.current?.pause(); }}>
             {paused ? 'Resume' : 'Pause'}
           </button>
         )}

@@ -114,7 +114,7 @@ for (const name of PHONES) test.describe(`phone type and touch targets on ${name
     await expect(page.locator('.phone-sheet')).toBeVisible();
     await page.waitForTimeout(500);
     problems.push(...await audit(page, 'city sheet'));
-    await page.locator('.phone-sheet-grip').tap();
+    await page.getByRole('button', { name: 'All builds & Buy' }).tap();
     await expect(page.locator('.phone-sheet[data-tall]')).toBeVisible();
     problems.push(...await auditScrolling(page, 'city sheet tall'));
     await page.locator('.phone-sheet-close').tap();

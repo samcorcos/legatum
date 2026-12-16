@@ -39,16 +39,18 @@ fn last_turn() -> (GameState, UnitId) {
         );
         found_city(&mut state, settler, &mut vec![]).unwrap()
     };
-    found(US, 2, 2);
+    found(US, 1, 1);
     found(LEADER, 13, 2);
     let rome = found(ROME, 7, 5);
-    found(ROME, 12, 9);
+    let alternative = found(ROME, 3, 5);
     capture_city(&mut state, rome, LEADER, &mut vec![]);
     for _ in 1..data::VP_HOLD_TURNS {
         state = resolve_turn(&state, &BTreeMap::new()).0;
     }
     state.cities.get_mut(&rome).unwrap().hp = 1;
-    let unit = spawn_unit(&mut state, US, UnitKind::Spearman, Hex::from_offset(6, 5));
+    // One unit can reach either city. Only the occupied capital is worth a point.
+    state.cities.get_mut(&alternative).unwrap().hp = 1;
+    let unit = spawn_unit(&mut state, US, UnitKind::Spearman, Hex::from_offset(5, 5));
     update_explored(&mut state);
     (state, unit)
 }
@@ -73,6 +75,21 @@ fn taking_rome_breaks_the_visible_hold_on_the_last_turn() {
     let (wait, _) = resolve_turn(&state, &BTreeMap::new());
     assert_eq!(wait.winner, Some(team));
     assert_eq!(wait.vp_holds[&team], hold.turns_needed);
+
+    // A successful capture elsewhere still loses the game on this turn.
+    let other = view
+        .cities
+        .iter()
+        .find(|c| c.owner == ROME && c.visible)
+        .unwrap();
+    let divert = vec![Order::MoveUnit {
+        unit,
+        to: other.pos,
+    }];
+    assert!(validate_orders(&state, US, &divert).is_empty());
+    let (side, _) = resolve_turn(&state, &BTreeMap::from([(US, divert)]));
+    assert_eq!(side.cities[&other.id].owner, US);
+    assert_eq!(side.winner, Some(team));
 
     let orders = vec![Order::MoveUnit { unit, to: city.pos }];
     assert!(validate_orders(&state, US, &orders).is_empty());

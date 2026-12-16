@@ -274,6 +274,7 @@ it('targets desktop Diplomacy and phone Score ledger / Victory race', () => {
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
   expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
+  expect(targetElement({ kind: 'control', name: 'race' })?.className).toBe('phone-vp-strip');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('phone-vp-strip');
   expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('phone-vp-strip');
   phone.unmount();
