@@ -66,11 +66,11 @@ export function shortWhy(reason: string, short?: string): string {
   if (pop) return `Needs ${pop[1]} population`;
   if (/hangar is full/i.test(reason)) return 'Hangar full';
   if (/No room for the new unit/i.test(reason)) return 'No room nearby';
-  if (/maximum fortification/i.test(reason)) return 'Walls at maximum';
+  if (/maximum fortification/i.test(reason)) return 'Walls at full strength';
   if (/^Already built/i.test(reason) || hallStands(reason)) return 'Already built';
   if (/under attack/i.test(reason)) return 'Under attack';
   if (/resist/i.test(reason)) return 'City resisting';
-  if (/world wonder is already being built|already being built/i.test(reason)) return 'Built elsewhere now';
+  if (/world wonder is already being built|already being built/i.test(reason)) return 'Already being built';
   if (/coast/i.test(reason)) return 'Needs a coast';
   const requires = /^Requires (.+?)\.?$/.exec(reason)?.[1];
   if (requires && words(requires) <= 3) return `Needs ${requires}`;
@@ -83,8 +83,8 @@ export function shortWhy(reason: string, short?: string): string {
 /** Why a purchase is refused, in two to four words, from `purchasePreviews`' sentence. */
 export function shortBuyWhy(reason: string, cost: number | null, gold: number): string {
   if (/^Not enough Gold/.test(reason) && cost !== null) return `Need ${cost - gold} more Gold`;
-  if (/^One purchase per city/.test(reason)) return 'One buy per turn';
-  if (/cannot be bought|can't be bought/i.test(reason)) return 'Cannot be bought';
+  if (/^One purchase per city/.test(reason)) return 'Already bought this turn';
+  if (/cannot be bought|can't be bought/i.test(reason)) return "Can't be bought";
   return shortWhy(reason);
 }
 
@@ -275,7 +275,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   if (card.turns !== null) tiles.push({ key: 'turns', icon: 'turns', value: String(card.turns), word: card.turns === 1 ? 'turn' : 'turns', tip: `Done in ${card.turns} turn${card.turns === 1 ? '' : 's'} if started now, at today's yields.` });
   if (o?.upkeep) tiles.push(o.upkeep.free
     ? { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: 'Free', word: 'upkeep', tip: `No upkeep: ${o.upkeep.free_slots_left === 1 ? '1 more free unit' : `${o.upkeep.free_slots_left} more free units`} before units cost Gold.` }
-    : { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: `−${o.upkeep.rate}`, word: 'a turn', bad: true, tip: `Upkeep ${o.upkeep.rate} Gold a turn. Gold a turn after building it: ${o.upkeep.gold_per_turn_after}.` });
+    : { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: `−${o.upkeep.rate}`, word: 'a turn', bad: true, tip: `Costs ${o.upkeep.rate} Gold a turn. Your income would then be ${o.upkeep.gold_per_turn_after > 0 ? '+' : ''}${o.upkeep.gold_per_turn_after} Gold a turn.` });
   let classLine = KIND_WORD[card.kind].replace(/s$/, '');
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);

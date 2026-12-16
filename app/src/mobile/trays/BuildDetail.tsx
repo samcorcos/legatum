@@ -59,7 +59,7 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
   // The one line under the buttons: why it cannot start, else what buying leaves in the treasury.
   const why = card.state === 'notyet' || card.state === 'blocked' ? card.why
     : active ? `${city.name} is building it`
-    : buyable && buyWhy ? `To buy, ${buyWhy.charAt(0).toLowerCase()}${buyWhy.slice(1)}`
+    : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
     : null;
   const after = buyable && !buyWhy && price !== null && !purchase!.selected ? `${purchase!.gold.toLocaleString('en-US')} → ${(purchase!.gold - price).toLocaleString('en-US')} Gold if you buy` : null;
 

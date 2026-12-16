@@ -2,7 +2,7 @@
 // rows in the sheet's language. What it makes and its queue, Automate, Gold to spend and Buy a tile, every build by
 // kind, then the city itself: growth, defence, tiles, buildings, wonders and whatever its people or its situation add.
 // A build row opens the build's detail in the tray. What the page does not carry yet (Raze, a building's where-to-build
-// list, the upgrade chains) is one row away, on the older city sheet.
+// list, the upgrades) is one row away, on the older city sheet.
 import { useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
@@ -10,7 +10,7 @@ import { capitalFallLine } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
 import { claimSummary, growthProgress, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
-import { CAPTURE_RESISTANCE_TURNS, isGrow, isNoGoldPlayer, itemName } from '../../data';
+import { isGrow, isNoGoldPlayer, itemName } from '../../data';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { CITY_HEAL_RULE, cityFireStatus, cityHealStatus, cityStrengthRule, wallsBarRule } from '../../format';
@@ -114,7 +114,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {!occupied && <li data-testid="city-automate"><button type="button" className="m-row" data-advisor-target="automate" aria-pressed={automated} disabled={done}
             onClick={() => { act.automate(!automated); feel.select(); }}>
             <span className="m-row-art m-emblem"><YieldIcon k="production" size={18} /></span>
-            <span className="m-row-text"><span className="m-row-line"><b>Automate</b></span><small>{automated ? 'Your queue first, then economic builds' : 'Picks economic builds when the queue is empty'}</small></span>
+            <span className="m-row-text"><span className="m-row-line"><b>Automate</b></span><small>{automated ? 'Your queue first, then builds that grow your economy' : 'Picks builds that grow your economy when the queue is empty'}</small></span>
             <span className={`m-switch${automated ? ' on' : ''}`} aria-hidden="true"><i /></span>
           </button></li>}
         </ul>
@@ -122,7 +122,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         {!noGold && <>
           <h3 className="m-sec">Gold</h3>
           <ul className="m-rows" data-testid="city-page-gold">
-            <Row art={<Emblem><YieldIcon k="gold" size={20} /></Emblem>} line={<><b>{purchases.gold.toLocaleString('en-US')}</b> Gold to spend</>} sub={`One purchase a city each turn`} />
+            <Row art={<Emblem><YieldIcon k="gold" size={20} /></Emblem>} line={<><b>{purchases.gold.toLocaleString('en-US')}</b> Gold to spend</>} sub="One purchase per city each turn" />
             {buying && <Row testId="pending-purchase" art={<ItemPicture item={buying.item} faction={faction} size={40} className="m-row-art" />} line={<>Buying <b>{itemLabel(view, city, buying.item)}</b></>}
               sub={`Arrives at turn end${buyingPrice ? ` · ${buyingPrice} Gold` : ''} · tap to cancel`} onClick={done ? undefined : () => act.cancelBuy(buying.item)} />}
             {!occupied && (tile.queued
@@ -158,14 +158,14 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
               <small>{claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
             {meter(d.food_stored, d.growth_threshold, 'var(--y-food)')}
           </Tip></li>}
-          {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left of ${CAPTURE_RESISTANCE_TURNS}: no Food, Production or growth`} />}
+          {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left: no Food, Production or growth`} />}
           <li data-testid="city-defence"><Tip as="div" className="m-row" content={`${cityStrengthRule(city, faction, owner ? owner.era - 1 : 0)} ${(city.walls_max_hp ?? 0) > 0 ? wallsBarRule('Upgrade Walls', city) : ''} ${CITY_HEAL_RULE}`}>
             <span className="m-row-art m-emblem"><Icon name="building-walls" size={20} /></span>
             <span className="m-row-text"><span className="m-row-line">{(city.walls_max_hp ?? 0) > 0 ? <>Walls <b>{city.walls_hp ?? 0}</b> · </> : ''}Health <b>{city.hp}</b></span>
               <small>Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></span>
             {meter(city.hp, city.max_hp, 'var(--good)')}
           </Tip></li>
-          <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<><b>{counts.worked}</b> tiles worked · {counts.owned} owned</>} sub="It works every tile it owns within 3 tiles" />
+          <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<><b>{counts.worked}</b> tiles worked · {counts.owned} owned</>} sub="Works every tile it owns" />
           {fire && <Row art={<Emblem><Icon name="mark-autofire" size={18} /></Emblem>} line={fire.text} />}
           {exposed && <li><Tip as="div" className="m-row alarm" content={BOMBARD_RULE}><span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span><span className="m-row-text"><span className="m-row-line">{exposed}</span></span></Tip></li>}
           {mark && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Original capital</b>} sub={capitalLine(view, mark)} />}
@@ -189,7 +189,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         </ul> : <p className="m-empty">None yet</p>}
         <ul className="m-rows m-city-more">
           {d.captured && <Row testId="city-raze-row" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>{city.razing ? 'Being razed' : 'Raze or keep'}</b>} sub="On the full city sheet" onClick={() => setLegacy(true)} end={<Chev />} />}
-          <Row testId="city-page-legacy" art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<b>Full city sheet</b>} sub="Where to build, upgrade chains, offers" onClick={() => setLegacy(true)} end={<Chev />} />
+          <Row testId="city-page-legacy" art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<b>Full city sheet</b>} sub="Everything else about this city" onClick={() => setLegacy(true)} end={<Chev />} />
         </ul>
       </div>
     </section>
