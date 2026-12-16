@@ -196,12 +196,12 @@ const SelectionDock = memo(function SelectionDock() {
     {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
     {city && <CityPanel city={city} view={view} />}
   </>;
-  // A phone shows the selection in a bottom sheet over the map's lower part, so the map stays in view above it.
+  // A phone shows the selection in a bottom tray over the map's foot, in the turn dock's place (never stacked on it).
   if (phone) return (
     <div className="command-docks">
       <div className="left-dock" data-overlay-slot="selection-dock">
         {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}-${airPick}`}
-          label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
+          label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)} walk
           collapse={(!!unit && mode !== 'normal') || yieldsLesson || placing}
           peek={city ? (expand) => <CityPanel city={city} view={view} peek={() => {
             // The full sheet hides Lens. Defer its lesson like Not now, without marking it learned.

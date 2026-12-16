@@ -6,6 +6,7 @@ import { useGame } from '../store';
 import { coopVsAiSetup } from '../gameSetup';
 import { FixtureClient } from '../test/fixtureEngine';
 import { readyAndPass, confirmEndTurn, requestReady, SeatBar } from './SeatBar';
+import { PhoneSheet } from './PhoneSheet';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { skipSelected, sleepSelected } from '../commands';
 import { decodeOrders } from '../orderDecoding';
@@ -263,6 +264,30 @@ it('the phone Next button goes where its label says, even with the last unit sel
   expect(next().textContent).toBe('Next: Research');
   act(() => next().click());
   expect(useGame.getState().techOpen).toBe(true);
+});
+
+it('an open phone selection tray replaces the dock and carries its walking primary', () => {
+  soloFixture();
+  act(() => root.unmount());
+  vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
+  root = createRoot(host);
+  const next = () => host.querySelector<HTMLButtonElement>('button[aria-label^="Next decision"]')!;
+  const screen = (tray: boolean) => <><SeatBar />{tray && <PhoneSheet label="Scout" onClose={() => {}} walk peek={<b>Scout</b>}><b>Scout</b></PhoneSheet>}</>;
+  act(() => { useGame.getState().select({ kind: 'unit', id: 4 }); root.render(screen(true)); });
+  // One bottom bar: the tray. Its Next is the same button, still quiet while the selected unit needs its own order.
+  expect(host.querySelector('.phone-turn-dock')).toBeNull();
+  expect(next().closest('.phone-sheet-walk')).not.toBeNull();
+  expect(next().classList.contains('primary')).toBe(false);
+  expect(next().textContent).toBe('Next: Unit');
+  // Once the selected unit has its order, Next is the one filled primary, and it walks on from the tray.
+  act(() => useGame.getState().editOrders(() => [{ type: 'SkipUnit', unit: 4 }]));
+  expect(next().classList.contains('primary')).toBe(true);
+  act(() => next().click());
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: 0 });
+  // Closing the tray brings the dock back, with This turn.
+  act(() => { useGame.getState().select(null); root.render(screen(false)); });
+  expect(next().closest('.phone-turn-dock')).not.toBeNull();
+  expect(host.querySelector('.phone-turn-dock button[aria-label="This Turn"]')).not.toBeNull();
 });
 
 it('on phones the turn row steps back while the diplomacy inbox is open (its Accept is the primary)', () => {

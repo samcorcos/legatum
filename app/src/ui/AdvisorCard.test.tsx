@@ -578,11 +578,19 @@ it('reveals Heal again when Next selects another wounded unit for the same lesso
   }
 });
 
-it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoom line on the first live step', () => {
+it('skips the welcome card on phone, marks welcome seen, and shows the first live step as one line with a × that waits a turn', () => {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') || q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
   render(<div className="game"><Advisor /></div>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).not.toBe('welcome');
-  expect(card.textContent).toContain('Drag to move the map. Pinch to zoom.');
   expect(useAdvisor.getState().seen).toContain('welcome');
+  // The line is the instruction alone: no title, reason, pan/zoom line or Turn off (that one is in Settings).
+  expect(card.classList.contains('advisor-line')).toBe(true);
+  expect(card.textContent).toMatch(/^Tap \w+\.×$/);
+  const id = card.dataset.advisorId!;
+  const buttons = [...card.querySelectorAll('button')];
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Not now']);
+  fireEvent.click(buttons[0]!);
+  expect(useAdvisor.getState().skipped).toContain(id);
+  expect(useAdvisor.getState().seen).not.toContain(id);
 });

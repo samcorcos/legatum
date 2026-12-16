@@ -1,5 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { feel } from '../feel';
+
+// Where an open selection tray shows the turn's walking primary (SeatBar renders it there, so the dock can step aside).
+let walkSlot: HTMLElement | null = null;
+const walkSlotWatchers = new Set<() => void>();
+const setWalkSlot = (el: HTMLElement | null) => { walkSlot = el; walkSlotWatchers.forEach((notify) => notify()); };
+const watchWalkSlot = (notify: () => void) => { walkSlotWatchers.add(notify); return () => { walkSlotWatchers.delete(notify); }; };
+/** The open selection tray's place for Next / End turn, or null when no tray is open. */
+export const usePhoneWalkSlot = () => useSyncExternalStore(watchWalkSlot, () => walkSlot);
 
 /** Open only the current peek for the lifetime of a ring. A later manual expansion belongs to the player. */
 export function expandForAdvisor() {
@@ -10,15 +18,16 @@ export function expandForAdvisor() {
 }
 
 /**
- * The phone's bottom sheet: what is selected (or the turn's details) sits over the lower part of the map, above the
- * turn bar, so the map stays in view. The handle grows it to most of the screen and back; a downward swipe on the
- * handle closes it. With a peek, the short sheet shows only that (a unit's name and its main buttons), so the map
- * around the unit stays in view; the handle opens the full card. While `collapse` holds (the player is picking a tile on
- * the map, or a lesson needs the map tools above the sheet), the sheet stays in its short form and its handle is put
- * away, keeping the selection and any order being aimed.
+ * The phone's bottom sheet: what is selected (or the turn's details) sits over the lower part of the map, so the map
+ * stays in view. The handle grows it to most of the screen and back; a downward swipe on the handle closes it. With a
+ * peek, the short tray shows only that (a unit's name and its main buttons): its controls (show more, close) join the
+ * peek's title row, with no handle row above it. With `walk`, the tray stands in the turn dock's place and carries the
+ * dock's primary. While `collapse` holds (the player is picking a tile on the map, or a lesson needs the map tools
+ * above the sheet), the sheet stays in its short form and its handle is put away, keeping the selection and any order
+ * being aimed.
  */
-export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, children }: {
-  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode | ((expand: () => void) => ReactNode); collapse?: boolean; children: ReactNode;
+export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, walk = false, children }: {
+  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode | ((expand: () => void) => ReactNode); collapse?: boolean; walk?: boolean; children: ReactNode;
 }) {
   const [expandedBy, setExpandedBy] = useState<'player' | 'advisor' | null>(null);
   const tall = expandedBy !== null;
@@ -83,7 +92,10 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
         <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-disabled={still && !tall || undefined} data-fits={fits || undefined} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
           <span aria-hidden="true" />
         </button>
-        <button type="button" className="phone-sheet-close" aria-label={`Close ${label}`} onClick={onClose}>×</button>
+        <div className="phone-sheet-end">
+          {walk && <div className="phone-sheet-walk" ref={setWalkSlot} />}
+          <button type="button" className="phone-sheet-close" aria-label={`Close ${label}`} onClick={onClose}>×</button>
+        </div>
       </div>
       <div ref={body} className="phone-sheet-body" id="phone-sheet-content">{!tall && peek
         ? typeof peek === 'function' ? peek(expandPanel) : peek

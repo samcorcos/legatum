@@ -5,6 +5,8 @@ import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
 import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { usePhoneWalkSlot } from './PhoneSheet';
 import { notePhoneNext } from './PhoneNextBuild';
 import { nextDecision as nextPendingDecision, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
@@ -153,6 +155,8 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const [showOrders, setShowOrders] = useState(false);
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
   const phone = usePhoneLayout();
+  // A phone's open selection tray stands in the dock's place and shows this bar's primary itself.
+  const tray = usePhoneWalkSlot();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
   const net = useGame((s) => s.net);
@@ -398,9 +402,8 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   // so a thumb resting on the bar never skips a turn by accident.
   const phoneWalks = cta.kind === 'todo' && !ready[seat] && !view.finished;
   const endLabel = ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready';
-  if (phone) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length} data-walks={phoneWalks || undefined}>
-    <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This turn"}</button>
-    {view.finished && cta.kind === 'todo'
+  if (phone) {
+    const main = view.finished && cta.kind === 'todo'
       /* After the game the one primary opens its report, never a dead End turn. */
       ? <button className="btn phone-turn-main primary" onClick={cta.onClick} disabled={!!busy}>{cta.sub}</button>
       : phoneWalks
@@ -413,9 +416,16 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
       : <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={readyAndPass}
         disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
         {endLabel}
-      </button>}
-    <EndTurnConfirmation onConfirm={confirmEndTurn} />
-  </div></>;
+      </button>;
+    // No auto-advance after an order: the player walks the turn with this one button, so the tray that replaces the
+    // dock carries it (one more tap per unit otherwise).
+    if (tray) return <>{race}{createPortal(main, tray)}<EndTurnConfirmation onConfirm={confirmEndTurn} /></>;
+    return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length} data-walks={phoneWalks || undefined}>
+      <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This turn"}</button>
+      {main}
+      <EndTurnConfirmation onConfirm={confirmEndTurn} />
+    </div></>;
+  }
 
   // Pillar 9: a rival city's card offering an attack makes that attack the one primary, so the turn's
   // call to action steps back while the card is open (a broken order still outranks it).

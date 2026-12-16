@@ -1,6 +1,6 @@
 /* Phone layout (portrait, under 700 px wide; usePhoneLayout's query). The map fills the screen between the top bar
-   and a turn bar along the bottom edge, where a thumb reaches. What is selected opens in a bottom sheet over the
-   map's lower part (PhoneSheet.tsx), never over the top bar or the turn bar. The race shares the top bar. */
+   and a turn bar along the bottom edge, where a thumb reaches. What is selected opens in a bottom tray in the turn
+   bar's place (PhoneSheet.tsx), carrying the bar's primary. The race shares the top bar. */
 @media (max-width: 699px) {
   .game {
     --phone-supplies: 0px;
@@ -92,12 +92,15 @@
   /* The open Lens is a panel of its own over the map. */
   .game .map-lenses[data-open='true'] { background: var(--tip-bg); border: var(--slip-border); padding: 6px 10px; box-shadow: 0 2px 10px #0002; }
 
-  /* The selection sheet. Above it stay the advisor card in its short form (about 110 px) and the Lens (52 px). */
+  /* The selection tray stands in the turn dock's place and shows the dock's primary (SeatBar portals it in), so the
+     two never stack. Above it stay the advisor's line (40 px) and the Lens (52 px). */
+  .game:has(.phone-sheet .phone-turn-main) { --phone-dock-h: env(safe-area-inset-bottom, 0px); }
   :root:root .game .left-dock { position: absolute; left: 0; right: 0; top: auto; bottom: var(--phone-dock-h); width: auto; z-index: 7; }
+  :root:root .game .left-dock:has(.phone-turn-main) { bottom: 0; padding-bottom: var(--phone-dock-h); background: var(--panel); }
   .phone-sheet {
-    display: flex; flex-direction: column; max-height: var(--phone-sheet-max);
+    position: relative; display: flex; flex-direction: column; max-height: var(--phone-sheet-max);
     min-height: 120px; box-sizing: border-box;
-    background: var(--panel); color: var(--ink); border-top: 3px solid var(--gilt); border-radius: 12px 12px 0 0;
+    background: var(--panel); color: var(--ink); border-top: 1px solid var(--rule); border-radius: 12px 12px 0 0;
     box-shadow: 0 -6px 24px rgba(24, 18, 8, 0.25); overflow: hidden;
     animation: phoneSheetUp .22s cubic-bezier(.2, .7, .2, 1) both;
   }
@@ -107,13 +110,20 @@
   /* A lesson can reveal a full unit card without taking the map away. The ring scrolls its button into view. */
   .phone-sheet[data-advisor-expanded] { max-height: min(30dvh, calc(100dvh - var(--tall-top) - var(--phone-dock-h))); }
   .phone-sheet[data-advisor-expanded] .phone-sheet-body { scroll-padding-block: 9px; }
-  .right-sidebar > .phone-sheet { position: absolute; left: 0; right: 0; bottom: var(--phone-dock-h); z-index: 7; }
+  .right-sidebar > .phone-sheet { position: absolute; left: 0; right: 0; bottom: var(--phone-dock-h); z-index: 7; border-top: 3px solid var(--gilt); }
   @keyframes phoneSheetUp { from { transform: translateY(24px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .phone-sheet { animation: none; } }
-  .phone-sheet-head { flex: none; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; height: 36px; touch-action: none; }
-  .phone-sheet-grip { grid-column: 2; justify-self: center; width: 96px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+  .phone-sheet-head { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 36px; touch-action: none; }
+  .phone-sheet-grip { grid-column: 2; width: 96px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
   .phone-sheet-grip > span { width: 40px; height: 5px; border-radius: 3px; background: var(--rule); }
-  .phone-sheet-close { grid-column: 3; width: 44px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
+  .phone-sheet-end { grid-column: 3; justify-self: end; display: flex; align-items: center; }
+  .phone-sheet-close { width: 44px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
+  /* The dock's primary in the tray: compact, two short lines, a 44 px tap target around a 36 px button. */
+  :root .game .phone-sheet-walk > .btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 88px; height: 36px; min-height: 0; margin: 4px 0; padding: 0 4px; border-radius: 10px; font: 600 13px/1 var(--sans); white-space: normal; }
+  :root .game .phone-sheet-walk > .btn::after { content: ''; position: absolute; inset: -4px 0; }
+  :root .game .phone-sheet-walk > .btn:not(.primary) { background: transparent; box-shadow: none; border-color: var(--rule); }
+  :root .game .phone-sheet-walk > .btn:disabled { opacity: .55; }
+  :root .game .phone-sheet-walk .dock-kicker { font: 500 11px/1 var(--sans); opacity: .8; }
   .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 12px; }
   /* The panels inside are the desktop's, minus their floating frame: the sheet is the frame. */
   .phone-sheet-body > :is(.city-panel, .unit-panel, .air-wing, .panel) {
@@ -157,12 +167,23 @@
   .phone-sheet-body .turn-details .city-list-items > button { min-height: 44px; }
   .right-sidebar > .phone-sheet[data-tall] { height: auto; }
 
-  /* A unit's short sheet: its name and main buttons, so the tiles around it stay in view for a tap. */
-  .phone-sheet[data-peek] { min-height: 0; }
-  .phone-peek-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
-  .phone-peek-title b { font: 600 20px/1.1 var(--display); }
+  /* A short tray (peek): no handle row. Show more, the dock's primary and × sit at the right of the peek's own title
+     row (the name over its numbers), which leaves them room. */
+  .phone-sheet[data-peek] { min-height: 0; --tray-walk: 0px; --tray-grip: 44px; }
+  .phone-sheet[data-peek]:has(.phone-turn-main) { --tray-walk: 92px; }
+  .phone-sheet[data-peek]:has(.phone-sheet-grip[aria-disabled]) { --tray-grip: 0px; }
+  .phone-sheet[data-peek] .phone-sheet-head { position: absolute; top: 4px; right: 0; z-index: 2; display: flex; min-height: 44px; }
+  .phone-sheet[data-peek] .phone-sheet-end { gap: 4px; }
+  .phone-sheet[data-peek] .phone-sheet-close { height: 44px; }
+  .phone-sheet[data-peek] .phone-sheet-grip { width: 44px; height: 44px; }
+  .phone-sheet[data-peek] .phone-sheet-grip[aria-disabled] { display: none; }
+  .phone-sheet[data-peek] .phone-sheet-grip > span { width: 10px; height: 10px; margin-top: 5px; border: solid var(--ink-2); border-width: 2px 0 0 2px; border-radius: 0; background: none; transform: rotate(45deg); }
+  .phone-sheet[data-peek] .phone-sheet-body { padding-top: 4px; }
+  .phone-sheet[data-peek] :is(.phone-peek-title, .build-city, .phone-selection-note) { box-sizing: border-box; min-height: 44px; padding-right: calc(32px + var(--tray-walk) + var(--tray-grip)); }
+  .phone-peek-title { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 3px 8px; margin: 0 0 6px; }
+  .phone-peek-title b { flex-basis: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 20px/1.1 var(--display); }
   .phone-peek-title span { color: var(--ink-2); font: 500 12px/1.2 var(--sans); }
-  .phone-peek-stats { display: inline-flex; align-items: center; gap: 10px; align-self: center; }
+  .phone-peek-stats { display: inline-flex; align-items: center; gap: 10px; }
   .phone-peek-stats .hp-bar { width: 56px; }
   .phone-primary-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .phone-primary-actions > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; white-space: normal; line-height: 1.15; }
@@ -204,7 +225,7 @@
   }
   .game:has(.phone-sheet[data-tall]) :is(.map-lenses, .minimap-button, .ping-row) { display: none; }
   /* A held sheet (aiming, or a lesson that needs the map tools) stays short: its handle is put away. */
-  .phone-sheet[data-held] .phone-sheet-grip { visibility: hidden; }
+  .phone-sheet[data-held] .phone-sheet-grip { display: none; }
   /* With a sheet open on a short screen the open Lens reaches up to the Yields lesson's card: that card steps aside
      while the Lens is open (its ring still marks the option). Turning Yields on ends the lesson, so the next card shows. */
   @media (max-height: 699px) {
@@ -213,25 +234,8 @@
     .game:has(.phone-sheet) .map-lenses[data-open='true'] .lens-toggle { display: none; }
   }
 
-  /* The advisor's card sits under the top bar in a compact two-column layout: title + Not now on row 1,
-     optional copy on row 2 (omitted while a sheet or the persistent Settle key is open), and the step below.
-     Turn off stays in Settings. Dialogs and placement strips keep their own flex row even with a sheet underneath. */
-  /* It never scrolls: every button on it stays in view (lenses.css caps it by the lens height on wider screens). */
-  :root:root .game .advisor-card { top: var(--story-top); left: 8px; right: 8px; width: auto; max-width: none; transform: none; max-height: none; overflow: visible; }
-  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 10px; padding: 6px 12px 8px 14px; }
-  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-copy { grid-area: 1 / 1; min-width: 0; }
-  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-step { grid-area: 2 / 1 / 3 / 3; margin-top: 4px; }
-  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-actions { grid-area: 1 / 2; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
-  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-actions > button:last-child:nth-child(n + 2) { display: none; }
-  .game .advisor-card:not(.welcome, .in-dialog, .in-placement) > :not(.advisor-copy, .advisor-step, .advisor-actions) { grid-column: 1 / -1; }
-  .game .advisor-card:not(.welcome) h3 { margin-bottom: 2px; font-size: 16px; }
-  .game .advisor-card:not(.welcome) .advisor-copy p { font-size: 12px; line-height: 1.35; }
-  .game .advisor-card:not(.welcome) p.advisor-detail { margin-top: 4px; }
-  .game .advisor-card:not(.welcome) .advisor-count { display: none; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome, .in-dialog, .in-placement) { align-items: center; padding: 4px 12px 8px 14px; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-copy p { display: none; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) h3 { margin-bottom: 0; }
-  .game:has(.phone-sheet, .settle-persistent-legend) .advisor-card:not(.welcome) .advisor-step { margin-top: 2px; }
+  /* The advisor's placement strip keeps its own measured place (Advisor.tsx); its one floating line is in Advisor.css. */
+  :root:root .game .advisor-card { transform: none; max-height: none; overflow: visible; }
 
   /* A tapped tile's card (move or attack preview, tile actions) stays between the top bar and the turn bar: at the
      bottom, over the short sheet, when the tile is in the top half; under the bar when it is in the bottom half. Its

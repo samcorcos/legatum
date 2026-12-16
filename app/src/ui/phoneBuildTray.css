@@ -1,17 +1,13 @@
 @media (max-width: 699px) {
-  /* Leave the dock in place when a lesson needs its turn controls. */
-  :root .game:has(.build-tray, .build-detail):not(:has(.advisor-card)) { --phone-dock-h: env(safe-area-inset-bottom, 0px); }
-  :root .game:has(.build-tray, .build-detail):not(:has(.advisor-card)) .phone-turn-dock { display: none; }
-  :root .phone-sheet:has(.build-tray, .build-detail) { border: 0; max-height: 200px; position: relative; }
+  /* All builds opens the full sheet, so the tray has no Show more of its own. */
+  :root .phone-sheet:has(.build-tray, .build-detail) { max-height: 200px; --tray-grip: 0px; }
   :root .phone-sheet:has(.build-detail) { max-height: calc(100dvh - var(--story-top) - var(--phone-dock-h) - 8px); }
-  :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-head { position: absolute; top: 0; right: 0; display: block; z-index: 2; }
   :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-grip { display: none; }
-  :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-close { height: 44px; }
-  :root .phone-sheet:has(.build-tray) .phone-sheet-body { padding: 0 8px 6px; }
+  :root .phone-sheet:has(.build-tray) .phone-sheet-body { padding: 4px 8px 6px; }
   :root .phone-sheet-body > :is(.build-tray, .build-detail) { display: block; padding: 0; font: 500 14px/1.2 var(--sans); }
   .build-city, .build-now { display: flex; gap: 4px; min-width: 0; align-items: center; min-height: 44px; }
-  .build-city { padding-right: 38px; white-space: nowrap; font-size: 13px; overflow: hidden; }
-  .build-city b { margin-right: auto; font: 600 21px/1.1 var(--display); }
+  .build-city { flex-wrap: wrap; align-content: center; gap: 2px 6px; white-space: nowrap; font-size: 13px; overflow: hidden; }
+  .build-city b { flex-basis: 100%; font: 600 20px/1.1 var(--display); }
   .build-tray b, .build-card > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .build-now { border-top: 1px solid var(--rule-2); margin-bottom: 4px; font-size: 13px; }
   .build-now > :first-child { flex: 1; min-width: 0; }

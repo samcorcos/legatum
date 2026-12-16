@@ -2,7 +2,7 @@ import { canQuoteDeal } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
-import { useCombatFx } from '../feel';
+import { feel, useCombatFx } from '../feel';
 import { centerOnWorld, mapViewport } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import { useGame } from '../store';
@@ -53,8 +53,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     }
     case 'turn': return target.value === 'end'
-      ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])')
-      : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]');
+      ? first('.seatbar .cta', '.phone-turn-main:not([aria-label^="Next decision"])')
+      : first('.seatbar .cta', '.phone-turn-main[aria-label^="Next decision"]');
     case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip');
     case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '.slp-diplomacy', '.phone-vp-strip');
     case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip');
@@ -251,7 +251,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset}` : '';
       if (key !== last) { last = key; setRect(next); }
-      // A phone's card, race strip, sheet and turn bar cover much of the map: a tile the step names that is hidden
+      // A phone's advisor line, tray or turn bar and map tools cover part of the map: a tile the step names that is hidden
       // under them (or off screen) is brought into the clear part of the map.
       // The map's own reveal of a new selection can move it back under a layer, so it is tried again after a pause, a few times at most.
       if (target.kind === 'tile' && jumps < 3 && performance.now() - jumpedAt > 900 && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches && (!next || coveredOnPhone(next))) {
@@ -409,7 +409,7 @@ export function Advisor() {
   }, [view, enabled]);
   const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || !enabled || !view || view.finished;
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
-    ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
+    ?? document.querySelector<HTMLElement>('.phone-turn-main[aria-label^="Next decision"]')?.textContent?.trim() ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
     humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
@@ -480,8 +480,8 @@ export function Advisor() {
           setPlaceRect(null);
         }
       } else if (el && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
-        // A phone keeps the card in its slot under the race strip (phoneLayout.css): the map moves what it names into
-        // view below it, and a card that dodged lower would cover the sheet with the control it asks for.
+        // A phone keeps the line in its slot under the top bar (Advisor.css): the map moves what it names into
+        // view below it, and a line that dodged lower would cover the tray with the control it asks for.
         if (cardTop !== null) setCardTop(null);
         if (cardLeft !== null) setCardLeft(null);
       } else if (el) {
@@ -622,10 +622,20 @@ export function Advisor() {
         : undefined;
   const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
+  // The same dismissal on every layout: a welcome or lesson is read (Got it), anything else waits a turn (Not now).
+  const read = welcome || (!suggestion.tip && lesson && !inPlacement);
+  const dismiss = () => { if (welcome) markSeen('welcome'); else if (read) markSeen(suggestion.id, view!.turn); else skip(suggestion.id, view!.turn); };
+  const instruction = step ? stepInstruction(step, effectiveAnchorKind) : suggestion.title;
+  // A phone's map shows one floating line: the instruction, the seal and ×. Turn off is in Settings.
+  const line = phone && !modal && !inPlacement;
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
-    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
+    {line ? <aside ref={card} className="advisor-card advisor-line" data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
+      {seal}
+      <strong role="status" aria-live="polite" aria-atomic="true">{instruction}</strong>
+      <button type="button" className="advisor-line-close" aria-label={read ? 'Got it' : 'Not now'} onClick={() => { dismiss(); feel.select(); }}>×</button>
+    </aside> : <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {(modal || inPlacement) && seal}
@@ -650,7 +660,7 @@ export function Advisor() {
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
         <button className="advisor-link" onClick={() => setEnabled(false)}>Turn off</button>
       </div>
-    </aside>
+    </aside>}
   </>;
   return modal ? createPortal(content, modal) : content;
 }
