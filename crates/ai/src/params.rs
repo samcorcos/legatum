@@ -975,7 +975,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Inca, "walls_garrison", 0),
     (Faction::Inca, "storm_forecast", 2),
     (Faction::Inca, "war_siege", 180),
     (Faction::Inca, "chain_press", 1),
