@@ -48,6 +48,18 @@
     .phone-vp-pill .race-target { display: none; }
   }
 
+  /* Observers have report buttons instead of the turn dock. Keep them in its reserved space,
+     even when the desktop ribbon above them is absent. */
+  .right-sidebar > .seatbar .turn-action-dock {
+    position: absolute; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    flex-direction: row; width: auto; max-width: calc(100% - 16px);
+  }
+  .right-sidebar > .seatbar .turn-action-dock .btn {
+    min-height: 44px; padding: 0 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--rule);
+  }
+  .right-sidebar > .seatbar .last-turn:disabled { display: none; }
+  .right-sidebar > .seatbar .last-turn:not(:only-child) .last-turn-counts { display: none; }
+
   .phone-turn-dock {
     position: absolute; left: 0; right: 0; bottom: 0; height: var(--phone-dock-h); box-sizing: border-box;
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr); gap: 6px;

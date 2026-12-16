@@ -23,6 +23,30 @@ test.describe('Victory race on a narrow phone', () => {
     await race.tap();
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
   });
+
+  test('the observer can tap the race and turn report independently', async ({ page }) => {
+    await startRace(page, false);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.set({ observer: { ...s.observer, active: true, perspective: 'god' } });
+    });
+    const race = page.locator('.phone-vp-pill');
+    const report = page.locator('.seatbar .last-turn');
+    await expect(report).toBeHidden();
+    await expect(race).toHaveAccessibleName(/^Victory race: leader/);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.set({ report: { turn: 1, hash: 'observer', lines: [[]], events: [[]] } });
+    });
+    for (const [width, height] of [[320, 568], [390, 664]]) {
+      await page.setViewportSize({ width, height });
+      await report.tap({ trial: true });
+      await race.tap({ trial: true });
+      const box = (await report.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.y).toBeGreaterThanOrEqual((await page.locator('.topbar').boundingBox())!.height);
+    }
+  });
 });
 
 for (const [width, height] of [[390, 664], [375, 667]]) test.describe(`Phone notices at ${width}×${height}`, () => {
