@@ -3464,14 +3464,12 @@ impl Planner<'_> {
             && (c.is_capital || c.population >= 3)
             && self.ctx.own_cities.len() < 5
             && self.view().turn <= 65
-            && {
-                let cap = if c.is_capital && self.view().turn <= 40 {
+            && tally.army
+                < if c.is_capital && self.view().turn <= 40 {
                     (self.ctx.own_cities.len() as i32 + 3).clamp(4, 6)
                 } else {
                     (self.ctx.own_cities.len() as i32 + 2).min(6)
-                };
-                tally.army < cap
-            }
+                }
             && let Some(item) = c
                 .detail
                 .as_ref()?
