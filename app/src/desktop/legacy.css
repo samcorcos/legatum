@@ -7,7 +7,7 @@
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
    with today's lens chooser as one label on its top edge. It never collapses and never moves aside for a panel. */
-:root .game.desk-game .minimap { left: 0; bottom: 0; width: 172px; height: 126px; z-index: 6; --minimap-max-w: 166px; --minimap-max-h: 96px;
+:root:root .game.desk-game .minimap { left: 0; bottom: 0; width: 172px; height: 126px; z-index: 6; --minimap-max-w: 166px; --minimap-max-h: 96px;
   border: 2px solid var(--ink); border-left: 0; border-bottom: 0; box-shadow: none; background: var(--panel-3); align-items: center; justify-content: flex-end; }
 .desk-game .minimap .minimap-toggle { display: none; }
 .desk-game .minimap .minimap-head { position: absolute; left: 0; top: 0; padding: 0; background: none; border: 0; }
@@ -17,7 +17,7 @@
 
 /* Unit, city and aircraft panels (increments 2 and 3 move them into the console and the rail): a column as wide as
    the rail between the strip and the minimap, scrolling inside that band and drawn tight, so the map keeps its floor. */
-:root .game.desk-game .left-dock { top: 40px; bottom: 134px; left: 8px; width: 284px; }
+:root:root .game.desk-game .left-dock { top: 40px; bottom: 134px; left: 8px; width: 284px; }
 .desk-game .left-dock > * { max-height: 100%; }
 .desk-game .left-dock > .unit-panel { width: 264px; }
 .desk-game .unit-panel .up-head { padding-top: 6px; }
@@ -38,3 +38,7 @@
 .d-rail .phone-turn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--rule); background: none; font: 400 13px/1.3 var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
 .d-rail .phone-turn-row:hover:not(:disabled) { background: var(--panel-2); }
 .d-rail .phone-turn-anyway { padding: 0; border: 0; background: none; font: 600 12px/1.2 var(--sans); color: var(--ink-2); text-decoration: underline; }
+
+/* The Victory race (increments 5 and 6): today's race panel, in the rail's column. */
+:root:root .game .d-rail .right-sidebar { position: static; display: block; max-width: none; pointer-events: auto; }
+:root:root .d-rail .panel.vp { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 0; align-items: stretch; }

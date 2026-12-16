@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGame } from '../store';
 import { Kbd } from '../ui/index';
 import { Console } from './Console';
-import { LegacyEndTurn, LegacyMenu, LegacyReadouts, LegacyThisTurn, LegacyTrainingLine, LegacyTurnTools } from './legacy';
+import { LegacyEndTurn, LegacyMenu, LegacyRace, LegacyReadouts, LegacyThisTurn, LegacyTrainingLine, LegacyTurnTools } from './legacy';
 import { Strip } from './Strip';
 import './desktop.css';
 import './legacy.css';
@@ -12,30 +12,32 @@ import './legacy.css';
 export default function DeskShell() {
   const view = useGame((s) => s.views?.[s.seat]);
   const selection = useGame((s) => s.selection);
-  const [list, setList] = useState(false);
-  const openList = useCallback(() => { useGame.getState().select(null); setList(true); }, []);
-  const closeList = useCallback(() => setList(false), []);
+  // The rail shows one list at a time, and only when it is asked for.
+  const [rail, setRail] = useState<'turn' | 'race' | null>(null);
+  const openTurn = useCallback(() => { useGame.getState().select(null); setRail('turn'); }, []);
+  const openRace = useCallback(() => { useGame.getState().select(null); setRail((r) => (r === 'race' ? null : 'race')); }, []);
+  const close = useCallback(() => setRail(null), []);
   // The rail closes when something is selected: a selection's own list takes its place.
-  useEffect(() => { if (selection) setList(false); }, [selection]);
+  useEffect(() => { if (selection) setRail(null); }, [selection]);
   // Esc closes the rail before the game's own Esc (deselect, then the menu) sees the key.
   useEffect(() => {
-    if (!list) return;
+    if (!rail) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [data-game-overlay]')) return;
-      e.preventDefault(); e.stopPropagation(); setList(false);
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [data-game-overlay], .lr-popover')) return;
+      e.preventDefault(); e.stopPropagation(); setRail(null);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [list]);
+  }, [rail]);
   if (!view) return null;
   return (
     <div className="d-shell">
-      <Strip view={view} menu={<LegacyMenu />} extras={<LegacyReadouts view={view} />} />
-      {list && <aside className="d-rail d-chrome" aria-label="This turn" data-testid="desk-rail">
-        <header><h3>This turn</h3><button type="button" className="d-link" onClick={closeList}>Close <Kbd>Esc</Kbd></button></header>
-        <div className="d-rail-body"><LegacyThisTurn view={view} onDone={closeList} /></div>
+      <Strip view={view} menu={<LegacyMenu />} extras={<LegacyReadouts view={view} />} onOpenRace={openRace} />
+      {rail && <aside className="d-rail d-chrome" aria-label={rail === 'race' ? 'Victory race' : 'This turn'} data-testid="desk-rail">
+        <header><h3>{rail === 'race' ? 'Victory race' : 'This turn'}</h3><button type="button" className="d-link" onClick={close}>Close <Kbd>Esc</Kbd></button></header>
+        <div className="d-rail-body">{rail === 'race' ? <LegacyRace /> : <LegacyThisTurn onDone={close} />}</div>
       </aside>}
-      <Console view={view} tools={<LegacyTurnTools />} turnExtra={<LegacyTrainingLine />} onOpenList={openList} />
+      <Console view={view} tools={<LegacyTurnTools />} turnExtra={<LegacyTrainingLine />} onOpenList={openTurn} />
       <LegacyEndTurn />
     </div>
   );

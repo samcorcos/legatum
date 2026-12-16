@@ -137,7 +137,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'default';
+export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'strip-faces' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -145,6 +145,8 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.matches('.build-card')) return 'production-card';
   if (el.matches('[data-advisor-actions] [data-advisor-action]')) return el.dataset.advisorAction === 'more' ? 'tray-more' : 'tray-orb';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
+  // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
+  if (el.matches('.d-faces')) return 'strip-faces';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -165,6 +167,7 @@ export function stepInstruction(
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
     : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
       .replace(/^Tap Ranged Attack/, 'Tap Shoot').replace(/tap Skip this turn/, 'tap Skip turn');
+  if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
       return step.instruction

@@ -79,25 +79,22 @@ function Research({ view }: { view: PlayerView }) {
   );
 }
 
-/** The race, always in view (pillar 4): you first, then every team you have met by rank, each with its VP. */
-function Faces({ view }: { view: PlayerView }) {
+/** The race, always in view (pillar 4): you first, then every team you have met by rank, each with its VP. Clicking
+ * opens the Victory race in the rail. */
+function Faces({ view, onOpenRace }: { view: PlayerView; onOpenRace: () => void }) {
   const model = useMemo(() => buildVpModel(view), [view]);
   const closed = view.finished || !!view.continued_after_victory;
   const mine = model.rows.find((row) => row.isMine);
   const met = model.rows.filter((row) => !row.isMine && !row.unmet);
   const unmet = model.rows.filter((row) => row.unmet).length;
   const leader = model.rows[0];
-  const open = (row: VpRow) => {
-    useGame.getState().set(row.isMine ? { vpExpanded: true } : { diplomacyOpen: true, diplomacyTeam: row.team });
-    feel.select();
-  };
+  const open = () => { onOpenRace(); feel.select(); };
   const face = (row: VpRow) => {
     const hold = !closed ? row.hold : null;
     const words = `${row.isMine ? 'You' : row.label}: ${row.vp} of ${row.target} VP${hold ? `, ${row.isMine ? 'you win' : 'wins'} in ${counted(hold.left, 'turn')}` : ''}`;
     return (
-      <Tip key={row.team} hoverOnly placement="bottom" content={`${words}. ${row.isMine ? 'Click for the Victory race.' : 'Click to talk to them.'}`}>
-        <button type="button" className={`d-face${row.isMine ? ' me' : ''}${row === leader && row.vp > 0 ? ' lead' : ''}${hold ? ' hold' : ''}`}
-          data-rival-team={row.isMine ? undefined : row.team} aria-label={words} aria-haspopup="dialog" onClick={() => open(row)}>
+      <Tip key={row.team} hoverOnly placement="bottom" content={`${words}. Click for the Victory race.`}>
+        <button type="button" className={`d-face${row.isMine ? ' me' : ''}${row === leader && row.vp > 0 ? ' lead' : ''}${hold ? ' hold' : ''}`} aria-label={words} onClick={open}>
           <PortraitRoundel faction={row.members[0]!.faction} size={24} color={row.members[0]!.ink} />
           <b data-celebration-counter={row.isMine ? 'vp' : undefined}>{row.vp}</b>
           {hold && <small>{hold.left}t</small>}
@@ -109,13 +106,13 @@ function Faces({ view }: { view: PlayerView }) {
     <div className="d-faces" role="group" aria-label="Victory race" data-advisor-target="race" data-overlay-slot="victory-race">
       {mine && face(mine)}
       {met.map(face)}
-      {unmet > 0 && <button type="button" className="d-unmet" aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>{unmet} not met</button>}
+      {unmet > 0 && <button type="button" className="d-unmet" onClick={open}>{unmet} not met</button>}
     </div>
   );
 }
 
 /** `menu` and `extras` (a faction's own readout) are still the game's own parts until they are rebuilt. */
-export function Strip({ view, menu, extras }: { view: PlayerView; menu: ReactNode; extras?: ReactNode }) {
+export function Strip({ view, menu, extras, onOpenRace }: { view: PlayerView; menu: ReactNode; extras?: ReactNode; onOpenRace: () => void }) {
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   return (
     <header className="d-strip d-chrome" data-overlay-slot="top-bar">
@@ -126,7 +123,7 @@ export function Strip({ view, menu, extras }: { view: PlayerView; menu: ReactNod
       <Research view={view} />
       <span className="d-grow" />
       {net && <span className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{net.conn === 'open' ? 'Online' : 'Reconnecting'}</span>}
-      <Faces view={view} />
+      <Faces view={view} onOpenRace={onOpenRace} />
       <span className="d-menu">{menu}</span>
     </header>
   );

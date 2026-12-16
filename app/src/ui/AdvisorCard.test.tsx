@@ -619,6 +619,22 @@ it("on the phone shell's unit tray the ring finds the orb, and what has no orb i
   expect(targetElement(control('autoFire'))).toBeNull();
 });
 
+it("on the desktop frame the ring lands on the strip's faces, and a control inside the Victory race is one click further", () => {
+  const faces = document.body.appendChild(document.createElement('div'));
+  faces.className = 'd-faces';
+  faces.setAttribute('data-advisor-target', 'race');
+  const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
+  for (const name of ['race', 'diplomacy', 'coalition', 'rivalRow', 'ageCard']) expect(targetElement(control(name, '1'))).toBe(faces);
+  // The race itself is the faces: the line stays as it is.
+  expect(says('race', 'Click the Victory race to track your Breach card.')).toBe('Click the Victory race to track your Breach card.');
+  // What lives inside the race is reached through them.
+  expect(says('rivalRow', 'Click Rome in the leader ribbon to open Diplomacy.', '1')).toBe('Click the faces at the top right. Click Rome in the leader ribbon to open Diplomacy.');
+  expect(says('ageCardPay', 'Click Pay on the Classical card in the Victory race.', '1')).toBe('Click the faces at the top right. Click Pay on the Classical card in the Victory race.');
+  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap the faces at the top right. Open the Victory race, then tap Join the coalition.');
+  faces.remove();
+});
+
 it("names the phone shell's own orbs for an idle unit, and sends what the tray lacks through More", () => {
   const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
   act(() => useGame.getState().select({ kind: 'unit', id: unit.id }));

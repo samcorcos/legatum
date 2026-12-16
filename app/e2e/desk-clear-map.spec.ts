@@ -72,6 +72,12 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desk-rail')).toHaveCount(0);
 
+    // The faces in the strip open today's Victory race in the same rail; a second click closes it.
+    await page.locator('.d-face.me').click();
+    await expect(page.getByTestId('desk-rail').locator('.panel.vp')).toBeVisible();
+    await page.locator('.d-face.me').click();
+    await expect(page.getByTestId('desk-rail')).toHaveCount(0);
+
     // The turn block is the one primary: it names the next decision and Return walks to it; with decisions left,
     // Shift+Return asks first and then ends the turn.
     await expect(block).toContainText(/of 4/);

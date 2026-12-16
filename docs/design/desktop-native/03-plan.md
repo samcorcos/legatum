@@ -1,6 +1,6 @@
 # Build plan
 
-Nothing here is built. The maintainer approved the direction on 2026-12-16; this is the order to build it in.
+The maintainer approved the direction on 2026-12-16; this is the order to build it in. Built so far: increment 1 (issue 2034), behind `?desk=1`; what it still borrows from the old layout is listed in `docs/learnings/2026-12/16-desktop-frame-bridges.md`.
 
 ## Rules for the build
 
