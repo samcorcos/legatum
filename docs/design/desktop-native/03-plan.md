@@ -1,6 +1,6 @@
 # Build plan
 
-Nothing here is built. This is the order to build it in if the direction is approved.
+Nothing here is built. The maintainer approved the direction on 2026-12-16; this is the order to build it in.
 
 ## Rules for the build
 

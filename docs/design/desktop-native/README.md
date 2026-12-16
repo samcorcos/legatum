@@ -10,7 +10,7 @@ The desktop UI grew one panel and one dialog at a time. This is a redesign from 
 | [02-spec.md](02-spec.md) | The design: laws, budget, kit, every surface |
 | [03-plan.md](03-plan.md) | Nine playable increments and what each deletes |
 | [prototype/variants.html](prototype/variants.html) | Four layouts compared on the same game state |
-| [prototype/index.html](prototype/index.html) | The recommended design, 31 screens |
+| [prototype/index.html](prototype/index.html) | The chosen design (D), 31 screens |
 
 ## The four layouts
 
@@ -18,13 +18,13 @@ All drawn at 1000×600 over captures of the live map, in three states (turn, uni
 
 | | Turn | Unit | City | |
 | --- | --- | --- | --- | --- |
-| **D. Console with a build rail** | 77% | 77% | 56% | Recommended |
+| **D. Console with a build rail** | 77% | 77% | 56% | Chosen (maintainer, 2026-12-16) |
 | A. Civ frame: bars and docked panels | 81% | 76% | 62% | Familiar, but four separate places to look |
 | B. Console: one bar along the foot | 77% | 77% | 65% | Build choices as a shelf of cards is cramped for 20+ items |
 | C. Floating instruments, no bars | 88% | 82% | 78% | Most map, but controls over terrain read poorly and nothing has an edge to sit on |
 | Today | 56% | 28% | 28% | |
 
-D is B's console (minimap, selection, turn button in the Civ positions) with A's list down the right edge for the one job that needs a list. The maintainer has not chosen yet; the spec and prototype are written for D.
+D is B's console (minimap, selection, turn button in the Civ positions) with A's list down the right edge for the one job that needs a list. The maintainer chose D on 2026-12-16 (`docs/design/decisions/2026-12/16-desktop-console-with-build-rail.md`); the spec and prototype are written for D.
 
 ## The design in five lines
 

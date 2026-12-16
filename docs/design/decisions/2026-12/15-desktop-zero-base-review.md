@@ -13,4 +13,4 @@
 
 **Why:** the desktop UI grew by accretion the same way the phone UI did; the phone review showed a blank-sheet pass finds a cleaner answer than another round of patches.
 
-**Not decided yet:** the direction itself. This records the mandate and its bounds only.
+**Not decided on this date:** the direction itself. This records the mandate and its bounds only. The direction was chosen on 2026-12-16: `16-desktop-console-with-build-rail.md`.
