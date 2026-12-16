@@ -16,15 +16,11 @@ async function startRace(page: Page, advisor: boolean) {
 
 test.describe('Victory race on a narrow phone', () => {
   test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: 'reduce' });
-  test('both tracks and the disclosure arrow fit inside the button', async ({ page }) => {
+  test('the tied race shows your score and opens the full ledger', async ({ page }) => {
     await startRace(page, false);
     const race = page.locator('.phone-vp-strip');
-    await expect(race.locator('.vh-pips i')).toHaveCount(20);
-    const arrow = race.getByText('▾', { exact: true });
-    const box = (await race.boundingBox())!;
-    const caret = (await arrow.boundingBox())!;
-    expect(caret.x + caret.width).toBeLessThan(box.x + box.width);
-    await arrow.tap();
+    await expect(race).toHaveText('0/10');
+    await race.tap();
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
   });
 });

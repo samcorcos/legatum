@@ -5,7 +5,7 @@ import { devices } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { goalCitiesFixture } from '../src/test/goalCitiesFixture';
-import { dismissCelebrations, loadFixture } from './tour/helpers';
+import { dismissCelebrations, loadFixture, type GameWindow } from './tour/helpers';
 
 for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(name, () => {
   const { defaultBrowserType: _, ...device } = devices[name];
@@ -31,11 +31,33 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(name, () =
     expect(count!.x + count!.width, 'tomb count ends before Science').toBeLessThanOrEqual(science.x);
     await expect(page.locator('.topbar .phone-vp-pill')).toBeVisible();
     expect((await box('.topbar .phone-vp-pill')).height).toBeGreaterThanOrEqual(44);
-    // Every cell keeps its content: nothing in the bar overflows into a neighbour.
-    for (const cell of ['.gold-stat', '.tomb-stat', '.science-stat', '.research-slot', '.phone-vp-pill']) {
-      expect(await page.locator(`.topbar ${cell}`).first().evaluate((e) => e.scrollWidth - e.clientWidth), `${cell} fits its cell`).toBeLessThanOrEqual(1);
+    for (const hold of [false, true]) {
+      await page.evaluate((hold) => {
+        const store = (window as unknown as GameWindow).legatum;
+        const { views, seat } = store.getState();
+        const view = structuredClone(views![seat]);
+        const rival = view.standings.find((row) => row.team !== view.team)!;
+        rival.vp = hold ? rival.target : rival.target - 1;
+        if (hold) rival.victory_hold = { turns_held: 6, turns_needed: 10 };
+        store.setState({ views: views!.map((v, i) => i === seat ? view : v) });
+      }, hold);
+      const pill = page.locator('.topbar .phone-vp-pill');
+      if (hold) await expect(pill).toHaveText('4t');
+      else await expect(pill.locator('.race-target')).toHaveCount(1);
+      const cells = page.locator('.topbar :is(.gold-stat, .tomb-stat, .science-stat, .research-slot, .phone-vp-pill, .turn, .menu)');
+      const bounds = await cells.evaluateAll((els) => els.map((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return { left, right, overflow: el.scrollWidth - el.clientWidth, name: el.className };
+      }));
+      expect(bounds).toHaveLength(7);
+      let edge = 0;
+      for (const cell of bounds) {
+        expect(cell.left, cell.name).toBeGreaterThanOrEqual(edge);
+        expect(cell.overflow, cell.name).toBeLessThanOrEqual(1);
+        edge = cell.right;
+      }
+      expect(edge).toBeLessThanOrEqual(page.viewportSize()!.width);
+      await page.locator('.topbar').screenshot({ path: info.outputPath(`topbar-${name.replace(/ /g, '-')}-${gold}-${hold}.png`) });
     }
-    expect((await box('.topbar .gold-stat')).x, 'Gold cell starts on screen').toBeGreaterThanOrEqual(0);
-    await page.locator('.topbar').screenshot({ path: info.outputPath(`topbar-${name.replace(/ /g, '-')}-${gold}.png`) });
   });
 });

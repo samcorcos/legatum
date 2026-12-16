@@ -7,6 +7,7 @@ import { firstScienceForecast } from '../research';
 import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
+import { PhoneRace } from './VpTrack';
 import { GameMenu } from './GameMenu';
 import { SupplyChips } from './SupplyChips';
 import { Wordmark } from '../brand/ornaments';
@@ -106,6 +107,8 @@ export function TopBar() {
   // While a Treatise takes all Science, the chip shows the pause in place of the progress bar.
   const pause = treatisePause(forecastView);
   const forecasts = queueSchedule(forecastView.research, queue, e.science_per_turn.total, view.turn, unpaidTreatise(forecastView));
+  const phoneResearch = researching ? TECH_NAME[researching] : readOnly ? 'Idle' : 'Choose a technology';
+  const turns = forecasts[0]?.turns;
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
@@ -194,9 +197,12 @@ export function TopBar() {
           </span>
         </Tip>}
         <div className="research-slot">
-          <button className={`research-chip ${researching ? '' : 'needs'}`} title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
+          <button className={`research-chip ${researching ? '' : 'needs'}`}
+            aria-label={phone ? `Research: ${phoneResearch}` : undefined} title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
-            {/* Phones hide the plan; the cell still names what is being researched. */}
+            {phone && <span className="research-short"><Icon name="milestone-six-techs" size={16} />
+              {researching ? turns == null ? '—' : `${turns}t` : readOnly ? 'Idle' : 'Pick'}
+            </span>}
             {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
@@ -211,6 +217,7 @@ export function TopBar() {
         </div>
         </>}
       </div>
+      {phone && <PhoneRace />}
       <div className="tb-right">
         {net && (
           <Tip content={net.status.is_local ? hostTip(hostedRoomId()) : net.conn === 'open' ? 'Connected to the host' : 'Connection lost: reconnecting automatically'} className={`net ${net.conn}`}>
