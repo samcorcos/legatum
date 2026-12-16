@@ -951,7 +951,11 @@ fn refine_gold_spending(
                 };
                 let use_fresh_mil = matches!(
                     faction,
-                    Faction::Byzantium | Faction::Rome | Faction::Aztecs | Faction::Germany
+                    Faction::Byzantium
+                        | Faction::Rome
+                        | Faction::Aztecs
+                        | Faction::Germany
+                        | Faction::Sparta
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
