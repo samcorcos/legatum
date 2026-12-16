@@ -23,25 +23,32 @@ function fakeWindow() {
 describe('page zoom guard (#2101)', () => {
   it('stops a pinch (ctrl+wheel) over a panel from zooming the page', () => {
     const { win, fire } = fakeWindow();
-    installPageZoomGuard(win);
+    installPageZoomGuard(win, false);
     expect(fire('wheel', { ctrlKey: true, deltaY: -4 })).toBe(true);
   });
 
   it('leaves plain scrolling alone', () => {
     const { win, fire } = fakeWindow();
-    installPageZoomGuard(win);
+    installPageZoomGuard(win, false);
     expect(fire('wheel', { ctrlKey: false, deltaY: -4 })).toBe(false);
   });
 
   it("stops Safari's gesture events", () => {
     const { win, fire } = fakeWindow();
-    installPageZoomGuard(win);
+    installPageZoomGuard(win, false);
     for (const type of ['gesturestart', 'gesturechange', 'gestureend']) expect(fire(type)).toBe(true);
+  });
+
+  it('leaves a touch screen its own pinch zoom of the page', () => {
+    const { win, fire } = fakeWindow();
+    installPageZoomGuard(win, true);
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) expect(fire(type)).toBe(false);
+    expect(fire('wheel', { ctrlKey: true })).toBe(true);
   });
 
   it('uninstalls cleanly', () => {
     const { win, fire, count } = fakeWindow();
-    installPageZoomGuard(win)();
+    installPageZoomGuard(win, false)();
     expect(count()).toBe(0);
     expect(fire('wheel', { ctrlKey: true })).toBe(false);
   });
