@@ -3,14 +3,14 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../../../app/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
 const OUT = process.argv[2]; const ONLY = process.argv[3] ? process.argv[3].split(',') : null;
-const URL = 'http://127.0.0.1:8377/docs/design/phone-native/prototype/index.html';
+const prototypeUrl = 'http://127.0.0.1:8377/docs/design/phone-native/prototype/index.html';
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_CHROME || undefined });
 for (const [w, h] of [[390, 664], [320, 568]]) {
   fs.mkdirSync(`${OUT}/${w}`, { recursive: true });
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text()); });
-  await page.goto(`${URL}?w=${w}`, { waitUntil: 'load' });
+  await page.goto(`${prototypeUrl}?w=${w}`, { waitUntil: 'load' });
   await page.waitForTimeout(600);
   const info = await page.evaluate(() => ({
     ids: [...document.querySelectorAll('.phone')].map((p) => [p.dataset.id, p.dataset.clear || '']),
