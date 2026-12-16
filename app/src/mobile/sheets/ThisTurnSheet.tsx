@@ -8,7 +8,7 @@ import { feel } from '../../feel';
 import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
-import { nextDecision as nextPendingDecision, pendingDecisions } from '../../turnFlow';
+import { pendingDecisions, queueOrder } from '../../turnFlow';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
 import type { UnitKind } from '../../types';
 import { unitCardUrl } from '../../unitArt';
@@ -18,7 +18,7 @@ import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../shell/CommandCluster';
-import { decisionRows, reportSections, where, type Row } from './turnRows';
+import { decisionRows, nextStep, reportSections, where, type Row } from './turnRows';
 
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
   const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;
@@ -66,6 +66,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const siegeSeen = useGame((s) => s.siegeSeen);
   const airHeld = useGame((s) => s.airHeld);
   const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
+  const selection = useGame((s) => s.selection);
   const latest = useGame((s) => s.report);
   const report = useGame(viewedReport);
   const history = useGame((s) => s.reportHistory);
@@ -85,7 +86,8 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const disconnected = remote && net.conn !== 'open';
   const eliminated = isSeatEliminated(view, spectator);
   const seatOrders = orders[seat] ?? [];
-  const decisions = eliminated || view.finished ? [] : pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection: null });
+  // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
+  const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
@@ -120,9 +122,8 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   };
 
   // The foot: ending early takes a second tap on the same button; Next is the one filled button.
-  const following = nextPendingDecision(decisions, null);
-  const wrap = !following?.issue && following?.kind !== decisions[0]?.kind;
-  const next = wrap ? decisions[0] : following;
+  // The label names exactly what the store's nextDecision opens (the turn bar's rule: SeatBar.tsx).
+  const { next, wrap } = nextStep(decisions, selection, view);
   const blocked = busy || disconnected || resolvingToEnd;
   let foot: ReactNode;
   if (view.finished) {

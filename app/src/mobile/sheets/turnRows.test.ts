@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ReportLine } from '../../format';
 import type { PendingDecision } from '../../turnFlow';
 import type { PlayerView } from '../../types';
-import { decisionRows, newPlace, reportSections, short, where } from './turnRows';
+import { nextDecision, queueOrder, topDecision } from '../../turnFlow';
+import { decisionRows, newPlace, nextStep, reportSections, short, where } from './turnRows';
 
 const view = {
   me: 1, team: 1, turn: 12,
@@ -57,6 +58,20 @@ describe('This turn rows', () => {
     expect(rows[1]).toMatchObject({ subject: 'Scout', rest: 'can be promoted', decision: 2 });
     expect(rows[1].sub).toMatch(/^Needs orders · \d tiles? \w+ of Bern$/);
     expect(rows[0].decision).toBe(1);
+  });
+
+  it('names as Next the decision the tap opens, and lists it first, even when the lowest id is not the first in the sweep', () => {
+    // Unit 5 stands east of unit 6: the sweep starts in the west, so Next is unit 6, not the first in id order.
+    const decisions = [
+      { kind: 'unit', id: 5, label: 'Scout #5' },
+      { kind: 'unit', id: 6, label: 'Spearman #6' },
+    ] as PendingDecision[];
+    const { next, wrap } = nextStep(decisions, null, view);
+    // What the store opens for the same press (store.ts nextDecision: first ? topDecision : nextDecision).
+    const opens = wrap ? topDecision(decisions, null, view) : nextDecision(decisions, null, view);
+    expect(next).toBe(opens);
+    expect(next).toMatchObject({ id: 6 });
+    expect(queueOrder(decisions, view)[0]).toBe(next);
   });
 
   it('leaves out a place the sentence already names', () => {
