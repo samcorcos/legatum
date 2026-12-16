@@ -895,7 +895,7 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 /// Hard Rome base knobs (Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(85, 75, 95, 95, 62);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(88, 65, 95, 100, 48);
+pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(78, 65, 95, 100, 52);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
@@ -1038,7 +1038,9 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
 /// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("approach_scout", 1),
+    ("army_hard_extra", 2),
     ("army_military_bonus", 0),
+    ("army_war_extra", 4),
     ("campaign_march_patience", 12),
     ("campaign_wall_cost", 120),
     ("chain_press", 1),
@@ -1051,18 +1053,16 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("industry_tech_bonus", 140),
     ("infantry_bonus", 100),
     ("open_followup", 1),
+    ("peace_credibility", 450),
     ("planned_stage", 1),
     ("production_building_percent", 120),
     ("research_economy_percent", 115),
     ("research_science_percent", 115),
     ("second_front_temperament", -50),
-    ("settler_chain_priority", 1200),
-    ("settler_min_site_score", 40),
-    ("settler_open_cities", 6),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 220),
+    ("surplus_purchase_percent", 260),
     ("target_wall_cost", 180),
     ("unit_preservation", 135),
     ("veteran_value_percent", 60),

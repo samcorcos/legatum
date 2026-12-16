@@ -4856,7 +4856,7 @@ impl Planner<'_> {
                 };
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
                 let rome_market_pivot = i32::from(
-                    rome_hard
+                    (rome_hard || (hard && self.faction == Faction::Sparta))
                         && cities >= 3
                         && !threatened
                         && matches!(building, B::Market | B::Bank)
