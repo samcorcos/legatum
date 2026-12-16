@@ -62,6 +62,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 /* A faction readout (the Swiss Reserve, Egypt's Tomb) heads the rail: the alarm sits under it, never over it. */
 .m-extras:empty { display: none; }
 .m-rail:has(.m-extras > *) + span .m-alarm { top: calc(var(--m-top) + 90px); }
+/* Egypt's Tomb readout keeps its 44 px tap height. */
+.m-rail:has(.m-extras .tomb-stat) + span .m-alarm { top: calc(var(--m-top) + 102px); }
 
 /* Command cluster */
 .m-turn { left: 8px; bottom: var(--m-foot); width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; align-content: center; text-align: center; padding: 0; cursor: pointer;
