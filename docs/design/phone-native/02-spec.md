@@ -111,7 +111,7 @@ Orbs by rule: the first is ink-filled only when it is actionable now (`Promote`,
 
 A unit with orders shows them where the stats were (`Moving to 2 tiles NE of Neuchâtel · 2 turns`) with a `Cancel order` orb.
 
-Every order the unit card offers today has a place on the tray; `More` (the last orb) opens the Unit page only for its record, renaming and rules text, never for an order. The orb rules, in the order `unitLead` already ranks them:
+Every order the unit card offers today has a place on the tray or, when the five orbs (four orders and `More`) are full, at the foot of the Unit page (`trays/unitOrbs.ts::splitOrbs`: a queued order's `Cancel order` and a red Disband stay on the tray); `More` (the last orb) opens the Unit page for the record, renaming and rules text, and for the orders that did not fit. The orb rules, in the order `unitLead` already ranks them:
 
 | Case | What the tray shows |
 | --- | --- |

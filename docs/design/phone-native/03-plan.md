@@ -40,6 +40,8 @@ The whole new shell, with everything not yet rebuilt opening today's phone dialo
 ### 3. Scooter: combat
 Target tags and the forecast strip (pure forecast model moved out of `ForecastCard.tsx`), `AirTray` with strike aim and the target list sheet, `PromotionTray`. Deletes the phone forecast sheet and the promotion modal's phone path.
 
+**Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the phone layout without `?mobile=1` still uses it. Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
+
 **Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
 
 ### 4. Bicycle: the turn
