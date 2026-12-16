@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
-import type { PlayerView, UnitView, VeteranPerk } from '../types';
+import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
+import { buildCombatPlan } from '../map/combatFx';
 import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
@@ -721,4 +722,30 @@ it("calls the tray's ranged orb Shoot and its picker's orb Promote", () => {
   expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Shoot.');
   expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
   tray.remove();
+});
+
+it('stands down while your fights play one at a time, and returns after Skip or once they are over (#2097)', async () => {
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  const mine = view.units.find((u) => u.owner === view.me)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const fight = [{ type: 'Battle', attacker: 9001, attacker_owner: rival.id, defender: { kind: 'Unit', unit: mine.id, owner: view.me, unit_kind: mine.kind }, at: mine.pos,
+    damage_to_attacker: 0, damage_to_defender: 10, attacker_hp_after: 100, defender_hp_after: 90, ranged: true, air_strike: true, meeting: false }] as unknown as Event[];
+  const playing = (ago: number) => {
+    const plan = buildCombatPlan(fight, view, view, { queue: true })!;
+    act(() => useGame.setState({ anim: { start: performance.now() - ago, duration: 0, rate: 1, paths: new Map(), plan, moments: null } }));
+    return plan;
+  };
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  playing(0);
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useGame.getState().skipFights());
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  // A queue already over when it is seen: the card comes back as soon as its timer fires.
+  const plan = playing(0);
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useGame.setState({ anim: { ...useGame.getState().anim!, start: performance.now() - plan.queue!.end - 10 } }));
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(screen.getByTestId('advisor')).toBeTruthy();
 });

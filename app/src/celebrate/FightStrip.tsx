@@ -5,6 +5,26 @@ import { observerAnimElapsedMs } from '../observer';
 import { beatAt } from '../map/combatFx';
 import { motionStill } from '../ui/motion';
 import { useReducedMotion } from '../ui/useReducedMotion';
+import { useCoarsePointer } from '../ui/useCoarsePointer';
+
+/**
+ * Whether your fights are playing one at a time now (the queue is live, not held, not skipped and not over): the
+ * advisor stands down meanwhile, so its card never covers the strip and its Skip. False with map animations off.
+ */
+export function useFightsPlaying(): boolean {
+  const q = useGame((s) => (s.anim?.hold ? undefined : s.anim?.plan?.queue));
+  const anim = useGame((s) => s.anim);
+  const still = motionStill(useReducedMotion(), useCombatFx().enabled);
+  const [over, setOver] = useState<unknown>(null);
+  const live = !!anim && !!q && !q.skipped && !still;
+  useEffect(() => {
+    if (!anim || !q || !live) return;
+    const left = q.end - observerAnimElapsedMs(anim, performance.now());
+    const timer = setTimeout(() => setOver(q), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
+    return () => clearTimeout(timer);
+  }, [anim, q, live]);
+  return live && over !== q;
+}
 
 /**
  * The engagement queue's playback strip (#2097 Part 2): what is hitting you, "n of m" and Skip, one line while your
@@ -14,6 +34,8 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 export function FightStrip({ phone = false }: { phone?: boolean }) {
   const anim = useGame((s) => s.anim);
   const still = motionStill(useReducedMotion(), useCombatFx().enabled);
+  // A touch screen has no Esc key: the chip says only Skip.
+  const touch = useCoarsePointer(true) || phone;
   const q = !still && !anim?.hold ? anim?.plan?.queue : undefined;
   const live = !!q && !q.skipped;
   const [beat, setBeat] = useState(-1);
@@ -34,6 +56,6 @@ export function FightStrip({ phone = false }: { phone?: boolean }) {
   return <div className={`fight-strip${b.loss ? ' loss' : ''}${phone ? ' phone' : ''}`} role="status" data-testid="fight-strip">
     <span className="fight-strip-what">{b.label ?? 'Your fight'}</span>
     {of && <span className="fight-strip-count">{of}</span>}
-    <button type="button" className="btn fight-strip-skip" onClick={() => useGame.getState().skipFights()}>Skip <span className="kbd">Esc</span></button>
+    <button type="button" className="btn fight-strip-skip" onClick={() => useGame.getState().skipFights()}>Skip{!touch && <> <span className="kbd">Esc</span></>}</button>
   </div>;
 }

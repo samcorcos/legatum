@@ -13,4 +13,16 @@ Choices made in implementation, not covered by the review:
 
 Constants (`app/src/map/combatFx.ts`): `ENGAGEMENT_RADIUS = 2`, `BEAT_MAX_MS = 2500`, `BEAT_FLOOR_MS = 600`, `QUEUE_BUDGET_MS = 8000`, `QUEUE_SAFE_FRAME = 0.6`.
 
+**Measured timings.** From the dumped events of two late-game human Russia playtests: the 2b game (6 empires) and a second, 8-empire game. Their replay tapes are not in the repo. These are god-view events, so they are an upper bound on what the player sees. Each line gives the battles, then today's whole-turn length, then the queue: moves end, the beats (L for a loss, W for a win, each with its hold), the queue's end and the whole turn.
+
+| Turn | Battles | Today | Moves end | Beats | Queue ends | Whole turn |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2b T189 (bombers on Russian tanks) | 11 | 5.6 s | 1.4 s | L2.5 L2.5 L0.9 W1.6 | 8.9 s | 9.8 s |
+| 2b T188 | 12 | 5.6 s | 1.4 s | L2.0 W2.0 W1.1 W1.8 W1.2, cut to the 8 s budget | 9.7 s | 10.8 s |
+| 2b T166 | 12 | 5.2 s | 2.4 s | L2.1 L2.4 W0.7 | 7.6 s | 8.7 s |
+| second game T164 | 9 | 3.1 s | 1.1 s | L1.8 W1.6 | 4.5 s | 5.4 s |
+| second game T177 | 7 | 3.3 s | 0.5 s | L1.9 W1.5 W1.1 | 5.1 s | 6.2 s |
+
+No beat reached the 0.6 s floor on these saves. No other late-game save with many losses was available here.
+
 **Why.** Pillar 3 (turns stay short) and Pillar 7 (nobody waits: playback is client-only and planning stays unlocked), against the playtest finding that losses passed unseen for ten turns.
