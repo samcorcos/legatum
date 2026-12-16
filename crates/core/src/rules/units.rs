@@ -3080,7 +3080,8 @@ mod tests {
         let plan = |s: &GameState| upgrade_plan(s, player, UnitKind::Phalangite).unwrap();
         let (_, steps, price) = plan(&s);
         assert_eq!(steps, [UnitKind::Musketman]);
-        assert_eq!(price.total, 220);
+        // Both endpoints include the Byzantine veteran infantry surcharge.
+        assert_eq!(price.total, 200);
         s.player_mut(player).techs.insert(TechId::Feudalism);
         let (_, steps, full) = plan(&s);
         assert_eq!(steps, [UnitKind::Pikeman, UnitKind::Musketman]);

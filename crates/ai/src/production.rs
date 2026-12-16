@@ -8384,10 +8384,14 @@ mod buy_hold_tests {
         assert_eq!(held.held_gold(), hold);
         assert!(buys_granary(&view, 0));
         assert!(!buys_granary(&view, 1));
-        // Gold above the hold is spent as before; research further off holds nothing.
+        // The extra Gold can be spent. A later researched form still needs the reserve
+        // even when the first missing technology is too far away to count.
         assert!(buys_granary(&fixture(gold + hold), 1));
         let mut later = fixture(gold);
         later.research.turns_left = Some(20);
+        assert!(!buys_granary(&later, 1));
+        // With no later form unlocked, distant research alone reserves nothing.
+        later.research.known.clear();
         assert!(buys_granary(&later, 1));
     }
 
