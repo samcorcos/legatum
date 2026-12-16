@@ -151,7 +151,8 @@ pub mod rules;
 /// 154: Rome's Barbarian Frontier (3× camp spawn weight within 10 hexes of Roman cities, scouts prefer visible Roman cities) and global 50% Barbarian XP after Level 1 instead of a hard 0-XP cap (#1849). Save shape is unchanged.
 /// 155: Russia's Mass Conscription land military units (Melee, Ranged, Mounted; not Scouts or Aircraft) fight at -10% base combat strength (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT`, gated on `FactionRule::RussiaConscription`; #1863). Save shape is unchanged.
 /// 156: Levy World Age cards also count hangared aircraft that use a levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 156;
+/// 157: Inca start with a Warak'aq instead of a Spearman (`game::starting_units`, ablation `FactionRule::IncaStartWarakaq`) and all non-barbarian Inca units spend 1 move to enter Hills or Forest while preserving roads, Coast, bridges, and river costs (`data::ignores_rough_terrain_rules`, ablation `FactionRule::IncaTerrainMobility`; #2000). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 157;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

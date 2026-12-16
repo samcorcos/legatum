@@ -1,12 +1,19 @@
-Pikeman introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 8s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: pikeman (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/unit/pikeman/71d6a02aeb56127c54c77f6d05d9e5cb7e7169ae4c2151d6aa23dc0fed7b5cf0.mp4
+# SHA-256: 71d6a02aeb56127c54c77f6d05d9e5cb7e7169ae4c2151d6aa23dc0fed7b5cf0
+# Bytes: 5348590
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second historical cinematic of European pikemen around 1500 drilling beside an earthen field camp. Nearest adult soldier wears a steel kettle helmet, fitted breastplate with articulated arm and leg defenses, muted dark blue cloth and leather boots. He grips one long straight wooden pike in both hands. Starting with pike diagonal, he lowers its butt to firm ground and braces the shaft forward, while two other pikemen behind him settle into the same defensive stance. Wide three-quarter shot with hands, boots and pike geometry readable; slow restrained camera push, solid ground contact, rigid separate shafts, no shields or combat. Refined painterly realism, cool steel, subdued blue, ivory and dry ochre, tactile metal and cloth. No modern equipment, fantasy, flags, national cross, coats of arms, emblems, text, logos or captions. Audio: pike butt touching earth, footwork, faint armor clink and wind only; no voices, speech, music or narration.
+## Prompt
+Full-bleed 16:9 live-action historical cinema, single uninterrupted continuous take, no text, no watermarks, no letterboxing. On a sunlit 16th-century European grassy hillside under golden late-afternoon light, a lone Renaissance pikeman stands firmly braced facing forward-right. He wears a weathered plain steel cuirass breastplate over a dark wool doublet, an open steel morion helmet, and leather gauntlets. With both hands he holds a single long, completely straight, rigid four-meter ash-wood pike tipped with a forged steel leaf-shaped spearhead; the butt is planted solidly in the turf and the shaft stays locked at a steady 45-degree angle throughout the entire shot with zero bending, shrinking, or extra shafts. Slow, steady low-angle cinematic push-in as a gentle breeze ripples the tall meadow grass and his linen sash, warm sunlight glinting off the steel breastplate and spearhead. Natural ambient audio only: soft wind over grass, faint leather and steel armor creak, distant birdsong. No music, no voices, no speech, no shouting.
 
-Source: AI Studio session (link withheld)
-Review: provisional visual accept full8s. Sheet plus3/6.5s show separate rigid shafts, coherent two-handed grips, planted feet and matching steel/blue costume. Actual action lowers spearheads then returns to waist-level guard; butts do NOT brace on earth as prompted. Describe as lowering/leveling drill, not ground-braced anti-cavalry action. Independent review/listening pending.
-
-Selected v1, full source duration 8.042667s. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i pikeman-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-pikeman.mp4
-
-Audio screening: local Whisper returned no speech segments; final listening pending.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart pikeman.mp4

@@ -155,14 +155,15 @@ pub fn unit_with_id(
 /// Start a new game: generate the planet, found each capital, place the starting units, reveal the start.
 ///
 /// Each empire starts with `data::START_GOLD`, a population-1 capital on its start hex,
-/// then its two starting units (a Scout and a Spearman, or a Scout and a Horseman for the Mongols)
-/// on the first two passable neighbors in hex order.
+/// then its two starting units (a Scout and a Spearman; Horseman for the Mongols; Warak'aq for
+/// the Inca) on the first two passable neighbors in hex order.
 pub fn new_game(setup: &GameSetup) -> GameState {
     try_new_game(setup).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The two starting units placed around an empire's capital on turn 1 (`[Scout, Spearman]` for
-/// ordinary factions; `[Scout, Horseman]` for the Mongols unless `MongolsStartHorseman` is off).
+/// ordinary factions; `[Scout, Horseman]` for the Mongols unless `MongolsStartHorseman` is off;
+/// `[Scout, Archer]` (Warak'aq) for the Inca unless `IncaStartWarakaq` is off).
 pub fn starting_units(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
@@ -171,6 +172,10 @@ pub fn starting_units(
         && !rules.rule_off(crate::experiments::FactionRule::MongolsStartHorseman)
     {
         UnitKind::Horseman
+    } else if faction == Faction::Inca
+        && !rules.rule_off(crate::experiments::FactionRule::IncaStartWarakaq)
+    {
+        UnitKind::Archer
     } else {
         UnitKind::Spearman
     };

@@ -1824,15 +1824,15 @@ impl PlayerView {
                 self.made_by(u),
                 u.kind,
             );
-        let is_warakaq = !u.owner.is_barbarian()
-            && crate::data::is_warakaq_rules(
+        let ignores_rough = !u.owner.is_barbarian()
+            && crate::data::ignores_rough_terrain_rules(
                 self.rule_experiments.faction_rules_off,
-                self.made_by(u),
+                self.faction_of(u.owner),
                 u.kind,
             );
         Some(if is_chariot {
             crate::data::chariot_step_cost(base, u.max_moves) + river
-        } else if is_warakaq
+        } else if ignores_rough
             && self
                 .tile(to)
                 .and_then(|t| t.terrain)

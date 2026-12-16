@@ -8,6 +8,7 @@ import { feel } from '../feel';
 import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
+import { ignoresRoughTerrain } from '../path';
 import { MovePips, movesSentence } from './MovePips';
 import { siegeTier } from '../combat';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
@@ -191,7 +192,7 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
           <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
           <b>{unit.hp}</b>
         </Tip>
-        <Tip content={`${movesSentence(moves, unit.max_moves, moveBonus)} Forest and hills cost 2; a unit can always take one step at full moves.`} className="up-stat">
+        <Tip content={`${movesSentence(moves, unit.max_moves, moveBonus)} ${ignoresRoughTerrain(view, unit) ? 'Hills and Forest cost 1 move (river crossings still add 1)' : 'Forest and hills cost 2'}; a unit can always take one step at full moves.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>
           <MovePips moves={moves} max={unit.max_moves} bonus={moveBonus} />
         </Tip>

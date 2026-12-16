@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-155 saved state as a current (rules-156) one, for analysis that starts from
+/// Read a rules-49 to rules-156 saved state as a current (rules-157) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 155) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 156) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -206,7 +206,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
-        | Some(153) | Some(154) | Some(155) => upgrade_value_from_50(v),
+        | Some(153) | Some(154) | Some(155) | Some(156) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -605,7 +605,8 @@ mod tests {
         // Rules 154: Rome Barbarian Frontier + global 50% Barbarian XP after Level 1 (#1849). Save shape unchanged.
         // Rules 155: Russia Mass Conscription -10% combat strength on land military units (#1863). Save shape unchanged.
         // Rules 156: Levy World Age cards also count hangared aircraft that use a levied strategic resource (#1869). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 156);
+        // Rules 157: Inca start with Warak'aq + Scout and all Inca units ignore Hills/Forest move penalties (#2000). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 157);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -628,7 +629,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":156"));
+        assert!(save.contains("\"save_version\":157"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state

@@ -1,12 +1,19 @@
-Howitzer introduction. Google Gemini Omni 1.2 Flash via AI Studio, 720p16:9, 10s, 2026-11-28. Current miniature and unit prompt viewed, not uploaded. Independent art/listening review required.
+# Unit introduction: howitzer (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/unit/howitzer/a846aba75482fc0d01d81b84bd322460251976b9d50e03a233bf167577e67b98.mp4
+# SHA-256: a846aba75482fc0d01d81b84bd322460251976b9d50e03a233bf167577e67b98
+# Bytes: 4008803
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Ten-second cinematic of a First World War heavy howitzer on a quiet earthen gun position. Large wooden spoked wheels with steel tires, thick short steel barrel elevated steeply on a recoil cradle, heavy single box trail planted behind it, weathered gray paint, no modern rubber tires. Two adult crewmen in plain early twentieth-century gray wool uniforms and steel helmets stand beside it. One slowly turns an elevation handwheel; the barrel raises a few degrees as one rigid assembly, then both step back and inspect the position. No loading, firing or explosions. Wide three-quarter camera slowly moves around the gun, keeping entire wheels, trail and crew feet visible. Mechanically coherent mount, steady axle and grounded weight. Refined painterly realism, subdued gray steel, mud brown, faded timber and overcast daylight. No insignia, crosses, stars, flags, numbers, text, logos or fantasy. Audio: slow metal gearing, boots on gravel, wind only; no speech, voices, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take slow gentle lateral dolly, zero cuts, zero transitions, zero wipes, zero fades. Cool overcast misty morning light in a sandbagged WWI European field battery around 1916, with muddy earthworks and a fog-draped valley stretching behind. Seen from a clean wide side-three-quarter angle, a completely stationary matte field-grey 1916 heavy siege howitzer sits firmly emplaced on heavy mud-caked wooden spoked wheels with an armored steel gun shield and its short, thick, heavy-caliber steel barrel elevated steadily at forty-five degrees pointing right. Stacked brass artillery shells rest on a wooden duckboard pallet behind the breech. Two artillerymen wearing matching plain unmarked matte field-grey wool greatcoats, muddy leather boots, and identical plain rounded steel helmets stand calmly beside the stationary gun—one holds binoculars steadily scanning the distant ridge while the other rests his hand calmly on the closed steel breech block without turning any cranks or wheels. Completely rigid unchanging gun geometry, zero insignia or markings. Open misty ridge wind, soft distant low rumble on the horizon, and quiet mud and wool ambience. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source: AI Studio session (link withheld)
-
-Review: SELECT first6s. Sheet/full5s/7.5s show stable cannon and crew in first6s; later a third crewman appears beside right-hand man without a clear approach. Possibly revealed occlusion, but omit ambiguous late continuity. Adjustment contact is near large wheel rim, not clearly the elevation handwheel: describe as crew preparation, not verified gearing operation. Rigid barrel elevation remains plausible. Independent review/listening pending.
-Audio screening: full raw Whisper returned no speech segments; selected-cut listening pending.
-
-Selected v1, selected duration 6.0s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i howitzer-v1.mp4 -t 6.0 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=5.5:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=5.3:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-howitzer.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart howitzer.mp4

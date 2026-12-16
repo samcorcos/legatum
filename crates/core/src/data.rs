@@ -1485,6 +1485,16 @@ pub fn is_warakaq_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -
     faction == Faction::Inca && kind == UnitKind::Archer && !off.contains(FactionRule::IncaWarakaq)
 }
 
+/// Whether this unit ignores Hills and Forest movement penalties (spends 1 move to enter
+/// Hills or Forest, plus any river crossing cost).
+///
+/// By default (`IncaTerrainMobility` on), all non-barbarian Inca units have this mobility.
+/// When `IncaTerrainMobility` is ablated off, falls back to Warak'aq-only (`is_warakaq_rules`).
+pub fn ignores_rough_terrain_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
+    (faction == Faction::Inca && !off.contains(FactionRule::IncaTerrainMobility))
+        || is_warakaq_rules(off, faction, kind)
+}
+
 /// Whether this faction's Roadworks is an Inca Tambos.
 pub fn is_tambos_rules(off: FactionRuleSet, faction: Faction, kind: BuildingKind) -> bool {
     faction == Faction::Inca

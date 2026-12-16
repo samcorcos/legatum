@@ -72,7 +72,10 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const adjusted = YIELD_KEYS.some((k) => terrainOnly[k] !== base[k]);
   const nile = faction === 'Egypt';
   const resource = t.resource ?? null;
-  const mc = unitTileMoveCost(view, t.terrain, t.road);
+  const incaRough = faction === 'Inca'
+    && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility')
+    && (t.terrain === 'Hills' || t.terrain === 'Forest');
+  const mc = incaRough ? 1 : unitTileMoveCost(view, t.terrain, t.road);
   const def = defenseBonus(t.terrain);
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   const units = view.units.filter((u) => hexEq(u.pos, hex));
