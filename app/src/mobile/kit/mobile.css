@@ -322,6 +322,7 @@ div.m-row { cursor: default; }
 .m-hangar > li.m-air-x { position: absolute; top: 8px; right: 0; border: 0; }
 .m-hangar > li.on + li, .m-hangar > li + li.on { border-top-color: var(--rule-2); }
 .m-air .m-orbs { margin-top: 6px; }
-.m-tag { flex: none; padding: 0 7px; border-radius: 10px; border: 1.5px solid var(--tip-bg); background: var(--accent); color: var(--spend-ink); font: 700 12px/18px var(--sans); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-.m-tag.kill { background: var(--ink); }
-.m-tag.loss { background: var(--tip-bg); border-color: var(--bad); color: var(--bad); }
+.m-ftag { flex: none; padding: 0 7px; border-radius: 10px; border: 1.5px solid var(--tip-bg); background: var(--accent); color: var(--spend-ink); font: 700 12px/18px var(--sans); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.m-ftag.kill { background: var(--ink); }
+.m-ftag.loss { background: var(--tip-bg); border-color: var(--bad); color: var(--bad); }
+.m-ftag.stopped { background: var(--tip-bg); border-color: var(--ink); color: var(--ink); }

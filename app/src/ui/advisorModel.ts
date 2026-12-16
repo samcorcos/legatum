@@ -26,7 +26,7 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -59,6 +59,8 @@ export interface AdvisorContext {
   mode?: string;
   local?: Parameters<typeof pendingDecisions>[3];
   forecast?: (unit: number, at: Hex, mode: 'Melee' | 'Ranged') => BattleForecast | null;
+  /** The phone shell's forecast strip is open on this unit's attack at this tile (map/forecastAim.ts): its button gives it. */
+  stripAim?: { unit: number; target: Hex } | null;
   /** Supplying a plan makes the decision logic pure and easy to test. Undefined reads the loaded WASM. */
   plan?: Order[] | null;
   /** Visible events from the turn just resolved. */
@@ -336,6 +338,14 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     const targetCity = ctx.view.cities.find((c) => hexEq(c.pos, at) && otherSide(ctx.view, c.owner));
     const targetLabel = targetCity?.name ?? (enemy ? `the ${unitName(ctx.view, enemy)}` : 'the marked tile');
     const ranged = order.type === 'RangedAttack';
+    // The shell's forecast strip is open on this very attack: its one button (or a second tap on the target) gives it.
+    const aimed = !!ctx.stripAim && ctx.stripAim.unit === unit.id && hexEq(ctx.stripAim.target, at);
+    if (aimed && (ranged || enemy || targetCity)) {
+      const verb = ranged ? 'Ranged Attack' : 'Attack';
+      return { ...base, title: `Attack with your ${name}`, current: 2,
+        steps: [first, ranged ? { instruction: 'Tap Ranged Attack.', target: control('ranged') } : { instruction: `Tap ${targetLabel}.`, target: tile(at) },
+          { instruction: `Tap ${verb}, or tap ${targetLabel} again.`, target: control('stripOrder') }] };
+    }
     if (ranged) return { ...base, title: `Attack with your ${name}`, current: !selected(ctx, 'unit', unit.id) ? 0 : ctx.mode === 'ranged' ? 2 : 1,
       steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Ranged Attack.`, key: ctx.touch ? undefined : 'R', target: control('ranged') },
         { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${targetLabel}.`, target: tile(at) }] };

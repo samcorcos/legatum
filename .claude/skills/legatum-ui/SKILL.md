@@ -38,7 +38,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - A can't-start-yet reason the player can still queue behind (its prerequisite is already queued) is muted ink, not red: red is only for something the player must fix.
     - The filled button is never the destructive one: when a choice would set work aside (Build now over a build in progress), the safe action (+ Queue) is filled and the destructive one is quiet.
   - *Phone combat (2026-12-16, issue 2112, `map/targetTags.ts`, `mobile/trays/ForecastStrip.tsx`, `mobile/trays/AirTray.tsx`):*
-    - A map tag is a number with a mark (`−31`, `−44 ✕`, `▼ −12`, `Walls −28`; `Stopped` when an Air Defence meets a strike), never a sentence; tags are worked out once per selection and order change from the same model as the forecast (`forecastModel.ts`), never per frame, and are static so Map animations off changes nothing.
+    - A map tag is a number with a mark (`−31`, `−44 ✕`, `▼ −12`, `Walls −28`; `Stopped` when an Air Defence stops a strike the plane survives), never a sentence; `▼` only when your unit is certainly lost; a tag on a city sits above its banner and never under the shell's chrome; tags are worked out once per selection and order change from the same model as the forecast (`forecastModel.ts`), never per frame, and are static so Map animations off changes nothing.
     - The forecast strip's one filled button names the attack (`Attack`, `Ranged Attack`, `Bombard`, `Strike`, `Confirm` for a later-turn route); the breakdown sits behind a quiet `Why?`; × backs out to the tray with nothing ordered.
     - A shell surface outside the map that belongs to an order aimed on the map (the forecast strip, its breakdown) carries `data-map-aim`, or the map's tap-outside handler drops the aim on its first touch.
     - An airbase is a tray of its aircraft as rows (name, status, health, one order pip) with orbs for the selected one; strike targets off screen are a List sheet, and a row at Peace asks about War, never strikes.
@@ -305,6 +305,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 | Term | Means | Never |
 | --- | --- | --- |
 | tile | one map cell; distances are in tiles ("within 5 tiles") | hex, hexes (code and docs may say hex) |
+| Ranged Attack | the order a ranged unit gives to hit a target in range | Shoot as a button or orb label (prose "shoots" is fine) |
 | population | a city's size | pop, citizens |
 | Food, Production, Gold, Science | the four yields, always capitalised | food, hammers, gold |
 | health | a unit's or city's life, shown as a bar; at 0 a unit is destroyed. Every screen says "health": "Health 63 / 100", "−37 health", "200/200 health" (user, 2026-11-25: a new player did not know "HP"; the copy lint bans HP) | HP, hit points |

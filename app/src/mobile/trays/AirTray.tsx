@@ -68,7 +68,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
     const hostile = c.reach.hostile.length;
     const line = shown === 'strike' ? { title: 'Tap a target to strike', sub: `${hostile} in reach · ${name} from ${city.name}` }
       : shown === 'recon' ? { title: 'Tap a tile to scout', sub: `You see ${RULES.reconRadius} tiles around it next turn` }
-      : { title: 'Tap a city to rebase to', sub: `${c.rebases.filter((r) => r.available).length} with room · ${name} from ${city.name}` };
+      : { title: 'Tap a city to move it there', sub: `${c.rebases.filter((r) => r.available).length} with room · ${name} from ${city.name}` };
     return <>
       <section className="m-fl m-tray m-air-aim" data-testid="air-aim" aria-label={line.title}>
         <div className="m-aim">
@@ -117,7 +117,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
               {art ? <img className="m-row-art" src={art} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
               <span className="m-row-text">
                 <span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>{i === 0 && <span className="m-mut"> · {city.name}</span>}</span>
-                <small className={ac.refused ? 'm-neg' : undefined}>{ac.status}</small>
+                <small className={ac.refused ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : ac.status}</small>
               </span>
               <span className="m-plane-stats">
                 <span className={`m-meter${a.hp < 35 ? ' low' : a.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${a.hp}`}><i style={{ width: `${a.hp}%` }} /></span><b className="m-num">{a.hp}</b>
@@ -200,7 +200,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
                   <span className="m-row-line"><b>{what}</b>{owner ? <span className="m-mut"> · {owner}</span> : null} <span className={`m-rb${t.peace ? ' peace' : ''}`}>{relation}</span></span>
                   <small>{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)} · {result}</small>
                 </span>
-                {tag && <span className={`m-tag ${tag.tone}`}>{tag.tone === 'loss' ? `▼ ${tag.text}` : tag.text}</span>}
+                {tag && <span className={`m-ftag ${tag.tone}`}>{tag.tone === 'loss' ? `▼ ${tag.text}` : tag.text}</span>}
               </button>
             </li>;
           })}

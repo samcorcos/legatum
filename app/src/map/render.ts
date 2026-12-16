@@ -34,7 +34,7 @@ import type { SiegeLevel } from '../siege';
 import { embarkHullImage, miniatureImage } from '../unitArt';
 import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
-import { drawTargetTags, type DrawnTag } from './targetTags';
+import { drawTargetTags, type DrawnTag, type TagBox } from './targetTags';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import { rankLevel } from '../rankInsignia';
 import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
@@ -262,6 +262,8 @@ export interface RenderInput {
   /** The phone shell's target tags (targetTags.ts): each target the selected unit or aiming aircraft can hit, with the
    * expected result. While they are drawn they replace the strength chips on those enemies. */
   targetTags?: readonly DrawnTag[] | null;
+  /** Where the shell's floating chrome covers the map (CSS px on the canvas): target tags keep out from under it. */
+  tagKeepOut?: readonly TagBox[];
   /** Great Migration, weighed or ordered: the cities that shrink (ringed) and the tiles they release (washed). */
   goalPreview?: GoalPreview | null;
   /** Animated position overrides in world pixels. */
@@ -1615,7 +1617,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   }
 
   // The phone's target tags, above the unit counters and the picker's rings so nothing standing on a target hides its price.
-  if (inp.targetTags?.length) drawTargetTags(ctx, inp.targetTags, S2, hexPx, FONTS[look].sans, { bad: S.tone.red, ink: S.tone.ink, paper: S.tone.vellum }, { w, h });
+  // A tag on a city sits above its banner, so the city's name stays readable.
+  if (inp.targetTags?.length) drawTargetTags(ctx, inp.targetTags, S2, hexPx, FONTS[look].sans, { bad: S.tone.red, ink: S.tone.ink, paper: S.tone.vellum }, { w, h }, {
+    banners: banners.map((b) => ({ hex: b.c.pos, box: { left: b.cover.x, top: b.cover.y, right: b.cover.x + b.cover.w, bottom: b.cover.y + b.cover.h } })),
+    keepOut: inp.tagKeepOut ?? [],
+  });
 
   // Battle results from the last turn: damage and losses on the hexes involved, fading out.
   for (const c of inp.cues ?? []) {

@@ -8,7 +8,7 @@ import { useGame } from '../store';
 import { hexEq } from '../hex';
 import { itemName, theName, tileRingPercent } from '../data';
 import { yieldsText } from '../cityProgress';
-import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
+import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
@@ -189,6 +189,12 @@ export function pickerClick(h: Hex): boolean {
     if (plane && pick && !v.finished) {
       s.editOrders((ord) => setAirOrder(ord, s.air.what === 'strike' ? { type: 'AirStrike', plane: plane.id, target: h } : s.air.what === 'recon' ? { type: 'AirRecon', plane: plane.id, target: h } : { type: 'Rebase', plane: plane.id, to: pick.city!.id }), 'commit');
       s.set({ air: { plane: null, what: null, hover: null } });
+      // The phone shell stays in the hangar: another aircraft there with its order still free is next.
+      if (mobileShellOn()) {
+        const g = useGame.getState(), next = aircraftNeedingOrders(v, g.orders[g.seat] ?? [], g.airHeld[v.me])
+          .find((a) => a.plane.id !== plane.id && a.plane.city === plane.city);
+        if (next) { g.select({ kind: 'air', id: next.plane.id }, true); return true; }
+      }
       useGame.getState().airAnswered(plane.id);
       return true;
     }

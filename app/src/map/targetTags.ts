@@ -72,11 +72,42 @@ export function strikeTags(view: PlayerView, planeId: number, orders: Order[], f
 /** The colours a tag is drawn in (all `tokens.css` values, from the map's style). */
 export interface TagInk { bad: string; ink: string; paper: string }
 
+/** A box on screen (CSS px, the map canvas's own coordinates). */
+export interface TagBox { left: number; top: number; right: number; bottom: number }
+
+/** Where a tag may not sit: each city's banner (by the city's hex) and the shell's floating chrome (medallions, trays). */
+export interface TagRoom { banners: readonly { hex: Hex; box: TagBox }[]; keepOut: readonly TagBox[] }
+
+const overlaps = (a: TagBox, b: TagBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Where each tag goes: above its hex, or above a city's banner so the city's name stays readable; when that spot is
+ * under the shell's chrome, another banner or a tag already placed, below the hex, then beside it. Pure, for tests. */
+export function placeTags(tags: readonly { hex: Hex; w: number }[], at: (h: Hex) => { x: number; y: number }, hexPx: number, room: TagRoom, hgt = 20): ({ x: number; y: number } | null)[] {
+  const placed: TagBox[] = [];
+  const box = (x: number, y: number, w: number): TagBox => ({ left: x - w / 2, right: x + w / 2, top: y - hgt / 2, bottom: y + hgt / 2 });
+  return tags.map((t) => {
+    const p = at(t.hex);
+    const banner = room.banners.find((b) => hexEq(b.hex, t.hex));
+    const above = banner ? { x: p.x, y: banner.box.top - hgt / 2 - 2 } : { x: p.x, y: p.y - Math.max(14, hexPx * 0.92) };
+    const spots = [above, { x: p.x, y: p.y + Math.max(14, hexPx * 0.62) }, { x: p.x + hexPx * 0.95 + t.w / 2, y: p.y }, { x: p.x - hexPx * 0.95 - t.w / 2, y: p.y }];
+    const clear = (s: { x: number; y: number }) => {
+      const b = box(s.x, s.y, t.w);
+      return !room.keepOut.some((k) => overlaps(b, k)) && !room.banners.some((k) => overlaps(b, k.box)) && !placed.some((k) => overlaps(b, k));
+    };
+    // Crowded: a tag may overlap another banner or tag before it goes under the chrome (where no one would see it).
+    const spot = spots.find(clear) ?? spots.find((s) => !room.keepOut.some((k) => overlaps(box(s.x, s.y, t.w), k))) ?? null;
+    if (spot) placed.push(box(spot.x, spot.y, t.w));
+    return spot;
+  });
+}
+
 /**
- * Draw each tag above its hex: a small rounded slip, the number in 12 px bold. Damage is red, a kill is ink with ✕, and a
- * fight your unit loses is paper with a red ▼. Static: nothing here animates, so Map animations off changes nothing.
+ * Draw each tag above its hex (above a city's banner): a small rounded slip, the number in 12 px bold. Damage is red, a
+ * kill is ink with ✕, a fight your unit loses is paper with a red ▼, a strike an Air Defence stops is paper with ink. A
+ * tag with nowhere clear of the chrome is not drawn (the target list and the tap still give it). Static: nothing here
+ * animates, so Map animations off changes nothing.
  */
-export function drawTargetTags(ctx: CanvasRenderingContext2D, tags: readonly DrawnTag[], at: (h: Hex) => { x: number; y: number }, hexPx: number, font: string, ink: TagInk, bounds: { w: number; h: number }) {
+export function drawTargetTags(ctx: CanvasRenderingContext2D, tags: readonly DrawnTag[], at: (h: Hex) => { x: number; y: number }, hexPx: number, font: string, ink: TagInk, bounds: { w: number; h: number }, room: TagRoom = { banners: [], keepOut: [] }) {
   if (!tags.length) return;
   ctx.save();
   ctx.font = `700 12px ${font}`;
@@ -84,23 +115,26 @@ export function drawTargetTags(ctx: CanvasRenderingContext2D, tags: readonly Dra
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   const hgt = 20;
-  for (const t of tags) {
-    const p = at(t.hex);
-    const text = t.tone === 'loss' ? `▼ ${t.text}` : t.text;
-    const w = Math.ceil(ctx.measureText(text).width) + 12;
-    const x = p.x, y = p.y - Math.max(14, hexPx * 0.92);
-    if (x < -w || x > bounds.w + w || y < -hgt || y > bounds.h + hgt) continue;
-    const bg = t.tone === 'kill' ? ink.ink : t.tone === 'loss' ? ink.paper : ink.bad;
-    const fg = t.tone === 'loss' ? ink.bad : ink.paper;
+  const texts = tags.map((t) => (t.tone === 'loss' ? `▼ ${t.text}` : t.text));
+  const widths = texts.map((text) => Math.ceil(ctx.measureText(text).width) + 12);
+  const spots = placeTags(tags.map((t, i) => ({ hex: t.hex, w: widths[i] })), at, hexPx, room, hgt);
+  tags.forEach((t, i) => {
+    const spot = spots[i], w = widths[i];
+    if (!spot) return;
+    const { x, y } = spot;
+    if (x < -w || x > bounds.w + w || y < -hgt || y > bounds.h + hgt) return;
+    const paper = t.tone === 'loss' || t.tone === 'stopped';
+    const bg = t.tone === 'kill' ? ink.ink : paper ? ink.paper : ink.bad;
+    const fg = t.tone === 'loss' ? ink.bad : t.tone === 'stopped' ? ink.ink : ink.paper;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - hgt / 2, w, hgt, hgt / 2);
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = t.tone === 'loss' ? ink.bad : ink.paper;
+    ctx.strokeStyle = t.tone === 'loss' ? ink.bad : t.tone === 'stopped' ? ink.ink : ink.paper;
     ctx.stroke();
     ctx.fillStyle = fg;
-    ctx.fillText(text, x, y + 0.5);
-  }
+    ctx.fillText(texts[i], x, y + 0.5);
+  });
   ctx.restore();
 }

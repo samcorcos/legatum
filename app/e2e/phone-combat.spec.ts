@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
 import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
+import { coreFixture } from '../src/test/coreFixture';
+import { captureOrdersFixture } from '../src/test/captureOrdersFixture';
+import { siegeFixture } from '../src/test/siegeFixture';
 
 // The shell's floors (02-spec.md, section 4): a unit selected leaves at least 65% of the map clear at 390 while aiming, and
 // 57% at 320 (the floor phone-promotion-tray.spec.ts holds the unit tray to there).
@@ -33,6 +36,31 @@ async function open(page: Page, save: string, turn: number) {
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
+
+/** A fixture game (a core save) on the phone shell, nothing selected. */
+async function openFixture(page: Page, game: string, turn: number) {
+  await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
+  await page.addInitScript((game) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+  }, game);
+  await page.goto('/?client=wasm&mobile=1');
+  await page.getByRole('button', { name: /^Continue/ }).tap();
+  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ techOpen: false }); s.select(null); });
+}
+
+/** A colour token as the browser resolves it, to compare with a computed colour. */
+const token = (page: Page, name: string) => page.evaluate((name) => {
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.color = `var(${name})`;
+  const c = getComputedStyle(probe).color;
+  probe.remove();
+  return c;
+}, name);
 
 const snap = async (page: Page, width: number, name: string) => {
   await mkdir(out, { recursive: true });
@@ -260,6 +288,10 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await expect(sheet).toBeVisible();
     const rows = sheet.getByTestId('air-target-row');
     expect(await rows.count()).toBeGreaterThan(0);
+    // A damage tag is paper ink on red (its own kit class: the pregame pager's .m-tag is another thing).
+    const listTag = sheet.locator('.m-ftag:not(.loss):not(.stopped):not(.kill)').first();
+    await expect(listTag).toBeVisible();
+    expect(await listTag.evaluate((el) => getComputedStyle(el).color)).toBe(await token(page, '--spend-ink'));
     await snap(page, size.width, '6-target-list');
     const war = sheet.locator('[data-testid="air-target-row"][data-relation="War"]').first();
     await expect(war).toBeVisible();
@@ -282,5 +314,52 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id }, true), plane);
     await expect(page.getByTestId('air-tray').locator('.m-orb', { hasText: 'Cancel order' })).toBeVisible();
     await snap(page, size.width, '8-air-ordered');
+  });
+  test('An aircraft with a perk waiting opens the promotion tray, never the old card; Choose takes it and the air tray returns', async ({ page }) => {
+    test.setTimeout(150_000);
+    // Waypost Seven (the siege fixture) with a Bomber in its hangar that has earned its first air perk (tour/air-promotions.spec.ts).
+    const setup = siegeFixture({ approach: true });
+    setup.fixture.players[0].techs.push('Flight', 'AirPower');
+    const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":910');
+    await openFixture(page, save.replace(/^\{/, `{"aircraft":${JSON.stringify([{ id: 900, kind: 'Bomber', city: setup.own, hp: 100, xp: 20 }])},`), 2);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id: 900 }, true));
+    const tray = page.getByTestId('promotion-tray');
+    await expect(tray).toBeVisible();
+    await expect(page.getByTestId('promotion-modal')).toHaveCount(0);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(tray.locator('h2')).toHaveText(/^Promote \S/);
+    await page.waitForTimeout(400);
+    await snap(page, size.width, '9-air-promotion');
+    const card = tray.locator('.m-perk-pick').first();
+    const perk = (await card.getAttribute('data-testid'))!.replace('promo-choice-', '');
+    await card.tap();
+    expect(await filled(page)).toBe(1);
+    await tray.getByTestId('promo-choose').tap();
+    await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.orders[s.seat] ?? []).find((o) => o.type === 'PromoteUnit') ?? null; })).toMatchObject({ unit: 900, perk });
+    await expect(tray).toHaveCount(0);
+    await expect(page.getByTestId('air-tray')).toBeVisible();
+    await expect(page.getByTestId('promotion-modal')).toHaveCount(0);
+  });
+
+  test('A Celtic capture says the sack on the strip', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { state, attackers } = captureOrdersFixture();
+    state.players[0].faction = 'Celts';
+    // Not an original capital (rules 160: those cannot burn, so the core sends no sack).
+    state.cities[0].isCapital = false;
+    await openFixture(page, coreFixture(state), 1);
+    const target = state.cities[0].pos;
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), attackers[0]);
+    await expect.poll(async () => (await tags(page))?.length ?? 0).toBeGreaterThan(0);
+    const at = await reveal(page, target);
+    expect(at.map).toBe(true);
+    await page.touchscreen.tap(at.x, at.y);
+    const strip = page.getByTestId('forecast-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip.getByTestId('strip-line')).toHaveText(/^Sacked: it burns, \+\d+ Gold$/);
+    await expect(strip.getByTestId('strip-order')).toHaveText('Attack');
+    expect(await filled(page)).toBe(1);
+    await page.waitForTimeout(500);
+    await snap(page, size.width, '10-sack');
   });
 });

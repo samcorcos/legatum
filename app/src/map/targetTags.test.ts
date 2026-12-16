@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { BattleForecast } from '../types';
-import { landTargets, MAX_TAGS, unitTags } from './targetTags';
+import { landTargets, MAX_TAGS, placeTags, unitTags } from './targetTags';
 
 const at = (q: number, r: number) => ({ q, r });
 const hit = (dealt: number, win = 0): BattleForecast => ({
@@ -45,5 +45,19 @@ describe('target tags', () => {
     expect(tags).toEqual([{ hex: a.pos, text: '−100 ✕', tone: 'kill' }, { hex: b.pos, text: '−30', tone: 'hit' }]);
     expect(forecast).toHaveBeenCalledTimes(3);
     expect(MAX_TAGS).toBeLessThanOrEqual(12);
+  });
+
+  it('a tag sits above its hex, above a city banner so the name reads, and out from under the chrome', () => {
+    const screen = (h: { q: number; r: number }) => ({ x: h.q * 100, y: 300 });
+    // Plain hex: above it.
+    expect(placeTags([{ hex: at(2, 0), w: 40 }], screen, 30, { banners: [], keepOut: [] })[0]).toEqual({ x: 200, y: 300 - 30 * 0.92 });
+    // A city: above its banner's top edge.
+    const banner = { hex: at(2, 0), box: { left: 160, right: 240, top: 240, bottom: 270 } };
+    expect(placeTags([{ hex: at(2, 0), w: 40 }], screen, 30, { banners: [banner], keepOut: [] })[0]).toEqual({ x: 200, y: 228 });
+    // Under a medallion: below the hex instead.
+    const medallion = { left: 150, right: 250, top: 200, bottom: 290 };
+    expect(placeTags([{ hex: at(2, 0), w: 40 }], screen, 30, { banners: [], keepOut: [medallion] })[0]).toEqual({ x: 200, y: 300 + 30 * 0.62 });
+    // Nowhere clear of the chrome: not drawn.
+    expect(placeTags([{ hex: at(2, 0), w: 40 }], screen, 30, { banners: [], keepOut: [{ left: 0, right: 1000, top: 0, bottom: 1000 }] })[0]).toBeNull();
   });
 });

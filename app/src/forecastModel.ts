@@ -442,17 +442,19 @@ export function strikeOutcome(f: BattleForecast, city: boolean): string {
 
 /** The phone's target tag: the expected result of attacking this target, as a number and a mark (02-spec.md, Attack and
  * the forecast). `kill`: the target is destroyed (or a city falls to 0 health or is captured); `loss`: your unit is
- * destroyed, or an Air Defence stops the strike; `hit`: both stand. */
-export interface TargetTag { text: string; tone: 'kill' | 'hit' | 'loss' }
+ * destroyed (drawn with ▼; both destroyed reads `−44 ✕`); `stopped`: an Air Defence stops a strike the plane survives;
+ * `hit`: both stand. Combat is exact (rules 103): each chance is 0 or 100. */
+export interface TargetTag { text: string; tone: 'kill' | 'hit' | 'loss' | 'stopped' }
 
 export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel> | null): TargetTag {
   // Rules 141: nothing defends it, so a hit takes population, and the last one (or an empty camp) is destroyed.
   if (f.bombard) return f.bombard.camp || f.bombard.destroys ? { text: '✕', tone: 'kill' } : { text: `−${f.bombard.population_lost}`, tone: 'hit' };
-  if (f.air_defence) return { text: 'Stopped', tone: 'loss' };
+  const lost = (m ? m.loss : f.loss_chance) >= 100;
+  if (f.air_defence) return { text: 'Stopped', tone: lost ? 'loss' : 'stopped' };
   const dealt = m ? m.dealt : f.expected_damage_to_defender;
-  const kind = m ? m.headline.kind : f.loss_chance >= 100 ? 'loss' : f.win_chance >= 100 ? 'win' : 'survive';
-  if (kind === 'loss') return { text: `−${dealt}`, tone: 'loss' };
-  if (kind === 'win') return { text: `−${dealt} ✕`, tone: 'kill' };
+  const killed = (m ? m.win : f.win_chance) >= 100;
+  if (killed) return { text: `−${dealt} ✕`, tone: lost ? 'loss' : 'kill' };
+  if (lost) return { text: `−${dealt}`, tone: 'loss' };
   const walls = m ? m.wallsLoss : 0;
   // A walled city takes the hit on its Walls first: the tag says so when the health is untouched.
   if (walls > 0 && dealt <= walls) return { text: `Walls −${walls}`, tone: 'hit' };
@@ -484,11 +486,13 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
     return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Confirm' };
   }
-  const lost = m.headline.kind === 'loss';
+  const lost = m.loss >= 100;
+  // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
+  const sack = m.city && m.win >= 100 && /capture/.test(m.winLabel) && f.sack_gold != null ? `Sacked: it burns, +${f.sack_gold} Gold` : null;
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {
-    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: null, verb,
+    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack, verb,
     you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
     them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls },

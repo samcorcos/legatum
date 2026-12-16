@@ -719,6 +719,24 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
 
+  // The shell's chrome over the map, measured when target tags appear (and on a resize): tags keep out from under it.
+  const tagKeepOut = useRef<{ left: number; top: number; right: number; bottom: number }[]>([]);
+  useEffect(() => {
+    if (!targetTags) { tagKeepOut.current = []; return; }
+    const measure = () => {
+      const canvas = canvasRef.current, game = canvas?.closest('.game');
+      if (!canvas || !game) return;
+      const r = canvas.getBoundingClientRect();
+      const stats = [...game.querySelectorAll('.m-extras .stat')].map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
+        .map((b) => ({ left: b.left - r.left, right: b.right - r.left, top: b.top - r.top, bottom: b.bottom - r.top }));
+      tagKeepOut.current = [...hudObstacles(canvas, game).map((b) => ({ left: b.left + 6, right: b.right - 6, top: b.top + 6, bottom: b.bottom - 6 })), ...stats];
+      dirty.current = true;
+    };
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure); };
+  }, [targetTags]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   useEffect(() => {
     if (!focus) return;
@@ -1044,7 +1062,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome';
+    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it.
+    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
@@ -1350,6 +1369,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         place: f.placeOverlay,
         air: f.airOverlay,
         targetTags: f.targetTags,
+        tagKeepOut: f.targetTags ? tagKeepOut.current : undefined,
         unitPos,
         unitShift,
         unitMotion,

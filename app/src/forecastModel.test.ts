@@ -76,7 +76,13 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const lost = fight({ ranged: false, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 12 });
     expect(targetTag(lost, forecastModel(lost, false, v, archer, foe.pos, []))).toEqual({ text: '−12', tone: 'loss' });
     const met = fight({ air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
-    expect(targetTag(met, m(met)).tone).toBe('loss');
+    // A strike the plane survives is stopped, not lost: no ▼.
+    expect(targetTag(met, m(met))).toEqual({ text: 'Stopped', tone: 'stopped' });
+    const downed = fight({ loss_chance: 100, air_defence: { interceptor_strength: 90, striker_strength: 40, expected_damage_to_attacker: 100, loss_chance: 100 } });
+    expect(targetTag(downed, m(downed))).toEqual({ text: 'Stopped', tone: 'loss' });
+    // Both destroyed: the kill and the loss, drawn as ▼ −44 ✕.
+    const both = fight({ ranged: false, win_chance: 100, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 44 });
+    expect(targetTag(both, forecastModel(both, false, v, archer, foe.pos, []))).toEqual({ text: '−44 ✕', tone: 'loss' });
     // Rules 141: an empty camp, or a city's last population, is destroyed.
     expect(targetTag(fight({ bombard: { population: 0, population_lost: 0, destroys: false, camp: true } }), null)).toEqual({ text: '✕', tone: 'kill' });
   });
@@ -106,6 +112,13 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const c = forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true });
     expect(c.them).toMatchObject({ name: 'Geneva', walls: { hp: 200, after: 162, max: 200 }, lost: false });
     expect(forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true, air: true }).verb).toBe('Strike');
+    // A Celtic capture sacks the city (the core sends no sack_gold for an original capital, rules 160).
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
+    const take = fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0, sack_gold: 120 });
+    const sacked = forecastStrip(take, forecastModel(take, false, v, spear, city.pos, []), { ranged: false });
+    expect(sacked.line).toBe('Sacked: it burns, +120 Gold');
+    const held = { ...take, sack_gold: undefined };
+    expect(forecastStrip(held, forecastModel(held, false, v, spear, city.pos, []), { ranged: false }).line).toBeNull();
   });
 
   it('a melee route that lands on a later turn promises no fight, and its order only confirms the move', async () => {

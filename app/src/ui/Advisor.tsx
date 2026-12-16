@@ -7,6 +7,7 @@ import { hexToPixel, pixelToHex } from '../hex';
 import { centerOnWorld, mapViewport } from '../map/camera';
 import { HEX_SIZE } from '../map/grid';
 import { mobileShellOn } from '../mobile/flag';
+import { useForecastAim } from '../map/forecastAim';
 import { tileOnScreen } from '../map/screenPos';
 import { perkName } from '../promotion';
 import { useGame } from '../store';
@@ -114,6 +115,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
+    // The phone shell's forecast strip: its one button gives the attack it shows.
+    case 'stripOrder': return first('[data-testid="strip-order"]');
     case 'build':
     case 'buyItem':
     case 'queueBuild': {
@@ -222,7 +225,7 @@ export function stepInstruction(
   }
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
     : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
-      .replace(/^Tap Ranged Attack/, 'Tap Shoot').replace(/tap Skip this turn/, 'tap Skip turn');
+      .replace(/^Tap Recon…/, 'Tap Recon').replace(/tap Skip this turn/, 'tap Skip turn');
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
@@ -499,6 +502,7 @@ export function Advisor() {
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
   usePractice();
   const overlays = useOverlays();
+  const stripAim = useForecastAim((s) => s.aim);
   useEffect(() => { if (view) observeLocks(view); }, [view, observeLocks]);
   // Touch and phone skip the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
@@ -521,7 +525,8 @@ export function Advisor() {
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
-    forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined }, seen,
+    forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined,
+    stripAim: stripAim && phone && mobileShellOn() ? { unit: stripAim.unit.id, target: stripAim.target } : null }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
   // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).
   const suggestion = placingTile !== null
