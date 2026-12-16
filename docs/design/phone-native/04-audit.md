@@ -62,7 +62,7 @@ Ordered by how often a player meets the screen, each its own issue and pull requ
 3. **City tray and city page** (increment 2).
 4. **Research page** (increment 5): one header line, no `+` boxes, the queue as the dock.
 5. **Race, ledger and diplomacy pages** (increment 6): no tracked capitals, no empty banners, one empire per screen.
-6. **Moments and the end** (increment 7): painting, kicker, title, three lines, one filled button.
+6. **Moments and the end** (increment 7; built 2026-12-16, issue 2084, `app/src/mobile/moments/`): painting, kicker, title, three lines, one filled button. The alarm plates (a treaty ended, war declared) are the war and peace plate of increment 6.
 7. **Settings, guide, picker and multiplayer** (increment 8).
 
 Each lands with its 390×664 and 320×568 shots beside the prototype screen and passes the new reviewer checks.

@@ -30,6 +30,10 @@ import { UnitPanel } from '../ui/UnitPanel';
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
 export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
 export { openGuide } from '../ui/guideState';
+/** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
+ * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
+export { Cinematic } from '../celebrate/Cinematic';
+export { useCelebration };
 
 /** The dialogs a menu row still opens: Account and Load an earlier turn (Settings is a page: pages/SettingsPage.tsx). */
 export function LegacyMenuDialog({ which, onClose }: { which: 'account' | 'earlier'; onClose: () => void }) {
