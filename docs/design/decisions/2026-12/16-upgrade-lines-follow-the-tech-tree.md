@@ -8,3 +8,7 @@ Why: the maintainer rejected the opposite fix (letting upgrades jump over an unr
 should make the prerequisite real rather than paper over the gap. Six unit links were out of order and got an edge:
 Feudalism before Gunpowder, Chivalry before Metallurgy, Military Science before Combustion, Ballistics before Steel,
 Steel before Heavy Ordnance, Composite Armour before Autonomous Systems. Buildings were already in order.
+
+Cost (design review): most edges only reorder techs the era foundation already required. The one real toll is Military
+Science (352 Science) before Combustion, so a builder racing to Electricity or Flight now passes through it about an
+era earlier than before. It pays back with cheaper land units and the Cavalry upgrade.
