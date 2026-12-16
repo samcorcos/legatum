@@ -318,12 +318,13 @@ export function GameScreen() {
       {!mobile && !desk && <MemoTopBar />}
       <MemoMomentLane />
       <MemoPeaceTalks />
-      <MemoObjectiveSheet />
+      {/* The phone shell draws the Victory race and diplomacy as its own pages (mobile/pages/race/). */}
+      {!mobile && <MemoObjectiveSheet />}
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
         : desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
         : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
-      <MemoDiplomacyPanel />
+      {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && <MemoDeclareWarPrompt />}
       {!observerActive && <MemoGoalActionDialog />}
       {!observerActive && <AgePayDialog />}

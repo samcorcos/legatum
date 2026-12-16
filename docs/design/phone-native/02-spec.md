@@ -203,6 +203,8 @@ No sideways tree on a phone. Prerequisites are named on the locked card and tapp
 
 One page with a three-way control: Race, Score ledger, Quick deals.
 
+Built in `app/src/mobile/pages/race/` (2026-12-16, issue 2083): `RacePage.tsx` (the three views; rows and sections from `raceRows.ts`), `EmpirePage.tsx`, `OfferSheet.tsx`, mounted by `RaceLayer.tsx` in the shell for `vpExpanded` (the race pill) and `diplomacyOpen` (an empire's row, a city card, This turn); a met empire opens its page over the race, so back returns there. Logic the desktop panels held moved to shared pure modules: `raceView.ts` (row relation, hold words, ledger lines, team figures), `diplomacyTerms.ts` (offer and relation wording, answering), `warPrompt.ts` (the coalition move), `deals.ts::giftForecast`. Quick deals shows only when the game has deals. Declare War sits last on the empire page below a rule rather than in its dock: three buttons do not fit 320 px, and the leader-screen rule puts it last. Make a deal still opens the older deal table, and Declare War the older war plate, until the deal table and war-and-peace plate are built (below). Not built yet: the goal controls on your row.
+
 ### Race [`race`]
 One 62 px row per team, ranked: portrait, name, relation badge right after the name, pip track in the empire's colour (yours gilt), VP as a 30 px numeral, chevron. A holder's row replaces its pips with `Holding 10 VP · wins in 6 turns` in accent. Unmet empires fold into one `?` row. The dock holds the one action the race calls for, when there is one (`Stop Sparta: join the coalition`). A row opens the empire's page.
 

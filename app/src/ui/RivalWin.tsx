@@ -1,5 +1,9 @@
 import { useGame } from '../store';
-import { queueDiplomacy, unqueuedTeams } from '../diplomacy';
+import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPrompt';
+
+/** Moved to `warPrompt.ts` (shared with the phone's Race page). */
+export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
+import { queueDiplomacy } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
 import { allianceCost, atWarLine, coalitionLine, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
@@ -18,12 +22,6 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
     {!againstYou && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
     <div className="bd-note">{pactReachRule(againstYou)}</div>
   </>;
-}
-
-/** Opens the Declare War dialog for `team` (the same confirmation as an attack on its city), with no attack attached. */
-export function openDeclareWar(view: PlayerView, team: number) {
-  const s = useGame.getState();
-  s.set({ vpExpanded: false, warPrompt: { seat: s.seat, view, unit: null, target: null, team } });
 }
 
 /** The plain facts and the actions against a team close to winning: who it is, who fights it, and what you may do about it. */
@@ -55,22 +53,6 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
       <button className="link" onClick={() => set({ vpExpanded: true })}>Score ledger</button>
     </div>
   </div>;
-}
-
-/**
- * The empires that Join the coalition offers an Alliance to: those already at War with the rival whom you may ally
- * with, minus any you already have a diplomacy order toward, so joining never replaces an offer you set yourself.
- */
-export function useCoalitionAllies(view: PlayerView | null, rival: { offers: { team: number }[]; declare?: unknown } | null): number[] {
-  const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const canDeclare = !!rival?.declare && typeof rival.declare === 'object' && 'action' in rival.declare;
-  return view && rival && canDeclare ? unqueuedTeams(view, orders, rival.offers.map((o) => o.team)) : [];
-}
-
-/** Opens the Declare War dialog for `team` with Alliance offers to `allies` queued alongside: joining the coalition against it. */
-export function openJoinCoalition(view: PlayerView, team: number, allies: number[]) {
-  const s = useGame.getState();
-  s.set({ vpExpanded: false, warPrompt: { seat: s.seat, view, unit: null, target: null, team, allies } });
 }
 
 /**

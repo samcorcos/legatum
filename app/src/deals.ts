@@ -398,3 +398,14 @@ export function canGiftTo(view: PlayerView, team: TeamId): boolean {
   const met = view.diplomacy.met === undefined || view.diplomacy.met.includes(team);
   return met && !!relation && relation.state !== 'War';
 }
+
+/**
+ * The forecast for a gift: what you keep and what the teammate has next turn (before either side's
+ * income). Gold already promised in queued orders (gifts, offers you pay for) is not yours to keep.
+ */
+export function giftForecast(view: PlayerView, to: PlayerId, amount: number, orders: Order[]): { keep: number; theirs: number | null } {
+  const keep = freeGold(view, orders) - amount;
+  const mate = view.players.find((p) => p.id === to);
+  const theirs = typeof mate?.gold === 'number' ? mate.gold + amount : null;
+  return { keep, theirs };
+}

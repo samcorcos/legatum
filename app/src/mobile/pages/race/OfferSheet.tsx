@@ -1,0 +1,88 @@
+// A proposal or a call to arms awaiting your answer (docs/design/phone-native/02-spec.md, section 11; prototype screen
+// `offer`): a sheet over the dimmed map, the two peoples' portraits on its top edge with the treaty's mark between, the
+// offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline, Counter and
+// Accept, Accept the one filled button. Answered, it shows the queued answer with its own Cancel.
+import { useEffect, useRef } from 'react';
+import { incomingCalls, proposalCounterparty, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
+import { offerForecast, offerHeadline, respondToCall, respondToOffer, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { empireMembers, empireTitle } from '../../../empires';
+import { feel } from '../../../feel';
+import { peaceScope } from '../../../peaceScope';
+import { isReadOnlyObserver, useGame } from '../../../store';
+import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
+import type { PlayerView } from '../../../types';
+import { Icon } from '../../../ui/index';
+import { openDeal } from './RacePage';
+import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
+
+export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number; onClose: () => void }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const humans = useGame((s) => s.humans);
+  const localOrders = useGame((s) => s.orders);
+  const localErrors = useGame((s) => s.errors);
+  const readOnly = useGame(isReadOnlyObserver);
+  const editOrders = useGame((s) => s.editOrders);
+  const sheet = useRef<HTMLElement>(null);
+  useEffect(() => { sheet.current?.focus({ preventScroll: true }); feel.sheet(); }, []);
+  const p = view.diplomacy.proposals.find((x) => x.id === id);
+  const call = incomingCalls(view).find((c) => c.id === id);
+  const responses = view.diplomacy.actions.filter((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id);
+  const accept = responses.find((a) => a.order.type === 'RespondToProposal' && a.order.accept);
+  const decline = responses.find((a) => a.order.type === 'RespondToProposal' && !a.order.accept);
+  const answered = [accept, decline].find((a) => a && orders.some((o) => sameDiplomaticAction(o, a.order)));
+  const just = useJustQueued(!!answered);
+  if (!p && !call) return null;
+  const forecast = () => withLocalDiplomacy(view, humans, localOrders, localErrors);
+  const them = call ? call.ally : proposalCounterparty(view, p!, view.team);
+  const face = empireMembers(view, them)[0]?.faction;
+  const mine = view.players.find((x) => x.id === view.me)?.faction;
+  const kind = call ? 'War' : p!.kind ?? 'Peace';
+  const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
+  const headline = call ? `${empireTitle(view, call.ally)} calls you to war with ${empireTitle(view, call.target)}.` : offerHeadline(p!, view);
+  const meaning = call ? `${empireTitle(view, call.ally)} declared this war. Your Alliance stands whether you join or not.`
+    : kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
+  const terms: ForYou[] = call ? [
+    { tone: 'cost', text: `Joining puts you at War with ${empireTitle(view, call.target)} from turn ${accept?.effective_turn ?? view.turn + 1}` },
+    { tone: 'gain', text: `Declining keeps your Alliance and your Peace with ${empireTitle(view, call.target)}` },
+  ] : offerForecast(p!, view, accept);
+  const live = !view.finished && !readOnly;
+  const answer = (a: NonNullable<typeof accept>) => {
+    if (call) respondToCall(call, a, forecast()); else respondToOffer(p!, a, forecast());
+    feel.commit();
+    onClose();
+  };
+  const name = call ? 'the call to arms' : treatyName(p!);
+  return <>
+    <div className="m-dim" onClick={onClose} aria-hidden="true" />
+    <section ref={sheet} tabIndex={-1} className="m-fl m-sheet m-offer" role="dialog" aria-label={headline} data-testid="offer-sheet" data-game-overlay="" data-dismissible="diplomacy">
+      <div className="m-offer-faces" aria-hidden="true">
+        <Portrait faction={face} size={64} />
+        <span className="m-offer-mark"><TreatyMark kind={kind} size={30} /></span>
+        <Portrait faction={mine} size={64} />
+      </div>
+      <button type="button" className="m-x m-offer-x" aria-label="Close" onClick={onClose}><Icon name="ui-cross" size={18} /></button>
+      <div className="m-sheet-body">
+        <h2 className="m-offer-head">{headline}</h2>
+        {scope && <p className="m-offer-def">{[`Ends your war with ${empireTitle(view, them)}.`, scope.reason].filter(Boolean).join(' ')} Both teams must agree.</p>}
+        {meaning && <p className="m-offer-def">{meaning}</p>}
+        <ul className="m-offer-terms">
+          {terms.map((t) => <li key={t.text} className={t.tone}>
+            <span aria-hidden="true">{t.tone === 'cost' ? '−' : t.tone === 'gain' ? '+' : '·'}</span>
+            <span className="sr-only">{t.tone === 'cost' ? 'Cost: ' : t.tone === 'gain' ? 'Gain: ' : ''}</span>{t.text}
+          </li>)}
+        </ul>
+        <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>
+        {accept?.blocked_reason && <p className="m-rp-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
+      </div>
+      {live && <footer className="m-sheet-foot m-offer-foot">
+        {answered ? <QueuedLine name={`${answered === accept ? (call ? 'Join' : 'Accept') : 'Decline'} ${name}`} testId="offer-queued" focus={just}
+          onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>when you end the turn</QueuedLine>
+          : <>
+            {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
+            {p && <button type="button" className="m-btn grow" data-testid="offer-counter" onClick={() => { openDeal(them, p.kind ?? 'Peace', null); onClose(); }}>Counter</button>}
+            {accept && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
+          </>}
+      </footer>}
+    </section>
+  </>;
+}

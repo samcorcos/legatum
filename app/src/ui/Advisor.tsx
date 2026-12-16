@@ -63,8 +63,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
     case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip', '[data-advisor-target="race"]');
-    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '.slp-diplomacy', '.phone-vp-strip', '[data-advisor-target="race"]');
-    case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip', '[data-advisor-target="race"]');
+    case 'diplomacy': return first('.m-rpage [data-advisor-target="quick-deals"]', '.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '.slp-diplomacy', '.phone-vp-strip', '[data-advisor-target="race"]');
+    case 'coalition': return first('[data-advisor-target="coalition"]', '.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip', '[data-advisor-target="race"]');
     case 'rivalRow': {
       const visibleInTrack = (e: HTMLElement) => {
         if (!e.getClientRects().length) return false;
@@ -76,7 +76,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         return r.left >= tr.left - 1 && r.right <= tr.right + 1;
       };
       const exact = target.value
-        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row, .game .panel.vp .leader-ribbon button[data-rival-team], .slp-diplomacy[data-rival-team]')]
+        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row, .game .panel.vp .leader-ribbon button[data-rival-team], .slp-diplomacy[data-rival-team], .m-rp-row[data-rival-team]')]
           .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
       return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '.slp-diplomacy', '.phone-vp-strip', '[data-advisor-target="race"]');
@@ -149,7 +149,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'default';
+export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'race-pill' | 'race-page' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -160,6 +160,9 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
   if (el.matches('.d-faces')) return 'strip-faces';
+  // The phone shell: the race pill opens the Victory race page, where an empire's row and the coalition's button are.
+  if (el.matches('.m-race')) return 'race-pill';
+  if (el.closest('.m-rpage')) return 'race-page';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -185,6 +188,11 @@ export function stepInstruction(
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
     : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
       .replace(/^Tap Ranged Attack/, 'Tap Shoot').replace(/tap Skip this turn/, 'tap Skip turn');
+  // The phone shell's Victory race page: a rival's row opens its page (no Diplomacy button), the coalition is its dock.
+  if (kind === 'race-pill' || kind === 'race-page') {
+    const shell = step.instruction.replace('Diplomacy on any empire, then Quick deals', 'then Quick deals').replace(/\bDiplomacy on /, '');
+    return kind === 'race-pill' ? shell : shell.replace(/^(?:Open|Tap) the Victory race(?: and tap|, then tap|, then|,) /, 'Tap ');
+  }
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {

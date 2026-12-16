@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { UnitPage } from './pages/UnitPage';
 import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
 import type { MenuDialog } from './sheets/menuRows';
@@ -22,6 +23,8 @@ export default function MobileShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
+  // The Victory race and an empire's page cover the map and own the bottom surface (pages/race/RaceLayer.tsx).
+  const racing = useRaceLayerOpen();
   useActivePlayClock();
   const openTurn = useCallback(() => { useGame.getState().select(null); setMenuOpen(false); setTurnOpen(true); }, []);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
@@ -59,7 +62,7 @@ export default function MobileShell() {
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
-      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-rp-dock, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
@@ -78,7 +81,7 @@ export default function MobileShell() {
   // A selected unit with a perk to choose shows the choice on its tray (trays/PromotionTray.tsx), never a dialog.
   const promoting = usePromotionOffer(unit, view);
   if (!view) return null;
-  const bottom = menuOpen ? 'menu' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : 'tray') : selection ? 'sheet' : 'command';
+  const bottom = racing ? 'race' : menuOpen ? 'menu' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : 'tray') : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<LegacyReadouts view={view} />} />
@@ -88,6 +91,7 @@ export default function MobileShell() {
       {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'race' && <RaceLayer view={view} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {menuDialog && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />

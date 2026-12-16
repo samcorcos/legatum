@@ -637,6 +637,40 @@ it("on the desktop frame the ring lands on the strip's faces, and a control insi
   faces.remove();
 });
 
+it("in the phone shell a rival's row and the coalition are on the Victory race page: the pill opens it, then the row itself", () => {
+  const pill = document.body.appendChild(document.createElement('button'));
+  pill.className = 'm-fl m-plq m-race';
+  pill.setAttribute('data-advisor-target', 'race');
+  const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
+  const peace = 'Open the Victory race and tap Diplomacy on Rome, then tap Make a deal and pick Peace.';
+  // Closed: the ring is on the race pill, and the empire's row has no Diplomacy button.
+  expect(targetElement(control('rivalRow', '1'))).toBe(pill);
+  expect(says('rivalRow', peace, '1')).toBe('Open the Victory race and tap Rome, then tap Make a deal and pick Peace.');
+  expect(says('rivalRow', 'Tap the Victory race, then Diplomacy on Rome.', '1')).toBe('Tap the Victory race, then Rome.');
+  expect(says('diplomacy', 'Tap the Victory race, Diplomacy on any empire, then Quick deals.')).toBe('Tap the Victory race, then Quick deals.');
+  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Open the Victory race, then tap Join the coalition.');
+  // Open: the ring is on Rome's row and on the dock's button, one tap each.
+  const page = document.body.appendChild(document.createElement('section'));
+  page.className = 'm-rpage';
+  const row = page.appendChild(document.createElement('button'));
+  row.className = 'm-rp-row';
+  row.dataset.rivalTeam = '1';
+  const join = page.appendChild(document.createElement('button'));
+  join.setAttribute('data-advisor-target', 'coalition');
+  expect(targetElement(control('rivalRow', '1'))).toBe(row);
+  expect(says('rivalRow', peace, '1')).toBe('Tap Rome, then tap Make a deal and pick Peace.');
+  expect(says('rivalRow', 'Tap the Victory race, Diplomacy on Rome, then Make a deal.', '1')).toBe('Tap Rome, then Make a deal.');
+  const deals = page.appendChild(document.createElement('button'));
+  deals.setAttribute('data-advisor-target', 'quick-deals');
+  expect(targetElement(control('diplomacy'))).toBe(deals);
+  expect(says('diplomacy', 'Tap the Victory race, Diplomacy on any empire, then Quick deals.')).toBe('Tap Quick deals.');
+  expect(targetElement(control('coalition'))).toBe(join);
+  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap Join the coalition.');
+  page.remove();
+  pill.remove();
+});
+
 it("names the phone shell's own orbs for an idle unit, and sends what the tray lacks through More", () => {
   const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
   act(() => useGame.getState().select({ kind: 'unit', id: unit.id }));
