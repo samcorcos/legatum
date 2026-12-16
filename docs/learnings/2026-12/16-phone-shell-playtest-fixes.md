@@ -23,3 +23,11 @@
 - An e2e that closes any step without a ring with "Not now" hides a missing ring. A step whose text says "highlighted" or "marked" must have one.
 - Tray orbs are found by `data-advisor-action`, not by label; what has no orb falls back to More, and `stepInstruction` rewrites the line to match.
 - The story lane (`--story-top`) and the supply rail start at the same height, and the rail's z-index is higher: a moment card's art was under the Reserve plaque. The rail hides while the lane holds a card.
+
+## Peer review of the shell
+
+- Two things that float from the same corner need one owner for the corner. The alarm chip and a faction's readout (the Swiss Reserve, Egypt's Tomb) both started at the rail's top left, and the alarm, drawn later, took the readout's taps. The alarm now drops a row when the rail has a readout (`mobile.css`, `:has(.m-extras > *)`), and `mobile-shell.spec.ts` hit-tests both.
+- A clear-map measure counts only what its selector lists. The faction readout (`.m-extras .stat` has no `.m-fl`) and the tray's miniature, which stands 30 px above the tray, were missing; with them a selected Scout leaves about 2 to 3 points less clear map.
+- An advisor instruction is checked against the surface that is mounted, by the words on its buttons. The tray says Shoot and Skip turn where the old card says Ranged Attack and Skip this turn, and it has no Move button at all (the tiles are the control), so "Tap Move or attack, then tap the city" named nothing a player could see. The test mounts the real `UnitTray` and reads its orbs.
+- An order from a unit's full card that waits for a tile (Move, Ranged Attack) left the card up over the map. The shell puts the card away when the map starts aiming, so the tray's one aiming line is the bottom surface.
+- A canonical verdict comment must not carry the word FAIL in its findings: `check.py --pr-comments` reads it as the verdict. Keep the history of earlier failed heads in a separate comment.

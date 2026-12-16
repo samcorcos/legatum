@@ -7,8 +7,8 @@ import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664, idle: 70, unit: 65 }, { width: 320, height: 568, idle: 62, unit: 57 }] as const;
-/** Everything the shell floats over the map: its own pieces, the advisor's line and the old map tools it still shows. */
-const CHROME = '.m-fl, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+/** Everything the shell floats over the map: its own pieces (a faction's readout and the tray's miniature, which stands proud of it, included), the advisor's line and the old map tools it still shows. */
+const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
 
 /** The share of the screen under no chrome, in percent: the union of the chrome's boxes, counted on a 2 px grid. */
 const clearMap = (page: Page) => page.evaluate((selector) => {
@@ -51,8 +51,32 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
     await expect(page.locator('.m-next')).toBeVisible();
     await expect.poll(() => clearMap(page), { message: 'clear map on the turn' }).toBeGreaterThanOrEqual(size.idle);
     await select(true);
-    await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
+    const tray = page.getByTestId('mobile-unit-tray');
+    await expect(tray).toBeVisible();
+    // The tray slides in: measure where it comes to rest.
+    await expect.poll(async () => { const a = await tray.boundingBox(); await page.waitForTimeout(120); const b = await tray.boundingBox(); return !!a && !!b && a.y === b.y; }).toBe(true);
     await expect.poll(() => clearMap(page), { message: 'clear map with a unit selected' }).toBeGreaterThanOrEqual(size.unit);
+  });
+
+  test('a city alarm sits beside the faction readout, never over it', async ({ page }) => {
+    test.setTimeout(120_000);
+    await startTurnOne(page);
+    // The Swiss start: mark the capital as attacked last turn on a copy of the view, as the engine would report it.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = structuredClone(s.views!);
+      const v = views[s.seat]!;
+      v.cities.find((c) => c.owner === v.me)!.detail!.attacked_last_turn = true;
+      store.setState({ views });
+    });
+    const alarm = page.getByTestId('mobile-alarm'), reserve = page.locator('.m-extras .stat');
+    await expect(alarm).toBeVisible();
+    await expect(reserve).toBeVisible();
+    const a = (await alarm.boundingBox())!, r = (await reserve.boundingBox())!;
+    expect(a.x >= r.x + r.width || a.x + a.width <= r.x || a.y >= r.y + r.height || a.y + a.height <= r.y, `alarm ${JSON.stringify(a)} clear of reserve ${JSON.stringify(r)}`).toBe(true);
+    expect(a.x + a.width, 'the alarm stays on screen').toBeLessThanOrEqual(page.viewportSize()!.width);
+    // A tap on either reaches it.
+    for (const [el, box] of [[alarm, a], [reserve, r]] as const)
+      expect(await el.evaluate((e, [x, y]) => e.contains(document.elementFromPoint(x!, y!)), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
   });
 
   test('following the advisor ends turn 1', async ({ page }) => {

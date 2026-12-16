@@ -14,6 +14,7 @@ export default function MobileShell() {
   const selection = useGame((s) => s.selection);
   const [turnOpen, setTurnOpen] = useState(false);
   const [more, setMore] = useState(false);
+  const aiming = useGame((s) => s.mode !== 'normal');
   const openTurn = useCallback(() => { useGame.getState().select(null); setTurnOpen(true); }, []);
   const closeTurn = useCallback(() => setTurnOpen(false), []);
   // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
@@ -23,6 +24,8 @@ export default function MobileShell() {
     setTurnOpen(false);
     if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
   }, [selection?.kind, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An order from the full card that waits for a tile (Move, Ranged attack) hands the foot back to the tray's one aiming line.
+  useEffect(() => { if (aiming) setMore(false); }, [aiming]);
   // What floats just above the foot (the advisor's line, the map tools) needs the bottom surface's height, and what
   // makes room for the advisor's line (the map tools above it, a unit's tray around it) needs the line's height.
   const root = useRef<HTMLDivElement>(null);

@@ -6,13 +6,14 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { PhoneSheet } from './PhoneSheet';
 import { UnitPanel } from './UnitPanel';
+import { UnitTray } from '../mobile/trays/UnitTray';
 import { TechTree } from './TechTree';
 
 let view: PlayerView;
@@ -616,4 +617,44 @@ it("on the phone shell's unit tray the ring finds the orb, and what has no orb i
   tray.remove();
   // Without a tray (desktop, the old phone layout) nothing changes: no button, no ring.
   expect(targetElement(control('autoFire'))).toBeNull();
+});
+
+it("names the phone shell's own orbs for an idle unit, and sends what the tray lacks through More", () => {
+  const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+  act(() => useGame.getState().select({ kind: 'unit', id: unit.id }));
+  render(<UnitTray unit={unit} view={view} onMore={() => {}} />);
+  const labels = [...document.querySelectorAll('[data-advisor-actions] button[data-advisor-action]')].map((b) => b.childNodes[b.childNodes.length - 1]?.textContent);
+  expect(labels).toContain('Fortify');
+  expect(labels).toContain('Skip turn');
+  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
+  // The idle step's two orders are both orbs, by the names on them.
+  expect(targetElement(target('fortify'))?.dataset.advisorAction).toBe('fortify');
+  expect(says('fortify', 'Tap Fortify, or move it, or tap Skip this turn.')).toBe('Tap Fortify, or move it, or tap Skip turn.');
+  // No enemy in range, so no Shoot orb; naming a unit and Move are only on the full card.
+  for (const name of ['ranged', 'renameVeteran', 'move']) expect(targetElement(target(name))?.dataset.advisorAction).toBe('more');
+  expect(says('renameVeteran', 'Tap Name unit.')).toBe('Tap More, then Name unit.');
+  // A step onto a tile that holds your own unit: Move first (behind More), then only the tile once the map is aiming.
+  const onto = { instruction: 'Tap Move or attack, then tap Athens.', target: { kind: 'tile' as const, hex: { q: 1, r: 1 } } };
+  const first = shellMoveStep(onto, false);
+  expect(first.target).toEqual({ kind: 'control', name: 'move' });
+  expect(stepInstruction(first, targetElement(target('move')))).toBe('Tap More, then Move or attack, then tap Athens.');
+  expect(shellMoveStep(onto, true)).toEqual({ instruction: 'Tap Athens.', target: onto.target });
+  const plain = { instruction: 'Tap the marked tile, then tap it again.', target: onto.target };
+  expect(shellMoveStep(plain, false)).toBe(plain);
+});
+
+it("calls the tray's ranged orb Shoot and its picker's orb Promote", () => {
+  const tray = document.body.appendChild(document.createElement('div'));
+  tray.setAttribute('data-advisor-actions', '');
+  for (const [key, label] of [['ranged', 'Shoot'], ['promote', 'Promote'], ['more', 'More']]) {
+    const b = tray.appendChild(document.createElement('button'));
+    b.dataset.advisorAction = key;
+    b.textContent = label;
+  }
+  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
+  expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Shoot.');
+  expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
+  tray.remove();
 });

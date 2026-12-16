@@ -93,7 +93,6 @@ Current rules only, one line each with the date and who. Detail, the user's full
 | Sweeps, file moves, scripted checks, summarising sim reports, simple copy with a clear spec, docs | Claude Haiku 5.5, Codex Luna, or a script |
 | Implementation, AI changes, analysis with a clear spec | Codex Sol (or Luna for mechanical work) when the Mac lanes run; otherwise Sonnet |
 | Diagnosis, valuation audits, trace reading, design research | Fable (allowed, user 2026-11-11; he may bring the ban back) |
-| Playtesting a build (playing games through, touring screens) | Not Fable: too expensive (user, 2026-12-15, PR 2017: "dont do the play test with fable. that's too expensive ... have one of the other models do the play test. maybe gemini because it's cheaper"). Open the PR and hand the playtest to another model family through GitHub (`status:handoff`, a comment saying what to play and report), Gemini first |
 | Max-intelligence reviews and audits on Codex | `astra` (gpt-6-astra) (user, 2026-10-24; supersedes "never gpt-6-astra", 2026-10-04) |
 
 - At most about 4-5 Claude agents at once (2026-10-03, 2026-10-17). Cheap does, better checks: a cheap model implements, Sonnet verifies, Opus judges design-relevant results. Escalate when checks reveal a stuck loop or a need for different expertise; apply the productive-review judgment rule above rather than a fixed failure count.

@@ -98,8 +98,10 @@ The lessons and their triggers are the same; only where the ring lands differs (
 | Research | the research medallion (`data-advisor-target="research"`) | `app/e2e/mobile-shell.spec.ts` (turn 1 by the advisor) |
 | The turn's next decision, End turn | the foot plaque (`turn-next`, `turn-end`); an urgent prompt names the plaque's own words | `app/e2e/mobile-shell.spec.ts` |
 | A build card further along the city sheet's sideways row | the card, scrolled into view first | `app/e2e/mobile-shell.spec.ts` (a step that says "highlighted" must have its ring) |
-| Explore, Upgrade, Siege, Heal, Found City, Fortify, Skip | the tray's orb (`data-advisor-action`); the line uses the orb's short name ("Tap Explore.") | `ui/AdvisorCard.test.tsx` |
-| Auto-fire from city, Pillage, Recon, or any order past the tray's fourth orb | the tray's More orb; the line reads "Tap More, then …" and the unit's full card holds the control | `ui/AdvisorCard.test.tsx` |
+| Explore, Upgrade, Siege, Heal, Found City, Fortify, Skip, Ranged Attack | the tray's orb (`data-advisor-action`); the line uses the orb's own name ("Tap Explore.", "Tap Shoot.", "tap Skip turn") | `ui/AdvisorCard.test.tsx` (the idle step against the real tray) |
+| A perk in the promotion picker, while the picker is closed | the tray's Promote orb; the line reads "Tap Promote, then …" | `ui/AdvisorCard.test.tsx` |
+| Auto-fire from city, Pillage, Recon, Name unit, or any order past the tray's fourth orb | the tray's More orb; the line reads "Tap More, then …" and the unit's full card holds the control | `ui/AdvisorCard.test.tsx` |
+| A move onto a tile that holds your own unit (supporting a city) | the tray has no Move orb and a tap there selects, so the ring starts on More ("Tap More, then Move or attack, then tap Bern."), then on Move on the full card; once the map is aiming the card steps aside and the ring is on the tile ("Tap Bern.") (`shellMoveStep`) | `ui/AdvisorCard.test.tsx`; not walked live |
 | Last turn's report | no ring; the line names the turn medallion as it reads ("Tap Turn 2, then Last turn's report.") | `ui/advisor.test.ts` |
 | Victory race, Diplomacy, coalition | the race pill (`data-advisor-target="race"`) | read in code; not yet walked in a test |
 

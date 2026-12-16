@@ -17,7 +17,7 @@ import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
 import { discoveriesUsed } from './advisorDiscovery';
 import { pendingResearchQueue } from '../orders';
-import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { PHONE_LAYOUT_QUERY, usePhoneLayout } from './usePhoneLayout';
 import { OnOffRow } from './OnOffRow';
@@ -82,10 +82,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'found': return unitAction(/^Found City/i, 'found');
     case 'pillage': return unitAction(/^Pillage/i, 'pillage');
-    case 'promote': return document.querySelector<HTMLElement>('[data-testid="veteran-promotion-picker"]');
-    case 'renameVeteran': return document.querySelector<HTMLElement>('[data-testid="unit-rename-btn"]');
-    case 'fortify': return action(/^(Fortify|Sleep)/i);
-    case 'skip': return action(/^Skip/i);
+    // The tray's Promote orb opens the picker; naming a unit is on its full card.
+    case 'promote': return document.querySelector<HTMLElement>('[data-testid="veteran-promotion-picker"]') ?? orb('promote');
+    case 'renameVeteran': return first('[data-testid="unit-rename-btn"]') ?? orb('more');
+    case 'fortify': return unitAction(/^(Fortify|Sleep)/i, 'fortify');
+    case 'skip': return unitAction(/^Skip/i, 'skip');
+    case 'move': return unitAction(/^Move/i, 'move');
     case 'explore': return unitAction(/^Auto-explore/i, 'explore');
     case 'heal': return unitAction(/^Heal/i, 'heal');
     case 'upgrade': return unitAction(/^Upgrade to /i, 'upgrade');
@@ -160,7 +162,9 @@ export function stepInstruction(
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   // The phone shell's tray: an orb carries the short name, and what has no orb is on the unit's full card, behind More.
   if (kind === 'tray-more') return step.instruction.replace(/^Tap /, 'Tap More, then ');
-  if (kind === 'tray-orb') return step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege');
+  if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
+    : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
+      .replace(/^Tap Ranged Attack/, 'Tap Shoot').replace(/tap Skip this turn/, 'tap Skip turn');
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
       return step.instruction
@@ -226,6 +230,17 @@ export function tileJump(hex: Hex, unit: Hex | null | undefined, zoom: number, w
   // Each needs the room the map's own reveal of a selection asks for (MapCanvas): a tile and 20 px from either edge.
   if (Math.abs(a.x - b.x) * zoom > width - 2 * (radius + 20) || Math.abs(a.y - b.y) * zoom > height / 4) return hex;
   return pixelToHex((a.x + b.x) / 2, (a.y + b.y) / 2, HEX_SIZE);
+}
+
+/**
+ * The phone shell's tray has no Move orb: the tiles a unit can reach are the control. A tile that holds your own
+ * unit selects it instead, so a step that sends a unit there points at Move (on the unit's full card, behind More)
+ * until the map is waiting for the tile.
+ */
+export function shellMoveStep(step: AdvisorStep, aiming: boolean): AdvisorStep {
+  const onto = /^Tap Move(?: or attack)?, then tap /;
+  if (step.target?.kind !== 'tile' || !onto.test(step.instruction)) return step;
+  return aiming ? { ...step, instruction: step.instruction.replace(onto, 'Tap ') } : { ...step, target: { kind: 'control', name: 'move' } };
 }
 
 /** Leave one hex radius beyond the target tile when placing the card. */
@@ -637,7 +652,8 @@ export function Advisor() {
     return () => { resize.disconnect(); game.style.removeProperty('--hint-bottom'); };
   }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, phone]);
   if (hidden || !suggestion) return null;
-  const step = suggestion.steps[suggestion.current];
+  const asked = suggestion.steps[suggestion.current];
+  const step = asked && phone && mobileShellOn() ? shellMoveStep(asked, mode === 'move') : asked;
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
   // The player's own seal names the speaker; no eyebrow word.
