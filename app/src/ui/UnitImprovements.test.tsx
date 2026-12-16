@@ -51,8 +51,8 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   await client.newGame(await client.standardSetup('42', 'Inca', 'Rome', 'Ada', 'Bo'));
   const view = client.view(0);
   const city = view.cities.find((c) => c.owner === view.me)!;
-  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
-  view.research.known.push('Mathematics');
+  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Archer')!;
+  view.research.known.push('Engineering');
   unit.upgrade_need = null;
   unit.upgrade_supply_blocker = null;
   unit.upgrade_breakdown = { total: 0, parts: [["Mit'a: free upgrade", 0]] };

@@ -830,3 +830,229 @@ fn inca_research_unlocks_omit_buy_cost_under_mita_and_keep_when_ablated() {
         "expected ordinary buy_cost when Mit'a is ablated"
     );
 }
+
+#[test]
+fn inca_starts_with_scout_and_warakaq_and_ablation_restores_spearman() {
+    let default_rules = legatum_core::experiments::RuleExperiments::default();
+    assert_eq!(
+        legatum_core::game::starting_units(default_rules, Faction::Inca),
+        [UnitKind::Scout, UnitKind::Archer]
+    );
+    assert_eq!(
+        legatum_core::game::starting_units(default_rules, Faction::Rome),
+        [UnitKind::Scout, UnitKind::Spearman]
+    );
+    assert_eq!(
+        legatum_core::game::starting_units(default_rules, Faction::Mongols),
+        [UnitKind::Scout, UnitKind::Horseman]
+    );
+
+    let mut setup = GameSetup::standard(77, [Faction::Inca, Faction::Rome]);
+    let s = legatum_core::game::new_game(&setup);
+    let mut inca_kinds: Vec<UnitKind> = s
+        .units
+        .values()
+        .filter(|u| u.owner == P0)
+        .map(|u| u.kind)
+        .collect();
+    inca_kinds.sort();
+    assert_eq!(inca_kinds, vec![UnitKind::Scout, UnitKind::Archer]);
+
+    // Ablating IncaStartWarakaq restores the ordinary Spearman start.
+    setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::IncaStartWarakaq);
+    assert_eq!(
+        legatum_core::game::starting_units(setup.rule_experiments, Faction::Inca),
+        [UnitKind::Scout, UnitKind::Spearman]
+    );
+    let s_off = legatum_core::game::new_game(&setup);
+    let mut inca_kinds_off: Vec<UnitKind> = s_off
+        .units
+        .values()
+        .filter(|u| u.owner == P0)
+        .map(|u| u.kind)
+        .collect();
+    inca_kinds_off.sort();
+    assert_eq!(inca_kinds_off, vec![UnitKind::Scout, UnitKind::Spearman]);
+}
+
+#[test]
+fn inca_all_units_ignore_hills_forest_penalty_while_preserving_rivers_and_non_inca() {
+    let mut s = flat_game(Faction::Inca, Faction::Rome);
+    add_city(&mut s, P0, Hex::new(2, 2), 2);
+    add_city(&mut s, P1, Hex::new(12, 10), 2);
+    let start = Hex::new(5, 6);
+    let hills = Hex::new(6, 6);
+    let forest = Hex::new(7, 6);
+    s.map.get_mut(hills).unwrap().terrain = Terrain::Hills;
+    s.map.get_mut(forest).unwrap().terrain = Terrain::Forest;
+    for h in [start, hills, forest] {
+        let idx = s.map.index(h).unwrap();
+        s.players[0].explored.set(idx);
+    }
+
+    let kinds = [
+        UnitKind::Settler,
+        UnitKind::Scout,
+        UnitKind::Spearman,
+        UnitKind::Horseman,
+        UnitKind::Archer,
+        UnitKind::CompositeArcher,
+    ];
+    for kind in kinds {
+        let uid = legatum_core::game::spawn_unit(&mut s, P0, kind, start);
+        assert_eq!(
+            s.unit_step_cost_from(&s.units[&uid], start, hills),
+            Some(1),
+            "Inca {kind:?} should spend 1 move to enter Hills"
+        );
+        assert_eq!(
+            s.unit_step_cost_from(&s.units[&uid], hills, forest),
+            Some(1),
+            "Inca {kind:?} should spend 1 move to enter Forest"
+        );
+        let view = player_view(&s, P0);
+        let uv = view.units.iter().find(|u| u.id == uid).unwrap();
+        assert_eq!(
+            view.unit_step_cost_from(uv, start, hills),
+            Some(1),
+            "PlayerView should agree for Inca {kind:?} into Hills"
+        );
+        assert_eq!(
+            view.unit_step_cost_from(uv, hills, forest),
+            Some(1),
+            "PlayerView should agree for Inca {kind:?} into Forest"
+        );
+        s.units.remove(&uid);
+    }
+
+    // Non-Inca (Rome) and Barbarian units still pay 2 moves for Hills and Forest.
+    let rome_spear = legatum_core::game::spawn_unit(&mut s, P1, UnitKind::Spearman, start);
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&rome_spear], start, hills),
+        Some(2)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&rome_spear], hills, forest),
+        Some(2)
+    );
+    let barb_spear =
+        legatum_core::game::spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Spearman, start);
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&barb_spear], start, hills),
+        Some(2)
+    );
+    s.units.remove(&rome_spear);
+    s.units.remove(&barb_spear);
+
+    // River crossing cost is preserved (+1 move across an unbridged river edge), waived by bridge.
+    let dir = start.direction_to(hills).unwrap();
+    s.map.set_river_edge(start, dir);
+    let settler = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Settler, start);
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&settler], start, hills),
+        Some(2),
+        "Inca unit should pay 1 (Hills) + 1 (unbridged river) = 2"
+    );
+    let view_river = player_view(&s, P0);
+    let uv_river = view_river.units.iter().find(|u| u.id == settler).unwrap();
+    assert_eq!(
+        view_river.unit_step_cost_from(uv_river, start, hills),
+        Some(2)
+    );
+
+    // Bridging both sides removes the river penalty (cost 1).
+    s.map.get_mut(start).unwrap().road = 1;
+    s.map.get_mut(hills).unwrap().road = 1;
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&settler], start, hills),
+        Some(1)
+    );
+
+    // Actual turn resolution: an Inca Settler (2 moves) walks across unroaded Hills -> Forest in 1 turn.
+    s.map.get_mut(start).unwrap().road = 0;
+    s.map.get_mut(hills).unwrap().road = 0;
+    s.map.get_mut(start).unwrap().river = 0;
+    s.map.get_mut(hills).unwrap().river = 0;
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![Order::MoveUnit {
+            unit: settler,
+            to: forest,
+        }],
+    );
+    let (next, _events) = legatum_core::resolve_turn(&s, &orders);
+    assert_eq!(
+        next.units[&settler].pos, forest,
+        "Inca Settler with 2 moves should cross Hills then Forest in a single turn"
+    );
+}
+
+#[test]
+fn inca_terrain_mobility_ablation_restores_warakaq_only_and_double_ablation_disables_all() {
+    let mut s = flat_game(Faction::Inca, Faction::Rome);
+    let start = Hex::new(5, 6);
+    let hills = Hex::new(6, 6);
+    let forest = Hex::new(7, 6);
+    s.map.get_mut(hills).unwrap().terrain = Terrain::Hills;
+    s.map.get_mut(forest).unwrap().terrain = Terrain::Forest;
+
+    let warakaq = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Archer, start);
+    let spear = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Spearman, start);
+    let settler = legatum_core::game::spawn_unit(&mut s, P0, UnitKind::Settler, start);
+
+    // Ablate IncaTerrainMobility only: Warak'aq keeps 1-move Hills/Forest; other Inca units pay 2.
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::IncaTerrainMobility);
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], start, hills),
+        Some(1)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], hills, forest),
+        Some(1)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&spear], start, hills),
+        Some(2)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&settler], hills, forest),
+        Some(2)
+    );
+
+    // Ablate IncaWarakaq as well: even Archer pays 2.
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::IncaWarakaq);
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], start, hills),
+        Some(2)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], hills, forest),
+        Some(2)
+    );
+
+    // With IncaWarakaq off but IncaTerrainMobility on: all Inca units still pay 1 on Hills/Forest.
+    s.setup.rule_experiments.faction_rules_off = FactionRuleSet::EMPTY;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::IncaWarakaq);
+    assert!(!s.is_warakaq(&s.units[&warakaq]));
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&warakaq], start, hills),
+        Some(1)
+    );
+    assert_eq!(
+        s.unit_step_cost_from(&s.units[&spear], start, hills),
+        Some(1)
+    );
+}

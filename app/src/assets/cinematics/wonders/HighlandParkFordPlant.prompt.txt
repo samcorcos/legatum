@@ -1,11 +1,19 @@
-Highland Park Ford Plant, approved#530,2026-11-29. Gemini Omni1.2Flash,720p16:9,10s.
-Historical basis: https://guides.loc.gov/this-month-in-business-history/October/Ford — moving automobile assembly1913, not first invention of all mass production. Artistic reconstruction.
+# Wonder completion: HighlandParkFordPlant (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/wonders/HighlandParkFordPlant/019a5386e6916688255104f6636ddfc0dac285daa1d4ca19504c3694837c480a.mp4
+# SHA-256: 019a5386e6916688255104f6636ddfc0dac285daa1d4ca19504c3694837c480a
+# Bytes: 4213191
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Ten-second historical wonder cinematic inside Highland Park automobile factory in Michigan in1913. Show the moving assembly method at human height: a simple black early motorcar chassis with spoked wheels rolls very slowly along a floor-level chain-driven line past two stationary adult workers in plain cotton shirts, dark trousers and work caps. One worker fits a small metal component using a hand wrench while the second reaches for the next identical part from a wooden tray; their movements are controlled and anatomically coherent. Camera tracks along the line and reveals two more chassis in successive stages under tall daylight windows, concrete columns and period overhead belt-and-shaft equipment. No finished modern cars. Stable chassis/wheels, plausible slow synchronized line motion, hands remain on tools and components. Refined painterly cinematic realism, soft industrial daylight, charcoal steel, cream concrete, warm wood and muted work clothing. No Ford oval, brand names, badges, serial numbers, writing, placards, modern robots, LED screens, fluorescent tubes, safety stickers, flags or fantasy. Native sound only low chain movement, hand tools, wheels and quiet factory machinery; no speech, shouting, narration or music. Artistic historical reconstruction of manufacturing throughput, not a claim that this factory invented all mass production.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth slow dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Bright shafts of morning daylight pouring through towering multi-pane industrial steel-and-glass factory windows inside a vast concrete-columned 1914 Detroit automobile assembly hall. Stretching straight down the clean wood-block factory floor sits a neat, well-spaced row of identical matte-black 1914 touring automobiles resting completely stationary on low steel assembly cradles, each clearly separated with four distinct spoked wheels and brass headlamps. Beside the foreground automobile, two factory mechanics in flat wool caps, rolled-sleeve cotton shirts, and dark denim overalls calmly work—one smoothly turning a steel wrench on a front fender bolt, the other inspecting the brass radiator cap. Crisp architectural perspective, clean steel girders overhead, floating dust motes in sunbeams, zero text, logos, or signs. Steady industrial hall hum, soft metallic wrench clicks, faint distant shop clatter, and boots on wood-block floor. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source v1: AI Studio session (link withheld)
-Provisional visual pass full10s: coherent chassis/wheels, handtool/component handling, repeating stations and overhead belt equipment. No readable markings or obvious later machinery. Artistic1913 reconstruction, not exact ModelT verification or first mass-production claim. Empty speech screen; full listening and independent review pending.
-
-Selected v1, full 10.026667s. Immutable R2 object verified by full GET checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i HighlandParkFordPlant-v1.mp4 -t 10.026667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=9.526667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=9.326667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart wonders-HighlandParkFordPlant.mp4
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart HighlandParkFordPlant.mp4

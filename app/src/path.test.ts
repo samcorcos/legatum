@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comingTurnMoves, findPath, chariotTerrainNote, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
+import { comingTurnMoves, findPath, chariotTerrainNote, ignoresRoughTerrain, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
 import { chariotStepCost } from './data';
 import { fromOffset, distance, tileIndex } from './hex';
 import type { Order, PlayerView, Terrain, TileView, UnitView } from './types';
@@ -253,7 +253,7 @@ describe('Egypt’s Chariot Archer: Forest and Hills take its whole turn (core d
   });
 });
 
-describe('Inca’s Warak’aq: Hills and Forest cost 1 move (core GameState::unit_step_cost_from)', () => {
+describe('Inca terrain mobility: all Inca units pay 1 move for Hills and Forest (core GameState::unit_step_cost_from)', () => {
   function roughCorridor(faction: 'Inca' | 'Rome') {
     const w = 5;
     const terrains = ['Grassland', 'Hills', 'Forest', 'Hills', 'Forest'] as const;
@@ -261,30 +261,65 @@ describe('Inca’s Warak’aq: Hills and Forest cost 1 move (core GameState::uni
     return { width: w, height: 1, me: 0, team: 0, units: [], cities: [], players: [{ id: 0, team: 0, faction }], research: { known: [] }, tiles } as unknown as PlayerView;
   }
 
-  it('crosses two consecutive rough tiles in a single turn while a standard Archer takes two turns', () => {
+  it('lets all Inca units (Warak’aq, Spearman, Settler) cross two consecutive rough tiles in one turn while Rome takes two', () => {
     const from = fromOffset(0, 0);
     const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
-    const mover = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
     const incaView = roughCorridor('Inca');
     const romeView = roughCorridor('Rome');
 
-    expect(isWarakaq(incaView, mover)).toBe(true);
-    expect(isWarakaq(romeView, mover)).toBe(false);
+    const warakaq = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
+    const spearman = { kind: 'Spearman' as const, owner: 0, max_moves: 2 };
+    const settler = { kind: 'Settler' as const, owner: 0, max_moves: 2 };
 
-    // Warak'aq pays 1 move each for Hills -> Forest: both steps resolve on turn 1.
-    expect(planTurns(incaView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 1]);
-    // Standard Archer pays 2 moves each for Hills -> Forest: turn 1, then turn 2.
-    expect(planTurns(romeView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
+    expect(isWarakaq(incaView, warakaq)).toBe(true);
+    expect(isWarakaq(romeView, warakaq)).toBe(false);
+    expect(ignoresRoughTerrain(incaView, spearman)).toBe(true);
+    expect(ignoresRoughTerrain(incaView, settler)).toBe(true);
+    expect(ignoresRoughTerrain(romeView, spearman)).toBe(false);
+
+    // All Inca units pay 1 move each for Hills -> Forest: both steps resolve on turn 1.
+    for (const mover of [warakaq, spearman, settler]) {
+      expect(planTurns(incaView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 1]);
+      expect(planTurns(romeView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
+      const reach = reachTiles(incaView, { pos: from, ...mover });
+      expect(reach.has(tileIndex(fromOffset(1, 0), 5, 1))).toBe(true);
+      expect(reach.has(tileIndex(fromOffset(2, 0), 5, 1))).toBe(true);
+      const romeReach = reachTiles(romeView, { pos: from, ...mover });
+      expect(romeReach.has(tileIndex(fromOffset(1, 0), 5, 1))).toBe(true);
+      expect(romeReach.has(tileIndex(fromOffset(2, 0), 5, 1))).toBe(false);
+    }
   });
 
-  it('uses ordinary movement costs when inca_warakaq is ablated in rule_experiments.faction_rules_off', () => {
+  it('preserves unbridged river crossing cost (+1 move) for Inca in planTurns and reachTiles', () => {
     const from = fromOffset(0, 0);
     const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
-    const mover = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
-    const ablatedView = { ...roughCorridor('Inca'), rule_experiments: { faction_rules_off: ['inca_warakaq'] } } as PlayerView;
+    const mover = { kind: 'Settler' as const, owner: 0, max_moves: 2 };
+    const incaView = roughCorridor('Inca');
+    // Put a river edge between (0,0) and (1,0) (east edge = bit 0).
+    incaView.tiles[0].river = 1;
+    // 1 (Hills) + 1 (river) = 2 moves on step 1, so step 2 is turn 2.
+    expect(planTurns(incaView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
+    const reach = reachTiles(incaView, { pos: from, ...mover });
+    expect(reach.has(tileIndex(fromOffset(1, 0), 5, 1))).toBe(true);
+    expect(reach.has(tileIndex(fromOffset(2, 0), 5, 1))).toBe(false);
+  });
 
-    expect(isWarakaq(ablatedView, mover)).toBe(false);
-    expect(planTurns(ablatedView, twoRough, from, 2, undefined, mover).map((s) => s.turn)).toEqual([1, 2]);
+  it('ablating inca_terrain_mobility restores Warak’aq-only mobility, and ablating both disables all', () => {
+    const from = fromOffset(0, 0);
+    const twoRough = [fromOffset(1, 0), fromOffset(2, 0)];
+    const warakaq = { kind: 'Archer' as const, owner: 0, max_moves: 2 };
+    const spearman = { kind: 'Spearman' as const, owner: 0, max_moves: 2 };
+
+    const mobilityOff = { ...roughCorridor('Inca'), rule_experiments: { faction_rules_off: ['inca_terrain_mobility'] } } as PlayerView;
+    expect(ignoresRoughTerrain(mobilityOff, warakaq)).toBe(true);
+    expect(ignoresRoughTerrain(mobilityOff, spearman)).toBe(false);
+    expect(planTurns(mobilityOff, twoRough, from, 2, undefined, warakaq).map((s) => s.turn)).toEqual([1, 1]);
+    expect(planTurns(mobilityOff, twoRough, from, 2, undefined, spearman).map((s) => s.turn)).toEqual([1, 2]);
+
+    const bothOff = { ...roughCorridor('Inca'), rule_experiments: { faction_rules_off: ['inca_terrain_mobility', 'inca_warakaq'] } } as PlayerView;
+    expect(isWarakaq(bothOff, warakaq)).toBe(false);
+    expect(ignoresRoughTerrain(bothOff, warakaq)).toBe(false);
+    expect(planTurns(bothOff, twoRough, from, 2, undefined, warakaq).map((s) => s.turn)).toEqual([1, 2]);
   });
 });
 

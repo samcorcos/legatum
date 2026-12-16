@@ -112,11 +112,21 @@ export function isChariotArcher(view: PlayerView, u: Mover): boolean {
   return u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt';
 }
 
-/** Core `GameState::is_warakaq`: an Archer the Inca field (ignores Hills/Forest movement penalty). */
+/** Core `GameState::is_warakaq`: an Archer the Inca field (+20% ranged strength from Hills). */
 export function isWarakaq(view: PlayerView, u: Pick<Mover, 'kind' | 'owner'>): boolean {
   return u.kind === 'Archer'
     && view.players.find((p) => p.id === u.owner)?.faction === 'Inca'
     && !view.rule_experiments?.faction_rules_off?.includes('inca_warakaq');
+}
+
+/** Core `GameState::ignores_rough_terrain`: all Inca units spend 1 move to enter Hills or Forest
+ * (plus any river crossing cost); falls back to Warak'aq-only when `inca_terrain_mobility` is off. */
+export function ignoresRoughTerrain(view: PlayerView, u: Pick<Mover, 'kind' | 'owner'>): boolean {
+  const faction = view.players.find((p) => p.id === u.owner)?.faction;
+  if (faction === 'Inca' && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility')) {
+    return true;
+  }
+  return isWarakaq(view, u);
 }
 
 /** The tile card's line for a Chariot Archer hovering rough ground (Forest or Hills without a road): entering takes its whole turn. */
@@ -143,7 +153,7 @@ export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
 /** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost_from`). */
 function viewCost(view: PlayerView, mover?: Mover): CostFn {
   const chariot = !!mover && isChariotArcher(view, mover);
-  const warakaq = !!mover && isWarakaq(view, mover);
+  const ignoresRough = !!mover && ignoresRoughTerrain(view, mover);
   return (h, from) => {
     const i = tileIndex(h, view.width, view.height);
     if (i < 0) return null;
@@ -157,7 +167,7 @@ function viewCost(view: PlayerView, mover?: Mover): CostFn {
       if (fi >= 0 && view.tiles[fi]?.terrain === 'Coast') return 1;
     }
     const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
-    const terrainCost = warakaq && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : cost;
+    const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : cost;
     const moved = chariot ? chariotStepCost(terrainCost, mover.max_moves) : terrainCost;
     return moved === null ? null : moved + river;
   };

@@ -1433,7 +1433,7 @@ impl GameState {
         let river = step - base;
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
-        } else if self.is_warakaq(u)
+        } else if self.ignores_rough_terrain(u)
             && self
                 .map
                 .get(to)
@@ -1472,6 +1472,16 @@ impl GameState {
             && crate::data::is_warakaq_rules(
                 self.setup.rule_experiments.faction_rules_off,
                 self.made_by(u),
+                u.kind,
+            )
+    }
+
+    /// Whether `u` ignores Hills/Forest movement penalties (`data::ignores_rough_terrain_rules`).
+    pub fn ignores_rough_terrain(&self, u: &Unit) -> bool {
+        !u.owner.is_barbarian()
+            && crate::data::ignores_rough_terrain_rules(
+                self.setup.rule_experiments.faction_rules_off,
+                self.player(u.owner).faction,
                 u.kind,
             )
     }
