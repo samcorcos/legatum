@@ -6,7 +6,7 @@ import { visibleTilePoint } from '../celebrate/visibleTile';
 import { itemName } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import type { Hex, PlayerView } from '../types';
+import type { Hex, PendingPromotion, PlayerView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { cityFireIsLethal, routeCityFireText, upgradeSaves } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
@@ -81,6 +81,8 @@ import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
+import { strikeTags, unitTags, type DrawnTag } from './targetTags';
+import { useForecastAim } from './forecastAim';
 
 /** Whether a field the draw loop reads changed between two renders (by identity; the effects flag by value). */
 const NO_PINGS: PingMark[] = [];
@@ -372,7 +374,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (holdTimer.current) clearTimeout(holdTimer.current);
   }, [seat, view?.turn, busy]);
   useEffect(() => {
-    const outside = (e: PointerEvent) => { if (!wrapRef.current?.contains(e.target as Node)) clearTouch(); };
+    // The phone shell's forecast strip and its breakdown stand outside the map but belong to the aimed attack.
+    const outside = (e: PointerEvent) => { if (!wrapRef.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-map-aim]')) clearTouch(); };
     const stop = () => {
       if (holdTimer.current) clearTimeout(holdTimer.current);
       gesture.current = emptyGesture();
@@ -639,6 +642,18 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
   const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick);
+  // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
+  // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
+  const shellMap = mobileShellOn();
+  const airPick = useGame((s) => s.air);
+  const targetTags = useMemo((): DrawnTag[] | null => {
+    if (!shellMap || !client || !view || pingMode || view.finished) return null;
+    const forecast = (u: number, at: Hex, m: 'Melee' | 'Ranged', pending?: PendingPromotion[]) => client.forecast(view.me, u, at, m, pending);
+    const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(view, selection.id, orders, forecast)
+      : ownSel && mode !== 'move' ? unitTags(view, ownSel, orders, forecast) : [];
+    return tags.length ? tags : null;
+  }, [shellMap, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shellForecast = shellMap && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
     ? reinforcementAt(touchInfo.hex, true) : undefined;
@@ -667,6 +682,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     improveOverlay,
     placeOverlay,
     airOverlay,
+    targetTags,
     goalPreview,
     hover,
     hoverSelect: false,
@@ -685,7 +701,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -862,12 +878,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const world = hexToPixel(touchInfo.hex, HEX_SIZE);
     const frameId = requestAnimationFrame(() => {
       const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
-      if (!canvas || !game || !card) return;
-      const r = canvas.getBoundingClientRect(), b = card.getBoundingClientRect();
+      // The phone shell shows an aimed attack on its forecast strip, not this card: the strip is among the HUD's obstacles.
+      if (!canvas || !game || (!card && !mobileShellOn())) return;
+      const r = canvas.getBoundingClientRect(), b = card?.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const start = { ...cam.current };
       const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
-      const obstacles = [...hudObstacles(canvas, game), { left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }];
+      const obstacles = [...hudObstacles(canvas, game), ...(b ? [{ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }] : [])];
       const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
       if (!visible) return;
       const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
@@ -959,6 +976,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       /** Planned air orders as last drawn: the strike, recon and rebase lines from each base, and each wing's badge. */
       get airOrders() { const f = frame.current; return { lines: f.pendingLines.filter((l) => l.air).map((l) => ({ from: l.from, to: l.to, air: l.air })), wings: Object.fromEntries(f.wingMarks) }; },
       get air() { const a = frame.current.airOverlay; return a ? { center: a.center, rings: a.rings.map((r) => [r.radius, r.label]), pick: a.pickKind, candidates: a.candidates } : null; },
+      /** The phone shell's target tags as last built (map/targetTags.ts): each target's hex, text and tone, or null. */
+      get targetTags() { return frame.current.targetTags; },
       camera: cam.current,
       redraw: () => (dirty.current = true),
       /** Dev switch for the territory border look (`current`, `a`, `b`, `c`); also `?borders=` in the URL. */
@@ -1330,6 +1349,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         improve: f.improveOverlay,
         place: f.placeOverlay,
         air: f.airOverlay,
+        targetTags: f.targetTags,
         unitPos,
         unitShift,
         unitMotion,
@@ -1771,6 +1791,26 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return { x: at.x, y: at.y, r, avoid, banners: banners.current.map(rect), unit, route };
   })() : null;
 
+  // The phone shell's forecast strip (mobile/trays/ForecastStrip.tsx) shows the aimed attack instead of this tile card:
+  // publish it, with the same order a second tap on the target gives.
+  const aimConfirm = useRef<() => void>(() => {});
+  aimConfirm.current = () => { if (activePreview) confirmOrder(activePreview); };
+  const aimCancel = useRef<() => void>(() => {});
+  aimCancel.current = () => clearTouch();
+  useEffect(() => {
+    if (!shellForecast || !activePreview || !forecast || !ownSel) {
+      if (useForecastAim.getState().aim) useForecastAim.setState({ aim: null });
+      return;
+    }
+    useForecastAim.setState({ aim: {
+      target: activePreview.target, unit: ownSel, forecast, ranged: forecast.ranged, assault, combined, partners,
+      reachTurns: reachTurnsAt(activePreview.target), doomed: previewDoomed, shot: shotForecast ?? null, blocked: blockedShot || null,
+      routeWarning: aim !== 'ranged' ? routeWarningAt(activePreview.target) ?? null : null, bowNote: shotWhy ?? null,
+      confirm: () => aimConfirm.current(), cancel: () => aimCancel.current(),
+    } });
+  }, [shellForecast, activePreview, forecast, ownSel, assault, combined, partners, previewDoomed, shotForecast, blockedShot, shotWhy, pathInfo, aim]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => useForecastAim.setState({ aim: null }), []);
+
   // Keep the action outside the phone forecast's scrolling text. A later-turn attack only confirms an order;
   // a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const phoneForecast = phone && activePreview && !previewPeace && forecast;
@@ -1813,7 +1853,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         }} />;
         return phone ? lensEl : <Minimap lenses={lensEl} />;
       })()}
-      {touchInfo && view && (
+      {touchInfo && view && !shellForecast && (
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
           <div className={phoneForecast ? "phone-forecast-body" : "touch-card-content"}>
           <div className="map-touch-head">

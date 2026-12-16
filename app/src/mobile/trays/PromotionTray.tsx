@@ -9,13 +9,16 @@ import { pendingPromoteOrder } from '../../orders';
 import { perkName, perkSummary } from '../../promotion';
 import { promotionNote, promotionOffered } from '../../promotionChoices';
 import { useGame } from '../../store';
-import type { PlayerView, UnitKind, UnitView, VeteranPerk } from '../../types';
+import type { PlayerView, UnitKind, VeteranPerk } from '../../types';
+import { itemName } from '../../data';
 import { unitCardUrl } from '../../unitArt';
 import { Icon } from '../../ui/index';
-import { useUnitCard } from '../../ui/unitCardModel';
 
-/** Whether the selected unit's tray is its promotion now: its own unit, a perk ready and not queued, and not put off this turn. */
-export function usePromotionOffer(unit: UnitView | undefined, view: PlayerView | undefined): boolean {
+/** A selected land unit or hangar aircraft with a veteran perk to choose (an aircraft climbs its own air ladder). */
+type Chooser = { id: number; owner: number; kind: UnitKind | string; promotions?: VeteranPerk[] | null; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null };
+
+/** Whether the selected unit's (or aircraft's) tray is its promotion now: its own, a perk ready and not queued, and not put off this turn. */
+export function usePromotionOffer(unit: Chooser | undefined, view: PlayerView | undefined): boolean {
   const queued = useGame((s) => !!unit && !!pendingPromoteOrder(s.orders[s.seat] ?? [], unit.id));
   const asked = useGame((s) => s.promotionModalOpen);
   const dismissed = useGame((s) => (view ? s.promotionModalDismissed[view.me] : undefined));
@@ -30,12 +33,13 @@ function putOff(view: PlayerView) {
   s.set({ promotionModalOpen: false, promotionModalDismissed: { ...s.promotionModalDismissed, [view.me]: view.turn } });
 }
 
-export function PromotionTray({ unit, view }: { unit: UnitView; view: PlayerView }) {
-  const m = useUnitCard(unit, view, true);
+export function PromotionTray({ unit, view, air = false }: { unit: Chooser; view: PlayerView; air?: boolean }) {
   const [picked, setPicked] = useState<VeteranPerk | null>(null);
   const choices = unit.promotion_choices;
-  const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
-  const title = `Promote ${m.fromLabel}`;
+  const madeBy = view.players.find((p) => p.id === unit.owner)?.faction;
+  const fromLabel = itemName({ kind: 'Unit', unit: unit.kind as UnitKind }, madeBy);
+  const art = unitCardUrl(unit.kind as UnitKind, madeBy);
+  const title = `Promote ${fromLabel}`;
 
   // A tap on the map (not a drag or a pinch) puts the choice off; the map still gets the tap.
   useEffect(() => {
@@ -68,7 +72,7 @@ export function PromotionTray({ unit, view }: { unit: UnitView; view: PlayerView
       {art && <img className="m-mini" src={art} alt="" width={76} height={76} draggable={false} />}
       <div className={`m-th${art ? ' art' : ''}`}>
         {/* "Promote Mechanised Infantry" cannot fit one line at 320: a long name stands alone, the cards say the rest. */}
-        <h2>{title.length > 20 ? m.fromLabel : title}</h2>
+        <h2>{title.length > 20 ? fromLabel : title}</h2>
         <span className="m-grow" />
         <button type="button" className="m-x" aria-label="Close promotion" data-testid="promo-tray-close" onClick={() => putOff(view)}><Icon name="ui-cross" size={16} /></button>
       </div>
@@ -87,7 +91,7 @@ export function PromotionTray({ unit, view }: { unit: UnitView; view: PlayerView
         ))}
       </div>
       {/* Under the cards, the full width: beside the miniature it would not fit one line at 320. */}
-      <p className="m-promo-note" data-testid="promo-tray-note">{promotionNote({ ...unit, air: false })}</p>
+      <p className="m-promo-note" data-testid="promo-tray-note">{promotionNote({ promotions: unit.promotions ?? undefined, name: unit.name, air })}</p>
     </section>
   );
 }

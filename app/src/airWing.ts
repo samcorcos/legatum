@@ -6,9 +6,9 @@ import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange }
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
-import { pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
+import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
 import { isRazingFinalTurn } from './razeLosses';
-import type { AirPick, AircraftView, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
+import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
@@ -267,4 +267,71 @@ export function aircraftAsUnit(plane: AircraftView, city: CityView): UnitView {
     id: plane.id, owner: plane.owner, kind: plane.kind, pos: city.pos, hp: plane.hp, moves_left: 1, max_moves: 1, goto: null,
     fortify: 0, strength: stats.strength, ranged: stats.ranged, range: stats.range, military: true, level: plane.level ?? 0, upgrade_cost: null,
   };
+}
+
+/** `forecast` is null when core cannot forecast it yet: a War declared this turn (`spot.surprise`), or Peace (`peace`: declare War first). */
+export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
+
+/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first, with the forecast (core
+ * `forecast_air_strike`), then the Peace targets that need a War declaration first. Shared by the desktop air card's
+ * list and the phone's target list sheet. */
+export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: Hex) => BattleForecast | null): StrikeTarget[] {
+  const seen: StrikeTarget[] = [];
+  for (const s of hostile) {
+    if (seen.some((t) => hexEq(t.at, s.at))) continue;
+    const f = forecast(s.at);
+    if (f || s.surprise) seen.push({ at: s.at, name: s.name, spot: s, peace: false, forecast: f });
+  }
+  const damage = (t: StrikeTarget) => t.forecast?.expected_damage_to_defender ?? -1;
+  seen.sort((a, b) => damage(b) - damage(a));
+  for (const s of peaceful) if (!seen.some((t) => hexEq(t.at, s.at))) seen.push({ at: s.at, name: s.name, spot: s, peace: true, forecast: null });
+  return seen;
+}
+
+/** What one hangar aircraft can be told this turn, and which answer leads: the same rules for the desktop air card
+ * (ui/AirWing.tsx) and the phone's air tray (mobile/trays/AirTray.tsx). `shown`: the picker open on it now. */
+export function airChoices(view: PlayerView, city: CityView, plane: AircraftView, orders: Order[], errors: { index: number; message?: string }[], held: Hold | undefined, shown: AirPick | null = null, observer = false) {
+  const accepted = orders.filter((_, index) => !errors.some((error) => error.index === index));
+  const state = airState(view, city, plane, accepted, held);
+  const fighter = isFighter(plane.kind);
+  const unlimited = hasUnlimitedAirRange(plane.kind);
+  const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), orders);
+  const inReach = reach.hostile.length + reach.peaceful.length;
+  const standing = state.kind === 'guard' || state.kind === 'idle';
+  const heldNow = standing && state.held;
+  const asleep = standing && state.asleep;
+  const healing = standing && state.healing;
+  const unanswered = state.kind === 'ready' || (standing && !state.held);
+  const ready = state.kind === 'ready';
+  // Held for this turn only (an aircraft put to sleep is waiting, not answered).
+  const answered = heldNow && !asleep && !healing;
+  const rebases = rebaseOptions(view, city, orders, errors);
+  const canRebase = rebases.some((r) => r.available);
+  const reconWhy = reconBlocker(view, city, plane, orders);
+  // Heal: offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
+  const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
+  const healPrimary = healOffered && !healing && unanswered && inReach === 0 && !shown;
+  const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
+  // Hold and Skip end in the same order when a target is in reach, so only the one that names the aircraft's job shows.
+  const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
+  const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
+  // One primary answer: Strike when something is in reach, otherwise Heal or Hold.
+  const strikePrimary = unanswered && shown !== 'rebase';
+  const holdPrimary = unanswered && inReach === 0 && !shown && !healPrimary;
+  // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
+  const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
+  const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
+    : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
+  const headline = airHeadline(plane, city, state, view, orders);
+  const range = strikeRange(plane.kind);
+  const status = observer
+    ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
+    : refused ? `${refusedText} · won’t resolve`
+    : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
+    : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
+    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
+    : headline;
+  // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
+  const holdSleeps = asleep || (unanswered && !ready);
+  return { refused, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }

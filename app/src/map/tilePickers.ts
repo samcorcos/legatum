@@ -13,6 +13,7 @@ import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
+import { mobileShellOn } from '../mobile/flag';
 import type { ImproveOverlay } from './render';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -176,6 +177,13 @@ export function pickerClick(h: Hex): boolean {
       // A team at Peace: ask about War first, as for a ground unit's shot; the strike goes in with the declaration.
       s.set({ air: { plane: null, what: null, hover: null } });
       promptWar(pick.peaceTeam, plane.id, h, true, true);
+      return true;
+    }
+    // The phone shell aims a strike before ordering it: the first tap shows its forecast strip (mobile/trays/AirTray.tsx),
+    // a second tap on the same target (or the strip's Strike) orders it.
+    if (plane && pick && !v.finished && s.air.what === 'strike' && mobileShellOn() && !(s.air.hover && hexEq(s.air.hover, h))) {
+      s.set({ air: { ...s.air, hover: h } });
+      feel.select();
       return true;
     }
     if (plane && pick && !v.finished) {

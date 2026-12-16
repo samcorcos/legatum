@@ -4,14 +4,16 @@
 import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
-import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { itemName } from '../data';
 import { Minimap } from '../map/Minimap';
 import { currentCampaign, useGame } from '../store';
 import { confirmEndTurn } from '../turnReady';
-import type { CityView, PlayerView, UnitView } from '../types';
+import type { AircraftView, CityView, PlayerView, UnitView } from '../types';
+import type { ForecastAim } from '../map/forecastAim';
 import { useAdvisor } from '../ui/advisorModel';
 import { AirWing } from '../ui/AirWing';
+import { ForecastCard } from '../ui/ForecastCard';
+import { Icon } from '../ui/index';
 import { CityPanel } from '../ui/CityPanel';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
@@ -98,29 +100,44 @@ export function LegacyCityPanel({ city, view, onClose }: { city: CityView; view:
   return <PhoneSheet label={city.name} onClose={onClose}><CityPanel city={city} view={view} /></PhoneSheet>;
 }
 
-/** A selected aircraft, or a city that is not yours to run, still opens its old phone sheet (increment 3 replaces them). */
+/** A city that is not yours to run still opens its old phone sheet (aircraft have their tray: trays/AirTray.tsx). */
 export function LegacySelectionSheet({ view }: { view: PlayerView }) {
   const selection = useGame((s) => s.selection);
-  const airPick = useGame((s) => s.selection?.kind === 'air' && s.air.plane === s.selection.id ? s.air.what : null);
   const placing = useGame((s) => !!s.place);
   const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
   const [, force] = useState(0);
   useEffect(() => force((n) => n + 1), [selection?.kind, selection?.id]);
   const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
-  const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;
-  const airCity = plane ? view.cities.find((c) => c.id === plane.city) : null;
-  if (!city && !(plane && airCity)) return null;
-  const planeName = plane ? itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === plane.owner)?.faction) : null;
+  if (!city) return null;
   return (
-    <PhoneSheet key={`${selection?.kind}-${selection?.id}-${airPick}`} label={city ? city.name : planeName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
+    <PhoneSheet key={`${selection?.kind}-${selection?.id}`} label={city.name} onClose={() => useGame.getState().select(null)}
       collapse={yieldsLesson || placing}
-      peek={city ? (expand) => <CityPanel city={city} view={view} peek={() => { if (yieldsLesson) useAdvisor.getState().skip('mapYields', view.turn); expand(); }} />
-        : plane && airCity ? <>
-          <div className="phone-peek-title"><b>{planeName}</b><span className="air-base">{airCity.name}</span>
-            <span className="phone-peek-stats">{hasUnlimitedAirRange(plane.kind) ? 'Any range' : `Range ${strikeRange(plane.kind)}`}</span></div>
-          <AirWing city={airCity} view={view} planeId={plane.id} peek />
-        </> : undefined}>
-      {city ? <CityPanel city={city} view={view} /> : plane && airCity ? <AirWing city={airCity} view={view} planeId={plane.id} /> : null}
+      peek={(expand) => <CityPanel city={city} view={view} peek={() => { if (yieldsLesson) useAdvisor.getState().skip('mapYields', view.turn); expand(); }} />}>
+      <CityPanel city={city} view={view} />
     </PhoneSheet>
   );
+}
+
+/** "Why?" on the forecast strip (trays/ForecastStrip.tsx): the full forecast card, strength tables and notes, until
+ * the breakdown page is rebuilt for the phone. */
+export function LegacyForecastBreakdown({ aim, view, onClose }: { aim: ForecastAim; view: PlayerView; onClose: () => void }) {
+  // A kit sheet over a dimmed map, the desktop card inside. data-map-aim: a tap in here keeps the aimed attack
+  // (map/MapCanvas.tsx clears it on a tap anywhere else off the map).
+  return <div className="m-aim-host" data-map-aim style={{ display: 'contents' }}>
+    <div className="m-dim" aria-hidden="true" onClick={onClose} />
+    <section className="m-fl m-sheet m-why" role="dialog" aria-label="Why" data-testid="forecast-why">
+      <div className="m-sh"><h2>Why</h2><span className="m-grow" />
+        <button type="button" className="m-x" aria-label="Close why" data-testid="forecast-why-close" onClick={onClose}><Icon name="ui-cross" size={16} /></button></div>
+      <div className="m-sheet-body">
+        <ForecastCard forecast={aim.forecast} ranged={aim.ranged} view={view} unit={aim.unit} target={aim.target} bowNote={aim.bowNote ?? undefined} shot={aim.shot ?? undefined}
+          touch assault={aim.assault} combined={aim.combined} partners={aim.partners} reachTurns={aim.reachTurns} doomed={aim.doomed} routeWarning={aim.routeWarning ?? undefined} />
+      </div>
+    </section>
+  </div>;
+}
+
+/** The air tray's More (trays/AirTray.tsx): the older full aircraft card, for its upgrade, Disband, name and record. */
+export function LegacyAirCard({ plane, city, view, onClose }: { plane: AircraftView; city: CityView; view: PlayerView; onClose: () => void }) {
+  const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === plane.owner)?.faction);
+  return <PhoneSheet label={name} onClose={onClose}><AirWing city={city} view={view} planeId={plane.id} /></PhoneSheet>;
 }

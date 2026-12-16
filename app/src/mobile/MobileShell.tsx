@@ -9,7 +9,10 @@ import type { MenuDialog } from './sheets/menuRows';
 import { ThisTurnSheet } from './sheets/ThisTurnSheet';
 import { CommandCluster } from './shell/CommandCluster';
 import { Hud } from './shell/Hud';
+import { useForecastAim } from '../map/forecastAim';
+import { AirTray } from './trays/AirTray';
 import { CitySurface } from './trays/CityTray';
+import { ForecastStrip } from './trays/ForecastStrip';
 import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
 import './kit/mobile.css';
@@ -79,17 +82,27 @@ export default function MobileShell() {
   const unit = view && selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;
   // A selected unit with a perk to choose shows the choice on its tray (trays/PromotionTray.tsx), never a dialog.
   const promoting = usePromotionOffer(unit, view);
-  // Your own city has its tray (trays/CityTray.tsx); a rival's or a teammate's city and an aircraft keep the old sheet.
+  // An attack aimed by a tap on a tagged target shows its forecast strip in the tray's place (trays/ForecastStrip.tsx).
+  const aimed = useForecastAim((s) => s.aim);
+  const aim = unit && aimed?.unit.id === unit.id ? aimed : null;
+  // A selected aircraft has the air tray (trays/AirTray.tsx), and its promotion the same tray as a land unit's.
+  const plane = view && selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : undefined;
+  const promotingPlane = usePromotionOffer(plane, view);
+  // Your own city has its tray (trays/CityTray.tsx); a rival's or a teammate's city keeps the old sheet.
   const city = view && selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const ownCity = city && city.owner === view?.me && city.detail && !readOnly ? city : undefined;
   if (!view) return null;
-  const bottom = menuOpen ? 'menu' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : 'tray') : ownCity ? 'city' : selection ? 'sheet' : 'command';
+  const bottom = menuOpen ? 'menu' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
+    : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<LegacyReadouts view={view} />} />
       {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
+      {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}
+      {bottom === 'forecast' && aim && <ForecastStrip key={`${aim.target.q},${aim.target.r}`} aim={aim} view={view} />}
+      {bottom === 'air' && plane && <AirTray key={plane.id} plane={plane} view={view} />}
       {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}

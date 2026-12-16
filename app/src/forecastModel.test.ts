@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { forecastHeadline, forecastModel, forecastStrip, killHeals, targetTag } from './forecastModel';
+import { addCity, addUnit, arenaView } from './test/arenaView';
+import type { BattleForecast, PlayerView, UnitKind, UnitView } from './types';
+
+const base = { win: 0, loss: 0, winLabel: 'destroy it', unitLabel: 'Spearman', defName: 'Spearman', cityName: null, youLose: 37, theyLose: 23, ranged: false };
+
+describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
+  it('says both units survive and who takes more damage, never a bare verdict over 0% / 0%', () => {
+    const h = forecastHeadline(base);
+    expect(h).toMatchObject({ kind: 'survive', tone: 'even', tradeTone: 'bad', title: 'Both units survive' });
+    expect(h.detail).toBe('You take more damage: you lose 37 health, the Spearman 23.');
+    expect(forecastHeadline({ ...base, youLose: 10, theyLose: 30 })).toMatchObject({ tradeTone: 'good', detail: 'You deal more damage: the Spearman loses 30 health, you 10.' });
+    expect(forecastHeadline({ ...base, youLose: 20, theyLose: 20 }).detail).toBe('An even trade: you each lose 20 health.');
+  });
+
+  it('combat is exact (rules 103): the headline says what will happen', () => {
+    expect(forecastHeadline({ ...base, win: 100 }).title).toBe('You will destroy the Spearman');
+    expect(forecastHeadline({ ...base, loss: 100, youLose: 99, theyLose: 6 })).toMatchObject({ kind: 'loss', tone: 'bad', title: 'Your Spearman will be destroyed', detail: 'The Spearman loses only 6 health.' });
+    // Both destroyed: said plainly, and nothing advances.
+    expect(forecastHeadline({ ...base, win: 100, loss: 100 })).toMatchObject({ kind: 'loss', tone: 'bad', title: 'Both units will be destroyed',
+      detail: 'Your Spearman destroys the Spearman, and its counterattack destroys your Spearman.' });
+    // A visible Air Defence stops an air strike: nothing lands.
+    expect(forecastHeadline({ ...base, win: 100, youLose: 12, theyLose: 0, intercepted: true })).toMatchObject({ kind: 'survive', title: 'Air Defence stops the strike',
+      detail: 'Your Spearman loses 12 health; the Spearman takes no damage.' });
+  });
+
+  it('names the city when the attack is on one, and a shot that takes no damage says so', () => {
+    const city = { ...base, cityName: 'Lugano', defName: 'Lugano', winLabel: 'capture the city' };
+    expect(forecastHeadline({ ...city, win: 100 }).title).toBe('You will capture Lugano');
+    expect(forecastHeadline(city).title).toBe('Lugano holds this turn');
+    expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose 50 health, Lugano 20.');
+    expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses 31 health, you none.');
+  });
+});
+
+describe('killHeals: Spartan kill-heal forecast predicate (#495)', () => {
+  const unitOf = (kind: UnitKind): UnitView => ({ id: 1, owner: 0, kind, pos: { q: 0, r: 0 }, hp: 100, moves_left: 2, max_moves: 2, military: true } as UnitView);
+  const viewOf = (faction: 'Sparta' | 'India', disabled?: string[]): PlayerView => ({
+    players: [{ id: 0, faction }],
+    rule_experiments: disabled ? { faction_rules_off: disabled } : undefined,
+  } as unknown as PlayerView);
+  const militaryTarget = { defUnit: { military: true }, city: undefined } as Parameters<typeof killHeals>[2];
+  const healthyCity = { defUnit: { military: true }, city: { hp: 50 } } as Parameters<typeof killHeals>[2];
+
+  it('is true only for Spartan Melee infantry against military targets', () => {
+    for (const kind of ['Spearman', 'Phalangite', 'Pikeman', 'Rifleman', 'Infantry'] as const) {
+      expect(killHeals(viewOf('Sparta'), unitOf(kind), militaryTarget), kind).toBe(true);
+      expect(killHeals(viewOf('Sparta'), unitOf(kind), healthyCity), `${kind} vs city`).toBe(false);
+      expect(killHeals(viewOf('India'), unitOf(kind), militaryTarget), `India ${kind}`).toBe(false);
+    }
+  });
+
+  it('is false for non-Melee units (Archer, Horseman, Tank) and when sparta_kill_heal is ablated', () => {
+    for (const kind of ['Archer', 'Horseman', 'Knight', 'Tank', 'Artillery', 'Scout'] as const) {
+      expect(killHeals(viewOf('Sparta'), unitOf(kind), militaryTarget), kind).toBe(false);
+    }
+    expect(killHeals(viewOf('Sparta', ['sparta_kill_heal']), unitOf('Spearman'), militaryTarget)).toBe(false);
+  });
+});
+
+describe('the phone: target tags and the forecast strip read the same model as the desktop card (issue 2112)', () => {
+  const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
+    attacker_strength: { total: 48, parts: [] }, defender_strength: { total: 30, parts: [] }, win_chance: 0, loss_chance: 0,
+    expected_damage_to_attacker: 0, expected_damage_to_defender: 38, attacker_hp: 100, defender_hp: 100, ranged: true, ...over,
+  });
+
+  it('tags a hit with its damage, a kill in ink with ✕, a lost fight in red, and a stopped strike', async () => {
+    const v = await arenaView('Mongols');
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const foe = addUnit(v, 2, 'Spearman', { q: 8, r: 5 });
+    const m = (f: BattleForecast) => forecastModel(f, true, v, archer, foe.pos, []);
+    expect(targetTag(fight(), m(fight()))).toEqual({ text: '−38', tone: 'hit' });
+    const kill = fight({ win_chance: 100, expected_damage_to_defender: 44 });
+    expect(targetTag(kill, m(kill))).toEqual({ text: '−44 ✕', tone: 'kill' });
+    const lost = fight({ ranged: false, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 12 });
+    expect(targetTag(lost, forecastModel(lost, false, v, archer, foe.pos, []))).toEqual({ text: '−12', tone: 'loss' });
+    const met = fight({ air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
+    expect(targetTag(met, m(met)).tone).toBe('loss');
+    // Rules 141: an empty camp, or a city's last population, is destroyed.
+    expect(targetTag(fight({ bombard: { population: 0, population_lost: 0, destroys: false, camp: true } }), null)).toEqual({ text: '✕', tone: 'kill' });
+  });
+
+  it('tags a walled city by its Walls while the hit does not reach its health', async () => {
+    const v = await arenaView('Mongols');
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 });
+    const f = fight({ defender_hp: 200, expected_damage_to_defender: 28, walls: { tier: 1, covered: 0, percent: 100, hp: 200, max_hp: 200, expected_damage: 28, break_chance: 0 } });
+    expect(targetTag(f, forecastModel(f, true, v, archer, city.pos, []))).toEqual({ text: 'Walls −28', tone: 'hit' });
+    // Through the Walls, the tag is the health lost, the number on the strip's health bar.
+    const through = fight({ defender_hp: 200, expected_damage_to_defender: 222, walls: { tier: 1, covered: 0, percent: 100, hp: 100, max_hp: 200, expected_damage: 100, break_chance: 100 } });
+    expect(targetTag(through, forecastModel(through, true, v, archer, city.pos, []))).toEqual({ text: '−122', tone: 'hit' });
+  });
+
+  it('the strip gives both health lines, the Walls first at a city, the strengths and one order', async () => {
+    const v = await arenaView('Mongols');
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const foe = addUnit(v, 2, 'Spearman', { q: 8, r: 5 }, { hp: 41 });
+    const kill = fight({ win_chance: 100, expected_damage_to_defender: 44, defender_hp: 41 });
+    const s = forecastStrip(kill, forecastModel(kill, true, v, archer, foe.pos, []), { ranged: true });
+    expect(s).toMatchObject({ mark: 'win', tone: 'good', verb: 'Ranged Attack', strength: [48, 30] });
+    expect(s.you).toMatchObject({ hp: 100, after: 100, lost: false });
+    expect(s.them).toMatchObject({ hp: 41, lost: true, walls: null });
+    const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
+    const siege = fight({ defender_hp: 200, expected_damage_to_defender: 38, walls: { tier: 1, covered: 0, percent: 100, hp: 200, max_hp: 200, expected_damage: 38, break_chance: 0 } });
+    const c = forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true });
+    expect(c.them).toMatchObject({ name: 'Geneva', walls: { hp: 200, after: 162, max: 200 }, lost: false });
+    expect(forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true, air: true }).verb).toBe('Strike');
+  });
+
+  it('a melee route that lands on a later turn promises no fight, and its order only confirms the move', async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
+    const foe = addUnit(v, 2, 'Spearman', { q: 9, r: 5 });
+    const f = fight({ ranged: false });
+    const s = forecastStrip(f, forecastModel(f, false, v, spear, foe.pos, []), { ranged: false, reachTurns: 2 });
+    expect(s).toMatchObject({ mark: 'later', verb: 'Confirm', you: null, them: null, strength: null });
+    expect(s.line).toContain('next turn');
+  });
+});

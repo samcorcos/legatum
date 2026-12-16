@@ -42,6 +42,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 
 **Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the phone layout without `?mobile=1` still uses it. Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
 
+**Built so far (3b, 2026-12-16, issue 2112):** target tags (`map/targetTags.ts`), the forecast strip (`mobile/trays/ForecastStrip.tsx`) on a pure model both layouts import (`forecastModel.ts`), `AirTray` with strike aim and the target list (`mobile/trays/AirTray.tsx`, its choices shared with desktop in `airWing.ts::airChoices`), and aircraft promotion on `PromotionTray`; the shell no longer mounts `PromotionModal`, and the shell's forecast no longer uses the map's tile card. Still on older screens: `Why?` (the desktop card in a sheet), the air tray's More (the desktop `AirWing` card), targets at Peace (the tile card). The phone forecast sheet stays for the phone layout without `?mobile=1`.
+
 **Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
 
 ### 4. Bicycle: the turn

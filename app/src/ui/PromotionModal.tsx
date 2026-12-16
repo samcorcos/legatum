@@ -63,9 +63,8 @@ function isActiveOverlay(modal: HTMLElement | null): boolean {
   return true;
 }
 
-/** `airOnly`: the phone shell chooses land promotions on its promotion tray (mobile/trays/PromotionTray.tsx), so there
- * this card shows only aircraft, whose tray is not rebuilt yet. */
-export function PromotionModal({ airOnly = false }: { airOnly?: boolean } = {}) {
+/** The phone shell does not mount this card: it chooses perks on its promotion tray (mobile/trays/PromotionTray.tsx). */
+export function PromotionModal() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const observerActive = useGame((s) => s.observer.active);
@@ -87,9 +86,8 @@ export function PromotionModal({ airOnly = false }: { airOnly?: boolean } = {}) 
 
   // Land units, then based aircraft, in the order This Turn names them (promotionChoices.ts::readyPromotions).
   const unpicked = useMemo((): Promotable[] => {
-    const all = view ? readyPromotions(view, orders) : [];
-    return airOnly ? all.filter((p) => p.air) : all;
-  }, [view, orders, airOnly]);
+    return view ? readyPromotions(view, orders) : [];
+  }, [view, orders]);
 
   const freeTechsPending = !!view?.actions?.free_techs
     && !orders.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs');
