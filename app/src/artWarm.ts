@@ -90,7 +90,7 @@ export function warmTechTreeArt(view: PlayerView): void {
 /** Warm the pictures a peace or War plate may show after the game reaches the map (`phone`: the phone shell's plates). */
 export function warmDiplomacyArt(view: PlayerView, phone = false): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  // The desktop plates paint the empire's own era; the phone's plates the world's (`worldEra`). Both, when they differ.
+  // The desktop peace plate still paints the empire's own era; every other plate the world's (`worldEra`). Both, when they differ.
   const paintings = [eraArt((view.players.find((p) => p.id === view.me)?.era ?? 1) - 1), eraArt(worldEra(view))];
   const met = new Set(view.diplomacy.met ?? view.players.map((p) => p.team));
   // The painting fills the screen: warm the file the browser will pick, the 1920 px one past 1280 device pixels, or
