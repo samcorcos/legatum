@@ -33,7 +33,7 @@ The whole new shell, with everything not yet rebuilt opening today's phone dialo
 **Shows:** prototype screens `hud`, `hud-hold`, `hud-end`, `toast`, `unit`, `move` running on a phone.
 
 ### 2. Scooter: cities
-`CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
+`CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`, and the phone Cities and Army list the menu's Cities row opens. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
 
 **Shows:** `city`, `build`, `buytile`, `citypage`.
 

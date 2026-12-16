@@ -287,9 +287,31 @@ it('treats a blocked-only queue as a pending city decision until a valid build i
   expect(pendingDecisions(view, [])).toContainEqual(decision);
   city.population = 2;
   city.detail!.production_queue = [{ kind: 'Unit', unit: 'Spearman' }];
+  const spearman = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  spearman.buy_block = 'no_spawn_tile';
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no room for it` });
+  spearman.buy_block = undefined;
+  spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders.';
+  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no Iron to spare` });
+  // A queued item the city can no longer build is dropped at the end of the turn: the city needs a new choice.
+  city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];
+  expect(city.detail!.options.some((o) => o.item.kind === 'Building' && o.item.building === 'StockExchange')).toBe(false);
+  expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Stock Exchange: choose another build` });
   city.detail!.production_queue = [];
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `Choose what ${city.name} builds` });
+});
+
+it('leaves out a city whose queue starts by itself when the turn ends (#2045)', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const granary = city.detail!.options.find((o) => o.item.kind === 'Building' && !o.resource_blocker)!;
+  city.detail!.producing = null;
+  city.detail!.production_queue = [granary.item];
+  const mine = () => pendingDecisions(view, []).filter((d) => d.kind === 'city' && d.id === city.id);
+  // Nothing blocks the queued building: it is not a decision, and nothing says it can't start.
+  expect(mine()).toEqual([]);
+  // A lost wonder race still asks for the owner's choice, without calling the queue blocked.
+  city.detail!.wonder_lost = { turn: view.turn - 1, winner: 1, building: 'GrandCanal', production: 30, gold: 15 };
+  expect(mine()).toEqual([{ kind: 'city', id: city.id, label: `Choose what ${city.name} builds` }]);
 });
 
 it('names why a picked build was refused, so the Choose production prompt does not ignore the pick', () => {

@@ -9,8 +9,8 @@ import { hostedRoomId } from '../../net/hosting';
 import { listedRoomName } from '../../net/roomName';
 import { accountsEnabled, useAccount } from '../../platform/accounts';
 import { exportRetainedHistories } from '../../platform/archive';
-import { AUTOSAVE_SLOTS } from '../../platform/autosaveStore';
-import { useGame } from '../../store';
+import { listCampaignTurns } from '../../platform/autosaveStore';
+import { currentCampaign, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
 import { openGuide, pickSaveFile, saveGameToFile, saveHostedGameToFile } from '../legacy';
@@ -55,7 +55,26 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
   const [moreOpen, setMoreOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const disarm = useRef<number | undefined>(undefined);
+  const lastMore = useRef<HTMLLIElement>(null);
+  // The earliest turn Load an earlier turn can go back to, so its line says what is true in this game.
+  const [earliest, setEarliest] = useState<number | null | undefined>(undefined);
+  const turnNow = view?.turn;
   useEffect(() => () => window.clearTimeout(disarm.current), []);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
+  useEffect(() => {
+    if (kind !== 'wasm' || turnNow === undefined || turnNow < 2) return;
+    let live = true;
+    void listCampaignTurns(currentCampaign()).then((list) => {
+      const turns = list.map((t) => t.turn).filter((t) => t < turnNow);
+      if (live) setEarliest(turns.length ? Math.min(...turns) : null);
+    }).catch(() => { if (live) setEarliest(null); });
+    return () => { live = false; };
+  }, [kind, turnNow]);
+  useEffect(() => { if (moreOpen) lastMore.current?.scrollIntoView?.({ block: 'nearest' }); }, [moreOpen]);
   if (!view) return null;
 
   const s = useGame.getState;
@@ -77,17 +96,17 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
     switch (id) {
       case 'settings': return <Row key={id} testid="menu-settings" icon={line('settings')} label="Settings" sub="Sound, advisor, display" onTap={dialog('settings')} />;
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
-      case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to play" sub="The rulebook" onTap={go(openGuide)} />;
+      case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
       case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" onTap={go(() => s().set({ techOpen: true }))} />;
       case 'cities': return <Row key={id} testid="menu-cities" icon={<Icon name="city" size={20} />} label="Cities" sub="Your cities and army" value={cities} onTap={go(() => s().set({ citiesOpen: true }))} />;
-      case 'earlier': return <Row key={id} testid="menu-earlier" icon={line('earlier')} label="Load an earlier turn" sub={`Go back up to ${AUTOSAVE_SLOTS} turns`} onTap={dialog('earlier')} />;
-      case 'save': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" sub="Keep a copy of this game" onTap={go(saveGameToFile)} />;
+      case 'earlier': return <Row key={id} testid="menu-earlier" icon={line('earlier')} label="Load an earlier turn" sub={earliest === undefined ? null : earliest === null ? 'None saved yet' : `Back as far as turn ${earliest}`} onTap={dialog('earlier')} />;
+      case 'save': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" onTap={go(saveGameToFile)} />;
       case 'saveHosted': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" sub="To host this game again later" onTap={go(() => void saveHostedGameToFile())} />;
       case 'listed': return <li key={id}><div className="m-row" data-testid="menu-listed">
         <span className="m-row-art m-emblem">{line('listed')}</span>
-        <span className="m-row-text"><span className="m-row-line">Listed as <b>“{listed}”</b></span><small>Its name in the game list</small></span>
+        <span className="m-row-text"><span className="m-row-line">Listed as <b>“{listed}”</b></span><small>The name players see in the game list</small></span>
       </div></li>;
-      case 'more': return <li key={id} className="m-menu-more">
+      case 'more': return <li key={id} className="m-menu-more" ref={lastMore}>
         <ul className="m-rows">
           <Row icon={line('more')} className="quiet" testid="menu-more" label="More" expanded={moreOpen}
             sub={moreOpen || !more.length ? null : more.map((m) => moreLabel[m]).join(', ')} onTap={() => setMoreOpen(!moreOpen)} />
@@ -97,7 +116,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
               ? go(() => pickSaveFile((save) => s().loadSave(save, true), (msg) => s().set({ error: `${msg} Your current game is unchanged.` })))
               : go(() => void exportRetainedHistories(s().client?.archive?.()).catch(fail))} />)}
         </ul>
-        {moreOpen && (hash || kind === 'remote') && <p className="m-menu-state">{kind === 'remote' && 'Online player'}{kind === 'remote' && hash && ' · '}{hash && <span className="mono">state {hash.slice(0, 10)}…</span>}</p>}
+        {moreOpen && (hash || kind === 'remote') && <p className="m-menu-state">{kind === 'remote' && 'Online game'}{kind === 'remote' && hash && ' · '}{hash && <span className="mono">Check code {hash.slice(0, 10)}…</span>}</p>}
       </li>;
       case 'exit': return <Row key={id} testid="menu-exit" className="quiet" icon={line('exit')} label="Exit to title" onTap={go(() => s().goto('title'))} />;
       case 'leave': return <Row key={id} testid="menu-leave" className="quiet" icon={line('exit')} label="Leave the game" sub="Frees your seat" onTap={go(() => s().leaveOnline())} />;
