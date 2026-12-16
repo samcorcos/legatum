@@ -30,7 +30,8 @@ function useTurn(view: PlayerView) {
   const report = useGame((s) => s.report);
   // An eliminated seat never gets the frame (GameScreen keeps observers on the older layout).
   const decisions = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
-  // The turn block names what Return opens: the store's own rule, so the label and the press agree.
+  // The turn block names what a click on it opens: the store's own rule (`nextStep`). The Return key still walks the
+  // whole list, so it can differ when this label wraps (issue 2076).
   const { next, wrap } = nextStep(decisions, selection, view);
   const words = (d: PendingDecision) => nextWords(view, d, undefined);
   return { seat, decisions, next, wrap, words };
