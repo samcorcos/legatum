@@ -29,9 +29,10 @@ for (const name of ['iPhone SE', 'iPhone 13'] as const) test.describe(name, () =
     const goldFigure = await box('.topbar .gold-stat b'), count = await tomb.boundingBox(), science = await box('.topbar .science-stat');
     expect(count!.x, 'tomb count starts after the Gold figure').toBeGreaterThanOrEqual(goldFigure.x + goldFigure.width);
     expect(count!.x + count!.width, 'tomb count ends before Science').toBeLessThanOrEqual(science.x);
-    // Research keeps room for its label: the bar's cells fit without overflowing one another.
+    await expect(page.locator('.topbar .phone-vp-pill')).toBeVisible();
+    expect((await box('.topbar .phone-vp-pill')).height).toBeGreaterThanOrEqual(44);
     // Every cell keeps its content: nothing in the bar overflows into a neighbour.
-    for (const cell of ['.gold-stat', '.tomb-stat', '.science-stat', '.research-slot']) {
+    for (const cell of ['.gold-stat', '.tomb-stat', '.science-stat', '.research-slot', '.phone-vp-pill']) {
       expect(await page.locator(`.topbar ${cell}`).first().evaluate((e) => e.scrollWidth - e.clientWidth), `${cell} fits its cell`).toBeLessThanOrEqual(1);
     }
     expect((await box('.topbar .gold-stat')).x, 'Gold cell starts on screen').toBeGreaterThanOrEqual(0);
