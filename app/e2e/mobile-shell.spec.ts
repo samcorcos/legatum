@@ -28,7 +28,7 @@ const clearMap = (page: Page) => page.evaluate((selector) => {
 const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; });
 async function startTurnOne(page: Page) {
   await page.goto('/?client=wasm&mobile=1');
-  await page.getByRole('button', { name: /^Single Player/ }).tap();
+  await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });

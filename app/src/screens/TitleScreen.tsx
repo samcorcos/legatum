@@ -1,6 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data';
 import type { Faction } from '../types';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { accountsEnabled, getKnownCloudRevision, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
@@ -25,7 +25,6 @@ import { useSiteBuilds } from '../ui/useSiteBuilds';
 import { OpenGamesList } from '../ui/OpenGamesList';
 import { MIN_SEATS } from '../lobby';
 import { MAX_PLAYERS } from '../gameSetup';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { touchHaptic } from '../feel/haptics';
 import { slowEngineNotice, useEngineRunsSlow } from '../platform/slowEngine';
 
@@ -43,8 +42,14 @@ let launchHandled = false;
 /** The title's arrival plays once per launch; coming back to it from another screen is a plain fade. */
 let titleArrived = false;
 
-/** Main menu: Single Player, online Multiplayer, Continue, Load Game. */
-export function TitleScreen() {
+// The phone-native pages the title opens (mobile/): loaded when first opened, never with the title.
+const SettingsPage = lazy(() => import('../mobile/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').then((m) => ({ default: m.MultiplayerHome })));
+
+/** Main menu: Single Player, online Multiplayer, Continue, Load Game. `phone`: a phone-sized window (App.tsx asks).
+ * `native`: the phone-native layer is on (mobile/flag.ts): the same title with the spec's changes (02-spec.md,
+ * section 14): New game, Multiplayer and How to play as rows, sign-in in Settings, and the phone pages behind them. */
+export function TitleScreen({ phone = false, native = false }: { phone?: boolean; native?: boolean }) {
   const [menu, setMenu] = useState<'main' | 'multi'>(() => {
     const launch = pageLaunch();
     return launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main';
@@ -55,7 +60,6 @@ export function TitleScreen() {
   const note = browserNote();
   // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
   // gear in the corner, as in a native game.
-  const phone = usePhoneLayout();
   const [first] = useState(() => !titleArrived);
   useEffect(() => { titleArrived = true; }, []);
   // On a phone the menu reaches the foot, so a browser note follows it in the scroll, never over a row.
@@ -64,6 +68,9 @@ export function TitleScreen() {
     {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
     {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
   </div>;
+  if (native && menu === 'multi') {
+    return <Suspense fallback={null}><MultiplayerHome hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} pickSave={(onSave, onError) => void pickSaveFile(onSave, onError)} /></Suspense>;
+  }
   return (
     // One haptic per menu press, haptic only (menu taps make no sound): the primary action lands firmer than a row.
     <div className={`title-screen${menu === 'main' ? ' title-main' : ''}${first ? ' title-first' : ''}`} onClickCapture={(e) => {
@@ -84,14 +91,15 @@ export function TitleScreen() {
         </h1>
         <div className="title-menu">
           {menu === 'main'
-            ? <MainMenu onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
-            : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
+            ? <MainMenu phone={phone} native={native} onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
+            : <MultiplayerMenu phone={phone} hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
-      {menu === 'main' && accountsEnabled() && <AccountButton phone={phone} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
-      {phone && menu === 'main' && <Settings gear />}
+      {/* Sign-in lives in Settings on the phone-native title (02-spec.md, decision 5). */}
+      {menu === 'main' && accountsEnabled() && !native && <AccountButton phone={phone} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
+      {phone && menu === 'main' && <Settings gear native={native} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
     </div>
   );
 }
@@ -133,8 +141,7 @@ function ResumeButton() {
   );
 }
 
-function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
-  const phone = usePhoneLayout();
+function MainMenu({ phone, native, onMultiplayer, onHostSave }: { phone: boolean; native: boolean; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
@@ -318,20 +325,20 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
       <div className="title-actions">
         <ResumeButton />
         {continuePrimary && continueButton}
+        {/* Phone-native: the doors are serif rows with no second line; a line stays only where it says something new. */}
         <button className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
-          Single Player
-          <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>
+          {native ? 'New game' : 'Single Player'}
+          {(!native || behind) && <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>}
         </button>
         <button className="btn big" disabled={!online?.relay} onClick={openMultiplayer}>
           Multiplayer
-          <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>
-
+          {(!native || !online?.relay) && <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>}
         </button>
         {!continuePrimary && continueButton}
-        <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
+        {!native && <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
           Load Game…
-        </button>
-        <button className="btn big quiet" onClick={openGuide}>How to Play</button>
+        </button>}
+        <button className="btn big quiet" onClick={openGuide}>{native ? 'How to play' : 'How to Play'}</button>
         {!phone && <Settings />}
       </div>
       {uploadsGames() && !isAstraPlaytestPage() && (
@@ -344,7 +351,7 @@ function MainMenu({ onMultiplayer, onHostSave }: { onMultiplayer: () => void; on
   );
 }
 
-function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBack: () => void }) {
+function MultiplayerMenu({ phone, hostSave, onBack }: { phone: boolean; hostSave: SaveFile | null; onBack: () => void }) {
   const views = useGame((s) => s.views);
   const goto = useGame((s) => s.goto);
   const error = useGame((s) => s.error);
@@ -373,7 +380,6 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   // Join is the way on.
   // A phone shows one door above the other, so it always marks one: the first listed game's own Join when one can be
   // joined, else Host. With games listed, the door's own button is a quiet "See all hosted games" link.
-  const phone = usePhoneLayout();
   const phoneDefault = phone && !views && !busy && !savePrimary && !hostPrimary && !hostCannotRetry && !hostSave;
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
   const leadJoin = phoneDefault && joinable > 0;
@@ -546,8 +552,9 @@ function DoorHead({ id, kind, title, lede }: { id: string; kind: 'host' | 'join'
 
 /** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
  * top corner, clear of the menu. */
-function Settings({ gear = false }: { gear?: boolean }) {
+function Settings({ gear = false, native = false, onHostSave }: { gear?: boolean; native?: boolean; onHostSave?: (save: SaveFile) => void }) {
   const [open, setOpen] = useState(false);
+  const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(false);
@@ -559,7 +566,10 @@ function Settings({ gear = false }: { gear?: boolean }) {
         <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
           <GearIcon />
         </button>
-        {open && <SettingsDialog onClose={close} />}
+        {open && !native && <SettingsDialog onClose={close} />}
+        {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
+        {open && native && <Suspense fallback={null}><SettingsPage onClose={close} onAccount={() => setAccount(true)} /></Suspense>}
+        {account && <AccountDialog onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} />}
       </>
     );
   }

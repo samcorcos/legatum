@@ -1,0 +1,94 @@
+/* Page, Switch and Slider (kit/Page.tsx): full-screen paper pages for the phone, before the map and over it.
+   tokens.css colours only; no width media queries (the 320 px floor uses container queries on the page). */
+.m-page {
+  --m-paper: var(--tip-bg);
+  --m-float: 0 2px 6px color-mix(in srgb, var(--ink) 35%, transparent);
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; container-type: inline-size;
+  background: var(--panel); color: var(--ink); font: 500 14px/1.35 var(--sans);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+dialog.m-page { width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; }
+dialog.m-page::backdrop { background: var(--panel); }
+.m-page button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.m-nav { flex: none; height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 4px; }
+.m-nav h1 { flex: 1 1 auto; min-width: 0; margin: 0; font: 600 26px/1.05 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-nav-side { flex: none; max-width: 40%; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root .m-back { flex: none; width: 44px; height: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.m-page-body { flex: 1 1 auto; min-height: 0; padding: 0 16px 16px; overflow: hidden; position: relative; }
+.m-page-body.scroll { overflow-y: auto; overscroll-behavior: contain; }
+.m-dock { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--rule); background: var(--panel); }
+.m-dock-row { display: flex; gap: 8px; align-items: center; }
+.m-dock-note { margin: 0; font-size: 13px; line-height: 1.3; color: var(--ink-2); text-align: center; }
+.m-dock-note.bad { color: var(--bad); font-weight: 600; }
+/* The page's one filled button: 50 px, serif. */
+:root .m-page .m-go { width: 100%; min-height: 50px; height: auto; padding: 4px 18px; border-radius: 25px; border: 1px solid var(--primary-bg); background: var(--primary-bg); color: var(--primary-ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; font: 600 21px/1.1 var(--display); cursor: pointer; }
+.m-go small { font: 500 12.5px/1.25 var(--sans); color: var(--primary-sub); }
+.m-go.armed { background: var(--accent); border-color: var(--accent); color: var(--spend-ink); }
+.m-go.armed small { color: var(--spend-ink); }
+:root .m-page .m-go:disabled { background: var(--panel-3); border-color: var(--rule-2); color: var(--ink-2); cursor: default; }
+.m-go:disabled small { color: var(--ink-2); }
+/* A quiet button the width of the dock (Host a game when a game to join leads). */
+:root .m-page .m-go.quiet { background: var(--m-paper); color: var(--ink); border-color: var(--ink); }
+.m-go.quiet small { color: var(--ink-2); }
+
+/* Sections and rows on a page */
+.m-page .m-sec { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 2px; font: 600 19px/1.2 var(--display); color: var(--ink); }
+.m-page .m-sec:first-child { margin-top: 4px; }
+.m-sec small { font: 500 12.5px var(--sans); color: var(--ink-2); }
+.m-sec .m-grow { flex: 1; }
+.m-page .m-rows { border-bottom: 1px solid var(--rule); }
+.m-page .m-row { min-height: 52px; font-size: 15px; }
+.m-row-text small { white-space: normal; }
+.m-row .m-chev { margin-left: 4px; }
+.m-foot-line { margin: 14px 0 0; font-size: 12px; color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
+.m-status { margin: 0; font-size: 13px; color: var(--good); font-weight: 600; }
+.m-alert { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 12px; color: var(--bad); font-size: 13.5px; line-height: 1.35; background: var(--m-paper); }
+.m-alert.info { border-color: var(--rule-2); color: var(--ink-2); }
+
+/* Switch: 44 × 26, ink when on. The row around it is the 52 px target. */
+.m-switch-row { text-align: left; }
+.m-switch { position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--ink); background: var(--panel-3); }
+.m-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink-2); }
+.m-switch.on { background: var(--ink); }
+.m-switch.on::after { left: 20px; background: var(--panel); }
+.m-switch-row:disabled .m-switch { border-color: var(--rule-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .m-switch, .m-switch::after { transition: background-color 120ms ease-out, left 120ms ease-out; }
+}
+
+/* Slider: a 4 px ink track with a paper thumb, 44 px tall to touch. */
+.m-slider-row { cursor: default; }
+.m-slider-row.off .m-row-line { color: var(--ink-2); }
+.m-slider { position: relative; flex: none; width: min(150px, 46cqw); height: 44px; display: flex; align-items: center; }
+.m-slider::before, .m-slider::after { content: ''; position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; pointer-events: none; }
+.m-slider::before { right: 0; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule); }
+.m-slider::after { width: var(--v); background: var(--ink); }
+.m-slider-row.off .m-slider::after { background: var(--rule-2); }
+:root .m-slider input { position: relative; z-index: 1; width: 100%; height: 44px; min-height: 44px; margin: 0; padding: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.m-slider input::-webkit-slider-runnable-track { height: 44px; background: none; }
+.m-slider input::-moz-range-track { height: 4px; background: none; }
+.m-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: 10px; border-radius: 50%; border: 1px solid var(--ink); background: var(--tip-bg); box-shadow: var(--m-float); }
+.m-slider input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink); background: var(--tip-bg); box-shadow: var(--m-float); }
+.m-slider input:disabled { cursor: default; }
+.m-slider input:disabled::-webkit-slider-thumb { border-color: var(--rule-2); box-shadow: none; }
+.m-slider input:focus-visible { outline: none; }
+.m-slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+
+/* Portraits: round, ink edge. A random people is a dashed ?. */
+.m-portrait { display: block; flex: none; border-radius: 50%; object-fit: cover; object-position: top; background: var(--panel-3); box-shadow: 0 0 0 1px var(--ink); }
+.m-portrait.m-q { width: var(--s); height: var(--s); display: grid; place-items: center; box-shadow: none; border: 1.5px dashed var(--rule-2); background: none; color: var(--ink-2); font: 600 22px/1 var(--display); box-sizing: border-box; }
+
+/* A text field on a phone is 16 px: smaller makes iOS zoom the page on focus. */
+.m-field { display: flex; gap: 8px; align-items: center; }
+:root .m-input { flex: 1 1 auto; min-width: 0; height: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule-2); border-radius: 22px; background: var(--tip-bg); color: var(--ink); font: 500 16px var(--sans); }
+.m-input:focus { outline: none; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.m-input[aria-invalid='true'] { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.m-input::placeholder { color: var(--muted); }
+.m-hint { margin: 4px 2px 0; font-size: 12.5px; color: var(--ink-2); }
+.m-hint.bad { color: var(--bad); font-weight: 600; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .m-page.push { animation: m-push 240ms ease-out; }
+  @keyframes m-push { from { transform: translateX(24px); opacity: 0; } }
+}
