@@ -2612,7 +2612,10 @@ mod tests {
             .forecast_json_with_promotions(0, mine.id.0, q, r, "Melee", None, Some(&wars))
             .unwrap();
         let f: Value = serde_json::from_str(&declared).unwrap();
-        assert!(f["expected_damage_to_defender"].as_i64().unwrap() > 0, "{declared}");
+        assert!(
+            f["expected_damage_to_defender"].as_i64().unwrap() > 0,
+            "{declared}"
+        );
     }
 
     /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old
