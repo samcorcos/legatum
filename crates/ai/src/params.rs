@@ -897,7 +897,7 @@ pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(90, 78, 98, 100, 68);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
 /// Hard Athens base knobs (#1115/#2064; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(95, 65, 100, 100, 35);
+pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(95, 60, 100, 100, 18);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
@@ -1129,34 +1129,31 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
 /// Hard Athens zero-based replacement table (#1866, #1160): replaces the 47 legacy
 /// `BUILTIN_FACTION_DECISIONS` overrides for Hard Athens only (Easy/Normal unchanged).
 const BUILTIN_HARD_ATHENS_DECISIONS: &[(&str, i32)] = &[
-    ("army_war_extra", 4),
+    ("army_war_extra", 2),
     ("capital_keep", 1),
     ("era_entry_percent", 45),
     ("escort_home_distance", 0),
-    ("feudalism_bias", 140),
-    ("greece_captive_defend", 150),
-    ("industry_tech_bonus", 150),
+    ("greece_captive_defend", 200),
     ("peace_credibility", 450),
-    ("production_building_percent", 125),
+    ("production_building_percent", 130),
     ("production_settler_percent", 140),
     ("recover_hp", 55),
-    ("research_economy_percent", 115),
-    ("research_science_percent", 125),
+    ("research_economy_percent", 120),
+    ("research_science_percent", 130),
     ("ruin_bonus", 80),
     ("scout_priority_bonus", 150),
     ("scribe_bias", 140),
-    ("second_front_temperament", -50),
+    ("second_front_temperament", -80),
     ("settler_chain_priority", 1500),
     ("settler_min_site_score", 40),
     ("settler_open_cities", 6),
     ("settler_priority", 400),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 280),
-    ("target_wall_cost", 180),
-    ("unit_preservation", 140),
+    ("surplus_purchase_percent", 260),
+    ("unit_preservation", 150),
     ("veteran_value_percent", 50),
-    ("walls_near_enemy_bonus", 220),
-    ("war_siege", 250),
+    ("walls_near_enemy_bonus", 260),
+    ("war_siege", 220),
 ];
 
 impl DecisionParams {
