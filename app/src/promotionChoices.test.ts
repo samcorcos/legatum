@@ -26,11 +26,11 @@ describe('promotion tiers and naming', () => {
     expect(promotionNamesUnit({ promotions: [], name: null })).toBe(false);
   });
 
-  it('says which promotion of how many in a quiet line, and what the last one brings', () => {
-    expect(promotionNote({ promotions: [], air: false })).toBe(`1 of ${MAX_VETERAN_TIERS} · free, it still acts this turn`);
-    expect(promotionNote({ promotions: [], air: true })).toBe(`1 of ${MAX_VETERAN_TIERS} · free, it still flies this turn`);
+  it('says it is free in one quiet line, and what the last one brings', () => {
+    expect(promotionNote({ promotions: [], air: false })).toBe('Free: it still acts. Kept when it upgrades.');
+    expect(promotionNote({ promotions: [], air: true })).toBe('Free: it still flies. Kept when it upgrades.');
     const last = { promotions: Array.from({ length: MAX_VETERAN_TIERS - 1 }, () => 'Bulwark' as const), name: null };
-    expect(promotionNote({ ...last, air: false })).toBe('The last one: it names the unit after its battles');
+    expect(promotionNote({ ...last, air: false })).toBe('Free: it still acts. The unit earns a name.');
     // No tracked capitals and no "Tier" kicker on a phone.
     expect(promotionNote({ promotions: [], air: false })).not.toMatch(/Tier|[A-Z]{2}/);
   });

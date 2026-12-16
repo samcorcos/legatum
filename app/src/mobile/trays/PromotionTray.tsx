@@ -1,7 +1,7 @@
 // The promotion tray (docs/design/phone-native/02-spec.md, section 7, Promotion): while a selected unit has a perk to
 // choose, the unit tray becomes the choice, never a dialog over the map. The miniature stays, two perk cards sit side
-// by side, a tap selects one (marked in ink), a second tap on it or Choose takes it. × or a tap on the map puts it off
-// for the turn; the Promote orb, This turn's row and Next bring it back. Nothing else is blocked.
+// by side, a tap selects one (marked in ink, with Choose inside it), a second tap on it or Choose takes it. × or a tap
+// on the map puts it off for the turn; the Promote orb, This turn's row and Next bring it back. Nothing else is blocked.
 import { useEffect, useState } from 'react';
 import { promoteUnit } from '../../commands';
 import { feel } from '../../feel';
@@ -67,25 +67,27 @@ export function PromotionTray({ unit, view }: { unit: UnitView; view: PlayerView
     <section className="m-fl m-tray m-promo" data-testid="promotion-tray" data-advisor-target="promote" aria-label={title}>
       {art && <img className="m-mini" src={art} alt="" width={76} height={76} draggable={false} />}
       <div className={`m-th${art ? ' art' : ''}`}>
-        <h2>{title}</h2>
+        {/* "Promote Mechanised Infantry" cannot fit one line at 320: a long name stands alone, the cards say the rest. */}
+        <h2>{title.length > 20 ? m.fromLabel : title}</h2>
         <span className="m-grow" />
         <button type="button" className="m-x" aria-label="Close promotion" data-testid="promo-tray-close" onClick={() => putOff(view)}><Icon name="ui-cross" size={16} /></button>
       </div>
-      <p className={`m-promo-note${art ? ' art' : ''}`} data-testid="promo-tray-note">{promotionNote({ ...unit, air: false })}</p>
+      {/* The picked card carries Choose, the tray's one filled button; the others only say how to pick. */}
       <div className="m-perks" role="group" aria-label="Perks">
         {choices.map((perk) => (
-          <button key={perk} type="button" className={`m-perk${picked === perk ? ' on' : ''}`} aria-pressed={picked === perk}
-            data-testid={`promo-choice-${perk}`} onClick={() => tap(perk)}>
-            <b>{perkName(perk)}</b>
-            <span>{perkSummary(perk)}</span>
-          </button>
+          <div key={perk} className={`m-perk${picked === perk ? ' on' : ''}`}>
+            <button type="button" className="m-perk-pick" aria-pressed={picked === perk} data-testid={`promo-choice-${perk}`} onClick={() => tap(perk)}>
+              <b>{picked === perk && <Icon name="ui-check" size={15} />}{perkName(perk)}</b>
+              <span>{perkSummary(perk)}</span>
+              {picked !== perk && <small className="m-perk-hint" aria-hidden="true">Tap to pick</small>}
+            </button>
+            {picked === perk && <button type="button" className="m-btn pri" data-primary-action data-testid="promo-choose" disabled={view.finished}
+              onClick={() => choose(perk)}>Choose</button>}
+          </div>
         ))}
       </div>
-      <div className="m-promo-foot">
-        <span className="m-mut">Kept when it upgrades</span>
-        <button type="button" className="m-btn pri" data-primary-action={picked ? true : undefined} data-testid="promo-choose" disabled={!picked || view.finished}
-          onClick={() => { if (picked) choose(picked); }}>Choose</button>
-      </div>
+      {/* Under the cards, the full width: beside the miniature it would not fit one line at 320. */}
+      <p className="m-promo-note" data-testid="promo-tray-note">{promotionNote({ ...unit, air: false })}</p>
     </section>
   );
 }

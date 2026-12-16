@@ -1,13 +1,13 @@
 // A unit's orders as the tray's orbs (docs/design/phone-native/02-spec.md, section 7), ranked so the five that fit a
 // 320 px tray are the ones that matter now. The unit page (pages/UnitPage.tsx) asks the same list for what did not fit.
 import { cancelSelected, disbandSelected, foundCitySelected, healSelected, pillageSelected, siegeSelected, skipSelected, sleepSelected,
-  toggleAutoExploreSelected, toggleAutoFireSelected, toggleRangedMode, upgradeSelected } from '../../commands';
+  toggleAutoExploreSelected, toggleAutoFireSelected, toggleMoveSelected, toggleRangedMode, upgradeSelected } from '../../commands';
 import { setCampaign } from '../../campaigns';
-import { canAutoExplore } from '../../data';
+import { attacksInMelee, canAutoExplore } from '../../data';
 import { clearRetire } from '../../goalActions';
 import { hexEq } from '../../hex';
 import { useGame } from '../../store';
-import type { PlayerView, UnitView } from '../../types';
+import type { PlayerView, UnitKind, UnitView } from '../../types';
 import type { useUnitCard } from '../../ui/unitCardModel';
 
 export interface Orb {
@@ -29,18 +29,23 @@ export function shortBlocker(why: string): string {
   const needs = /^Needs ([^(.]+?)\s*(\(|\.|$)/.exec(why);
   if (needs) return `Needs ${needs[1]}`;
   const spare = /^No (\w+) to spare/.exec(why);
-  if (spare) return `No ${spare[1]} spare`;
+  if (spare) return `No spare ${spare[1]}`;
   if (/territory/i.test(why)) return 'Not in your land';
   if (/own city/i.test(why)) return 'Not in a city';
   return 'Not now';
 }
 
-/** The orbs the tray shows (the last is More's place) and the ones that did not fit. A queued order's Cancel and a
- * red Disband always stay on the tray: they are about what this unit is already doing. */
+/** Orbs that never leave the tray, most needed first: a queued order's Cancel and a red Disband (about what this unit
+ * is already doing), then the idle orders every unit is asked for, Fortify or Sleep and Skip turn. */
+const KEEP = (o: Orb) => (o.key === 'cancel' ? 0 : o.danger ? 1 : o.key === 'rest' ? 2 : o.key === 'skip' ? 3 : -1);
+
+/** The orbs the tray shows (the last is More's place) and the ones that did not fit. The kept orbs stay; the rest
+ * fill the room in the list's order, so the situational orders at its end (Pillage, Explore, Auto-fire, Campaign,
+ * Retire, a dashed Upgrade or Siege) are the first to go to the unit page. */
 export function splitOrbs(orbs: Orb[], max = MAX_ORBS): { shown: Orb[]; rest: Orb[] } {
   const room = max - 1;
-  const keep = (o: Orb) => o.key === 'cancel' || o.danger;
-  const kept = orbs.filter(keep).slice(0, room);
+  const keep = (o: Orb) => KEEP(o) >= 0;
+  const kept = orbs.filter(keep).sort((a, b) => KEEP(a) - KEEP(b)).slice(0, room);
   const shown = orbs.filter((o) => !keep(o)).slice(0, room - kept.length);
   const inShown = new Set([...shown, ...kept]);
   return { shown: orbs.filter((o) => inShown.has(o)), rest: orbs.filter((o) => !inShown.has(o)) };
@@ -60,7 +65,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
   } else if (m.campaignCity !== null) {
     // A campaign member takes its orders from the campaign; a waiting promotion is a free choice and stays.
     if (m.lead === 'promote') orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', onClick: openPromotion, primary: true });
-    orbs.push({ key: 'campaign', label: 'Leave campaign', icon: 'mark-campaign', onClick: () => leaveCampaign(unit.id) });
+    orbs.push({ key: 'campaign', label: 'Leave campaign', sub: m.campaignName ?? undefined, icon: 'mark-campaign', onClick: () => leaveCampaign(unit.id) });
   } else {
     const upgrade = m.upgrade, upgradeQueued = pending?.type === 'UpgradeUnit';
     const siegeQueued = pending?.type === 'UpgradeSiege';
@@ -69,7 +74,9 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
     if (m.canShoot && !pending) orbs.push({ key: 'ranged', label: 'Shoot', icon: 'unit-archer', onClick: toggleRangedMode });
     if (upgrade && (!upgrade.blocker || upgradeQueued)) orbs.push({ key: 'upgrade', label: 'Upgrade', icon: 'ui-trend-up', onClick: upgradeSelected, on: upgradeQueued,
       sub: upgrade.cost ? `${upgrade.cost} Gold` : undefined });
-    if (unit.siege_offer && (!m.siegeBlocked || siegeQueued)) orbs.push({ key: 'siege', label: 'Siege', icon: 'ui-siege', onClick: siegeSelected, on: siegeQueued });
+    if (unit.siege_offer && (!m.siegeBlocked || siegeQueued)) orbs.push({ key: 'siege', label: 'Siege', icon: 'ui-siege', onClick: siegeSelected, on: siegeQueued,
+      sub: unit.siege_offer.price.total ? `${unit.siege_offer.price.total} Gold` : undefined });
+    if (m.healOffered) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', onClick: healSelected, on: m.standing === 'Heal', disabled: !!m.healBlocked && m.standing !== 'Heal', why: m.healBlocked ? 'Not here' : null });
     if (m.canFound) orbs.push({ key: 'found', label: m.foundLabel, icon: 'mark-found', onClick: foundCitySelected, on: pending?.type === 'FoundCity', disabled: !!m.foundBlocked, why: m.foundBlocked?.replace(/\.$/, '') });
     if (unit.pillage && !m.locked) orbs.push({ key: 'pillage', label: 'Pillage', icon: 'ui-trend-down', onClick: pillageSelected, on: pending?.type === 'Pillage', sub: pillageGain(unit) });
     if (canAutoExplore(unit.kind) && !m.locked) orbs.push({ key: 'explore', label: m.exploring ? 'Stop exploring' : 'Explore', icon: 'unit-scout', onClick: toggleAutoExploreSelected, on: m.exploring });
@@ -77,13 +84,12 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       const firing = m.standing === 'AutoFire' || (pending?.type === 'SetAutoFire' && pending.enabled);
       orbs.push({ key: 'autoFire', label: firing ? 'Stop auto-fire' : 'Auto-fire', icon: 'mark-autofire', onClick: toggleAutoFireSelected, on: firing });
     }
-    if (m.joinCampaign) { const join = m.joinCampaign; orbs.push({ key: 'campaign', label: 'Campaign', icon: 'mark-campaign', onClick: join.run }); }
-    if (m.healOffered) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', onClick: healSelected, on: m.standing === 'Heal', disabled: !!m.healBlocked && m.standing !== 'Heal', why: m.healBlocked ? 'Not here' : null });
+    if (m.joinCampaign) { const join = m.joinCampaign; orbs.push({ key: 'campaign', label: 'Join', sub: join.city, icon: 'mark-campaign', onClick: join.run }); }
     if (!m.canFound) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
     orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', onClick: skipSelected, on: pending?.type === 'SkipUnit' });
     if (m.veteran) {
       const retiring = m.retiring, blocker = m.veteran.blocker;
-      orbs.push({ key: 'retire', label: retiring ? 'Stay' : 'Retire', icon: 'building-agoge', on: retiring, disabled: !!blocker && !retiring, why: blocker && !retiring ? 'Needs an Agoge' : null,
+      orbs.push({ key: 'retire', label: retiring ? "Don't retire" : 'Retire', icon: 'building-agoge', on: retiring, disabled: !!blocker && !retiring, why: blocker && !retiring ? 'Needs an Agoge' : null,
         onClick: () => (retiring ? useGame.getState().editOrders((o) => clearRetire(o, unit.id)) : useGame.getState().set({ goalDialog: 'RetireVeteran', goalDialogUnit: unit.id })) });
     }
     // An upgrade or Siege that cannot be bought now is dashed with its reason, last: it is not an order yet.
@@ -97,6 +103,16 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
   if ((bankruptcyTarget(m, unit, view) || disbanding) && !m.locked) orbs.unshift({ key: 'disband', label: 'Disband', icon: 'ui-cross', onClick: () => disbandSelected(false), on: disbanding, danger: true });
   if (pending) orbs.push({ key: 'cancel', label: 'Cancel order', icon: 'ui-cross', onClick: cancelSelected });
   return orbs;
+}
+
+/**
+ * Move, for the unit page only: on the tray the tiles a unit can reach are the control, so it is never an orb there.
+ * The page offers it for a player who looks for the word (and for the advisor's step onto a tile that holds your own
+ * unit, where a tap would select that unit). It sets the map aiming, and aiming closes the page (MobileShell).
+ */
+export function moveOrb(m: Card, unit: UnitView): Orb | null {
+  if (!m.mine || m.over || m.locked || m.doomed || m.campaignCity !== null) return null;
+  return { key: 'move', label: unit.military && attacksInMelee(unit.kind as UnitKind) ? 'Move or attack' : 'Move', icon: 'mark-move', onClick: toggleMoveSelected };
 }
 
 /** This is the unit the game disbands when next turn's Gold runs out (02-spec.md, section 7, Bankruptcy). */
