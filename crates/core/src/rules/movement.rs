@@ -3490,8 +3490,9 @@ mod tests {
             data::CAPTURE_RESISTANCE_TURNS,
             "resistance as for any capture"
         );
-        // A Celts attacker razes it instead.
+        // A Celts attacker razes a non-capital city instead.
         s.players[0].faction = Faction::Celts;
+        s.cities.get_mut(&c).unwrap().original_capital = false;
         let (next, events) = resolve_units(&s, &no_orders());
         assert!(!next.cities.contains_key(&c));
         assert!(events.iter().any(|e| matches!(e, Event::CityRazed { .. })));

@@ -609,6 +609,7 @@ fn celts_raze_removes_conquered_territory() {
     let mut s = test_game(&[(Faction::Celts, 0), (Faction::Mongols, 1)]);
     let home = found(&mut s, P0, at(5, 5));
     let foreign = found(&mut s, P1, at(12, 5));
+    s.cities.get_mut(&foreign).unwrap().original_capital = false;
     let intruder = spawn_unit(&mut s, P1, UnitKind::Spearman, at(6, 5));
     s.units.get_mut(&intruder).unwrap().hp = 15;
     let (mut next, _) = crate::resolve_turn(&s, &BTreeMap::new());
@@ -681,19 +682,19 @@ fn captured_city_raze_pays_loot_releases_land_and_preserves_celtic_sack() {
 }
 
 #[test]
-fn raze_allows_original_capitals_and_goal_buildings() {
+fn raze_blocks_original_capitals_and_allows_goal_buildings() {
     let mut s = two_players();
     let home = found(&mut s, P0, at(3, 3));
     let capital = found(&mut s, P1, at(16, 16));
     let target = found(&mut s, P1, at(11, 5));
-    assert!(
-        raze_blocker(&s, P0, home)
-            .unwrap()
-            .contains("founded by you")
-    );
+    assert!(raze_blocker(&s, P0, home).unwrap().contains("founded"));
     crate::rules::battle::capture_city(&mut s, capital, P0, &mut Vec::new());
     s.cities.get_mut(&capital).unwrap().resistance = 0;
-    assert!(raze_blocker(&s, P0, capital).is_none());
+    assert!(
+        raze_blocker(&s, P0, capital)
+            .unwrap()
+            .contains("original capital")
+    );
     crate::rules::battle::capture_city(&mut s, target, P0, &mut Vec::new());
     s.cities.get_mut(&target).unwrap().resistance = 0;
     s.cities
@@ -709,7 +710,7 @@ fn raze_allows_original_capitals_and_goal_buildings() {
         .buildings
         .insert(BuildingKind::YamRelayStation);
     assert!(raze_blocker(&s, P0, target).is_none());
-    // The captor holds the capital's point until it razes the city: razing gives it up.
+    // Original capitals cannot be razed (#2044): the order is rejected and the city stays held.
     assert_eq!(crate::scoring::capitals_held(&s, P0).len(), 1);
     let (next, events) = crate::resolve_turn(
         &s,
@@ -721,10 +722,14 @@ fn raze_allows_original_capitals_and_goal_buildings() {
             }],
         )]),
     );
-    assert!(!next.cities.contains_key(&capital));
-    assert!(crate::scoring::capitals_held(&next, P0).is_empty());
-    assert!(events.iter().any(|e| matches!(e,
-        Event::CapitalLost { player, capital: id, .. } if *player == P0 && *id == capital)));
+    assert!(next.cities.contains_key(&capital));
+    assert!(!next.cities[&capital].razing);
+    assert_eq!(crate::scoring::capitals_held(&next, P0).len(), 1);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CapitalLost { capital: id, .. } if *id == capital))
+    );
 }
 
 #[test]
@@ -1227,6 +1232,7 @@ fn transfer_city_evacuates_aircraft_past_final_tick_razing_hangar_to_safe_hangar
     crate::rules::battle::capture_city(&mut s, burning_near, P1, &mut Vec::new());
     {
         let c = s.cities.get_mut(&burning_near).unwrap();
+        c.original_capital = false;
         c.resistance = 0;
         c.population = 1;
         c.razing = true;

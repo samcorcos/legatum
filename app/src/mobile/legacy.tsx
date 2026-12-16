@@ -17,7 +17,6 @@ import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { AccountDialog } from '../ui/AccountDialog';
 import { EarlierTurnDialog } from '../ui/EarlierTurnDialog';
-import { SettingsDialog } from '../ui/SettingsDialog';
 import { GoalActionRow } from '../ui/GoalActions';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
@@ -30,10 +29,9 @@ import { UnitPanel } from '../ui/UnitPanel';
 export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
 export { openGuide } from '../ui/guideState';
 
-/** The dialogs a menu row still opens: Settings, Account and Load an earlier turn (increment 8 makes them pages). */
-export function LegacyMenuDialog({ which, onClose }: { which: 'settings' | 'account' | 'earlier'; onClose: () => void }) {
+/** The dialogs a menu row still opens: Account and Load an earlier turn (Settings is a page: pages/SettingsPage.tsx). */
+export function LegacyMenuDialog({ which, onClose }: { which: 'account' | 'earlier'; onClose: () => void }) {
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
-  if (which === 'settings') return <SettingsDialog onClose={onClose} />;
   if (which === 'account') return <AccountDialog onClose={onClose} />;
   return turn === undefined ? null : <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={onClose} />;
 }

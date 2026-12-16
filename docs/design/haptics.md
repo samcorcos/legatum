@@ -23,6 +23,8 @@ This is the single source of truth for Legatum haptics. The iPhone app plays the
 | `select` (haptic only) | Phone setup: the opponents stepper, a team chip or team, the Teams switch, a faction row, a faction in the picker | `selectionFeedback()` | `touchHaptic` |
 | `commit` (haptic only) | Phone picker: Play as … | `impactFeedback('medium')` | `touchHaptic` |
 | `commit` (haptic only) | Tap the title screen's primary action (Single Player, Continue, Resume) | `impactFeedback('medium')` | `touchHaptic`: no sound on menu taps |
+| `select` (haptic only) | Phone-native pages (`?mobile=1`, the app): a page's Back, a Settings switch row, swiping or tapping the strip to the next people on the faction pager, a medallion, a seat row, a segmented choice, More options | `selectionFeedback()` | `touchHaptic` (`mobile/kit/Page.tsx`, `mobile/pregame/`) |
+| `commit` (haptic only) | Phone-native pages: Start game, Watch AI vs AI, Play as or Choose on the pager, Join, Host a game, Take seat, Ready | `impactFeedback('medium')` | `touchHaptic` |
 
 ## Turn resolution (fire when the turn result is applied, in narrative order, spaced about 120 ms apart, at most 4 per turn — the most important win)
 
