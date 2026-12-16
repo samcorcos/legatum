@@ -1,7 +1,7 @@
 # Hard Germany: Ruhr Foundries rush-buying, 50% Gold project, and strategic planner upgrades (#1965)
 
 **Date:** 2026-12-15  
-**PR:** #1966 (`gemini/hard-germany-r2`, Hard Germany only; zero `crates/core` edits; `-9` net lines in `crates/ai/`)
+**PR:** #1966 (`gemini/hard-germany-r2`, Hard Germany only; zero `crates/core` edits; `-1` net line in `crates/ai/`)
 
 ## Diagnosis
 
@@ -10,13 +10,13 @@ Shard telemetry across 6-player Hard FFA games showed Hard Germany sitting in th
 1. **Ruhr Foundries (+2 VP) rarely completed (~9–11% of games).** When Hard Germany completed Ruhr Foundries, it won ~50% of games (vs. ~11% without it), yet Germany was missing from `want_core` (`Granary`/`Mill`/`Supermarket` + Prod/Sci/Gold buildings), gave low prerequisite share to `Workshop` (`35%`) and `Granary` (`25%`, only after Workshop), had no `IronWorking` priority, and did not rush-buy missing Forges/Workshops in `win_plan.rs`.
 2. **Strategic-planner & campaign gaps.** Unlike seven other Hard factions (`Mongols`, `Rome`, `Inca`, `Sparta`, `Byzantium`, `Aztecs`, `Switzerland`), Hard Germany was absent from `win_plan.rs` multi-front `dogpile_peace` and `use_fresh_mil` (causing Gold purchases of obsolete units instead of era-current troops/Panzers), was hardcoded out of non-containment `campaign_target_for` in `military.rs`, and defaulted idle cities to the 25% Science project instead of Germany's 50% Gold project when below 1,200 Gold.
 
-## What Changed (Hard Germany Only, `-9` Net Lines in `crates/ai/`)
+## What Changed (Hard Germany Only, `-1` Net Line in `crates/ai/`)
 
-- **`crates/ai/src/search/win_plan.rs`:** Added `Faction::Germany` to multi-front `dogpile_peace` and era-current `use_fresh_mil` Gold buying, lowered the peaceful economic Gold-buy threshold from `380 -> 260` while Ruhr Foundries is pending, and gave `Forge`/`Workshop` a `3×` ROI boost (allowing Gold rush-buy even when already under construction). Updated the Swiss obsolete-unit control test to use `Faction::India` as the non-`use_fresh_mil` control.
+- **`crates/ai/src/search/win_plan.rs`:** Added `Faction::Germany` to multi-front `dogpile_peace` and era-current `use_fresh_mil` Gold buying, lowered the peaceful economic Gold-buy threshold from `380 -> 260` while Ruhr Foundries is pending (`view.faction_goal.as_ref().is_some_and(|g| !g.done)` so disabled `GermanyGoal` ablations stay excluded), and gave `Forge`/`Workshop` a `3×` ROI boost (allowing Gold rush-buy even when already under construction). Added a unit test verifying queued `Workshop` rush-buying with pending, completed, and disabled (`None`) goals, and updated the Swiss obsolete-unit control test to use `Faction::India` as the non-`use_fresh_mil` control.
 - **`crates/ai/src/production.rs`:** Added Hard Germany to `core_factions` and `Granary | Mill | Supermarket` in `want_core` (offsetting Germany's `-1 Food` production-building drawback and accelerating Pop 4 for Forges), and preferred Germany's 50% Gold idle project when treasury is under `1,200` Gold.
 - **`crates/ai/src/goal_forge_heir.rs` & `crates/ai/src/research.rs`:** Raised Hard Germany's Ruhr Foundries prerequisite shares (`Granary 25% -> 50%` for Pop `< 4` without requiring Workshop first; `Workshop 35% -> 65%`) and added `+200` `IronWorking` research priority.
 - **`crates/ai/src/military.rs` & `crates/ai/src/params.rs`:** Unblocked `campaign_target_for` for Hard Germany only (preserving Easy/Normal bit-identically), tuned `HARD_GERMANY_BASE_KNOBS` to `(90, 60, 95, 100, 32)`, and refined `BUILTIN_HARD_GERMANY_DECISIONS` (`feudalism_bias = 140`, `industry_tech_bonus = 150`, `peace_credibility = 450`, `production_settler_percent = 120`, `second_front_temperament = -60`, `surplus_purchase_percent = 280`, `unit_preservation = 140`, `war_siege = 220`, dropping `peace_lean = 50`).
-- **Line budget & hygiene:** Compacted redundant `legatum_core::` type qualifiers across `goal_forge_heir.rs`, `research.rs`, and `win_plan.rs` to land at `-9` net production and total lines in `crates/ai/` (`+99 / -108`) with zero behavior change from the benchmarked candidate.
+- **Line budget & hygiene:** Compacted redundant `legatum_core::` type qualifiers across `goal_forge_heir.rs`, `research.rs`, and `win_plan.rs` to land at `-1` net total line (`+135 / -136`) and `-15` net production lines in `crates/ai/` with zero behavior change on standard games from the benchmarked candidate.
 
 ## Verification
 
