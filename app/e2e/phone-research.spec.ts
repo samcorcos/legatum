@@ -66,7 +66,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     test.setTimeout(150_000);
     await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] })));
     await page.goto('/?client=wasm&mobile=1');
-    await page.getByRole('button', { name: /^Single Player/ }).tap();
+    await page.getByRole('button', { name: /^New game/ }).tap();
     await setMapSeed(page, '424242');
     await page.getByRole('button', { name: /^Start game/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
