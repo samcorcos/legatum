@@ -59,3 +59,12 @@
 /* The tile card's list scrolls under its button: the last line fades, so a cut row reads as more below. */
 .mobile-game .map-touch-card > .phone-forecast-body { padding-bottom: 14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { font-size: 9px; overflow: hidden; }
+
+/* Confirm prompts (faction goal, war): the portrait is small and beside the heading, so the question and its rows
+   get the dialog's full width (a later increment gives prompts their own phone sheet). */
+.mobile-game .war-prompt-grid { display: block; }
+.mobile-game .war-prompt-hero { --pw: 52px; --ph: 65px; float: right; margin: 0 0 6px 10px; padding: 0; gap: 4px; }
+.mobile-game .war-prompt-hero.pair { --pw: 40px; --ph: 50px; }
+.mobile-game .war-prompt-portraits { gap: 6px; }
+.mobile-game .war-prompt-main :is(table, ul, ol, .war-prompt-for-you) { clear: both; }
+.mobile-game .goal-rows :is(th, td) { overflow-wrap: anywhere; }
