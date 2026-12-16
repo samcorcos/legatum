@@ -3,7 +3,7 @@ import { goldForViewer } from './deals';
 import { effectiveResearchQueue, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
-import { idleCitiesNeedingProduction } from './ui/forecastWarnings';
+import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
 import { callEnding, incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
@@ -34,12 +34,13 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
  * when the turn ends (#2045).
  */
 function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
-  const option = city.detail?.options.find((o) => sameItem(o.item, item));
-  const supply = option?.resource_blocker?.match(/^[^:(.]+/)?.[0].trim();
+  const block = city.detail ? queueHeadBlock(city.detail, item) : null;
+  const supply = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
-    : !option ? 'choose another build'
-    : supply ? `${supply.charAt(0).toLowerCase()}${supply.slice(1)}`
-    : option.buy_block === 'no_spawn_tile' ? 'no room for it' : null;
+    : !block ? null
+    : block.kind === 'gone' ? 'choose another build'
+    : block.kind === 'room' ? 'no room for it'
+    : supply ? `${supply.charAt(0).toLowerCase()}${supply.slice(1)}` : null;
   return why && `${city.name} can't start its ${itemName(item, faction)}: ${why}`;
 }
 
