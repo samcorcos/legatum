@@ -328,7 +328,7 @@ says whether it is on.
     query against the AI recipient's own fogged `PlayerView` (never mutates brain or game state). It takes the offer's
     30-turn Gold a turn (positive: the sender pays; treaty deals count 1 Gold a turn as 24 lump Gold via
     `gpt_lump_equivalent`, while standalone Trade uses `trade_gpt_value`) and binary-searches the lump Gold at which the
-    AI accepts, so the deal table's verdict is exact for the terms on it. Local WASM games also expose
+    AI accepts, so the deal table's verdict is exact for the terms on it **this turn**. The AI answers the sent offer from its view on a later turn (next turn for Hard), so the answer can differ: its own purchases and the battles of the turn in between change its treasury and war balance, and a Peace it pays for is capped at a share of its free Gold (`truce_cap`). In the 2026-12-16 Russia playtest Sparta quoted "pays up to 47 Gold" on turn 122 with 230 Gold, bought a Spearman for 144 Gold that same turn, and refused on turn 123 at 100 Gold (issue 2100). The deal table therefore says "would accept these terms now" and that battles and spending before the answer can change it. Local WASM games also expose
     `suggest_trade_gold` for resource-lease and standalone `Trade` quotes (checking requester-side legality and
     forwarded through `ScriptedBrain`, `OpeningBrain`, and `SearchBrain`); online games ask the host with `deal_quote`
     (`RemoteClient::requestDealGold`, 250 ms after the last edit), which currently stays on the resource-free
