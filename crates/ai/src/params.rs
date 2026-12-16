@@ -907,7 +907,7 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
-pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(92, 68, 100, 100, 38);
+pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(92, 74, 100, 100, 44);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -946,10 +946,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "surplus_purchase_percent", 140),
     // Hard Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
     // Conscription swarm & Gold buys + walled avoidance + chain-press conversion.
-    (Faction::Russia, "army_hard_extra", 1),
+    (Faction::Russia, "army_hard_extra", 5),
     (Faction::Russia, "army_war_extra", 5),
-    (Faction::Russia, "currency_bias", 100),
-    (Faction::Russia, "banking_bias", 80),
+    (Faction::Russia, "production_building_percent", 130),
+    (Faction::Russia, "industry_tech_bonus", 140),
+    (Faction::Russia, "peace_credibility", 450),
     (Faction::Russia, "unit_preservation", 140),
     (Faction::Russia, "veteran_value_percent", 65),
     (Faction::Russia, "escort_home_distance", 0),
