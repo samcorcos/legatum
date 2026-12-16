@@ -43,7 +43,23 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.keyboard.press('Escape');
     await inject(page);
     const card = page.getByTestId('losses-card');
-    await expect(card).toContainText('Lost');
+    // Your fights play one at a time first (#2097 Part 2): the playback strip is on screen and the card waits for it.
+    // The dev server takes seconds to load the fixture, so the playback restarts once the page has it, at a quarter
+    // speed so a slow runner still sees the strip.
+    await page.evaluate(() => {
+      const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
+      const anim = store.getState().anim!;
+      for (const b of anim.plan!.queue!.beats) b.label ??= 'Hit by Swiss air strikes';
+      store.setState({ anim: { ...anim, start: performance.now(), rate: 0.25 } });
+    });
+    const strip = page.getByTestId('fight-strip');
+    await expect(strip).toBeVisible();
+    await expect(card).toHaveCount(0);
+    const stripBox = await strip.boundingBox();
+    expect(stripBox!.y + stripBox!.height).toBeLessThanOrEqual(height);
+    await page.screenshot({ path: `${art}/${width}x${height}-00-queue.png` });
+    await expect(card).toContainText('Lost', { timeout: 30_000 });
+    await expect(strip).toHaveCount(0);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${art}/${width}x${height}-01-strike.png` });
     // No timer ends it, and Return is not its key.
@@ -55,8 +71,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // The advisor (on by default) stands down while the card shows: only one of them is up.
     await expect(page.getByTestId('advisor')).toHaveCount(0);
     await card.getByRole('button', { name: 'Show losses on map' }).click();
-    await page.waitForTimeout(600);
+    // It replays the first loss's fight: the card steps aside for the strip, never stacked with it, then returns.
+    await expect(strip).toBeVisible();
+    await expect(card).toHaveCount(0);
     await expect(card).toBeVisible();
+    await expect(strip).toHaveCount(0);
     await page.screenshot({ path: `${art}/${width}x${height}-02-shown.png` });
     // The turn report repeats every loss: opening it tucks the card away.
     await page.keyboard.press('l');

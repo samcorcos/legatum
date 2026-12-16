@@ -346,8 +346,17 @@ describe('the Losses card (#2097)', () => {
     await lossesCelebrationFixture();
     act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
-    act(() => vi.advanceTimersByTime(10000));
     const advisor = () => host.querySelector('[data-testid="advisor"]');
+    // No gap: not while the fights play, nor between the last beat and the card (#2119 advisor review).
+    const plan = useGame.getState().anim!.plan!;
+    let at = 0;
+    for (const t of [10, plan.queue!.end + 10, plan.total - 10]) {
+      act(() => vi.advanceTimersByTime(t - at));
+      at = t;
+      expect(advisor()).toBeNull();
+      expect(losses()).toBeNull();
+    }
+    act(() => vi.advanceTimersByTime(10000));
     expect(losses()).not.toBeNull();
     expect(advisor()).toBeNull();
     click('[data-testid="losses-card"] .moment-dismiss');

@@ -93,7 +93,8 @@ export function fightLabel(events: readonly Event[], viewer: PlayerId, before: P
   if (incoming.length) {
     const killers = incoming.map((b) => killerOf(b, b.defender.kind === 'Unit' ? b.defender.unit : -1)).filter((k): k is Killer => !!k);
     const keys = new Set(killers.map((k) => k.key)), owners = new Set(killers.map((k) => k.owner));
-    const by = keys.size === 1 ? (killers.length > 1 ? killers[0].many : killers[0].one) : owners.size === 1 ? empire(killers[0].owner) : 'several empires';
+    const k0 = killers[0];
+    const by = !k0 ? 'several empires' : keys.size === 1 ? (killers.length > 1 ? k0.many : k0.one) : owners.size === 1 ? empire(k0.owner) : 'several empires';
     return `Hit by ${by}${losses}`;
   }
   const out = battles.find((b) => team.has(b.attacker_owner) && !team.has(b.defender.owner));
@@ -120,7 +121,7 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
     if (e.type === 'UnitDestroyed' && e.owner === viewer) {
       let killer: Killer | null = null;
       for (let j = i - 1; j >= 0; j--) {
-        const b = events[j];
+        const b = events[j]!;
         if (b.type === 'Battle' && ((b.defender.kind === 'Unit' && b.defender.unit === e.unit) || attackerUnit(b.attacker) === e.unit)) { killer = killerOf(b, e.unit); break; }
       }
       units.push({ kind: e.unit_kind, at: e.at, index: i, killer });
@@ -137,7 +138,7 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
   // What was lost: "2 Tanks and a Howitzer", or "5 units" past two kinds; then the city, or "2 cities".
   const unitPart = unitsPhrase(units.map((u) => u.kind), own);
   const cityName = (id: number) => cities.get(id)?.name ?? 'a city';
-  const cityPart = lostCities.length === 1 ? [cityName(lostCities[0].city)] : lostCities.length ? [`${lostCities.length} cities`] : [];
+  const cityPart = lostCities.length === 1 ? [cityName(lostCities[0]!.city)] : lostCities.length ? [`${lostCities.length} cities`] : [];
   const what = `Lost ${listed([...unitPart, ...cityPart])}`;
   // To whom: one attacker ("to Celtic air strikes"), else one empire ("to the Celts"); several empires go unsaid.
   // A city taken by the same empire does not change who did it ("Lost 2 Tanks and Kazan to Celtic air strikes").
@@ -148,8 +149,8 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
   let by = '';
   // Only when every loss has a known cause: a unit lost with no battle seen is never pinned on someone.
   if (known.length < units.length + lostCities.length) by = '';
-  else if (keys.size === 1 && owners.size === 1) by = killers.length > 1 ? killers[0].many : killers[0].one;
-  else if (owners.size === 1 && known.length) by = empire(known[0].owner);
+  else if (keys.size === 1 && owners.size === 1 && killers[0]) by = killers.length > 1 ? killers[0].many : killers[0].one;
+  else if (owners.size === 1 && known[0]) by = empire(known[0].owner);
   const withBy = by ? `${what} to ${by}` : what;
   const title = withBy.split(/\s+/).length <= MAX_WORDS ? withBy : what;
 
@@ -159,5 +160,5 @@ export function lossesCard(events: readonly Event[], viewer: PlayerId, before: P
     ...lostCities.map((c) => ({ index: c.index, text: `${cityName(c.city)}, ${c.how}`, at: c.at })),
   ].sort((a, b) => a.index - b.index).map(({ text, at }) => ({ text, at }));
   const first = Math.min(...units.map((u) => u.index), ...lostCities.map((c) => c.index));
-  return { title, at: entries[0].at, entries, eventIndex: first, cities: lostCities.map((c) => c.index) };
+  return { title, at: entries[0]!.at, entries, eventIndex: first, cities: lostCities.map((c) => c.index) };
 }

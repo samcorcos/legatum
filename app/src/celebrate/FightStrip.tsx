@@ -50,8 +50,8 @@ export function FightStrip({ phone = false }: { phone?: boolean }) {
     tick();
     return () => cancelAnimationFrame(frame);
   }, [anim, q, live]);
-  if (!q || !live || beat < 0) return null;
-  const b = q.beats[beat];
+  const b = q && live ? q.beats[beat] : undefined;
+  if (!q || !b) return null;
   const of = q.beats.length > 1 ? `${beat + 1} of ${q.beats.length}` : null;
   return <div className={`fight-strip${b.loss ? ' loss' : ''}${phone ? ' phone' : ''}`} role="status" data-testid="fight-strip">
     <span className="fight-strip-what">{b.label ?? 'Your fight'}</span>
