@@ -15,7 +15,7 @@ import { cityFireStatus } from '../format';
 import { CITY_HEAL, defenderAt, siegeTier, exactOdds, damage, outriderBlocks } from '../combat';
 import { attackAftermath } from '../aftermath';
 import { WALLS_STONE } from '../map/siegeMark';
-import { assaultSummary, attackerRisk, bombardText, spillLine, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
+import { assaultShareLines, assaultSummary, attackerRisk, bombardText, spillLine, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { forecastEraHeadline, outclasses, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -381,6 +381,8 @@ function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerView) {
 function AssaultBlock({ m, view }: { m: ReturnType<typeof forecastModel>; view: PlayerView }) {
   const t = assaultText(m, view);
   if (!t) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const shares = assaultShareLines(m.assault!, (kind) => itemName({ kind: 'Unit', unit: kind }, faction));
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
@@ -390,6 +392,10 @@ function AssaultBlock({ m, view }: { m: ReturnType<typeof forecastModel>; view: 
           <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.key === 'city' ? 'carry' : undefined} data-testid={r.key === 'city' ? 'forecast-assault-carried' : undefined}> {r.note}</em> : null}</span>
         </div>
       ))}
+      {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
+        <span className="forecast-assault-name">Who does what</span>
+        <ul>{shares.map((line, i) => <li key={i}>{line}</li>)}</ul>
+      </div>}
       <div className={`forecast-assault-capture ${t.captureTone}`} data-testid="forecast-assault-capture">{t.capture}</div>
     </div>
   );

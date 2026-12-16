@@ -97,6 +97,17 @@ export function combinedAttacksAt(
   return out;
 }
 
+/** Your other attacks queued on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
+export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): AlongsideAttack[] {
+  return orders.flatMap((o): AlongsideAttack[] => {
+    // A Bomber's strike on the city lands in the same ranged stage as a shot.
+    if (o.type === 'AirStrike') return hexEq(o.target, target) ? [{ unit: o.plane, mode: 'Ranged' }] : [];
+    if (o.type === 'RangedAttack') return o.unit !== unitId && hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
+    if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== unitId && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders) ? [{ unit: o.unit, mode: 'Melee' }] : [];
+    return [];
+  });
+}
+
 /** Viewer military units with a queued non-attack move away from their starting tile this turn. */
 export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
   const isHostileAt = (h: Hex) =>
@@ -161,11 +172,7 @@ export function useBattlePreview(
   const assault: CityAssaultForecast | null = useMemo(() => {
     if (!client?.assault || !view || !ownSel || !forecast || !target) return null;
     if (!view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
-    const alongside: AlongsideAttack[] = (orders ?? []).flatMap((o): AlongsideAttack[] => {
-      if (o.type === 'RangedAttack') return o.unit !== ownSel.id && hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
-      if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== ownSel.id && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders ?? []) ? [{ unit: o.unit, mode: 'Melee' }] : [];
-      return [];
-    });
+    const alongside = assaultAlongside(view, ownSel.id, target, orders ?? []);
     try {
       const m = forecast.ranged ? 'Ranged' : 'Melee';
       return pendingPromotions.length > 0

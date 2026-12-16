@@ -224,6 +224,25 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
 }
 
 /**
+ * Who does what in a pooled city assault (#2106): each attack's name and its share, e.g.
+ * "Bomber −40 Walls", "Tank −25 health". `name` gives an attack's unit name in the viewer's faction.
+ */
+export function assaultShareLines(a: CityAssaultForecast, name: (kind: UnitKind) => string): string[] {
+  const shares = a.shares ?? [];
+  if (shares.length < 2) return [];
+  const behind = a.garrison ? 'the garrison' : 'defenders';
+  return shares.map((x) => {
+    if (x.intercepted) return `${name(x.kind)}: stopped by Air Defence`;
+    const parts = [
+      x.walls > 0 ? `−${x.walls} Walls` : null,
+      x.city_hp > 0 ? `−${x.city_hp} health` : null,
+      (x.defenders ?? 0) > 0 ? `−${x.defenders} to ${behind}` : null,
+    ].filter((p): p is string => p !== null);
+    return `${name(x.kind)} ${parts.length ? parts.join(', ') : 'no damage'}`;
+  });
+}
+
+/**
  * What the city's Walls do to this attack (core `WallsForecast`): the Walls bar takes the hit first, at half damage unless the attacking unit
  * has Siege. An Industrial or later land unit has Siege built in at its own era tier. `siegeTier` is the viewer's own siege tier (core `data::siege_tier`), so the hint to buy Siege is shown only to a
  * player who knows Mathematics. Null when the target has no Walls.

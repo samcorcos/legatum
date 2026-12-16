@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { distance, neighbors } from '../hex';
 import type { Hex } from '../types';
-import { departingFriendlyUnits, reachesThisTurn, turnMaxMoves } from './battlePreview';
+import { assaultAlongside, departingFriendlyUnits, reachesThisTurn, turnMaxMoves } from './battlePreview';
 
 it('counts a queued charge in the whole fight only when it reaches the target on the coming turn', async () => {
   const client = new FixtureClient();
@@ -64,4 +64,20 @@ it('adds a movement perk queued this turn to the moves the route preview plans w
   // A perk the unit cannot take this turn, or a perk queued for another unit, adds nothing.
   expect(turnMaxMoves(unit, [{ type: 'PromoteUnit', unit: unit.id, perk: 'Vanguard' }])).toBe(unit.max_moves);
   expect(turnMaxMoves(unit, [{ type: 'PromoteUnit', unit: unit.id + 1, perk: 'Raider' }])).toBe(unit.max_moves);
+});
+
+it('pools the air strikes and shots queued on a city with the attack (#2106)', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+  client.endTurn({});
+  const view = client.view(0);
+  const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+  const target: Hex = { q: unit.pos.q + 5, r: unit.pos.r };
+  const elsewhere: Hex = { q: unit.pos.q - 5, r: unit.pos.r };
+  expect(assaultAlongside(view, unit.id, target, [
+    { type: 'AirStrike', plane: 900, target },
+    { type: 'AirStrike', plane: 901, target: elsewhere },
+    { type: 'RangedAttack', unit: 902, target },
+    { type: 'RangedAttack', unit: unit.id, target },
+  ])).toEqual([{ unit: 900, mode: 'Ranged' }, { unit: 902, mode: 'Ranged' }]);
 });

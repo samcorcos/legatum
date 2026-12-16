@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
@@ -480,6 +480,20 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
   expect(shot.rows.map((r) => r.key)).toEqual(['city']);
+});
+
+it('says who does what in a pooled city assault, air strikes included (#2106)', () => {
+  const a = { attacks: 3, city_hp: 200, city_hp_after: 175, walls_hp: 80, walls_hp_after: 0, capture_chance: 0, can_capture: true,
+    shares: [
+      { unit: 1, kind: 'Tank' as const, ranged: false, walls: 0, city_hp: 25, defenders: 0 },
+      { unit: 2, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
+      { unit: 3, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
+      { unit: 4, kind: 'Bomber' as const, air: true, ranged: true, walls: 0, city_hp: 0, intercepted: true },
+    ] };
+  expect(assaultShareLines(a, (k) => k)).toEqual(['Tank −25 health', 'Bomber −40 Walls', 'Bomber −40 Walls', 'Bomber: stopped by Air Defence']);
+  // One attack alone needs no breakdown: the card above is its share.
+  expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, (k) => k)).toEqual([]);
+  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, (k) => k)[0]).toBe('Tank −5 Walls, −25 health, −12 to defenders');
 });
 
 it('ranged attacks never show a counterattack split', () => {
