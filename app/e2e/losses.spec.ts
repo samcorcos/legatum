@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 // A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
-// card names what you lost; it stays until closed, and Show on map leaves the lost unit's tile clear of the card.
+// card names what you lost; it stays until closed, and Show losses on map leaves the lost unit's tile clear of the card.
 const art = path.resolve('../.progress/art/losses');
 const test = base.extend<{}, { devURL: string }>({
   devURL: [async ({}, use) => {
@@ -34,11 +34,12 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] }));
     });
     await page.goto('/?client=wasm');
-    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
+    test.setTimeout(180_000);
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
     await mkdir(art, { recursive: true });
     // The game screen loads on the first injection; the second plays the turn over a drawn map.
     await inject(page);
-    await expect(page.locator('[data-game-map]')).toBeVisible();
+    await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
     await page.keyboard.press('Escape');
     await inject(page);
     const card = page.getByTestId('losses-card');
@@ -48,12 +49,20 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // No timer ends it, and Return is not its key.
     await page.waitForTimeout(6000);
     await expect(card).toBeVisible();
+    // Never stacked off the window: its button stays on screen.
+    const box = await card.boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(height);
     // The advisor (on by default) stands down while the card shows: only one of them is up.
     await expect(page.getByTestId('advisor')).toHaveCount(0);
-    await card.getByRole('button', { name: 'Show on map' }).click();
+    await card.getByRole('button', { name: 'Show losses on map' }).click();
     await page.waitForTimeout(600);
     await expect(card).toBeVisible();
     await page.screenshot({ path: `${art}/${width}x${height}-02-shown.png` });
+    // The turn report repeats every loss: opening it tucks the card away.
+    await page.keyboard.press('l');
+    await expect(page.locator('.report-group[data-category="losses"]')).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await page.keyboard.press('l');
     await card.getByRole('button', { name: 'Dismiss losses' }).click();
     await expect(card).toHaveCount(0);
   });

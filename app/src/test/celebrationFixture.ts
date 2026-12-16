@@ -170,8 +170,10 @@ export async function raidCelebrationFixture(): Promise<void> {
   ];
   after.economy.gold = Math.max(0, after.economy.gold - 40);
   const moments = momentsForTurn(events, 0, before, after);
-  const plan = buildCombatPlan(events, before, after);
+  // As the store resolves a turn: your fights queued one at a time (#2097 Part 2), kept for a replay from a loss.
+  const plan = buildCombatPlan(events, before, after, { queue: true });
   useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    fights: plan?.queue ? { turn: after.turn - 1, beats: plan.queue.beats } : null,
     orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
     reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
     anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,
@@ -197,8 +199,10 @@ export async function lossesCelebrationFixture(): Promise<Event[]> {
   ]);
   after.units = after.units.filter((u) => !lost.includes(u));
   const moments = momentsForTurn(events, 0, before, after);
-  const plan = buildCombatPlan(events, before, after);
+  // As the store resolves a turn: your fights queued one at a time (#2097 Part 2), kept for a replay from a loss.
+  const plan = buildCombatPlan(events, before, after, { queue: true });
   useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    fights: plan?.queue ? { turn: after.turn - 1, beats: plan.queue.beats } : null,
     orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
     reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
     anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,

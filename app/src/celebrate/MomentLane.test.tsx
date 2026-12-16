@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider, CounterDelta, MomentLane } from './MomentLane';
@@ -310,7 +312,11 @@ describe('the Losses card (#2097)', () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     const events = await lossesCelebrationFixture();
     render();
+    // It waits for the strikes to land on the map, so it never covers them.
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(10000));
     expect(losses()?.textContent).toMatch(/^.*Losses.*Lost /);
+    expect(host.querySelector('[data-testid="losses-card"] footer .btn')?.textContent).toBe('Show losses on map');
     act(() => vi.advanceTimersByTime(60000)); expect(losses()).not.toBeNull();
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     act(() => window.dispatchEvent(enter)); expect(losses()).not.toBeNull();
@@ -318,12 +324,18 @@ describe('the Losses card (#2097)', () => {
     click('[data-testid="losses-card"] footer .btn');
     const first = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
     expect(useGame.getState().focus).toMatchObject({ hex: first.at, clear: true });
+    // It replays that fight (#2097 Part 2), stepping aside meanwhile.
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(10000));
+    expect(losses()).not.toBeNull();
+    // Opening the turn report, which repeats every loss, tucks the card away until it closes.
+    act(() => useGame.setState({ reportOpen: true }));
+    expect(losses()).toBeNull();
+    expect(host.querySelector('.report-group[data-category="losses"]')).not.toBeNull();
+    act(() => useGame.setState({ reportOpen: false }));
     expect(losses()).not.toBeNull();
     click('[data-testid="losses-card"] .moment-dismiss');
     expect(losses()).toBeNull();
-    // The report lists them under Losses too.
-    act(() => useGame.setState({ reportOpen: true }));
-    expect(host.querySelector('.report-group[data-category="losses"]')).not.toBeNull();
   });
 
   it('the advisor stands down while it shows, and comes back once it is closed (advisor on, its default)', async () => {
@@ -334,6 +346,7 @@ describe('the Losses card (#2097)', () => {
     await lossesCelebrationFixture();
     act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
+    act(() => vi.advanceTimersByTime(10000));
     const advisor = () => host.querySelector('[data-testid="advisor"]');
     expect(losses()).not.toBeNull();
     expect(advisor()).toBeNull();
@@ -342,13 +355,69 @@ describe('the Losses card (#2097)', () => {
     expect(advisor()).not.toBeNull();
   });
 
+  it('waits for the whole queue of your fights, and a loss replays its fight, then the card comes back (#2097 Part 2)', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    const plan = useGame.getState().anim!.plan!;
+    const q = plan.queue!;
+    expect(q.beats.length).toBeGreaterThan(0);
+    render();
+    // Not before the last beat has played: the card never covers a fight still to come, nor stacks on the playback strip.
+    act(() => vi.advanceTimersByTime(q.end - 50));
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
+    expect(losses()).not.toBeNull();
+    // A loss replays its own fight; the card steps aside for it and returns when it is over.
+    click('.losses-list button');
+    const replay = useGame.getState().anim!.plan!;
+    expect(replay.queue!.replay).toBe(true);
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(replay.total + 100));
+    expect(losses()).not.toBeNull();
+    // Show losses on map replays the first loss's fight too.
+    click('[data-testid="losses-card"] footer .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+  });
+
+  it('is one strip under a timed story card, never a second card stacked below it', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    // A timed card in the turn's story alongside the losses.
+    const s = useGame.getState();
+    const report = s.report!;
+    const view = s.views![0];
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const { momentsForTurn } = await import('./moments');
+    const ruin = { type: 'RuinExplored', unit: 2, owner: 0, at: city.pos, reward: { kind: 'Gold', amount: 40, balance: 80, affordable: null } } as const;
+    act(() => useGame.setState({ anim: null, report: { ...report, moments: [[...report.moments![0], ...momentsForTurn([ruin], 0, null, view)]] } }));
+    render();
+    expect(card()).not.toBeNull();
+    expect(host.querySelector('.losses-strip')?.textContent).toContain('Show losses on map');
+    expect(host.querySelector('.losses-card')).toBeNull();
+    // Its button replays the first loss's fight (#2097 Part 2); the strip steps aside meanwhile, never stacking on the playback strip.
+    click('.losses-strip .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    expect(host.querySelector('.losses-strip')).toBeNull();
+    act(() => useGame.setState({ anim: null }));
+    act(() => vi.advanceTimersByTime(4000));
+    expect(host.querySelector('.losses-card')).not.toBeNull();
+  });
+
   it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phoneShell /></CelebrationProvider></StrictMode>));
+    act(() => vi.advanceTimersByTime(10000));
     expect(losses()).toBeNull();
     const toast = host.querySelector('[data-testid="losses-toast"]')!;
     expect(toast.textContent).toContain('Lost ');
+    // One line: the title is its own classed element, and that class never wraps (ellipsis, not span:first-of-type).
+    const title = toast.querySelector('.losses-toast-title')!;
+    expect(title.textContent).toMatch(/^Lost /);
+    const css = readFileSync(join(__dirname, 'celebrate.css'), 'utf8');
+    const rule = css.match(/\.losses-toast-title \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('white-space: nowrap'); expect(rule).toContain('text-overflow: ellipsis'); expect(rule).toContain('overflow: hidden');
+    expect(css).not.toMatch(/losses-toast-open > span:first-of-type/);
     click('.losses-toast-open');
     expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });
     expect(host.querySelector('[data-testid="losses-toast"]')).toBeNull();
