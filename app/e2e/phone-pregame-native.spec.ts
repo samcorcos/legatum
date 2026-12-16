@@ -363,6 +363,16 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ error: null })); // the settings POST had no relay
     await fits(page);
     await snap(page, 'room-invite');
+    // The title is the one place the game's name shows, so the longest name ("Crimson Highland 88") shows whole.
+    await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum;
+      sessionStorage.setItem('legatum.online.hosting', JSON.stringify({ relay: 'http://127.0.0.1:8787', announce: { name: 'Crimson Highland 88', build: 'x', rules_version: 0, protocol: 0 }, room: { room: 'fic2aaaa', host_key: 'k' } }));
+      g.setState({ staging: { ...g.getState().staging!, room_id: 'fic2aaaa' } });
+    });
+    const title = roomPage.locator('.m-nav h1');
+    await expect(title).toHaveText('Crimson Highland 88');
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await snap(page, 'room-long-name');
     await page.evaluate(() => sessionStorage.removeItem('legatum.online.hosting'));
   });
 });

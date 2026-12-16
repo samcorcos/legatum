@@ -63,7 +63,7 @@ export function HostRoom() {
   const ready = staging ? staging.config.seats.filter((s, i) => s.kind === 'open' && staging.occupants[i]?.ready && staging.occupants[i]?.connected).length : 0;
   const problem = blockers[0];
   return (
-    <Page title={room ? listedRoomName(room) : 'Game room'} onBack={() => void back()} side="You host" className="m-room" testid="game-room"
+    <Page title={room ? listedRoomName(room) : 'Game room'} onBack={() => void back()} className="m-room" testid="game-room"
       over={<>
         {seat !== null && <SeatSheet lobby={lobby} shown={shown} staging={staging} seat={seat} label={label} onChange={setLobby} onPeople={() => { setPicking(seat); setSeat(null); }} onClose={() => setSeat(null)} />}
         {settings && <SettingsSheet lobby={lobby} onChange={setLobby} onClose={() => setSettings(false)} />}
