@@ -178,6 +178,7 @@ const SelectionDock = memo(function SelectionDock() {
   // A new aim starts short. Reopening the list belongs to the player, so hover never resets the sheet.
   const airPick = useGame((s) => s.selection?.kind === 'air' && s.air.plane === s.selection.id ? s.air.what : null);
   const mode = useGame((s) => s.mode);
+  const placing = useGame((s) => !!s.place);
   // The Yields lesson asks for the Lens, which stands above the sheet: the sheet stays short while it is up.
   const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
   const phone = usePhoneLayout();
@@ -201,8 +202,8 @@ const SelectionDock = memo(function SelectionDock() {
       <div className="left-dock" data-overlay-slot="selection-dock">
         {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}-${airPick}`}
           label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
-          collapse={(!!unit && mode !== 'normal') || yieldsLesson}
-          peek={unit ? <>
+          collapse={(!!unit && mode !== 'normal') || yieldsLesson || placing}
+          peek={city ? (expand) => <CityPanel city={city} view={view} peek={expand} /> : unit ? <>
             <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} bonus={moveBonusSource(view, unit)} /></span></div>
             <UnitPanel unit={unit} view={view} peek />
           </> : plane && airCity && <>

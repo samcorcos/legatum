@@ -97,6 +97,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'buyItem':
     case 'queueBuild': {
       const card = productionCard(target.value);
+      const tray = card?.querySelector<HTMLElement>('.build-card');
+      if (tray) return tray;
       // Reach an older unit through “Also” before opening its own phone row.
       const folded = card?.closest('details.unit-line:not([open])') ?? card?.closest('.prod-picker-row:not([open])');
       if (folded) return folded.querySelector<HTMLElement>('summary');
@@ -127,11 +129,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'default';
+export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (!el) return 'default';
+  if (el.matches('.build-card')) return 'production-card';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.rivals')) return 'drawer-row';
@@ -146,6 +149,7 @@ export function stepInstruction(
   resolved: TargetAnchorKind | HTMLElement | null,
 ): string {
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
+  if (kind === 'production-card') return 'Tap the highlighted card to see the build options.';
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
@@ -191,8 +195,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false };
 }
 
-/** A unit's controls that only its full card has: a phone's short unit sheet shows found, fortify, explore and skip. */
-const UNIT_CARD_CONTROLS = new Set<string>(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
+/** Controls found only in the full city or unit sheet. */
+const SHEET_CONTROLS = new Set<string>(['automate', 'buyTile', 'egyptGrow', 'ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
 function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {
@@ -231,8 +235,8 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
 export function AdvisorRing({ target, still, placed, onTargetKind }: { target: AdvisorTarget; still: boolean; placed?: boolean; onTargetKind?: (kind: TargetAnchorKind) => void }) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
   // Switching wounded units can keep the same Heal target while replacing the keyed phone sheet.
-  const sheetUnit = useGame((s) => target?.kind === 'control' && UNIT_CARD_CONTROLS.has(target.name)
-    && s.selection?.kind === 'unit' ? s.selection.id : null);
+  const sheetSelection = useGame((s) => target?.kind === 'control' && SHEET_CONTROLS.has(target.name)
+    ? s.selection : null);
   const onKindRef = useRef(onTargetKind);
   onKindRef.current = onTargetKind;
   useEffect(() => {
@@ -274,9 +278,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       if (target.kind !== 'control') return;
       const el = targetElement(target), r = el?.getBoundingClientRect();
       if (el?.closest('.prod-picker-row:not([open])')) return;
-      // A phone's unit sheet opens short, with only the unit's main buttons: a lesson about another of its controls
-      // (Ranged attack, Heal, Upgrade...) opens the full card so the control it names is there to ring.
-      if (!el && onPhone && !releaseSheet && UNIT_CARD_CONTROLS.has(target.name)) {
+      // A lesson can reveal a secondary action (Automate, Heal, Upgrade...) in the full sheet.
+      if (!el && onPhone && !releaseSheet && SHEET_CONTROLS.has(target.name)) {
         releaseSheet = expandForAdvisor();
         if (releaseSheet) afterExpand = requestAnimationFrame(bringIntoView);
       }
@@ -296,7 +299,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       scrolls.forEach((t) => window.clearTimeout(t));
       marked?.removeAttribute('data-advisor-target');
     };
-  }, [sheetUnit, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
+  }, [sheetSelection, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
@@ -623,7 +626,7 @@ export function Advisor() {
     <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
-      data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
+      data-overlay-slot="story-hint" data-testid="advisor" data-needs-dock={step?.target?.kind === 'control' && step.target.name === 'turn' || undefined} data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {(modal || inPlacement) && seal}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>

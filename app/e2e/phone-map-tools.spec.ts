@@ -95,8 +95,8 @@ test('during the Yields lesson the city sheet stays short, and nothing jumps whe
   await expect(page.getByTestId('advisor')).not.toHaveAttribute('data-advisor-id', 'mapYields');
   await expect(sheet).not.toHaveAttribute('data-tall', 'true');
   expect(Math.abs((await sheet.boundingBox())!.y - top)).toBeLessThan(2);
-  // Back to normal: the handle grows the sheet again.
-  await sheet.locator('.phone-sheet-grip').tap();
+  // Back to normal: All builds grows the sheet again.
+  await sheet.getByRole('button', { name: 'All builds & Buy' }).tap();
   await expect(sheet).toHaveAttribute('data-tall', 'true');
 });
 

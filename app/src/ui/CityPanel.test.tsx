@@ -1393,3 +1393,12 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   expect(unitTurns).not.toContain('Blocked');
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 });
+
+it('keeps the waiting queue head distinct from an idle city in the phone tray', async () => {
+  const { city, view } = await renderCity();
+  Object.assign(city.detail!, { producing: null, production_queue: [{ kind: 'Unit', unit: 'Spearman' }] });
+  act(() => root.render(<CityPanel city={city} view={view} peek={() => {}} />));
+  expect(container.querySelector('.build-now')?.textContent).toContain('Spearman');
+  expect(container.querySelector('.build-now')?.textContent).toContain('Waiting in queue');
+  expect(container.querySelector('[data-testid="production-stop"]')).not.toBeNull();
+});

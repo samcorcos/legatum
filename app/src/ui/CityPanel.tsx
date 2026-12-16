@@ -41,6 +41,7 @@ import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText } from '../resources';
 import { CostChip } from './CostChip';
+import './phoneBuildTray.css';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
 import type { AmountUnit } from './amountParts';
@@ -79,7 +80,7 @@ const unlockReason = (item: ProductionItem, name: string, population: number): s
 /** Your own city's capture bounty shows from this many Gold (playtest-6 H4: "~1 Gold" was noise). */
 const OWN_BOUNTY_SHOWN = 25;
 
-export function CityPanel({ city, view, peek = false }: { city: CityView; view: PlayerView; peek?: boolean }) {
+export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerView; peek?: () => void }) {
   const [razeConfirm, setRazeConfirm] = useState(false);
   useEffect(() => {
     if (!razeConfirm) return;
@@ -184,7 +185,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   /** The Queue button just pressed says "Queued #2" for a moment, in place (no layout change). */
   const [flash, setFlash] = useState<{ city: number; key: string; label: string } | null>(null);
   // Shift+click Build queues with a mouse; a device with a touch screen (even beside a trackpad) keeps a + Queue button per card.
-  const touch = useCoarsePointer(true);
+  const touch = useCoarsePointer(true) || phone;
   // Words follow the main pointer: a finger taps, a mouse clicks.
   const tap = useCoarsePointer();
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -358,8 +359,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
 
   if (!d) {
     const teammate = owner?.team === view.team;
-    if (peek) return teammate ? <p className="phone-selection-note">Managed by {owner?.name}</p>
-      : <ForeignCityActions city={city} view={view} compact />;
+    if (peek) return <p className="phone-selection-note">{city.name} · {teammate ? 'Managed by ' : ''}{owner?.name}</p>;
     return (
       <div className="panel city-panel" style={{ ['--pc' as string]: col }}>
         {head}
@@ -690,26 +690,6 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     <Icon name="ui-alert" size={12} className="ui-mark" />{' '}
     {idleBuildings.map((x) => `The ${itemName({ kind: 'Building', building: x.building }, owner?.faction)} is idle: ${noSupply(x.resource) ? `you have no ${x.resource}` : `you are short of ${x.resource}`}. It yields nothing until you get ${noSupply(x.resource) ? 'some' : 'more'}.`).join(' ')}
   </div>;
-  if (peek) {
-    const choice = d.options.find((o) => itemKey(o.item) === phoneChoice) ?? option
-      ?? d.options.find((o) => !o.resource_blocker) ?? d.options[0];
-    const choiceBlocked = !!choice?.resource_blocker && !sameItem(choice.item, producing);
-    return <div className="phone-primary-actions phone-build-choice">
-      {razeControl}
-      <select aria-label={`Production for ${city.name}`} value={choice ? itemKey(choice.item) : ''} disabled={view.finished || !choice}
-        onChange={(event) => { setPhoneChoice(event.target.value); feel.select(); }}>
-        {/* The current build says so, so the closed picker names what the city is making (playtest-6 M2). */}
-        {d.options.map((o) => <option key={itemKey(o.item)} value={itemKey(o.item)} disabled={!!o.resource_blocker && !sameItem(o.item, producing)}>
-          {sameItem(o.item, producing) ? 'Building: ' : ''}{itemName(o.item, owner?.faction)}{o.item.kind === 'Unit' && classWord(o.item.unit) ? ` (${classWord(o.item.unit)})` : ''} · {o.item.kind === 'Project' ? projectRate(o.item, o.yields) : `${o.turns > 0 ? `${o.turns} turns` : 'No output'} · ${costInFactionYield(owner?.faction ?? 'India', o.cost)} ${costYield(owner?.faction ?? 'India')}`}{o.supply_need ? ` · ${needText(o.supply_need)}` : ''}{o.resource_blocker && !sameItem(o.item, producing) ? ` · ${o.resource_blocker}` : ''}
-        </option>)}
-      </select>
-      <button className="btn primary" data-primary-action disabled={view.finished || !choice || choiceBlocked}
-        aria-label={choice ? `Build ${itemName(choice.item, owner?.faction)}` : 'Build'}
-        aria-description={choiceBlocked ? choice!.resource_blocker! : undefined}
-        onClick={() => { if (choice && !buildNow(choice.item)) advanceAfterBuild(); }}><span>{choice?.item.kind === 'Project' ? 'Run project' : 'Build'}</span></button>
-      {choiceBlocked && <small className="phone-action-why prod-blocked" role="note"><ResourceReason text={choice!.resource_blocker!} resource={choice!.supply_need!} /></small>}
-    </div>;
-  }
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
   // A phone tap inspects a choice. Only the actions in the open card place orders.
@@ -903,7 +883,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{flash.label.startsWith('Queued') ? `${name}: ${flash.label} in the queue` : `${name}: ${flash.label}`}</span>}
       {allFlash && <span className="sr-only" role="status">{allFlash.startsWith('Queued') ? `${allFlash} in the queue` : allFlash}</span>}
     </div>;
-    if (!phone || imp || site || resourceBlocked || active || selectedBuy) return choice;
+    if (peek || !phone || imp || site || resourceBlocked || active || selectedBuy) return choice;
     return pickerRow(o.item, name, turns, choice);
   };
   /** The newer unit of a line that its strategic resource holds back: one line under the unit the city can build now. */
@@ -957,7 +937,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       {!noGold && wallsOnly && <div className="production-refusal"><Amounts text={buyReason} /></div>}
       {u.item.kind === 'Building' && <WhereToBuild item={u.item} here={city.id} onEdit={keepInPlace} hideNone />}
     </div>;
-    return phone && u.item.kind === 'Unit' ? pickerRow(u.item, name, 'Not yet', choice) : choice;
+    return phone && !peek && u.item.kind === 'Unit' ? pickerRow(u.item, name, 'Not yet', choice) : choice;
   };
 
   const queueUpgrade = (node: BuildingLineNode, ancestors: ProductionItem[]) => {
@@ -1124,7 +1104,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
       : null;
   const unavailableWondersLabel = `Unavailable wonder${unavailableWonderCards.length === 1 ? '' : 's'} (${unavailableWonderCards.length})${unavailableWondersReason ? ` · ${unavailableWondersReason}` : ''}`;
 
-  if (!peek && place?.city === city.id) {
+  if (place?.city === city.id) {
     if (place.intent === 'tile') return <section className="panel city-panel city-placement" aria-label="Choose a tile to buy" data-testid="city-placement">
       <p className="city-placement-kicker">{city.name} · Buy a tile</p>
       <p className="city-placement-instruction">{tap ? 'Tap' : 'Click'} a highlighted tile to buy it for {city.name}</p>
@@ -1141,6 +1121,91 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
     </section>;
   }
 
+  const wallsBlocked = !!d.walls_blocked && isWallsWork(producing);
+  const stopBuild = !observerActive && city.owner === view.me && queue.length > 0 && (producing || (waitingQueue && !raceLost)) && (() => {
+    // One click to stop the active build (user, 2026-11-01): the next queued item that can start takes over, or the city goes idle.
+    const headItem = producing ?? queue[0];
+    if (!headItem) return null;
+    const name = itemName(headItem, owner?.faction);
+    const rest = queue.slice(1);
+    const blockedWhy = (item: ProductionItem): string | null => {
+      const o = d.options.find((x) => sameItem(x.item, item));
+      if (!o) return 'it is not available now';
+      if (item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2) return 'a Settler needs population 2';
+      return o.resource_blocker ?? null;
+    };
+    const first = rest.findIndex((item) => blockedWhy(item) === null);
+    const firstItem = first >= 0 ? rest[first] : undefined;
+    const after = first > 0 && firstItem ? [firstItem, ...rest.filter((_, k) => k !== first)] : rest;
+    const next = firstItem ?? null;
+    const rest0 = rest[0];
+    const carry = carryTo(next ? d.options.find((o) => sameItem(o.item, next)) : null);
+    const nextName = next ? itemName(next, owner?.faction) : null;
+    const progressRule = carry > 0 && nextName
+      ? `${nextName} starts with ${carry} Production from this build`
+      : `its progress stays banked${nextName ? `, and ${nextName} starts` : ''}`;
+    const blockedNote = first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : '';
+    const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : '';
+    const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
+    const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
+    return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={stopName}
+      disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
+  })();
+
+  if (peek) {
+    const head = producing ?? queue[0];
+    const extra = queue.length - 1;
+    const turns = buildChanged ? option?.turns : d.turns_to_complete;
+    const pace = tombStopped ? 'Waiting for the tomb' : wallsBlocked ? 'Blocked' : !buildChanged && d.production_stall ? 'Stalled'
+      : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'No output';
+    const status = head ? <span className="build-status">
+      <b>{meterName(head)}</b>{extra > 0 && <span>+{extra} queued</span>}
+      <small>{waitingQueue ? 'Waiting in queue' : head.kind === 'Project' ? projectRate(head, yields)
+        : `${storedProduction}/${option?.cost ?? d.production_cost ?? '—'} · ${pace}`}</small>
+    </span> : <span>Choose what {city.name} builds</span>;
+    if (occupiedLine || observerActive || city.owner !== view.me) return <div className="phone-selection-note">
+      {occupiedLine ?? <>{city.name}{head ? status : ' · Idle'}</>}
+    </div>;
+
+    // Reuse the full panel's cards, including placement, refusal and purchase rules.
+    const selected = listOptions.find((o) => itemKey(o.item) === phoneChoice);
+    const locked = listUnavailable.find((o) => itemKey(o.item) === phoneChoice);
+    if (selected || locked) return <div className="city-panel build-detail">
+      <button className="link" onClick={() => setPhoneChoice('')}>‹ Back to {city.name}</button>
+      {selected ? renderOption(selected) : renderUnavailable(locked!)}
+      {!noGold && <div id={`purchase-status-${city.id}`}><Amount n={purchases.gold} unit="Gold" /> to spend</div>}
+    </div>;
+
+    const card = (o: ProductionOption | UnavailableOption) => {
+      const { item } = o;
+      const key = itemKey(item);
+      const active = sameItem(item, producing);
+      const blocked = 'reason' in o || (!!o.resource_blocker && !active);
+      const name = item.kind === 'Wonder' ? baseItemName(item, faction) : meterName(item);
+      return <div key={key} className="production-choice" data-item={key} data-unavailable={blocked || undefined}>
+        <button className="build-card" aria-label={`Inspect ${name}`} aria-current={active || undefined}
+          onClick={() => { setPhoneChoice(key); feel.select(); }}>
+          <ItemArt item={item} faction={faction} size={40} />
+          <b>{name}</b>
+          <span>{blocked ? 'Not yet' : item.kind === 'Project' ? <Amounts text={projectRate(item, o.yields)} />
+            : <><Amount n={costInFactionYield(faction ?? 'India', o.cost)} unit={costYield(faction ?? 'India')} /> · {o.turns > 0 ? `${o.turns}t` : '—'}</>}</span>
+        </button>
+      </div>;
+    };
+    const alternatives = listOptions.filter((o) => o !== option && (o.item.kind === 'Wonder' ? siteCard(o.item.building) === o
+      : o.item.kind !== 'Improvement' || directImprovementOptions.includes(o) || terrainPlaceCards.includes(o)));
+    return <div className="city-panel build-tray">
+      <div className="build-city"><b>{city.name}</b><Amounts text={yieldsText(yields.total).replaceAll(', ', ' ')} /></div>
+      <div className="build-now">{status}{stopBuild}<button className="link" onClick={peek}>All builds &amp; Buy <span aria-hidden="true">→</span></button></div>
+      <div className="build-cards">
+        {option && card(option)}
+        {alternatives.filter((o) => !o.resource_blocker).map(card)}
+        {alternatives.filter((o) => o.resource_blocker).map(card)}
+        {listUnavailable.filter((u) => !isPermanentlyUnavailable(u, faction) && !u.reason.startsWith('Already built') && !hallStands(u.reason)).map(card)}
+      </div>
+    </div>;
+  }
+
   const buyline = <div className="cp-buyline">
     {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
       <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
@@ -1153,7 +1218,6 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
   const phoneNowFirst = phone && !idleChoice && !observerActive && city.owner === view.me;
   // An idle phone city with nothing stored goes straight to its choice: an empty meter and "Queue: Empty" only repeat it.
   const phoneIdleQuiet = phone && idleChoice && storedProduction === 0;
-  const wallsBlocked = !!d.walls_blocked && isWallsWork(producing);
   const nowBlock = <>
       <div className={`cp-block${phoneIdleQuiet ? ' cp-idle-quiet' : ''}`}>
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
@@ -1166,35 +1230,7 @@ export function CityPanel({ city, view, peek = false }: { city: CityView; view: 
           </> : waitingQueue && queue[0] ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className="cp-now-tag">{waitingTag(d) ?? 'waiting'}</span>
-          </> : null}{!observerActive && city.owner === view.me && queue.length > 0 && (producing || (waitingQueue && !raceLost)) && (() => {
-            // One click to stop the active build (user, 2026-11-01): the next queued item that can start takes over, or the city goes idle.
-            const headItem = producing ?? queue[0];
-            if (!headItem) return null;
-            const name = itemName(headItem, owner?.faction);
-            const rest = queue.slice(1);
-            const blockedWhy = (item: ProductionItem): string | null => {
-              const o = d.options.find((x) => sameItem(x.item, item));
-              if (!o) return 'it is not available now';
-              if (item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2) return 'a Settler needs population 2';
-              return o.resource_blocker ?? null;
-            };
-            const first = rest.findIndex((item) => blockedWhy(item) === null);
-            const firstItem = first >= 0 ? rest[first] : undefined;
-            const after = first > 0 && firstItem ? [firstItem, ...rest.filter((_, k) => k !== first)] : rest;
-            const next = firstItem ?? null;
-            const rest0 = rest[0];
-            const carry = carryTo(next ? d.options.find((o) => sameItem(o.item, next)) : null);
-            const nextName = next ? itemName(next, owner?.faction) : null;
-            const progressRule = carry > 0 && nextName
-              ? `${nextName} starts with ${carry} Production from this build`
-              : `its progress stays banked${nextName ? `, and ${nextName} starts` : ''}`;
-            const blockedNote = first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : '';
-            const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : '';
-            const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
-            const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
-            return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={stopName}
-              disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
-          })()}</span>}
+          </> : null}{stopBuild}</span>}
           turns={<span className={`cp-now-turns${tombStopped ? ' wrap' : ''}`}>
             {tombStopped ? (producing ? <>{d.production_stored}/{d.production_cost ?? option?.cost ?? '—'} stored · waits for the tomb</> : 'Nothing queued') : <>
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}

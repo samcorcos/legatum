@@ -1,0 +1,42 @@
+@media (max-width: 699px) {
+  /* Leave the dock in place when a lesson needs its turn controls. */
+  :root .game:has(.build-tray, .build-detail):not(:has(.advisor-card[data-needs-dock])) { --phone-dock-h: env(safe-area-inset-bottom, 0px); }
+  :root .game:has(.build-tray, .build-detail):not(:has(.advisor-card[data-needs-dock])) .phone-turn-dock { display: none; }
+  :root .phone-sheet:has(.build-tray, .build-detail) { border: 0; max-height: 200px; position: relative; }
+  :root .phone-sheet:has(.build-detail) { max-height: calc(100dvh - var(--story-top) - var(--phone-dock-h) - 8px); }
+  :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-head { position: absolute; top: 0; right: 0; display: block; z-index: 2; }
+  :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-grip { display: none; }
+  :root .phone-sheet:has(.build-tray, .build-detail) .phone-sheet-close { height: 44px; }
+  :root .phone-sheet:has(.build-tray) .phone-sheet-body { padding: 0 8px 6px; }
+  :root .phone-sheet-body > :is(.build-tray, .build-detail) { display: block; padding: 0; font: 500 14px/1.2 var(--sans); }
+  .build-city, .build-now { display: flex; gap: 4px; min-width: 0; align-items: center; min-height: 44px; }
+  .build-city { padding-right: 38px; white-space: nowrap; font-size: 13px; overflow: hidden; }
+  .build-city b { margin-right: auto; font: 600 21px/1.1 var(--display); }
+  .build-tray b, .build-card > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .build-now { border-top: 1px solid var(--rule-2); margin-bottom: 4px; font-size: 13px; }
+  .build-now > :first-child { flex: 1; min-width: 0; }
+  .build-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 4px; }
+  .build-status small { grid-column: 1 / -1; }
+  .build-status small, .build-status span { color: var(--ink-2); font-size: 12px; }
+  :root .build-now .cp-now-stop { width: 44px; height: 44px; margin: 0; }
+  :root .build-now .link, :root .build-detail > .link { min-height: 44px; font: 600 13px/1.15 var(--sans); white-space: nowrap; }
+  .build-cards { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  :root .phone-sheet-body .build-cards .production-choice {
+    flex: 0 0 max(92px, 28%); margin: 0; scroll-snap-align: start; display: block;
+  }
+  .build-card {
+    display: grid; justify-items: center; gap: 3px; width: 100%; grid-template-columns: minmax(0, 1fr);
+    background: transparent; border: 0; color: var(--ink); padding: 5px 4px; cursor: pointer; font: 500 13px/16px var(--sans);
+  }
+  .build-now .link > span { display: inline-block; transform: rotate(-45deg); }
+  .build-card .item-art { width: 50px; height: 50px; }
+  .build-card > * { max-width: 100%; }
+  .build-card > span { color: var(--ink-2); }
+  .build-card[aria-current], .build-card:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); border-radius: 9px; }
+  .build-card:active { background: var(--rule-2); }
+  [data-unavailable] .build-card { color: var(--muted); filter: saturate(.4); }
+  :root .phone-sheet-body .build-detail .prod:not([aria-disabled]) .prod-go {
+    display: grid; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 9px;
+    color: var(--primary-ink); background: var(--primary-bg);
+  }
+}

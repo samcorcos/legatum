@@ -18,7 +18,7 @@ export function expandForAdvisor() {
  * away, keeping the selection and any order being aimed.
  */
 export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse = false, children }: {
-  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode; collapse?: boolean; children: ReactNode;
+  label: string; onClose: () => void; onBack?: () => void; backLabel?: string; peek?: ReactNode | ((expand: () => void) => ReactNode); collapse?: boolean; children: ReactNode;
 }) {
   const [expandedBy, setExpandedBy] = useState<'player' | 'advisor' | null>(null);
   const tall = expandedBy !== null;
@@ -83,7 +83,9 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
         </button>
         <button type="button" className="phone-sheet-close" aria-label={`Close ${label}`} onClick={onClose}>×</button>
       </div>
-      <div ref={body} className="phone-sheet-body" id="phone-sheet-content">{!tall && peek ? peek : children}</div>
+      <div ref={body} className="phone-sheet-body" id="phone-sheet-content">{!tall && peek
+        ? typeof peek === 'function' ? peek(toggle) : peek
+        : children}</div>
     </section>
   );
 }
