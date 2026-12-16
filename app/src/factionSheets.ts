@@ -288,6 +288,6 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       },
       specialRow('Russia', 'unit-cavalry'),
     ],
-    counteredBy: 'Strike size-1 frontier cities that cannot conscript defenders, pillage their Farms and Zemstvos, and avoid fighting Cossacks beside Russian borders.',
+    counteredBy: 'Strike frontier cities of population 1: they cannot conscript defenders. Pillage Farms and Zemstvos; avoid Cossacks near Russian borders.',
   },
 };
