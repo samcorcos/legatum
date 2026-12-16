@@ -124,7 +124,8 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     // Within budget: the title and the note are one line each, the tray at most 192 px, the map clear to the floor.
     for (const line of ['h2', '[data-testid="promo-tray-note"]']) expect(await tray.locator(line).evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 32), line).toBe(true);
-    if (size.width === 390) expect((await tray.boundingBox())!.height).toBeLessThanOrEqual(192);
+    const restHeight = (await tray.boundingBox())!.height;
+    if (size.width === 390) expect(restHeight).toBeLessThanOrEqual(192);
     await page.waitForTimeout(500);
     const promoClear = await clearMap(page);
     // The unit's own tile is not under the tray (the map glides it clear, as for any tray).
@@ -160,6 +161,10 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'false');
     expect(await filled(page)).toBe(1);
     await expect(tray.getByTestId('promo-choose')).toBeEnabled();
+    // Picking never grows the tray under the thumb: the picked card is as tall as the unpicked one was.
+    expect((await tray.boundingBox())!.height).toBeLessThanOrEqual(restHeight + 1);
+    // Picking never grows the tray under the thumb: the picked card is as tall as the unpicked one was.
+    expect((await tray.boundingBox())!.height).toBeLessThanOrEqual(restHeight + 1);
     expect((await state(page)).orders.some((o) => o.type === 'PromoteUnit')).toBe(false);
 
     // Take it: Choose at one size, a second tap on the card at the other.
