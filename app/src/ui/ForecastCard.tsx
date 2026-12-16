@@ -15,7 +15,7 @@ import { cityFireStatus } from '../format';
 import { CITY_HEAL, defenderAt, siegeTier, exactOdds, damage, outriderBlocks } from '../combat';
 import { attackAftermath } from '../aftermath';
 import { WALLS_STONE } from '../map/siegeMark';
-import { assaultShareLines, assaultSummary, attackerRisk, bombardText, spillLine, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
+import { assaultShareLines, assaultSummary, compassFrom, attackerRisk, bombardText, spillLine, lastCityWarning, occupationLockWarning, cityEntryWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, garrisonHeadline, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { forecastEraHeadline, outclasses, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -68,6 +68,8 @@ export function forecastHeadline(p: {
   wallsLose?: number;
   /** A visible Air Defence meets an air strike: it does not land (core `forecast::AirDefenceForecast`). */
   intercepted?: boolean;
+  /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
+  pooled?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName);
   const target = p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
@@ -76,7 +78,10 @@ export function forecastHeadline(p: {
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
   // A walled city's loss names its Walls: "Berlin loses 9 Walls" (and its health, once a hit gets past them).
   const theirs = walls > 0 ? `${target} loses ${walls} Walls${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
-  const detail = walls > 0
+  const pooledTake = [walls > 0 ? `${walls} Walls` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
+  const detail = p.pooled && pooledTake
+    ? `Your attacks take ${pooledTake}${p.youLose > 0 ? `; you lose ${p.youLose} health` : ''}.`
+    : walls > 0
     ? p.youLose > theyTotal
       ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
       : `You deal more damage: ${theirs}; you lose ${p.youLose} health.`
@@ -101,7 +106,8 @@ export function forecastHeadline(p: {
     // The loss line gives only what the target takes: an HP left would read as surviving.
     // Never a green "you deal more damage" under a red headline: the unit is lost either way.
     const Target = `${target.charAt(0).toUpperCase()}${target.slice(1)}`;
-    const lossDetail = walls > 0 && theirs ? `${theirs.charAt(0).toUpperCase()}${theirs.slice(1)}.`
+    const lossDetail = p.pooled && pooledTake ? `Your attacks take ${pooledTake}.`
+      : walls > 0 && theirs ? `${theirs.charAt(0).toUpperCase()}${theirs.slice(1)}.`
       : p.youLose > p.theyLose ? `${Target} loses only ${p.theyLose} health.` : `${Target} loses ${p.theyLose} health.`;
     return { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
   }
@@ -250,10 +256,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
           ? `This attack deals ${dealt} damage, you none.`
           : `This attack deals ${dealt} damage; you lose ${youLose} health.`
     : null;
+  // The city's Walls and health bars pool every attack queued on it this turn: the words say so (#2114 review).
+  const pooledCity = !!assault && !!city && !defUnit?.military && assault.attacks > 1;
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
     wallsLose: wallsLoss, intercepted: !!intercept,
+    pooled: pooledCity,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
     ? 'bad'
@@ -341,7 +350,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
     ownerName: ownerNameOf(view, defOwner),
-    defMax, defAfter, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
+    defMax, defAfter, pooledCity, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning, rebelWarning,
@@ -378,11 +387,12 @@ function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerView) {
  * captured this turn and what your unit is left with. Every number is core's (`CityAssaultForecast`), pooled with the
  * attacks you have queued on the same city.
  */
-function AssaultBlock({ m, view }: { m: ReturnType<typeof forecastModel>; view: PlayerView }) {
+function AssaultBlock({ m, view, unit }: { m: ReturnType<typeof forecastModel>; view: PlayerView; unit: UnitView }) {
   const t = assaultText(m, view);
   if (!t) return null;
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const shares = assaultShareLines(m.assault!, (kind) => itemName({ kind: 'Unit', unit: kind }, faction));
+  const shares = assaultShareLines(m.assault!, (x) => shareLabel(view, x, unit.id, m.city!.pos));
+  // A short window (the 1000x600 laptop) folds the list away: the card must fit (#2114 review).
+  const short = !!globalThis.matchMedia?.('(max-height: 700px)').matches;
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
@@ -392,13 +402,29 @@ function AssaultBlock({ m, view }: { m: ReturnType<typeof forecastModel>; view: 
           <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.key === 'city' ? 'carry' : undefined} data-testid={r.key === 'city' ? 'forecast-assault-carried' : undefined}> {r.note}</em> : null}</span>
         </div>
       ))}
-      {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
-        <span className="forecast-assault-name">Who does what</span>
+      {shares.length > 0 && <details className="forecast-assault-shares" data-testid="forecast-assault-shares" open={!short}>
+        <summary className="forecast-assault-name">Each attack</summary>
         <ul>{shares.map((line, i) => <li key={i}>{line}</li>)}</ul>
-      </div>}
+      </details>}
       <div className={`forecast-assault-capture ${t.captureTone}`} data-testid="forecast-assault-capture">{t.capture}</div>
     </div>
   );
+}
+
+/**
+ * Names one pooled attack (#2114 review): the selected unit is "This Spearman"; the others by where they come from, an
+ * aircraft by its hangar's city ("Bomber from Kyoto"), a unit by its side of the city ("Archer from the north-west").
+ */
+export function shareLabel(view: PlayerView, x: { unit: number; kind: UnitKind; air?: boolean }, selected: number, cityPos: Hex): string {
+  const name = itemName({ kind: 'Unit', unit: x.kind }, view.players.find((p) => p.id === view.me)?.faction);
+  if (x.unit === selected) return `This ${name}`;
+  if (x.air) {
+    const home = view.aircraft?.find((a) => a.id === x.unit)?.city;
+    const city = home === undefined ? undefined : view.cities.find((c) => c.id === home);
+    return city ? `${name} from ${city.name}` : name;
+  }
+  const u = view.units.find((v) => v.id === x.unit);
+  return u && !hexEq(u.pos, cityPos) ? `${name} from the ${compassFrom(cityPos, u.pos)}` : name;
 }
 
 /** Plain-language wave summary for a combined field-unit forecast (core `forecast_combined_attack`). */
@@ -666,7 +692,7 @@ export function ForecastCard({
         />
       </div>
       {m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
-      {city && m.assault && <AssaultBlock m={m} view={view} />}
+      {city && m.assault && <AssaultBlock m={m} view={view} unit={unit} />}
       {!city && combined && <CombinedBlock combined={combined} />}
       {m.lockWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
       {m.rebelWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{m.rebelWarning}</div>}

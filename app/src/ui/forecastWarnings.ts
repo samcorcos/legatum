@@ -1,11 +1,11 @@
-import type { BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
-import { distance, hexEq } from '../hex';
+import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { productionStallText } from '../cityProgress';
@@ -224,22 +224,39 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
 }
 
 /**
- * Who does what in a pooled city assault (#2106): each attack's name and its share, e.g.
- * "Bomber: −40 Walls", "Tank: −25 city health". `name` gives an attack's unit name in the viewer's faction.
+ * Each attack's share of a pooled assault (#2106), from core `CityAssaultForecast::shares`: what it takes off the Walls,
+ * the city's health and the garrison. `label` names each attack ("This Spearman", "Bomber from Kyoto"). A melee attack
+ * that deals nothing because the city has already fallen "takes the city" when the capture happens this turn, never
+ * "no damage" (#2114 review). Empty for a lone attack.
  */
-export function assaultShareLines(a: CityAssaultForecast, name: (kind: UnitKind) => string): string[] {
+export function assaultShareLines(a: CityAssaultForecast, label: (share: AssaultShare) => string): string[] {
   const shares = a.shares ?? [];
   if (shares.length < 2) return [];
   const behind = a.garrison ? 'the garrison' : 'the defenders';
-  return shares.map((x) => {
-    if (x.intercepted) return `${name(x.kind)}: stopped by Air Defence`;
+  const captured = a.can_capture && a.capture_chance >= 100;
+  // The unit that walks in: the first melee attack left with nothing to hit, else the first melee attack.
+  const melee = (x: AssaultShare) => !x.ranged && !x.air;
+  const idle = shares.findIndex((x) => melee(x) && x.walls + x.city_hp + (x.defenders ?? 0) === 0);
+  const taker = !captured ? -1 : idle >= 0 ? idle : shares.findIndex(melee);
+  return shares.map((x, i) => {
+    if (x.intercepted) return `${label(x)}: stopped by Air Defence`;
     const parts = [
       x.walls > 0 ? `−${x.walls} Walls` : null,
       x.city_hp > 0 ? `−${x.city_hp} city health` : null,
       (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
+      i === taker ? 'takes the city' : null,
     ].filter((p): p is string => p !== null);
-    return `${name(x.kind)}: ${parts.length ? parts.join(', ') : 'no damage'}`;
+    return `${label(x)}: ${parts.length ? parts.join(', ') : 'no damage'}`;
   });
+}
+
+/** Eight-way compass word for where `from` lies seen from `to` ("north-west"), for naming an attack by where it comes from. */
+export function compassFrom(to: Hex, from: Hex): string {
+  const a = hexToPixel(to, 1);
+  const b = hexToPixel(from, 1);
+  const deg = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
+  const words = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
+  return words[((Math.round(deg / 45) % 8) + 8) % 8] ?? 'east';
 }
 
 /**

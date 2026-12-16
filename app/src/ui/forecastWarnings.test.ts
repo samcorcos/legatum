@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
@@ -463,7 +463,9 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   expect(alone.wallsLoss).toBe(16);
   const both = forecastModel(f, false, view, attacker, target, [], pooled);
   expect(both.wallsLoss).toBe(32);
-  expect(both.headline.detail).toMatch(/loses 32 Walls/);
+  // The headline is the whole assault, not this attack alone (#2114 review).
+  expect(both.headline.detail).toBe('Your attacks take 32 Walls; you lose 28 health.');
+  expect(alone.headline.detail).toMatch(/loses 16 Walls/);
 });
 
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {
@@ -490,10 +492,22 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
       { unit: 3, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
       { unit: 4, kind: 'Bomber' as const, air: true, ranged: true, walls: 0, city_hp: 0, intercepted: true },
     ] };
-  expect(assaultShareLines(a, (k) => k)).toEqual(['Tank: −25 city health', 'Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence']);
+  expect(assaultShareLines(a, (x) => x.kind)).toEqual(['Tank: −25 city health', 'Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence']);
   // One attack alone needs no breakdown: the card above is its share.
-  expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, (k) => k)).toEqual([]);
-  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, (k) => k)[0]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');
+  expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, (x) => x.kind)).toEqual([]);
+  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, (x) => x.kind)[0]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');
+  // The unit that walks into a fallen city takes it: never "no damage" (#2114 review).
+  const falls = { ...a, capture_chance: 100, shares: [{ ...a.shares[0], city_hp: 0 }, a.shares[1]] };
+  expect(assaultShareLines(falls, (x) => x.kind)).toEqual(['Tank: takes the city', 'Bomber: −40 Walls']);
+  expect(assaultShareLines({ ...falls, capture_chance: 0 }, (x) => x.kind)[0]).toBe('Tank: no damage');
+});
+
+it('names the direction an attack comes from', () => {
+  expect(compassFrom({ q: 5, r: 5 }, { q: 6, r: 5 })).toBe('east');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 4, r: 5 })).toBe('west');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 6, r: 4 })).toBe('north-east');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 5, r: 4 })).toBe('north-west');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 4, r: 6 })).toBe('south-west');
 });
 
 it('ranged attacks never show a counterattack split', () => {

@@ -3109,8 +3109,9 @@ dialog.settings-modal {
 .forecast-assault-hp { font: 400 13px/1.4 var(--num-font); white-space: nowrap; }
 .forecast-assault-hp em { font: italic 400 12px/1.4 var(--display); color: var(--bad); }
 .forecast-assault-hp em.carry { color: var(--ink-2); }
-/* Who does what (#2106): one line per pooled attack, its share of the Walls, health and defenders. */
+/* Each attack (#2106): one line per pooled attack, its share of the Walls, health and defenders; folds closed on a short window. */
 .forecast-assault-shares { margin-top: 4px; font-size: 12px; line-height: 1.35; }
+.forecast-assault-shares > summary { cursor: pointer; }
 .forecast-assault-shares ul { margin: 2px 0 0; padding: 0; list-style: none; font-family: var(--num-font); color: var(--ink-2); }
 .forecast-assault-capture { margin-top: 4px; font-weight: 600; font-size: 13px; line-height: 1.3; }
 .forecast-assault-capture.good { color: var(--good); }

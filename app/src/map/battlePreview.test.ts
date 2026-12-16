@@ -80,4 +80,9 @@ it('pools the air strikes and shots queued on a city with the attack (#2106)', a
     { type: 'RangedAttack', unit: 902, target },
     { type: 'RangedAttack', unit: unit.id, target },
   ])).toEqual([{ unit: 900, mode: 'Ranged' }, { unit: 902, mode: 'Ranged' }]);
+  // Only accepted orders are pooled: a refused strike or shot (`errors[seat]`) does not fight.
+  expect(assaultAlongside(view, unit.id, target, [
+    { type: 'AirStrike', plane: 900, target },
+    { type: 'RangedAttack', unit: 902, target },
+  ], [{ index: 0 }])).toEqual([{ unit: 902, mode: 'Ranged' }]);
 });

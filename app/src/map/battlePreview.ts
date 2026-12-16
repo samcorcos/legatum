@@ -98,8 +98,11 @@ export function combinedAttacksAt(
 }
 
 /** Your other attacks queued on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
-export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): AlongsideAttack[] {
-  return orders.flatMap((o): AlongsideAttack[] => {
+export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[], failed: readonly { index: number }[] = []): AlongsideAttack[] {
+  // A forecast pools only accepted orders: an order the engine refused (`errors[seat]`) does not fight (#2114 review).
+  const refused = new Set(failed.map((e) => e.index));
+  return orders.flatMap((o, i): AlongsideAttack[] => {
+    if (refused.has(i)) return [];
     // A Bomber's strike on the city lands in the same ranged stage as a shot.
     if (o.type === 'AirStrike') return hexEq(o.target, target) ? [{ unit: o.plane, mode: 'Ranged' }] : [];
     if (o.type === 'RangedAttack') return o.unit !== unitId && hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
@@ -136,6 +139,8 @@ export function useBattlePreview(
   mode: string,
   orders: readonly Order[] | undefined,
   forecastTick: number,
+  /** The engine's refusals for this queue (`errors[seat]`, by order index): a refused order is not pooled. */
+  orderErrors?: readonly { index: number }[],
 ): BattlePreview {
   // Monotonic queue revision for online guest combined-forecast staleness checks.
   const queueRevRef = useRef(0);
@@ -172,7 +177,7 @@ export function useBattlePreview(
   const assault: CityAssaultForecast | null = useMemo(() => {
     if (!client?.assault || !view || !ownSel || !forecast || !target) return null;
     if (!view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
-    const alongside = assaultAlongside(view, ownSel.id, target, orders ?? []);
+    const alongside = assaultAlongside(view, ownSel.id, target, orders ?? [], orderErrors);
     try {
       const m = forecast.ranged ? 'Ranged' : 'Melee';
       return pendingPromotions.length > 0
@@ -181,7 +186,7 @@ export function useBattlePreview(
     } catch {
       return null;
     }
-  }, [client, view, ownSel, forecast, target, orders, pendingPromotions, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, forecast, target, orders, orderErrors, pendingPromotions, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wave-based combined forecast against a visible hostile field unit (works both with and without a selected unit).
   const combined: CombinedUnitForecast | null = useMemo(() => {
