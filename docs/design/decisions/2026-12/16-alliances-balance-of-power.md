@@ -1,0 +1,20 @@
+# Alliances against a runaway are the game's balance-of-power mechanism
+
+**Date:** 2026-12-16
+
+**Decision:** The alliance system is Legatum's core balance-of-power mechanism. Its purpose is to keep the game contestable: when one empire visibly pulls ahead, the others ally against it, as human players do at a table.
+
+- **Natural, never arbitrary.** A rule that penalizes the leader for leading ("the leader gets an x% penalty") feels like cheating and is not wanted. Rivals choosing to ally against a runaway is wanted. Pillar 8 (no homogenizing) is not an objection to it.
+- **What it solves.** Not whether the leader wins. An empire that gets slightly ahead, keeps the lead all game and wins is fine. The problem is the runaway: the winner is decided by turn 100 and the remaining hours only wait for it. A leader who is technically winning but still feels beatable is fine; one with half the map who is clearly going to win makes the rest of the game a waste of time.
+- **Humans are treated like anyone else.** The AI gangs up on a human leader as hard as humans would on each other.
+- **Showing strength has a cost.** Because rivals react to visible strength, looking too strong gets an empire attacked, and hiding strength is a real skill.
+- **Signals and levers are found by experiment.** The alliance and threat system is tested and climbed the way the Hard AI genes are, with many experiments, not hand-picked constants. This reopens the 2026-12-10 rejection of automatic search over AI genes (#1223) for this subsystem only, and it starts with the headroom check that rejection asks for.
+- **Starting hypothesis, to be tested, not assumed.** How the maintainer reads the ledger, in order: most Science (the timer that decides who wins), most cities (drives Science and the long-term economy), biggest army and whether it is near, then VP. VP says little for most of the game: empires sit at 4 to 5 VP for the first two thirds, then rush to 10 before anyone can stop them.
+
+**Why:** The Fable design review of #2042 rejected AI coalition tuning as "a uniform anti-leader rubber band" that homogenizes factions against pillar 8. The maintainer corrected it: "people allying against the leader is actually what would happen in normal gameplay in multiplayer with humans. In a game like Risk, if I see that someone is getting too many units or has too much territory, it's common that I'll say to another player, 'hey, we need to gang up on X or he's going to run away with the game.'" And on the goal: "If they're technically winning, but beating them still feels achievable, that's totally fine. But if someone has half the map and is clearly going to win, then playing the rest of the game is a waste of time."
+
+**Not decided yet:** the metric the system is tuned against. Candidates under discussion: how early a game becomes foregone (turns played after the outcome is settled), and whether the leader was still beatable by the other empires combined when they acted. Faction win-rate spread is not the measure; faction balance stays with drawbacks and identity (pillar 8).
+
+**Supersedes:** the pillar 8 objection in the 2026-12-16 design review on #2042. The review's evidence stands: more wars and Alliances against the leader did not change who won (`docs/learnings/2026-12/02-vp-hold-contain-coalition-paired.md`, `docs/sim-results/2026-12-05-coalition-pact.md`).
+
+**Issue/PR:** #2042
