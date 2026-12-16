@@ -4073,10 +4073,10 @@ impl Planner<'_> {
                         && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0)
                         && (self.goal_pending()
                             || self.inca_net_food()
-                                < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10)
-                        && self.inca_net_food() >= 40
+                                < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 15)
+                        && self.inca_net_food() >= 20
                     {
-                        180
+                        240
                     } else {
                         0
                     };
@@ -5568,6 +5568,12 @@ impl Planner<'_> {
                 150,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
+            + class(
+                self.faction == Faction::Inca
+                    && self.difficulty == legatum_core::AiDifficulty::Hard
+                    && composition::is_ranged_line(unit),
+                220,
+            )
     }
 
     /// Whether `unit` is our Chariot Archer (Egypt's Archer with its rule on).
