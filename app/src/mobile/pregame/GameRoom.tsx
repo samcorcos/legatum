@@ -112,7 +112,7 @@ function InviteBand({ room, code }: { room: string; code: string | null }) {
   useEffect(() => { if (copy !== 'copied') return; const t = setTimeout(() => setCopy('idle'), 4000); return () => clearTimeout(t); }, [copy]);
   const link = inviteLink(room);
   return (
-    <section className="m-invite" aria-label="Invite" data-testid="room-invite">
+    <section className={`m-invite${code ? '' : ' bare'}`} aria-label="Invite" data-testid="room-invite">
       {code && <div className="m-grow"><small>Private code</small><b className="m-code">{code}</b></div>}
       <button type="button" className="m-btn" onClick={async () => { touchHaptic('select'); try { await navigator.clipboard.writeText(link); setCopy('copied'); } catch { setCopy('failed'); } }}>
         {copy === 'copied' ? 'Link copied' : 'Copy invite link'}

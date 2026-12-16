@@ -116,8 +116,9 @@
 .m-invite small { display: block; font-size: 12px; color: var(--ink-2); }
 .m-invite b { display: block; font: 700 17px/1.2 var(--sans); }
 .m-invite .m-code { font-size: 24px; letter-spacing: .12em; font-variant-numeric: lining-nums tabular-nums; }
-/* No private code: the link button is the band's first child and fills it. */
-.m-invite .m-btn:first-child { flex: 1; }
+/* No private code: the link button alone, full width, with no box around it. */
+.m-invite.bare { padding: 0; border: 0; background: none; }
+.m-invite.bare .m-btn { flex: 1; }
 .m-invite-link { flex-basis: 100%; }
 .m-row.mine .m-row-line b { color: var(--accent); }
 .m-room .m-row .m-portrait { width: 40px; height: 40px; }
