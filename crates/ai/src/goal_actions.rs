@@ -211,7 +211,7 @@ pub(crate) fn retire_window(view: &PlayerView, open_end: bool, hard: bool) -> bo
         return false;
     };
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    (hard && (net + 1 >= target || view.turn >= 130))
+    (hard && (net + 1 >= target || view.turn >= 165))
         || rite_pays(view, net, RETIRE_LATE_PERCENT, open_end)
 }
 
@@ -241,7 +241,7 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
     ready.sort();
     let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    let hard_early = hard && (net + 1 >= target || view.turn >= 130);
+    let hard_early = hard && (net + 1 >= target || view.turn >= 165);
     if net <= vp || (!hard_early && !rite_pays(view, net, RETIRE_LATE_PERCENT, open_end)) {
         return Vec::new();
     }
