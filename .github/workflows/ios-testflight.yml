@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 45
     env:
       # The app's bundle id as registered with Apple. The default is the one in the Xcode project.
-      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.playlegatum.app' }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.playlegatum.legatum' }}
       VERSION_INPUT: ${{ inputs.version }}
     outputs:
       version: ${{ steps.version.outputs.version }}
