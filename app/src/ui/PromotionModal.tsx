@@ -6,22 +6,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName } from '../data';
 import { promoteUnit } from '../commands';
-import { pendingPromoteOrder } from '../orders';
-import { MAX_VETERAN_TIERS, perkName, perkSummary } from '../promotion';
+import { perkName, perkSummary } from '../promotion';
+import { promotionNamesUnit, promotionOffered, promotionTier, readyPromotions, type Promotable } from '../promotionChoices';
 import { pendingAlarms, useGame } from '../store';
-import type { UnitKind, VeteranPerk } from '../types';
+import type { VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
 import { Kbd } from './bits';
 import { closeTips } from './Tip';
 import { UnitBadge } from './UnitAction';
 import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
-
-/** What the popup reads of a unit or a based aircraft with a promotion ready. */
-interface Promotable {
-  id: number; owner: number; kind: UnitKind; military: boolean; air: boolean;
-  promotions?: VeteranPerk[]; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null;
-}
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const DEFAULT_MODAL_Z = 68;
@@ -69,7 +63,9 @@ function isActiveOverlay(modal: HTMLElement | null): boolean {
   return true;
 }
 
-export function PromotionModal() {
+/** `airOnly`: the phone shell chooses land promotions on its promotion tray (mobile/trays/PromotionTray.tsx), so there
+ * this card shows only aircraft, whose tray is not rebuilt yet. */
+export function PromotionModal({ airOnly = false }: { airOnly?: boolean } = {}) {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const observerActive = useGame((s) => s.observer.active);
@@ -89,18 +85,11 @@ export function PromotionModal() {
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(false);
 
-  // Land units, then based aircraft (their own air ladder), each in id order: the same order as This Turn
-  // (`turnFlow.ts`), so the prompt it names first is the one shown here.
+  // Land units, then based aircraft, in the order This Turn names them (promotionChoices.ts::readyPromotions).
   const unpicked = useMemo((): Promotable[] => {
-    if (!view) return [];
-    const ready = (u: { owner: number; id: number; promotion_choices?: [VeteranPerk, VeteranPerk] | null }) =>
-      u.owner === view.me && u.promotion_choices != null && !pendingPromoteOrder(orders, u.id);
-    const byId = (a: { id: number }, b: { id: number }) => a.id - b.id;
-    return [
-      ...view.units.filter(ready).sort(byId).map((u): Promotable => ({ ...u, air: false })),
-      ...(view.aircraft ?? []).filter(ready).sort(byId).map((a): Promotable => ({ ...a, military: true, air: true })),
-    ];
-  }, [view, orders]);
+    const all = view ? readyPromotions(view, orders) : [];
+    return airOnly ? all.filter((p) => p.air) : all;
+  }, [view, orders, airOnly]);
 
   const freeTechsPending = !!view?.actions?.free_techs
     && !orders.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs');
@@ -114,7 +103,7 @@ export function PromotionModal() {
     && !freeTechsOpen
     && !freeTechsPromptUp
     && unpicked.length > 0
-    && (forcedOpen || dismissed !== view.turn);
+    && promotionOffered(forcedOpen, dismissed, view.turn);
 
   // Opened from a This Turn prompt (which selects that unit or aircraft): show the one it named.
   const selection = useGame((s) => s.selection);
@@ -123,9 +112,8 @@ export function PromotionModal() {
     : undefined;
   const unit = asked ?? unpicked[0] ?? null;
   const unitFaction = unit && view ? view.players.find((p) => p.id === unit.owner)?.faction : undefined;
-  // The last veteran perk also earns an unnamed unit its name, drawn from its battle record when the turn ends
-  // (core `battle_record::earned_name`); the naming ceremony announces it next turn.
-  const naming = !!unit && !unit.name && (unit.promotions?.length ?? 0) + 1 === MAX_VETERAN_TIERS;
+  // The last veteran perk also earns an unnamed unit its name (promotionChoices.ts::promotionNamesUnit).
+  const naming = !!unit && promotionNamesUnit(unit);
 
   // Observe DOM overlays / native dialogs so focus and keyboard ownership wait while a covering
   // overlay (e.g. UnitIntro, Cinematic, AlarmScreen) is mounted, even earlier in DOM order.
@@ -236,7 +224,7 @@ export function PromotionModal() {
 
   const faction = unitFaction;
   const unitName = itemName({ kind: 'Unit', unit: unit.kind }, faction);
-  const tier = (unit.promotions?.length ?? 0) + 1;
+  const tier = promotionTier(unit);
   const choices = unit.promotion_choices;
 
   return (
