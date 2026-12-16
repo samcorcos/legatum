@@ -311,7 +311,7 @@ export function waitReason(city: CityView, item: ProductionItem): string {
   const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (!o) return "can't be built here";
-  if (item.kind === 'Unit') return 'room for the new unit';
+  if (item.kind === 'Unit') return 'needs room nearby';
   return 'starts at turn end';
 }
 
