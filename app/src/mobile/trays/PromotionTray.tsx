@@ -1,0 +1,93 @@
+// The promotion tray (docs/design/phone-native/02-spec.md, section 7, Promotion): while a selected unit has a perk to
+// choose, the unit tray becomes the choice, never a dialog over the map. The miniature stays, two perk cards sit side
+// by side, a tap selects one (marked in ink, with Choose inside it), a second tap on it or Choose takes it. × or a tap
+// on the map puts it off for the turn; the Promote orb, This turn's row and Next bring it back. Nothing else is blocked.
+import { useEffect, useState } from 'react';
+import { promoteUnit } from '../../commands';
+import { feel } from '../../feel';
+import { pendingPromoteOrder } from '../../orders';
+import { perkName, perkSummary } from '../../promotion';
+import { promotionNote, promotionOffered } from '../../promotionChoices';
+import { useGame } from '../../store';
+import type { PlayerView, UnitKind, UnitView, VeteranPerk } from '../../types';
+import { unitCardUrl } from '../../unitArt';
+import { Icon } from '../../ui/index';
+import { useUnitCard } from '../../ui/unitCardModel';
+
+/** Whether the selected unit's tray is its promotion now: its own unit, a perk ready and not queued, and not put off this turn. */
+export function usePromotionOffer(unit: UnitView | undefined, view: PlayerView | undefined): boolean {
+  const queued = useGame((s) => !!unit && !!pendingPromoteOrder(s.orders[s.seat] ?? [], unit.id));
+  const asked = useGame((s) => s.promotionModalOpen);
+  const dismissed = useGame((s) => (view ? s.promotionModalDismissed[view.me] : undefined));
+  const aiming = useGame((s) => s.mode !== 'normal');
+  return !!unit && !!view && unit.owner === view.me && !!unit.promotion_choices && !queued && !view.finished && !aiming
+    && promotionOffered(asked, dismissed, view.turn);
+}
+
+/** Put the choice off for this turn (the desktop card's Later): the unit's own tray comes back with its Promote orb. */
+function putOff(view: PlayerView) {
+  const s = useGame.getState();
+  s.set({ promotionModalOpen: false, promotionModalDismissed: { ...s.promotionModalDismissed, [view.me]: view.turn } });
+}
+
+export function PromotionTray({ unit, view }: { unit: UnitView; view: PlayerView }) {
+  const m = useUnitCard(unit, view, true);
+  const [picked, setPicked] = useState<VeteranPerk | null>(null);
+  const choices = unit.promotion_choices;
+  const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
+  const title = `Promote ${m.fromLabel}`;
+
+  // A tap on the map (not a drag or a pinch) puts the choice off; the map still gets the tap.
+  useEffect(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.game canvas.map-canvas');
+    if (!canvas) return;
+    let down: { x: number; y: number; at: number } | null = null;
+    const press = (e: PointerEvent) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; };
+    const lift = (e: PointerEvent) => {
+      if (down && e.isPrimary && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && performance.now() - down.at < 600) putOff(view);
+      down = null;
+    };
+    canvas.addEventListener('pointerdown', press);
+    canvas.addEventListener('pointerup', lift);
+    return () => { canvas.removeEventListener('pointerdown', press); canvas.removeEventListener('pointerup', lift); };
+  }, [view]);
+
+  if (!choices) return null;
+  const choose = (perk: VeteranPerk) => {
+    if (!promoteUnit(unit.id, perk)) return;
+    useGame.getState().set({ promotionModalOpen: false });
+  };
+  const tap = (perk: VeteranPerk) => {
+    if (picked === perk) { choose(perk); return; }
+    setPicked(perk);
+    feel.select();
+  };
+
+  return (
+    <section className="m-fl m-tray m-promo" data-testid="promotion-tray" data-advisor-target="promote" aria-label={title}>
+      {art && <img className="m-mini" src={art} alt="" width={76} height={76} draggable={false} />}
+      <div className={`m-th${art ? ' art' : ''}`}>
+        {/* "Promote Mechanised Infantry" cannot fit one line at 320: a long name stands alone, the cards say the rest. */}
+        <h2>{title.length > 20 ? m.fromLabel : title}</h2>
+        <span className="m-grow" />
+        <button type="button" className="m-x" aria-label="Close promotion" data-testid="promo-tray-close" onClick={() => putOff(view)}><Icon name="ui-cross" size={16} /></button>
+      </div>
+      {/* The picked card carries Choose, the tray's one filled button; the others only say how to pick. */}
+      <div className="m-perks" role="group" aria-label="Perks">
+        {choices.map((perk) => (
+          <div key={perk} className={`m-perk${picked === perk ? ' on' : ''}`}>
+            <button type="button" className="m-perk-pick" aria-pressed={picked === perk} data-testid={`promo-choice-${perk}`} onClick={() => tap(perk)}>
+              <b>{picked === perk && <Icon name="ui-check" size={15} />}{perkName(perk)}</b>
+              <span>{perkSummary(perk)}</span>
+              {picked !== perk && <small className="m-perk-hint" aria-hidden="true">Tap to pick</small>}
+            </button>
+            {picked === perk && <button type="button" className="m-btn pri" data-primary-action data-testid="promo-choose" disabled={view.finished}
+              onClick={() => choose(perk)}>Choose</button>}
+          </div>
+        ))}
+      </div>
+      {/* Under the cards, the full width: beside the miniature it would not fit one line at 320. */}
+      <p className="m-promo-note" data-testid="promo-tray-note">{promotionNote({ ...unit, air: false })}</p>
+    </section>
+  );
+}

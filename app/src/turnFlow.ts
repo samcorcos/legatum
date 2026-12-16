@@ -240,6 +240,14 @@ export function reviewDecision(list: PendingDecision[], selection: DecisionTarge
   return here ?? topDecision(list, selection, view);
 }
 
+/** What Next opens, named before the press: exactly what the store's `nextDecision(wrap)` will open. One rule for every
+ * surface that names it: the next decision in the most urgent class, wrapping to the start of that class's sweep. */
+export function nextStep(decisions: PendingDecision[], selection: DecisionTarget | null, view: PlayerView): { next: PendingDecision | null; wrap: boolean } {
+  const following = nextDecision(decisions, selection, view);
+  const wrap = !following?.issue && !sameTier(following, decisions[0]);
+  return { next: wrap ? topDecision(decisions, selection, view) : following, wrap };
+}
+
 /** Every pending decision in the order the queue visits it: class by class, a broken order first in its class, then the sweep. */
 export function queueOrder(list: PendingDecision[], view?: PlayerView): PendingDecision[] {
   const ranks = [...new Set(list.map((d) => RANK[d.kind] as number))].sort((a, b) => a - b);

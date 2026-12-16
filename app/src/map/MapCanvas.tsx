@@ -698,7 +698,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
     // On a phone: the race strip, the turn bar, the sheet and the advisor's card, which stays in its slot there.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet, .m-fl, .m-menu-slot, .m-shell > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row, .game .toast' : '.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet, .m-fl, .m-menu-slot, .m-shell > .phone-sheet, .m-city-host > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row, .game .toast' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -785,6 +785,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
     for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .phone-sheet, .m-tray')) observer.observe(el);
+    // The phone shell swaps its bottom surface for the same selection (the unit tray for the taller promotion tray,
+    // later the forecast strip): watch the new tray too, and reveal again once it is in place.
+    const shell = game.querySelector('.m-shell');
+    const swaps = new MutationObserver(() => {
+      for (const el of game.querySelectorAll('.m-tray')) observer.observe(el);
+      schedule();
+    });
+    if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
     const cancel = () => clearTimeout(timer);
     // A player already moving the mouse to the next click keeps the map still under the cursor.
@@ -799,7 +807,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
-      clearTimeout(timer); observer.disconnect();
+      clearTimeout(timer); observer.disconnect(); swaps.disconnect();
       canvas.removeEventListener('pointermove', aim);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);

@@ -43,10 +43,8 @@ describe('the victory race model', () => {
     rival.faction = 'Celts';
     view.players.filter((p) => p.id !== rival.id).forEach((p) => { p.faction = 'India'; });
     rival.capitals_taken = [[12, 'Rome']];
-    rival.capitals_sacked = [[19, 'Athens']];
     const model = buildVpModel(view);
     expect(model.byId.get(`capital-${rival.id}-12`)?.rule).toBe('Celts holds the original capital Rome: 1 VP while holding it');
-    expect(model.byId.get(`capital-sacked-${rival.id}-19`)?.rule).toBe('Celts sacked the original capital Athens: 1 VP, kept for good');
   });
   it('feeds ledger columns in rank order, keeping teammates adjacent with one shared 20 VP target', async () => {
     const view = withV2(await eightEmpireView());

@@ -20,6 +20,10 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bHow to play\b/, reason: 'the rulebook is named How to Play; one thing, one name (plain-language review, 2026-12-16)', instead: '"How to Play"', source: true },
+  { pattern: /\bTo buy, [a-z]/, reason: 'a short refusal spliced into a sentence by lower-casing it reads as nonsense ("To buy, cannot be bought"; plain-language review, 2026-12-16)', instead: 'the short refusal on its own, or "You need 12 more Gold to buy it."', source: true },
+  { pattern: /Waiting: room for/, reason: 'not a sentence and names no action (plain-language review, 2026-12-16)', instead: '"Waiting: needs room nearby"', source: true },
+  { pattern: /\bupgrade chains?\b/i, reason: 'jargon (plain-language review, 2026-12-16)', instead: '"upgrades"', source: true },
   { pattern: /\bbarbarians destroy\b/i, reason: 'a city barbarians break into is burned; one result, one name (UI review, 2026-12-05)', instead: '"barbarians burn it"', source: true },
   { pattern: /\bnever assault\b/i, reason: 'false since rules 99: raiders attack cities without Walls (plain-language review, 2026-12-05)', instead: '"A city without Walls can be burned, or looted if it is a capital"', source: true },
   { pattern: /\bcivic buildings?\b/i, reason: 'the sheets and Guide say non-military buildings; one thing, one name (plain-language review, 2026-12-08)', instead: '"non-military buildings"', source: true },
@@ -154,6 +158,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\bguard radius\b/i, reason: 'a code term for how far a Fighter guards (8.9.23 UI review: "range 7, guard radius 5")', instead: '"Strikes up to 7 tiles away; guards 5 tiles around its city"', source: true },
   { pattern: /\bgross Gold\b/i, reason: 'an accounting word (8.9.23 UI review: "half their gross Gold")', instead: '"half the Gold they make"', source: true },
   { pattern: /\bresting defense\b/i, reason: 'American spelling of a rule name; the game uses British spelling (8.9.23 UI review)', instead: '"resting defence"', source: true },
+  { pattern: /\bScience banked\b|\bbanked Science\b/, reason: 'the glossary word for Science kept toward research is "stored" (2026-12-16 ruin card review)', instead: '"48 Science stored toward your next research"', source: true },
   { pattern: /\bstays banked in [A-Z]/, reason: 'bookkeeping word order for what a city keeps (8.9.23 UI review: "Granary progress 12 stays banked in Astra")', instead: '"Astra keeps the 12 Production already put into the Granary."', source: true },
   { pattern: /\bwindows from your connection\b/i, reason: 'awkward, and the others may be other people on the same network (relay messages review)', instead: '"people on your internet connection"', source: true },
   { pattern: /\bsent too quickly\b|\btoo much (?:was )?sent\b/i, reason: 'passive network talk with no subject (relay messages review)', instead: '"You are sending too much, too fast."', source: true },

@@ -393,4 +393,13 @@ it('shows 1 move on Hills and Forest for the Inca, and 2 moves when inca_terrain
   expect(await render(romeHills, hex)).toContain('Costs 2 moves');
 });
 
+it('omits the Celts sack warning on a rival original capital, and keeps it on non-original rival cities', async () => {
+  const { view: v, city } = cardWithCity(1, null);
+  v.players[0].faction = 'Celts';
+  city.founder = 1;
+  city.original_capital = true;
+  expect(await render(v)).not.toContain('Celts sack this city when they capture it.');
 
+  city.original_capital = false;
+  expect(await render(v)).toContain('Celts sack this city when they capture it.');
+});

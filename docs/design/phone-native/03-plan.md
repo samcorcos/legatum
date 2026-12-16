@@ -40,6 +40,8 @@ The whole new shell, with everything not yet rebuilt opening today's phone dialo
 ### 3. Scooter: combat
 Target tags and the forecast strip (pure forecast model moved out of `ForecastCard.tsx`), `AirTray` with strike aim and the target list sheet, `PromotionTray`. Deletes the phone forecast sheet and the promotion modal's phone path.
 
+**Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the phone layout without `?mobile=1` still uses it. Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
+
 **Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
 
 ### 4. Bicycle: the turn
@@ -59,6 +61,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 
 ### 7. Motorcycle: moments and the end
 `RevealPlate` for wonders, Ages with the score check, first contact, unit introductions; `EndGamePlate`; `GameReportPage`.
+
+**Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop and for the phone without `?mobile=1`; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` opens the older Pay plate until the race increment rebuilds it.
 
 **Shows:** `wonder`, `age`, `victory`, `defeat`.
 

@@ -9,7 +9,7 @@ import { itemName } from '../data';
 import { Minimap } from '../map/Minimap';
 import { currentCampaign, useGame } from '../store';
 import { confirmEndTurn } from '../turnReady';
-import type { PlayerView, UnitView } from '../types';
+import type { CityView, PlayerView, UnitView } from '../types';
 import { useAdvisor } from '../ui/advisorModel';
 import { AirWing } from '../ui/AirWing';
 import { CityPanel } from '../ui/CityPanel';
@@ -17,10 +17,10 @@ import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { AccountDialog } from '../ui/AccountDialog';
 import { EarlierTurnDialog } from '../ui/EarlierTurnDialog';
-import { SettingsDialog } from '../ui/SettingsDialog';
 import { GoalActionRow } from '../ui/GoalActions';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
+import { notePhoneNext } from '../ui/PhoneNextBuild';
 import { PingControl } from '../ui/PingControl';
 import { OnlineSeats } from '../ui/SeatBar';
 import { UnitPanel } from '../ui/UnitPanel';
@@ -28,11 +28,14 @@ import { UnitPanel } from '../ui/UnitPanel';
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
 export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
 export { openGuide } from '../ui/guideState';
+/** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
+ * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
+export { Cinematic } from '../celebrate/Cinematic';
+export { useCelebration };
 
-/** The dialogs a menu row still opens: Settings, Account and Load an earlier turn (increment 8 makes them pages). */
-export function LegacyMenuDialog({ which, onClose }: { which: 'settings' | 'account' | 'earlier'; onClose: () => void }) {
+/** The dialogs a menu row still opens: Account and Load an earlier turn (Settings is a page: pages/SettingsPage.tsx). */
+export function LegacyMenuDialog({ which, onClose }: { which: 'account' | 'earlier'; onClose: () => void }) {
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
-  if (which === 'settings') return <SettingsDialog onClose={onClose} />;
   if (which === 'account') return <AccountDialog onClose={onClose} />;
   return turn === undefined ? null : <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={onClose} />;
 }
@@ -71,13 +74,33 @@ export function LegacyTurnExtras({ view }: { view: PlayerView }) {
   return <div className="m-legacy-extras"><GoalActionRow /><CampaignRows view={view} />{remote && <OnlineSeats />}</div>;
 }
 
-/** A unit's full card (every order, its record, renaming), behind the tray's More. */
+/** The older full unit card, now only for a campaign member's army and Call off (the unit page's Campaign row opens it). */
 export function LegacyUnitCard({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
   return <PhoneSheet label={name} onClose={onClose}><UnitPanel unit={unit} view={view} /></PhoneSheet>;
 }
 
-/** A selected city or aircraft still opens its old phone sheet (increments 2 and 3 replace them). */
+/** The older full city sheet, for what the city page does not carry yet (Raze, where to build, upgrade chains, offers). */
+/** The shell's Next pill, like the old layout's: remember the city it opened, so the advisor's pick there is ringed (ui/PhoneNextBuild.tsx). */
+export { notePhoneNext };
+
+export function LegacyCityPanel({ city, view, onClose }: { city: CityView; view: PlayerView; onClose: () => void }) {
+  // Escape puts it away, back to the city page it was opened from (an open dialog above it, or the raze question inside it, takes Escape first).
+  useEffect(() => {
+    // Capture phase, ahead of the map's Escape, which would put the whole city away.
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [role="alertdialog"]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', close, true);
+    return () => window.removeEventListener('keydown', close, true);
+  }, [onClose]);
+  return <PhoneSheet label={city.name} onClose={onClose}><CityPanel city={city} view={view} /></PhoneSheet>;
+}
+
+/** A selected aircraft, or a city that is not yours to run, still opens its old phone sheet (increment 3 replaces them). */
 export function LegacySelectionSheet({ view }: { view: PlayerView }) {
   const selection = useGame((s) => s.selection);
   const airPick = useGame((s) => s.selection?.kind === 'air' && s.air.plane === s.selection.id ? s.air.what : null);

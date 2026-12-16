@@ -42,7 +42,6 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'TributeBegun': return 'yield-food';
     case 'LevyEnded': return 'emblem-milestone';
     case 'CapitalTaken': return 'vp';
-    case 'CapitalSacked': return 'vp';
     case 'GoldGiven': return 'yield-gold';
     case 'CapitalLost': return 'vp';
     case 'FactionGoalCompleted': return FACTION_GOAL[e.faction]?.icon ?? 'emblem-milestone';

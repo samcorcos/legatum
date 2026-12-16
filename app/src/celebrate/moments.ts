@@ -192,7 +192,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       at,
       title: name,
       kicker: claimed ? 'Natural wonder discovered' : 'Natural wonder on the map',
-      effect: claimed ? 'Already discovered by another empire' : `Unclaimed. Move a unit within sight first to earn ${wonderRewardText(wonder, isNoGoldPlayer(after, viewer))}.`,
+      effect: claimed ? 'Another empire found it first.' : `Unclaimed. Move a unit within sight first to earn ${wonderRewardText(wonder, isNoGoldPlayer(after, viewer))}.`,
       lore: claimed ? 'A landmark enters the atlas, and the first witness carries its story home.' : '',
       details: claimed ? [bonus, wonderDiscoveryLine(wonder, true)] : [bonus],
       deltas: [],
@@ -257,7 +257,11 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
     case 'Science': return {
       title: 'An archive still awake', effect: `+${reward.amount} stored Science`,
       lore: 'Beneath the dust, a voice had kept its vigil.',
-      details: reward.research ? [
+      details: reward.research ? reward.research.progress_before >= reward.research.cost ? [
+        // The bank already paid for this turn's tech (one completes per turn), so the find carries over.
+        `${TECH_NAME[reward.research.tech]} completed this turn with Science you had stored.`,
+        `The +${reward.amount} is kept: ${reward.research.progress_before + reward.amount - reward.research.cost} Science stored toward your next research.`,
+      ] : [
         reward.research.completes ? `${TECH_NAME[reward.research.tech]} completed this turn.`
           : reward.research.turns_saved === null ? `Stored toward ${TECH_NAME[reward.research.tech]}; no ongoing Science income.`
           : `${TECH_NAME[reward.research.tech]}: ${reward.research.turns_saved} future turn${reward.research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,
@@ -838,14 +842,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             effect: e.bombed ? `Bombarded to ruins by ${nameOf(e.by)}` : `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered, emblem: 'captured' });
         }
-        break;
-      }
-      // A Celtic sack of a rival's original capital: 1 VP kept for good. The razed city's own card tells the sack; this tells the point.
-      case 'CapitalSacked': {
-        if (!team.has(e.captor)) break;
-        push(i, e.captor, { tier: 'major', at: events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.city === e.capital)?.at ?? null,
-          title: e.name, kicker: 'Original capital sacked', effect: '+1 VP, kept for good', lore: 'Nothing is left to retake.', details: [], deltas: [{ counter: 'vp', amount: 1 }], emblem: 'captured',
-          gain: { name: e.name, how: `${You(e.captor)} sacked ${e.name}, a rival’s original capital.`, keep: KEPT } });
         break;
       }
       // Barbarians broke into a capital and looted it: the city stands, poorer and smaller.

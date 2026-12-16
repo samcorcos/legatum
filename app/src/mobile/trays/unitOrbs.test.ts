@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import type { PlayerView, UnitView } from '../../types';
+import { MAX_ORBS, pillageGain, shortBlocker, splitOrbs, unitOrbs, type Orb } from './unitOrbs';
+
+const orb = (key: string, extra: Partial<Orb> = {}): Orb => ({ key, label: key, icon: 'mark-move', onClick: () => {}, ...extra });
+
+describe('splitOrbs', () => {
+  it('keeps four orders for the tray (More takes the fifth place) and hands the situational ones to the unit page', () => {
+    const { shown, rest } = splitOrbs(['upgrade', 'heal', 'pillage', 'rest', 'skip', 'retire'].map((k) => orb(k)));
+    expect(shown.map((o) => o.key)).toEqual(['upgrade', 'heal', 'rest', 'skip']);
+    expect(rest.map((o) => o.key)).toEqual(['pillage', 'retire']);
+    expect(shown.length).toBe(MAX_ORBS - 1);
+  });
+
+  it('never pushes Cancel, a red Disband, Fortify or Skip turn off the tray, and keeps their place in the order', () => {
+    const { shown, rest } = splitOrbs([orb('disband', { danger: true }), 'upgrade', 'pillage', 'heal', 'rest', 'skip'].map((o) => (typeof o === 'string' ? orb(o) : o)).concat(orb('cancel')));
+    expect(shown.map((o) => o.key)).toEqual(['disband', 'rest', 'skip', 'cancel']);
+    expect(rest.map((o) => o.key)).toEqual(['upgrade', 'pillage', 'heal']);
+  });
+
+  it('leaves a short list alone', () => {
+    expect(splitOrbs([orb('rest'), orb('skip')])).toEqual({ shown: [expect.objectContaining({ key: 'rest' }), expect.objectContaining({ key: 'skip' })], rest: [] });
+  });
+});
+
+describe('shortBlocker', () => {
+  it('cuts a blocker sentence to the few words that fit under an orb', () => {
+    expect(shortBlocker('Needs Gunpowder')).toBe('Needs Gunpowder');
+    expect(shortBlocker('Needs 80 Gold (20 on hand)')).toBe('Needs 80 Gold');
+    expect(shortBlocker('No Iron to spare after your queued orders.')).toBe('No spare Iron');
+    expect(shortBlocker('Units upgrade only in your territory')).toBe('Not in your land');
+    expect(shortBlocker('Inca units must stand in an own city to upgrade.')).toBe('Not in a city');
+    expect(shortBlocker('Something else entirely.')).toBe('Not now');
+  });
+});
+
+describe('pillageGain', () => {
+  it('says what pillaging pays in the fewest words', () => {
+    expect(pillageGain({ hp: 100, pillage: { improvement: 'Farm', gold: 30 } })).toBe('+30 Gold');
+    expect(pillageGain({ hp: 100, pillage: { improvement: 'Farm', food: { city: 1, food: 8 } } as never })).toBe('+8 Food');
+    expect(pillageGain({ hp: 70, pillage: { improvement: 'Farm', heal: 50 } })).toBe('+30 health');
+    expect(pillageGain({ hp: 100, pillage: { improvement: 'Farm', heal: 50 } })).toBeUndefined();
+    expect(pillageGain({ hp: 100, pillage: null })).toBeUndefined();
+  });
+});
+
+describe('unitOrbs', () => {
+  // Only what the orbs read of the unit card's model.
+  const card = (extra: Record<string, unknown> = {}) => ({ mine: true, over: false, locked: false, doomed: false, campaignCity: null, campaignName: null, pending: undefined,
+    orders: [], lead: null, peekSlot: null, canShoot: false, upgrade: null, siegeBlocked: null, canFound: false, healOffered: true, healBlocked: null, exploring: false,
+    standing: null, joinCampaign: null, canFortify: true, released: false, veteran: undefined, retiring: false, ...extra }) as never;
+  const unit = { id: 1, kind: 'Spearman', pos: { q: 0, r: 0 }, ranged: 0, military: true, hp: 55, pillage: { improvement: 'Farm', heal: 0, gold: 30 },
+    siege_offer: { price: { total: 40, lines: [] }, blocker: null } } as unknown as UnitView;
+  const view = { me: 0, cities: [], economy: {} } as unknown as PlayerView;
+
+  it('ranks the idle orders above the situational ones, so a busy tray keeps Fortify and Skip turn', () => {
+    const all = unitOrbs(card({ joinCampaign: { label: 'Campaign on Sardis', city: 'Sardis', tip: '', run: () => {} } }), unit, view);
+    expect(all.find((o) => o.key === 'siege')?.sub).toBe('40 Gold');
+    expect(all.find((o) => o.key === 'campaign')).toMatchObject({ label: 'Join', sub: 'Sardis' });
+    const { shown, rest } = splitOrbs(all);
+    expect(shown.map((o) => o.key)).toEqual(['siege', 'heal', 'rest', 'skip']);
+    expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore', 'campaign']);
+  });
+
+  it("names a campaign member's campaign under Leave campaign", () => {
+    expect(unitOrbs(card({ campaignCity: 7, campaignName: 'Sardis' }), unit, view).find((o) => o.key === 'campaign')).toMatchObject({ label: 'Leave campaign', sub: 'Sardis' });
+  });
+});
