@@ -35,25 +35,27 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// Best non-resisting city for Sparta's Agoge (highest Production), or None once planned/done.
-    pub(crate) fn agoge_site(&self) -> Option<CityId> {
-        if self.faction != Faction::Sparta
-            || self.view().actions.retire.is_none()
-            || self.agoge_planned()
-        {
-            return None;
-        }
-        self.ctx
+    fn agoge_candidates(&self) -> Vec<CityId> {
+        let mut ranked: Vec<_> = self
+            .ctx
             .own_cities
             .iter()
-            .filter(|c| c.detail.as_ref().is_some_and(|d| d.resistance <= 0))
-            .max_by_key(|c| {
-                (
-                    c.detail.as_ref().map_or(0, |d| d.yields.total.production),
-                    std::cmp::Reverse(c.id),
-                )
+            .filter_map(|c| {
+                let d = c.detail.as_ref().filter(|d| d.resistance <= 0)?;
+                Some((std::cmp::Reverse(d.yields.total.production), c.id))
             })
-            .map(|c| c.id)
+            .collect();
+        ranked.sort();
+        ranked.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Best non-resisting city for Sparta's Agoge (highest Production), or None once planned/done.
+    pub(crate) fn agoge_site(&self) -> Option<CityId> {
+        (self.faction == Faction::Sparta
+            && self.view().actions.retire.is_some()
+            && !self.agoge_planned())
+        .then(|| self.agoge_candidates().into_iter().next())
+        .flatten()
     }
 
     /// An Agoge stands or is being built anywhere in the empire.
@@ -78,26 +80,16 @@ impl Planner<'_> {
         if self.difficulty == legatum_core::AiDifficulty::Hard
             && self.faction == Faction::Sparta
             && !Self::city_has_agoge(c)
-            && c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
+            && self
+                .agoge_candidates()
+                .into_iter()
+                .take(2)
+                .any(|id| id == c.id)
         {
-            let mut ranked: Vec<_> = self
-                .ctx
-                .own_cities
-                .iter()
-                .filter_map(|city| {
-                    let d = city.detail.as_ref().filter(|d| d.resistance <= 0)?;
-                    Some((std::cmp::Reverse(d.yields.total.production), city.id))
-                })
-                .collect();
-            ranked.sort();
-            return if ranked.iter().take(2).any(|(_, id)| *id == c.id) {
-                if self.agoge_cities().is_empty() {
-                    650
-                } else {
-                    420
-                }
+            return if self.agoge_cities().is_empty() {
+                650
             } else {
-                0
+                420
             };
         }
         if self.agoge_site() != Some(c.id) {
@@ -125,10 +117,8 @@ impl Planner<'_> {
         }
         if self.difficulty == legatum_core::AiDifficulty::Hard {
             220
-        } else if self.view().actions.retire.is_some() {
-            AGOGE_TRAINING_BONUS
         } else {
-            0
+            i32::from(self.view().actions.retire.is_some()) * AGOGE_TRAINING_BONUS
         }
     }
 

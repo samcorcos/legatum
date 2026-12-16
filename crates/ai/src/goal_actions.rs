@@ -238,8 +238,7 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
     ready.sort();
     let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
-    let hard_early = hard && (net + 1 >= target || view.turn >= 165);
-    if net <= vp || (!hard_early && !rite_pays(view, net, RETIRE_LATE_PERCENT, open_end)) {
+    if net <= vp || !retire_window(view, open_end, hard) {
         return Vec::new();
     }
     // A retired veteran leaves his city; one it can't spare stays while an army is at the gate.
@@ -255,8 +254,11 @@ fn retire_units(view: &PlayerView, open_end: bool, hard: bool) -> Vec<UnitId> {
             })
         })
     });
-    let closes_now = hard && net >= target;
-    if empties_a_city && city_under_threat(view) && !closes_now && !is_late(view, 95, open_end) {
+    if empties_a_city
+        && city_under_threat(view)
+        && !(hard && net >= target)
+        && !is_late(view, 95, open_end)
+    {
         return Vec::new();
     }
     chosen
