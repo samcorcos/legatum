@@ -62,6 +62,8 @@ describe('LiveFeedbackPill', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, 'visibilityState');
     delete (window as unknown as Record<string, unknown>).SpeechRecognition;
   });
 
@@ -108,6 +110,49 @@ describe('LiveFeedbackPill', () => {
     expect(screen.getByTestId('live-feedback-pill').getAttribute('data-status')).toBe('starting');
   });
 
+  it('waits for a visible tab before starting and cancels network retries while hidden', () => {
+    vi.useFakeTimers();
+    const visibility = (value: string) => {
+      Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    };
+    visibility('hidden');
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+    render(<LiveFeedbackPill />);
+    expect(lastRec).toBeNull();
+    visibility('visible');
+    const first = lastRec!;
+    act(() => { first.onerror?.({ error: 'network' }); });
+    visibility('hidden');
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(lastRec).toBe(first);
+    visibility('visible');
+    expect(lastRec).not.toBe(first);
+    expect(lastRec!.started).toBe(1);
+  });
+
+  it('dates network outages and keeps the recovery notice until a final line', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 16, 14, 32));
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+    render(<LiveFeedbackPill />);
+    const pill = screen.getByTestId('live-feedback-pill');
+    const caption = screen.getByTestId('live-feedback-caption');
+    for (const seconds of [1, 2, 5, 10, 30, 30]) {
+      act(() => { lastRec!.onstart?.(); lastRec!.onerror?.({ error: 'network' }); });
+      expect(pill.querySelector('.lf-dot.err')).not.toBeNull();
+      expect(caption.textContent).toBe('Speech service offline since 14:32 · retrying');
+      act(() => { vi.advanceTimersByTime(seconds * 1000); });
+    }
+    act(() => { lastRec!.onstart?.(); });
+    expect(pill.querySelector('.lf-dot.live')).not.toBeNull();
+    expect(caption.textContent).toBe('Back · offline 1 min');
+    act(() => { lastRec!.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: 'test' } }] }); });
+    expect(caption.textContent).toBe('Back · offline 1 min');
+    act(() => { lastRec!.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'test' } }] }); });
+    expect(caption.textContent).toBe('T12 · test');
+  });
+
   it('shows truthful listening/speaking/paused/error states, auto-pauses when hidden, and captures finalized entries with Delete last', () => {
     useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
     render(<LiveFeedbackPill />);
@@ -140,14 +185,23 @@ describe('LiveFeedbackPill', () => {
     expect(pill.getAttribute('data-status')).toBe('paused');
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
 
-    // Resume then Pause via buttons; buttons must never steal focus (tabIndex=-1).
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(pill.getAttribute('data-status')).toBe('starting');
     act(() => { lastRec!.onstart?.(); });
     const pauseBtn = screen.getByRole('button', { name: 'Pause' });
     expect(pauseBtn.getAttribute('tabindex')).toBe('-1');
     fireEvent.click(pauseBtn);
     expect(pill.getAttribute('data-status')).toBe('paused');
     expect(screen.getByRole('button', { name: 'Resume' })).not.toBeNull();
+
+    // An explicit pause survives a tab round trip.
+    const pausedRec = lastRec;
+    for (const value of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    }
+    expect(lastRec).toBe(pausedRec);
+    expect(pill.getAttribute('data-status')).toBe('paused');
 
     // Delete last removes the captured entry.
     const deleteBtn = screen.getByRole('button', { name: 'Delete last' });

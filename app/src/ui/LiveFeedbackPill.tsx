@@ -55,8 +55,8 @@ export function LiveFeedbackPill() {
   const [snap, setSnap] = useState<LiveFeedbackSnapshot>(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
   const ctrlRef = useRef<LiveFeedbackController | null>(null);
 
-  const createController = () =>
-    createLiveFeedbackController({
+  const createController = () => {
+    const ctrl = createLiveFeedbackController({
       onState: setSnap,
       onFinalText: (text) => {
         const s = useGame.getState();
@@ -65,6 +65,9 @@ export function LiveFeedbackPill() {
         if (entry) addEntry(entry);
       },
     });
+    ctrl.setHidden(document.visibilityState === 'hidden');
+    return ctrl;
+  };
 
   useEffect(() => {
     if (phone || !enabled || !consented) {
@@ -80,11 +83,8 @@ export function LiveFeedbackPill() {
       ctrl.start();
     }
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        ctrl.pause();
-      }
-    };
+    const onVisibility = () => ctrl.setHidden(document.visibilityState === 'hidden');
+    onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
@@ -125,23 +125,22 @@ export function LiveFeedbackPill() {
   const listening = snap.status === 'listening';
   const paused = snap.status === 'paused';
   const errored = snap.status === 'error';
-  const dotClass = listening ? 'live' : errored ? 'err' : 'paused';
+  const offline = snap.status === 'restarting' && snap.offlineSince !== null;
+  const dotClass = listening ? 'live' : errored || offline ? 'err' : 'paused';
 
-  const caption = errored
-    ? (snap.error ?? 'Speech stopped')
-    : paused
-      ? 'Paused'
-      : snap.status === 'restarting'
-        ? 'Reconnecting…'
-        : snap.status === 'starting'
-          ? 'Starting mic…'
-          : snap.interim
-            ? snap.interim
-            : last
-              ? `T${last.turn} · ${last.text}`
-              : 'Listening — speak anytime';
+  let caption = snap.interim || (last ? `T${last.turn} · ${last.text}` : 'Listening — speak anytime');
+  if (errored) caption = snap.error ?? 'Speech stopped';
+  else if (paused) caption = 'Paused';
+  else if (snap.status === 'restarting') {
+    if (snap.offlineSince === null) caption = 'Reconnecting…';
+    else {
+      const since = new Date(snap.offlineSince).toTimeString().slice(0, 5);
+      caption = `Speech service offline since ${since} · retrying`;
+    }
+  } else if (snap.status === 'starting') caption = 'Starting mic…';
+  else if (snap.recoveredMinutes !== null) caption = `Back · offline ${snap.recoveredMinutes} min`;
 
-  const dotLabel = listening ? 'Recording live feedback' : errored ? 'Mic stopped' : paused ? 'Live feedback paused' : 'Connecting microphone';
+  const dotLabel = listening ? 'Recording live feedback' : errored || offline ? 'Mic stopped' : paused ? 'Live feedback paused' : 'Connecting microphone';
 
   return (
     <aside className="lf-pill" data-testid="live-feedback-pill" data-status={snap.status} aria-label="Live game feedback">
@@ -149,7 +148,7 @@ export function LiveFeedbackPill() {
       <span className={`lf-bars${listening && snap.speaking ? ' speaking' : ''}`} aria-hidden="true">
         <i /><i /><i />
       </span>
-      <span className={`lf-caption${snap.interim ? ' interim' : ''}${errored ? ' err' : ''}`} data-testid="live-feedback-caption" title={caption}>
+      <span className={`lf-caption${snap.interim ? ' interim' : ''}${errored || offline ? ' err' : ''}`} data-testid="live-feedback-caption" title={caption}>
         {caption}
       </span>
       <span className="lf-controls">

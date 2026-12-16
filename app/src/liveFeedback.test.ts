@@ -162,7 +162,50 @@ describe('liveFeedback (#1888)', () => {
     expect(timers.length).toBe(0);
   });
 
-  it('surfaces fatal errors (not-allowed, audio-capture, network) and stops auto-restart until Retry', () => {
+  it('backs off network errors through repeated starts and cancels retries on Pause or Stop', () => {
+    FakeRecognition.instances = [];
+    const delays: number[] = [];
+    const states: LiveFeedbackSnapshot[] = [];
+    let timer: (() => void) | null = null;
+    const ctrl = createLiveFeedbackController({
+      ctor: FakeRecognition,
+      onState: (s) => states.push(s),
+      onFinalText: () => {},
+      setTimer: (fn, ms) => { timer = fn; return delays.push(ms); },
+      clearTimer: () => { timer = null; },
+    });
+    ctrl.start();
+    for (const delay of [1000, 2000, 5000, 10000, 30000, 30000]) {
+      const rec = FakeRecognition.instances.at(-1)!;
+      rec.onstart?.();
+      const staleEnd = rec.onend;
+      rec.onerror?.({ error: 'network' });
+      staleEnd?.();
+      expect(states.at(-1)?.status).toBe('restarting');
+      expect(delays.at(-1)).toBe(delay);
+      timer!();
+    }
+    const rec = FakeRecognition.instances.at(-1)!;
+    rec.onstart?.();
+    rec.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'back' } }] });
+    rec.onerror?.({ error: 'network' });
+    expect(delays.at(-1)).toBe(1000);
+    ctrl.pause();
+    expect(timer).toBeNull();
+    ctrl.resume();
+    FakeRecognition.instances.at(-1)!.onerror?.({ error: 'network' });
+    ctrl.stop();
+    expect(timer).toBeNull();
+    ctrl.setHidden(true);
+    ctrl.setHidden(false);
+    expect(states.at(-1)?.status).toBe('off');
+  });
+
+  it.each([
+    ['not-allowed', 'Mic blocked — allow in browser'],
+    ['service-not-allowed', 'Mic blocked — allow in browser'],
+    ['audio-capture', 'No microphone'],
+  ])('stops auto-restart on %s until Retry', (error, label) => {
     FakeRecognition.instances = [];
     const states: LiveFeedbackSnapshot[] = [];
     const timers: Array<() => void> = [];
@@ -176,8 +219,10 @@ describe('liveFeedback (#1888)', () => {
 
     ctrl.start();
     const rec = FakeRecognition.instances[0]!;
-    rec.onerror?.({ error: 'not-allowed' });
-    expect(states.at(-1)).toMatchObject({ status: 'error', error: 'Mic blocked — allow in browser', speaking: false });
+    rec.onerror?.({ error });
+    ctrl.setHidden(true);
+    ctrl.setHidden(false);
+    expect(states.at(-1)).toMatchObject({ status: 'error', error: label, speaking: false });
     expect(timers.length).toBe(0);
 
     ctrl.retry();

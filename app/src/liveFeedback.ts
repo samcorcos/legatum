@@ -33,6 +33,8 @@ export interface LiveFeedbackSnapshot {
   speaking: boolean;
   interim: string;
   error: string | null;
+  offlineSince: number | null;
+  recoveredMinutes: number | null;
 }
 
 export const INITIAL_LIVE_FEEDBACK_SNAPSHOT: LiveFeedbackSnapshot = {
@@ -40,6 +42,8 @@ export const INITIAL_LIVE_FEEDBACK_SNAPSHOT: LiveFeedbackSnapshot = {
   speaking: false,
   interim: '',
   error: null,
+  offlineSince: null,
+  recoveredMinutes: null,
 };
 
 /** Minimal structural subset of the browser's Web Speech API SpeechRecognition instance. */
@@ -140,8 +144,6 @@ function errorLabel(code: string | undefined): { message: string; fatal: boolean
       return { message: 'Mic blocked — allow in browser', fatal: true };
     case 'audio-capture':
       return { message: 'No microphone', fatal: true };
-    case 'network':
-      return { message: 'Speech service offline', fatal: true };
     case 'language-not-supported':
       return { message: 'Language unsupported', fatal: true };
     default:
@@ -151,6 +153,7 @@ function errorLabel(code: string | undefined): { message: string; fatal: boolean
 
 export interface LiveFeedbackController {
   start(): void;
+  setHidden(hidden: boolean): void;
   pause(): void;
   resume(): void;
   retry(): void;
@@ -165,6 +168,7 @@ export interface LiveFeedbackControllerOptions {
   clearTimer?: (id: ReturnType<typeof setTimeout> | number) => void;
 }
 
+const NETWORK_RETRY_MS = [1000, 2000, 5000, 10000, 30000];
 const MAX_CONSECUTIVE_RESTART_ERRORS = 3;
 const SPEECH_LANG = 'en-US';
 
@@ -182,6 +186,8 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   let rec: SpeechRecognitionLike | null = null;
   let wanted = false;
   let paused = false;
+  let hidden = false;
+  let networkAttempts = 0;
   let fatalError: string | null = null;
   let consecutiveErrors = 0;
   let restartTimer: ReturnType<typeof setTimeout> | number | null = null;
@@ -225,8 +231,16 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     try { old.abort(); } catch { /* ignore */ }
   };
 
+  const restartAfter = (delay: number, offlineSince: number | null = null) => {
+    cancelRestart();
+    emit({ status: 'restarting', speaking: false, interim: '', offlineSince });
+    restartTimer = setTimer(() => {
+      restartTimer = null;
+      if (wanted && !paused && !hidden && !fatalError) launch();
+    }, delay);
+  };
+
   const startInstance = (speechCtor: SpeechRecognitionCtor) => {
-    if (!wanted || paused || fatalError) return;
     const inst = new speechCtor();
     inst.continuous = true;
     inst.interimResults = true;
@@ -241,7 +255,13 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     inst.onstart = () => {
       if (rec !== inst) return;
       fatalError = null;
-      emit({ status: 'listening', error: null });
+      // Chrome can report start just before another network error. Keep the original
+      // outage and backoff until a result or a normal end confirms a working session.
+      const gap = snap.offlineSince === null ? 0 : Date.now() - snap.offlineSince;
+      emit({
+        status: 'listening', error: null,
+        recoveredMinutes: gap > 60_000 ? Math.round(gap / 60_000) : snap.recoveredMinutes,
+      });
     };
 
     inst.onspeechstart = () => {
@@ -257,18 +277,23 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     inst.onresult = (ev) => {
       if (rec !== inst) return;
       consecutiveErrors = 0;
+      networkAttempts = 0;
+      let recoveredMinutes = snap.recoveredMinutes;
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
         const transcript = res?.[0]?.transcript ?? '';
         if (res.isFinal) {
           const trimmed = transcript.replace(/\s+/g, ' ').trim();
-          if (trimmed) opts.onFinalText(trimmed);
+          if (trimmed) {
+            recoveredMinutes = null;
+            opts.onFinalText(trimmed);
+          }
         } else {
           interim += transcript;
         }
       }
-      emit({ interim: interim.trim() });
+      emit({ interim: interim.trim(), offlineSince: null, recoveredMinutes });
     };
 
     inst.onerror = (ev) => {
@@ -277,6 +302,12 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       // Normal silence timeout or intentional pause/stop: let onend handle restart or stay paused.
       if (code === 'no-speech' || code === 'aborted') {
         emit({ speaking: false, interim: '' });
+        return;
+      }
+      if (code === 'network') {
+        detach();
+        const delay = NETWORK_RETRY_MS[Math.min(networkAttempts++, NETWORK_RETRY_MS.length - 1)]!;
+        restartAfter(delay, snap.offlineSince ?? Date.now());
         return;
       }
       const info = errorLabel(code);
@@ -301,30 +332,14 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     inst.onend = () => {
       if (rec !== inst) return;
       rec = null;
-      if (!wanted) {
-        emit({ status: 'off', speaking: false, interim: '', error: null });
-        return;
-      }
-      if (paused) {
-        emit({ status: 'paused', speaking: false, interim: '', error: null });
-        return;
-      }
-      if (fatalError) {
-        emit({ status: 'error', speaking: false, interim: '', error: fatalError });
-        return;
-      }
-      // Chrome ends continuous recognition after ~60s of silence: drop the red dot immediately
-      // while restarting so the indicator never lies.
-      emit({ status: 'restarting', speaking: false, interim: '' });
-      const delay = consecutiveErrors > 0 ? 1000 : 250;
-      restartTimer = setTimer(() => {
-        restartTimer = null;
-        if (wanted && !paused && !fatalError) launch();
-      }, delay);
+      // Chrome ends continuous recognition after ~60s of silence.
+      networkAttempts = 0;
+      restartAfter(consecutiveErrors > 0 ? 1000 : 250);
     };
 
     try {
-      emit({ status: snap.status === 'restarting' ? 'restarting' : 'starting', speaking: false, interim: '', error: null });
+      const reconnecting = snap.status === 'restarting' || snap.offlineSince !== null;
+      emit({ status: reconnecting ? 'restarting' : 'starting', speaking: false, interim: '', error: null });
       inst.start();
     } catch {
       consecutiveErrors += 1;
@@ -333,11 +348,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
         fatalError = 'Could not start mic';
         emit({ status: 'error', speaking: false, interim: '', error: fatalError });
       } else {
-        emit({ status: 'restarting', speaking: false, interim: '' });
-        restartTimer = setTimer(() => {
-          restartTimer = null;
-          if (wanted && !paused && !fatalError) launch();
-        }, 500);
+        restartAfter(500, snap.offlineSince);
       }
     }
   };
@@ -345,7 +356,13 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   const launch = () => {
     cancelRestart();
     detach();
-    if (!wanted || paused) return;
+    if (!wanted || fatalError) return;
+    if (paused || hidden) {
+      if (paused) networkAttempts = 0;
+      emit({ status: 'paused', speaking: false, interim: '', error: null,
+        offlineSince: paused ? null : snap.offlineSince });
+      return;
+    }
     if (!ctor) {
       fatalError = 'Browser unsupported';
       emit({ status: 'error', speaking: false, interim: '', error: fatalError });
@@ -362,12 +379,15 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       consecutiveErrors = 0;
       launch();
     },
+    setHidden(value) {
+      if (hidden === value) return;
+      hidden = value;
+      if (wanted && !paused && !fatalError) launch();
+    },
     pause() {
       if (!wanted || fatalError) return;
       paused = true;
-      cancelRestart();
-      detach();
-      emit({ status: 'paused', speaking: false, interim: '', error: null });
+      launch();
     },
     resume() {
       if (!wanted) return;
@@ -388,6 +408,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       paused = false;
       fatalError = null;
       consecutiveErrors = 0;
+      networkAttempts = 0;
       cancelRestart();
       detach();
       emit({ ...INITIAL_LIVE_FEEDBACK_SNAPSHOT });

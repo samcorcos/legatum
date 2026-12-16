@@ -126,6 +126,7 @@
 }
 
 .lf-caption.err {
+  white-space: normal;
   color: #8f4e00;
 }
 
