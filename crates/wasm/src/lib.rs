@@ -532,6 +532,7 @@ impl Game {
         self.forecast_json_with_promotions(player, unit, q, r, mode, None, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn forecast_json_with_promotions(
         &self,
         player: u8,
@@ -624,6 +625,7 @@ impl Game {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn combined_forecast_json_with_promotions(
         &self,
         player: u8,
@@ -1532,6 +1534,7 @@ impl Game {
     }
 
     /// BattleForecast JSON for mode `Melee` or `Ranged`, or `null` when there is nothing to attack.
+    #[allow(clippy::too_many_arguments)]
     pub fn forecast(
         &self,
         player: u8,
@@ -1583,6 +1586,7 @@ impl Game {
     }
 
     /// `CombinedUnitForecast` JSON, or `null` when the target is not a visible hostile field unit.
+    #[allow(clippy::too_many_arguments)]
     pub fn combined_forecast(
         &self,
         player: u8,
