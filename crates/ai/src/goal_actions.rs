@@ -124,7 +124,9 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     if points == 0 || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    starts_hold || is_late(view, if hard { 85 } else { 75 }, open_end)
+    starts_hold
+        || is_late(view, if hard { 85 } else { 75 }, open_end)
+        || (hard && net + 1 >= target && view.turn >= 180)
 }
 
 /// Whether Russia enacts Scorched Earth now (+2 permanent VP).

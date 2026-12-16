@@ -611,7 +611,11 @@ impl Planner<'_> {
                     && self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.view().research.known.contains(&TechId::IronWorking) =>
             {
-                120
+                if self.faction == Faction::Byzantium {
+                    100
+                } else {
+                    120
+                }
             }
             TechId::Education
             | TechId::PrintingPress
