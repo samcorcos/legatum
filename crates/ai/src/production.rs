@@ -4477,18 +4477,15 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    // Russia Mass Conscription: avoid draining small peacetime cities down to pop 1-2
-                    // unless threatened or short on defenders; Hard protects up to pop 3 so cities
-                    // keep growing Science/Gold yields instead of stalling in a conscription spiral.
-                    let hard_ru = self.difficulty == legatum_core::AiDifficulty::Hard;
+                    // Russia Mass Conscription: avoid draining a pop-2 city down to pop 1 before
+                    // it has a Granary unless it is threatened or the empire is short on defenders.
                     if self.faction == Faction::Russia
                         && opt.consumes_population
+                        && c.population <= 2
                         && !threatened
                         && self.ctx.threat[ci] == 0
+                        && !data::has_building(&d.buildings, BuildingKind::Granary)
                         && t.army >= cities
-                        && ((hard_ru && c.population <= 3)
-                            || (c.population <= 2
-                                && !data::has_building(&d.buildings, BuildingKind::Granary)))
                     {
                         return 0;
                     }
@@ -4866,7 +4863,7 @@ impl Planner<'_> {
                 };
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
                 let rome_market_pivot = i32::from(
-                    rome_hard
+                    (rome_hard || (hard && self.faction == Faction::Russia))
                         && cities >= 3
                         && !threatened
                         && matches!(building, B::Market | B::Bank)
@@ -4896,7 +4893,9 @@ impl Planner<'_> {
                                     .rule_on(legatum_core::experiments::FactionRule::RussiaZemstvo)
                             {
                                 // Zemstvo gives +4 Food and +1 Production, fueling Mass Conscription.
-                                if d.yields.total.food - 2 * c.population < 5 {
+                                if self.difficulty == legatum_core::AiDifficulty::Hard {
+                                    320 + k.economy * 3 + k.expansion
+                                } else if d.yields.total.food - 2 * c.population < 5 {
                                     240 + k.economy * 3 + k.expansion
                                 } else {
                                     140 + k.economy * 2
