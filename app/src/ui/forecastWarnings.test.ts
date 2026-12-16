@@ -490,10 +490,10 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
       { unit: 3, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
       { unit: 4, kind: 'Bomber' as const, air: true, ranged: true, walls: 0, city_hp: 0, intercepted: true },
     ] };
-  expect(assaultShareLines(a, (k) => k)).toEqual(['Tank −25 health', 'Bomber −40 Walls', 'Bomber −40 Walls', 'Bomber: stopped by Air Defence']);
+  expect(assaultShareLines(a, (k) => k)).toEqual(['Tank: −25 city health', 'Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence']);
   // One attack alone needs no breakdown: the card above is its share.
   expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, (k) => k)).toEqual([]);
-  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, (k) => k)[0]).toBe('Tank −5 Walls, −25 health, −12 to defenders');
+  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, (k) => k)[0]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');
 });
 
 it('ranged attacks never show a counterattack split', () => {

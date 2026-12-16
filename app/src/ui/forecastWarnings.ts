@@ -225,20 +225,20 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
 
 /**
  * Who does what in a pooled city assault (#2106): each attack's name and its share, e.g.
- * "Bomber −40 Walls", "Tank −25 health". `name` gives an attack's unit name in the viewer's faction.
+ * "Bomber: −40 Walls", "Tank: −25 city health". `name` gives an attack's unit name in the viewer's faction.
  */
 export function assaultShareLines(a: CityAssaultForecast, name: (kind: UnitKind) => string): string[] {
   const shares = a.shares ?? [];
   if (shares.length < 2) return [];
-  const behind = a.garrison ? 'the garrison' : 'defenders';
+  const behind = a.garrison ? 'the garrison' : 'the defenders';
   return shares.map((x) => {
     if (x.intercepted) return `${name(x.kind)}: stopped by Air Defence`;
     const parts = [
       x.walls > 0 ? `−${x.walls} Walls` : null,
-      x.city_hp > 0 ? `−${x.city_hp} health` : null,
-      (x.defenders ?? 0) > 0 ? `−${x.defenders} to ${behind}` : null,
+      x.city_hp > 0 ? `−${x.city_hp} city health` : null,
+      (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
     ].filter((p): p is string => p !== null);
-    return `${name(x.kind)} ${parts.length ? parts.join(', ') : 'no damage'}`;
+    return `${name(x.kind)}: ${parts.length ? parts.join(', ') : 'no damage'}`;
   });
 }
 
