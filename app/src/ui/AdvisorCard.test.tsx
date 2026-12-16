@@ -595,3 +595,25 @@ it('brings a marked tile into view with the selected unit when a phone can show 
   expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 30, r: 14 });
   expect(tileJump({ q: 34, r: 8 }, null, 0.9, 390, 664)).toEqual({ q: 34, r: 8 });
 });
+
+it("on the phone shell's unit tray the ring finds the orb, and what has no orb is found behind More", () => {
+  const tray = document.body.appendChild(document.createElement('div'));
+  tray.setAttribute('data-advisor-actions', '');
+  for (const [key, label] of [['explore', 'Explore'], ['upgrade', 'Upgrade'], ['siege', 'Siege'], ['heal', 'Heal'], ['more', 'More']]) {
+    const b = tray.appendChild(document.createElement('button'));
+    b.dataset.advisorAction = key;
+    b.textContent = label;
+  }
+  const control = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: control(name) }, targetElement(control(name)));
+  for (const name of ['explore', 'upgrade', 'siege', 'heal']) expect(targetElement(control(name))?.dataset.advisorAction).toBe(name);
+  expect(says('explore', 'Tap Auto-explore.')).toBe('Tap Explore.');
+  expect(says('upgrade', 'Tap Upgrade to Swordsman.')).toBe('Tap Upgrade.');
+  expect(says('siege', 'Tap Siege under Improve.')).toBe('Tap Siege.');
+  expect(says('heal', 'Tap Heal.')).toBe('Tap Heal.');
+  for (const name of ['autoFire', 'pillage']) expect(targetElement(control(name))?.dataset.advisorAction).toBe('more');
+  expect(says('autoFire', 'Tap Auto-fire from city.')).toBe('Tap More, then Auto-fire from city.');
+  tray.remove();
+  // Without a tray (desktop, the old phone layout) nothing changes: no button, no ring.
+  expect(targetElement(control('autoFire'))).toBeNull();
+});

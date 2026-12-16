@@ -54,7 +54,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
           ? <span className="m-pips" role="img" aria-label={`${m.moves} moves`}>{Array.from({ length: Math.max(unit.max_moves, m.moves) }, (_, i) => <i key={i} className={i < m.moves ? '' : 'o'} />)}</span>
           : <><Icon name="mark-move" size={14} /><b>{m.moves}</b></>}
       </Tip>
-      {unit.military && strength > 0 && <Tip className="m-st" content={`Strength ${strength} in attack and defence.${m.idleLoss ? ` It is ${m.fullStrength} with ${unit.unsupplied}.` : ''}`} summary={`Strength ${strength}`}>
+      {unit.military && strength > 0 && <Tip className="m-st" content={`Strength ${strength} in attack and defence.${m.idleLoss ? ` No ${unit.unsupplied} supply, so it fights weaker (${m.fullStrength} with it).` : ''}`} summary={`Strength ${strength}`}>
         <Icon name="fortify" size={14} /><b className={m.idleLoss ? 'm-neg' : undefined}>{strength}</b>
       </Tip>}
       {unit.ranged > 0 && <Tip className="m-st" content={`Ranged strength ${unit.ranged}, range ${unit.range}.`} summary={`Ranged ${unit.ranged}`}>

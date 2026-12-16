@@ -42,7 +42,10 @@ export default function MobileShell() {
     const watch = new MutationObserver(publish);
     watch.observe(game, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek'] });
     window.addEventListener('resize', publish);
-    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.style.removeProperty('--m-surface'); game.style.removeProperty('--m-hint'); };
+    // A sheet or tray slides in by transform, which no mutation reports: measure again where it comes to rest.
+    game.addEventListener('transitionend', publish);
+    game.addEventListener('animationend', publish);
+    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.removeEventListener('transitionend', publish); game.removeEventListener('animationend', publish); game.style.removeProperty('--m-surface'); game.style.removeProperty('--m-hint'); };
   }, []);
   if (!view) return null;
   const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;

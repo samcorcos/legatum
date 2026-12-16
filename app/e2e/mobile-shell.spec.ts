@@ -67,8 +67,16 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
       const confirm = page.locator('.map-touch-card').getByRole('button', { name: /^Confirm/ });
       if (await confirm.count()) { await confirm.tap(); await page.waitForTimeout(700); continue; }
       await expect(card).toBeVisible();
-      const box = await ring.count() ? await ring.boundingBox() : null;
       const text = await card.innerText();
+      // A step that names something highlighted or marked has its ring (a card further along a sideways row is scrolled in first).
+      if (/highlighted|marked/.test(text)) await expect(ring, `the ring shows for: ${text}`).toBeVisible();
+      const box = await ring.count() ? await ring.boundingBox() : null;
+      // The advisor's line (not its card inside Research or a placement) stands clear above a sheet or the turn plaque (a unit's tray carries the line in its own foot).
+      expect(await card.evaluate((el) => {
+        if (el.matches('.welcome, .in-dialog, .in-placement')) return true;
+        const line = el.getBoundingClientRect();
+        return [...document.querySelectorAll('.m-shell > .phone-sheet, .m-next')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).every((r) => line.bottom <= r.top + 1);
+      }), `the advisor's line is not covered: ${text}`).toBe(true);
       const key = `${text}|${box ? `${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)}` : ''}`;
       repeats = key === last ? repeats + 1 : 0;
       last = key;

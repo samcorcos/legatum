@@ -15,3 +15,10 @@
 - A confirm that lists what each city is building must read this turn's orders (`effectiveProduction`), not `detail.producing`: the view only changes when the turn resolves, so a build picked this turn was missing and a cleared one still showed.
 - `app/e2e/mobile-shell.spec.ts` measures clear map as the union of the chrome's boxes on a 2 px grid. The game opens turn 1 with the city selected, so wait on the store's turn, not on a shell control that the city sheet hides. While the map's tile card is up the advisor's line is hidden by design, so the advisor walk confirms on the card.
 - This container's Playwright does not match the one `app/package.json` pins: run e2e with `launchOptions.executablePath` set to `/opt/pw-browsers/chromium` (a local config that spreads `playwright.config.ts`), and build the bindings with `cargo build --target wasm32-unknown-unknown --profile wasm-playtest` plus `wasm-bindgen --target web` when `wasm-pack` is not installed.
+
+## Advisor review of the shell
+
+- The advisor's scroll-to-target ran on two timers (150 and 600 ms). On a slow load the city sheet had not slid in yet, so a build card further along its sideways row never got a ring. The ring's frame loop now tries again (at most six times, 500 ms apart) while a control has no ring.
+- The shell measured the bottom surface on DOM mutations only. A sheet slides in by transform, which reports no mutation, so the height was read mid-slide and the advisor's line sat 14 px under the sheet. It is measured again on `transitionend` and `animationend`.
+- An e2e that closes any step without a ring with "Not now" hides a missing ring. A step whose text says "highlighted" or "marked" must have one.
+- Tray orbs are found by `data-advisor-action`, not by label; what has no orb falls back to More, and `stepInstruction` rewrites the line to match.
