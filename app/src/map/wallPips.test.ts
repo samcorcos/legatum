@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { bannerSpec } from './render';
+import { wallPipLayout } from './sprites';
+import { MAX_WALL_UPGRADES } from '../data';
+import type { CityView, PlayerView } from '../types';
+
+// #2103: the banner shows how many Walls upgrades a city has, for your own cities and the rivals' you can see.
+const view = { me: 0, team: 0, players: [{ id: 0, team: 0, faction: 'India', capitals_taken: [] }, { id: 1, team: 1, faction: 'Germany', capitals_taken: [] }] } as unknown as PlayerView;
+const city = (owner: number, extra: Partial<CityView> = {}) =>
+  ({ id: owner + 1, owner, name: 'Delhi', population: 4, visible: true, walls: true, walls_level: 3, is_capital: false, ...extra }) as CityView;
+
+describe('Walls upgrades on the city banner (#2103)', () => {
+  it('carries the upgrade count for your own walled city and a visible rival one', () => {
+    expect(bannerSpec(view, city(0, { walls_upgrades: 3 }), null, false)).toMatchObject({ wallTier: 3, wallUpgrades: 3 });
+    expect(bannerSpec(view, city(1, { walls_upgrades: 5 }), null, false)).toMatchObject({ wallTier: 3, wallUpgrades: 5 });
+  });
+
+  it('adds nothing for Walls with no upgrades, or a city without Walls', () => {
+    expect(bannerSpec(view, city(0, { walls_upgrades: 0 }), null, false).wallUpgrades).toBeUndefined();
+    expect(bannerSpec(view, city(0, { walls: false, walls_level: 0, walls_upgrades: 2 }), null, false).wallUpgrades).toBeUndefined();
+  });
+
+  it('draws one whole-pixel pip per possible upgrade, and none before the first', () => {
+    expect(wallPipLayout(0, 14).width).toBe(0);
+    for (const fs of [11, 13.5, 16]) {
+      const p = wallPipLayout(2, fs);
+      expect(p.count).toBe(MAX_WALL_UPGRADES);
+      expect(Number.isInteger(p.size) && Number.isInteger(p.gap)).toBe(true);
+      expect(p.size).toBeGreaterThanOrEqual(3);
+      expect(p.width).toBe(p.count * p.size + (p.count - 1) * p.gap);
+    }
+  });
+});
+
+describe('Walls level line (#2103)', async () => {
+  const { wallsLevelLine } = await import('../format');
+  it('names the level and the upgrades built', () => {
+    expect(wallsLevelLine(city(0, { walls_upgrades: 3 }))).toBe('Walls level III, 3 of 5 upgrades (+30% Walls).');
+    expect(wallsLevelLine(city(0, { walls_level: 1, walls_upgrades: 0 }))).toBe('Walls level I, 0 of 5 upgrades.');
+    expect(wallsLevelLine(city(0, { walls_upgrades: 1 }), 'Castrum')).toBe('Castrum level III, 1 of 5 upgrades (+10% Walls).');
+    expect(wallsLevelLine(city(0, { walls: false }))).toBe('');
+  });
+});

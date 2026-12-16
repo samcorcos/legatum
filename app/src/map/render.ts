@@ -1759,7 +1759,7 @@ export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & P
   // a tomb still being built wears it dashed on the city where it will stand.
   const goal = goalSealFor(view, c.id);
   return { owner: c.owner, name: c.name, pop: c.visible ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
-    goal: goal ? goalSeal(goal) : null, selected, glyph, wallTier: wallTierOf(c), ...(c.constantinople_walls ? { constantinople: true } : {}) };
+    goal: goal ? goalSeal(goal) : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */

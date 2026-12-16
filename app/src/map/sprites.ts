@@ -4,7 +4,7 @@ import type { Faction, UnitKind } from '../types';
 import type { CapitalStar } from '../capitalMark';
 import type { LookId } from '../brand/look';
 import { iconEpoch, tintedIcon } from '../icons';
-import { unitIconName } from '../data';
+import { MAX_WALL_UPGRADES, unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage, roundelImage } from '../unitArt';
 import type { FigureClass, UnitAnimFrame } from '../unitAnim';
 import { healthColor, playerInk, rgba } from '../theme';
@@ -820,6 +820,8 @@ export interface BannerSpec {
   glyph: string | null;
   /** Visible wall level: 0 none, 1 through 9 Walls levels. Drawn after the name as the Walls mark and the level. */
   wallTier: number;
+  /** Upgrade Walls built (0 to MAX_WALL_UPGRADES): drawn after the level as one pip per upgrade, filled when built (#2103). */
+  wallUpgrades?: number;
   /** The Walls of Constantinople stand here: the Walls mark is theirs. */
   constantinople?: boolean;
 }
@@ -829,6 +831,19 @@ export interface BannerSpec {
  * not a separate building icon.
  */
 export const WALL_TIER_LABEL = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'] as const;
+
+/**
+ * The upgrade pips after the Walls level (#2103: a player who built several upgrades could not see them on the map):
+ * whole-pixel squares, one per possible upgrade, filled for each one built. None while no upgrade stands, so an
+ * ordinary walled city's banner stays as it was. Returns the pip size, gap and the drawn width (0 for none).
+ */
+export function wallPipLayout(upgrades: number, fs: number): { size: number; gap: number; count: number; width: number } {
+  if (upgrades <= 0) return { size: 0, gap: 0, count: 0, width: 0 };
+  const size = Math.max(3, Math.round(fs * 0.32));
+  const gap = Math.max(1, Math.round(fs * 0.12));
+  const count = MAX_WALL_UPGRADES;
+  return { size, gap, count, width: count * size + (count - 1) * gap };
+}
 
 /** Draw a city banner with its bottom center at (x, y). Returns the drawn rect (CSS px). */
 export function drawBanner(ctx: CanvasRenderingContext2D, look: LookId, b: BannerSpec, x: number, y: number, fs: number, dpr: number, alpha = 1) {
@@ -849,7 +864,7 @@ export function bannerRect(look: LookId, b: BannerSpec, x: number, y: number, fs
 
 function bannerSprite(look: LookId, b: BannerSpec, fs: number, dpr: number): Sprite {
   const q = Math.round(fs * 2) / 2;
-  return cached(`ban|${look}|${b.owner}|${b.name}|${b.pop}|${b.color}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${b.wallTier}|${b.constantinople ? 'c' : ''}|${q}|${dpr}`, () =>
+  return cached(`ban|${look}|${b.owner}|${b.name}|${b.pop}|${b.color}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${b.wallTier}|${b.wallUpgrades ?? 0}|${b.constantinople ? 'c' : ''}|${q}|${dpr}`, () =>
     atlasBanner(b, q, dpr),
   );
 }
@@ -1024,7 +1039,8 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
   const wallFont = disp(Math.round(fs * 0.8));
   m.font = wallFont;
   const wallLabelW = wallLabel ? m.measureText(wallLabel).width + 1 : 0;
-  const wallW = wallLabel !== null ? fs * 1.05 + 4 + wallLabelW : 0;
+  const pips = wallPipLayout(wallLabel !== null ? Math.min(b.wallUpgrades ?? 0, MAX_WALL_UPGRADES) : 0, fs);
+  const wallW = wallLabel !== null ? fs * 1.05 + 4 + wallLabelW + (pips.width ? 3 + pips.width : 0) : 0;
   // An original capital ends in a star seal in place of the right swallowtail: a disc about 1.4 banners tall, so the star
   // reads at a glance. The banner is widened by the seal's radius so the name never runs under it.
   // A goal city (Colonia Victrix, Royal Tomb) ends in a seal of the same size in place of the left swallowtail, so a goal
@@ -1109,6 +1125,19 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
       g.textBaseline = 'middle';
       g.fillText(wallLabel, wx + ww + 1, 0.5 + h / 2 + 0.5);
       g.textBaseline = 'alphabetic';
+    }
+    if (pips.width) {
+      // One square per possible upgrade: ink when built, an ink outline for those still to build.
+      const built = Math.min(b.wallUpgrades ?? 0, MAX_WALL_UPGRADES);
+      let px = Math.round(wx + ww + 1 + wallLabelW + 3);
+      const py = Math.round(0.5 + (h - pips.size) / 2);
+      g.lineWidth = 1;
+      for (let i = 0; i < pips.count; i++) {
+        if (i < built) { g.fillStyle = I.ink; g.fillRect(px, py, pips.size, pips.size); }
+        else { g.strokeStyle = I.ink2; g.strokeRect(px + 0.5, py + 0.5, pips.size - 1, pips.size - 1); }
+        px += pips.size + pips.gap;
+      }
+      g.fillStyle = I.ink;
     }
   }
   if (b.capital) {

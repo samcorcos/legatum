@@ -16,7 +16,7 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, theName, isNoGoldPlayer } from './data';
+import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
@@ -495,6 +495,13 @@ export function wallsBarRule(repairItem = 'Upgrade Walls', city?: CityView): str
     return `${base} ${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
   }
   return base;
+}
+/** A walled city's level and upgrades in one line, for the city panel's Walls tip and the tile card (#2103). Empty with no Walls. */
+export function wallsLevelLine(city: Pick<CityView, 'walls' | 'walls_level' | 'walls_upgrades'>, walls = 'Walls'): string {
+  if (!city.walls) return '';
+  const level = wallLevelLabel(Math.max(1, city.walls_level ?? 1));
+  const n = Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES);
+  return `${walls} level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades${n ? ` (+${n * WALL_UPGRADE_BONUS_PERCENT}% Walls)` : ''}.`;
 }
 export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Production waits.";
 
