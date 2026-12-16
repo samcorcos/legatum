@@ -125,7 +125,8 @@ it('makes the full sound credits available inside the guide', () => {
   expect(credits).toContain('<summary>Full sound credits</summary>');
   expect(credits).not.toContain('audio/CREDITS.md');
   expect(credits).toContain('<summary>Open-source licences</summary>');
-  expect(credits).toContain('Legatum is not affiliated with or endorsed by Take-Two Interactive or Firaxis Games.');
+  expect(credits).not.toContain('Take-Two Interactive');
+  expect(renderToStaticMarkup(<GuideContent section="turns" />)).toContain('Coming from other 4X games');
 });
 
 it('explains map resources, reveals, supply and idle buildings and units (G11)', () => {

@@ -1277,7 +1277,7 @@ impl ScriptedBrain {
         if self.difficulty != AiDifficulty::Easy {
             let attack_view =
                 projected_attack_view(&affordable, &orders, self.decisions.declare_and_strike > 0);
-            let air = crate::air::air_orders_with_prizes(
+            let air = crate::air::air_orders_with_offense(
                 &attack_view,
                 self.decisions.fighter_strike != 0,
                 self.decisions.air_marginal_strikes != 0,
@@ -1285,6 +1285,7 @@ impl ScriptedBrain {
                 self.decisions.air_defense,
                 self.decisions.air_rebase != 0,
                 self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+                (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             );
             let before = trace.before(&orders);
             extend_air(&mut orders, air);
@@ -1470,7 +1471,7 @@ impl Brain for ScriptedBrain {
         }
         let attack_view =
             projected_attack_view(view, orders, self.decisions.declare_and_strike > 0);
-        let air = crate::air::air_orders_with_prizes(
+        let air = crate::air::air_orders_with_offense(
             &attack_view,
             self.decisions.fighter_strike != 0,
             self.decisions.air_marginal_strikes != 0,
@@ -1478,6 +1479,7 @@ impl Brain for ScriptedBrain {
             self.decisions.air_defense,
             self.decisions.air_rebase != 0,
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+            (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
         );
         extend_air(orders, air);
     }

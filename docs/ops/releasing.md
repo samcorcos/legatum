@@ -110,12 +110,58 @@ as before.
 Every web build, and CI's app build, also runs `tools/release/check-dist-refs.mjs`: it fails if the JS, CSS or HTML
 points to a file the build does not contain (a link to a folder, such as `/`, counts when the folder has an `index.html`).
 
+## The iPhone test build (TestFlight)
+
+Testers on iPhones get the game as an app through TestFlight. The app is the web build inside a native shell
+(`mobile/`, see its README): the game files are copied into it when it is built, so it does not follow the
+website. A phone change reaches testers only when a new build is cut.
+
+To cut one: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional (default:
+`version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs three jobs:
+
+1. `web` builds `app/dist` with `scripts/build-web.sh`, as the website's deploy does, and leaves out the files only
+   the website needs (the teaser video, `_headers`, `404.html`).
+2. `archive` copies that build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
+   notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive. The build number is the UTC minute
+   (`202612151530`), so each upload is higher than the last.
+3. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,
+   and it checks out and installs nothing. It runs only for a manual run from `master`.
+
+Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`
+or the workflow runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
+notice.
+
+### One-time setup
+
+1. In App Store Connect, the app record must exist with the shell's bundle id.
+2. Create an App Store Connect API key: Users and Access → Integrations → App Store Connect API → Team Keys, with
+   the **Admin** role (signing uses a distribution certificate that Apple keeps, "cloud managed", and only an Admin
+   key may use it). Download the `.p8` file once; note the Key ID and the Issuer ID shown on that page.
+3. Add the secrets and variables below (Settings → Secrets and variables → Actions).
+4. Run the workflow from `master`.
+
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `APP_STORE_CONNECT_KEY_ID` | secret | The key's 10-character Key ID. |
+| `APP_STORE_CONNECT_ISSUER_ID` | secret | The Issuer ID above the list of keys. |
+| `APP_STORE_CONNECT_KEY` | secret | The whole text of the `.p8` file, including its `BEGIN` and `END` lines. |
+| `APPLE_TEAM_ID` | variable | The 10-character Team ID (developer.apple.com → Membership details). |
+| `IOS_BUNDLE_ID` | variable, optional | The app's bundle id. Default: `com.playlegatum.app`, the one in the Xcode project. |
+
+The key can do anything an Admin can in App Store Connect, so it is kept to that one job. To make every upload
+wait for an approval, add a GitHub environment with a required reviewer to the `upload` job.
+
+The shell's dependencies are pinned in `mobile/package.json` and `mobile/package-lock.json`; Dependabot proposes
+their updates with the other npm packages. After a Capacitor update, run `npx cap sync ios` in `mobile/` and commit
+the changed `ios/App/CapApp-SPM/Package.swift`.
+
 ## Third-party licence notices
 
 Every distributed build carries `THIRD_PARTY_LICENSES.txt`, written by `tools/release/third-party-licenses.mjs`
 from the locked dependency graph: the crates in the build, the production npm packages and the two bundled fonts
 with their SIL Open Font License texts. The web build serves it at `/THIRD_PARTY_LICENSES.txt` and shows it in
-the game under How to Play → Credits → Open-source licences. A
+the game under How to Play → Credits → Open-source licences. The iPhone test build adds the shell's own
+packages to the same file (`mobile/scripts/add-licenses.mjs`). A
 crate that ships no licence file gets the standard text from `tools/release/license-texts/`; the script fails
 and names the crate when that folder has no text for its licence.
 

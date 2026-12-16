@@ -37,7 +37,7 @@ Notes:
 - `crates/core` has only `serde` and `serde_json` as dependencies. Outside tests it does no file I/O, spawns no threads and never reads the clock. `lib.rs` also sets `#![deny(clippy::float_arithmetic)]`.
 - `crates/wasm` is both a `cdylib` (for `wasm-pack`) and an `rlib`. The native crates (`sim`, `archive`, `analysis`) link it as a plain Rust library to share the `Session` game loop and the save and tape code. On native targets it adds `rayon` so AI seats plan in parallel; on `wasm32` it stays single-threaded.
 - `crates/ai` has an optional `parallel-search` feature (rayon) used only by the simulation runner's forward search (`--search`).
-- The game ships only as a static web app (`app/dist`, built by `scripts/build-web.sh`, served by Cloudflare Pages). There is no native shell and no server program.
+- The game ships only as a static web app (`app/dist`, built by `scripts/build-web.sh`, served by Cloudflare Pages). The one native piece is the iPhone test shell (`mobile/`: the same `app/dist` inside a Capacitor app, cut to TestFlight by `.github/workflows/ios-testflight.yml`, see `docs/ops/releasing.md`); it holds no game code. There is no server program.
 
 ## The turn pipeline
 
