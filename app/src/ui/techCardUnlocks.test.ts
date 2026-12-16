@@ -3,7 +3,7 @@ import { FACTIONS, TECHS, UNIT_NAME, itemName, techHasBenefit, unitStatsFor } fr
 import { iconUrl, resourceArtUrl } from '../icons';
 import { eraResource } from '../resources';
 import type { Faction, ResearchView, TechUnlock, UnitKind } from '../types';
-import { techCardUnlocks } from './techCardUnlocks';
+import { benefitLine, techCardLine, techCardUnlocks } from './techCardUnlocks';
 import { parseUpgradeEffect, unlockHover } from './unlockCardModel';
 import RULES from '../rules.generated.json';
 
@@ -172,5 +172,15 @@ describe('a wonder this empire can never build', () => {
     const closed = techCardUnlocks(pyramids('This empire has already completed its world wonder.'), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')!;
     expect(closed.wonder).toBe(false);
     expect(closed.locked).toBe('This empire has already completed its world wonder.');
+  });
+});
+
+describe('research card wording', () => {
+  const entry = (label: string, kind: 'Effect' | 'Building' = 'Effect') => ({ label, kind, locked: null } as unknown as Parameters<typeof techCardLine>[0]);
+  it('keeps a long rule to its point on a card, and shortens a build or upgrade line further', () => {
+    expect(benefitLine(entry('Reveals Iron on the map · Mines on it give +1 Production'))).toBe('Reveals Iron');
+    expect(techCardLine(entry('Mines upgrade: Deep Mine (+1 Production)'))).toBe('Mines +1 Production');
+    expect(techCardLine(entry('Can build Fishing Boats (+1 Food)'))).toBe('Fishing Boats +1 Food');
+    expect(benefitLine(entry('Library', 'Building'))).toBe('Library');
   });
 });

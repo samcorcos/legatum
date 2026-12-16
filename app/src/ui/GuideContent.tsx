@@ -25,9 +25,9 @@ import type { ImprovementKind } from '../types';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { EARLY_WAR_ENEMY_RANGE, EARLY_WAR_OWN_RANGE, EARLY_WAR_TURNS } from './advisorTips';
 import { Fragment, useState } from 'react';
-import { mobileShellOn } from '../mobile/flag';
 import { useCoarsePointer } from './useCoarsePointer';
 import { usePhoneLayout } from './usePhoneLayout';
+import { mobileShellOn } from '../mobile/flag';
 import { CONSTANTINOPLE_WALLS_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_BASE_HP, WALLS_HP_PER_LEVEL, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 
 /**
@@ -89,6 +89,8 @@ export function GuideContent({ section }: { section: GuideSection }) {
   const touch = useCoarsePointer();
   // A phone's turn bar and Research differ from a tablet's (one walking primary; Done): its own lines where they do.
   const phone = usePhoneLayout();
+  // The phone shell (`?mobile=1`) has its own Research page: a list by era whose cards open in place.
+  const shell = phone && mobileShellOn();
   const key = (k: string) => touch ? null : <> (<kbd>{k}</kbd>)</>;
   const tap = touch ? 'Tap' : 'Click';
   const tapLower = touch ? 'tap' : 'click';
@@ -236,8 +238,10 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <h3>Research with a purpose</h3>
       <p>Your capital makes +2 Production and +2 Science a turn, from turn 1. Every city also makes 1 Science for every 2 population. Libraries and their upgrades add more. The city yield breakdown lists the capital bonus separately. Capturing a capital removes its capital bonus, and the captor does not get a second capital. If you lose your capital, the next city you found becomes your new capital. Cities in resistance produce nothing.</p>
       <h3>Eras and prerequisites</h3>
-      <p>There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology from two eras earlier. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. {tap} a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one {tapLower} sets the path through every technology on the way, cheapest first. {touch ? 'A card that must wait names the technologies it needs, and numbered cards show your research order.' : 'Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.'}</p>
-      {phone
+      <p>There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology from two eras earlier. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. {shell ? 'Research lists the technologies by era. Tap a card to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research. If it needs other technologies first, they are queued ahead of it, cheapest first. This works for a technology several eras ahead too.' : <>Research opens a full-screen tree. Each card lists everything the technology gives you. {tap} a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one {tapLower} sets the path through every technology on the way, cheapest first.</>} {touch ? 'A card that must wait names the technologies it needs, and numbered cards show your research order.' : 'Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.'}</p>
+      {shell
+        ? <p>The queue can span eras. Research puts the open technology first and keeps the rest of your queue behind it; + Queue adds it (and anything it needs) to the end. On a queued technology, Research first moves it to the front and Remove drops it. The dock at the foot lists your queue; tap Done when you are finished. The queue carries on as technologies finish.</p>
+        : phone
         ? <p>The queue can span eras. Tapping a new technology switches your research path to it; its + adds it (and anything it needs) to the end of your queue instead. Tap Details at the foot to see the selected technology: Research first moves a queued technology to the front, Remove drops it, and Clear queue empties the queue. Tap Done when you are finished. The queue carries on as technologies finish.</p>
         : touch
         ? <p>The queue can span eras. Tapping a new technology switches your research path to it; the card’s + button adds it (and anything it needs) to the end of your queue instead. Tap a queued technology, then choose Research now to move it to the front, or open its details to remove it. The queue carries on as technologies finish.</p>
