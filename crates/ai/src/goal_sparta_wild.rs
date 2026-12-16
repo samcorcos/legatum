@@ -73,8 +73,40 @@ impl Planner<'_> {
         })
     }
 
-    /// Production value of the Agoge in `c` once past 25% of the game or a veteran exists.
+    /// Production value of the Agoge in `c`.
+    /// Normal/Easy build one Agoge once past 25% of the game or a veteran exists.
+    /// Hard Sparta builds Agoges in its top 2 Production hubs (every unit trained there spawns at
+    /// level 2 / +20% combat strength even after Honour the Veterans is completed).
     pub(crate) fn agoge_value(&self, c: &CityView) -> i32 {
+        if self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.faction == Faction::Sparta
+            && !Self::city_has_agoge(c)
+            && c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
+        {
+            let mut ranked: Vec<(i32, CityId)> = self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|city| city.detail.as_ref().is_some_and(|d| d.resistance <= 0))
+                .map(|city| {
+                    (
+                        city.detail
+                            .as_ref()
+                            .map_or(0, |d| d.yields.total.production),
+                        city.id,
+                    )
+                })
+                .collect();
+            ranked.sort_by_key(|(prod, id)| (std::cmp::Reverse(*prod), *id));
+            if ranked.iter().take(2).any(|(_, id)| *id == c.id) {
+                return if self.agoge_cities().is_empty() {
+                    650
+                } else {
+                    420
+                };
+            }
+            return 0;
+        }
         if self.agoge_site() != Some(c.id) {
             return 0;
         }
@@ -87,22 +119,22 @@ impl Planner<'_> {
         if early && !veteran {
             return 0;
         }
-        let mult = if self.difficulty == legatum_core::AiDifficulty::Hard {
-            325
-        } else {
-            150
-        };
-        goals::spec(Faction::Sparta).vp as i32 * mult
+        goals::spec(Faction::Sparta).vp as i32 * 150
     }
 
-    /// Small training preference for Sparta military in an Agoge city while the goal is open.
+    /// Training preference for Sparta military in an Agoge city (spawns at level 2 / +20% strength).
     pub(crate) fn agoge_training_bonus(&self, c: &CityView, unit: legatum_core::UnitKind) -> i32 {
         if self.faction == Faction::Sparta
-            && self.view().actions.retire.is_some()
             && Self::city_has_agoge(c)
             && legatum_core::data::unit_stats(unit).military
         {
-            AGOGE_TRAINING_BONUS
+            if self.difficulty == legatum_core::AiDifficulty::Hard {
+                220
+            } else if self.view().actions.retire.is_some() {
+                AGOGE_TRAINING_BONUS
+            } else {
+                0
+            }
         } else {
             0
         }
