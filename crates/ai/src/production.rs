@@ -4047,7 +4047,12 @@ impl Planner<'_> {
                         && c.population < 2
                         && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0))
                         || (self.faction == Faction::Russia
-                            && c.population < 3
+                            && c.population
+                                < if self.difficulty == AiDifficulty::Hard {
+                                    2
+                                } else {
+                                    3
+                                }
                             && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
                     let russia_goal_push = if self.faction == Faction::Russia
                         && self.goal_pending()
