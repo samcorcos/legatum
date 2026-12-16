@@ -522,6 +522,18 @@ export function killHeals(view: PlayerView, unit: UnitView, m: ReturnType<typeof
     && !!m.defUnit?.military && !(m.city && m.city.hp > 0);
 }
 
+/**
+ * The other side of Sparta's kill heal (#2098): a Spartan melee defender that destroys your attacker heals up to 100 health
+ * (core `rules/battle.rs::heal_sparta_killers` counts a defender that damaged the attacker). Only a melee attack can lose its unit.
+ */
+export function spartanHealLine(view: PlayerView, m: ReturnType<typeof forecastModel>, ranged: boolean): string | null {
+  const d = m.defUnit;
+  if (ranged || !d?.military || (m.city && m.city.hp > 0)) return null;
+  if (view.players.find((p) => p.id === d.owner)?.faction !== 'Sparta' || unitClass(d.kind) !== 'Melee') return null;
+  if (view.rule_experiments?.faction_rules_off?.includes('sparta_kill_heal')) return null;
+  return `Sparta: if the ${m.defName} destroys your ${m.unitLabel}, it heals up to 100 health.`;
+}
+
 /** Civ-style combat preview shown when hovering an enemy with a military unit selected. */
 export function ForecastCard({
   forecast: f,
@@ -572,6 +584,7 @@ export function ForecastCard({
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
   const spartaKill = killHeals(view, unit, m);
+  const spartanHeal = spartanHealLine(view, m, ranged);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
@@ -687,6 +700,7 @@ export function ForecastCard({
         {m.elsewhereText ?? strike.text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{strike.details}</span></details>
       </div>}
       {city && !strike && m.quiet && <div className="forecast-foot" data-testid="forecast-no-city-fire">{city.name} cannot fire back: it has no standing Walls.</div>}
+      {spartanHeal && <div className={m.loss >= 100 ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spartan-heal">{spartanHeal}</div>}
       {spartaKill && <div className="forecast-foot forecast-note" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
       {!ranged && <div className="forecast-foot forecast-note">Based on visible positions. Incoming units can change the defender and fight without terrain or fortify bonuses.</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
@@ -751,6 +765,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.city && !f.air_defence && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
       {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
+      {spartanHealLine(view, m, ranged) && <div className="forecast-summary-shield" data-testid="forecast-spartan-heal">{spartanHealLine(view, m, ranged)}</div>}
       {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
     </div>
   );

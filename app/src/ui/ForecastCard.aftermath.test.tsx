@@ -176,6 +176,27 @@ describe('ForecastCard', () => {
     expect(byTestId('forecast-fortify').textContent).toContain('stays fortified');
   });
 
+  it('warns that a Spartan melee defender heals if it destroys your attacker (#2098)', async () => {
+    const v = await arenaView('Russia');
+    v.players.find((p) => p.id === 2)!.faction = 'Sparta';
+    const attacker = addUnit(v, 0, 'Pikeman', at(8, 5));
+    const defender = addUnit(v, 2, 'Spearman', at(9, 5));
+    const f = charge(attacker, defender);
+    render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(byTestId('forecast-spartan-heal').textContent).toMatch(/^Sparta: if the .+ destroys your Pikeman, it heals up to 100 health\.$/);
+    render(<ForecastSummary forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(byTestId('forecast-spartan-heal')).not.toBeNull();
+    // A shot can't lose its unit, and a Spartan Archer does not heal.
+    render(<ForecastCard forecast={{ ...f, ranged: true }} ranged view={v} unit={attacker} target={defender.pos} />);
+    expect(container.querySelector('[data-testid="forecast-spartan-heal"]')).toBeNull();
+    const archer = addUnit(v, 2, 'Archer', at(9, 6));
+    render(<ForecastCard forecast={charge(attacker, archer)} ranged={false} view={v} unit={attacker} target={archer.pos} />);
+    expect(container.querySelector('[data-testid="forecast-spartan-heal"]')).toBeNull();
+    v.rule_experiments = { faction_rules_off: ['sparta_kill_heal'] };
+    render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
+    expect(container.querySelector('[data-testid="forecast-spartan-heal"]')).toBeNull();
+  });
+
   it('shows Spartan kill-heal only for melee infantry and respects sparta_kill_heal ablation', async () => {
     for (const kind of ['Spearman', 'Phalangite', 'Infantry'] as const) {
       const v = await arenaView('Sparta');
