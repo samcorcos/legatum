@@ -228,7 +228,15 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
             .count();
-        veterans.sort_by_key(|u| u.id);
+        let colonia_open = legatum_core::goals::known_colonia_open(v);
+        veterans.sort_by_key(|u| {
+            (
+                !(colonia_open && legatum_core::goals::known_colonia_founder(v, u)),
+                u.level,
+                u.xp,
+                u.id,
+            )
+        });
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
         let min_score = if own_cities >= 3 { 15 } else { 0 };
         // Every tile the rules, as far as we know them, let us found on, away from active
@@ -254,7 +262,6 @@ impl Planner<'_> {
             })
             .collect();
         let mut colonia_claimed = false;
-        let colonia_open = legatum_core::goals::known_colonia_open(v);
         let colonia_sites: Vec<bool> = if colonia_open && has_colonia_founder {
             (0..v.tiles.len())
                 .map(|i| {
@@ -279,8 +286,11 @@ impl Planner<'_> {
         let mut planned_cities = own_cities;
         for u in veterans {
             let is_colonia = !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
-            let ordinary_ok =
-                wants_ordinary && planned_cities < 10 && !(v.turn > 160 && planned_cities >= 8);
+            let save_for_colonia = colonia_open && u.level == 2 && planned_cities >= 5;
+            let ordinary_ok = wants_ordinary
+                && !save_for_colonia
+                && planned_cities < 10
+                && !(v.turn > 160 && planned_cities >= 8);
             if !ordinary_ok && !is_colonia {
                 continue;
             }

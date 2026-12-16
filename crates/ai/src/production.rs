@@ -4848,17 +4848,15 @@ impl Planner<'_> {
                     | B::ResearchLab => core_factions || (hard && self.faction == Faction::Inca),
                     B::Market | B::Bank => core_factions,
                     B::Granary | B::Mill | B::Supermarket => {
-                        (hard
-                            && matches!(
-                                self.faction,
-                                Faction::Inca
-                                    | Faction::Sparta
-                                    | Faction::Aztecs
-                                    | Faction::Switzerland
-                                    | Faction::Russia
-                                    | Faction::Germany
-                            ))
-                            || (rome_hard && cities >= 2)
+                        hard && matches!(
+                            self.faction,
+                            Faction::Inca
+                                | Faction::Sparta
+                                | Faction::Aztecs
+                                | Faction::Switzerland
+                                | Faction::Russia
+                                | Faction::Germany
+                        )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
                     _ => false,
