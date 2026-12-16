@@ -14,9 +14,9 @@ pub mod tape;
 
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
-    PendingPromotion, PlayerId, PlayerView, UnitId, forecast_attack_mode, forecast_city_assault,
-    forecast_combined_attack_with_departing, player_view, project_promotions_on_view,
-    validate_orders,
+    PendingPromotion, PlayerId, PlayerView, TeamId, UnitId, forecast_attack_mode,
+    forecast_city_assault, forecast_combined_attack_with_departing, player_view,
+    project_promotions_on_view, project_wars_on_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
 use session::{BrainKind, OrderMap, Session};
@@ -491,21 +491,32 @@ impl Game {
         to_json(&validate_orders(&self.session.state, p, &orders))
     }
 
+    /// The forecast view with the viewer's queued promotions and this turn's War declarations
+    /// (`pending_wars_json`: the teams they put at War at once, `[2, 3]`; #2099) projected on.
     fn forecast_view_with_promotions(
         &self,
         p: PlayerId,
         pending_promotions_json: Option<&str>,
+        pending_wars_json: Option<&str>,
     ) -> Result<Rc<PlayerView>, String> {
         let view = self.forecast_view(p);
-        let Some(raw) = pending_promotions_json.filter(|s| !s.trim().is_empty()) else {
-            return Ok(view);
+        let pending: Vec<PendingPromotion> = match pending_promotions_json {
+            Some(raw) if !raw.trim().is_empty() => {
+                serde_json::from_str(raw).map_err(|e| format!("invalid pending promotions: {e}"))?
+            }
+            _ => Vec::new(),
         };
-        let pending: Vec<PendingPromotion> =
-            serde_json::from_str(raw).map_err(|e| format!("invalid pending promotions: {e}"))?;
-        if pending.is_empty() {
+        let wars: Vec<TeamId> = match pending_wars_json {
+            Some(raw) if !raw.trim().is_empty() => {
+                serde_json::from_str(raw).map_err(|e| format!("invalid pending wars: {e}"))?
+            }
+            _ => Vec::new(),
+        };
+        if pending.is_empty() && wars.is_empty() {
             return Ok(view);
         }
         let mut projected = (*view).clone();
+        project_wars_on_view(&mut projected, &wars);
         project_promotions_on_view(&mut projected, &pending);
         Ok(Rc::new(projected))
     }
@@ -518,7 +529,7 @@ impl Game {
         r: i32,
         mode: &str,
     ) -> Result<String, String> {
-        self.forecast_json_with_promotions(player, unit, q, r, mode, None)
+        self.forecast_json_with_promotions(player, unit, q, r, mode, None, None)
     }
 
     pub fn forecast_json_with_promotions(
@@ -529,6 +540,7 @@ impl Game {
         r: i32,
         mode: &str,
         pending_promotions_json: Option<&str>,
+        pending_wars_json: Option<&str>,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let mode = match mode {
@@ -536,7 +548,8 @@ impl Game {
             "Ranged" => AttackMode::Ranged,
             _ => return Err(format!("unknown attack mode {mode:?} (Melee, Ranged)")),
         };
-        let view = self.forecast_view_with_promotions(p, pending_promotions_json)?;
+        let view =
+            self.forecast_view_with_promotions(p, pending_promotions_json, pending_wars_json)?;
         to_json(&forecast_attack_mode(
             &view,
             UnitId(unit),
@@ -556,7 +569,7 @@ impl Game {
         mode: &str,
         alongside_json: &str,
     ) -> Result<String, String> {
-        self.assault_json_with_promotions(player, unit, q, r, mode, alongside_json, None)
+        self.assault_json_with_promotions(player, unit, q, r, mode, alongside_json, None, None)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -569,6 +582,7 @@ impl Game {
         mode: &str,
         alongside_json: &str,
         pending_promotions_json: Option<&str>,
+        pending_wars_json: Option<&str>,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let mode = match mode {
@@ -578,7 +592,8 @@ impl Game {
         };
         let alongside: Vec<AlongsideAttack> = serde_json::from_str(alongside_json)
             .map_err(|e| format!("invalid alongside attacks: {e}"))?;
-        let view = self.forecast_view_with_promotions(p, pending_promotions_json)?;
+        let view =
+            self.forecast_view_with_promotions(p, pending_promotions_json, pending_wars_json)?;
         to_json(&forecast_city_assault(
             &view,
             UnitId(unit),
@@ -605,6 +620,7 @@ impl Game {
             attacks_json,
             departing_json,
             None,
+            None,
         )
     }
 
@@ -616,6 +632,7 @@ impl Game {
         attacks_json: &str,
         departing_json: Option<&str>,
         pending_promotions_json: Option<&str>,
+        pending_wars_json: Option<&str>,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let attacks: Vec<CombinedAttackInput> = serde_json::from_str(attacks_json)
@@ -626,7 +643,8 @@ impl Game {
             }
             _ => Vec::new(),
         };
-        let view = self.forecast_view_with_promotions(p, pending_promotions_json)?;
+        let view =
+            self.forecast_view_with_promotions(p, pending_promotions_json, pending_wars_json)?;
         to_json(&forecast_combined_attack_with_departing(
             &view,
             Hex::new(q, r),
@@ -1522,6 +1540,7 @@ impl Game {
         r: i32,
         mode: &str,
         pending_promotions_json: Option<String>,
+        pending_wars_json: Option<String>,
     ) -> Result<String, JsError> {
         js(guard(|| {
             self.forecast_json_with_promotions(
@@ -1531,6 +1550,7 @@ impl Game {
                 r,
                 mode,
                 pending_promotions_json.as_deref(),
+                pending_wars_json.as_deref(),
             )
         }))
     }
@@ -1546,6 +1566,7 @@ impl Game {
         mode: &str,
         alongside_json: &str,
         pending_promotions_json: Option<String>,
+        pending_wars_json: Option<String>,
     ) -> Result<String, JsError> {
         js(guard(|| {
             self.assault_json_with_promotions(
@@ -1556,6 +1577,7 @@ impl Game {
                 mode,
                 alongside_json,
                 pending_promotions_json.as_deref(),
+                pending_wars_json.as_deref(),
             )
         }))
     }
@@ -1569,6 +1591,7 @@ impl Game {
         attacks_json: &str,
         departing_json: Option<String>,
         pending_promotions_json: Option<String>,
+        pending_wars_json: Option<String>,
     ) -> Result<String, JsError> {
         js(guard(|| {
             self.combined_forecast_json_with_promotions(
@@ -1578,6 +1601,7 @@ impl Game {
                 attacks_json,
                 departing_json.as_deref(),
                 pending_promotions_json.as_deref(),
+                pending_wars_json.as_deref(),
             )
         }))
     }
@@ -2549,6 +2573,46 @@ mod tests {
         assert!(!view.units.iter().find(|u| u.id == id).unwrap().prepared);
         let plain = player_view(&game.session.state, PlayerId(0));
         assert!(plain.units.iter().find(|u| u.id == id).unwrap().prepared);
+    }
+
+    /// #2099: a War declared this turn opens the battle preview. The forecast projects the
+    /// queued declaration (`pending_wars_json`), as resolution opens a surprise war first.
+    #[test]
+    fn a_war_declared_this_turn_is_forecast() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let state = &mut game.session.state;
+        let mine = state
+            .units
+            .values()
+            .find(|u| u.owner == PlayerId(0) && legatum_core::rules::is_military(u.kind))
+            .unwrap()
+            .clone();
+        let rival = PlayerId(2);
+        let their_team = state.player(rival).team;
+        assert_ne!(their_team, state.player(PlayerId(0)).team);
+        let next_to = mine.pos.neighbors()[0];
+        legatum_core::game::spawn_unit(state, rival, legatum_core::UnitKind::Spearman, next_to);
+        let my_team = state.player(PlayerId(0)).team;
+        state.diplomacy.as_mut().unwrap().meet(my_team, their_team);
+        legatum_core::visibility::update_explored(state);
+        game.invalidate_view();
+        let view = game.forecast_view(PlayerId(0));
+        assert!(
+            !view.at_war(PlayerId(0), rival),
+            "the game starts at Peace with the rival"
+        );
+        let (q, r) = (next_to.q, next_to.r);
+        let at_peace = game
+            .forecast_json_with_promotions(0, mine.id.0, q, r, "Melee", None, None)
+            .unwrap();
+        assert_eq!(at_peace, "null", "no attack at Peace");
+        let wars = format!("[{}]", their_team.0);
+        let declared = game
+            .forecast_json_with_promotions(0, mine.id.0, q, r, "Melee", None, Some(&wars))
+            .unwrap();
+        let f: Value = serde_json::from_str(&declared).unwrap();
+        assert!(f["expected_damage_to_defender"].as_i64().unwrap() > 0, "{declared}");
     }
 
     /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old

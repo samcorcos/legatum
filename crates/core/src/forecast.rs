@@ -73,6 +73,23 @@ pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromo
     }
 }
 
+/// Project the viewer's War declarations queued this turn onto `view` before running combat
+/// forecasts (#2099): a declaration on a team at plain Peace is a surprise war that opens before
+/// the ranged phase (`diplomacy::surprise_war`), so this turn's attacks on that team are real.
+/// `declared` lists the teams the queued declarations put at War with the viewer at once (the
+/// target and the allies who defend it). A relation that is not a surprise war (a guaranteed
+/// Peace, an Alliance, or already at War) is left as it is.
+pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
+    let (me, turn) = (view.team, view.turn);
+    for r in &mut view.diplomacy.relations {
+        if declared.iter().any(|t| *t != me && r.between(me, *t))
+            && crate::diplomacy::surprise_war(r, turn)
+        {
+            r.state = crate::diplomacy::RelationState::War;
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
     pub attacker_strength: Breakdown,
@@ -1789,6 +1806,45 @@ mod tests {
         assert!(forecast_attack_mode(&v, spearman, at(7, 5), AttackMode::Ranged).is_none());
         assert!(forecast_attack_mode(&v, ranger, at(8, 5), AttackMode::Ranged).is_none());
         assert!(!forecast_attack(&v, ranger, at(8, 5)).unwrap().ranged);
+    }
+
+    /// #2099: on the turn War is declared there is a battle preview. A surprise declaration
+    /// opens before the attacks resolve, so the projected view forecasts them; a guaranteed Peace
+    /// is not a surprise war and stays closed.
+    #[test]
+    fn a_war_declared_this_turn_opens_the_forecast() {
+        use crate::diplomacy::{Relation, RelationState};
+        let mut s = test_state(24, 16);
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
+        spawn_unit(&mut s, P2, UnitKind::Spearman, at(6, 5));
+        let mut v = view0(&mut s);
+        let (me, them) = (v.team, v.team_of(P2));
+        let peace = |guarantee_until| Relation {
+            a: me.min(them),
+            b: me.max(them),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until,
+            version: 0,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        };
+        v.diplomacy.legacy = false;
+        v.diplomacy.relations = vec![peace(0)];
+        assert!(
+            forecast_attack(&v, a, at(6, 5)).is_none(),
+            "at Peace: no attack"
+        );
+        let mut projected = v.clone();
+        project_wars_on_view(&mut projected, &[them]);
+        let f = forecast_attack(&projected, a, at(6, 5)).expect("the declaration opens the war");
+        assert!(!f.ranged && f.expected_damage_to_defender > 0);
+        // A Peace guaranteed past this turn cannot be broken by a surprise declaration.
+        v.diplomacy.relations = vec![peace(v.turn + 5)];
+        let mut guarded = v.clone();
+        project_wars_on_view(&mut guarded, &[them]);
+        assert!(forecast_attack(&guarded, a, at(6, 5)).is_none());
     }
 
     #[test]

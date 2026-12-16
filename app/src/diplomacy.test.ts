@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atWar, queueDiplomacy, relationKindOf, teamName, warDeclaration } from './diplomacy';
+import { atWar, queueDiplomacy, queuedWarTeams, relationKindOf, teamName, warDeclaration, withQueuedWars } from './diplomacy';
 import { previewPath } from './path';
 import { fromOffset, tileIndex } from './hex';
 import { reachTiles } from './map/reach';
@@ -86,5 +86,26 @@ describe('diplomacy planning permissions', () => {
     expect(previewPath(v, center, edge)).not.toBeNull();
     expect(previewPath(v, edge, center)).toBeNull();
     expect(previewPath(v, edge, fromOffset(0, 3))).not.toBeNull();
+  });
+});
+
+describe('a War declared this turn (#2099)', () => {
+  it('projects the surprise war and the allies it brings in, so the battle preview treats them as enemies', () => {
+    const v = view();
+    (v as { turn: number }).turn = 4;
+    v.players.push({ id: 3, team: 3 } as PlayerView['players'][number]);
+    v.diplomacy.relations.push({ a: 0, b: 3, state: 'Peace', effective_turn: 1, guarantee_until: 0, version: 0, war_id: null, declarers: [] } as unknown as PlayerView['diplomacy']['relations'][number]);
+    v.diplomacy.actions = [{ order: { type: 'DeclareWar', against: 1, breach: false }, effective_turn: 4, cost: 0, blocked_reason: null, new_wars: [{ team: 3, enemy: 0 }] }];
+    expect(queuedWarTeams(v, [])).toEqual([]);
+    const orders: Order[] = [{ type: 'DeclareWar', against: 1, breach: false }];
+    expect(queuedWarTeams(v, orders)).toEqual([1, 3]);
+    expect(atWar(v, 1)).toBe(false);
+    const projected = withQueuedWars(v, queuedWarTeams(v, orders));
+    expect(atWar(projected, 1)).toBe(true);
+    expect(atWar(projected, 3)).toBe(true);
+    expect(atWar(v, 1)).toBe(false);
+    // A declaration that opens only next turn (a breach) is not projected.
+    v.diplomacy.actions[0].effective_turn = 5;
+    expect(queuedWarTeams(v, orders)).toEqual([]);
   });
 });
