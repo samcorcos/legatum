@@ -108,12 +108,12 @@ impl Planner<'_> {
             && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
     }
 
-    /// Hard Rome only: even before taking a city, if every known city of the opening victim
-    /// has finished Walls (with none about to fall) and Rome has no Siege unit, end the
-    /// unwinnable opening war instead of stalling until turn 50.
+    /// Hard Rome / Hard Sparta (`sparta_rome_opening`): even before taking a city, if every known
+    /// city of the opening victim has finished Walls (with none about to fall) and we have no
+    /// Siege unit, end the unwinnable opening war instead of stalling until turn 50.
     pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {
         let v = self.view();
-        if self.faction != Faction::Rome
+        if !self.conquest_opening_faction()
             || !self.rome_finish()
             || self.decisions.rome_walled_peace == 0
             || !v.teams_at_war(v.team, against)

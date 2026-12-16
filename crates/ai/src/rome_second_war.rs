@@ -22,7 +22,7 @@ impl Planner<'_> {
             && self.decisions.rome_second_war > 0
             && self.view().turn <= LAST_TURN
             && (self.view().turn >= FIRST_TURN
-                || (self.faction == Faction::Rome
+                || (self.conquest_opening_faction()
                     && self.view().turn >= 25
                     && !self.rome_opening_active()
                     && self.campaigns.rome_victim.is_none())
@@ -79,7 +79,7 @@ impl Planner<'_> {
     }
 
     fn rome_siege_covers(&self, city: &CityView) -> bool {
-        if self.faction != Faction::Rome || !city.walls {
+        if !self.conquest_opening_faction() || !city.walls {
             return false;
         }
         self.ctx

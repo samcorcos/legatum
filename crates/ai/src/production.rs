@@ -6629,9 +6629,10 @@ impl Planner<'_> {
     /// Hard Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future
     /// founders and conquerors) while below 6 cities through turn 90.
     fn buy_rome_melee(&mut self, tally: &mut Tally, hold: i32) -> bool {
-        if self.faction != Faction::Rome
+        let eligible = (self.faction == Faction::Rome && self.decisions.roman_founders > 0)
+            || (self.faction == Faction::Sparta && self.decisions.sparta_rome_opening > 0);
+        if !eligible
             || !self.hard_defense()
-            || self.decisions.roman_founders == 0
             || self.view().turn > 90
             || self.ctx.own_cities.len() >= 7
         {
