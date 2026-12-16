@@ -136,7 +136,7 @@ it('flags VP left unclaimed once, with the claim as the primary, then ends the t
   const view = client.view(0);
   const orders = [{ type: 'SkipUnit' as const, unit: 1 }, ...view.cities.filter((c) => c.owner === 0)
     .map((c) => ({ type: 'SetProduction' as const, city: c.id, item: { kind: 'Unit' as const, unit: 'Scout' as const } })),
-  { type: 'SetResearch' as const, tech: view.research.available[0]! }];
+  { type: 'SetResearch' as const, tech: view.research.available[0]!.tech }];
   act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]] }));
   act(() => requestReady(0));
   const dialog = host.querySelector<HTMLDialogElement>('dialog')!;

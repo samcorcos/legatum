@@ -51,6 +51,16 @@ describe('VP available this turn (issue 2107)', () => {
     expect(pointsAvailable(russia(await baseView(), 'Needs at least 20 standing tile improvements')).vp).toBe(0);
   });
 
+  it('counts Share the Learning only once its VP would win, since it gifts every rival technologies', async () => {
+    const view = await baseView();
+    view.players.find((p) => p.id === view.me)!.faction = 'Athens';
+    view.actions = { ...view.actions, broadcast: { techs_each: 2, blocker: null, receivers: [] } };
+    expect(pointsAvailable(view).vp).toBe(0);
+    const mine = view.standings.find((s) => s.team === view.team)!;
+    mine.vp = mine.target - 2;
+    expect(pointsAvailable(view).sources.map((s) => s.title)).toEqual(['Share the Learning']);
+  });
+
   it('is empty once the game is over', async () => {
     const view = russia(withWorldAges(await baseView()));
     view.finished = true;

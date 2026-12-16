@@ -3,7 +3,7 @@
 // Fire, Share the Learning). The top bar's chip, the end-turn check and the advisor all read this (issue 2107).
 import { ageCards, pendingAgePayment, readyCard, type AgeCard } from './ageCards';
 import { factionGoalVp } from './data';
-import { goalDecisionText } from './goalDecision';
+import { BROADCAST_OFFER_SLACK, closeToVictory, goalDecisionText } from './goalDecision';
 import { pendingAction } from './goalActions';
 import type { Order, OrderError, PlayerView } from './types';
 
@@ -23,11 +23,13 @@ export interface PointsAvailable {
   moreCards: number;
 }
 
-function instantGoal(view: PlayerView, orders: readonly Order[]): InstantGoal | null {
+/** Share the Learning hands every rival free technologies, so it counts only once its VP would win: the window the
+ *  turn's offer, the advisor and the Hard plan use. */
+function instantGoal(view: PlayerView, orders: readonly Order[], vp: number): InstantGoal | null {
   const a = view.actions;
   const kind: InstantGoal | null = a?.scorched_earth && !a.scorched_earth.blocker ? 'ScorchedEarth'
     : a?.swarm && !a.swarm.blocker ? 'Swarm'
-      : a?.broadcast && !a.broadcast.blocker ? 'Broadcast' : null;
+      : a?.broadcast && !a.broadcast.blocker && closeToVictory(view, vp, BROADCAST_OFFER_SLACK) ? 'Broadcast' : null;
   return kind && !pendingAction(orders, kind) ? kind : null;
 }
 
@@ -47,7 +49,7 @@ export function pointsAvailable(view: PlayerView, orders: readonly Order[] = [],
       moreCards = cards.filter((c) => c.status === 'ready').length - 1;
     }
   }
-  const goal = view.faction_goal?.done ? null : instantGoal(view, valid);
+  const goal = view.faction_goal?.done ? null : instantGoal(view, valid, factionGoalVp(me.faction));
   if (goal) sources.push({ kind: 'goal', vp: factionGoalVp(me.faction), action: goal, title: goalDecisionText(goal, 0).title });
   sources.sort((a, b) => b.vp - a.vp || (a.kind === 'age' ? -1 : 1));
   return { vp: sources.reduce((n, s) => n + s.vp, 0), sources, moreCards };

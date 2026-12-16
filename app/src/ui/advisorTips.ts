@@ -24,8 +24,7 @@ import { freeGold } from '../deals';
 import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
-import { pointsAvailable } from '../pointsAvailable';
-import { BROADCAST_OFFER_SLACK, closeToVictory } from '../goalDecision';
+import { availableWords, pointsAvailable } from '../pointsAvailable';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
@@ -638,22 +637,20 @@ function actCost(v: PlayerView, action: 'Swarm' | 'Broadcast' | 'ScorchedEarth')
     const n = v.actions?.scorched_earth?.improvements ?? 0;
     return `It destroys all ${n} of your tile ${n === 1 ? 'improvement' : 'improvements'}.`;
   }
-  return action === 'Broadcast' ? `Every rival gains ${RULES.signalFreeTechs} free technologies.` : `Your cities give up ${RULES.swarmPopulation} population.`;
+  return action === 'Broadcast' ? `Every rival gains ${RULES.signalFreeTechs} free technologies.` : `You give up ${RULES.swarmPopulation} population in all, from your biggest cities first.`;
 }
 
 /**
  * A one-time faction act that scores VP at once is ready (Scorched Earth, the New Fire, Share the Learning): say so,
  * with its cost, so the points are never missed (issue 2107). It stays available, so the tip does not press for now.
- * Share the Learning waits for the turn its VP would win, the window the Hard plan uses.
+ * Share the Learning waits for the turn its VP would win (`pointsAvailable`), the window the Hard plan uses.
  */
 function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[]): Tip | null {
   const act = pointsAvailable(v, orders).sources.find((s) => s.kind === 'goal');
   if (act?.kind !== 'goal') return null;
-  // Sharing the Learning hands every rival free technologies: as with the turn's offer, only once it would win.
-  if (act.action === 'Broadcast' && !closeToVictory(v, act.vp, BROADCAST_OFFER_SLACK)) return null;
-  return { key: `goal:${act.action}`, kind: 'goal', title: `${points(act.vp)} ready to score`,
+  return { key: `goal:${act.action}`, kind: 'goal', title: availableWords(act.vp),
     why: `You can ${act.title.charAt(0).toLowerCase()}${act.title.slice(1)} for ${points(act.vp)}, kept for good. ${actCost(v, act.action)}`,
-    detail: 'It stays ready: you can wait for the turn the points matter most.',
+    detail: 'You can wait: it stays ready.',
     steps: [{ instruction: `${click(touch)} ${act.title}.`, target: { kind: 'control', name: 'goalAction' } }] };
 }
 

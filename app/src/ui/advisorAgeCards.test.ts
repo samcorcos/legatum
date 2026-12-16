@@ -124,6 +124,14 @@ describe('the ring', () => {
     expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('race');
     document.body.innerHTML = '';
   });
+
+  it('lands on the faction act\'s button, else the top bar chip that opens it', () => {
+    mount('<button data-testid="point-ready" id="chip">+2 VP available</button>');
+    expect(targetElement({ kind: 'control', name: 'goalAction' })?.id).toBe('chip');
+    mount('<section data-goal-action="ScorchedEarth"><button class="goal-action-btn" id="act">Enact Scorched Earth</button></section><button data-testid="point-ready">+2 VP available</button>');
+    expect(targetElement({ kind: 'control', name: 'goalAction' })?.id).toBe('act');
+    document.body.innerHTML = '';
+  });
 });
 
 describe('a one-time faction act ready to score (issue 2107)', () => {
@@ -137,9 +145,9 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
   it('says the VP, the cost and that it can wait, and rings the act', () => {
     const t = tip(scorched())!;
     expect(t.id).toBe('tip:goal:ScorchedEarth');
-    expect(t.title).toBe('2 VP ready to score');
+    expect(t.title).toBe('+2 VP available');
     expect(t.why).toBe('You can enact Scorched Earth for 2 VP, kept for good. It destroys all 23 of your tile improvements.');
-    expect(t.detail).toBe('It stays ready: you can wait for the turn the points matter most.');
+    expect(t.detail).toBe('You can wait: it stays ready.');
     expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth.', target: { kind: 'control', name: 'goalAction' } }]);
   });
 
@@ -149,6 +157,17 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     const view = scorched();
     expect(tip(view, { 'goal:ScorchedEarth': view.turn - 1, '#goal': 1 })).toBeNull();
     expect(TIP_COOLDOWN.goal).toBe(20);
+  });
+
+  it('says the New Fire takes its population from the whole empire, biggest cities first', () => {
+    const view = ageView({ progress: [{ era: 3, ready: false }] });
+    view.players.find((p) => p.id === view.me)!.faction = 'Aztecs';
+    view.actions = { ...view.actions, swarm: { population: 6, spare: 6, blocker: null, cities: [] } };
+    const t = tip(view)!;
+    expect(t.id).toBe('tip:goal:Swarm');
+    expect(t.title).toBe('+2 VP available');
+    expect(t.why).toMatch(/^You can kindle the New Fire for 2 VP, kept for good\. You give up \d+ population in all, from your biggest cities first\.$/);
+    expect(t.steps[0]).toEqual({ instruction: 'Click Kindle the New Fire.', target: { kind: 'control', name: 'goalAction' } });
   });
 
   it('waits to suggest Share the Learning until its VP would win, since it gifts every rival technologies', () => {

@@ -20,6 +20,8 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bcards? ready\b/i, reason: 'say the VP you can score, not a count of cards (Russia playtest, 2026-12-16, issue 2107)', instead: '"+2 VP available"' },
+  { pattern: /\bpoints? ready\b/i, reason: 'say the VP you can score in one form everywhere (plain-language review, issue 2107)', instead: '"+1 VP available"' },
   { pattern: /\bbarbarians destroy\b/i, reason: 'a city barbarians break into is burned; one result, one name (UI review, 2026-12-05)', instead: '"barbarians burn it"', source: true },
   { pattern: /\bnever assault\b/i, reason: 'false since rules 99: raiders attack cities without Walls (plain-language review, 2026-12-05)', instead: '"A city without Walls can be burned, or looted if it is a capital"', source: true },
   { pattern: /\bcivic buildings?\b/i, reason: 'the sheets and Guide say non-military buildings; one thing, one name (plain-language review, 2026-12-08)', instead: '"non-military buildings"', source: true },
