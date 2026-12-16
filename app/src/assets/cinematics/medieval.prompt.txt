@@ -1,10 +1,29 @@
-Medieval era film: two 8 s shots from the Gemini API (model gemini-omni-1.2-flash, Interactions API, 16:9, 720p, 8 s, with generated sound), 2026-11-27, crossfaded into one film:
-  ffmpeg -i shot1.mp4 -i shot2.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.6:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.4:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 25 -movflags +faststart -c:a aac -b:a 96k cut.mp4
-  ffmpeg -i cut.mp4 -c:v libx264 -preset slow -crf 27 -movflags +faststart -c:a copy medieval.mp4
-The 720p shot masters are archived outside git.
+# Era film: medieval (Shot 2 replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 4s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/medieval/c3574f643b0a820ebb0e0cf65941f459fb88e68de6d3013e3adb5bf05c03d1e1.mp4
+# SHA-256: c3574f643b0a820ebb0e0cf65941f459fb88e68de6d3013e3adb5bf05c03d1e1
+# Bytes: 9646595
+# Format: 1920x1080, 24 fps, 10.782 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+# Preserved Shot 1 source: https://cinematics.playlegatum.com/medieval/51ab5bb01ef80dac7a7137eb147ecab8d8f020604168c53b341cbddc4008bfc4.mp4 (0.00 s to 7.35 s, prior Shot 1 cathedral-and-castle river crane before the prior 7.40 s crossfade)
 
-Shot 1:
-Cinematic opening shot, a thriving 13th-century European cathedral-and-castle town on a river, bright late-morning light under a clear blue sky with soft white clouds. The camera glides low along the river past a turning wooden water mill and a small sailing barge, then rises to reveal the timber-roofed guild streets, a soaring Gothic stone cathedral with flying buttresses and twin towers, and a fortified castle on the wooded hill beyond, with golden fields and vineyards on the far slopes. Townspeople work on the quays. Historically grounded architecture and clothing, epic and hopeful, painterly natural light. No text, no letters, no flags of modern nations, no modern objects.
+## Shot 2 Replacement Prompt (2026-12-16)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle dolly-in, zero cuts, zero transitions, zero wipes, zero fades. Warm late-afternoon golden sunlight inside a peaceful 13th-century European stone castle courtyard around 1250 CE. Seen from an eye-level three-quarter angle, a weathered grey limestone gatehouse arch and timber-framed guild halls stand completely bare and unadorned with zero banners or flags anywhere. Two calm medieval knights on dark bay horses wearing iron mail hauberks and plain undyed off-white linen surcoats ride side-by-side at a slow, steady walk across the sunlit cobblestone courtyard past a carved stone well and quiet wooden market stalls. Anatomically accurate four-legged horse gaits, consistent plain surcoats, authentic weathered limestone and oak timber. Rhythmic iron-shod hoofbeats on cobblestones, soft jingle of mail and bridles, gentle courtyard breeze, and distant rooks. Pure natural environmental audio only, zero voices, zero cheering, zero speech, zero music.
 
-Shot 2:
-Cinematic closing shot, the same 13th-century European town in bright late-morning light under a blue sky. A peaceful procession of mounted knights in mail and surcoats, led by a knight on a white horse, rides through the stone town gate under hanging red and blue banners with simple lions and lilies and no writing; cheering townspeople in wool tunics and linen headdresses throw flower petals from the walls and windows. The camera tracks alongside the riders, then cranes up and pulls back over the crowd to reveal the Gothic cathedral and the castle on the hill, leaving open sky in the upper third. Historically grounded, celebratory and triumphant, painterly natural light. No text, no letters, no modern objects, no violence.
+## Final Cut Command
+# Crossfades preserved clean Shot 1 (0.00..7.35 s from prior SHA-256 51ab5bb01ef80dac7a7137eb147ecab8d8f020604168c53b341cbddc4008bfc4)
+# into new Shot 2 (Google Flow Omni 1.2 Flash 720p Original, 4.00 s), both Lanczos-scaled to 1920x1080.
+ffmpeg -y \
+  -t 7.35 -i prior_medieval_51ab5bb0.mp4 \
+  -i shot2_v2_720p.mp4 \
+  -filter_complex "\
+    [0:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,settb=AVTB,format=yuv420p[v0];\
+    [1:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,settb=AVTB,format=yuv420p[v1];\
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=6.75,fade=t=out:st=9.85:d=0.9,format=yuv420p[v];\
+    [0:a]aresample=48000,aformat=channel_layouts=stereo[a0];\
+    [1:a]aresample=48000,aformat=channel_layouts=stereo[a1];\
+    [a0][a1]acrossfade=d=0.6,afade=t=out:st=9.85:d=0.9[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart medieval.mp4

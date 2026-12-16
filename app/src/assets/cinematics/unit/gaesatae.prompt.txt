@@ -1,18 +1,19 @@
-Model: Gemini Omni 1.2 Flash; 720p, 16:9, 8 seconds.
-Reference: miniature inspected; text-only generation.
+# Unit introduction: gaesatae (#1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/unit/gaesatae/1d6be32178ebabebb584e848464d243420f87a536bf93964810f7733132a7f49.mp4
+# SHA-256: 1d6be32178ebabebb584e848464d243420f87a536bf93964810f7733132a7f49
+# Bytes: 6561012
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
 
-Prompt v1:
-Eight-second historical cinematic of an adult Gallic Gaesatae warrior around the third century BCE at the edge of an oak grove. Bare chest with restrained blue-gray woad swirls, dark wool trousers, gold torc, moustache and swept-back brown hair, no helmet or body armor. Tall oval red-ochre wooden shield with iron central boss and simple abstract curved decoration, one leaf-headed spear held upright in his right hand. One coherent action: walk two steps out from the trees onto a grassy path, turn slightly and plant a firm watchful stance with shield forward; spear remains upright and singular. Full-body medium-wide framing, stable hands and shield grip, grounded feet, natural breathing and breeze. Refined painterly realism matching the unit miniature, moss green, ochre, rust and natural skin tones, dignified human presence. No modern props, text, letters, numbers, flags, national symbols, fantasy, fighting or injury. Audio only grass footsteps, leaves, soft gear and wind; no voices, speech, shouting, music or narration.
+## Prompt
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take gentle tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Cool golden morning sunlight cutting through low mist across a high rocky Alpine meadow bordered by dark pine trees and distant peaks around 225 BCE. Seen from a front-three-quarter angle, one lone Iron Age Alpine Gaulish Gaesatae warrior with swept-back brown hair and a weathered bronze torc around his neck strides three powerful paces forward through the dewy grass and plants his feet into a bold, defiant stance. He wears a plain rough peat-brown knee-length woven wool tunic belted with leather, a heavy plain dark-ochre wool cloak fastened at the shoulder with a bronze clasp, and laced hide boots. On his left forearm he holds a tall oval plank-wood Celtic shield with a sculpted vertical wooden spine and iron center boss, while his right hand holds a clear, gleaming double-edged iron La Tene Celtic longsword held steadily forward and clear of his body. Consistent straight iron sword blade, solid unchanging oval shield, authentic weathered wood and wool, zero tartan or kilts. Heavy boots on damp grass, dull leather and wood creak, cool mountain wind, and distant ravens. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Source v1: AI Studio session (link withheld)
-Selected v1: provisional visual pass full 8s. Coherent hands/feet/equipment through approach and settle; no duplicate spear. Ornamental shield curves are not readable text or identifiable national emblem. No modern grove fixtures. Whisper empty segments; independent review and full listening pending.
-
-Selected v1, selected duration 8.042667s from start. Encoded cut uploaded and verified by full HTTPS checksum/bytes/type and Range206/CORS.
-Cut: ffmpeg -i gaesatae-v1.mp4 -t 8.042667 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.542667:d=0.5" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.342667:d=0.7" -c:v libx264 -preset slow -crf 27 -c:a aac -b:a 96k -movflags +faststart unit-gaesatae.mp4
-
-Replacement (2026-12-08, #1162 Batch 2A): Google Flow (Veo 3.1 - Quality), 1080p Upscaled 16:9, 7.85s single continuous unbroken one-take tracking shot.
-Prompt:
-Single continuous unbroken one-take historical cinematic tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Medium-wide three-quarter shot slowly tracking alongside three ancient Iron Age Celtic Gaesatae highland warriors marching steadily across a misty green hillside in cool morning light. Tasteful historically grounded reconstruction: athletic adult warriors with braided hair and bronze neck torcs, wearing draped muted plaid wool cloaks pinned at the shoulder over bare torsos and short knee-length wrapped wool kilts with bare lower legs and laced leather sandals (strictly short wrapped kilts and bare legs, zero pants). Each carries one tall oval weathered wooden shield with a plain iron boss and one straight wooden throwing javelin held steady. They march three measured strides forward and pause alertly scanning the ridge; no combat or gore. Refined painterly cinematic realism, cool golden-mist morning light, mossy green hills, weathered oak, muted heather and ochre wool. Zero modern objects, zero lettering, zero flags. Native ambient sound only: footsteps on damp turf, wool cloak rustle, iron spear ring and highland breeze; no speech, shouting, narration, or music.
-QA: Dense 1 fps 8-frame inspection across full 7.85s; full-bleed 16:9, wrapped wool kilts with bare lower legs (zero trousers), oval wooden shields, coherent march-to-halt. Audio volumedetect mean -34.4 dB.
-Cut: ffmpeg -i gaesatae.mp4 -vf "fade=t=in:st=0:d=0.3,fade=t=out:st=7.4:d=0.45" -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.15:d=0.7" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart unit-gaesatae.mp4
-Immutable R2 object verified by full HTTPS GET (SHA-256 + bytes) and Range 206.
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart gaesatae.mp4

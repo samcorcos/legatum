@@ -1,26 +1,29 @@
-Modern era film — two generated shots assembled, 2026-11-28. Independent art and full listening review pending.
-Gemini Omni 1.2 Flash, 16:9, 720p, eight seconds per shot. Reference: app/src/assets/eras/modern.prompt.txt.
+# Era film: modern (Shot 1 replacement, #1221)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-16
+# Delivery: https://cinematics.playlegatum.com/modern/789646f6c009b765599115e48a88c8bdb05f6ec2fd7ee63b2549f10d0a0bbe82.mp4
+# SHA-256: 789646f6c009b765599115e48a88c8bdb05f6ec2fd7ee63b2549f10d0a0bbe82
+# Bytes: 5686181
+# Format: 1920x1080, 24 fps, 14.878 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+# Preserved Shot 2 source: https://cinematics.playlegatum.com/modern/a49848c66a6e58714ea1c2e7a96efad02d3efe7978456a957bfe31029088d357.mp4 (8.05 s to end, prior Shot 2 rooftop rotating radar dish after the prior 7.40..8.00 s crossfade, preserving its built-in fade-out)
 
-Shot 1:
-Eight-second cinematic moving shot over a prosperous American coastal city in 1955. The camera tracks smoothly alongside a silver four-engine propeller passenger aircraft in steady level flight, then gently pulls back to reveal an elegant early-modern skyline, a broad harbor, a suspension bridge and a large ocean liner below. Exactly four propellers spin naturally, two on each wing; the wings and fuselage remain solid and unchanged. The plane has plain unmarked silver metal with a narrow muted blue stripe and no branding. Peaceful civic progress, no military action. Luminous natural light, celebratory, hopeful and triumphant. Restrained palette: parchment ivory, muted ochre, aged brass, terracotta, umber, mineral blue, subdued sage. Soft blue sky with sunlit clouds, rich refined painterly light, real continuous aircraft motion. All buildings and transport belong to 1955. No modern glass skyline, contemporary jets, logos, flags, insignia, lettering or captions. Sound: steady propeller hum and soft wind, no speech, narration or singing.
+## Shot 1 Replacement Prompt (2026-12-16)
+Full-frame 16:9 edge-to-edge live-action cinematography filling the entire frame from top edge to bottom edge with zero black bars. Single continuous unbroken one-take smooth aerial air-to-air tracking shot, zero cuts, zero transitions, zero wipes, zero fades. Bright golden late-afternoon sunlight at high altitude around 1955. A sleek unmarked bare brushed-aluminum four-engine mid-century propeller airliner with smoothly blurred spinning propellers cruises swiftly forward from left to right above a vast glowing sea of sunlit cumulus clouds, with a distant coastal peninsula and ocean shimmering far below. Completely plain bare riveted aluminum fuselage and wings with zero text, numbers, stripes, or insignia anywhere. Brisk realistic forward cloud parallax showing steady fast cruising speed, crisp sunlit reflections along the rounded fuselage and wing edges. Deep steady multi-engine radial propeller drone and high-altitude slipstream rush. Pure natural environmental audio only, zero voices, zero speech, zero music.
 
-Shot 2:
-Eight-second cinematic moving shot at a civilian coastal airport in the United States in 1955. The camera tracks slowly past a rooftop radio and radar installation: one modest open metal parabolic radar dish rotates smoothly on its pedestal while a silver propeller passenger aircraft taxis far below toward a low glass-and-concrete terminal. A compact 1950s control tower, practical aerial masts and the distant city harbor stay solid and consistent. The dish and its support remain rigid and connected, with plausible machinery. Show the new era of aviation, radio and organized civilian travel. Luminous natural light, celebratory, hopeful and triumphant. Restrained palette: parchment ivory, muted ochre, aged brass, terracotta, umber, mineral blue, subdued sage. Soft blue sky with sunlit clouds, same warm daylight as the flying shot, rich refined painterly light and continuous real motion. Plain unmarked aircraft. No modern radomes, satellites, digital screens, glass skyscrapers, military symbols, flags, logos, lettering or captions. Sound: distant propeller hum, light mechanical rotation and breeze; no speech, narration, alarms or singing.
-
-Final cut: two eight-second shots, 0.6 s crossfade, H.264 CRF 27 and AAC 96k.
-ffmpeg -i shot1-aircraft-v1.mp4 -i shot2-radar-v3-cropped.mp4 -filter_complex "[0:v]fade=t=in:st=0:d=0.6,settb=AVTB[v0];[1:v]settb=AVTB[v1];[v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,fade=t=out:st=14.5:d=0.9,format=yuv420p[v];[0:a][1:a]acrossfade=d=0.6,afade=t=in:d=0.6,afade=t=out:st=14.3:d=1.1[a]" -map "[v]" -map "[a]" -c:v libx264 -crf 27 -preset slow -movflags +faststart -c:a aac -b:a 96k modern.mp4
-
-Author inspected both shots at two frames per second. The aircraft establishes aviation and harbor scale; the rotating radar provides a closer technological detail. The far-side aircraft engines are substantially occluded rather than all four being visibly presented. Masters archived outside git.
-
-Local Whisper screening detected no words in either shot. This is not a full listening review.
-
-Shot 2 v2 cleanup prompt:
-Precise cleanup of this exact eight-second airport radar video. Remove the star-and-bars military insignia on the rear fuselage of the taxiing airplane, replacing it with completely plain silver metal matching the adjacent fuselage. The small marking is below and behind the passenger windows, toward the tail. Track the plain silver patch with the aircraft through the entire shot. Remove all aircraft insignia, letters and numbers. Preserve the radar dish and its rotating structure, terminal, aircraft shape and motion, camera, lighting, colors, timing and original ambient audio exactly. Do not regenerate the scene or add any symbols.
-
-The v2 edit retained the aircraft insignia and was rejected. Use a new close radar shot with the rooftop parapet concealing the apron, rather than repeating a failed removal.
-
-Shot 2 v3 replacement:
-Eight-second cinematic moving shot at a civilian American coastal airport in 1955. Low camera on the control building rooftop slowly tracks around a single modest open metal parabolic radar dish on a solid mechanical pedestal. The dish rotates steadily, its curved metal mesh, rigid support struts and forward feed arm retaining their exact geometry. A tall plain concrete rooftop parapet fills the lower background and completely conceals the airport apron and all ground traffic. Above it, the compact glazed upper story of a 1950s control tower and a few simple aerial masts stand against a soft blue sky with sunlit clouds. Tight composition focused on the radar machinery, plain metal and concrete surfaces without markings. Luminous natural light, celebratory, hopeful and triumphant. Restrained palette: parchment ivory, muted ochre, aged brass, terracotta, umber, mineral blue, subdued sage. Refined painterly cinematic light and real continuous motion. No aircraft, vehicles, people, military emblems, flags, logos, lettering, numbers, captions or modern radomes. Sound: light mechanical rotation and coastal breeze only; no speech, narration, alarms or singing.
-
-Final selection: aircraft v1 and radar v3 cropped. The close replacement still placed small aircraft at the apron edges; a 15% crop removes that apron while retaining the radar and tower. Same-family specialist visual pass on the cropped master; independent approval and full listening review pending. Local speech screening detected no words in radar v3.
-ffmpeg -i shot2-radar-v3.mp4 -vf "crop=1088:612:96:0,scale=1280:720" -c:v libx264 -crf 18 -preset slow -c:a copy shot2-radar-v3-cropped.mp4
+## Final Cut Command
+# Crossfades new Shot 1 (Google Flow Omni 1.2 Flash 720p Original, 8.00 s) into preserved clean Shot 2
+# (8.05 s..end from prior SHA-256 a49848c66a6e58714ea1c2e7a96efad02d3efe7978456a957bfe31029088d357), both Lanczos-scaled to 1920x1080.
+ffmpeg -y \
+  -i shot1_v2_720p.mp4 \
+  -ss 8.05 -i prior_modern_a49848c6.mp4 \
+  -filter_complex "\
+    [0:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,fade=t=in:st=0:d=0.6,settb=AVTB,format=yuv420p[v0];\
+    [1:v]scale=1920:1080:flags=lanczos,setsar=1,fps=24,settb=AVTB,format=yuv420p[v1];\
+    [v0][v1]xfade=transition=fade:duration=0.6:offset=7.4,format=yuv420p[v];\
+    [0:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:st=0:d=0.6[a0];\
+    [1:a]aresample=48000,aformat=channel_layouts=stereo[a1];\
+    [a0][a1]acrossfade=d=0.6[a]" \
+  -map "[v]" -map "[a]" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart modern.mp4
