@@ -394,7 +394,9 @@ fn refine_research(
         return;
     }
 
-    // Preserve Hard Mongols' Keshig tech rush and Hard Rome's Legionary/Siege tech push.
+    // Preserve Hard Mongols' Keshig tech rush, Hard Rome's Legionary/Siege tech push,
+    // and Hard's air-line picks (`air_tech` / `air_offense`, #1999) so cost-divided Era 4/5
+    // techs do not bury AirPower / JetEngines / GuidedMissiles.
     if (faction == Faction::Mongols
         && matches!(
             hard_top,
@@ -405,6 +407,17 @@ fn refine_research(
                 hard_top,
                 Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
             ))
+        || matches!(
+            hard_top,
+            Some(
+                TechId::Combustion
+                    | TechId::Flight
+                    | TechId::AirPower
+                    | TechId::JetEngines
+                    | TechId::GuidedMissiles
+                    | TechId::StealthTechnology
+            )
+        )
     {
         return;
     }
@@ -842,7 +855,20 @@ fn refine_gold_spending(
             }
         }
 
-        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>)> = Vec::new();
+        let air_oil_reserve = if view.research.known.contains(&TechId::AirPower)
+            || view.research.current == Some(TechId::AirPower)
+        {
+            let own_bombers = view
+                .aircraft
+                .iter()
+                .filter(|a| a.owner == me && data::is_bomber(a.kind))
+                .count() as i32;
+            (3 - own_bombers).max(0)
+        } else {
+            0
+        };
+
+        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -871,12 +897,14 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            candidates.push((score, cost, u.id, u.upgrade_need));
+            let new_oil = legatum_core::resources::unit_need(u.kind) != Some(Resource::Oil)
+                && legatum_core::resources::unit_need(new_kind) == Some(Resource::Oil);
+            candidates.push((score, cost, u.id, u.upgrade_need, new_oil));
         }
 
-        candidates.sort_by_key(|&(score, cost, uid, _)| (std::cmp::Reverse(score), cost, uid));
+        candidates.sort_by_key(|&(score, cost, uid, _, _)| (std::cmp::Reverse(score), cost, uid));
 
-        for (_, cost, uid, need) in candidates {
+        for (_, cost, uid, need, new_oil) in candidates {
             if !(no_gold && cost == 0)
                 && (available_gold - cost < upgrade_reserve
                     || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
@@ -885,7 +913,12 @@ fn refine_gold_spending(
             }
             if let Some(res) = need {
                 let spare = spare_supply.get(&res).copied().unwrap_or(0);
-                if spare <= 0 {
+                let floor = if res == Resource::Oil && new_oil {
+                    air_oil_reserve
+                } else {
+                    0
+                };
+                if spare <= floor {
                     continue;
                 }
                 spare_supply.insert(res, spare - 1);
@@ -1810,6 +1843,97 @@ mod tests {
         assert!(
             food_val > gold_val,
             "Inca should value Food/Prod tech ({food_val}) above pure-Gold tech ({gold_val})"
+        );
+    }
+
+    #[test]
+    fn refine_research_preserves_air_power_over_cheaper_earlier_era_techs() {
+        use legatum_core::TechId;
+
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .known_techs(&[TechId::Combustion, TechId::Flight])
+            .build();
+        view.turn = 130;
+        let tpl = view.research.available[0].clone();
+        let mut rifling = tpl.clone();
+        rifling.tech = TechId::Rifling;
+        rifling.cost.total = 360;
+        let mut air_power = tpl;
+        air_power.tech = TechId::AirPower;
+        air_power.cost.total = 740;
+        view.research.available = vec![rifling, air_power];
+
+        let scripted = Order::SetResearchQueue {
+            techs: vec![TechId::AirPower, TechId::Rifling],
+        };
+        let mut mem = WinPlanMemory::default();
+        let out = refine_turn(&mut mem, &view, vec![scripted]);
+        let top = out.iter().find_map(|o| match o {
+            Order::SetResearchQueue { techs } => techs.first().copied(),
+            _ => None,
+        });
+        assert_eq!(
+            top,
+            Some(TechId::AirPower),
+            "win_plan must preserve Hard's AirPower pick over cheaper earlier-era tech: {out:?}"
+        );
+    }
+
+    #[test]
+    fn refine_gold_spending_reserves_bomber_oil_when_air_power_known() {
+        use legatum_core::{Resource, TechId};
+
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .unit(10, ME, UnitKind::Cavalry, Hex::new(4, 5))
+            .known_techs(&[TechId::Combustion, TechId::Flight, TechId::AirPower])
+            .build();
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: Resource::Oil,
+            revealed_by: None,
+            revealed: true,
+            supplied: Default::default(),
+            deposits: Vec::new(),
+            used: Default::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 2,
+        });
+        view.turn = 140;
+        view.economy.gold = 2_000;
+        view.economy.gold_per_turn.total = 100;
+        if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
+            u.upgrade_to = Some(UnitKind::EarlyTank);
+            u.upgrade_cost = Some(200);
+            u.upgrade_need = Some(Resource::Oil);
+        }
+        // With 2 spare Oil and 0 Bombers, all 2 Oil are reserved for Bombers (<= 3).
+        let mut mem = WinPlanMemory::default();
+        let out_reserved = refine_turn(&mut mem, &view, vec![]);
+        assert!(
+            !out_reserved
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "expected Oil ground upgrade to be skipped when spare Oil <= 3 Bomber reserve: {out_reserved:?}"
+        );
+
+        // With 4 spare Oil (> 3 reserve), the ground upgrade proceeds.
+        if let Some(oil) = view.supply.iter_mut().find(|s| s.resource == Resource::Oil) {
+            oil.spare = 4;
+            oil.supplied.total = 4;
+        }
+        let mut mem2 = WinPlanMemory::default();
+        let out_surplus = refine_turn(&mut mem2, &view, vec![]);
+        assert!(
+            out_surplus
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "expected Oil ground upgrade to proceed when spare Oil exceeds 3 Bomber reserve: {out_surplus:?}"
         );
     }
 }

@@ -288,11 +288,15 @@ impl Planner<'_> {
                     && (s.supplied.total > 0 || !s.deposits.is_empty())
             });
             // Combustion reveals Oil so it is boosted unconditionally; downstream air techs require
-            // supplied or deposited Oil (or Silicon for Stealth).
+            // supplied or deposited Oil (or Silicon for Stealth). Scale AirPower / JetEngines /
+            // StealthTechnology with their higher Era 6–8 tech costs so they aren't buried by
+            // cheaper skipped Era 4/5 techs under `value * 2000 / cost`.
             let proactive_bonus = match tech {
                 TechId::Combustion => bonus * 2,
-                TechId::Flight | TechId::AirPower | TechId::JetEngines if has_oil => bonus * 2,
-                TechId::StealthTechnology if has_silicon => bonus * 2,
+                TechId::Flight if has_oil => bonus * 2,
+                TechId::AirPower if has_oil => bonus * 4,
+                TechId::JetEngines if has_oil => bonus * 3,
+                TechId::StealthTechnology if has_silicon => bonus * 3,
                 _ => 0,
             };
             if proactive_bonus > 0 {
@@ -315,7 +319,7 @@ impl Planner<'_> {
             .iter()
             .any(|p| p.alive && rival(p.id) && v.at_war(v.me, p.id));
         if evidence {
-            2 * bonus
+            4 * bonus
         } else if at_war && v.research.known.contains(&TechId::Flight) {
             bonus
         } else {
