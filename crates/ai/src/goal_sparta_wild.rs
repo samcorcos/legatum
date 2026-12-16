@@ -73,39 +73,32 @@ impl Planner<'_> {
         })
     }
 
-    /// Production value of the Agoge in `c`.
-    /// Normal/Easy build one Agoge once past 25% of the game or a veteran exists.
-    /// Hard Sparta builds Agoges in its top 2 Production hubs (every unit trained there spawns at
-    /// level 2 / +20% combat strength even after Honour the Veterans is completed).
+    /// Production value of the Agoge in `c` (Hard Sparta builds in its top 2 Prod hubs for L2 units).
     pub(crate) fn agoge_value(&self, c: &CityView) -> i32 {
         if self.difficulty == legatum_core::AiDifficulty::Hard
             && self.faction == Faction::Sparta
             && !Self::city_has_agoge(c)
             && c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
         {
-            let mut ranked: Vec<(i32, CityId)> = self
+            let mut ranked: Vec<_> = self
                 .ctx
                 .own_cities
                 .iter()
-                .filter(|city| city.detail.as_ref().is_some_and(|d| d.resistance <= 0))
-                .map(|city| {
-                    (
-                        city.detail
-                            .as_ref()
-                            .map_or(0, |d| d.yields.total.production),
-                        city.id,
-                    )
+                .filter_map(|city| {
+                    let d = city.detail.as_ref().filter(|d| d.resistance <= 0)?;
+                    Some((std::cmp::Reverse(d.yields.total.production), city.id))
                 })
                 .collect();
-            ranked.sort_by_key(|(prod, id)| (std::cmp::Reverse(*prod), *id));
-            if ranked.iter().take(2).any(|(_, id)| *id == c.id) {
-                return if self.agoge_cities().is_empty() {
+            ranked.sort();
+            return if ranked.iter().take(2).any(|(_, id)| *id == c.id) {
+                if self.agoge_cities().is_empty() {
                     650
                 } else {
                     420
-                };
-            }
-            return 0;
+                }
+            } else {
+                0
+            };
         }
         if self.agoge_site() != Some(c.id) {
             return 0;
@@ -124,17 +117,16 @@ impl Planner<'_> {
 
     /// Training preference for Sparta military in an Agoge city (spawns at level 2 / +20% strength).
     pub(crate) fn agoge_training_bonus(&self, c: &CityView, unit: legatum_core::UnitKind) -> i32 {
-        if self.faction == Faction::Sparta
-            && Self::city_has_agoge(c)
-            && legatum_core::data::unit_stats(unit).military
+        if self.faction != Faction::Sparta
+            || !Self::city_has_agoge(c)
+            || !legatum_core::data::unit_stats(unit).military
         {
-            if self.difficulty == legatum_core::AiDifficulty::Hard {
-                220
-            } else if self.view().actions.retire.is_some() {
-                AGOGE_TRAINING_BONUS
-            } else {
-                0
-            }
+            return 0;
+        }
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
+            220
+        } else if self.view().actions.retire.is_some() {
+            AGOGE_TRAINING_BONUS
         } else {
             0
         }
@@ -163,11 +155,12 @@ impl Planner<'_> {
         {
             return;
         }
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
         let shrines: Vec<Hex> = self.agoge_cities().iter().map(|c| c.pos).collect();
         if shrines.is_empty() {
             return;
         }
-        let mut chosen: Vec<(i32, u8, i32, &UnitView, Hex)> = veterans
+        let mut chosen: Vec<_> = veterans
             .into_iter()
             .filter(|u| !self.has_acted(u.id))
             .filter_map(|u| {
@@ -176,16 +169,12 @@ impl Planner<'_> {
                     .copied()
                     .filter(|h| self.ctx.reachable(u.pos, *h))
                     .min_by_key(|h| (u.pos.distance(*h), *h))?;
-                Some((u.pos.distance(to), u.level, u.hp, u, to))
+                Some(((u.pos.distance(to), u.level, u.hp, u.id), u, to))
             })
             .collect();
-        chosen.sort_by_key(|(dist, lvl, hp, u, _)| (*dist, *lvl, *hp, u.id));
-        let limit = if self.difficulty == legatum_core::AiDifficulty::Hard {
-            need
-        } else {
-            chosen.len()
-        };
-        for (_, _, _, u, to) in chosen.into_iter().take(limit) {
+        chosen.sort_by_key(|(k, _, _)| *k);
+        let limit = if hard { need } else { chosen.len() };
+        for (_, u, to) in chosen.into_iter().take(limit) {
             if to == u.pos {
                 self.mil_dest.insert(to);
                 self.unit_order(u.id, Order::SkipUnit { unit: u.id });

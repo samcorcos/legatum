@@ -202,12 +202,9 @@ fn broadcast_now(view: &PlayerView, open_end: bool, pending_vp: u32, hard: bool)
 }
 
 /// Sparta's retirement window: +2 VP reaches target with time to hold, or late game
-/// (Hard Sparta gathers and retires earlier once within 1 VP of target or from turn 130).
+/// (Hard Sparta gathers/retires once within 1 VP of target or from turn 165).
 pub(crate) fn retire_window(view: &PlayerView, open_end: bool, hard: bool) -> bool {
-    if view.actions.retire.is_none() {
-        return false;
-    }
-    let Some((vp, target)) = standing(view) else {
+    let Some((vp, target)) = view.actions.retire.as_ref().and_then(|_| standing(view)) else {
         return false;
     };
     let net = vp + legatum_core::goals::spec(Faction::Sparta).vp;
