@@ -2,10 +2,14 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
-import { LegacyEndTurnReview, LegacyMapTools, LegacyMenu, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, LegacyUnitCard, useStoryHolds } from './legacy';
+import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { UnitPage } from './pages/UnitPage';
+import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
+import type { MenuDialog } from './sheets/menuRows';
 import { ThisTurnSheet } from './sheets/ThisTurnSheet';
 import { CommandCluster } from './shell/CommandCluster';
 import { Hud } from './shell/Hud';
+import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
 import './kit/mobile.css';
 import './legacy.css';
@@ -15,8 +19,21 @@ export default function MobileShell() {
   const selection = useGame((s) => s.selection);
   const [turnOpen, setTurnOpen] = useState(false);
   const [more, setMore] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
-  const openTurn = useCallback(() => { useGame.getState().select(null); setTurnOpen(true); }, []);
+  useActivePlayClock();
+  const openTurn = useCallback(() => { useGame.getState().select(null); setMenuOpen(false); setTurnOpen(true); }, []);
+  // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
+  const openMenu = useCallback(() => {
+    const s = useGame.getState();
+    s.select(null);
+    if (s.reportOpen) s.set({ reportOpen: false, reportArrow: null });
+    setTurnOpen(false);
+    setMenuOpen(true);
+  }, []);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const openMenuDialog = useCallback((which: MenuDialog) => { setMenuOpen(false); setMenuDialog(which); }, []);
   const closeTurn = useCallback(() => setTurnOpen(false), []);
   // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report.
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
@@ -28,6 +45,7 @@ export default function MobileShell() {
     setMore(false);
     if (!selection) return;
     setTurnOpen(false);
+    setMenuOpen(false);
     if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
   }, [selection?.kind, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // An order from the full card that waits for a tile (Move, Ranged attack) hands the foot back to the tray's one aiming line.
@@ -41,7 +59,7 @@ export default function MobileShell() {
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
-      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
@@ -56,17 +74,22 @@ export default function MobileShell() {
     game.addEventListener('animationend', publish);
     return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.removeEventListener('transitionend', publish); game.removeEventListener('animationend', publish); game.style.removeProperty('--m-surface'); game.style.removeProperty('--m-hint'); };
   }, []);
+  const unit = view && selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;
+  // A selected unit with a perk to choose shows the choice on its tray (trays/PromotionTray.tsx), never a dialog.
+  const promoting = usePromotionOffer(unit, view);
   if (!view) return null;
-  const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;
-  const bottom = turnOpen ? 'turn' : unit ? (more ? 'card' : 'tray') : selection ? 'sheet' : 'command';
+  const bottom = menuOpen ? 'menu' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : 'tray') : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
-      <Hud menu={<LegacyMenu />} extras={<LegacyReadouts view={view} />} />
+      <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<LegacyReadouts view={view} />} />
       {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
-      {bottom === 'card' && unit && <LegacyUnitCard unit={unit} view={view} onClose={() => setMore(false)} />}
+      {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
+      {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
-      {turnOpen && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
+      {menuDialog && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>

@@ -7,10 +7,6 @@
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
 
-/* Menu (increment 4): the game's menu button, drawn as a medallion. */
-.m-menu-slot > * { position: static; margin: 0; padding: 0; border: 0; }
-:root:root .mobile-game .m-menu-slot .icon-btn { position: absolute; inset: 0; width: 40px; height: 40px; min-width: 0; min-height: 0; margin: 0; }
-
 /* Old sheets (city: increment 2; aircraft: 3; This turn and a unit's full card: 4) take the foot of the screen. */
 .mobile-game .m-shell > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
 
@@ -50,8 +46,11 @@
 :root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) .advisor-link { min-height: 30px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
 /* One bottom surface: a unit's tray carries the advisor's line at its foot. */
 .mobile-game .m-tray { padding-bottom: calc(12px + var(--m-hint)); }
+.mobile-game .m-tray.m-promo { padding-bottom: calc(10px + var(--m-hint)); }
 :root:root:root .game.mobile-game:has(.m-tray) .advisor-card:not(.welcome, .in-dialog, .in-placement) {
   left: 20px !important; right: 20px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 21; padding: 4px 0 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; box-shadow: none; }
+/* The unit page asks no decision, so the advisor still teaches over it: its line sits just above the page, over the dim. */
+:root:root:root .game.mobile-game:has(.m-unit-page) .advisor-card:not(.welcome, .in-dialog, .in-placement) { z-index: 30; }
 /* The line steps back for the map's tile card, which says how to confirm. A line that asks for the turn buttons
    waits while a tray or a sheet stands in their place. */
 :root:root:root .game.mobile-game:has(.map-touch-card:not(.at-top)) .advisor-card:not(.welcome, .in-dialog, .in-placement),

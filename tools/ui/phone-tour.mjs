@@ -2,7 +2,8 @@
 // state in OUT/<size>/<name>.png. Used for docs/design/phone-native/04-audit.md and by legatum-ui-reviewer.
 // Needs app/dist (scripts/build-web.sh --skip-wasm). Usage: node tools/ui/phone-tour.mjs [390x664|320x568]
 // Env: OUT (default app/test-results/phone-tour), PHASES (new,late,air,mid,pre), CHROMIUM (default /opt/pw-browsers/chromium
-// when it exists, else Playwright's own). It is a tour, not a test: a failed step is noted in OUT/notes.txt and skipped.
+// when it exists, else Playwright's own). A failed step is noted in OUT/notes.txt and the tour goes on, so every other
+// state is still shot, but the run then exits 1: a step that no longer matches the shell shows at once.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ const server = await startStaticServer(0, `${ROOT}app/dist`);
 const exe = process.env.CHROMIUM ?? (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const browser = await chromium.launch(exe ? { executablePath: exe, args: ['--headless=new'] } : {});
 const notes = [];
+let failed = 0;
 
 const S = (page, fn, arg) => page.evaluate(fn, arg);
 const state = (page) => S(page, () => { const s = window.legatum.getState(); const v = s.views?.[s.seat]; return { turn: v?.turn, sel: s.selection, report: !!s.report }; });
@@ -50,7 +52,7 @@ async function shot(page, size, name) {
   console.log('shot', size.name, name);
 }
 async function step(size, name, fn) {
-  try { await fn(); } catch (e) { notes.push(`${size.name} ${name}: ${String(e.message).split('\n')[0]}`); console.log('FAIL', size.name, name, String(e.message).split('\n')[0]); }
+  try { await fn(); } catch (e) { failed++; notes.push(`${size.name} ${name}: ${String(e.message).split('\n')[0]}`); console.log('FAIL', size.name, name, String(e.message).split('\n')[0]); }
 }
 const tapIf = async (loc) => { if (await loc.count()) { await loc.first().tap(); return true; } return false; };
 const closeAll = (page) => S(page, () => window.legatum.getState().set({ selection: null, techOpen: false, vpExpanded: false, diplomacyOpen: false, citiesOpen: false, reportOpen: false, mode: 'normal' }));
@@ -61,9 +63,12 @@ async function loadSave(size, file, turn) {
   const { context, page } = await ctxFor(size, { fn: (save) => { localStorage.setItem('legatum.autosave.v1', save); localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })); }, arg: save });
   await page.goto('/?client=wasm&mobile=1');
   await page.getByRole('button', { name: /^Continue/ }).tap();
-  await page.getByTestId('turn-number').filter({ hasText: String(turn) }).waitFor({ timeout: 120_000 });
+  // Read the turn from the store, not the turn button: a save opens with a unit selected, and its tray stands in the
+  // button's place until the selection is put away.
+  await page.waitForFunction((t) => { const s = window.legatum?.getState(); return s?.views?.[s.seat]?.turn === t; }, turn, { timeout: 120_000 });
   await page.evaluate(() => { window.__dismissPromo = true; });
   await page.waitForTimeout(2000);
+  await closeAll(page);
   return { context, page };
 }
 
@@ -95,13 +100,15 @@ for (const size of SIZES) {
     await page.locator('.m-shell').waitFor({ timeout: 90_000 });
     await page.waitForTimeout(2500);
     await shot(page, size, '10-t1-hud-advisor');
+    // The game opens on the capital's build tray, which stands where the turn button does: put it away first.
+    await closeAll(page);
     await step(size, 'thisturn t1', async () => { await page.locator('.m-turn').tap(); await page.waitForTimeout(600); await shot(page, size, '11-t1-thisturn'); await escape(page); await closeAll(page); });
     await step(size, 'research', async () => { await page.locator('.m-research').tap(); await page.waitForTimeout(900); await shot(page, size, '12-research'); await escape(page); await closeAll(page); });
     await step(size, 'race', async () => { await page.locator('.m-race').tap(); await page.waitForTimeout(900); await shot(page, size, '13-race'); await escape(page); await closeAll(page); });
     await step(size, 'treasury', async () => { await page.locator('.m-treasury').tap(); await page.waitForTimeout(500); await shot(page, size, '14-treasury-slip'); await page.mouse.click(size.width / 2, size.height / 2); await page.waitForTimeout(200); });
-    await step(size, 'menu', async () => { await page.locator('.m-menu-slot button').first().tap(); await page.waitForTimeout(600); await shot(page, size, '15-menu');
-      await step(size, 'settings', async () => { await page.getByRole('menuitem', { name: /Settings/ }).or(page.getByRole('button', { name: /^Settings/ })).first().tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '16-settings'); await escape(page); });
-      await step(size, 'guide', async () => { await page.locator('.m-menu-slot button').first().tap(); await page.waitForTimeout(400); await page.getByRole('menuitem', { name: /How to play/i }).or(page.getByRole('button', { name: /How to play/i })).first().tap({ timeout: 3000 }); await page.waitForTimeout(900); await shot(page, size, '17-guide'); await escape(page); });
+    await step(size, 'menu', async () => { await page.getByTestId('menu-medallion').tap(); await page.waitForTimeout(600); await shot(page, size, '15-menu');
+      await step(size, 'settings', async () => { await page.getByTestId('menu-settings').tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '16-settings'); await escape(page); });
+      await step(size, 'guide', async () => { await page.getByTestId('menu-medallion').tap(); await page.waitForTimeout(400); await page.getByTestId('menu-guide').tap({ timeout: 3000 }); await page.waitForTimeout(900); await shot(page, size, '17-guide'); await escape(page); });
       await escape(page); });
     await step(size, 'scout', async () => {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return v.units.find((u) => u.owner === v.me && u.kind === 'Scout')?.id; });
@@ -110,13 +117,13 @@ for (const size of SIZES) {
       await step(size, 'more', async () => { await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '21-unit-card'); await escape(page); });
       await closeAll(page);
     });
-    await step(size, 'settler', async () => {
+    // Turn 1 has no Settler (the capital is already founded), so the second tray is the Spearman's.
+    await step(size, 'spearman', async () => {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return v.units.find((u) => u.owner === v.me && u.kind === 'Spearman')?.id; });
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'unit', id }, true); s.jumpTo(s.views[s.seat].units.find((u) => u.id === id).pos); }, id);
-      await page.waitForTimeout(900); await shot(page, size, '22-unit-tray-settler');
-      await step(size, 'move aim', async () => { await page.getByRole('button', { name: /^Move/ }).tap({ timeout: 2000 }); await page.waitForTimeout(600); await shot(page, size, '23-move-aim'); await escape(page); });
-      
-      await page.waitForTimeout(800); await shot(page, size, '24-after-found-order');
+      await page.waitForTimeout(900); await shot(page, size, '22-unit-tray-spearman');
+      // The tray has no Move orb (the tiles in reach are the control): Move on the unit page is what brings up the aiming line.
+      await step(size, 'move aim', async () => { await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.getByTestId('unit-page').getByRole('button', { name: /^Move/ }).tap({ timeout: 3000 }); await page.waitForTimeout(600); await shot(page, size, '23-move-aim'); await escape(page); });
       await closeAll(page);
     });
     await endTurn(page);
@@ -126,11 +133,11 @@ for (const size of SIZES) {
       if (id == null) throw new Error('no city');
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'city', id }, true); s.jumpTo(s.views[s.seat].cities.find((c) => c.id === id).pos); }, id);
       await page.waitForTimeout(1000); await shot(page, size, '31-city-peek');
-      await step(size, 'city full', async () => { await page.locator('.phone-sheet .phone-sheet-grip').first().tap({ timeout: 2000 }); await page.waitForTimeout(800); await shot(page, size, '32-city-full'); });
+      await step(size, 'city full', async () => { await page.locator('.phone-sheet').getByRole('button', { name: /^All builds/ }).first().tap({ timeout: 2000 }); await page.waitForTimeout(800); await shot(page, size, '32-city-full'); });
       await closeAll(page);
     });
     await step(size, 'thisturn t2', async () => { await page.locator('.m-turn').tap(); await page.waitForTimeout(600); await shot(page, size, '33-t2-thisturn');
-      await step(size, 'report', async () => { await page.getByRole('button', { name: /Last turn|Turn report/ }).first().tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '34-t2-report'); });
+      await step(size, 'report', async () => { await page.getByRole('tab', { name: /^Last turn/ }).first().tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '34-t2-report'); });
       await escape(page); await closeAll(page); });
     await step(size, 'end-turn review', async () => {
       await S(page, () => { const s = window.legatum.getState(); s.set({ endTurnConfirmation: { seat: s.seat, view: s.views[s.seat], orders: s.orders[s.seat] ?? [] } }); });
@@ -147,7 +154,7 @@ for (const size of SIZES) {
     await step(size, 'late race', async () => { await page.locator('.m-race').tap(); await page.waitForTimeout(900); await shot(page, size, '43-late-race'); await escape(page); await closeAll(page); });
     await step(size, 'ledger', async () => { await S(page, () => window.legatum.getState().set({ vpExpanded: true })); await page.waitForTimeout(900); await shot(page, size, '44-late-ledger'); await escape(page); await closeAll(page); });
     await step(size, 'diplomacy', async () => { await S(page, () => window.legatum.getState().set({ diplomacyOpen: true })); await page.waitForTimeout(900); await shot(page, size, '45-late-diplomacy');
-      await step(size, 'empire', async () => { await page.locator('.diplomacy button:has-text("›"), .rivals-row, [data-team]').first().tap({ timeout: 2000 }); await page.waitForTimeout(700); await shot(page, size, '46-late-empire'); });
+      await step(size, 'empire', async () => { await page.locator('.empire-row:not(.open) .empire-pick').first().tap({ timeout: 2000 }); await page.waitForTimeout(700); await shot(page, size, '46-late-empire'); });
       await escape(page); await closeAll(page); });
     await step(size, 'late research', async () => { await page.locator('.m-research').tap(); await page.waitForTimeout(1200); await shot(page, size, '47-late-research'); await escape(page); await closeAll(page); });
     await step(size, 'cities list', async () => { await S(page, () => window.legatum.getState().set({ citiesOpen: true })); await page.waitForTimeout(800); await shot(page, size, '48-late-cities'); await escape(page); await closeAll(page); });
@@ -155,14 +162,16 @@ for (const size of SIZES) {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return (v.cities.find((c) => c.owner === v.me && c.name === 'Lucerne') ?? v.cities.find((c) => c.owner === v.me)).id; });
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'city', id }, true); s.jumpTo(s.views[s.seat].cities.find((c) => c.id === id).pos); }, id);
       await page.waitForTimeout(1000); await shot(page, size, '49-late-city-peek');
-      await step(size, 'late city full', async () => { await page.locator('.phone-sheet .phone-sheet-grip').first().tap({ timeout: 2000 }); await page.waitForTimeout(800); await shot(page, size, '50-late-city-full'); });
+      await step(size, 'late city full', async () => { await page.locator('.phone-sheet').getByRole('button', { name: /^All builds/ }).first().tap({ timeout: 2000 }); await page.waitForTimeout(800); await shot(page, size, '50-late-city-full'); });
       await closeAll(page);
     });
     await step(size, 'ranged', async () => {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return v.units.find((u) => u.owner === v.me && u.ranged > 0 && u.moves > 0)?.id ?? v.units.find((u) => u.owner === v.me && u.military)?.id; });
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'unit', id }, true); s.jumpTo(s.views[s.seat].units.find((u) => u.id === id).pos); }, id);
       await page.waitForTimeout(900); await shot(page, size, '51-late-unit-tray');
-      await step(size, 'late more', async () => { await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '52-late-unit-card'); await escape(page); });
+      // A unit with a perk waiting opens on the promotion tray, which has no More: put the choice off first.
+      await step(size, 'late more', async () => { const promo = page.getByTestId('promo-tray-close'); if (await promo.count()) { await promo.tap(); await page.waitForTimeout(300); }
+        await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '52-late-unit-card'); await escape(page); });
       await closeAll(page);
     });
     await step(size, 'promotion', async () => {
@@ -173,12 +182,14 @@ for (const size of SIZES) {
     });
     await endTurn(page);
     await shot(page, size, '55-late-t204-start');
-    await step(size, 'late report', async () => { await S(page, () => window.legatum.getState().set({ reportOpen: true })); await page.waitForTimeout(800); await shot(page, size, '56-late-report'); await closeAll(page); });
+    // The turn's story cards hold This turn back: read them through before opening the report.
+    await step(size, 'late report', async () => { for (let i = 0; i < 6 && await tapIf(page.getByRole('button', { name: /^Continue$/ })); i++) await page.waitForTimeout(1200);
+      await S(page, () => window.legatum.getState().set({ reportOpen: true })); await page.waitForTimeout(800); await shot(page, size, '56-late-report'); await closeAll(page); });
     await context.close();
   });
 
   if (PHASES.includes('air')) await step(size, 'air', async () => {
-    const { context, page } = await loadSave(size, 'p892-fighter-t204-1432', 204);
+    const { context, page } = await loadSave(size, 'p892-fighter-t204-1432', 207); // named for turn 204, saved on turn 207
     await step(size, 'aircraft', async () => {
       const ok = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; const a = v.aircraft?.find((a) => a.owner === v.me); if (a) { s.select({ kind: 'air', id: a.id }, true); s.jumpTo(v.cities.find((c) => c.id === a.city).pos); } return !!a; });
       if (!ok) throw new Error('no aircraft');
@@ -196,12 +207,14 @@ for (const size of SIZES) {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return v.cities.find((c) => c.owner === v.me)?.id; });
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'city', id }, true); s.jumpTo(s.views[s.seat].cities.find((c) => c.id === id).pos); }, id);
       await page.waitForTimeout(1000); await shot(page, size, '72-mid-city-peek');
-      await step(size, 'picker', async () => { await page.locator('.phone-sheet button:has-text("All builds"), .phone-sheet button:has-text("Change"), .phone-sheet .phone-build-card').first().tap({ timeout: 2000 }); await page.waitForTimeout(800); await shot(page, size, '73-mid-build-picker'); });
+      await step(size, 'picker', async () => { await page.locator('.phone-sheet button:has-text("All builds"), .phone-sheet button:has-text("Change"), .phone-sheet .phone-build-card').first().tap({ timeout: 2000 }); await page.locator('.phone-sheet .cp-choose-title').scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await shot(page, size, '73-mid-build-picker'); });
       await closeAll(page);
     });
     await endTurn(page);
     await shot(page, size, '74-mid-t118-start');
-    await step(size, 'mid report', async () => { await page.locator('.m-turn').tap(); await page.waitForTimeout(500); await page.getByRole('button', { name: /Last turn|Turn report/ }).first().tap({ timeout: 3000 }); await page.waitForTimeout(800); await shot(page, size, '75-mid-report'); });
+    // The new turn opens on a first-unit card; after it This turn opens by itself when the report has bad news.
+    await step(size, 'mid report', async () => { for (let i = 0; i < 6 && await tapIf(page.getByRole('button', { name: /^Continue$/ })); i++) await page.waitForTimeout(1200);
+      await tapIf(page.locator('.m-turn')); await page.waitForTimeout(500); await page.getByRole('tab', { name: /^Last turn/ }).first().tap({ timeout: 3000 }); await page.waitForTimeout(800); await shot(page, size, '75-mid-report'); });
     await context.close();
   });
 
@@ -212,7 +225,9 @@ for (const size of SIZES) {
     await context.close();
   });
 }
+mkdirSync(OUT, { recursive: true });
 writeFileSync(`${OUT}/notes.txt`, notes.join('\n'));
 console.log('NOTES\n' + notes.join('\n'));
 await browser.close();
 await server.close();
+if (failed) process.exitCode = 1;

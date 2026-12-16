@@ -53,6 +53,41 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     await expect(page.locator('.m-turn')).toHaveCount(0);
     expect(await filled(page)).toBe(1);
     await expect(sheet.getByRole('button', { name: /^Next: / })).toBeVisible();
+    // Both foot labels keep their padding when Next names a long unit (issue 2078): at 320 px the buttons stack.
+    const foot = await sheet.locator('.m-sheet-foot').evaluate((el) => {
+      const name = el.querySelector('[data-primary-action]')!.lastChild as Text;
+      const was = name.data;
+      name.data = 'Crossbowman';
+      const out = [...el.querySelectorAll('.m-btn')].map((b) => {
+        const r = document.createRange();
+        r.selectNodeContents(b);
+        const t = r.getBoundingClientRect(), box = b.getBoundingClientRect();
+        return { left: t.left - box.left, right: box.right - t.right, height: box.height };
+      });
+      name.data = was;
+      return out;
+    });
+    expect(foot).toHaveLength(2);
+    for (const b of foot) {
+      expect(b.left).toBeGreaterThanOrEqual(18);
+      expect(b.right).toBeGreaterThanOrEqual(18);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // A dialog: it takes focus when it opens, and Escape puts it away (issue 2057).
+    await expect(sheet).toHaveAttribute('aria-modal', 'true');
+    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await page.locator('.m-turn').tap();
+    await expect(sheet).toBeVisible();
+    // Holding focus does not take Return from the game: it still does the filled button's job.
+    await page.keyboard.press('Enter');
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection !== null || (window as unknown as GameWindow).legatum.getState().techOpen)).toBe(true);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null, techOpen: false }));
+    await page.locator('.m-turn').tap();
+    await expect(sheet).toBeVisible();
 
     // A row goes to its decision and puts the sheet away.
     await rows.first().tap();
@@ -63,8 +98,15 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     // End turn anyway: the first tap only arms it, the second ends the turn (no dialog).
     await page.locator('.m-turn').tap();
     const anyway = sheet.getByTestId('phone-end-anyway');
+    // Measure once the sheet's slide-in has settled.
+    const y = async () => (await anyway.boundingBox())!.y;
+    await expect.poll(async () => { const a = await y(); await page.waitForTimeout(120); return (await y()) === a; }).toBe(true);
+    const before = (await anyway.boundingBox())!;
     await anyway.tap();
     await expect(anyway).toHaveText('Tap again to end turn');
+    // Arming changes the label, never the button's place: the second tap lands on the same button (issue 2078).
+    const after = (await anyway.boundingBox())!;
+    expect([after.x, after.y, after.width]).toEqual([before.x, before.y, before.width]);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await turn(page)).toBe(1);
     await anyway.tap();

@@ -350,7 +350,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     SleepUnit: { title: canFortify ? `Fortify your ${name}` : `Put your ${name} to sleep`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${idleAction}.`, key: 'F', target: control('fortify') },
     FoundCity: { title: 'Found a new city', instruction: `${ctx.touch ? 'Tap' : 'Click'} Found City.`, key: 'B', target: control('found') },
     Pillage: { title: `Pillage with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Pillage.`, key: 'Shift+P', target: control('pillage') },
-    PromoteUnit: order.type === 'PromoteUnit' ? { title: `Promote your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${perkName(order.perk)} in the promotion picker.`, target: control('promote') } : undefined,
+    PromoteUnit: order.type === 'PromoteUnit' ? { title: `Promote your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} ${perkName(order.perk)} in the promotion picker.`, target: control('promote', order.perk) } : undefined,
     SetAutomation: order.type === 'SetAutomation' && order.automation === 'Explore' ? { title: `Explore with your ${name}`, instruction: `${ctx.touch ? 'Tap' : 'Click'} Auto-explore.`, key: 'E', target: control('explore') } : undefined,
   };
   const action = actions[order.type];

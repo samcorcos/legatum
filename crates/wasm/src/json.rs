@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_158_saves_round_trip_and_a_version_157_save_is_refused() {
+    fn rules_159_saves_round_trip_and_a_version_158_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -578,8 +578,9 @@ mod tests {
         // Rules 156: Levy World Age cards also count hangared aircraft that use a levied strategic resource (#1869). Save shape unchanged.
         // Rules 157: Inca start with Warak'aq + Scout and all Inca units ignore Hills/Forest move penalties (#2000). Save shape unchanged.
         // Rules 158: upgrade lines follow the tech tree (six new prerequisite edges, #1996). Save shape unchanged.
-        // Rules 159: Original capitals cannot be razed by any empire, including the Celts; permanent CapitalSacked VP / capitals_sacked removed (#2044).
-        assert_eq!(legatum_core::RULES_VERSION, 159);
+        // Rules 159: Russia's starting capital begins at population 2 (#2080). Save shape unchanged.
+        // Rules 160: Original capitals cannot be razed by any empire, including the Celts; permanent CapitalSacked VP / capitals_sacked removed (#2044).
+        assert_eq!(legatum_core::RULES_VERSION, 160);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

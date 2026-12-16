@@ -57,8 +57,8 @@ Severity: **blocker** (the user would stop using it), **major** (reads as deskto
 
 Ordered by how often a player meets the screen, each its own issue and pull request:
 
-1. **Menu sheet** (increment 4, rest): spec section 13, replacing the popover; Cities as a row with a count, opening a phone cities list.
-2. **Promotion tray and unit page** (increment 3): the promotion choice as a tray, never a modal over the map; More as a phone unit page of icon-and-number stats.
+1. **Menu sheet** (increment 4, rest; built 2026-12-16, issue 2047, `app/src/mobile/sheets/MenuSheet.tsx`): spec section 13, replacing the popover; Cities is a row with a count. It still opens the desktop cities panel (`citiesOpen`); a phone cities list is left to the city increment.
+2. **Promotion tray and unit page** (increment 3; land units built 2026-12-16, issue 2053, `mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`): the promotion choice as a tray, never a modal over the map; More as a phone unit page of icon-and-number stats. Aircraft promotion, the air tray, target tags and the forecast strip are left to 3b, so `PromotionModal` still serves aircraft in the shell.
 3. **City tray and city page** (increment 2).
 4. **Research page** (increment 5): one header line, no `+` boxes, the queue as the dock.
 5. **Race, ledger and diplomacy pages** (increment 6): no tracked capitals, no empty banners, one empire per screen.

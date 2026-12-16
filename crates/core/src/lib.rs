@@ -153,8 +153,9 @@ pub mod rules;
 /// 156: Levy World Age cards also count hangared aircraft that use a levied strategic resource (`objectives::levy_users`, matching Triumph #1334; #1869). Save shape is unchanged.
 /// 157: Inca start with a Warak'aq instead of a Spearman (`game::starting_units`, ablation `FactionRule::IncaStartWarakaq`) and all non-barbarian Inca units spend 1 move to enter Hills or Forest while preserving roads, Coast, bridges, and river costs (`data::ignores_rough_terrain_rules`, ablation `FactionRule::IncaTerrainMobility`; #2000). Save shape is unchanged.
 /// 158: Upgrade lines follow the tech tree (#1996): Gunpowder also requires Feudalism, Metallurgy Chivalry, Combustion Military Science, Steel Ballistics, Heavy Ordnance Steel, and Autonomous Systems Composite Armour, so every unit's technology requires the technology of the unit it upgrades from (`eras_tests::upgrade_lines_follow_the_tech_tree`). Save shape is unchanged.
-/// 159: Original capitals cannot be razed by any empire, including the Celts (`rules::cities::validate_city_order`, `rules::battle::capture_city`); Celts keep captured original capitals (normal capture, no sack Gold) and permanent `CapitalSacked` VP / `Player::capitals_sacked` are removed (#2044).
-pub const RULES_VERSION: u32 = 159;
+/// 159: Russia's starting capital begins at population 2, its second tile claimed as growth claims it (`game::starts_at_population_2` in `game::try_new_game`, ablation `FactionRule::RussiaStartPopulation`; #2080), so Mass Conscription's population-2 gate allows a land military unit on turn 1. Cities founded later still start at 1. Save shape is unchanged.
+/// 160: Original capitals cannot be razed by any empire, including the Celts (`rules::cities::validate_city_order`, `rules::battle::capture_city`); Celts keep captured original capitals (normal capture, no sack Gold) and permanent `CapitalSacked` VP / `Player::capitals_sacked` are removed (#2044).
+pub const RULES_VERSION: u32 = 160;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

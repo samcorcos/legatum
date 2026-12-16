@@ -106,13 +106,14 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
 }
 
 /** The unit card's Campaign action for a unit not yet in one. */
-export function campaignAction(view: PlayerView, orders: Parameters<typeof campaignOf>[1], unit: UnitView): { label: string; tip: string; run: () => void } | null {
+export function campaignAction(view: PlayerView, orders: Parameters<typeof campaignOf>[1], unit: UnitView): { label: string; city: string; tip: string; run: () => void } | null {
   if (campaignOf(unit, orders) !== null) return null;
   const city = campaignChoiceFor(view, orders, unit);
   if (!city) return null;
   const open = campaignsOf(view, orders).some((c) => c.city === city.id);
   return {
     label: open ? `Join campaign of ${city.name}` : `Campaign on ${city.name}`,
+    city: city.name,
     tip: `This unit marches on ${city.name} with the campaign and attacks until the city falls, without your orders.`,
     run: () => edit([unit.id], city.id),
   };

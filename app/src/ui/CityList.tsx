@@ -4,6 +4,7 @@ import type { PlayerView } from '../types';
 import { itemName } from '../data';
 import { effectiveProduction } from '../orders';
 import { PlayerBadge } from './PlayerBadge';
+import { queueHeadBlock } from './forecastWarnings';
 import { feel } from '../feel';
 
 /** Every known city is reachable without the canvas, including cities already producing. */
@@ -29,10 +30,12 @@ export function CityList({ view }: { view: PlayerView }) {
               <PlayerBadge id={city.owner} name={empireOfPlayer(view, city.owner)} />
               <span>{city.name}</span>
               {city.detail && (() => {
-                // Pending choices count, and a blocked queue is waiting rather than empty.
+                // Pending choices count. A queue with nothing in production starts next, waits, or holds an item the city can't build.
                 const current = effectiveProduction(orders, city.id, city.detail.producing);
-                const waiting = city.detail.production_queue?.[0];
-                return <span className="muted city-list-production">{current ? itemName(current, owner?.faction) : waiting ? `Waiting: ${itemName(waiting, owner?.faction)}` : 'No production'}</span>;
+                const head = city.detail.production_queue?.[0];
+                const block = head && queueHeadBlock(city.detail, head);
+                return <span className="muted city-list-production">{current ? itemName(current, owner?.faction)
+                  : head ? `${!block ? 'Next' : block.kind === 'gone' ? "Can't build" : 'Waiting'}: ${itemName(head, owner?.faction)}` : 'No production'}</span>;
               })()}
             </button>
           );

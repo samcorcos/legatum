@@ -785,6 +785,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
     for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .phone-sheet, .m-tray')) observer.observe(el);
+    // The phone shell swaps its bottom surface for the same selection (the unit tray for the taller promotion tray,
+    // later the forecast strip): watch the new tray too, and reveal again once it is in place.
+    const shell = game.querySelector('.m-shell');
+    const swaps = new MutationObserver(() => {
+      for (const el of game.querySelectorAll('.m-tray')) observer.observe(el);
+      schedule();
+    });
+    if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
     const cancel = () => clearTimeout(timer);
     // A player already moving the mouse to the next click keeps the map still under the cursor.
@@ -799,7 +807,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
-      clearTimeout(timer); observer.disconnect();
+      clearTimeout(timer); observer.disconnect(); swaps.disconnect();
       canvas.removeEventListener('pointermove', aim);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);

@@ -8,7 +8,7 @@ import { feel } from '../../feel';
 import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
-import { pendingDecisions, queueOrder } from '../../turnFlow';
+import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
 import type { UnitKind } from '../../types';
 import { unitCardUrl } from '../../unitArt';
@@ -18,7 +18,7 @@ import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
-import { decisionRows, nextStep, reportSections, where, type Row } from './turnRows';
+import { decisionRows, reportSections, where, type Row } from './turnRows';
 
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
   const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;
@@ -80,6 +80,17 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   useEffect(() => () => window.clearTimeout(disarm.current), []);
   useEffect(() => { setEveryone(godView); }, [godView, report?.turn]);
   const ctx = useMemo(() => (view ? contextFromViews(null, view) : null), [view]);
+  const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null }); onClose(); };
+  // A dialog: it takes focus when it opens and Escape puts it away (a keyboard on the web or an iPad).
+  const sheet = useRef<HTMLElement>(null);
+  const closeNow = useRef(close);
+  closeNow.current = close;
+  useEffect(() => {
+    sheet.current?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeNow.current(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
   if (!view || !ctx) return null;
 
   const remote = !!net;
@@ -92,7 +103,6 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const solo = !remote && humans.length === 1;
-  const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null }); onClose(); };
   const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
   const go = (i: number) => { const d = decisions[rows[i]?.decision ?? -1]; if (!d) return; close(); useGame.getState().openDecision(d); feel.select(); };
 
@@ -136,7 +146,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
-      <button type="button" className={`m-btn grow${armed ? ' armed' : ''}`} data-testid="phone-end-anyway" disabled={blocked}
+      <button type="button" className={`m-btn grow${armed ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
         onClick={() => {
           if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
           close(); commitReady(seat); feel.commit();
@@ -154,7 +164,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>
     <div className="m-dim" aria-hidden="true" onClick={close} />
-    <section className="m-fl m-sheet" role="dialog" aria-label="This turn" data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
+    <section ref={sheet} tabIndex={-1} data-keys-pass="" className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label="This turn" data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
       <header className="m-sh">
         <h2>Turn {view.turn}</h2>
         <span className="m-mut">{calendarLabel(view.turn)}</span>

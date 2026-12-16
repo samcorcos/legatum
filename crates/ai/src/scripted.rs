@@ -255,7 +255,7 @@ mod swiss_playbook_difficulty_tests {
             ),
         ] {
             assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
-            assert_eq!(hard.decisions.walls_near_enemy_bonus, 150, "{label}");
+            assert_eq!(hard.decisions.walls_near_enemy_bonus, 200, "{label}");
 
             assert_eq!(normal.base, stock, "{label}");
             assert_eq!(normal.decisions, stock_dec, "{label}");

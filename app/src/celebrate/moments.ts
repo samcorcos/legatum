@@ -257,7 +257,11 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
     case 'Science': return {
       title: 'An archive still awake', effect: `+${reward.amount} stored Science`,
       lore: 'Beneath the dust, a voice had kept its vigil.',
-      details: reward.research ? [
+      details: reward.research ? reward.research.progress_before >= reward.research.cost ? [
+        // The bank already paid for this turn's tech (one completes per turn), so the find carries over.
+        `${TECH_NAME[reward.research.tech]} completed this turn with Science you had stored.`,
+        `The +${reward.amount} is kept: ${reward.research.progress_before + reward.amount - reward.research.cost} Science stored toward your next research.`,
+      ] : [
         reward.research.completes ? `${TECH_NAME[reward.research.tech]} completed this turn.`
           : reward.research.turns_saved === null ? `Stored toward ${TECH_NAME[reward.research.tech]}; no ongoing Science income.`
           : `${TECH_NAME[reward.research.tech]}: ${reward.research.turns_saved} future turn${reward.research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,

@@ -33,12 +33,14 @@ The whole new shell, with everything not yet rebuilt opening today's phone dialo
 **Shows:** prototype screens `hud`, `hud-hold`, `hud-end`, `toast`, `unit`, `move` running on a phone.
 
 ### 2. Scooter: cities
-`CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
+`CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`, and the phone Cities and Army list the menu's Cities row opens. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
 
 **Shows:** `city`, `build`, `buytile`, `citypage`.
 
 ### 3. Scooter: combat
 Target tags and the forecast strip (pure forecast model moved out of `ForecastCard.tsx`), `AirTray` with strike aim and the target list sheet, `PromotionTray`. Deletes the phone forecast sheet and the promotion modal's phone path.
+
+**Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the phone layout without `?mobile=1` still uses it. Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
 
 **Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
 
