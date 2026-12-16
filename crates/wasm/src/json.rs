@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-158 saved state as a current (rules-159) one, for analysis that starts from
+/// Read a rules-49 to rules-159 saved state as a current (rules-160) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 158) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 159) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -206,7 +206,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
-        | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) => {
+        | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_159_saves_round_trip_and_a_version_158_save_is_refused() {
+    fn rules_160_saves_round_trip_and_a_version_159_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
