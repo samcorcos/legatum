@@ -15,7 +15,7 @@
 
 The candidate also changed between runs, so the jump may be real. The data cannot separate it from the baseline's rule and AI changes.
 
-**How to check a cited run.** The "Summarize paired results" job prints both commits (`Baseline: master (<sha>, ...)`, `Candidate: <branch> (<sha>, ...)`). Run `git merge-base <candidate-sha> <baseline-sha>`: the comparison is clean only when the result is the baseline commit.
+**How to check a cited run.** The "Summarize paired results" job lists both under **Baseline** and **Candidate** with their commits. Run `git merge-base <candidate-sha> <baseline-sha>`: the comparison is clean only when the result is the baseline commit.
 
 **Rule for authors and reviewers.**
 
