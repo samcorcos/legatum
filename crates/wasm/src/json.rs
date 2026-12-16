@@ -206,7 +206,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
-        | Some(153) | Some(154) | Some(155) | Some(156) => upgrade_value_from_50(v),
+        | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -436,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_156_saves_round_trip_and_a_version_155_save_is_refused() {
+    fn rules_158_saves_round_trip_and_a_version_157_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -606,7 +606,8 @@ mod tests {
         // Rules 155: Russia Mass Conscription -10% combat strength on land military units (#1863). Save shape unchanged.
         // Rules 156: Levy World Age cards also count hangared aircraft that use a levied strategic resource (#1869). Save shape unchanged.
         // Rules 157: Inca start with Warak'aq + Scout and all Inca units ignore Hills/Forest move penalties (#2000). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 157);
+        // Rules 158: upgrade lines follow the tech tree (six new prerequisite edges, #1996). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 158);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -629,7 +630,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":157"));
+        assert!(save.contains("\"save_version\":158"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -640,12 +641,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(155);
+        old["save_version"] = Value::from(157);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(155), current {}",
+                    "incompatible rules version: saved Some(157), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

@@ -112,8 +112,10 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Education, "Education", 2, 136, &[Philosophy, Mathematics]),
         t(CropRotation, "Crop Rotation", 2, 140, &[Irrigation, Feudalism]),
         // Renaissance
-        t(Gunpowder, "Gunpowder", 3, 216, &[Machinery, IronWorking]),
-        t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery, Gunpowder]),
+        // Upgrade lines run in order (user, 2026-12-16, #1996): Pikeman -> Musketman, pike and shot before massed muskets.
+        t(Gunpowder, "Gunpowder", 3, 216, &[Machinery, IronWorking, Feudalism]),
+        // Knight -> Cuirassier: armoured horse before the cuirassier.
+        t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery, Gunpowder, Chivalry]),
         t(MilitaryEngineering, "Military Engineering", 3, 230, &[Engineering, Gunpowder]),
         t(Banking, "Banking", 3, 238, &[Currency, CodeOfLaws, Gunpowder]),
         t(PrintingPress, "Printing Press", 3, 248, &[Writing, Machinery, Education]),
@@ -126,14 +128,17 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Railways, "Railways", 4, 376, &[SteamPower, MilitaryEngineering]),
         // Machine Age (6 techs; ~1.40x per-tech step from Industrial, rules 116, #1061).
         t(ReplaceableParts, "Replaceable Parts", 5, 480, &[Industrialization, Rifling, Combustion]),
-        t(Combustion, "Combustion", 5, 490, &[Industrialization]),
-        t(Steel, "Steel", 5, 500, &[Metallurgy, Industrialization, Combustion]),
+        // Cavalry -> Early Tank: the tank replaced the cavalry charge.
+        t(Combustion, "Combustion", 5, 490, &[Industrialization, MilitaryScience]),
+        // Field Cannon -> Howitzer: steel barrels refined the field gun.
+        t(Steel, "Steel", 5, 500, &[Metallurgy, Industrialization, Combustion, Cannonry]),
         t(AssemblyLine, "Assembly Line", 5, 510, &[ReplaceableParts]),
         t(Flight, "Flight", 5, 520, &[Combustion, Engineering]),
         t(Electricity, "Electricity", 5, 530, &[Industrialization, Education, Combustion]),
         // World War (5 techs; ~1.42x per-tech step from Machine Age, rules 116, #1061).
         t(MassMobilisation, "Mass Mobilisation", 6, 680, &[ReplaceableParts, MilitaryScience]),
-        t(Rocketry, "Heavy Ordnance", 6, 700, &[Combustion, Cannonry]),
+        // Howitzer -> Artillery: heavy ordnance is cast in steel.
+        t(Rocketry, "Heavy Ordnance", 6, 700, &[Combustion, Cannonry, Steel]),
         t(ArmouredWarfare, "Armoured Warfare", 6, 720, &[Combustion, Steel]),
         t(AirPower, "Air Power", 6, 740, &[Flight]),
         t(Electronics, "Electronics", 6, 760, &[Electricity]),
@@ -145,7 +150,8 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(GreenRevolution, "Green Revolution", 7, 1060, &[CropRotation, Combustion, Education]),
         // Future: the living era. Update here (see the module note). (~1.42x per-tech step from
         // Modern, rules 116, #1061).
-        t(AutonomousSystems, "Autonomous Systems", 8, 1350, &[MechanisedWarfare, GuidedMissiles]),
+        // Main Battle Tank -> Autonomous Armour: the crewless tank follows the composite-armoured one.
+        t(AutonomousSystems, "Autonomous Systems", 8, 1350, &[MechanisedWarfare, GuidedMissiles, CompositeArmour]),
         t(Robotics, "Robotics", 8, 1390, &[Electronics, AutonomousSystems]),
         t(FusionPower, "Fusion Power", 8, 1430, &[Electricity, Electronics]),
         t(StealthTechnology, "Stealth Technology", 8, 1470, &[JetEngines, CompositeArmour, AutonomousSystems]),

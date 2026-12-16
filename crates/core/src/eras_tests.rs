@@ -1860,7 +1860,10 @@ fn heavy_ordnance_preserves_rocketry_id_cost_unlocks_and_edges() {
     assert_eq!(data::tech_name(TechId::Rocketry), "Heavy Ordnance");
     assert_eq!(def.era, 6);
     assert_eq!(def.cost, 700);
-    assert_eq!(def.prerequisites, &[TechId::Combustion, TechId::Cannonry]);
+    assert_eq!(
+        def.prerequisites,
+        &[TechId::Combustion, TechId::Cannonry, TechId::Steel]
+    );
     assert_eq!(
         data::unit_stats(UnitKind::Artillery).requires,
         Some(TechId::Rocketry)
@@ -1957,4 +1960,63 @@ fn no_unlock_needs_a_resource_before_its_reveal_tech() {
     late.sort();
     late.dedup();
     assert!(late.is_empty(), "{late:#?}");
+}
+
+/// Upgrade lines run in order (user, 2026-12-16, #1996): a unit's technology always requires the
+/// technology of the unit it upgrades from (directly, through other prerequisites or the era
+/// foundation), and a building's always requires its predecessor building's. So no upgrade line
+/// has a gap, and a newer unit can never be built before the one it replaces.
+#[test]
+fn upgrade_lines_follow_the_tech_tree() {
+    use crate::types::{BuildingKind, Faction, UnitKind};
+    fn needed(t: TechId, out: &mut BTreeSet<TechId>) {
+        if let Some(max) = crate::eras::foundation_era(t) {
+            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
+                if out.insert(d.id) {
+                    needed(d.id, out);
+                }
+            }
+        }
+        for &p in crate::eras::prerequisites(t) {
+            if out.insert(p) {
+                needed(p, out);
+            }
+        }
+    }
+    let mut gaps = Vec::new();
+    let mut check = |what: String, from: Option<TechId>, to: Option<TechId>| {
+        let (Some(from), Some(to)) = (from, to) else {
+            return;
+        };
+        let mut n = BTreeSet::new();
+        needed(to, &mut n);
+        if from != to && !n.contains(&from) {
+            gaps.push(format!("{what}: {to:?} does not require {from:?}"));
+        }
+    };
+    for faction in Faction::ALL {
+        for unit in UnitKind::ALL {
+            let stats = crate::data::unit_stats_for(faction, unit);
+            if let Some(next) = stats.upgrades_to {
+                let to = crate::data::unit_stats_for(faction, next).requires;
+                check(
+                    format!("{faction:?} {unit:?} -> {next:?}"),
+                    stats.requires,
+                    to,
+                );
+            }
+        }
+        for building in BuildingKind::ALL {
+            if let Some(prev) = crate::data::building_predecessor(building) {
+                check(
+                    format!("{faction:?} {prev:?} -> {building:?}"),
+                    crate::data::building_stats_for(faction, prev).requires,
+                    crate::data::building_stats_for(faction, building).requires,
+                );
+            }
+        }
+    }
+    gaps.sort();
+    gaps.dedup();
+    assert!(gaps.is_empty(), "{gaps:#?}");
 }
