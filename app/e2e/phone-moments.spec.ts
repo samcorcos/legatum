@@ -198,7 +198,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(plate.getByTestId('end-podium').locator('li')).toHaveCount(3);
     // The winner stands first, even on a tie with you.
     await expect(plate.locator('.m-podium li.first small')).toHaveText(f === 'swiss-win' ? 'You' : 'Celts');
-    const podium = await plate.locator('.m-podium li').evaluateAll((lis) => lis.map((li) => [li.querySelector('small')!.textContent, li.querySelector('b')!.textContent]));
+    const podium = await plate.locator('.m-podium li').evaluateAll((lis) => lis.map((li) => [li.querySelector('small')!.textContent!.replace(/\u00a0/g, ' '), li.querySelector('b')!.textContent]));
     await plate.getByTestId('end-report').tap();
     const report = page.getByTestId('game-report');
     await expect(report).toBeVisible();

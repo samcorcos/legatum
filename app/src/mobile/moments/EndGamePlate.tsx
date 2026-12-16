@@ -100,7 +100,7 @@ export default function EndGamePlate() {
           const small = leaderPortraitUrl(lead.faction, true), big = largePortraitUrl(lead.faction) ?? leaderPortraitUrl(lead.faction);
           return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
-            <b>{t.vp}</b><small>{t.isMine ? 'You' : t.label}</small>
+            <b>{t.vp}</b><small>{t.isMine ? 'You' : t.label.replace(/ (\d+)$/, '\u00a0$1')}</small>
           </li>;
         })}
       </ol>}

@@ -7,6 +7,7 @@ import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
 import { feel } from '../../feel';
 import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
 import type { PlayerId, PlayerView } from '../../types';
+import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 
 type Part = 'summary' | 'time' | 'battles';
@@ -58,7 +59,7 @@ function Summary({ pg }: { pg: PostGame }) {
     {story.length > 0 && <>
       <h2 className="m-rp-head">Your story</h2>
       <ul className="m-rp-rows story" data-testid="report-story">
-        {story.map((t, i) => <li key={i} className={t.tone}><Icon name={t.icon} size={20} fallback={<span className="m-rp-dot" />} /><p>{t.text.replace(/^Turn \d+: /, '')}</p><span className="m-mut">Turn {t.turn}</span></li>)}
+        {story.map((t, i) => <li key={i} className={t.tone}><span className="m-rp-dot"><Glyph name={t.icon} size={20} /></span><p>{t.text.replace(/^Turn \d+: /, '')}</p><span className="m-mut">Turn {t.turn}</span></li>)}
       </ul>
     </>}
   </>;
@@ -82,7 +83,7 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
     {/* One row of icons (seven fit at 320 px); the chosen measure is named over the chart. */}
     <div className="m-rp-metrics" role="radiogroup" aria-label="Measure">
       {metrics.map((m) => <button key={m} type="button" role="radio" aria-checked={metric === m} aria-label={METRICS[m].label} className={metric === m ? 'on' : undefined} onClick={() => { feel.select(); setMetric(m); }}>
-        <Icon name={METRICS[m].icon} size={20} /></button>)}
+        <Glyph name={METRICS[m].icon} size={20} /></button>)}
     </div>
     <h2 className="m-rp-head" data-testid="report-metric">{METRICS[metric].label}</h2>
     <figure className="m-rp-chart" data-testid="report-chart">

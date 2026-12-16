@@ -9,9 +9,9 @@
   container-type: inline-size; font: 500 14px/1.4 var(--sans); text-align: left; -webkit-tap-highlight-color: transparent; }
 /* Complete the moment it shows: hidden for the instant its pictures take to decode (Plate.tsx usePicturesReady). */
 .m-plate:not([data-ready]) { visibility: hidden; }
-/* The painting takes what the words leave, up to 60% of the screen: more words, a shorter painting, never words on it.
+/* The painting takes all the words leave, never less than a quarter of the screen: more words, a shorter painting.
    The words start 44 px above its foot; the painting has faded to nothing there (a fade in pixels, never a seam). */
-.m-plate-art { position: relative; flex: 1 1 0; min-height: 24%; max-height: 60%; margin-bottom: -44px; overflow: hidden; }
+.m-plate-art { position: relative; flex: 1 1 0; min-height: 24%; margin-bottom: -44px; overflow: hidden; }
 .m-plate-paint { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px)); mask-image: linear-gradient(to bottom, #000 calc(100% - 150px), transparent calc(100% - 44px)); }
 /* A piece stands on the paper at the painting's faded foot, its base on a soft umber contact shadow; never in the sky,
@@ -27,7 +27,7 @@
   border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2); }
 .m-plate.grey .m-plate-paint { filter: grayscale(.85) brightness(.8); }
 /* A natural wonder is a vignette with its own torn edge: drawn whole, at most 256 px, centred on the paper. */
-.m-plate.natural .m-plate-art { max-height: none; margin-bottom: 0; display: grid; place-items: center; }
+.m-plate.natural .m-plate-art { margin-bottom: 0; display: grid; place-items: center; }
 .m-plate.natural .m-plate-paint { width: min(256px, 76%); height: auto; max-height: calc(100% - 16px); object-fit: contain; -webkit-mask-image: none; mask-image: none; }
 .m-plate.natural .m-plate-body { background: none; }
 
@@ -102,8 +102,6 @@
 
 /* The end plate: the podium and a wide button over the quiet ways out. */
 .m-plate.end .m-plate-body { text-align: center; }
-/* The end plate's words are taller: its painting stops higher, so the kicker sits on paper. */
-.m-plate.end .m-plate-art { max-height: 46%; }
 .m-plate.end h1 { font-size: 46px; }
 .m-plate.end .m-plate-lines.one { color: var(--ink); }
 .m-podium { list-style: none; display: flex; justify-content: center; align-items: flex-end; gap: 18px; margin: 6px 0 4px; padding: 0; }
@@ -121,7 +119,6 @@
 @container (max-width: 330px) {
   .m-plate h1 { font-size: 30px; }
   .m-plate.end h1 { font-size: 38px; }
-  .m-plate-art { max-height: 52%; }
   .m-plate-fig.building { width: 112px; }
   .m-plate-fig.unit { width: min(120px, 38%); }
   .m-podium small { max-width: 76px; }
@@ -165,7 +162,7 @@
 .m-rp-rows button[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--ink); padding-left: 8px; }
 .m-rp-key { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 12px; color: var(--ink-2); }
 .m-rp-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
-.m-rp-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
+.m-rp-dot:empty::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
 .m-rp-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
 /* The segmented control's look (`.m-seg`), one icon per segment at the 44 px floor. */
 /* Seven segments of 44 px fit at 320 px: the row reaches 10 px into the page's side margins, with no inner gaps. */
