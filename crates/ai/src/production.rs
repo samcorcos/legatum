@@ -4849,6 +4849,7 @@ impl Planner<'_> {
                                 | Faction::Switzerland
                                 | Faction::Russia
                                 | Faction::Germany
+                                | Faction::Rome
                         )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
