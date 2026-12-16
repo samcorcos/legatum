@@ -8,6 +8,7 @@ import {
   type LiveFeedbackSnapshot,
 } from '../liveFeedback';
 import { useGame } from '../store';
+import { feel } from '../feel';
 import { usePhoneLayout } from './usePhoneLayout';
 import './liveFeedback.css';
 
@@ -37,6 +38,11 @@ function currentFocus(): LiveFeedbackFocus | undefined {
 }
 
 const keepMapFocus = (e: React.MouseEvent) => e.preventDefault();
+
+/** A dropped speech service is heard once it has lasted this long (shorter blips recover unheard)... */
+export const OFFLINE_ALERT_AFTER_MS = 10_000;
+/** ...and again this often while it stays down, since the player is looking at the map, not the pill. */
+export const OFFLINE_ALERT_REPEAT_MS = 5 * 60_000;
 
 /** "14:32" in the player's own clock. */
 const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -110,6 +116,25 @@ export function LiveFeedbackPill() {
       if (ctrlRef.current === ctrl) ctrlRef.current = null;
     };
   }, [phone, enabled, consented, addEntry]);
+
+  // Heard as well as seen: the player narrates while looking at the map, so a stopped mic must make a sound.
+  const offlineSince = snap.status === 'paused' || snap.status === 'error' ? null : snap.offlineSince;
+  const stopped = snap.status === 'error';
+  useEffect(() => {
+    if (stopped) feel.warning();
+  }, [stopped]);
+  useEffect(() => {
+    if (offlineSince === null) return;
+    let repeat: ReturnType<typeof setInterval> | null = null;
+    const first = setTimeout(() => {
+      feel.warning();
+      repeat = setInterval(() => feel.warning(), OFFLINE_ALERT_REPEAT_MS);
+    }, Math.max(0, offlineSince + OFFLINE_ALERT_AFTER_MS - Date.now()));
+    return () => {
+      clearTimeout(first);
+      if (repeat !== null) clearInterval(repeat);
+    };
+  }, [offlineSince]);
 
   if (phone || !enabled) return null;
 

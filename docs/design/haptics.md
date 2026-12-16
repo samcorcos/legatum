@@ -40,7 +40,7 @@ This is the single source of truth for Legatum haptics. The iPhone app plays the
 | `vpGained` | Viewer VP increased from a title | `impactFeedback('medium')` |
 | `vpGained` | A treaty took effect for the viewer's team (an accepted Peace, Alliance or Open Borders offer, with any deal Gold); its moment card's tier sting voices it (`sting.notable`; `sting.major` for an Alliance) | `impactFeedback('medium')` |
 | `vpLost` | The viewer lost a title | `notificationFeedback('warning')` |
-| `warning` | Bankruptcy disband forecast, a city starving, or an enemy adjacent to a city (first time only) | `notificationFeedback('warning')` |
+| `warning` | Bankruptcy disband forecast, a city starving, or an enemy adjacent to a city (first time only); Live game feedback stopped (at once for a blocked or missing mic; after 10 s of the speech service being offline, then every 5 min while it stays down) | `notificationFeedback('warning')` |
 | `eliminated` | The viewer is eliminated | `notificationFeedback('error')` then `impactFeedback('heavy')` |
 | `victory` | The viewer's team wins | `notificationFeedback('success')`, then after 180 ms `impactFeedback('heavy')`, then after 180 ms `impactFeedback('rigid')` |
 | `defeat` | Another team wins | `impactFeedback('heavy')` |

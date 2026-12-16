@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpeechRecognitionLike } from '../liveFeedback';
 import { useGame } from '../store';
-import { LiveFeedbackPill, gapWords } from './LiveFeedbackPill';
+import { LiveFeedbackPill, gapWords, OFFLINE_ALERT_AFTER_MS, OFFLINE_ALERT_REPEAT_MS } from './LiveFeedbackPill';
+import { feel } from '../feel';
 
 class FakeRecognition implements SpeechRecognitionLike {
   continuous = false;
@@ -209,6 +210,42 @@ describe('LiveFeedbackPill', () => {
       act(() => { document.dispatchEvent(new Event('visibilitychange')); });
       expect(pill.getAttribute('data-status')).toBe('paused');
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sounds a warning when the mic stops: at once for a blocked mic, after 10 s for an outage, then every 5 min', () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(feel, 'warning').mockImplementation(() => {});
+    try {
+      useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+      render(<LiveFeedbackPill />);
+      act(() => { lastRec!.onstart?.(); });
+
+      // A short blip that recovers stays silent.
+      act(() => { lastRec!.onerror?.({ error: 'network' }); });
+      act(() => { vi.advanceTimersByTime(1000); });
+      act(() => { lastRec!.onresult?.({ resultIndex: 0, results: [{ isFinal: false, 0: { transcript: 'hm' } }] }); });
+      act(() => { vi.advanceTimersByTime(OFFLINE_ALERT_AFTER_MS); });
+      expect(warn).not.toHaveBeenCalled();
+
+      // An outage that lasts is heard once at 10 s, then every 5 minutes while it lasts.
+      act(() => { lastRec!.onerror?.({ error: 'network' }); });
+      act(() => { vi.advanceTimersByTime(OFFLINE_ALERT_AFTER_MS - 1); });
+      expect(warn).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(warn).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(OFFLINE_ALERT_REPEAT_MS); });
+      expect(warn).toHaveBeenCalledTimes(2);
+
+      // A blocked mic needs the player: heard at once.
+      warn.mockClear();
+      act(() => { lastRec!.onerror?.({ error: 'not-allowed' }); });
+      expect(warn).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(OFFLINE_ALERT_REPEAT_MS * 2); });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
       vi.useRealTimers();
     }
   });
