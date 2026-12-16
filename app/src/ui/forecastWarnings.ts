@@ -93,10 +93,11 @@ export function occupationNote(view: PlayerView, unit: UnitView): string | null 
   return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave, shoot, or disband.`;
 }
 
-/** The tile card's line for a held unit. */
+/** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
 export function occupationTileLine(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `Garrison of ${occupiedCityName(view, unit)} · held here until Peace with ${ownerName(view, unit.occupation_lock)}`;
+  const people = unit.occupation_lock === view.me ? 'you' : ownerName(view, unit.occupation_lock);
+  return `Garrison of ${occupiedCityName(view, unit)} · held here until Peace with ${people}`;
 }
 
 /**
