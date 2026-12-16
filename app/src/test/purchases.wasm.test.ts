@@ -456,8 +456,9 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
   it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
     const { s, a, b } = fixture();
     s.players[0].faction = faction;
-    // Keep the unit line at Musketman while retaining the Research Lab unlocks.
-    s.players[0].techs = TECHS.filter((tech) => tech !== 'Rifling');
+    // Upgrades skip gaps, so exclude every later melee unlock while keeping the Research Lab.
+    s.players[0].techs = TECHS.filter((tech) =>
+      !['Rifling', 'ReplaceableParts', 'MassMobilisation', 'MechanisedWarfare', 'Robotics'].includes(tech));
     a.population = 8;
     a.buildings = ['University'];
     a.producing = null;

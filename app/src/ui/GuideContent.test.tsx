@@ -144,7 +144,9 @@ it('explains map resources, reveals, supply and idle buildings and units (G11)',
   expect(rows[6][2]).toContain('Fighters, Bombers and Research Labs');
   expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Each uses 1 Oil supply while it exists');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
-  expect(cities).toContain('A unit that upgrades switches to the final unit’s resource');
+  expect(cities).toContain('If the upgraded unit uses a different resource, it releases the old one and needs 1 spare of the new one.');
+  expect(cities).toContain('a Phalangite can become a Musketman even without Feudalism');
+  expect(cities).toContain('it can become a Pikeman if you know Feudalism. It keeps using the same Iron.');
   expect(cities).toContain('supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine)');
   expect(cities).toContain('the newest go idle until supply returns');
   expect(cities).toContain('an idle unit fights 25% weaker');

@@ -677,7 +677,7 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
     "moves": 4,
     "ranged": 0,
     "strength": 31,
-    "upgrade": 54,
+    "upgrade": null,
   },
   {
     "kind": "Arquebusier",
