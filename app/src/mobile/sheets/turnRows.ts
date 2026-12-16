@@ -8,7 +8,7 @@ import { placeName } from '../../empires';
 import type { EventCategory, ReportLine, Tone } from '../../format';
 import { CATEGORY_ICON } from '../../reportIcons';
 import type { CityAlarm } from '../../siege';
-import { nextDecision, sameTier, topDecision, type DecisionTarget, type PendingDecision } from '../../turnFlow';
+import type { PendingDecision } from '../../turnFlow';
 import type { Hex, PlayerView, UnitKind } from '../../types';
 
 export interface Row {
@@ -105,14 +105,6 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       }
     }
   }
-}
-
-/** What Next opens, named before the tap: exactly what the store's `nextDecision(wrap)` will open (the turn bar's rule,
- * `SeatBar.tsx`): the next decision in the most urgent class, wrapping to the start of that class's sweep. */
-export function nextStep(decisions: PendingDecision[], selection: DecisionTarget | null, view: PlayerView): { next: PendingDecision | null; wrap: boolean } {
-  const following = nextDecision(decisions, selection, view);
-  const wrap = !following?.issue && !sameTier(following, decisions[0]);
-  return { next: wrap ? topDecision(decisions, selection, view) : following, wrap };
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
