@@ -163,6 +163,8 @@ An idle city opens with the tray already on the advisor's kind.
 - **Occupied or razing cities** have no build rows. The tray is rows 1 and 2 only: the name, yields, and one status line (`Occupied: no production until Peace with Persia`, or `Being razed: 3 turns left`), 120 px.
 - **Rival cities**: a tap opens a short tray (name, owner with relation badge, Walls and health). For Byzantium, an eligible bordering rival city adds the one filled button `Buy Nicaea · 640 Gold` with the treasury before and after; queued, it reads `Buying Nicaea at turn end` with `Undo`.
 
+Built in `app/src/mobile/trays/CityTray.tsx` (2026-12-16, issue 2060) for your own cities; a rival's or a teammate's city still opens the older sheet. It differs from the plan above: there is no four-way control, since one sideways strip (`trays/cityCards.ts::buildCards`) ranks the advisor's or the Hard plan's pick first (`app/src/cityBuildPick.ts`, shared with the old layout's `PhoneNextBuild`), then the current build, then what can start, then dashed cards that say why not (`Needs Niter`, `Not yet`). Cards are 86 px wide; the quiet `City ›` link ends the yields row. An idle city's title is `Choose what Bern builds`, with no build row under it (about 190 px with the advisor's line); with a build and a queue the tray is about 250 px. While a tile is chosen on the map, the tray steps back to one aiming line with Cancel (`CityAim`). Orders go through `trays/useCityOrders.ts`, which also turns a wonder's map pick into its order.
+
 ### Build detail [`build`]
 Tapping a card swaps the tray's content: back chevron, name, class badge, a 96 px painting, cost and turns, upkeep in red, the unit's own stats, one line of effect. Three buttons: `Build` (filled), `+ Queue`, `Buy 207`. Under them the treasury before and after a purchase. `Queue all N` appears as a text link when it saves a tap.
 
@@ -171,11 +173,15 @@ Faction economies change this view, as they do on desktop:
 - **Egypt** builds with surplus Food: cost and the meter read in Food, with the Food icon, and the Buildings kind includes `Grow` as its first card.
 - **Switzerland** and anyone else with a changed price shows the changed number; the slip says why.
 
+Built in `app/src/mobile/trays/BuildDetail.tsx` (2026-12-16, issue 2060): back chevron, name, × in the head; an 84 px painting beside the class in words, icon-and-number tiles (`cityCards.ts::detailFacts`) and one line of effect. `Build` (`Build now` when it replaces the current build) is the one filled button; `+ Queue` and `Buy <N>` stay quiet, and Build or Buy that replaces something names it with Undo (G17). The line under them says why a build cannot start (red), or what buying leaves in the treasury (muted).
+
 ### Tile choices [`buytile`]
 Buying a tile, placing a wonder and placing an improvement use the map: candidate tiles are dashed with a price tag, tap one for the confirm mark and an aim strip (`Buy Hills SE of Thun · 75 Gold / +2 Production worked next turn`), tap again or `Buy`.
 
 ### City page [`citypage`]
 A page for everything the tray leaves out: growth with its meter, Walls and health meters, the queue as rows with drag to reorder and × to remove, buildings, worked tiles, `Automate` as a switch. Dock: `Buy a tile`, `Add a build` (filled).
+
+Built in `app/src/mobile/pages/CityPage.tsx` (2026-12-16, issue 2060), opened by the tray's `City ›`, as a sheet of 52 px rows that may grow to 88% of the screen (`.m-sheet.m-city-page`, like the menu: it is modal over a dimmed map). Head: name, `Your capital · 3 population`, ×; the yields at reading size, each with its breakdown on a tap. Production: what it makes now with stop; the queue as rows with ↑ and × (no drag); a refused or lost build; Egypt's `Grow instead`; `Automate` as a switch row. Gold (not the Inca): Gold to spend, a pending purchase to cancel, `Buy a tile` (to the map's priced tiles, `app/src/cityTileBuy.ts`). Then every build by kind as rows that open its detail, in place of a filled `Add a build`. Then the city: growth, resistance, defence (Walls, health, strength, with their rules on a tap), tiles worked, city fire, capital and goal-city lines, aircraft in its hangar, its wonders, and buildings as chips (an idle one says why). A last row, `Full city sheet`, opens the older sheet for what the page does not carry yet: Raze, where to build a building, upgrade chains, and the Byzantine offer.
 
 ## 9. This turn and the Turn report
 

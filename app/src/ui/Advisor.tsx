@@ -24,9 +24,10 @@ import { OnOffRow } from './OnOffRow';
 import { expandForAdvisor } from './PhoneSheet';
 import './Advisor.css';
 
-function productionCard(value?: string): HTMLElement | null {
+/** The build the step names among `selector`'s matches: the exact item, else a free tile for its improvement or wonder. */
+function productionCard(value?: string, selector = '.city-panel .production-choice'): HTMLElement | null {
   if (!value) return null;
-  const cards = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')];
+  const cards = [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => selector.startsWith('.city-panel') || e.getClientRects().length);
   const exact = cards.find((e) => e.dataset.item === value);
   if (exact) return exact;
   const available = cards.filter((e) => !e.dataset.unavailable);
@@ -98,13 +99,22 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'airRecon': return unitAction(/^Recon/i, 'recon');
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return unitAction(/^Auto-fire from city/i, 'autoFire');
-    case 'automate': return first('.city-panel [data-advisor="automate"]');
+    case 'automate': return first('.city-panel [data-advisor="automate"]', '[data-advisor-target="automate"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
-    case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
+    case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     case 'build':
     case 'buyItem':
     case 'queueBuild': {
+      // The phone shell: a build's open detail offers the step's button (Build when it has no Buy); a detail open on
+      // another build goes back first; otherwise the city tray's card, or the city page's row.
+      const detail = first('[data-advisor-detail]');
+      if (detail) {
+        if (productionCard(target.value, '[data-advisor-detail]') !== detail) return detail.querySelector<HTMLElement>('[data-testid="build-detail-back"]');
+        return detail.querySelector<HTMLElement>(`[data-advisor-action="${target.name}"]`) ?? detail.querySelector<HTMLElement>('[data-advisor-action="build"]');
+      }
+      const shell = productionCard(target.value, '[data-advisor-build]');
+      if (shell) return shell;
       const card = productionCard(target.value);
       const tray = card?.querySelector<HTMLElement>('.build-card');
       if (tray) return tray;
@@ -116,7 +126,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       const queue = target.name === 'queueBuild' && card?.querySelector<HTMLElement>('button.queue-add, button.upgrade-queue');
       return queue || card?.querySelector<HTMLElement>('button.prod') || null;
     }
-    case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
+    case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? first('[data-advisor-target="buyTile"]');
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
     case 'closeResearch': return first('dialog.tech-modal[open] .tree-done', 'dialog.tech-modal[open] button[aria-label="Close research"]');
     case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
@@ -143,7 +153,7 @@ export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait'
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (!el) return 'default';
-  if (el.matches('.build-card')) return 'production-card';
+  if (el.matches('.build-card, [data-advisor-build]')) return 'production-card';
   if (el.matches('[data-advisor-actions] [data-advisor-action]')) return el.dataset.advisorAction === 'more' ? 'tray-more' : 'tray-orb';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
@@ -331,7 +341,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
         if (releaseSheet) afterExpand = requestAnimationFrame(bringIntoView);
       }
       // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
-      const box = el?.closest('.tree-scroll, .phone-sheet-body')?.getBoundingClientRect();
+      const box = el?.closest('.tree-scroll, .phone-sheet-body, .m-bcards, .m-sheet-body')?.getBoundingClientRect();
       // A city's pinned head (phone sheet) covers the top of its own scroll area too.
       const head = el && !el.closest('.cp-head') ? el.closest('.phone-sheet-body')?.querySelector<HTMLElement>('.cp-head') : null;
       const pinned = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect() : null;

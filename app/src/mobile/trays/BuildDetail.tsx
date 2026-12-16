@@ -1,0 +1,107 @@
+// A build's detail (docs/design/phone-native/02-spec.md, section 8, Build detail): tapping a card swaps the city tray's
+// content for the item. Its painting, name and class in words, its stats as icon-and-number tiles, one line of effect.
+// Build (Build now when it replaces the current build) is the one filled button; + Queue and Buy stay quiet, and a
+// blocked item says why in a few words. Replacing a build or buying names what happened with Undo (G17).
+import { useMemo } from 'react';
+import { isNoGoldPlayer, sameItem } from '../../data';
+import { feel } from '../../feel';
+import { useGame } from '../../store';
+import type { CityView, PlayerView } from '../../types';
+import { Icon, Tip, YieldIcon } from '../../ui/index';
+import { purchasePreviews } from '../../ui/productionPurchases';
+import { LineIcon } from '../kit/lineIcons';
+import { detailFacts, greatWork, shortBuyWhy, type BuildCard } from './cityCards';
+import { ItemPicture } from './CityTray';
+import type { CityOrders } from './useCityOrders';
+
+export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard; city: CityView; view: PlayerView; act: CityOrders; onBack: () => void }) {
+  const client = useGame((s) => s.client);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const faction = view.players.find((p) => p.id === city.owner)?.faction;
+  const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
+  const facts = detailFacts(card, view, city);
+  const noGold = isNoGoldPlayer(view);
+  const done = view.finished;
+  const active = card.state === 'active';
+  const headOnly = act.queue.length === 0;
+  const replacing = !!act.producing && !sameItem(act.producing, card.item);
+  const site = card.item.kind === 'Wonder' ? card.item.building : null;
+
+  // Build: an item not ready says why in its place; a tile-placed build asks for its tile first.
+  const canBuild = !done && !active && card.state === 'ready';
+  const build = () => {
+    if (!canBuild) return;
+    if (site && card.unplaced) { act.place(site, 'build'); return; }
+    act.build(card.item);
+    feel.commit();
+    onBack();
+  };
+  // + Queue: a build short of supply can wait behind other work, never at the head of an empty queue.
+  const canQueue = !done && card.state !== 'notyet' && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly);
+  const queue = () => { if (!canQueue) return; if (site && card.unplaced) act.place(site, 'queue'); else act.append([card.item], card.key); };
+  const flash = act.flash?.key === card.key ? act.flash.label : null;
+  const allFlash = act.flash?.key === `all:${card.key}` ? act.flash.label : null;
+
+  const purchase = card.option ? purchases.options.get(card.key) : undefined;
+  const buyable = !noGold && card.state !== 'notyet' && !greatWork(card.item) && !!purchase;
+  const price = purchase?.cost ?? null;
+  const buyWhy = purchase && !purchase.selected && purchase.reason ? shortBuyWhy(purchase.reason, price, purchase.gold) : null;
+  const buy = () => {
+    if (!purchase || done) return;
+    if (purchase.selected) { act.cancelBuy(card.item); return; }
+    if (buyWhy) return;
+    if (site && card.unplaced) { act.place(site, 'buy'); return; }
+    act.buy(card.item, price);
+    onBack();
+  };
+
+  // The one line under the buttons: why it cannot start, else what buying leaves in the treasury.
+  const why = card.state === 'notyet' || card.state === 'blocked' ? card.why
+    : active ? `${city.name} is building it`
+    : buyable && buyWhy ? `To buy, ${buyWhy.charAt(0).toLowerCase()}${buyWhy.slice(1)}`
+    : null;
+  const after = buyable && !buyWhy && price !== null && !purchase!.selected ? `${purchase!.gold.toLocaleString('en-US')} → ${(purchase!.gold - price).toLocaleString('en-US')} Gold if you buy` : null;
+
+  return (
+    <section className="m-fl m-tray m-build" data-testid="build-detail" data-advisor-detail="" data-item={card.key} aria-label={card.name}>
+      <div className="m-th">
+        <button type="button" className="m-x m-back" aria-label={`Back to ${city.name}`} data-testid="build-detail-back" onClick={onBack}><LineIcon name="back" size={20} /></button>
+        <h2>{card.name}</h2>
+        <span className="m-grow" />
+        <button type="button" className="m-x" aria-label={`Close ${city.name}`} onClick={() => useGame.getState().select(null)}><Icon name="ui-cross" size={16} /></button>
+      </div>
+      <div className="m-build-body">
+        <ItemPicture item={card.item} faction={faction} size={84} className="m-build-pic" />
+        <div className="m-build-facts">
+          <span className="m-mut m-build-class">{facts.classLine}{card.where && card.item.kind !== 'Improvement' ? ` · ${card.where}` : ''}</span>
+          <div className="m-tiles m-build-tiles">
+            {facts.tiles.map((t) => (
+              <Tip key={t.key} className="m-tile" content={t.tip} summary={t.tip}>
+                <span className="m-tile-num">{t.yieldIcon ? <YieldIcon k={t.yieldIcon} size={14} /> : t.icon === 'turns' ? <LineIcon name="turns" size={15} /> : <Icon name={t.icon} size={14} />}<b className={t.bad ? 'm-neg' : undefined}>{t.value}</b></span>
+                <small>{t.word}</small>
+              </Tip>
+            ))}
+          </div>
+          <p className="m-build-effect" data-testid="build-effect">{facts.effect}</p>
+        </div>
+      </div>
+      <div className="m-build-acts" data-advisor-actions="">
+        <button type="button" className={`m-btn${canBuild ? ' pri' : ''} grow`} data-primary-action={canBuild || undefined} data-advisor-action="build" data-testid="build-now"
+          aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && card.state === 'ready' ? 'Build now' : 'Build'}</button>
+        <button type="button" className="m-btn grow" data-advisor-action="queueBuild" data-testid="build-queue" aria-label={`Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
+          {flash ?? (card.duplicate ? 'Queued' : act.full ? 'Queue full' : '+ Queue')}
+        </button>
+        {buyable && <button type="button" className={`m-btn grow${purchase!.selected ? ' on' : ''}`} data-advisor-action="buyItem" data-testid="build-buy" aria-pressed={purchase!.selected}
+          aria-label={purchase!.selected ? `Cancel buying ${card.name}` : `Buy ${card.name}${price === null ? '' : ` for ${price} Gold`}`} disabled={done || (!purchase!.selected && !!buyWhy)} onClick={buy}>
+          {purchase!.selected ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy{price !== null && <> <YieldIcon k="gold" size={13} />{price.toLocaleString('en-US')}</>}</>}
+        </button>}
+      </div>
+      <p className={`m-build-why${card.state === 'notyet' || card.state === 'blocked' ? ' bad' : ''}`} data-testid="build-why">
+        {why ?? after ?? ' '}
+        {card.all.length > 1 && !done && <button type="button" className="m-link m-all" data-testid="queue-all" disabled={act.full}
+          onClick={() => act.append(card.all, `all:${card.key}`)}>{allFlash ?? `Queue all ${card.all.length}`}</button>}
+      </p>
+    </section>
+  );
+}

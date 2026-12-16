@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import type { CityView, Order, PlayerView, ProductionOption, UnavailableOption } from '../../types';
+import { buildCards, cityNow, queueAfterStop, shortBuyWhy, shortWhy } from './cityCards';
+
+const yields = { total: { food: 6, production: 4, gold: 3, science: 2 }, sources: [], focus: 'Balanced', focus_reason: '' };
+const opt = (item: ProductionOption['item'], cost: number, turns: number, extra: Partial<ProductionOption> = {}): ProductionOption =>
+  ({ item, cost, turns, production_stored: 0, production_banked: 0, buy_cost: cost * 2, yields, ...extra }) as ProductionOption;
+const notYet = (item: UnavailableOption['item'], reason: string, cost = 80): UnavailableOption => ({ item, reason, cost, production_banked: 0 }) as UnavailableOption;
+
+function cityWith(detail: Record<string, unknown>, extra: Partial<CityView> = {}): CityView {
+  return {
+    id: 10, name: 'Bern', owner: 1, pos: { q: 0, r: 0 }, population: 3, visible: true,
+    detail: {
+      producing: null, production_queue: [], production_stored: 0, production_cost: null, turns_to_complete: null,
+      food_stored: 4, growth_threshold: 20, yields, options: [], unavailable: [], buildings: [], ...detail,
+    },
+    ...extra,
+  } as unknown as CityView;
+}
+const viewWith = (city: CityView): PlayerView => ({
+  me: 1, team: 1, turn: 12, width: 20, height: 20, finished: false,
+  players: [{ id: 1, faction: 'Switzerland', team: 1, era: 1 }],
+  cities: [city], units: [], tiles: [], research: { known: [] },
+}) as unknown as PlayerView;
+
+const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
+const settler = { kind: 'Unit', unit: 'Settler' } as const;
+const granary = { kind: 'Building', building: 'Granary' } as const;
+const swordsman = { kind: 'Unit', unit: 'Knight' } as const;
+const gold = { kind: 'Project', project: 'Gold' } as const;
+const farm = (q: number) => ({ kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }) as const;
+
+describe('city tray cards', () => {
+  const options = [
+    opt(spearman, 40, 10),
+    opt(swordsman, 70, 18, { resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' }),
+    opt(granary, 60, 15),
+    opt(farm(2), 30, 8, { improvement: { gain: {}, resource: null, repair: false } as never }),
+    opt(farm(1), 30, 8, { improvement: { gain: {}, resource: null, repair: false } as never }),
+    opt(gold, 0, 0),
+  ];
+  const unavailable = [notYet(settler, 'Settler needs population 4 (currently 3)'), notYet({ kind: 'Building', building: 'Library' }, 'Already built')];
+
+  it('leads with the advisor pick, then what can start, then what waits for supply, then what is not yet; built items are left out', () => {
+    const city = cityWith({ options, unavailable });
+    const cards = buildCards({ view: viewWith(city), city, orders: [] }, 'b:Granary');
+    expect(cards.map((c) => c.key)).toEqual(['b:Granary', 'u:Spearman', 'i:Farm:1,0', 'p:Gold', 'u:Knight', 'u:Settler']);
+    expect(cards[0]).toMatchObject({ pick: true, state: 'ready', cost: 60, turns: 15, costUnit: 'Production' });
+    expect(cards.find((c) => c.key === 'u:Knight')).toMatchObject({ state: 'blocked', why: 'Needs Iron' });
+    expect(cards.find((c) => c.key === 'u:Settler')).toMatchObject({ state: 'notyet', why: 'Needs 4 population', cost: 80 });
+    expect(cards.find((c) => c.key === 'p:Gold')).toMatchObject({ cost: null, turns: null });
+  });
+
+  it('shows one card per terrain improvement, on the nearest free tile, with every free tile behind Queue all', () => {
+    const city = cityWith({ options, unavailable });
+    const farmCard = buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.item.kind === 'Improvement')!;
+    expect(farmCard.key).toBe('i:Farm:1,0');
+    expect(farmCard.all.map((i) => (i as { tile: { q: number } }).tile.q)).toEqual([1, 2]);
+    expect(farmCard.where).toMatch(/· 2 tiles$/);
+    // A tile already queued is no longer free: the card moves on to the next, and one tile needs no Queue all.
+    const queued: Order[] = [{ type: 'SetProductionQueue', city: 10, queue: [farm(1)] }];
+    const next = buildCards({ view: viewWith(city), city, orders: queued }, null).filter((c) => c.item.kind === 'Improvement');
+    expect(next.map((c) => c.key)).toEqual(['i:Farm:2,0']);
+    expect(next[0]!.all).toEqual([]);
+  });
+
+  it('marks what is being made as active and a building already queued as a duplicate', () => {
+    const city = cityWith({ options, unavailable, producing: granary, production_cost: 60, production_stored: 12, turns_to_complete: 12 });
+    const cards = buildCards({ view: viewWith(city), city, orders: [] }, 'u:Spearman');
+    // A city already building is not led by a suggestion: the pick only marks an idle city's card (advisorBuildPick).
+    expect(cards[0]).toMatchObject({ key: 'u:Spearman', pick: true });
+    expect(cards.find((c) => c.key === 'b:Granary')).toMatchObject({ state: 'active', duplicate: true });
+  });
+});
+
+describe('the Now row and the queue', () => {
+  it('an idle city with nothing queued asks for a choice, unless it is automated', () => {
+    const city = cityWith({ options: [opt(spearman, 40, 10)] });
+    expect(cityNow({ view: viewWith(city), city, orders: [] })).toMatchObject({ item: null, choose: true, rows: [] });
+    expect(cityNow({ view: viewWith(city), city, orders: [] }, true).choose).toBe(false);
+  });
+
+  it('names what is being made with its turns, and the queue after it with each item\'s turns', () => {
+    const city = cityWith({ options: [opt(spearman, 40, 10), opt(granary, 60, 15)], producing: spearman, production_queue: [granary], production_cost: 40, production_stored: 8, turns_to_complete: 8 });
+    const now = cityNow({ view: viewWith(city), city, orders: [] });
+    expect(now).toMatchObject({ name: 'Spearman', status: '8 turns', stored: 8, cost: 40, choose: false, changed: false });
+    expect(now.rows).toEqual([expect.objectContaining({ index: 1, name: 'Granary', note: '15 turns' })]);
+  });
+
+  it('a build changed this turn reads from its own option', () => {
+    const city = cityWith({ options: [opt(spearman, 40, 10), opt(granary, 60, 15, { production_stored: 5 })], producing: spearman, production_cost: 40, turns_to_complete: 8 });
+    const now = cityNow({ view: viewWith(city), city, orders: [{ type: 'SetProduction', city: 10, item: granary }] });
+    expect(now).toMatchObject({ name: 'Granary', status: '15 turns', stored: 5, cost: 60, changed: true });
+  });
+
+  it('stopping the build moves up the next item that can start', () => {
+    const city = cityWith({ population: 1, options: [opt(spearman, 40, 10), opt(settler, 80, 20), opt(granary, 60, 15)] }, { population: 1 });
+    expect(queueAfterStop(city, [spearman, settler, granary])).toEqual([granary, settler]);
+    expect(queueAfterStop(city, [spearman])).toEqual([]);
+  });
+});
+
+describe('short reasons', () => {
+  it('puts a refusal in two to four words', () => {
+    expect(shortWhy('Settler needs population 2 (currently 1)')).toBe('Needs 2 population');
+    expect(shortWhy('The hangar is full: a city bases 2 aircraft')).toBe('Hangar full');
+    expect(shortWhy('Requires Bronze Working')).toBe('Needs Bronze Working');
+    expect(shortWhy('Requires Library', 'Build Library here first')).toBe('Needs Library');
+    expect(shortWhy('Build Walls first.')).toBe('Needs Walls');
+    expect(shortWhy('A very long sentence about something the player cannot do here')).toBe('Not available here');
+    for (const r of ['No room for the new unit in or next to the city; move a unit out of the way first', 'Walls are at maximum fortification (+50%).'])
+      expect(shortWhy(r).split(' ').length).toBeLessThanOrEqual(4);
+  });
+
+  it('says why a purchase is refused, with the Gold still needed', () => {
+    expect(shortBuyWhy('Not enough Gold: costs 120 Gold; you have 60', 120, 60)).toBe('Need 60 more Gold');
+    expect(shortBuyWhy('One purchase per city per turn; cancel the current purchase first', 40, 200)).toBe('One buy per turn');
+    expect(shortBuyWhy('World wonders cannot be bought', null, 200)).toBe('Cannot be bought');
+  });
+});
