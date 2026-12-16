@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { ResearchPage } from './pages/research/ResearchPage';
 import { UnitPage } from './pages/UnitPage';
 import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
 import type { MenuDialog } from './sheets/menuRows';
@@ -22,6 +23,7 @@ export default function MobileShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
+  const research = useGame((s) => s.techOpen);
   useActivePlayClock();
   const openTurn = useCallback(() => { useGame.getState().select(null); setMenuOpen(false); setTurnOpen(true); }, []);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
@@ -89,6 +91,8 @@ export default function MobileShell() {
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
+      {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
+      {research && <ResearchPage />}
       {menuDialog && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
       <div className="m-tools"><LegacyMapTools /></div>

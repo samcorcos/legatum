@@ -42,6 +42,14 @@ function productionCard(value?: string): HTMLElement | null {
   return null;
 }
 
+/** On the phone's Research page (mobile/pages/research/ResearchPage.tsx), a technology's card, or once it is open, its button. */
+function phoneTech(tech: string | undefined, ...buttons: string[]): HTMLElement | null {
+  const card = tech ? document.querySelector<HTMLElement>(`.m-rp .m-tc[data-tech="${tech}"]`) : null;
+  if (!card) return null;
+  for (const b of buttons) { const el = card.querySelector<HTMLElement>(`.m-tc-body ${b}`); if (el) return el; }
+  return card.querySelector<HTMLElement>('.m-tc-hd');
+}
+
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
   const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
@@ -129,10 +137,13 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'buyTile': return [...document.querySelectorAll<HTMLElement>('.city-panel button')].find((e) => /^Buy a tile/.test(e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
     case 'buyCity': return first('[data-testid="buy-city-offer"]');
-    case 'closeResearch': return first('dialog.tech-modal[open] .tree-done', 'dialog.tech-modal[open] button[aria-label="Close research"]');
+    case 'closeResearch': return first('dialog.tech-modal[open] .tree-done', 'dialog.tech-modal[open] button[aria-label="Close research"]', '.m-rp [data-testid="research-done"]');
     case 'researchQueue': return first('dialog.tech-modal[open] .tree-node.available')
-      ?? first('dialog.tech-modal[open] .tree-node.researching');
+      ?? first('dialog.tech-modal[open] .tree-node.researching') ?? first('.m-rp .m-tc.available .m-tc-hd');
     case 'queueTech': {
+      // The phone's Research page: a card opens in place first, then its + Queue (or Research, with nothing queued).
+      const page = phoneTech(target.value, '[data-queue-tech]', '[data-research-now]');
+      if (page) return page;
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       // Ring the + button, not the card: a plain click on the card replaces the research path, so a player who clicks
       // the ringed card loses the queue and the step asks again. With a mouse the ring keeps the + shown (research.css).
@@ -142,6 +153,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return node ?? null;
     }
     case 'tech': {
+      const page = phoneTech(target.value, '[data-research-now]');
+      if (page) return page;
       const modal = document.querySelector<HTMLElement>('dialog.tech-modal[open]');
       const node = [...(modal?.querySelectorAll<HTMLElement>('.tree-node') ?? [])].find((el) => el.dataset.tech === target.value);
       return node ?? null;
@@ -149,7 +162,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'default';
+export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'tech-card' | 'tech-research' | 'tech-queue' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -157,6 +170,8 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.matches('.build-card')) return 'production-card';
   if (el.closest('.m-promo')) return el.dataset.testid === 'promo-choose' ? 'promo-choose' : 'promo-perk';
   if (el.matches('[data-advisor-actions] [data-advisor-action]')) return el.dataset.advisorAction === 'more' ? 'tray-more' : 'tray-orb';
+  if (el.matches('.m-rp .m-tc-hd')) return 'tech-card';
+  if (el.closest('.m-rp .m-tc-body')) return el.matches('[data-queue-tech]') ? 'tech-queue' : 'tech-research';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
   if (el.matches('.d-faces')) return 'strip-faces';
@@ -175,6 +190,10 @@ export function stepInstruction(
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
   if (kind === 'production-card') return 'Tap the highlighted card to see the build options.';
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
+  // The phone's Research page: a card opens in place, and its buttons commit.
+  if (kind === 'tech-research') return 'Tap Research.';
+  if (kind === 'tech-queue') return 'Tap + Queue.';
+  if (kind === 'tech-card' && step.target?.kind === 'control' && step.target.name === 'queueTech') return step.instruction.replace(/^Tap \+ on (.+?) to queue it next\.$/, 'Tap $1, then + Queue.');
   // The phone shell's tray: an orb carries the short name, and what has no orb is on the unit's full card, behind More.
   if (kind === 'tray-more') return step.instruction.replace(/^Tap /, 'Tap More, then ');
   // The phone's promotion tray: a perk's card, then Choose (the picker's words are the desktop card's).

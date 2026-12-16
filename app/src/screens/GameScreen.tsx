@@ -334,7 +334,8 @@ export function GameScreen() {
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />
-      <MemoTechPanel />
+      {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
+      {!mobile && <MemoTechPanel />}
       <MemoCitiesOverview />
       <MemoGameOver />
       {!observerActive && <MemoAlarmScreen />}

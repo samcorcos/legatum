@@ -3,7 +3,7 @@ import { act } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { itemKey } from '../data';
+import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView, VeteranPerk } from '../types';
 import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
@@ -16,6 +16,7 @@ import { UnitPanel } from './UnitPanel';
 import { UnitTray } from '../mobile/trays/UnitTray';
 import { PromotionTray } from '../mobile/trays/PromotionTray';
 import { UnitPage } from '../mobile/pages/UnitPage';
+import { ResearchPage } from '../mobile/pages/research/ResearchPage';
 import { TechTree } from './TechTree';
 
 let view: PlayerView;
@@ -721,4 +722,31 @@ it("calls the tray's ranged orb Shoot and its picker's orb Promote", () => {
   expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Shoot.');
   expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
   tray.remove();
+});
+
+it('on the phone Research page, rings a technology’s card, then its Research or + Queue once it opens, then Done', () => {
+  act(() => useGame.setState({ techOpen: true }));
+  render(<ResearchPage />);
+  const [first, second] = view.research.available;
+  const step = (name: 'tech' | 'queueTech', tech: string, instruction: string) => {
+    const el = targetElement({ kind: 'control', name, value: tech });
+    return { el, says: stepInstruction({ instruction, target: { kind: 'control', name, value: tech } }, el) };
+  };
+  const pick = step('tech', first.tech, `Tap ${TECH_NAME[first.tech]}.`);
+  expect(pick.el?.classList.contains('m-tc-hd')).toBe(true);
+  expect(pick.says).toBe(`Tap ${TECH_NAME[first.tech]}.`);
+  fireEvent.click(pick.el!);
+  const research = step('tech', first.tech, `Tap ${TECH_NAME[first.tech]}.`);
+  expect(research.el?.textContent).toBe('Research');
+  expect(research.says).toBe('Tap Research.');
+  fireEvent.click(research.el!);
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetResearchQueue', techs: [first.tech] });
+  const later = step('queueTech', second.tech, `Tap + on ${TECH_NAME[second.tech]} to queue it next.`);
+  expect(later.says).toBe(`Tap ${TECH_NAME[second.tech]}, then + Queue.`);
+  fireEvent.click(later.el!);
+  const queue = step('queueTech', second.tech, `Tap + on ${TECH_NAME[second.tech]} to queue it next.`);
+  expect(queue.says).toBe('Tap + Queue.');
+  fireEvent.click(queue.el!);
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetResearchQueue', techs: [first.tech, second.tech] });
+  expect(targetElement({ kind: 'control', name: 'closeResearch' })?.dataset.testid).toBe('research-done');
 });
