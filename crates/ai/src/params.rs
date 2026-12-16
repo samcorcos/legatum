@@ -909,7 +909,7 @@ pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(88, 72, 95, 100, 52);
 /// Hard Inca base knobs (#1972; Easy/Normal keep stock knobs).
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(88, 66, 95, 100, 48);
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(90, 58, 95, 100, 48);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -968,16 +968,24 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490/#1972): preserve field units (no Gold rush-buy), fortify frontiers,
-    // avoid 2nd fronts, and match the Hard tactical/science suite without shrinking army size.
-    (Faction::Inca, "unit_preservation", 140),
+    // Hard Inca (#1490/#1972): lean Walls-backed peacetime army (v13/v18/v20), wide 6-city
+    // expansion, full opportunistic aggression (48), wall-aware targeting & permanent Food buildings.
+    (Faction::Inca, "unit_preservation", 145),
     (Faction::Inca, "veteran_value_percent", 50),
-    (Faction::Inca, "walls_near_enemy_bonus", 180),
-    (Faction::Inca, "second_front_temperament", -50),
-    (Faction::Inca, "feudalism_bias", 160),
-    (Faction::Inca, "research_science_percent", 115),
+    (Faction::Inca, "walls_near_enemy_bonus", 220),
+    (Faction::Inca, "walls_garrison", 1),
+    (Faction::Inca, "army_banker", 1),
+    (Faction::Inca, "second_front_temperament", -60),
+    (Faction::Inca, "settler_open_cities", 6),
+    (Faction::Inca, "settler_chain_priority", 1200),
+    (Faction::Inca, "settler_min_site_score", 40),
+    (Faction::Inca, "feudalism_bias", 180),
+    (Faction::Inca, "research_science_percent", 120),
+    (Faction::Inca, "research_economy_percent", 115),
     (Faction::Inca, "storm_forecast", 2),
     (Faction::Inca, "war_siege", 200),
+    (Faction::Inca, "target_wall_cost", 180),
+    (Faction::Inca, "campaign_wall_cost", 120),
     (Faction::Inca, "chain_press", 1),
     (Faction::Inca, "open_followup", 1),
     (Faction::Inca, "walled_prize", 1),
