@@ -303,6 +303,7 @@ fn a_held_shot_whose_city_was_razed_does_not_stop_a_later_relief() {
         ..
     } = fallen();
     s.player_mut(PlayerId(0)).faction = crate::Faction::Celts;
+    s.cities.get_mut(&city).unwrap().original_capital = false;
     s.cities.get_mut(&city).unwrap().population = 1;
     // P1's second city three tiles east, and a Spearman two steps from it heading home.
     let home_at = hex(8, 4);

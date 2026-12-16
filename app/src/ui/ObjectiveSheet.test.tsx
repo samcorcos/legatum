@@ -189,7 +189,7 @@ function rivalHold() {
   const city = { ...view.cities[0]!, id: 999, name: 'Sparta', owner: rival.id };
   view.cities = [city];
   rival.vp_sources = [[{ kind: 'CapitalTaken', capital: city.id }, 1],
-    [{ kind: 'CapitalSacked', capital: 1000 }, 1], [{ kind: 'EraObjective', era: 2 }, 8]];
+    [{ kind: 'EraObjective', era: 2 }, 9]];
   rival.capitals_taken = [[city.id, city.name]];
   return { view, rival, city, standing };
 }
@@ -212,7 +212,7 @@ it('distinguishes taking the last point from reducing a margin and hides unknown
   const { view, rival, city, standing } = rivalHold();
   expect(captureHoldLine(view, city)).toContain('9/10). The count would reset');
   standing.vp++;
-  rival.vp_sources.push([{ kind: 'CapitalSacked', capital: 1001 }, 1]);
+  rival.vp_sources.push([{ kind: 'EraObjective', era: 3 }, 1]);
   expect(captureHoldLine(view, city)).toContain('10/10). The count would continue');
   view.cities = [];
   expect(holdSources(view, rival.team)?.stakes[0]).toEqual({ name: 'Captured capital', vp: 1, at: undefined });

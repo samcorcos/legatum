@@ -213,7 +213,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take.',
     ratings: { aggression: 4, economy: 3, complexity: 5 },
     pairs: [
-      { strength: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: "Celts can't keep cities they capture: they sack and burn them.", priceDetail: "Celts can't keep cities they capture: they sack and burn them. A city you founded comes home intact when you retake it.", strengthIcon: 'yield-gold', priceIcon: 'city' },
+      { strength: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: 'Celts burn the cities they capture, except original capitals.', priceDetail: 'Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it.', strengthIcon: 'yield-gold', priceIcon: 'city' },
       { strength: "Barbarians don't attack the Celts.", price: `Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`, strengthIcon: 'ui-camp', priceIcon: 'yield-gold' },
       specialRow('Celts', 'unit-gaesatae'),
     ],
