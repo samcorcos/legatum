@@ -88,3 +88,21 @@ The table records verified discovery routes, including introductions outside the
 Campaigns are taught by the offer card (`Campaigns.tsx` `CampaignLaunch`), which the advisor yields to, so they have no discovery lesson.
 
 For every gameplay PR, the design and advisor reviewers must inventory affected mechanics, identify a reachable teaching situation and control, and name the evidence. Missing optional-feature coverage is a review finding just like a new mandatory decision with no instruction. Add a direct trigger test, suppression tests for unsafe/inapplicable states, and a mounted target test when a new ring selector is introduced. Do not require a player to happen to follow a rare AI plan before learning a broadly useful feature.
+
+## The phone shell (`?mobile=1`, `app/src/mobile/`)
+
+The lessons and their triggers are the same; only where the ring lands differs (`ui/Advisor.tsx::targetElement`, `stepInstruction`).
+
+| What the lesson names | Where the ring lands on the shell | Evidence |
+| --- | --- | --- |
+| Research | the research medallion (`data-advisor-target="research"`) | `app/e2e/mobile-shell.spec.ts` (turn 1 by the advisor) |
+| The turn's next decision, End turn | the foot plaque (`turn-next`, `turn-end`); an urgent prompt names the plaque's own words | `app/e2e/mobile-shell.spec.ts` |
+| A build card further along the city sheet's sideways row | the card, scrolled into view first | `app/e2e/mobile-shell.spec.ts` (a step that says "highlighted" must have its ring) |
+| Explore, Upgrade, Siege, Heal, Found City, Fortify, Skip, Ranged Attack | the tray's orb (`data-advisor-action`); the line uses the orb's own name ("Tap Explore.", "Tap Shoot.", "tap Skip turn") | `ui/AdvisorCard.test.tsx` (the idle step against the real tray) |
+| A perk in the promotion picker, while the picker is closed | the tray's Promote orb; the line reads "Tap Promote, then …" | `ui/AdvisorCard.test.tsx` |
+| Auto-fire from city, Pillage, Recon, Name unit, or any order past the tray's fourth orb | the tray's More orb; the line reads "Tap More, then …" and the unit's full card holds the control | `ui/AdvisorCard.test.tsx` |
+| A move onto a tile that holds your own unit (supporting a city) | the tray has no Move orb and a tap there selects, so the ring starts on More ("Tap More, then Move or attack, then tap Bern."), then on Move on the full card; once the map is aiming the card steps aside and the ring is on the tile ("Tap Bern.") (`shellMoveStep`). On the shell the full card offers Move even when an upgrade or Siege leads it | `ui/AdvisorCard.test.tsx`, `ui/UnitPanel.test.tsx`; not walked live |
+| Last turn's report | no ring; the line names the turn medallion as it reads ("Tap Turn 2, then Last turn's report.") | `ui/advisor.test.ts` |
+| Victory race, Diplomacy, coalition | the race pill (`data-advisor-target="race"`) | read in code; not yet walked in a test |
+
+The shell shows the advisor as one line with no title and no reason (`docs/design/phone-native/02-spec.md`, section 6): the instruction and the ring carry the lesson. Not yet walked on the shell: tile improvements, air operations and the city sheet's Automate (each is replaced by a later increment of `03-plan.md`).

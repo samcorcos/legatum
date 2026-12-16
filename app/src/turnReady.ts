@@ -1,0 +1,61 @@
+// Ending the turn: every Ready / End turn entry point (desktop turn bar, phone shell, keys) goes through these.
+import { awayPlayers } from './awayPlayers';
+import { readySelected } from './commands';
+import { feel } from './feel';
+import { canResolveToEnd, isSeatEliminated, seatSpectator, useGame, type Seat } from './store';
+import { pendingDecisions } from './turnFlow';
+
+/** Mark this browser's seat Ready. */
+export function readyAndPass() {
+  requestReady(useGame.getState().seat);
+}
+
+/** Every user-facing Ready/End Turn entry point must pass through this review gate. */
+export function requestReady(seat: Seat) {
+  const s = useGame.getState();
+  const view = s.views?.[seat];
+  if (!view || view.finished || s.busy || s.resolvingToEnd) return;
+  if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
+  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
+  // Eliminated spectators submit no orders and must never be blocked by a viewed living empire's pending decisions.
+  if (isSeatEliminated(view, spec)) {
+    if (canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) commitReady(seat);
+    return;
+  }
+  // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
+  // longer holds the turn, so it can end without them).
+  const seatOrders = s.orders[seat] ?? [];
+  const seatErrors = s.errors[seat] ?? [];
+  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || awayPlayers(s).length)) {
+    s.set({ endTurnConfirmation: { seat, view, orders: seatOrders } });
+    feel.select();
+    return;
+  }
+  commitReady(seat);
+}
+
+export function confirmEndTurn() {
+  const s = useGame.getState();
+  const review = s.endTurnConfirmation;
+  s.set({ endTurnConfirmation: null });
+  // A seat change, new turn, or edited plan needs its own review.
+  if (!review || s.views?.[review.seat] !== review.view || s.orders[review.seat] !== review.orders) return;
+  commitReady(review.seat);
+}
+
+/** End the turn for this seat now, with no review (the caller has already asked). */
+export function commitReady(seat: Seat) {
+  const s = useGame.getState();
+  const view = s.views?.[seat];
+  if (!view || view.finished || s.busy || s.resolvingToEnd) return;
+  if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
+  const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
+  if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {
+    return;
+  }
+  if (s.client?.kind === 'remote') {
+    readySelected();
+    return;
+  }
+  void readySelected(seat);
+}

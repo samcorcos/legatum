@@ -989,6 +989,7 @@ fn refine_gold_spending(
                         | Faction::Rome
                         | Faction::Aztecs
                         | Faction::Germany
+                        | Faction::Sparta
                         | Faction::Russia
                 );
                 if !is_military(unit)

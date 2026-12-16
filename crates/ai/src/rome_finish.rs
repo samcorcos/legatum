@@ -1,61 +1,23 @@
-//! Gene `rome_opening_finish`: the Roman opening march finishes its victim.
-//!
-//! The opening (`rome_opening.rs`) declares on one rival city with the first three melee
-//! units. Measured on 192 Hard games it took a city by turn 40 in 114 and eliminated the
-//! rival by turn 50 in 29: Egypt and Sparta beat it in four wars of five, units beside the
-//! city held while the tactical passes waited for a complete assault, wounded units walked
-//! home one by one so the garrison out-healed the hits, a peaceful unit passing the capital
-//! recalled the march, and after the capture the rival's other cities were unseen or left
-//! alone. This gene changes the opening's decisions, from the fogged view only:
-//!
-//! * **The victim.** The first target is the softest reachable rival, not merely the nearest:
-//!   few known cities, no Walls under way, not a people whose home defence is its strength,
-//!   then distance; it may change until the war starts. Once at war that rival is the
-//!   victim: the opening aims only at its cities, nearest open one first and a walled one
-//!   when nothing else is left, searches its land when none is in sight, refuses Peace with
-//!   it, never razes what it took from it, and runs until the victim is gone or turn 50.
-//!   Sparta can chain the opening to another open capital after an elimination.
-//! * **The strike.** Units stage two hexes out where the land is open to them, so the
-//!   declaration turn itself lands hits. Every fit melee unit that can hit the open city this
-//!   turn does, every turn. A fallen city's garrison heals 20 a turn, so it is fought only
-//!   when the turn's hits outpace that; an empty one is entered. The rest hold beside the
-//!   city, which stops it healing, and rest there instead of walking home. Veterans stay on
-//!   the campaign while the victim's open city stands (`rome_found_now.rs`).
-//! * **The supply.** The capital trains a fourth melee unit before the war and a fifth during
-//!   it, and a peaceful neighbour's units near the capital hold the garrison there without
-//!   recalling the march.
+//! Gene `rome_opening_finish`: committed opening march that finishes its victim (fogged view).
+//! Picks the softest reachable rival, targets its cities until eliminated or turn 50 (Sparta
+//! may chain to another open capital), refuses Peace while open, and keeps captured cities.
 use crate::scripted::Planner;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{AiDifficulty, Faction, Order, PlayerId, TeamId, UnitClass, data};
 
-/// The opening normally ends after this turn.
 pub(crate) const OPENING_LAST_TURN: u32 = 40;
-/// With a living victim the opening runs to this turn.
 const FINISH_LAST_TURN: u32 = 50;
-/// A hit on a standing city must leave the attacker this many HP.
 const HIT_HP_AFTER: i32 = 20;
-/// Highest death chance accepted for a hit on a standing city.
 const HIT_MAX_LOSS: u32 = 10;
-/// Highest death chance accepted in the fight for a fallen city.
 const STORM_MAX_LOSS: u32 = 25;
-/// Target score: hexes of march one extra known city of the owner is worth.
 const CITY_COUNT_HEXES: i32 = 4;
-/// Target score: hexes of march a stubborn defender is worth.
 const STUBBORN_HEXES: i32 = 12;
-/// A stubborn defender is no first victim before this turn: another rival may yet be found.
 const STUBBORN_FROM_TURN: u32 = 25;
-/// The fight for a fallen city starts only when this turn's hits forecast this much damage
-/// to its garrison (a resting garrison heals 20 a turn), or one of them is likely to kill.
 const STORM_MIN_DAMAGE: i32 = 40;
-/// The search for the victim's unseen cities looks this far around the city taken from it.
 const SEARCH_RADIUS: i32 = 10;
-/// A unit joins the search only with this many HP.
 const SEARCH_MIN_HP: i32 = 50;
-/// A unit holding at the siege this weak leaves when enemy field units close in.
 const HOLD_MIN_HP: i32 = 30;
-/// Target score: hexes of march Walls under construction are worth.
 const WALLS_UNDER_WAY_HEXES: i32 = 6;
-/// A softer target sighted before the war replaces the current one only by this margin.
 const SWITCH_MARGIN: i32 = 3;
 
 impl Planner<'_> {
@@ -108,12 +70,12 @@ impl Planner<'_> {
             && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
     }
 
-    /// Hard Rome only: even before taking a city, if every known city of the opening victim
-    /// has finished Walls (with none about to fall) and Rome has no Siege unit, end the
-    /// unwinnable opening war instead of stalling until turn 50.
+    /// Hard Rome / Hard Sparta (`sparta_rome_opening`): even before taking a city, if every known
+    /// city of the opening victim has finished Walls (with none about to fall) and we have no
+    /// Siege unit, end the unwinnable opening war instead of stalling until turn 50.
     pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {
         let v = self.view();
-        if self.faction != Faction::Rome
+        if !self.conquest_opening_faction()
             || !self.rome_finish()
             || self.decisions.rome_walled_peace == 0
             || !v.teams_at_war(v.team, against)
@@ -246,18 +208,10 @@ impl Planner<'_> {
         };
         distance
             + (known - 1).clamp(0, 3) * CITY_COUNT_HEXES
-            + if self.rome_finish_stubborn(city.owner) {
-                STUBBORN_HEXES
-            } else {
-                0
-            }
+            + i32::from(self.rome_finish_stubborn(city.owner)) * STUBBORN_HEXES
             + rome_matchup
-            + if city.walls_building {
-                WALLS_UNDER_WAY_HEXES
-            } else {
-                0
-            }
-            + if ranged_garrison { 8 } else { 0 }
+            + i32::from(city.walls_building) * WALLS_UNDER_WAY_HEXES
+            + i32::from(ranged_garrison) * 8
     }
 
     /// Pick the opening's city among `candidates` (legal, reachable rival cities; `distance`

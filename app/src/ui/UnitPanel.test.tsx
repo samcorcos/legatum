@@ -11,6 +11,9 @@ import type { PlayerView, UnitView } from '../types';
 import { unitsNeedingOrders } from '../orders';
 import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
 
+const shell = vi.hoisted(() => ({ on: false }));
+vi.mock('../mobile/flag', () => ({ mobileShellOn: () => shell.on }));
+
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -974,4 +977,21 @@ it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settl
     act(() => root.render(<UnitPanel unit={unit} view={ablated} />));
     expect(movesTip()).toContain('Forest and hills cost 2');
   }
+});
+
+it("offers Move on the phone shell's full card even when an upgrade leads (the tray has no Move orb)", async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 60 });
+  const moveButton = () => [...container.querySelectorAll('.unit-panel button')].find((b) => /^Move/.test(b.textContent ?? ''));
+  const show = () => act(() => {
+    useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false], selection: { kind: 'unit', id: unit.id } });
+    root.render(<UnitPanel unit={unit} view={view} />);
+  });
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  show();
+  expect(moveButton()).toBeUndefined();
+  shell.on = true;
+  act(() => root.render(<></>));
+  show();
+  expect(moveButton()?.textContent).toMatch(/^Move or attack/);
+  shell.on = false;
 });

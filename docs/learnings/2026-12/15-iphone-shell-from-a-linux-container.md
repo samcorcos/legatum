@@ -14,7 +14,17 @@ Found while checking the shell into the repository (`mobile/`, issue 1968).
   Chromium, though the pictures look the same. After adding an output, restore the others (`git checkout --
   app/public`) so the diff holds only the new file.
 - **An unsigned archive needs no secrets**, so the build check can run on pull requests, forks included, and
-  the job that signs can be a separate one that runs nothing from the repository. Signing an unsigned archive at
-  export with Apple's cloud-managed certificate is unproven here until the first manual run from `master`.
+  the job that signs can be a separate one that runs nothing from the repository. Signing that unsigned archive at
+  export works: `xcodebuild -exportArchive` with automatic signing, `-allowProvisioningUpdates` and an Admin App
+  Store Connect key signed it with Apple's cloud-managed certificate and uploaded it on the first manual run from
+  `master` (2026-12-16, version 0.1.0, build 202612160010). No certificate or profile was ever on the runner.
+- **The first default bundle id was a guess and was wrong** (`com.playlegatum.app`; the app is
+  `com.playlegatum.legatum`). The upload worked only through the `IOS_BUNDLE_ID` variable. Read the bundle id from
+  App Store Connect before writing it into a project.
+- **Dependabot proposed Capacitor 9 within a day** (#1984) and the build check caught it: "The Capacitor CLI
+  requires NodeJS >=24.0.0". `.github/dependabot.yml` now holds `@capacitor/*` at its major version.
+- **Apple warned on that upload that from April 2027 apps must be built with the iOS 27 SDK.** The workflow runs
+  on `macos-26` (Xcode 26.6, iOS 26.5 SDK). Before April 2027 it has to move to a runner with Xcode 27 (GitHub's
+  `xcode-27` label today), and Capacitor 8 has not been built with Xcode 27 here.
 - **The shell that existed only on the Mac was a cost.** Phone fixes merged for four days and none reached
   TestFlight, and nobody could tell from the repository which build testers had.

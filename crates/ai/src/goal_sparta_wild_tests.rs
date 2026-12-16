@@ -189,50 +189,56 @@ fn the_sparta_ai_orders_are_valid_with_retirement() {
     );
 }
 
+fn gather_orders(v: &PlayerView, diff: legatum_core::AiDifficulty) -> Vec<Order> {
+    let mut p = planner(v);
+    p.difficulty = diff;
+    p.gather_veterans();
+    p.orders
+}
+
 #[test]
 fn veterans_gather_at_an_agoge_city_in_the_window() {
-    // Three veterans stand in city 2 (no shrine); the window is open.
-    let mut v = sparta(70, 15, 17, 0, &[4, 4, 4]);
-    for u in v.units.iter_mut().filter(|u| u.level >= 4) {
-        u.pos = off(3, 10);
-    }
-    let mut p = planner(&v);
-    p.gather_veterans();
+    use legatum_core::AiDifficulty::Normal;
+    let moved = |turn, vp, levels: &[u8]| {
+        let mut v = sparta(turn, vp, 17, 0, levels);
+        for u in v.units.iter_mut().filter(|u| u.level >= 4) {
+            u.pos = off(3, 10);
+        }
+        gather_orders(&v, Normal)
+    };
+    let orders = moved(70, 15, &[4, 4, 4]);
     let agoge = off(3, 3);
     for id in [10, 11, 12] {
-        assert!(
-            p.orders.iter().any(|o| matches!(o,
-                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                    if *unit == UnitId(id) && to.distance(agoge) <= 1)),
-            "veteran {id} heads for the Agoge city: {:?}",
-            p.orders
-        );
+        assert!(orders.iter().any(|o| matches!(o,
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                if *unit == UnitId(id) && to.distance(agoge) <= 1)));
     }
-    // Outside the window (early, far from the target) nobody is called in.
-    let mut early = sparta(20, 5, 17, 0, &[4, 4, 4]);
-    for u in early.units.iter_mut().filter(|u| u.level >= 4) {
-        u.pos = off(3, 10);
-    }
-    let mut p = planner(&early);
-    p.gather_veterans();
-    assert!(p.orders.is_empty());
-    // Too few veterans to finish the goal: nothing to gather for.
-    let mut few = sparta(70, 15, 17, 0, &[4, 4]);
-    for u in few.units.iter_mut().filter(|u| u.level >= 4) {
-        u.pos = off(3, 10);
-    }
-    let mut p = planner(&few);
-    p.gather_veterans();
-    assert!(p.orders.is_empty());
-    // Veterans already in the shrine city hold there.
-    let at_home = sparta(70, 15, 17, 0, &[4, 4, 4]);
-    let mut p = planner(&at_home);
-    p.gather_veterans();
+    assert!(moved(20, 5, &[4, 4, 4]).is_empty());
+    assert!(moved(70, 15, &[4, 4]).is_empty());
+    let home = gather_orders(&sparta(70, 15, 17, 0, &[4, 4, 4]), Normal);
     assert!(
-        p.orders
-            .iter()
+        home.iter()
             .any(|o| matches!(o, Order::SkipUnit { unit } if *unit == UnitId(10)))
     );
+}
+
+#[test]
+fn gather_veterans_sort_and_limit_are_hard_only() {
+    use legatum_core::AiDifficulty::{Easy, Hard, Normal};
+    let mut v = sparta(70, 15, 17, 0, &[4, 4, 4, 4]);
+    for (i, u) in v.units.iter_mut().filter(|u| u.level >= 4).enumerate() {
+        u.pos = off(3, 10 - i as i32);
+    }
+    let ids = |os: &[Order]| -> Vec<_> {
+        os.iter()
+            .filter_map(legatum_core::rules::units::order_unit)
+            .collect()
+    };
+    let normal = gather_orders(&v, Normal);
+    assert_eq!(ids(&normal), [10, 11, 12, 13].map(UnitId));
+    let easy = crate::difficulty::lapse(normal, Easy, 1, &v, &[]);
+    assert_eq!(ids(&easy), [10, 11, 13].map(UnitId));
+    assert_eq!(ids(&gather_orders(&v, Hard)), [13, 12, 11].map(UnitId));
 }
 
 #[test]
