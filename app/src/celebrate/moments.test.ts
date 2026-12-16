@@ -1,4 +1,4 @@
-import { GREAT_WORKS } from '../data';
+import { FACTION_ADJECTIVE, GREAT_WORKS, itemName, pluralUnit } from '../data';
 import { filmUrl } from './filmManifest';
 import { worldWonderHistory } from '../wonderHistory';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -813,4 +813,47 @@ it('an accepted standalone Trade deal keeps borders and relations unchanged inst
   });
   expect(card.title).toMatch(/^Trade deal with /);
   expect(card.effect).not.toContain('enter each other');
+});
+
+describe('the Losses card (#2097)', () => {
+  const rivalOf = () => view.players.find((p) => p.team !== view.team)!;
+  const destroyed = (unit: number, unit_kind: string, at: Hex): Event => ({ type: 'UnitDestroyed', unit, owner: 0, unit_kind, at } as Event);
+  const strike = (unit: number, owner: number, at: Hex): Event => ({ type: 'Battle', attacker: 500 + unit, attacker_owner: owner, defender: { kind: 'Unit', unit, owner: 0, unit_kind: 'Tank' }, at,
+    damage_to_attacker: 0, damage_to_defender: 100, attacker_hp_after: 100, defender_hp_after: 0, ranged: true, air_strike: true, meeting: false } as unknown as Event);
+  const name = (k: string) => itemName({ kind: 'Unit', unit: k as never }, view.players.find((p) => p.id === 0)!.faction);
+
+  it('sums up the units and the city you lost and who did it, pans to the first and lists each', () => {
+    const rival = rivalOf();
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const a = { q: 4, r: 4 }, b = { q: 5, r: 4 };
+    const events = [strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, b), destroyed(32, 'Tank', b),
+      { type: 'CityCaptured', city: city.id, from: 0, to: rival.id } as Event];
+    const moments = map(events);
+    const card = moments.find((m) => m.losses)!;
+    expect(card).toMatchObject({ tier: 'major', kicker: 'Losses', loss: true, at: a, eventIndex: 1,
+      title: `Lost 2 ${pluralUnit(name('Tank'))} and ${city.name} to ${FACTION_ADJECTIVE[rival.faction]} air strikes` });
+    expect(card.title.split(' ').length).toBeLessThanOrEqual(15);
+    expect(card.losses!.map((l) => l.at)).toEqual([a, b, city.pos]);
+    // The city's own plain loss card is folded into it, and the story never queues or folds the Losses card.
+    expect(moments.some((m) => m.kicker === 'A city is lost')).toBe(false);
+    const plan = planMoments(moments);
+    expect([...plan.shown, ...plan.collapsed].some((m) => m.losses)).toBe(false);
+  });
+
+  it('never names an empire you have not met, and a loss with no battle still counts', () => {
+    const rival = rivalOf();
+    const after = structuredClone(view);
+    after.diplomacy.met = after.diplomacy.met!.filter((t) => t !== rival.team);
+    const a = { q: 4, r: 4 };
+    const [card] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a)], 0, view, after).filter((m) => m.losses);
+    expect(card.title).toBe(`Lost ${/^[aeiou]/i.test(name('Tank')) ? 'an' : 'a'} ${name('Tank')} to an air strike`);
+    expect(JSON.stringify(card)).not.toContain(FACTION_ADJECTIVE[rival.faction]);
+    const [quiet] = map([destroyed(33, 'Settler', a)]).filter((m) => m.losses);
+    expect(quiet.title).toBe(`Lost a ${name('Settler')}`);
+  });
+
+  it('is not made for a rival’s losses or a turn with none', () => {
+    expect(map([{ ...destroyed(31, 'Tank', { q: 4, r: 4 }), owner: rivalOf().id } as Event]).some((m) => m.losses)).toBe(false);
+    expect(map([]).some((m) => m.losses)).toBe(false);
+  });
 });

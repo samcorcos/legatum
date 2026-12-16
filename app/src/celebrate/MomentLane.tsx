@@ -29,6 +29,7 @@ import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
+import { LossesCard } from './LossesCard';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
 
@@ -238,7 +239,8 @@ export function CounterDelta({ counter }: { counter: Counter }) {
   return <span key={active!.id} className={`celebrate-delta ${amount < 0 ? 'cost' : ''} ${reduced ? 'reduced' : ''}`} data-celebrate-delta={counter}>{amount > 0 ? '+' : '−'}{Math.abs(amount)}</span>;
 }
 
-export function MomentLane() {
+/** `phoneShell`: the phone-native shell (`mobile/`) is on, where the Losses card is a one-line notice. */
+export function MomentLane({ phoneShell = false }: { phoneShell?: boolean } = {}) {
   const { active, deferred, reduced, collapsed, dismiss, more } = useCelebration();
   const lane = useRef<HTMLDivElement>(null);
   const card = active && active.tier !== 'minor' ? active : null;
@@ -301,6 +303,7 @@ export function MomentLane() {
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
       </article></MomentCardFilm>}
+      <LossesCard phone={phoneShell} />
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>

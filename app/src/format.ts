@@ -48,9 +48,10 @@ export const PEACE_BLOCK_PREFIX = 'at Peace: ';
 /** Core `OUTMATCHED_PREFIX`: a stronger unit of a team not at War took the tile this unit also stepped onto; the rest names it and both strengths. */
 export const OUTMATCHED_PREFIX = 'outmatched: ';
 
-export type EventCategory = 'attack' | 'combat' | 'cities' | 'movement' | 'science' | 'victory' | 'economy' | 'orders' | 'diplomacy' | 'discoveries';
+export type EventCategory = 'losses' | 'attack' | 'combat' | 'cities' | 'movement' | 'science' | 'victory' | 'economy' | 'orders' | 'diplomacy' | 'discoveries';
 
 export const CATEGORY_LABEL: Record<EventCategory, string> = {
+  losses: 'Losses',
   attack: 'Under attack',
   diplomacy: 'Diplomacy',
   discoveries: 'Discoveries',
@@ -63,7 +64,7 @@ export const CATEGORY_LABEL: Record<EventCategory, string> = {
   orders: 'Orders',
 };
 
-export const CATEGORY_ORDER: EventCategory[] = ['attack', 'diplomacy', 'victory', 'discoveries', 'combat', 'cities', 'science', 'economy', 'movement', 'orders'];
+export const CATEGORY_ORDER: EventCategory[] = ['losses', 'attack', 'diplomacy', 'victory', 'discoveries', 'combat', 'cities', 'science', 'economy', 'movement', 'orders'];
 
 export interface ReportLine {
   category: EventCategory;
@@ -999,7 +1000,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
             ? (mine(e.from) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
             : mine(e.from) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.']
           : undefined;
-        return line('combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${cityLabel}: ${reason}`, {
+        return line(mine(e.from) && !mine(e.by) ? 'losses' : 'combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${cityLabel}: ${reason}`, {
           at: e.at, players: [e.by, e.from], weight: 2,
           tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
           ...(details ? { details } : {}),
@@ -1014,7 +1015,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ...(e.camp === undefined ? [] : ['raised a warband camp near the ruins']),
       ];
       const list = took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took[took.length - 1]}` : took[0];
-      return line('combat', `${who(ctx, e.by)} ${isBarbarian(e.by) ? 'burned' : 'sacked'} ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}${list ? ` and ${list}` : ''}`, {
+      return line(mine(e.from) && !mine(e.by) ? 'losses' : 'combat', `${who(ctx, e.by)} ${isBarbarian(e.by) ? 'burned' : 'sacked'} ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${at(ctx, e.at)}${list ? ` and ${list}` : ''}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || mine(e.from) ? 2 : 1,
         tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [
@@ -1369,7 +1370,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ? `${e.unit_name} (${baseLabel.replace(/^Your /, 'your ')})`
         : baseLabel;
       const verb = e.unit_name ? 'fell' : 'was destroyed';
-      return line('combat', `${subject} ${verb} ${at(ctx, e.at)}${by}`, {
+      // Your own units lost lead the report under Losses (#2097): never only a line among the fighting.
+      return line(mine(e.owner) ? 'losses' : 'combat', `${subject} ${verb} ${at(ctx, e.at)}${by}`, {
         at: e.at,
         from: killer ? (killer.attacker_at ?? null) : null,
         players: [e.owner],
@@ -1469,7 +1471,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const text = assault
         ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}. Its counterattack was split, ${counterSplit(assault)}`
         : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from ${whom(ctx, e.from)}${bounty}`;
-      return line('combat', text, {
+      return line(mine(e.from) && !mine(e.to) ? 'losses' : 'combat', text, {
         at: ctx.cityPos(e.city),
         players: [e.from, e.to],
         weight: 2,

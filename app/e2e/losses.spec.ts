@@ -1,0 +1,58 @@
+import { test as base, expect } from '@playwright/test';
+import { createServer } from 'vite';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+// A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
+// card names what you lost; it stays until closed, and Show on map leaves the lost unit's tile clear of the card.
+const art = path.resolve('../.progress/art/losses');
+const test = base.extend<{}, { devURL: string }>({
+  devURL: [async ({}, use) => {
+    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
+    await server.listen();
+    try {
+      const address = server.httpServer!.address();
+      if (!address || typeof address === 'string') throw new Error('No Vite address');
+      await use(`http://127.0.0.1:${address.port}`);
+    } finally { await server.close(); }
+  }, { scope: 'worker' }],
+  baseURL: async ({ devURL }, use) => { await use(devURL); },
+});
+
+async function inject(page: import('@playwright/test').Page) {
+  await page.evaluate(async () => {
+    const file = '/src/test/celebrationFixture.ts';
+    const { lossesCelebrationFixture } = await import(/* @vite-ignore */ file);
+    await lossesCelebrationFixture();
+  });
+}
+
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`${width}: the Losses card stays and shows each loss on the map`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    });
+    await page.goto('/?client=wasm');
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
+    await mkdir(art, { recursive: true });
+    // The game screen loads on the first injection; the second plays the turn over a drawn map.
+    await inject(page);
+    await expect(page.locator('[data-game-map]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await inject(page);
+    const card = page.getByTestId('losses-card');
+    await expect(card).toContainText('Lost');
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${art}/${width}x${height}-01-strike.png` });
+    // No timer ends it, and Return is not its key.
+    await page.waitForTimeout(6000);
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Show on map' }).click();
+    await page.waitForTimeout(600);
+    await expect(card).toBeVisible();
+    await page.screenshot({ path: `${art}/${width}x${height}-02-shown.png` });
+    await card.getByRole('button', { name: 'Dismiss losses' }).click();
+    await expect(card).toHaveCount(0);
+  });
+}

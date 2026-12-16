@@ -216,6 +216,25 @@ export function interceptionHex(e: Extract<Event, { type: 'Battle' }>): Hex {
   return distance(from, e.at) >= 4 ? toward(one) : one;
 }
 
+const STRIKE_CRAFT: Craft[] = ['Biplane', 'Bomber', 'JetBomber', 'StealthBomber'];
+/**
+ * The aircraft a rival air strike is drawn with when its kind is not your own: the kind the report or your sightings
+ * name (core `air_contacts` from this turn's battles, then rival hangars seen at the base it flew from), else the
+ * striking empire's bomber for its era. Never a shell from nowhere: an air strike always reads as an aircraft (#2097).
+ */
+export function rivalStrikeCraft(e: Extract<Event, { type: 'Battle' }>, before: PlayerView | null, after: PlayerView): Craft {
+  const owner = e.attacker_owner;
+  const base = e.attacker_at ? (after.cities.find((c) => hexEq(c.pos, e.attacker_at!)) ?? before?.cities.find((c) => hexEq(c.pos, e.attacker_at!))) : undefined;
+  const known = (k: string | null | undefined): Craft | null => AIR_CRAFT.find((c) => c === k) ?? null;
+  const contacts = [...(after.air_contacts ?? [])].filter((c) => c.owner === owner && known(c.kind)).sort((a, b) => b.turn - a.turn);
+  const fromBase = base ? contacts.find((c) => c.city === base.id) ?? (after.air_sightings ?? []).find((s) => s.owner === owner && s.city === base.id && known(s.kind)) : undefined;
+  const latest = contacts[0] && contacts[0].turn >= after.turn - 1 ? contacts[0] : undefined;
+  const named = known(fromBase?.kind) ?? known(latest?.kind);
+  if (named) return named;
+  const era = Math.max(0, (after.players.find((p) => p.id === owner)?.era ?? 1) - 1);
+  return [...STRIKE_CRAFT].reverse().find((k) => unitEraTier(k) <= era) ?? 'Biplane';
+}
+
 /** A city's walls fire by its owner's era (0-based): arrows, then bolts, cannon and shells. */
 export function cityShotKind(era: number): ShotKind {
   return era <= 1 ? 'arrows' : era === 2 ? 'bolts' : era === 3 ? 'ball' : 'shell';
@@ -269,7 +288,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     const atCity = e.defender.kind === 'City' || after.cities.some((c) => hexEq(c.pos, e.at));
     let kind: ShotKind;
     if (city) kind = cityShotKind(eraOf(city.owner));
-    else if (id != null && aircraft.has(id)) kind = 'bombs';
+    else if ((id != null && aircraft.has(id)) || e.air_strike) kind = 'bombs';
     else if (shooter) kind = shotKindFor(shooter.kind as UnitKind, unitEraTier(shooter.kind as UnitKind), siegePropFor(before ?? after, shooter), atCity);
     else kind = cityShotKind(eraOf(e.attacker_owner));
     const n = shots.length;
@@ -285,7 +304,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
       from = { x: from.x + (to.x - from.x) / d * HEX_SIZE * 0.55, y: from.y + (to.y - from.y) / d * HEX_SIZE * 0.55 };
     }
-    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: AIR_CRAFT.find((k) => k === craftOf.get(id ?? -1)) ?? 'Bomber' as const } : {}) });
+    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)) } : {}) });
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });
@@ -312,7 +331,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     const t0 = intercepts.length * INTERCEPT_GAP_MS;
     const tMeet = t0 + INTERCEPT_APPROACH_MS;
     intercepts.push({
-      striker: asCraft(craftOf.get(strikerId), 'Bomber'), fighter: airDefence ? null : asCraft(d.unit_kind, 'Fighter'),
+      striker: asCraft(craftOf.get(strikerId), rivalStrikeCraft(e, before, after)), fighter: airDefence ? null : asCraft(d.unit_kind, 'Fighter'),
       strikerId, fighterId: d.unit, strikerFrom, base, meet, meetHex, t0, tMeet, tOut: tMeet + INTERCEPT_EXCHANGE_MS,
       strikerHit: e.damage_to_attacker > 0, fighterHit: e.damage_to_defender > 0,
       strikerDown: e.attacker_hp_after <= 0, fighterDown: !airDefence && e.defender_hp_after <= 0,
@@ -409,6 +428,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
 
   // Losses: a unit falls when the blow that killed it lands.
   const deaths: FxDeath[] = [];
+  const endMoves = volley + rounds * stepMs;
   const ghosts = new Map<number, UnitView>();
   events.forEach((e, i) => {
     // An aircraft shot down in the air falls in its interception, not as a figure toppling at its base.
@@ -418,8 +438,14 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       const b = events[j];
       if (b.type === 'Battle' && ((b.defender.kind === 'Unit' && b.defender.unit === e.unit) || attackerUnit(b.attacker) === e.unit)) { t = impact.get(j) ?? -1; break; }
     }
-    if (t < 0) return;
-    const u = before?.units.find((x) => x.id === e.unit) ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
+    const seen = before?.units.find((x) => x.id === e.unit);
+    if (t < 0) {
+      // No blow it fell to (caught in a city that fell, lost with its city): it still falls, after the moves, so no
+      // loss passes silently (#2097). An aircraft lost in its hangar is not a figure on the map; the Losses card tells it.
+      if (!seen || craftOf.has(e.unit) || AIR_CRAFT.some((k) => k === e.unit_kind)) return;
+      t = Math.max(volley, endMoves);
+    }
+    const u = seen ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
     deaths.push({ unit: u, t: t + 60, seed: 3 + i * 17 });
     ghosts.set(e.unit, u);
     firstAt(e.at, t + 60);
@@ -427,7 +453,6 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
 
   // Captures: when the taker's unit arrives in the city (else at the end of the moves).
   const captures: FxCapture[] = [];
-  const endMoves = volley + rounds * stepMs;
   for (const e of events) {
     if (e.type !== 'CityCaptured' && e.type !== 'CityRazed') continue;
     const c = cityOf(e.city);

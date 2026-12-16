@@ -111,7 +111,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export type Section = 'War' | 'Empire' | 'World';
 const SECTION: Record<EventCategory, Section | null> = {
-  attack: 'War', combat: 'War', cities: 'Empire', economy: 'Empire', science: 'Empire', orders: 'Empire',
+  losses: 'War', attack: 'War', combat: 'War', cities: 'Empire', economy: 'Empire', science: 'Empire', orders: 'Empire',
   diplomacy: 'World', victory: 'World', discoveries: 'World', movement: null,
 };
 

@@ -316,7 +316,7 @@ export function GameScreen() {
       <MemoMapCanvas />
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
-      <MemoMomentLane />
+      <MemoMomentLane phoneShell={mobile} />
       <MemoPeaceTalks />
       <MemoObjectiveSheet />
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>

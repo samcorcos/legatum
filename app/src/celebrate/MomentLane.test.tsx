@@ -303,3 +303,38 @@ describe('the tech unlock card', () => {
     dialog.remove();
   });
 });
+
+describe('the Losses card (#2097)', () => {
+  const losses = () => host.querySelector('[data-testid="losses-card"]');
+  it('stands beside the story until closed: no timer, no Return key, Show on map to the first loss', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    const events = await lossesCelebrationFixture();
+    render();
+    expect(losses()?.textContent).toMatch(/^.*Losses.*Lost /);
+    act(() => vi.advanceTimersByTime(60000)); expect(losses()).not.toBeNull();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => window.dispatchEvent(enter)); expect(losses()).not.toBeNull();
+    expect(host.querySelectorAll('.losses-list button')).toHaveLength(2);
+    click('[data-testid="losses-card"] footer .btn');
+    const first = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
+    expect(useGame.getState().focus).toMatchObject({ hex: first.at, clear: true });
+    expect(losses()).not.toBeNull();
+    click('[data-testid="losses-card"] .moment-dismiss');
+    expect(losses()).toBeNull();
+    // The report lists them under Losses too.
+    act(() => useGame.setState({ reportOpen: true }));
+    expect(host.querySelector('.report-group[data-category="losses"]')).not.toBeNull();
+  });
+
+  it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phoneShell /></CelebrationProvider></StrictMode>));
+    expect(losses()).toBeNull();
+    const toast = host.querySelector('[data-testid="losses-toast"]')!;
+    expect(toast.textContent).toContain('Lost ');
+    click('.losses-toast-open');
+    expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });
+    expect(host.querySelector('[data-testid="losses-toast"]')).toBeNull();
+  });
+});
