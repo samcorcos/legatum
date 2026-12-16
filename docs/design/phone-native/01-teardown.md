@@ -8,7 +8,7 @@ The phone game is the desktop game with overrides. The code says so:
 
 | Measure | Count |
 | --- | --- |
-| `@media (max-width: 699px)` blocks | 73, in 27 CSS files |
+| Phone media-query blocks (`max-width: 699px`: 65 in 21 files; `max-width: 700px`: 8 in 6 more) | 73, in 27 CSS files |
 | `phone*.css` override files | 11 files, 2,588 lines |
 | Components that branch on `usePhoneLayout()` | 35 |
 | Components built only for the phone game screen | 3 (`PhoneSheet`, `PhoneNextBuild`, `PhoneSoloSeats`) |

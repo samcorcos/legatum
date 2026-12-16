@@ -9,7 +9,7 @@ Every pull request in this plan is held to these. A reviewer rejects on any one.
 1. **New files only under `app/src/mobile/`.** The pull request adds no `@media` width query and no `usePhoneLayout()` call anywhere.
 2. **The import boundary is linted** (`no-restricted-imports`): `mobile/` never imports a desktop `.tsx` or a stylesheet outside `mobile/` and `brand/`.
 3. **Logic is moved, not reached for.** If a tray needs a rule that lives in a desktop component, the same pull request moves it to a pure module both sides import, with its tests.
-4. **Each pull request deletes what it replaces.** When the unit tray lands, the phone rules for `UnitPanel` and its `usePhoneLayout()` branch go in the same change. `app/src/mobile/boundary.test.ts` holds the two counters (phone media queries: 73 today; `usePhoneLayout()` components: 35 today) and fails if either goes up.
+4. **Each pull request deletes what it replaces.** When the unit tray lands, the phone rules for `UnitPanel` and its `usePhoneLayout()` branch go in the same change. `app/src/mobile/boundary.test.ts` holds the two counters (phone media queries, counting `max-width: 699px` and `max-width: 700px` together: 73 today, 65 and 8; `usePhoneLayout()` components: 35 today) and fails if either goes up.
 5. **The prototype screen is the acceptance picture.** The pull request posts its 390×664 and 320×568 shots beside the matching prototype screen. Differences are explained or fixed.
 6. **Budgets are asserted, not eyeballed:** `e2e/mobile/clear-map.spec.ts` checks the floor for every state the pull request touches, and that each state has at most one filled action.
 7. **Tokens only.** A colour that is not a `tokens.css` value fails review. No brass, no gradient on chrome.

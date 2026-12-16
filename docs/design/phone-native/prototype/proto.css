@@ -135,6 +135,8 @@ b,.num{font-weight:700;font-variant-numeric:lining-nums tabular-nums}
 .nav h1{font:600 26px/1 var(--display);flex:1;white-space:nowrap}
 .nav .side{font-size:13px;color:var(--ink-2);white-space:nowrap}
 .body{flex:1;overflow:hidden;padding:0 16px;position:relative}
+/* A page whose content can be longer than the screen scrolls inside its body (Settings at 320×568). */
+.body.scroll{overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px;min-height:0}
 .dock{flex:none;padding:10px 16px 14px;border-top:1px solid var(--rule);display:flex;gap:8px;align-items:center;background:var(--panel)}
 .dock .btn{flex:1}
 .kick{font-size:12px;font-weight:600;color:var(--accent)}
