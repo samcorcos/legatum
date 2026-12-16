@@ -83,7 +83,7 @@ Strategic resources are coins down the left edge under the treasury, one per res
 ### Command cluster [`hud`, `hud-end`]
 - **Turn medallion** (bottom left): the turn number, with the count of pending decisions as an accent badge. Tap: This turn sheet.
 - **Next plaque** (bottom right, ink): the portrait of what needs you and its name, `Next / Field Cannon`. Tap: selects it and centres the map. When nothing is left it reads `End turn` and one tap ends the turn.
-- Ending with decisions pending is `End turn anyway` in the This turn sheet: first tap arms it (`Tap again to end`, accent, disarms after 4 s; online it reads `Ready anyway`), second tap ends. No dialog.
+- Ending with decisions pending is `End turn anyway` in the This turn sheet: first tap arms it (`Tap again to end turn`, accent, disarms after 4 s; online it reads `Ready anyway`, then `Tap again to be ready`), second tap ends. No dialog.
 - Online: the plaque reads `Ready`, and the medallion badge counts players still planning.
 
 ### Map tools [`hud-end`]

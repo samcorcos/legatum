@@ -2064,7 +2064,8 @@ export function plainOrderError(message: string): string {
 /** Core's population gate, in plain words: "it needs 2 population and the city has 1". */
 const plainBlocker = (reason: string) => reason
   .replace(/^(?:\w[\w ]*? needs|Requires) population (\d+) \(currently (\d+)\)$/, 'it needs $1 population and the city has $2')
-  .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+  .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
+  .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
 /**
  * Core reports a city's production changes it didn't choose as OrderFailed: "Hymnal can no longer

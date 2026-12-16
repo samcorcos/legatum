@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReportLine } from '../../format';
 import type { PendingDecision } from '../../turnFlow';
 import type { PlayerView } from '../../types';
-import { decisionRows, reportSections, short, where } from './turnRows';
+import { decisionRows, newPlace, reportSections, short, where } from './turnRows';
 
 const view = {
   me: 1, team: 1, turn: 12,
@@ -44,6 +44,25 @@ describe('This turn rows', () => {
     expect(rows[6]).toMatchObject({ rest: 'offers Open Borders', sub: 'Reply by turn 14' });
     // Every row is short: the subject and the rest make at most six words.
     for (const r of rows) expect(`${r.subject} ${r.rest ?? ''}`.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
+  });
+
+  it('gives a unit that can be promoted and needs orders one row, which opens the promotion', () => {
+    const decisions = [
+      { kind: 'unit', id: 5, label: 'Scout #5' },
+      { kind: 'research', label: 'Choose research' },
+      { kind: 'promotion', id: 5, label: 'Promote Scout' },
+    ] as PendingDecision[];
+    const rows = decisionRows(view, decisions, []);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ subject: 'Scout', rest: 'can be promoted · needs orders', decision: 2 });
+    expect(rows[0].decision).toBe(1);
+  });
+
+  it('leaves out a place the sentence already names', () => {
+    expect(newPlace('Lucerne completed Granary', 'In Lucerne')).toBeNull();
+    expect(newPlace('Solothurn gave up a tile 2 tiles SE of Solothurn', '2 tiles SE of Solothurn')).toBeNull();
+    expect(newPlace('Your Scout found a camp', '3 tiles W of Bern')).toBe('3 tiles W of Bern');
+    expect(newPlace('anything', null)).toBeNull();
   });
 
   it('groups the report into War, Empire and World, worst news first, movement left out', () => {

@@ -24,6 +24,8 @@ export interface Row {
   rest?: string;
   /** The second line: where, or the one fact that matters. */
   sub?: string;
+  /** Which pending decision a tap opens (rows for one unit are merged). */
+  decision: number;
 }
 
 /** "In Bern", "2 tiles NE of Bern", or null far from any known city. */
@@ -39,8 +41,23 @@ const TREATY: Record<string, string> = { Peace: 'Peace', Alliance: 'an Alliance'
 
 /** One row per pending decision, in the turn's own order (a city under attack first). */
 export function decisionRows(view: PlayerView, decisions: readonly PendingDecision[], alarms: readonly CityAlarm[]): Row[] {
+  const rows: Row[] = [];
+  // A unit that can be promoted and still needs orders is one row, counted once.
+  const plain = (d: PendingDecision) => d.kind === 'unit' && !d.issue && !d.released && !d.healed;
+  const promotable = new Set(decisions.flatMap((d) => (d.kind === 'promotion' ? [d.id] : [])));
+  const idle = new Set(decisions.flatMap((d) => (plain(d) && 'id' in d ? [d.id] : [])));
+  decisions.forEach((d, i) => {
+    if (plain(d) && 'id' in d && promotable.has(d.id)) return;
+    const row = { ...decisionRow(view, d, i, alarms), decision: i };
+    if (d.kind === 'promotion' && idle.has(d.id)) row.rest = `${row.rest} · needs orders`;
+    rows.push(row);
+  });
+  return rows;
+}
+
+function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: readonly CityAlarm[]): Omit<Row, 'decision'> {
   const f = faction(view);
-  return decisions.map((d, i): Row => {
+  {
     const key = `${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : i}`;
     switch (d.kind) {
       case 'siege': {
@@ -50,7 +67,7 @@ export function decisionRows(view: PlayerView, decisions: readonly PendingDecisi
       }
       case 'treasury': {
         const kind = view.economy.bankruptcy?.disband?.kind;
-        return { key, alarm: true, icon: 'ui-alert', subject: 'Treasury runs dry', sub: `Lose ${kind ? itemName({ kind: 'Unit', unit: kind }, f) : 'a unit'} next turn` };
+        return { key, alarm: true, icon: 'ui-alert', subject: 'Out of Gold', rest: 'next turn', sub: `You lose a ${kind ? itemName({ kind: 'Unit', unit: kind }, f) : 'unit'}` };
       }
       case 'unit': case 'air': case 'promotion': {
         const unit = view.units.find((u) => u.id === d.id) ?? view.aircraft?.find((a) => a.id === d.id);
@@ -77,17 +94,17 @@ export function decisionRows(view: PlayerView, decisions: readonly PendingDecisi
         const waste = city?.detail?.idle_production_waste;
         return { key, icon: 'city', subject: name, rest: 'has nothing to build', sub: waste ? `${waste} Production wasted next turn` : 'Choose what it builds' };
       }
-      case 'research': return { key, icon: 'yield-science', subject: 'Research', rest: 'needs a choice', sub: 'The queue is empty' };
-      case 'freeTechs': return { key, icon: 'yield-science', subject: d.label, sub: 'A rival shared its learning' };
+      case 'research': return { key, icon: 'yield-science', subject: 'Research', rest: 'needs a choice', sub: 'Choose what to research' };
+      case 'freeTechs': return { key, icon: 'yield-science', subject: d.label, sub: 'A rival shared a technology' };
       case 'goal': return { key, icon: 'vp', subject: d.title, sub: d.line };
       case 'diplomacy': {
         const call = view.diplomacy?.calls?.find((c) => c.id === d.id);
-        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: 'calls you to war', sub: `On ${teamName(view, call.target)} · reply by turn ${call.respond_by}` };
+        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: 'calls you to war', sub: `Against ${teamName(view, call.target)} · reply by turn ${call.respond_by}` };
         const offer = view.diplomacy?.proposals.find((p) => p.id === d.id);
         return { key, icon: 'treaty-offer', subject: teamName(view, d.team), rest: `offers ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Reply by turn ${offer.respond_by}` : undefined };
       }
     }
-  });
+  }
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -107,6 +124,14 @@ export function short(line: ReportLine): ReportLine {
   return { ...line, text: line.text.slice(0, cut + 1), details: [line.text.slice(cut + 2), ...line.details] };
 }
 
+/** A row's place, unless its sentence already names that place or its city ("Lucerne completed Granary" needs no
+ * "In Lucerne" under it). */
+export function newPlace(text: string, place: string | null): string | null {
+  if (!place) return null;
+  const city = place.startsWith('In ') ? place.slice(3) : place.slice(place.lastIndexOf(' of ') + 4);
+  return text.includes(place) || (city && text.includes(city)) ? null : place;
+}
+
 export interface ReportRow { line: ReportLine; icon: string; tone: Tone; where: string | null }
 
 /** The report's lines in three sections, most important first; movement stays out unless asked for. */
@@ -117,6 +142,6 @@ export function reportSections(view: Pick<PlayerView, 'cities'>, lines: readonly
     rows: lines
       .filter((l) => (SECTION[l.category] ?? (withMovement ? 'World' : null)) === section)
       .sort((a, b) => b.weight - a.weight || (a.tone === 'bad' ? -1 : 0) - (b.tone === 'bad' ? -1 : 0))
-      .map((line) => ({ line: short(line), icon: line.icon ?? CATEGORY_ICON[line.category], tone: line.tone, where: where(view, line.at) })),
+      .map((line) => ({ line: short(line), icon: line.icon ?? CATEGORY_ICON[line.category], tone: line.tone, where: newPlace(line.text, where(view, line.at)) })),
   })).filter((s) => s.rows.length);
 }

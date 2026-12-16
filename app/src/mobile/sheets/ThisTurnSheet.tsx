@@ -35,14 +35,14 @@ function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: st
   return (
     <li className={`m-rrow ${line.tone}`} data-tone={line.tone}>
       <Tag className="m-row" {...(Tag === 'button' ? { type: 'button', 'aria-expanded': more ? open : undefined } : {})}
-        onClick={() => { if (more && !open) { setOpen(true); return; } onGo(); }}>
+        onClick={() => { if (more) { setOpen(!open); return; } onGo(); }}>
         <span className={`m-row-art m-emblem ${line.tone}`}><Glyph name={icon} size={22} /></span>
         <span className="m-row-text">
           <span className="m-row-line">{lineSegments(line).map((p, k) => p.tone ? <b key={k} className={p.tone === 'good' ? 'm-pos' : p.tone === 'bad' ? 'm-neg' : undefined}>{p.text}</b>
             : p.literal ? <span key={k}>{p.text}</span> : <span key={k}><Amounts text={p.text} /></span>)}</span>
-          {(place || goes) && <small>{place ?? ''}{place && goes && !open ? ' · ' : ''}{goes && !open ? (line.at ? 'Show on map' : 'Show') : ''}</small>}
+          {place && <small>{place}</small>}
         </span>
-        {more && !open ? <span className="m-row-more" aria-hidden="true">+</span> : goes ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : null}
+        {more ? <span className="m-row-more" aria-hidden="true">{open ? '−' : '+'}</span> : goes ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : null}
       </Tag>
       {open && <div className="m-row-details">
         {line.details.map((d, k) => <p key={k}><Amounts text={d} /></p>)}
@@ -92,7 +92,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const solo = !remote && humans.length === 1;
   const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null }); onClose(); };
   const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
-  const go = (i: number) => { const d = decisions[i]; if (!d) return; close(); useGame.getState().openDecision(d); feel.select(); };
+  const go = (i: number) => { const d = decisions[rows[i]?.decision ?? -1]; if (!d) return; close(); useGame.getState().openDecision(d); feel.select(); };
 
   // Report: your team's news first; everyone's is one tap away.
   const filter: ReportFilter = everyone ? 'all' : 'team';
@@ -100,7 +100,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const lines = filterLines(allLines, filter, ctx);
   const sections = reportSections(view, lines);
   const othersCount = everyone ? 0 : filterLines(allLines, 'all', ctx).filter((l) => l.category !== 'movement').length - lines.filter((l) => l.category !== 'movement').length;
-  const counts = latest ? toneCounts(filterLines(latest.lines[seat] ?? [], 'team', ctx).filter((l) => l.category !== 'movement')) : null;
+  const bad = latest ? toneCounts(filterLines(latest.lines[seat] ?? [], 'team', ctx).filter((l) => l.category !== 'movement')).bad : 0;
   const index = report ? history.findIndex((r) => r.turn === report.turn) : -1;
   const older = index > 0 ? history[index - 1] : null;
   const newer = index >= 0 && index < history.length - 1 ? history[index + 1] : null;
@@ -139,7 +139,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
         onClick={() => {
           if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
           close(); commitReady(seat); feel.commit();
-        }}>{armed ? 'Tap again to end' : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+        }}>{armed ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
       <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
@@ -149,7 +149,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
     ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
-  const needLabel = decisions.length ? `${decisions.length} need${decisions.length === 1 ? 's' : ''} you` : 'All done';
+  const needLabel = rows.length ? `${rows.length} need${rows.length === 1 ? 's' : ''} you` : 'All done';
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>
     <div className="m-dim" aria-hidden="true" onClick={close} />
@@ -161,19 +161,18 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
         <span className="m-grow" />
         <button type="button" className="m-x" aria-label="Close This turn" onClick={close}><Icon name="ui-cross" size={16} /></button>
       </header>
-      <div className="m-seg" role="tablist" aria-label="This turn">
+      {latest && <div className="m-seg" role="tablist" aria-label="This turn">
         <button type="button" role="tab" aria-selected={!reportTab} className={!reportTab ? 'on' : ''} onClick={() => tab(false)}>
           {needLabel}
         </button>
-        <button type="button" role="tab" aria-selected={reportTab} className={reportTab ? 'on' : ''} disabled={!latest} onClick={() => tab(true)}
-          title={latest ? undefined : 'No report yet: one appears when this turn ends'}>
-          Last turn's report
-          {counts && counts.bad > 0 && <i className="m-count bad">{counts.bad}</i>}
-          {counts && counts.good > 0 && <i className="m-count good">{counts.good}</i>}
+        <button type="button" role="tab" aria-selected={reportTab} className={reportTab ? 'on' : ''} onClick={() => tab(true)}
+          aria-label={bad ? `Last turn's report, ${bad} bad ${bad === 1 ? 'event' : 'events'}` : "Last turn's report"}>
+          Last turn{bad > 0 && <i className="m-count bad" aria-hidden="true">{bad}</i>}
         </button>
-      </div>
+      </div>}
 
       {!reportTab && <div className="m-sheet-body">
+        {!latest && rows.length > 0 && <h3 className="m-sec" data-testid="need-count">{needLabel}</h3>}
         {rows.length === 0 && <p className="m-empty">Nothing needs you this turn.</p>}
         {rows.length > 0 && <ul className="m-rows" aria-label="Still needs you">
           {rows.map((r, i) => <li key={r.key}>
@@ -198,13 +197,13 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
         {extras}
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
-            <span className="m-row-art m-emblem"><Icon name="mark-skip" size={18} /></span>
+            <span className="m-row-art m-emblem"><Icon name="ui-check" size={18} /></span>
             <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
-              <small>{ordersOpen ? 'Tap × to cancel one' : 'Carried out when the turn ends'}</small></span>
+              <small>{ordersOpen ? 'Tap × to cancel an order' : 'Carried out when the turn ends'}</small></span>
             <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
           </button>
           {ordersOpen && <ul className="m-order-list">
-            {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: auto-explore</span>
+            {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
             {seatOrders.map((o, i) => { const text = describeOrder(o, view); return <li key={i}><span><Amounts text={text} /></span>
@@ -214,11 +213,11 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
       </div>}
 
       {reportTab && report && <div className="m-sheet-body" data-report-turn={report.turn} aria-label="Turn report">
-        <div className="m-stepper" role="group" aria-label="Turn">
+        {history.length > 1 && <div className="m-stepper" role="group" aria-label="Turn">
           <button type="button" className="m-x" disabled={!older} aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} onClick={() => stepReport(-1)}><Icon name="ui-chevron-down" size={16} className="m-chev-l" /></button>
           <b>Turn {report.turn} · {calendarLabel(report.turn)}</b>
           <button type="button" className="m-x" disabled={!newer} aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} onClick={() => stepReport(1)}><Icon name="ui-chevron-down" size={16} className="m-chev" /></button>
-        </div>
+        </div>}
         {sections.length === 0 && <p className="m-empty">{everyone ? `Nothing happened on turn ${report.turn}.` : `Nothing happened to your empire on turn ${report.turn}.`}</p>}
         {sections.map((s) => <section key={s.section} className="m-rsec">
           <h3 className={`m-sec${s.section === 'War' ? ' war' : ''}`}>{s.section}</h3>

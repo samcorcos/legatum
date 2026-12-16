@@ -183,3 +183,16 @@ div.m-row { cursor: default; }
 .m-stepper .m-x:disabled { color: var(--rule-2); }
 .m-emblem .rm-numeral { font: 600 15px/1 var(--display); }
 .m-emblem .rm-wonder { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.m-stepper .m-x:disabled svg { color: inherit; }
+
+/* The orders given: one line per order, its × at the right in a 44 px target, text in line with the row text above. */
+.m-order-list { list-style: none; margin: 0 0 6px; padding: 0 0 0 50px; }
+.m-order-list li { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13.5px; color: var(--ink); }
+.m-order-list li + li { border-top: 1px solid var(--rule); }
+.m-order-list li > span { flex: 1 1 auto; min-width: 0; }
+.m-order-list .m-x { flex: none; margin: 0; }
+
+/* Bridged rows (goal, campaign, online seats) sit in the sheet's list rhythm until their own rows land. */
+.m-legacy-extras { margin: 4px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+.m-legacy-extras ul { list-style: none; margin: 0; padding: 0; }
+.m-legacy-extras button { min-height: 44px; }

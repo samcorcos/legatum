@@ -38,7 +38,9 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     const rows = sheet.locator('.m-rows .m-row');
     const n = await rows.count();
     expect(n).toBeGreaterThan(0);
-    await expect(sheet.getByRole('tab', { name: new RegExp(`^${n} needs? you`) })).toHaveAttribute('aria-selected', 'true');
+    // Turn 1 has no report yet, so there is no tab for one (a dead tab looks live on a phone): the count is a heading.
+    await expect(page.locator('.m-seg')).toHaveCount(0);
+    await expect(sheet.getByTestId('need-count')).toHaveText(new RegExp(`^${n} needs? you$`));
     // Every row is one 44 px or taller tap target with a picture and a bold subject, and nothing spills sideways.
     for (let i = 0; i < n; i++) {
       const box = (await rows.nth(i).boundingBox())!;
@@ -62,7 +64,7 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     await page.locator('.m-turn').tap();
     const anyway = sheet.getByTestId('phone-end-anyway');
     await anyway.tap();
-    await expect(anyway).toHaveText('Tap again to end');
+    await expect(anyway).toHaveText('Tap again to end turn');
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await turn(page)).toBe(1);
     await anyway.tap();
@@ -72,9 +74,13 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     // Last turn's report: the second view of the same sheet, with the turn stepper and its rows.
     await expect(page.locator('.m-turn')).toBeVisible({ timeout: 30_000 });
     await page.locator('.m-turn').tap();
+    // Each side of the two-way control fits its own half, at both sizes.
+    expect(await page.locator('.m-seg button').evaluateAll((bs) => bs.every((b) => b.scrollWidth <= b.clientWidth))).toBe(true);
     await sheet.getByRole('tab', { name: /^Last turn's report/ }).tap();
     await expect(sheet).toHaveAttribute('data-tab', 'report');
-    await expect(sheet.getByRole('group', { name: 'Turn' })).toContainText('Turn 1');
+    await expect(sheet.locator('[data-report-turn="1"]')).toBeVisible();
+    // One report so far: no stepper to step through.
+    await expect(sheet.getByRole('group', { name: 'Turn' })).toHaveCount(0);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await sheet.getByRole('tab', { name: /needs? you|All done/ }).tap();
     await expect(sheet).toHaveAttribute('data-tab', 'need');
