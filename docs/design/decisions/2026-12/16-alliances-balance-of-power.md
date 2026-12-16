@@ -26,7 +26,18 @@
 
 **Measured on recorded games only (maintainer, 2026-12-16):** the diplomacy system is measured on real recorded games, with the sample updated as more games are played. Synthetic runaways (an AI seat given a head start in a test) were proposed and rejected: "the synthetic games are so manufactured, and we should have enough of a sample size that we can use real games to show runaway leaders." The upload ledger held 5,913 games on that date, about 720 of them finished and 719 abandoned.
 
-**Not decided yet:** the metric the system is tuned against. The maintainer agreed the shape (2026-12-16): the number to climb on is dead time, the turns played after the outcome is settled, with "was the leader still beatable by two or three rivals combined when they acted" as the test of whether alliances acted in time. What counts as settled is not defined yet; it is to be found from recorded games and simulations, not assumed. Faction win-rate spread is not the measure; faction balance stays with drawbacks and identity (pillar 8).
+**The measure (adopted by the maintainer, 2026-12-16).** Three target metrics, all computed from uploaded games' per-turn telemetry and recomputed as more games are played. Baselines are from 298 uploaded games with a human seat (`docs/learnings/2026-12/16-diplomacy-baseline-from-uploaded-games.md`).
+
+| Metric | What it measures | Baseline | Direction |
+| --- | --- | --- | --- |
+| War scale | Of human empires that start facing two, or three or more, enemy teams: the share that lose a city (net) in the next 30 turns, and their cities after against before | 9% and 8% lose a city; cities 1.31x and 1.26x. AI defenders: 35% and 53%; 0.97x and 0.83x | Human rows move toward the AI rows |
+| Favourite conversion | How often the first team to be the 0.5 favourite for 10 turns goes on to win, human against AI | Human 82%, AI 16% | The gap narrows from the human side |
+| Second-enemy lag | Turns from becoming that favourite to facing two or more enemy teams | Median about 75 turns; within 20 turns for about a fifth | Well under 75 |
+
+- **Dead time is the outcome to watch**, not a target of its own: turns played after the eventual winner stays at 0.8 or above. Baseline: 40 turns at the median when a human won, 0 when an AI won, 20 in Hard-only sims.
+- **Limits a candidate may not breach:** wins handed to a runner-up who did not earn them, longer games, more early deaths among the weakest empires, a worse faction spread, the saved human games failing.
+- **Not set yet:** numeric goals for each metric. They wait for the baseline on the full set of uploaded games (about 1,440 finished and abandoned; 298 were on disk), and for a count of fought wars, which telemetry cannot give.
+- Faction win-rate spread is not a measure of this system; faction balance stays with drawbacks and identity (pillar 8).
 
 **Supersedes:** the pillar 8 objection in the 2026-12-16 design review on #2042. The review's evidence stands: more wars and Alliances against the leader did not change who won (`docs/learnings/2026-12/02-vp-hold-contain-coalition-paired.md`, `docs/sim-results/2026-12-05-coalition-pact.md`).
 
