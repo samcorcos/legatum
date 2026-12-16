@@ -67,7 +67,7 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       }
       case 'treasury': {
         const kind = view.economy.bankruptcy?.disband?.kind;
-        return { key, alarm: true, icon: 'ui-alert', subject: 'Out of Gold', rest: 'next turn', sub: `You lose a ${kind ? itemName({ kind: 'Unit', unit: kind }, f) : 'unit'}` };
+        return { key, alarm: true, icon: 'ui-alert', subject: 'Out of Gold', rest: 'next turn', sub: `You lose one ${kind ? itemName({ kind: 'Unit', unit: kind }, f) : 'unit'}` };
       }
       case 'unit': case 'air': case 'promotion': {
         const unit = view.units.find((u) => u.id === d.id) ?? view.aircraft?.find((a) => a.id === d.id);
