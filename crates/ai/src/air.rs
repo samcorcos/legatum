@@ -771,7 +771,23 @@ pub(crate) fn production_value_with_offense(
         kind if data::is_bomber(kind) && any_own_war_in_reach => 2100,
         kind if data::is_bomber(kind) && peace_reserve => 1600,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
-        // short reach, below a Bomber.
+        // short reach, below a Bomber. For no-Gold empires (Inca under Mit'a), Biplane -> Bomber
+        // upgrade costs 0 Gold once Air Power lands, so pre-building Biplanes in any hangar city
+        // while researching toward Air Power builds the Bomber fleet on turn 1 of Air Power.
+        UnitKind::Biplane
+            if bomber_offense
+                && legatum_core::data::no_gold_rules(
+                    view.rule_experiments.faction_rules_off,
+                    view.faction_of(me),
+                )
+                && !view
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::AirPower)
+                && own(UnitKind::Biplane) < cities.clamp(1, 4) =>
+        {
+            1800
+        }
         UnitKind::Biplane if war_in_reach => 1200,
         kind if data::is_fighter(kind) && own_bombers > own_fighters => 900,
         _ => 0,
