@@ -173,7 +173,7 @@ it('says "+1 VP available" beside your VP only while an Age card can be paid, an
   const mine = view.standings.find((s) => s.team === view.team)!;
   act(() => useGame.setState({ views: [view] }));
   const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
-  expect(chip.textContent).toBe(`${mine.vp} of ${mine.target} VP+1 VP available`);
+  expect(chip.textContent).toBe(`+1${mine.vp} of ${mine.target} VP+1 VP available`);
   expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. +1 VP available: pay the Tribute (1 VP).`);
   useAgePay.setState({ era: null });
   act(() => chip.click());
@@ -188,6 +188,9 @@ it('adds a one-time faction act to the VP available and opens the bigger reward 
   const view = withWorldAges(structuredClone(useGame.getState().views![0]));
   view.players.find((p) => p.id === view.me)!.faction = 'Russia';
   view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 22, improvements: 22, strategic_deposits: 0, blocker: null } };
+  // Scorched Earth counts only once its 2 VP would win.
+  const mine = view.standings.find((s) => s.team === view.team)!;
+  mine.vp = mine.target - 2;
   act(() => useGame.setState({ views: [view], goalDialog: null }));
   act(() => root.render(<TopBar />));
   const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;

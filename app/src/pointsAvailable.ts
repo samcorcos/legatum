@@ -1,10 +1,13 @@
-// The VP you can score this turn with one click each: the best Age card you can pay (one a turn, core
-// `rules::actions::ONE_AGE_CARD_A_TURN`) and a one-time faction act that scores at once (Scorched Earth, the New
-// Fire, Share the Learning). The top bar's chip, the end-turn check and the advisor all read this (issue 2107).
-import { ageCards, pendingAgePayment, readyCard, type AgeCard } from './ageCards';
+// The VP you can score this turn with one click each: the recommended Age card when it scores as this turn resolves
+// (one a turn, core `rules::actions::ONE_AGE_CARD_A_TURN`) and a one-time faction act that scores at once (Scorched
+// Earth, the New Fire, Share the Learning). The top bar's chip, the end-turn check and the advisor all read this, and
+// `recommendedCard` is the one choice of Age card behind all three (issue 2107).
+import { ageCards, pendingAgePayment, tributeFoodPerTurn, type AgeCard } from './ageCards';
+import { advisorOrders } from './automation';
 import { factionGoalVp } from './data';
 import { BROADCAST_OFFER_SLACK, closeToVictory, goalDecisionText } from './goalDecision';
 import { pendingAction } from './goalActions';
+import { treatiseTurns } from './ui/eraResearch';
 import type { Order, OrderError, PlayerView } from './types';
 
 /** A faction act that scores its VP the turn it resolves (kept for good). Goals that count toward VP are left out. */
@@ -23,18 +26,47 @@ export interface PointsAvailable {
   moreCards: number;
 }
 
-/** Share the Learning hands every rival free technologies, so it counts only once its VP would win: the window the
- *  turn's offer, the advisor and the Hard plan use. */
+/**
+ * Turns until paying this card scores: 1 when it scores as this turn resolves, null when it would never fill. A Gold,
+ * Veterans, Supply or People price scores at once. A Treatise takes the stored Science and then all research
+ * (`eraResearch.ts::treatiseTurns`); a Food Tribute takes the cities' surplus Food each turn (rules 136).
+ */
+export function turnsToScore(view: PlayerView, card: AgeCard): number | null {
+  const p = card.price;
+  if (p?.price === 'Science') return treatiseTurns(card.current, p.amount, view.economy.science_per_turn.total);
+  if (p?.price === 'Food') {
+    const perTurn = tributeFoodPerTurn(view);
+    return perTurn > 0 ? Math.max(1, Math.ceil(p.amount / perTurn)) : null;
+  }
+  return 1;
+}
+
+/** The Age a Pay order names (core `Action::PayAgeCard`), or null for any other order. */
+const payEra = (o: Order): number | null => (o.type === 'Action' && o.action.action === 'PayAgeCard' ? o.action.era : null);
+
+/**
+ * The one Age card to pay, for the top bar's chip, the end-turn check and the advisor alike: the card the Hard plan
+ * pays this turn, else the oldest ready card that scores this turn, else the oldest ready card. Null when none is ready.
+ */
+export function recommendedCard(view: PlayerView, cards: readonly AgeCard[], plan: readonly Order[] | null = advisorOrders(view)): AgeCard | null {
+  const ready = cards.filter((c) => c.status === 'ready').sort((a, b) => a.era - b.era);
+  const planned = (plan ?? []).map(payEra).find((era) => era !== null) ?? null;
+  return ready.find((c) => c.era === planned) ?? ready.find((c) => turnsToScore(view, c) === 1) ?? ready[0] ?? null;
+}
+
+/** Scorched Earth destroys your improvements and Share the Learning hands every rival free technologies, so each counts
+ *  only once its VP would win: the window the turn's offer, the advisor and the Hard plan use (`goalDecision.ts`). */
 function instantGoal(view: PlayerView, orders: readonly Order[], vp: number): InstantGoal | null {
   const a = view.actions;
-  const kind: InstantGoal | null = a?.scorched_earth && !a.scorched_earth.blocker ? 'ScorchedEarth'
+  const kind: InstantGoal | null = a?.scorched_earth && !a.scorched_earth.blocker && closeToVictory(view, vp, BROADCAST_OFFER_SLACK) ? 'ScorchedEarth'
     : a?.swarm && !a.swarm.blocker ? 'Swarm'
       : a?.broadcast && !a.broadcast.blocker && closeToVictory(view, vp, BROADCAST_OFFER_SLACK) ? 'Broadcast' : null;
   return kind && !pendingAction(orders, kind) ? kind : null;
 }
 
-/** The points you can still order this turn; empty once each is ordered, and for a finished game or a fallen empire. */
-export function pointsAvailable(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []): PointsAvailable {
+/** The points you can still order this turn; empty once each is ordered, and for a finished game or a fallen empire.
+ *  `plan` is the Hard plan for this view (read from the loaded engine by default). */
+export function pointsAvailable(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = [], plan?: readonly Order[] | null): PointsAvailable {
   const none: PointsAvailable = { vp: 0, sources: [], moreCards: 0 };
   const me = view.players.find((p) => p.id === view.me);
   if (view.finished || !me?.alive) return none;
@@ -43,10 +75,11 @@ export function pointsAvailable(view: PlayerView, orders: readonly Order[] = [],
   let moreCards = 0;
   if (!pendingAgePayment(orders, errors)) {
     const cards = ageCards(view, orders, errors);
-    const card = readyCard(cards);
-    if (card) {
+    const card = recommendedCard(view, cards, plan === undefined ? advisorOrders(view) : plan);
+    // "Available" means this turn: a Treatise or Food Tribute the stores cannot cover yet scores turns later.
+    if (card && turnsToScore(view, card) === 1) {
       sources.push({ kind: 'age', vp: card.vp, card, title: `Pay the ${card.name}` });
-      moreCards = cards.filter((c) => c.status === 'ready').length - 1;
+      moreCards = cards.filter((c) => c !== card && c.status === 'ready' && turnsToScore(view, c) === 1).length;
     }
   }
   const goal = view.faction_goal?.done ? null : instantGoal(view, valid, factionGoalVp(me.faction));

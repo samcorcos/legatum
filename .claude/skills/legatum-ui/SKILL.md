@@ -121,6 +121,9 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - A picker never shows "Chosen" or a "Play as X" button for a choice that would block starting the game: show the restriction where the choice is made, not only in the lobby footer (UI review of #1611, 2026-12-12). Paid factions a human seat doesn't own are dimmed and say "Paid" with a lock in place of their tagline; a click opens the sheet to read (with a "paid faction" line and, on phone, a disabled primary) without changing the seat. Every navigation key skips a locked choice, Home and End included. A header or status line that names the player's choice ("Chosen:") always shows the committed value, never a preview or hover (UI review of #1611).
 - A new tag on faction tiles gets its own class and look: reusing `.fs-early-tag` inherits the phone stage's `display: none` and reads as Beta (#1611).
 
+- **'Available' means this turn (UI review of #2107, 2026-12-16):** a count of VP available or unclaimed includes only points that score when this turn resolves. A Treatise or Food Tribute the stores cannot cover yet is left out; the advisor says when it would score instead ("+1 VP in about 19 turns").
+- **One recommendation drives every surface (UI review of #2107):** when several surfaces recommend the same act (which Age card to pay), one selection function serves them all (`pointsAvailable.ts::recommendedCard` for the chip, the end-turn check and the advisor); a nudge for a costly or destructive act uses the same window as the turn offer and the Hard AI (`goalDecision.ts::closeToVictory`).
+
 ## No hidden math (pillar 5)
 
 - Every number has a breakdown on hover or click; hover is for reading, click opens breakdowns; a hoverable bubble never covers its trigger.

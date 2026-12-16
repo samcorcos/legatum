@@ -6,6 +6,7 @@ import type { Order, PlayerView } from '../types';
 import { ageEra, ageView } from '../celebrate/ageCardFixture';
 import { payDanger, strategyTip, TIP_COOLDOWN, type TipLog } from './advisorTips';
 import { targetElement } from './Advisor';
+import { pointsAvailable } from '../pointsAvailable';
 
 const tip = (view: PlayerView, log: TipLog = {}, orders: Order[] = [], plan: Order[] | null = null) => strategyTip(view, log, false, null, orders, null, {}, [], plan);
 const pay = (era: number): Order => ({ type: 'Action', action: { action: 'PayAgeCard', era } } as Order);
@@ -14,7 +15,7 @@ describe('a card ready to pay', () => {
   it('names the card, the price, what paying costs and that waiting costs more, and rings its Pay button', () => {
     const t = tip(ageView())!;
     expect(t.id).toBe('tip:card:3');
-    expect(t.title).toBe('1 VP ready to score');
+    expect(t.title).toBe('+1 VP available');
     expect(t.why).toBe('You can pay the Tribute now: 450 Gold for 1 VP, kept for good. It leaves you 18 Gold.');
     expect(t.detail).toBe('Every rival sees what you paid. Wait for the next Age and it costs 600 Gold.');
     expect(t.steps).toEqual([{ instruction: 'Click Pay on the Medieval Age card in the Victory race.', target: { kind: 'control', name: 'ageCardPay', value: '3' } }]);
@@ -42,6 +43,29 @@ describe('a card ready to pay', () => {
     expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 2 })).toBeNull();
     // Another tip two turns ago: the gap between any two tips holds.
     expect(tip(view, { food: view.turn - 2 })).toBeNull();
+  });
+});
+
+describe('a Treatise the stored Science cannot cover yet (review of 2107)', () => {
+  const treatise = (tributeReady: boolean) => {
+    const view = ageView({ gold: tributeReady ? 468 : 100, eras: [
+      ageEra(2, 'Classical', 'Treatise', 'Treatise', 'Treatise: spend 486 Science', { price: 'Science', amount: 486 }, null),
+      ageEra(3, 'Medieval', 'Tribute', 'Tribute', 'Tribute: pay 450 Gold', { price: 'Gold', amount: 450 }, null),
+    ], progress: [{ era: 2, current: 125, target: 486, ready: true }] });
+    (view.economy as { science_per_turn?: unknown }).science_per_turn = { total: 19 };
+    return view;
+  };
+
+  it('recommends the card that scores this turn, as the top bar and the end-turn check do', () => {
+    expect(tip(treatise(true))!.id).toBe('tip:card:3');
+    expect(pointsAvailable(treatise(true), [], [], null).sources[0]).toMatchObject({ kind: 'age', title: 'Pay the Tribute' });
+  });
+
+  it('alone, says when it would score instead of calling it available', () => {
+    const t = tip(treatise(false))!;
+    expect(t.id).toBe('tip:card:2');
+    expect(t.title).toBe('+1 VP in about 19 turns');
+    expect(pointsAvailable(treatise(false), [], [], null).vp).toBe(0);
   });
 });
 
@@ -139,6 +163,8 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     const view = ageView({ progress: [{ era: 3, ready: false }] });
     view.players.find((p) => p.id === view.me)!.faction = 'Russia';
     view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 23, improvements: 23, strategic_deposits: 0, blocker } };
+    // Its 2 VP would win: the window the turn's offer and the Hard plan use for a destructive act.
+    view.standings.find((s) => s.team === view.team)!.vp = 8;
     return view;
   };
 
@@ -149,6 +175,12 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     expect(t.why).toBe('You can enact Scorched Earth for 2 VP, kept for good. It destroys all 23 of your tile improvements.');
     expect(t.detail).toBe('You can wait: it stays ready.');
     expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth.', target: { kind: 'control', name: 'goalAction' } }]);
+  });
+
+  it('is silent until its VP would win', () => {
+    const view = scorched();
+    view.standings.find((s) => s.team === view.team)!.vp = 0;
+    expect(tip(view)?.id).not.toBe('tip:goal:ScorchedEarth');
   });
 
   it('is silent while blocked or once ordered, and is rationed', () => {

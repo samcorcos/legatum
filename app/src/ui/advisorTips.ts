@@ -24,7 +24,8 @@ import { freeGold } from '../deals';
 import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
-import { availableWords, pointsAvailable } from '../pointsAvailable';
+import { availableWords, pointsAvailable, recommendedCard, turnsToScore } from '../pointsAvailable';
+import { ageCards as playCards } from '../ageCards';
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
@@ -619,13 +620,17 @@ const points = (vp: number) => (vp === 1 ? '1 VP' : `${vp} VP`);
  */
 function cardTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   if (paying(orders)) return null;
-  const ready = payable(v).filter((c) => c.ready);
-  // The Hard plan pays a card this turn: follow it, as every routine recommendation does.
+  // The one choice of card the top bar's chip and the end-turn check make too: the Hard plan's card when it pays one
+  // this turn (as every routine recommendation follows it), else one that scores this turn, oldest first.
   const planned = (plan ?? []).map(payEra).find((era) => era !== null) ?? null;
-  const card = ready.find((c) => c.era === planned) ?? ready[0];
-  if (!card?.price || (planned === null && payDanger(v))) return null;
+  const pick = recommendedCard(v, playCards(v, orders), plan);
+  const card = pick ? payable(v).find((c) => c.ready && c.era === pick.era) : undefined;
+  if (!pick || !card?.price || (planned === null && payDanger(v))) return null;
   const later = card.nextPrice ? ` Wait for the next Age and it costs ${priceLabel(card.nextPrice)}.` : '';
-  return { key: `card:${card.era}`, kind: 'card', title: `${card.vp} VP ready to score`,
+  // "Available" means this turn; a Treatise or Food Tribute the stores cannot cover yet says when it scores.
+  const turns = turnsToScore(v, pick);
+  const title = turns === 1 ? availableWords(card.vp) : turns === null ? `Start paying ${theCard(card.name)}` : `+${card.vp} VP in about ${turnsOf(turns)}`;
+  return { key: `card:${card.era}`, kind: 'card', title,
     why: `You can pay ${theCard(card.name)} now: ${priceLabel(card.price)} for ${points(card.vp)}, kept for good. ${payRisk(v, card)}`.trim(),
     detail: `Every rival sees what you paid.${later}`,
     steps: [{ instruction: `${click(touch)} Pay on the ${card.age} card in the Victory race.`, target: { kind: 'control', name: 'ageCardPay', value: String(card.era) } }] };

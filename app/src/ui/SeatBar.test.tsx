@@ -134,10 +134,13 @@ it('Ready anyway lists all pending decisions, focuses navigation, and offers one
 it('flags VP left unclaimed once, with the claim as the primary, then ends the turn without asking again (issue 2107)', () => {
   const client = new FixtureClient(); client.load(JSON.stringify(scorchedEarthState()));
   const view = client.view(0);
+  // Scorched Earth counts only once its 2 VP would win, the window its turn offer uses too: the offer was deferred.
+  const mine = view.standings.find((s) => s.team === view.team)!;
+  mine.vp = mine.target - 2;
   const orders = [{ type: 'SkipUnit' as const, unit: 1 }, ...view.cities.filter((c) => c.owner === 0)
     .map((c) => ({ type: 'SetProduction' as const, city: c.id, item: { kind: 'Unit' as const, unit: 'Scout' as const } })),
   { type: 'SetResearch' as const, tech: view.research.available[0]!.tech }];
-  act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]] }));
+  act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]], goalDecisionSeen: { 0: true } }));
   act(() => requestReady(0));
   const dialog = host.querySelector<HTMLDialogElement>('dialog')!;
   expect(dialog.querySelector('h2')?.textContent).toBe('End turn with VP unclaimed?');
