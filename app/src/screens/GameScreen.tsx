@@ -295,11 +295,11 @@ export function GameScreen() {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
       // In the order a player is likely to need them: each set waits for the one before it.
-      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
+      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v, mobile); warmSmallArt(); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
-  }, []);
+  }, [mobile]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleGameKey);

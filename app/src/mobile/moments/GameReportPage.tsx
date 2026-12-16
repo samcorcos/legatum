@@ -3,7 +3,7 @@
 // at a time, full width) and Battles (the wars and the cities that changed hands). Every number is one the core
 // recorded (`postgame.ts`, shared with the desktop report).
 import { useMemo, useState } from 'react';
-import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
+import { leaderPortraitUrl } from '../../brand/ornaments';
 import { feel } from '../../feel';
 import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
 import type { PlayerId, PlayerView } from '../../types';
@@ -18,7 +18,7 @@ const STORY = 8;
 const fmt = (n: number) => Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US');
 
 function Portrait({ faction, size }: { faction: string; size: number }) {
-  const small = leaderPortraitUrl(faction, true), big = largePortraitUrl(faction) ?? leaderPortraitUrl(faction);
+  const small = leaderPortraitUrl(faction, true), big = leaderPortraitUrl(faction);
   return small ? <img className="m-rp-portrait" src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" width={size} height={size} loading="eager" draggable={false} />
     : <span className="m-rp-portrait" style={{ width: size, height: size }} />;
 }

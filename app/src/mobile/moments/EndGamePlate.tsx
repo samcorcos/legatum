@@ -4,7 +4,7 @@
 // out under it. An empire that falls while the game goes on gets the same plate with Watch the rest of the game.
 // The words are the desktop reveal's own (`gameOutcome.ts`).
 import { useMemo, useState } from 'react';
-import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
+import { leaderPortraitUrl } from '../../brand/ornaments';
 import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
 import { calendarLabel } from '../../data';
@@ -97,7 +97,7 @@ export default function EndGamePlate() {
       {!defeated && order.length > 1 && <ol className="m-podium" aria-label="Final standings" data-testid="end-podium">
         {order.map((t) => {
           const lead = t.members[0]!;
-          const small = leaderPortraitUrl(lead.faction, true), big = largePortraitUrl(lead.faction) ?? leaderPortraitUrl(lead.faction);
+          const small = leaderPortraitUrl(lead.faction, true), big = leaderPortraitUrl(lead.faction);
           return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
             <b>{t.vp}</b><small>{t.isMine ? 'You' : t.label.replace(/ (\d+)$/, '\u00a0$1')}</small>

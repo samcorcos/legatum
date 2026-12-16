@@ -26,8 +26,9 @@
 .m-plate-fig.portrait { top: 9%; width: 132px; height: 132px; border-radius: 50%; object-fit: cover; object-position: top;
   border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--panel), 0 0 0 4px var(--rule-2); }
 .m-plate.grey .m-plate-paint { filter: grayscale(.85) brightness(.8); }
-/* A natural wonder is a vignette with its own torn edge: drawn whole, at most 256 px, centred on the paper. */
-.m-plate.natural .m-plate-art { margin-bottom: 0; display: grid; place-items: center; }
+/* A natural wonder is a vignette with its own torn edge: drawn whole, at most 256 px, centred and resting just above
+   the words, so no empty band sits over the kicker. */
+.m-plate.natural .m-plate-art { margin-bottom: 0; padding-bottom: 20px; display: grid; place-items: end center; }
 .m-plate.natural .m-plate-paint { width: min(256px, 76%); height: auto; max-height: calc(100% - 16px); object-fit: contain; -webkit-mask-image: none; mask-image: none; }
 .m-plate.natural .m-plate-body { background: none; }
 
@@ -112,9 +113,10 @@
 .m-podium b { font-size: 16px; }
 .m-podium li.first b { font-size: 19px; }
 .m-podium small { max-width: 92px; font-size: 12px; line-height: 1.2; color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
-.m-end-acts { display: grid; gap: 2px; width: 100%; }
+.m-end-acts { display: grid; gap: 2px; width: 100%; min-width: 0; }
 :root .m-plate .m-end-acts .m-plate-go { width: 100%; margin: 0; }
-.m-end-links { display: flex; justify-content: center; gap: 18px; }
+/* The quiet ways out wrap to a second line; they never widen the column (three of them overflowed at 320 px). */
+.m-end-links { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 18px; row-gap: 0; }
 
 @container (max-width: 330px) {
   .m-plate h1 { font-size: 30px; }

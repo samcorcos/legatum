@@ -7,8 +7,13 @@ import { Cinematic } from '../legacy';
 
 /**
  * A picture: the 1x file and a sharper one for dense screens, by pixel density; or, for a painting across the screen
- * (`wide`), the 1280 px and 1920 px files by width with `sizes="100vw"`, the files `warmDiplomacyArt` warms.
+ * (`wide`), the 1280 px and 1920 px files by width. Its box can be taller than wide and the painting covers it, so it
+ * can be drawn up to about 1.36 times the screen's height wide: `sizes` says so (`PAINTING_SIZES`), and
+ * `warmDiplomacyArt` warms the file that picks.
  */
+/** The widest a covering painting is drawn: the screen's width, or 1.36 times its height on a tall screen. */
+export const PAINTING_SIZES = 'max(100vw, 136vh)';
+
 export interface Pic { src: string; x2?: string | null; wide?: boolean }
 const srcSet = (p: Pic) => !p.x2 || p.x2 === p.src ? undefined : p.wide ? `${p.src} 1280w, ${p.x2} 1920w` : `${p.src} 1x, ${p.x2} 2x`;
 
@@ -70,7 +75,7 @@ export function Plate({ testId, label, art, figure, kicker, title, children, act
       e.preventDefault(); e.stopPropagation(); onBackdrop();
     } : undefined}>
     <div className="m-plate-art" aria-hidden="true">
-      {art && <img className="m-plate-paint" src={art.src} srcSet={srcSet(art)} sizes={art.wide ? '100vw' : undefined} alt="" loading="eager" decoding="sync" draggable={false} />}
+      {art && <img className="m-plate-paint" src={art.src} srcSet={srcSet(art)} sizes={art.wide ? PAINTING_SIZES : undefined} alt="" loading="eager" decoding="sync" draggable={false} />}
       {figure && (figure.kind === 'portrait'
         ? <img className="m-plate-fig portrait" src={figure.src} srcSet={srcSet(figure)} alt="" loading="eager" decoding="sync" draggable={false} />
         // A piece stands on the paper with a contact shadow under its base, never in the painting's sky.

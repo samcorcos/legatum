@@ -87,15 +87,19 @@ export function warmTechTreeArt(view: PlayerView): void {
   queueWarm(techTreeArtUrls(view.research, faction, (globalThis.devicePixelRatio ?? 1) >= 1.5), 6, (cb) => setTimeout(cb, 0));
 }
 
-/** Warm the pictures a peace or War plate may show after the game reaches the map. */
-export function warmDiplomacyArt(view: PlayerView): void {
+/** Warm the pictures a peace or War plate may show after the game reaches the map (`phone`: the phone shell's plates). */
+export function warmDiplomacyArt(view: PlayerView, phone = false): void {
   if (typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   // The desktop plates paint the empire's own era; the phone's plates the world's (`worldEra`). Both, when they differ.
   const paintings = [eraArt((view.players.find((p) => p.id === view.me)?.era ?? 1) - 1), eraArt(worldEra(view))];
   const met = new Set(view.diplomacy.met ?? view.players.map((p) => p.team));
-  // The painting fills the screen (`sizes="100vw"`): warm the file the browser will pick, the 1920 px one when the
-  // screen is wider than 1280 device pixels, or the plate fetches it (840 KB) as it opens.
-  const wide = (globalThis.innerWidth ?? 0) * (globalThis.devicePixelRatio ?? 1) > 1280;
+  // The painting fills the screen: warm the file the browser will pick, the 1920 px one past 1280 device pixels, or
+  // the plate fetches it (840 KB) as it opens. A phone plate covers a box taller than wide, so its painting can be
+  // drawn up to 1.36 times the screen's height wide (`sizes="max(100vw, 136vh)"` in mobile/moments/Plate.tsx); the
+  // desktop plates are drawn at the screen's width.
+  const w = globalThis.innerWidth ?? 0, h = globalThis.innerHeight ?? 0;
+  const drawn = phone ? Math.max(w, 1.36 * h) : w;
+  const wide = drawn * (globalThis.devicePixelRatio ?? 1) > 1280;
   const urls = [...paintings.map((era) => (wide ? era?.large : era?.small)), ...view.players.filter((p) => p.team === view.team || met.has(p.team)).flatMap((p) => [leaderPortraitUrl(p.faction), smallCrestUrl(p.faction)])]
     .filter((url, i, all): url is string => !!url && all.indexOf(url) === i && !diplomacyWarmed.has(url));
   for (const url of urls) diplomacyWarmed.add(url);
