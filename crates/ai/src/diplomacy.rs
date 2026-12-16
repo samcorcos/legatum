@@ -511,11 +511,7 @@ impl Planner<'_> {
     /// team other than ours and not our ally, with at least 5 cities per member, as many cities
     /// as any other living team and a public economy of at least the gene's percent of the next
     /// richest living team's. Needs three living teams: with two there is nobody to side with.
-    pub(crate) fn economic_runaway(&self) -> Option<TeamId> {
-        self.economic_lead().map(|(team, _)| team)
-    }
-
-    /// `economic_runaway` with its public economy as a percent of the next richest team's.
+    /// Returns it with its economy as that percent.
     pub(crate) fn economic_lead(&self) -> Option<(TeamId, i32)> {
         let percent = i64::from(self.decisions.runaway_economy);
         if percent <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
@@ -605,9 +601,6 @@ impl Planner<'_> {
         // The threat model (captures, eliminations, wars, armies at our border, momentum)
         // names a conqueror long before VP or the city-count rule below would.
         if let Some(team) = self.top_threat_team() {
-            return Some(team);
-        }
-        if let Some(team) = self.economic_runaway() {
             return Some(team);
         }
         let v = self.view();

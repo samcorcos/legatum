@@ -55,7 +55,7 @@ pub(crate) struct Runaway {
     pub eliminations: u32,
     /// It is counting down to victory.
     pub hold: bool,
-    /// Gene `runaway_economy_read`: read from public economy and cities with no VP lead; its
+    /// Gene `runaway_economy`: read from public economy and cities with no VP lead; its
     /// economy as a percent of the next richest team's (0 for a VP read).
     pub economy_percent: i32,
 }
@@ -550,13 +550,10 @@ impl Planner<'_> {
         })
     }
 
-    /// Gene `runaway_economy_read`: with no strict VP leader, the economic runaway
+    /// Gene `runaway_economy`: with no strict VP leader, the economic runaway
     /// (`economic_lead`) is the read. Its score is its economy lead in percent points, up to
     /// 60, plus the army, capture and elimination signs every read counts.
     fn economic_read(&self) -> Option<Runaway> {
-        if self.decisions.runaway_economy_read == 0 {
-            return None;
-        }
         let v = self.view();
         let (team, economy_percent) = self.economic_lead()?;
         let next_army = v

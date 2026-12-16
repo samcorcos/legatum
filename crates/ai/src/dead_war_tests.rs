@@ -247,7 +247,7 @@ fn an_economic_runaway_is_read_from_public_economy_and_cities() {
     let read = |v: &PlayerView, gene: i32| {
         let mut p = planner(v, 0, PlanKind::Economy);
         p.decisions.runaway_economy = gene;
-        p.economic_runaway()
+        p.economic_lead().map(|(team, _)| team)
     };
     assert_eq!(read(&v, 0), None, "gene off");
     assert_eq!(read(&v, 130), Some(third));
@@ -280,6 +280,7 @@ fn an_enemy_that_fights_our_bigger_enemy_is_worth_a_peace() {
     v.diplomacy.relations[1].state = RelationState::War;
     v.diplomacy.relations[2].state = RelationState::War;
     let mut p = planner(&v, 0, PlanKind::Contain { against: third });
+    p.decisions.enemy_of_enemy = 0;
     assert_eq!(p.enemy_of_enemy(enemy), 0, "gene off");
     p.decisions.enemy_of_enemy = 20;
     assert_eq!(p.enemy_of_enemy(enemy), 20);
@@ -296,7 +297,7 @@ fn an_enemy_that_fights_our_bigger_enemy_is_worth_a_peace() {
     assert_eq!(p.enemy_of_enemy(enemy), 0);
 }
 
-/// Gene `runaway_economy_read`: the economic runaway is the runaway read without a VP lead.
+/// Gene `runaway_economy`: the economic runaway is the runaway read without a VP lead.
 #[test]
 fn an_economic_runaway_is_the_runaway_read_when_vp_is_level() {
     let mut v = dead_view();
@@ -317,9 +318,9 @@ fn an_economic_runaway_is_the_runaway_read_when_vp_is_level() {
         p.cities = cities;
     }
     let mut p = planner(&v, 0, PlanKind::Economy);
+    p.decisions.runaway_economy = 0;
+    assert_eq!(p.runaway_read(), None, "gene off");
     p.decisions.runaway_economy = 115;
-    assert_eq!(p.runaway_read(), None, "read gene off");
-    p.decisions.runaway_economy_read = 1;
     let read = p.runaway_read().expect("economic read");
     assert_eq!(
         (read.team, read.economy_percent, read.vp_lead),
