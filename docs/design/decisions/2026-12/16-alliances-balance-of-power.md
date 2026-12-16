@@ -24,6 +24,8 @@
 
 **This iteration's goal (maintainer, 2026-12-16):** establish how to measure whether the diplomacy system (his short name for the diplomacy, alliance and balance-of-power system together) is working. It must be a metric or set of metrics that can be measured and simulated, so a goal can be set and climbed toward. Changing AI behaviour comes after the measure exists.
 
+**Measured on recorded games only (maintainer, 2026-12-16):** the diplomacy system is measured on real recorded games, with the sample updated as more games are played. Synthetic runaways (an AI seat given a head start in a test) were proposed and rejected: "the synthetic games are so manufactured, and we should have enough of a sample size that we can use real games to show runaway leaders." The upload ledger held 5,913 games on that date, about 720 of them finished and 719 abandoned.
+
 **Not decided yet:** the metric the system is tuned against. The maintainer agreed the shape (2026-12-16): the number to climb on is dead time, the turns played after the outcome is settled, with "was the leader still beatable by two or three rivals combined when they acted" as the test of whether alliances acted in time. What counts as settled is not defined yet; it is to be found from recorded games and simulations, not assumed. Faction win-rate spread is not the measure; faction balance stays with drawbacks and identity (pillar 8).
 
 **Supersedes:** the pillar 8 objection in the 2026-12-16 design review on #2042. The review's evidence stands: more wars and Alliances against the leader did not change who won (`docs/learnings/2026-12/02-vp-hold-contain-coalition-paired.md`, `docs/sim-results/2026-12-05-coalition-pact.md`).
