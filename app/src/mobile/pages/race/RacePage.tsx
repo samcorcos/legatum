@@ -10,7 +10,7 @@ import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { TRADE_TREATIES, type TradeRow } from '../../../quickTrade';
-import { holdWords, rowRelation } from '../../../raceView';
+import { holdHeadline, holdWords, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { PlayerView, TeamId, TreatyKind } from '../../../types';
@@ -88,7 +88,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
         <Portrait faction={lead.faction} unmet={row.unmet} size={40} />
         <span className="m-rp-who">
           <span className="m-rp-name">{name}{rel && !row.unmet && <> <RelationTag kind={rel.kind} text={rel.text} /></>}</span>
-          {holding ? <small className="m-rp-hold" data-testid="race-hold">Holding {row.vp} VP · {holdWords(row, { short: true })} {row.hold!.left === 0 ? '' : row.hold!.left === 1 ? 'turn' : 'turns'}</small>
+          {holding ? <small className="m-rp-hold" data-testid="race-hold">Holding {row.vp} VP · {row.isMine ? holdHeadline(row) : `${holdWords(row, { short: true })}${row.hold!.left === 0 ? '' : row.hold!.left === 1 ? ' turn' : ' turns'}`}</small>
             : <VpTrack vp={row.vp} target={row.target} ink={row.unmet ? undefined : lead.ink} mine={row.isMine} />}
           {item.rank && <span className="sr-only">, {item.rank}</span>}
         </span>
@@ -101,7 +101,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
           onClick={() => (opens === 'empire' ? openEmpire(row.team) : onLedger(0))}>{body}</button>
           : <div className="m-rp-row" data-testid={`race-row-${row.team}`}>{body}</div>}
         {row.isMine && card && card.price && <div className="m-rp-age" data-advisor="age-card" data-era={card.era} data-testid="race-age-card">
-          <span>Age card: {priceWords(card.price)} for +{card.vp} VP</span>
+          <span>Age card: <b className="m-neg">{priceWords(card.price)}</b> for +{card.vp} VP</span>
           <button type="button" className="m-btn m-rp-pay" data-advisor="age-card-pay" data-testid="race-age-pay" onClick={() => { useAgePay.getState().open(card.era); feel.select(); }}>Pay</button>
         </div>}
       </li>;
@@ -196,14 +196,20 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const rows = useTradeRows(view, orders);
   const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
   const sections = quickDealSections(rows, kinds);
-  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${empireTitle(view, c.ally)} calls you to war` })),
-    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${empireTitle(view, p.from)} offers ${treatyLabel(p.kind)}` }))];
+  const editOrders = useGame((s) => s.editOrders);
+  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${empireTitle(view, c.ally)} calls you to war`, what: 'the call to arms', yes: 'Join' })),
+    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${empireTitle(view, p.from)} offers ${treatyLabel(p.kind)}`, what: `${empireTitle(view, p.from)}’s ${treatyLabel(p.kind)} offer`, yes: 'Accept' }))];
+  // Your queued answer to one: its line with Cancel in the place of the Answer row.
+  const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   return <div className="m-rp-deals" data-testid="race-deals">
-    {offers.map((o) => <button key={o.id} type="button" className="m-rp-offer" data-testid="deals-offer" onClick={() => { onAnswer(o.id); feel.select(); }}>
-      <Portrait faction={view.players.find((p) => p.team === o.team)?.faction} size={36} />
-      <span className="m-row-text"><b>{o.text}</b><small>Waits for your answer</small></span>
-      <span className="m-btn pri m-rp-answer">Answer</span>
-    </button>)}
+    {offers.map((o) => { const a = answered(o.id);
+      return a ? <QueuedLine key={o.id} name={`${a.order.type === 'RespondToProposal' && a.order.accept ? o.yes : 'Decline'} ${o.what}`} testId="deals-answered"
+        onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, a.order)))}>when you end the turn</QueuedLine>
+        : <button key={o.id} type="button" className="m-rp-offer" data-testid="deals-offer" onClick={() => { onAnswer(o.id); feel.select(); }}>
+          <Portrait faction={view.players.find((p) => p.team === o.team)?.faction} size={36} />
+          <span className="m-row-text"><b>{o.text}</b><small>Waits for your answer</small></span>
+          <span className="m-btn pri m-rp-answer">Answer</span>
+        </button>; })}
     {sections.length === 0 && <p className="m-empty">{view.standings.some((s) => s.team !== view.team && !unmetTeam(view, s.team)) ? 'No empire would make a deal right now.' : 'Meet an empire to make deals with it.'}</p>}
     {sections.map((s) => <DealSectionView key={s.kind} view={view} s={s} />)}
   </div>;
@@ -215,6 +221,24 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
   const name = (t: TeamId) => empireTitle(view, t);
   const face = (t: TeamId) => view.players.find((p) => p.team === t)?.faction;
   const rel = (r: TradeRow) => r.relation ? <RelationTag kind={r.relation.state.toLowerCase() as 'war' | 'peace' | 'alliance'} text={r.relation.state} /> : null;
+  const refused = (r: TradeRow) => <button type="button" className="m-row" data-testid={`deal-refused-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, null)}>
+    <Portrait faction={face(r.team)} size={32} />
+    <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b></span><small>{r.reason ?? 'Would not accept right now.'}</small></span>
+    <span className="m-rp-ask">What would it take?</span>
+  </button>;
+  // Nobody would agree: the agreement is one line, opening the refusals (or the one refusal's deal table).
+  if (!s.rows.length) return <section className="m-rp-deal-sec none" data-testid={`deals-${s.kind}`}>
+    <ul className="m-rows">
+      <li><button type="button" className="m-row m-rp-fold" aria-expanded={s.folded.length > 1 ? open : undefined} data-testid={`deals-fold-${s.kind}`}
+        onClick={() => { if (s.folded.length === 1) openDeal(s.folded[0].team, s.kind, null); else { setOpen((o) => !o); feel.select(); } }}>
+        <span className="m-row-art m-emblem"><TreatyMark kind={s.kind} size={22} /></span>
+        <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(s.kind)}</b></span>
+          <small>{s.folded.length === 1 ? `${name(s.folded[0].team)} would refuse` : `${s.folded.length} empires would refuse`}</small></span>
+        {s.folded.length === 1 ? <span className="m-rp-ask">What would it take?</span> : <Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
+      </button></li>
+      {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
+    </ul>
+  </section>;
   return <section className="m-rp-deal-sec" data-testid={`deals-${s.kind}`}>
     <h3 className="m-rp-sec"><TreatyMark kind={s.kind} size={18} />{treatyLabel(s.kind)}</h3>
     <ul className="m-rows">
@@ -228,19 +252,14 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button>}
       </li>)}
-      {s.folded.length > 0 && <li>
+      {s.folded.length === 1 && <li>{refused(s.folded[0])}</li>}
+      {s.folded.length > 1 && <li>
         <button type="button" className="m-row m-rp-fold" aria-expanded={open} data-testid={`deals-fold-${s.kind}`} onClick={() => { setOpen((o) => !o); feel.select(); }}>
           <span className="m-row-text"><span className="m-row-line">{s.folded.length} would refuse</span></span>
           <Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
         </button>
       </li>}
-      {open && s.folded.map((r) => <li key={`no-${r.team}`}>
-        <button type="button" className="m-row" data-testid={`deal-refused-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, null)}>
-          <Portrait faction={face(r.team)} size={32} />
-          <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b></span><small>{r.reason ?? 'Would not accept right now.'}</small></span>
-          <span className="m-rp-ask">What would it take?</span>
-        </button>
-      </li>)}
+      {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
     </ul>
   </section>;
 }

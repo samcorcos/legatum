@@ -283,7 +283,7 @@ it('unsupported quoting shows unavailable pricing rather than a refusal, and rea
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
   // Genuine reason-less refusal uses bounded language rather than "whatever the Gold".
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  expect(verdict()!.textContent).toBe('Athens won’t take Alliance on these terms right now.');
+  expect(verdict()!.textContent).toBe('Athens won’t agree to Alliance at any price right now.');
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
 });

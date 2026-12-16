@@ -204,7 +204,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     const headline = card.locator('.offer-headline');
     await expect(headline).toContainText('Switzerland offers an Alliance');
     await expect(headline.locator('.empire-mark .player-badge')).toHaveCSS('background-color', 'rgb(31, 163, 168)');
-    await expect(card.locator('.empire-where')).toContainText('Nearest city Harmonia ~');
+    await expect(card.locator('.empire-where')).toContainText('Nearest city Harmonia about ');
     await expect(card.getByRole('button', { name: 'Show on map' })).toBeVisible();
     // G16: the upkeep, as a red cost (no net income line: designer, 2026-11-07).
     const forYou = card.locator('.offer-for-you li');

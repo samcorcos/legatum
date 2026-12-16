@@ -117,6 +117,9 @@ export function freeGpt(view: PlayerView, orders: Order[]): number {
   return Math.max(0, view.economy.gold_per_turn.total - promisedGpt(view, orders));
 }
 
+/** Thousands grouped, as every Gold figure reads ("1,200 Gold"). */
+const n = (x: number) => x.toLocaleString('en-US');
+
 export type DealForecast = { tone: 'cost' | 'gain'; text: string; error?: string };
 
 /**
@@ -128,10 +131,10 @@ export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[
   if (g === 0) return null;
   const have = freeGold(view, orders);
   if (g > 0) return {
-    tone: 'cost', text: `You pay ${g} Gold when they accept. You have ${have} Gold.`,
-    ...(g > have ? { error: `You have ${Math.max(0, have)} Gold, so offer at most ${Math.max(0, have)}.` } : {}),
+    tone: 'cost', text: `You pay ${n(g)} Gold when they accept. You have ${n(have)} Gold.`,
+    ...(g > have ? { error: `You have ${n(Math.max(0, have))} Gold, so offer at most ${n(Math.max(0, have))}.` } : {}),
   };
-  return { tone: 'gain', text: `They pay you ${-g} Gold when they accept.` };
+  return { tone: 'gain', text: `They pay you ${n(-g)} Gold when they accept.` };
 }
 
 /**
@@ -146,7 +149,7 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
     ? 'You have no spare Gold income to promise.'
     : `You have ${cap} Gold a turn to spare.`;
   if (gpt > 0) return {
-    tone: 'cost', text: `You pay ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${gpt * GPT_DEAL_TURNS} total). ${spare}`,
+    tone: 'cost', text: `You pay ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${n(gpt * GPT_DEAL_TURNS)} total). ${spare}`,
     ...(gpt > cap
       ? {
           error: cap === 0
@@ -155,7 +158,7 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
         }
       : {}),
   };
-  return { tone: 'gain', text: `They pay you ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${-gpt * GPT_DEAL_TURNS} total).` };
+  return { tone: 'gain', text: `They pay you ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${n(-gpt * GPT_DEAL_TURNS)} total).` };
 }
 
 /** Active strategic resource leases between the viewer's team and `team`. */

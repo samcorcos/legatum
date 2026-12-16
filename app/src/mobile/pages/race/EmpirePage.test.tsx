@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../../../test/fixtureEngine';
 import { useGame } from '../../../store';
 import type { PeaceProposal } from '../../../types';
-import { RaceLayer } from './RaceLayer';
+import { PeaceTalksLayer, RaceLayer } from './RaceLayer';
 
 let container: HTMLDivElement, root: Root;
 async function start(proposals: PeaceProposal[] = []) {
@@ -41,7 +41,7 @@ it('Give Gold opens in place, forecasts what you keep, queues the gift with its 
   // The race stays under the empire's page, so back returns to it.
   expect($('race-page')).toBeTruthy();
   act(() => $('give-gold-open')!.click());
-  expect($('gift-forecast')!.textContent).toContain('You keep 70.');
+  expect($('gift-forecast')!.textContent).toContain('You keep 70 Gold.');
   act(() => $('give-gold')!.click());
   expect(orders()).toEqual([{ type: 'GiveGold', to: leader, amount: 50 }]);
   const queued = $('gift-queued')!;
@@ -75,6 +75,38 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   expect($('offer-counter')).toBeTruthy();
   act(() => $('offer-accept')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
+  // Answered quietly: no notice over the page, and the offer's row becomes the queued answer with its own Cancel.
+  expect(useGame.getState().notice).toBeFalsy();
+  expect($('empire-offer')).toBeNull();
+  const line = $('empire-answered')!;
+  expect(line.textContent).toMatch(/^Accept Open Borders: when you end the turn/);
+  act(() => line.querySelector<HTMLButtonElement>('button')!.click());
+  expect(orders()).toEqual([]);
+  expect($('empire-offer')).toBeTruthy();
+});
+
+it('peace talks: an incoming Peace offer opens once as the full-screen plate; Accept Peace queues the answer', async () => {
+  const offer: PeaceProposal = { id: 9, kind: 'Peace', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: 0 };
+  const client = new FixtureClient();
+  const setup = await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo');
+  setup.deals = true;
+  await client.newGame(setup);
+  const s = client.debugState();
+  meetAll(s);
+  s.diplomacy!.relations = s.diplomacy!.relations.map((r) => ({ ...r, state: 'War', war_id: 1, declarers: [1], effective_turn: 1, guarantee_until: 0, version: 0 }));
+  s.diplomacy!.next_war_id = 2;
+  s.diplomacy!.proposals = [offer];
+  const view = client.view(0);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
+  act(() => root.render(<PeaceTalksLayer view={view} storyHolds={false} />));
+  const plate = $('peace-plate')!;
+  expect(plate).toBeTruthy();
+  expect(plate.querySelector('.m-war-kicker')!.textContent).toBe('At War since turn 1');
+  expect(plate.textContent).toContain('Ends only your war with');
+  expect(plate.querySelectorAll('.m-btn.pri:not(:disabled)')).toHaveLength(1);
+  act(() => $('peace-accept')!.click());
+  expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 9, accept: true }));
+  expect($('peace-plate')).toBeNull();
 });
 
 it('Make a deal opens the phone deal table: a chip per agreement, Gold on your side with a stepper, Offer deal queues it', async () => {

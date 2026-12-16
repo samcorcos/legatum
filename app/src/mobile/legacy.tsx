@@ -3,7 +3,6 @@
 // replaces something here with a phone-native part and deletes the import; the file goes when nothing is left.
 import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
-import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { heldMoment } from '../celebrate/moments';
 import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { itemName } from '../data';
@@ -31,12 +30,6 @@ export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock 
 export { openGuide } from '../ui/guideState';
 
 /** The dialogs a menu row still opens: Settings, Account and Load an earlier turn (increment 8 makes them pages). */
-/** Peace offers as their older full-screen plate; the deal table and the war plate are the phone's own pages
- * (pages/race/DealPage.tsx, WarPeacePlate.tsx). */
-export function LegacyPeaceTalks() {
-  return <PeaceTalks shell />;
-}
-
 export function LegacyMenuDialog({ which, onClose }: { which: 'settings' | 'account' | 'earlier'; onClose: () => void }) {
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
   if (which === 'settings') return <SettingsDialog onClose={onClose} />;

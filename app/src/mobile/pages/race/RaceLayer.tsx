@@ -10,12 +10,13 @@ import { incomingCalls, incomingOffers, queueDiplomacy } from '../../../diplomac
 import { hiddenEmpire } from '../../../offerStatus';
 import { useGame } from '../../../store';
 import type { PlayerView } from '../../../types';
+import { usePeaceOffer } from '../../../usePeaceOffer';
 import { warAction, warPromptTerms } from '../../../warPlate';
 import { DealPage } from './DealPage';
 import { EmpirePage } from './EmpirePage';
 import { OfferSheet } from './OfferSheet';
 import { RacePage, type RaceTab } from './RacePage';
-import { WarPeacePlate } from './WarPeacePlate';
+import { PeaceTalksPlate, WarPeacePlate } from './WarPeacePlate';
 import './race.css';
 
 /** Whether the shell shows a race or diplomacy page now (it then owns the bottom surface). */
@@ -62,4 +63,11 @@ export function RaceLayer({ view }: { view: PlayerView }) {
         set({ diplomacyTakeover: null });
       }} />}
   </>;
+}
+
+/** Peace talks: each incoming Peace offer opens once as the full-screen plate, after the turn's story (`usePeaceOffer`). */
+export function PeaceTalksLayer({ view, storyHolds }: { view: PlayerView; storyHolds: boolean }) {
+  const { offer, close } = usePeaceOffer(storyHolds);
+  if (!offer || view.finished) return null;
+  return <PeaceTalksPlate key={offer.id} view={view} proposal={offer} onClose={close} />;
 }

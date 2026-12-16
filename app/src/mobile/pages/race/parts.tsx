@@ -29,7 +29,7 @@ export function RelationTag({ kind, text }: { kind: 'war' | 'peace' | 'alliance'
 }
 
 /** A treaty's mark, drawn in strokes: Peace a ring with a check, an Alliance two rings, War a red ring with a cross,
- * Open Borders and Trade a two-way arrow. */
+ * Open Borders a two-way arrow, Trade a balance. */
 export function TreatyMark({ kind, size = 28 }: { kind: TreatyKind | 'War'; size?: number }) {
   const label = kind === 'OpenBorders' ? 'Open Borders' : kind;
   return <svg className={`m-rp-treaty ${kind.toLowerCase()}`} viewBox="0 0 24 24" width={size} height={size} role="img" aria-label={`${label} mark`}>
@@ -37,7 +37,8 @@ export function TreatyMark({ kind, size = 28 }: { kind: TreatyKind | 'War'; size
       : <circle cx="12" cy="12" r="9.5" />}
     {kind === 'Peace' && <path d="M8 12.3l2.6 2.6L16 9.4" />}
     {kind === 'War' && <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" />}
-    {(kind === 'OpenBorders' || kind === 'Trade') && <path d="M6 10h11M14 7l3 3-3 3M18 14H7M10 11l-3 3 3 3" />}
+    {kind === 'OpenBorders' && <path d="M6 10h11M14 7l3 3-3 3M18 14H7M10 11l-3 3 3 3" />}
+    {kind === 'Trade' && <path d="M12 6.5v11M9 17.5h6M7 8.5h10M7 8.5l-2 4.5h4zM17 8.5l-2 4.5h4z" />}
   </svg>;
 }
 
@@ -69,5 +70,5 @@ export function QueuedLine({ name, children, onCancel, testId, focus = false }: 
 /** A signed Gold figure from your side: green + for a gain, red − for a cost. */
 export function GoldDelta({ n, suffix }: { n: number; suffix?: string }) {
   if (n === 0) return <span className="m-rp-free">Free</span>;
-  return <b className={n > 0 ? 'm-pos' : 'm-neg'}>{n > 0 ? '+' : '−'}{Math.abs(n).toLocaleString('en-US')}<Icon name="yield-gold" size={13} className="m-rp-coin" />{suffix}</b>;
+  return <b className={n > 0 ? 'm-pos' : 'm-neg'}>{n > 0 ? '+' : '−'}{Math.abs(n).toLocaleString('en-US')}<Icon name="yield-gold" size={13} className="m-rp-coin" /><span className="sr-only"> Gold</span>{suffix}</b>;
 }

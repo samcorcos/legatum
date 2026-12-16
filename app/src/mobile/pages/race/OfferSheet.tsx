@@ -1,10 +1,11 @@
 // A proposal or a call to arms awaiting your answer (docs/design/phone-native/02-spec.md, section 11; prototype screen
 // `offer`): a sheet over the dimmed map, the two peoples' portraits on its top edge with the treaty's mark between, the
-// offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline, Counter and
-// Accept, Accept the one filled button. Answered, it shows the queued answer with its own Cancel.
+// offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline, Change terms and
+// Accept, Accept the one filled button. Answering queues it quietly (no notice over the page): the empire page and
+// Quick deals then show the queued answer with its own Cancel.
 import { useEffect, useRef } from 'react';
-import { incomingCalls, proposalCounterparty, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
-import { offerForecast, offerHeadline, respondToCall, respondToOffer, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
+import { offerForecast, offerHeadline, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
@@ -12,6 +13,7 @@ import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
 import type { PlayerView } from '../../../types';
 import { Icon } from '../../../ui/index';
+import { firstSentences } from './DealPage';
 import { openDeal } from './RacePage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
 
@@ -39,15 +41,19 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const kind = call ? 'War' : p!.kind ?? 'Peace';
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
   const headline = call ? `${empireTitle(view, call.ally)} calls you to war with ${empireTitle(view, call.target)}.` : offerHeadline(p!, view);
+  const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${empireTitle(view, call.ally)} declared this war. Your Alliance stands whether you join or not.`
-    : kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
+    : definition ? firstSentences(definition) : null;
   const terms: ForYou[] = call ? [
     { tone: 'cost', text: `Joining puts you at War with ${empireTitle(view, call.target)} from turn ${accept?.effective_turn ?? view.turn + 1}` },
-    { tone: 'gain', text: `Declining keeps your Alliance and your Peace with ${empireTitle(view, call.target)}` },
-  ] : offerForecast(p!, view, accept);
+    { tone: 'gain', text: `Declining keeps your Alliance and keeps you at Peace with ${empireTitle(view, call.target)}` },
+  ] : offerForecast(p!, view, accept)
+    // Open Borders and Trade: the definition above already says what their notes say.
+    .filter((t) => !(t.tone === 'note' && (kind === 'OpenBorders' || kind === 'Trade') && t.text !== 'No terms specified'));
   const live = !view.finished && !readOnly;
   const answer = (a: NonNullable<typeof accept>) => {
-    if (call) respondToCall(call, a, forecast()); else respondToOffer(p!, a, forecast());
+    const f = forecast();
+    editOrders((os) => queueDiplomacy(os, a.order, f));
     feel.commit();
     onClose();
   };
@@ -79,7 +85,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>when you end the turn</QueuedLine>
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
-            {p && <button type="button" className="m-btn grow" data-testid="offer-counter" onClick={() => { openDeal(them, p.kind ?? 'Peace', null); onClose(); }}>Counter</button>}
+            {p && <button type="button" className="m-btn grow" data-testid="offer-counter" onClick={() => { openDeal(them, p.kind ?? 'Peace', null); onClose(); }}>Change terms</button>}
             {accept && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
           </>}
       </footer>}

@@ -161,7 +161,8 @@ export function peaceBorders(relation: Relation, view: PlayerView): string {
 }
 
 /** Where you stand with an empire, in one or two plain sentences. */
-export function relationText(relation: Relation, view: PlayerView): string[] {
+/** `security: false` leaves out an Alliance's leaving terms, for a page that says them once on Leave the Alliance. */
+export function relationText(relation: Relation, view: PlayerView, { security = true }: { security?: boolean } = {}): string[] {
   if (relation.state === 'War') {
     const other = relation.a === view.team ? relation.b : relation.a;
     return [`War since turn ${relation.effective_turn}. Combat, captures and entry into this team’s territory are allowed.`,
@@ -178,7 +179,7 @@ export function relationText(relation: Relation, view: PlayerView): string[] {
   const s = relation.security;
   const upkeepSentence = noGold ? '' : ' You pay 1 Gold a turn for each of your own cities.';
   const lines = [`Shared sight and open borders; no combat. Allies defend each other at once, and each chooses whether to join the other’s wars.${upkeepSentence}`];
-  if (s) {
+  if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
     lines.push(view.turn + 1 < s.protected_until
       ? (noGold

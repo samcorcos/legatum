@@ -19,7 +19,7 @@
 div.m-rp-row { cursor: default; }
 .m-rp-team.mine { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--y-gold); }
 .m-rp-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.m-rp-name { display: flex; align-items: center; gap: 6px; min-width: 0; font: 600 20px/1.05 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-rp-name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; font: 600 20px/1.05 var(--display); overflow-wrap: anywhere; }
 .m-rp-name.big { font-size: 28px; }
 .m-rp-name.muted, .m-rp-vp.muted { color: var(--ink-2); }
 .m-rp-team.fold .m-rp-name { font: 500 14px/1.2 var(--sans); }
@@ -44,7 +44,9 @@ div.m-rp-row { cursor: default; }
 .m-rp-dock { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 10px); border-top: 1px solid var(--rule); background: var(--panel); }
 .m-rp-dock-line { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; line-height: 1.3; }
 .m-rp-dock-line svg { flex: none; margin-top: 1px; color: var(--accent); }
-.m-rp-dock-row { display: flex; gap: 8px; }
+.m-rp-dock-row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Two buttons share the row while both labels fit; at 320 px with the longest labels they stack, never ellipsize. */
+:root .m-rp-dock-row .m-btn.grow { height: 44px; min-height: 44px; overflow: visible; }
 .m-rp-wide { width: 100%; }
 .m-rp-why { margin: 6px 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
 .m-rp-dock .m-rp-why { margin: 0; }
@@ -86,7 +88,7 @@ div.m-rp-row { cursor: default; }
 .m-ep-hero { position: relative; height: max(190px, 32vh); margin: 0 -14px; }
 .m-ep-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; -webkit-mask-image: linear-gradient(#000 30%, transparent 78%); mask-image: linear-gradient(#000 30%, transparent 78%); }
 .m-ep-art.blank { display: grid; place-items: center; -webkit-mask-image: none; mask-image: none; }
-.m-ep-back { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; box-shadow: var(--m-float); cursor: pointer; }
+.m-ep-back { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; box-shadow: var(--m-float); cursor: pointer; }
 .m-ep-title { position: absolute; left: 14px; right: 14px; bottom: 4px; }
 .m-ep-title h1 { margin: 0; font: 600 34px/1 var(--display); overflow-wrap: anywhere; }
 .m-ep-rank { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; }
@@ -112,9 +114,12 @@ div.m-rp-row { cursor: default; }
 .m-ep-amount { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 5ch; font: 700 20px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
 .m-ep-forecast { margin: 6px 0 10px; text-align: center; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
 .m-ep-endings { margin-top: 12px; border-top: 1px solid var(--rule); }
-.m-ep-endings .m-row small.m-neg { color: var(--bad); }
+.m-ep-ending { padding: 2px 0 8px; }
+.m-ep-ending .m-rp-why { margin-top: 0; }
+.m-ep-cost { margin: 0; font-size: 13px; line-height: 1.35; color: var(--bad); }
+.m-ep-refuse { margin-top: 6px; border-top: 1px solid var(--rule); }
 .m-ep-war { margin-top: 14px; border-top: 1px solid var(--ink-2); }
-.m-ep-declare:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+:root .m-link.m-danger:is(.m-ep-declare, .m-ep-end):disabled { color: var(--muted); text-decoration: none; cursor: default; }
 .m-ep-loc { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
 .m-ep-loc > span { flex: 1 1 auto; min-width: 0; }
 
@@ -130,7 +135,7 @@ div.m-rp-row { cursor: default; }
 .m-offer-terms li { display: flex; gap: 8px; padding: 3px 0; font-size: 14px; line-height: 1.35; }
 .m-offer-terms li > span:first-child { flex: none; width: 12px; text-align: center; font-weight: 700; }
 .m-offer-terms .cost { color: var(--bad); } .m-offer-terms .gain { color: var(--good); } .m-offer-terms .note { color: var(--ink-2); }
-.m-offer-when { margin: 4px 0 0; white-space: normal; }
+.m-mut.m-offer-when { margin: 4px 0 0; white-space: normal; }
 .m-offer-foot .m-rp-queued { flex: 1 1 auto; }
 
 /* The deal table's page: agreement chips, the two sides stacked, their live answer in the dock. */
@@ -148,7 +153,8 @@ div.m-rp-row { cursor: default; }
 .m-dl-amount { min-width: 3.2ch; text-align: center; font: 700 17px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
 .m-dl-remove { margin: 0; }
 .m-dl-nothing { padding: 10px 0; font-size: 13px; color: var(--ink-2); }
-.m-dl-note { margin: 4px 0 0; white-space: normal; }
+.m-mut.m-dl-note { margin: 4px 0 0; white-space: normal; }
+.m-dl-head { gap: 8px; }
 .m-dl-add { margin-top: 6px; }
 .m-dl-explain p { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
 .m-dl-explain b { color: var(--ink); }
@@ -174,8 +180,10 @@ div.m-rp-row { cursor: default; }
 .m-war-army dd.you span { font-weight: 700; }
 .m-btn.pri.m-war-go { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
 
-/* The advisor's line still teaches over the race page (it rings a row or the dock), just above the dock. */
+/* The advisor's card still teaches over the race and empire pages (it rings a row or a dock button), over their
+   bottom edge; the body gains room at its foot so the last row can scroll clear of the card. */
 :root:root:root .game.mobile-game:has(.m-rpage) .advisor-card:not(.welcome, .in-dialog, .in-placement) { z-index: 30; }
+:root:root:root .game.mobile-game:has(.m-rpage):has(.advisor-card) .m-rp-body { padding-bottom: 132px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .m-rpage { animation: m-rp-in 180ms ease-out; }

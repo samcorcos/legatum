@@ -2,8 +2,9 @@
 // Race page): an empire's relation as its race row says it, the hold countdown's wording, and what each empire scores
 // with, one line per way to score. Pure: no JSX, no store.
 import { relationWith, warDeclaration } from './diplomacy';
-import type { Order, OrderError, PlayerView } from './types';
-import type { Progress, VpEmpire, VpModel, VpRow } from './vpModel';
+import { RULES } from './data';
+import type { Faction, Order, OrderError, PlayerView } from './types';
+import { UNMET_NAME, type Progress, type VpEmpire, type VpModel, type VpRow } from './vpModel';
 
 /** What a race row says about the relation with its empire: a pin on the roundel, the words in its tooltip and name. */
 export interface RowRelation { kind: 'war' | 'peace' | 'alliance'; declared?: boolean; isNew?: boolean; text: string; title: string }
@@ -45,7 +46,8 @@ export function holdWords(row: VpRow, { short = false }: { short?: boolean } = {
   const left = row.hold!.left;
   const when = left === 0 ? 'this turn' : `in ${left} turn${left === 1 ? '' : 's'}`;
   if (short) return left === 0 ? 'wins now' : `wins in ${left}`;
-  return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : `${row.label} wins`} ${when}`;
+  // An unmet holder's name is not public: only its VP is.
+  return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : `${row.unmet ? UNMET_NAME : row.label} wins`} ${when}`;
 }
 
 /** The countdown with the fact first, for a narrow strip that must never cut it: "Wins in 7 turns", "You win in 1 turn". */
@@ -71,13 +73,19 @@ export interface LedgerLine {
  * Each way an empire scores, as lines: its faction goals (scored, then its own if not yet), world wonders held or under
  * way, rival capitals and Ages. An unmet empire has none: only its VP is public.
  */
+/** How a held goal is lost: the Reserve below its Gold (core `goals::spec`), the rest when their city or work is taken. */
+function lostHow(faction: Faction | undefined): string {
+  if (faction === 'Switzerland') return `lost below ${RULES.factionGoals.Switzerland.target.toLocaleString('en-US')} Gold`;
+  return 'can be lost';
+}
+
 export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
   if (e.unmet) return [];
   const lines: LedgerLine[] = [];
   const goals = e.held.filter((s) => s.kind === 'goal');
   const g = e.goal;
   const ownScored = goals.some((s) => s.id === g.id);
-  for (const s of goals) lines.push({ key: s.id, kind: 'goal', icon: s.icon, label: s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', value: `${s.name}${s.live || s.held ? ' · held, can be lost' : ' · done'}`, vp: s.vp });
+  for (const s of goals) lines.push({ key: s.id, kind: 'goal', icon: s.icon, label: s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', value: `${s.name}${s.live || s.held ? ` · held, ${lostHow(s.faction)}` : ' · done'}`, vp: s.vp });
   if (!ownScored) {
     const done = g.owners.length > 0;
     const status = done ? `held by ${model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire'}` : 'not yet';

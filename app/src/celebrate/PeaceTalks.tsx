@@ -1,9 +1,8 @@
 import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { incomingOffers, queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { useGame } from '../store';
-import { pendingDecisions } from '../turnFlow';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
@@ -11,6 +10,7 @@ import { ToneIcon } from '../ui/bits';
 import { closeTips } from '../ui/Tip';
 import { peaceScope } from '../peaceScope';
 import { useCelebration } from './MomentLane';
+import { usePeaceOffer } from '../usePeaceOffer';
 import { eraArt } from './eraArt';
 import { PEACE_OFFER, WAR_REPLY } from './greetings';
 import './peaceTalks.css';
@@ -203,54 +203,21 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   </Plate>;
 }
 
-/** The turn story owns the screen first; each pending Peace offer then opens once for this seat. In the phone `shell`
- * the deal table and the war plate are its own pages (mobile/pages/race/), so this leaves them alone. */
-export function PeaceTalks({ shell = false }: { shell?: boolean } = {}) {
+/** The turn story owns the screen first; each pending Peace offer then opens once for this seat (`usePeaceOffer`).
+ * The phone shell has its own plates (mobile/pages/race/), so this mounts only on the desktop layouts. */
+export function PeaceTalks() {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
-  const client = useGame((s) => s.client);
-  const warPrompt = useGame((s) => s.warPrompt);
-  const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const request = useGame((s) => s.diplomacyTakeover);
-  const orders = useGame((s) => s.orders);
-  const errors = useGame((s) => s.errors);
-  const humans = useGame((s) => s.humans);
   const story = useCelebration();
-  const [automatic, setAutomatic] = useState<number | null>(null);
-  const seen = useRef(new Set<string>());
-  const lastTurn = useRef(view?.turn);
-  useEffect(() => { seen.current.clear(); setAutomatic(null); }, [client]);
-  useEffect(() => { setAutomatic(null); }, [seat]);
-  useEffect(() => {
-    if (view && lastTurn.current !== undefined && lastTurn.current !== view.turn) {
-      setAutomatic(null);
-      useGame.getState().set({ diplomacyTakeover: null });
-    }
-    lastTurn.current = view?.turn;
-  }, [view?.turn]);
-  const pending = view && !view.finished ? pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors }) : [];
-  const offers = view ? incomingOffers(view).filter((p) => (p.kind ?? 'Peace') === 'Peace' && pending.some((d) => d.kind === 'diplomacy' && d.id === p.id)) : [];
-  useEffect(() => {
-    if (automatic !== null && !offers.some((p) => p.id === automatic)) setAutomatic(null);
-    if (request?.mode === 'offer' && !offers.some((p) => p.id === request.id)) useGame.getState().set({ diplomacyTakeover: null });
-  }, [automatic, request, offers]);
-  useEffect(() => {
-    if (!view || request || automatic !== null || story.holding || story.active || warPrompt || diplomacyOpen || document.querySelector('dialog[open]')) return;
-    const next = offers.find((p) => !seen.current.has(`${seat}:${p.id}`));
-    if (next) { seen.current.add(`${seat}:${next.id}`); setAutomatic(next.id); }
-  }, [view, request, automatic, story.holding, story.active, seat, offers, warPrompt, diplomacyOpen]);
-  const close = () => { setAutomatic(null); useGame.getState().set({ diplomacyTakeover: null }); };
+  const { offer, close } = usePeaceOffer(story.holding || !!story.active);
   if (!view || view.finished) return null;
-  if (request?.mode === 'deal' && shell) return null;
   if (request?.mode === 'deal') return <DealTable key={`${seat}:${request.team}:${request.kind ?? ''}:${request.gold ?? 0}:${request.gpt ?? 0}:${JSON.stringify(request.resources ?? [])}`} view={view} team={request.team} initialKind={request.kind} initialGold={request.gold} initialGpt={request.gpt} initialResources={request.resources} close={close} />;
-  if (request?.mode === 'war' && shell) return null;
   if (request?.mode === 'war') return <WarPlate view={view} team={request.team} onClose={close} onConfirm={() => {
     const action = warAction(view, request.team);
     if (!action || action.blocked_reason) return;
     useGame.getState().editOrders((current) => queueDiplomacy(current, action.order, view));
     close();
   }} />;
-  const id = request?.mode === 'offer' ? request.id : automatic;
-  const offer = id === null ? undefined : offers.find((p) => p.id === id);
   return offer ? <OfferPlate view={view} proposal={offer} close={close} /> : null;
 }

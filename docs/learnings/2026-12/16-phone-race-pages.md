@@ -14,3 +14,18 @@
   button). Rather than thread a shell flag through every tip, `stepInstruction` rewrites the line when the ring lands on
   the shell's race pill or inside the race page (anchors `race-pill`, `race-page`), the way it already does for the
   desktop frame's faces.
+- **The advisor card hid whenever `diplomacyOpen` was true** (`Advisor.tsx` `paused`), which is why every diplomacy tip
+  was one step. The shell's empire page is a page, not a dialog, so in the shell the card stays up and the Peace,
+  Alliance and Gold tips take two steps (row, then the page's `make-deal` or `give-gold`); the tips read the open page
+  through `AdvisorContext.diplomacyTeam`. Pages stack at one z-index, so a ring target is looked up only in the topmost
+  `.m-rpage` (the last in document order): a row under an empire's page looks visible to `getClientRects` but can't be
+  tapped.
+- **`respondToOffer` is a desktop flow, not just "queue the answer".** It shows a notice with Undo over the map and
+  `goToNextAnswer` closes or retargets Diplomacy. On the phone page that notice sat over the painting and the page
+  jumped; the phone queues the answer with `queueDiplomacy` on the local forecast and shows the queued line in place.
+- **A kit utility class can undo a page's wrap rule.** `.m-mut` sets `white-space: nowrap`, and the race page's
+  one-class `.m-offer-when { white-space: normal }` lost or won by stylesheet order. Write the override as
+  `.m-mut.m-offer-when`.
+- **"Their price" can be more Gold than you have.** The deal quote says what they would accept, not what you can pay;
+  `dealDraft.ts` now exposes `price` and `overBudget` (against free Gold after queued orders), and the phone dock says
+  "X wants 160 Gold; you have 120." instead of filling an offer that the Gold check then blocks.

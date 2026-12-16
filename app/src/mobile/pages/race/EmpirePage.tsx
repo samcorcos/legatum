@@ -1,11 +1,13 @@
 // One empire's page (docs/design/phone-native/02-spec.md, section 11; Civ 6's leader screen): what a rival's row on the
-// Victory race opens. Its painting fades into the page; its figures; where you stand; an offer awaiting your answer;
-// what it would agree to now, each with its price from your side; Give Gold in place; a treaty's ending; and Declare
-// War last, below a rule. The dock holds Make a deal, the one filled action unless an offer waits for your answer.
+// Victory race opens. Its painting fades into the page (the back control stays pinned over it); its figures; where you
+// stand; an offer awaiting your answer; what it would agree to now, each with its price from your side, and what it
+// would refuse folded into one line; Give Gold in place; a treaty's ending; and Declare War last, below a rule. The
+// dock holds Make a deal, the one filled action unless an offer waits for your answer or the Give Gold panel is open.
 import { useEffect, useMemo, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient } from '../../../deals';
+import type { TradeRow } from '../../../quickTrade';
 import { betrayalsBy, blockedByContact, incomingCalls, incomingOffers, notMetText, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { actionLabel, betrayalLines, fitsRelation, relationText } from '../../../diplomacyTerms';
 import { describeLocation, empireLocation, empireMembers, empireTitle } from '../../../empires';
@@ -32,7 +34,8 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const reportHistory = useGame((s) => s.reportHistory);
   const seat = useGame((s) => s.seat);
   const [giving, setGiving] = useState(false);
-  useEffect(() => { setGiving(false); }, [team, view.turn]);
+  const [refusalsOpen, setRefusalsOpen] = useState(false);
+  useEffect(() => { setGiving(false); setRefusalsOpen(false); }, [team, view.turn]);
   const model = useMemo(() => buildVpModel(view), [view]);
   const rows = useTradeRows(view, orders);
   const row = model.rows.find((r) => r.team === team);
@@ -55,34 +58,46 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const unmet = actions.find(blockedByContact);
   const offers = incomingOffers(view).filter((p) => proposalCounterparty(view, p, view.team) === team || p.from === team);
   const calls = incomingCalls(view).filter((c) => c.ally === team);
-  const waiting = offers.length + calls.length > 0;
+  // Your queued answer to an offer or a call: its line with Cancel replaces the Answer row.
+  const answerOf = (id: number) => d.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
+  const waiting = offers.some((p) => !answerOf(p.id)) || calls.some((c) => !answerOf(c.id));
   const sent = d.proposals.filter((p) => p.from === view.team && p.to === team);
   const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === team);
+  const warQueued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
 
-  // What they would agree to now: every agreement that can be offered, with its price; one not offered says why below.
-  const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
-  const agree = kinds.flatMap((k) => { const r = rows.get(k)?.find((x) => x.team === team);
+  // What they would agree to now, each with its price; what they would refuse folds into one line; one that can't be
+  // offered says why below. With War on them queued, an Alliance or open borders is beside the point.
+  const kinds = TRADE_TREATIES.filter((k) => (k !== 'OpenBorders' || dealsOn(view)) && !(warQueued && (k === 'Alliance' || k === 'OpenBorders')));
+  const listed = kinds.flatMap((k) => { const r = rows.get(k)?.find((x) => x.team === team);
     return r && r.status !== 'unavailable' && r.status !== 'queued' ? [[k, r] as const] : []; });
+  const willingRow = (r: TradeRow) => r.status === 'willing' || r.status === 'human';
+  const agree = listed.filter(([, r]) => willingRow(r));
+  const refuse = listed.filter(([, r]) => !willingRow(r));
   const dealKind = TRADE_TREATIES.find((k) => rows.get(k)?.find((r) => r.team === team)?.status === 'willing') ?? firstDealKind(view, team);
   const notNow = new Map<string, string[]>();
   for (const a of actions.filter((x) => x.blocked_reason && !blockedByContact(x) && x.order.type === 'ProposeTreaty')) {
-    const why = a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team) ?? a.blocked_reason : a.blocked_reason!;
+    // Their offer on this page already says what to do (answer it), or that your answer is queued.
+    if (a.blocked_reason === OUTSTANDING && offers.length) continue;
+    const why = a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team, true) ?? a.blocked_reason : a.blocked_reason!;
     notNow.set(why, [...(notNow.get(why) ?? []), a.order.type === 'ProposeTreaty' ? treatyLabel(a.order.kind) : '']);
   }
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
+  const leaving = endings.some((a) => a.order.type === 'BreakTreaty' && a.order.agreement === 'Security');
   const war = actions.find((a) => a.order.type === 'DeclareWar');
+  const dealWhy = [...notNow.keys()][0] ?? (offers.length && !waiting ? 'your answer to their offer goes when you end the turn.' : undefined);
   const gift = live && giftRecipient(view, team) !== null && canGiftTo(view, team) && !isNoGoldPlayer(view);
   const loc = empireLocation(view, team);
   const close = () => useGame.getState().set({ diplomacyOpen: false, diplomacyTeam: null, vpExpanded: false });
 
-  return <section className="m-rpage m-empire" role="dialog" aria-label={name} data-testid="empire-page" data-game-overlay="" data-dismissible="diplomacy"
+  return <section className="m-rpage m-empire" role="dialog" aria-label={name} data-testid="empire-page" data-team={team} data-game-overlay="" data-dismissible="diplomacy"
     style={ink ? { ['--empire' as string]: ink } : undefined}>
+    {/* Outside the scrolling body, so it stays in view however far the page scrolls. */}
+    <button type="button" className="m-ep-back" aria-label="Back to the Victory race" data-testid="empire-back" onClick={() => { onBack(); feel.select(); }}>
+      <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
+    </button>
     <div className="m-rp-body m-ep-body">
       <header className="m-ep-hero">
         {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
-        <button type="button" className="m-ep-back" aria-label="Back to the Victory race" data-testid="empire-back" onClick={() => { onBack(); feel.select(); }}>
-          <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
-        </button>
         <div className="m-ep-title">
           <h1>{name}</h1>
           {row && <p className="m-ep-rank">{rank && <span>{rank}</span>}<VpTrack vp={row.vp} target={row.target} ink={ink} /><b>{row.vp}</b><span className="m-ep-of">VP</span></p>}
@@ -95,13 +110,13 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       {stats && <ul className="m-ep-figs" aria-label={`${name} in numbers`}>
         {!isNoGoldPlayer(view) && <li><Icon name="yield-gold" size={18} /><b>{shortNumber(stats.gold)}</b><small>Gold</small></li>}
-        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army}${strong ? `: ${STRONG_ARMY_RATIO} times yours or more` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{strong ? `${STRONG_ARMY_RATIO}× yours` : 'Army'}</small></li>
+        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army}${strong ? `: ${STRONG_ARMY_RATIO} times yours or more` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{strong ? `${STRONG_ARMY_RATIO}× yours` : 'Army points'}</small></li>
         <li><Icon name="city" size={18} /><b>{stats.cities}</b><small>{stats.cities === 1 ? 'City' : 'Cities'}</small></li>
         <li><Icon name="yield-science" size={18} /><b>+{shortNumber(stats.science)}</b><small>Science</small></li>
       </ul>}
 
       <div className="m-ep-where">
-        {relation && relationText(relation, view).map((line) => <p key={line}>{line}</p>)}
+        {relation && relationText(relation, view, { security: !(live && leaving) }).map((line) => <p key={line}>{line}</p>)}
         {activeGptDealsWith(view, team).map((g, i) => {
           const paying = view.players.find((p) => p.id === g.from)?.team === view.team;
           return <p key={`gpt-${i}`} data-testid="active-gpt-deal"><GoldDelta n={paying ? -g.gold_per_turn : g.gold_per_turn} suffix=" a turn" /> for {g.turns_left} more {g.turns_left === 1 ? 'turn' : 'turns'}</p>;
@@ -110,22 +125,26 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
           return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
         })}
-        {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
+        {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <p key={`${o.turn}-${o.text}`} data-testid="offer-outcome">{o.text}</p>)}
         {unmet && <p className="m-rp-why">{notMetText(unmet.blocked_reason!, name)}</p>}
       </div>
 
       {live && <>
-        {calls.map((c) => <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
-          <TreatyMark kind="War" size={30} />
-          <span className="m-row-text"><b>{name} calls you to war with {empireTitle(view, c.target)}</b><small>Answer by turn {c.respond_by}</small></span>
-          <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
-        </div>)}
-        {offers.map((p) => <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
-          <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
-          <span className="m-row-text"><b>{name} offers {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
-          <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
-        </div>)}
+        {calls.map((c) => { const a = answerOf(c.id);
+          return a ? <AnsweredLine key={`call-${c.id}`} action={a} what="the call to arms" yes="Join" />
+            : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
+              <TreatyMark kind="War" size={30} />
+              <span className="m-row-text"><b>{name} calls you to war with {empireTitle(view, c.target)}</b><small>Answer by turn {c.respond_by}</small></span>
+              <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
+            </div>; })}
+        {offers.map((p) => { const a = answerOf(p.id);
+          return a ? <AnsweredLine key={p.id} action={a} what={treatyLabel(p.kind)} yes="Accept" />
+            : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
+              <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
+              <span className="m-row-text"><b>{name} offers {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
+              <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
+            </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
         {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} offer`} testId="empire-queued-offer"
           onCancel={() => editOrders((os) => os.filter((x) => !(x.type === 'ProposeTreaty' && x.to === team && x.kind === o.kind)))}>sent when you end the turn</QueuedLine>)}
@@ -134,24 +153,35 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           <h2 className="m-rp-sec">{name} would agree to</h2>
           <ul className="m-rows">
             {agree.map(([k, r]) => {
-              const willing = r.status === 'willing' || r.status === 'human';
               const tag = priceTag(r);
               return <li key={k}>
-                <button type="button" className={`m-row${willing ? '' : ' m-ep-no'}`} data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, r.status === 'willing' ? r.gold : null)}>
+                <button type="button" className="m-row" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, r.status === 'willing' ? r.gold : null)}>
                   <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
                   <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span>
-                    {willing ? (r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' ? <small>Make a deal to ask</small> : null)
-                      : <small>{r.reason ?? 'Would refuse right now.'} <u>What would it take?</u></small>}</span>
-                  {willing && (tag.tone === 'gain' || tag.tone === 'cost' ? <GoldDelta n={-(r.gold ?? 0)} /> : <span className={`m-rp-price ${tag.tone}`}>{tag.text}</span>)}
+                    {r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' ? <small>Make a deal to ask</small> : null}</span>
+                  {tag.tone === 'gain' || tag.tone === 'cost' ? <GoldDelta n={-(r.gold ?? 0)} /> : <span className={`m-rp-price ${tag.tone}`}>{tag.text}</span>}
                   <Icon name="ui-chevron-down" size={14} className="m-chev" />
                 </button>
               </li>;
             })}
           </ul>
         </section>}
+        {refuse.length > 0 && <ul className="m-rows m-ep-refuse" data-testid="empire-refuse">
+          <li><button type="button" className="m-row m-rp-fold" aria-expanded={refusalsOpen} data-testid="empire-refuse-fold" onClick={() => { setRefusalsOpen((o) => !o); feel.select(); }}>
+            <span className="m-row-text"><span className="m-row-line">Would refuse: {refuse.map(([k]) => treatyLabel(k)).join(', ')}</span></span>
+            <Icon name={refusalsOpen ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
+          </button></li>
+          {refusalsOpen && refuse.map(([k, r]) => <li key={k}>
+            <button type="button" className="m-row m-ep-no" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, null)}>
+              <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
+              <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span><small>{r.reason ?? 'Would refuse right now.'}</small></span>
+              <span className="m-rp-ask">What would it take?</span>
+            </button>
+          </li>)}
+        </ul>}
         {[...notNow].map(([why, labels]) => <p key={why} className="m-rp-why" data-testid="empire-not-now">Not now: {labels.join(', ')}. {why}</p>)}
 
-        {gift && giving && <GiveGold view={view} team={team} orders={orders} />}
+        {gift && giving && <GiveGold view={view} team={team} orders={orders} primary />}
         {gift && !giving && orders.some((o) => o.type === 'GiveGold' && o.to === giftRecipient(view, team)) && <GiveGold view={view} team={team} orders={orders} />}
 
         {endings.length > 0 && <ul className="m-rows m-ep-endings">
@@ -169,17 +199,19 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
       </p>
     </div>
     {live && <footer className="m-rp-dock m-ep-dock" data-testid="empire-dock">
-      {!dealKind && <p className="m-rp-why" data-testid="make-deal-why">No agreement can be offered to {name} right now.</p>}
+      {!dealKind && !waiting && <p className="m-rp-why" data-testid="make-deal-why">{dealWhy ? `Can’t make a deal with ${name} yet: ${dealWhy}` : `No agreement can be offered to ${name} right now.`}</p>}
       <div className="m-rp-dock-row">
-        {gift && <button type="button" className="m-btn grow" aria-expanded={giving} data-testid="give-gold-open" onClick={() => { setGiving((g) => !g); feel.select(); }}>Give Gold</button>}
-        <button type="button" className={`m-btn grow${waiting ? '' : ' pri'}`} data-testid="make-deal" disabled={!dealKind} onClick={() => openDeal(team, dealKind, null)}>Make a deal</button>
+        {gift && <button type="button" className="m-btn grow" aria-expanded={giving} data-testid="give-gold-open" data-advisor-target="give-gold"
+          onClick={() => { setGiving((g) => !g); feel.select(); }}>Give Gold</button>}
+        <button type="button" className={`m-btn grow${waiting || giving || warQueued ? '' : ' pri'}`} data-testid="make-deal" data-advisor-target="make-deal" disabled={!dealKind}
+          onClick={() => openDeal(team, dealKind, null)}>Make a deal</button>
       </div>
     </footer>}
   </section>;
 }
 
 /** Give Gold in place: a stepper, what you keep (counting the Gold already promised this turn) and what they will have. */
-function GiveGold({ view, team, orders }: { view: PlayerView; team: TeamId; orders: Order[] }) {
+function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; team: TeamId; orders: Order[]; primary?: boolean }) {
   const to = giftRecipient(view, team)!;
   const editOrders = useGame((s) => s.editOrders);
   const queued = orders.filter((o): o is Extract<Order, { type: 'GiveGold' }> => o.type === 'GiveGold' && o.to === to);
@@ -206,13 +238,13 @@ function GiveGold({ view, team, orders }: { view: PlayerView; team: TeamId; orde
       <button type="button" className="m-x" aria-label={`${step} more`} disabled={n >= free} onClick={() => { setAmount(Math.min(free, n + step)); feel.select(); }}><b>+</b></button>
     </div>
     {free < 1 ? <p className="m-rp-why" data-testid="gift-forecast">You have no Gold to give.</p>
-      : <p className="m-ep-forecast" data-testid="gift-forecast">You keep <b>{f.keep}</b>.{f.theirs !== null && <> {name} will have <b>{f.theirs}</b>.</>} {GIFT_ARRIVES}</p>}
-    <button type="button" className="m-btn m-rp-wide" data-testid="give-gold" disabled={n < 1 || n > free}
+      : <p className="m-ep-forecast" data-testid="gift-forecast">You keep <b>{f.keep.toLocaleString('en-US')} Gold</b>.{f.theirs !== null && <> {name} will have <b>{f.theirs.toLocaleString('en-US')} Gold</b>.</>} {GIFT_ARRIVES}</p>}
+    <button type="button" className={`m-btn m-rp-wide${primary ? ' pri' : ''}`} data-testid="give-gold" disabled={n < 1 || n > free}
       onClick={() => { editOrders((os) => [...os, { type: 'GiveGold', to, amount: n }]); feel.queue(); }}>Give {n} Gold</button>
   </div>;
 }
 
-/** Ending a treaty (close the borders, leave the Alliance): a quiet row, its cost in red under it; queued, its line. */
+/** Ending a treaty (close the borders, leave the Alliance): a quiet red link, its cost in red under it; queued, its line. */
 function Ending({ view, action, orders }: { view: PlayerView; action: DiplomaticAction; orders: Order[] }) {
   const editOrders = useGame((s) => s.editOrders);
   const queued = orders.some((o) => sameDiplomaticAction(o, action.order));
@@ -221,12 +253,16 @@ function Ending({ view, action, orders }: { view: PlayerView; action: Diplomatic
   if (queued) return <QueuedLine name={label} testId="empire-queued-ending" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, action.order)))}>
     {action.effective_turn === view.turn ? 'happens when you end the turn' : `takes effect turn ${action.effective_turn}`}
   </QueuedLine>;
+  // An Alliance's leaving terms are said here once (the page's relation lines leave them out).
   const costs = betrayalLines(action, view);
-  return <button type="button" className="m-row" data-testid="empire-ending" disabled={!!action.blocked_reason}
-    onClick={() => { editOrders((os) => queueDiplomacy(os, action.order, view)); feel.queue(); }}>
-    <span className="m-row-text"><span className="m-row-line"><b>{label}</b></span>
-      {action.blocked_reason ? <small>{action.blocked_reason}</small> : costs.map((c) => <small key={c.text} className="m-neg">{c.text}</small>)}</span>
-  </button>;
+  const free = action.order.type === 'BreakTreaty' && action.order.agreement === 'Security' && !costs.length;
+  return <div className="m-ep-ending">
+    <button type="button" className="m-link m-danger m-ep-end" data-testid="empire-ending" disabled={!!action.blocked_reason}
+      onClick={() => { editOrders((os) => queueDiplomacy(os, action.order, view)); feel.queue(); }}>{label}</button>
+    {action.blocked_reason ? <p className="m-rp-why">{action.blocked_reason}</p>
+      : costs.map((c) => <p key={c.text} className="m-ep-cost">{c.text}</p>)}
+    {free && !action.blocked_reason && <p className="m-rp-why">You can leave now at no cost.</p>}
+  </div>;
 }
 
 /** Declare War, last and below a rule: red and quiet; it opens the war plate, which asks once more. */
@@ -243,4 +279,12 @@ function WarRow({ view, team, action, orders }: { view: PlayerView; team: TeamId
       onClick={() => { useGame.getState().set({ diplomacyTakeover: { mode: 'war', team } }); feel.select(); }}>{actionLabel(action, view)}</button>
     {action.blocked_reason && <p className="m-rp-why" data-testid="empire-war-why">{action.blocked_reason}</p>}
   </>;
+}
+
+/** Your answer to an offer or a call, queued: its line with Cancel, in the place of the Answer row. */
+function AnsweredLine({ action, what, yes }: { action: DiplomaticAction; what: string; yes: string }) {
+  const editOrders = useGame((s) => s.editOrders);
+  const accepting = action.order.type === 'RespondToProposal' && action.order.accept;
+  return <QueuedLine name={`${accepting ? yes : 'Decline'} ${what}`} testId="empire-answered"
+    onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, action.order)))}>when you end the turn</QueuedLine>;
 }
