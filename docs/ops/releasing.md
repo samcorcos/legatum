@@ -133,10 +133,12 @@ notice.
 
 ### One-time setup
 
-1. In App Store Connect, the app record must exist with the shell's bundle id.
+1. In App Store Connect, the app record must exist with the shell's bundle id (`com.playlegatum.legatum`).
 2. Create an App Store Connect API key: Users and Access → Integrations → App Store Connect API → Team Keys, with
-   the **Admin** role (signing uses a distribution certificate that Apple keeps, "cloud managed", and only an Admin
-   key may use it). Download the `.p8` file once; note the Key ID and the Issuer ID shown on that page.
+   the **Admin** role (signing uses a distribution certificate that Apple keeps, "cloud managed"; an Admin key can
+   use it, and the first upload, on 2026-12-16, used one). Download the `.p8` file once; note the Key ID and the
+   Issuer ID shown on that page. An existing key works too: its file is `AuthKey_<Key ID>.p8`, usually in
+   `~/.appstoreconnect/private_keys/` on the Mac that last uploaded.
 3. Add the secrets and variables below (Settings → Secrets and variables → Actions).
 4. Run the workflow from `master`.
 
@@ -146,14 +148,18 @@ notice.
 | `APP_STORE_CONNECT_ISSUER_ID` | secret | The Issuer ID above the list of keys. |
 | `APP_STORE_CONNECT_KEY` | secret | The whole text of the `.p8` file, including its `BEGIN` and `END` lines. |
 | `APPLE_TEAM_ID` | variable | The 10-character Team ID (developer.apple.com → Membership details). |
-| `IOS_BUNDLE_ID` | variable, optional | The app's bundle id. Default: `com.playlegatum.app`, the one in the Xcode project. |
+| `IOS_BUNDLE_ID` | variable, optional | Only for building under another bundle id. Default: `com.playlegatum.legatum`, the app's own, as in the Xcode project. |
 
 The key can do anything an Admin can in App Store Connect, so it is kept to that one job. To make every upload
 wait for an approval, add a GitHub environment with a required reviewer to the `upload` job.
 
 The shell's dependencies are pinned in `mobile/package.json` and `mobile/package-lock.json`; Dependabot proposes
-their updates with the other npm packages. After a Capacitor update, run `npx cap sync ios` in `mobile/` and commit
-the changed `ios/App/CapApp-SPM/Package.swift`.
+their updates with the other npm packages, except a new major version of Capacitor (Capacitor 9 needs Node 24;
+`.github/dependabot.yml`). After a Capacitor update, run `npx cap sync ios` in `mobile/` and commit the changed
+`ios/App/CapApp-SPM/Package.swift`.
+
+From April 2027 Apple accepts only uploads built with the iOS 27 SDK. The workflow builds on `macos-26`
+(Xcode 26); move its two Mac jobs to a runner with Xcode 27 before then.
 
 ## Third-party licence notices
 

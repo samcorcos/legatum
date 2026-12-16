@@ -154,14 +154,21 @@ faction_rules! {
     // Inca Mit'a moneyless economy (rules 126, #1218): 0 Gold, 0 Gold upgrades and
     // upkeep, army upkeep paid in Food (-3 Food/turn per military unit beyond 2).
     IncaMita => ("inca_mita", Inca, Strength),
-    // Inca Warak'aq (rules 127, #1300): replaces Archer; ignores Hills/Forest movement
-    // penalties and gains +20% ranged strength when attacking from Hills.
+    // Inca Warak'aq (rules 127, #1300; terrain mobility broadened empire-wide in rules 157, #2000):
+    // replaces Archer; gains +20% ranged strength when attacking from Hills (and retains Hills/Forest
+    // 1-move cost as fallback if `IncaTerrainMobility` is ablated off).
     IncaWarakaq => ("inca_warakaq", Inca, Strength),
     // Inca Tambos (rules 126, #1218): replaces Roadworks; 70 Prod, 10/14 hex range, +1 Food,
     // +10 HP/turn healing in city.
     IncaTambos => ("inca_tambos", Inca, Strength),
     // Inca Imperial Granaries goal (rules 126, #1218): hold +100 net Food surplus per turn (Live, 2 VP).
     IncaGoal => ("inca_goal", Inca, Strength),
+    // Inca start with a Warak'aq instead of a Spearman (rules 157, #2000): the starting escort in
+    // `game::try_new_game` is a Warak'aq (Archer) alongside the Scout.
+    IncaStartWarakaq => ("inca_start_warakaq", Inca, Strength),
+    // Inca empire-wide rough-terrain mobility (rules 157, #2000): all non-barbarian Inca units
+    // spend 1 move to enter Hills or Forest (preserving roads, Coast, bridges, and river costs).
+    IncaTerrainMobility => ("inca_terrain_mobility", Inca, Strength),
 }
 
 impl FactionRule {

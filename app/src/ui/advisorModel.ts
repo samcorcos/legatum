@@ -26,7 +26,7 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -51,6 +51,8 @@ export interface AdvisorContext {
   touch: boolean;
   /** Narrow/phone layout (< 700px) where the desktop leader ribbon is hidden, even when using a mouse. */
   phone?: boolean;
+  /** The phone-native shell (app/src/mobile/): its turn medallion reads "Turn N". */
+  shell?: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
   touchQueue?: boolean;
   techOpen?: boolean;
@@ -341,7 +343,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     return { ...base, title: supported ? `Support ${supported.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
       steps: [first, { instruction: supported
         // A tap on a tile that holds your own unit selects it; Move or attack makes the tap an order.
-        ? ctx.touch ? `Tap Move or attack, then tap ${supported.name}.` : `Right-click ${supported.name}. On a trackpad, click with two fingers.`
+        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${supported.name}.` : `Right-click ${supported.name}. On a trackpad, click with two fingers.`
         : ctx.touch ? `Tap ${targetLabel}, then tap it again.` : `Right-click ${targetLabel}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
@@ -434,7 +436,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: `I'll suggest what to do each turn and show you where to ${ctx.touch ? 'tap' : 'click'}.`,
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them; a phone's This Turn names the report's row.
-  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.shell ? `Tap Turn ${v.turn}, then Last turn's report.` : ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen) return howToWin(v);

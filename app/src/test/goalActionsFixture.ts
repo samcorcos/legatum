@@ -124,6 +124,8 @@ export function broadcastState(): MState {
   city(s, 2, 24, 17, 'Waystation', 4, true);
   spawnUnit(s, 0, 'Scout', fromOffset(12, 9), false);
   s.turn = 90;
+  // Athens has met the Celts and not the Mongols: the confirm names one receiver and hides the other.
+  s.diplomacy!.contacts = [[0, 1]];
   refreshVision(s);
   return s;
 }

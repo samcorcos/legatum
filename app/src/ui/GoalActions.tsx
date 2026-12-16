@@ -10,7 +10,7 @@ import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, faction
 import { empireOfPlayer, unmetPlayer } from '../empires';
 import { answerDecision } from '../notice';
 import { clearAction, pendingAction, pendingRetire, retireEntry, retireProgress, sakokuDiffusion, setAction, swarmRows, swarmTotals, wildRows } from '../goalActions';
-import { clearUnitOrder } from '../orders';
+import { clearUnitOrder, effectiveProduction } from '../orders';
 import { tombBlockerPhrase, tombSiteName } from '../goalCities';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
@@ -232,6 +232,7 @@ export function GoalActionDialog() {
   const first = useRef<HTMLButtonElement>(null);
   const chip = useId(), title = useId(), description = useId();
   const touch = useCoarsePointer();
+  const pending = useGame((s) => s.orders[s.seat]);
   const me = view?.players.find((p) => p.id === view.me);
   const entry = view && kind === 'RetireVeteran' && unitId !== null ? retireEntry(view, unitId) : undefined;
   const available = !!view && !view.finished && (kind === 'Swarm' ? !!view.actions?.swarm : kind === 'Sakoku' ? !!view.actions?.sakoku && !view.actions.sakoku.closed : kind === 'SakokuReopen' ? !!view.actions?.sakoku?.closed : kind === 'Broadcast' ? !!view.actions?.broadcast
@@ -246,6 +247,8 @@ export function GoalActionDialog() {
     closeTips();
     el.showModal();
     first.current?.focus({ preventScroll: true });
+    // showModal() scrolls its own first focus into view: on a phone that opens a tall confirm at its buttons, below the question.
+    el.scrollTop = 0;
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [up, kind, unitId]);
   if (!up || !view || !me || !kind) return null;
@@ -256,6 +259,8 @@ export function GoalActionDialog() {
   const tombLeft = tomb ? Math.max(0, tomb.target - tomb.turns) : 0;
   const tombSite = tombSiteName(view);
   const tombCities = kind === 'Tomb' ? view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id) : [];
+  // What the city builds after this turn's orders (a build picked or cleared this turn), not what it built last turn.
+  const tombWaits = (c: PlayerView['cities'][number]) => effectiveProduction(pending ?? [], c.id, c.detail?.producing ?? null);
   const closing = kind === 'Sakoku';
   const sakokuTurns = sakoku?.target ?? 0;
   const diffusion = kind === 'Sakoku' ? sakokuDiffusion(view) : { techs: 0, science: 0 };
@@ -362,7 +367,7 @@ export function GoalActionDialog() {
           <thead><tr><th scope="col">City</th><th scope="col">While the work is on</th></tr></thead>
           <tbody>{tombCities.map((c) => <tr key={c.id}>
             <th scope="row">{c.name}</th>
-            <td className="cost">{c.detail?.producing ? <>{itemName(c.detail.producing, me.faction)} waits · no growth</> : 'No growth'}</td>
+            <td className="cost">{tombWaits(c) ? <>{itemName(tombWaits(c)!, me.faction)} waits · no growth</> : 'No growth'}</td>
           </tr>)}</tbody>
         </table>}
         {kind === 'Broadcast' && <ul className="goal-receivers" aria-label="Empires that receive technologies">

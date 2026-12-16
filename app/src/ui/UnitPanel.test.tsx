@@ -11,6 +11,9 @@ import type { PlayerView, UnitView } from '../types';
 import { unitsNeedingOrders } from '../orders';
 import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
 
+const shell = vi.hoisted(() => ({ on: false }));
+vi.mock('../mobile/flag', () => ({ mobileShellOn: () => shell.on }));
+
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -948,4 +951,47 @@ it('shows queued order status + Cancel order and drops primary Move on phone pee
   act(() => root.render(<UnitPanel unit={promoUnit} view={view} peek />));
   expect(container.querySelector('.phone-primary-actions .btn.primary')?.textContent?.trim()).toBe('Promote');
   expect(container.querySelector('[data-testid="phone-order-status"]')).not.toBeNull();
+});
+
+it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settler, and reverts when ablated', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Inca', 'Rome', 'Ada', 'Bo'));
+  const view = client.view(0);
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+  const settler = { ...scout, id: scout.id + 100, kind: 'Settler' as const, max_moves: 2, moves_left: 2 };
+  const movesTip = () => {
+    const stat = [...container.querySelectorAll<HTMLElement>('.up-stat')].find((el) => el.textContent?.includes('Moves'))!;
+    act(() => stat.focus());
+    const id = stat.getAttribute('aria-describedby')?.split(' ')[0];
+    return id ? (document.getElementById(id)?.textContent ?? '') : '';
+  };
+
+  for (const unit of [scout, settler]) {
+    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    act(() => root.render(<UnitPanel unit={unit} view={view} />));
+    const tip = movesTip();
+    expect(tip).toContain('Hills and Forest cost 1 move (river crossings still add 1)');
+
+    const ablated = { ...view, rule_experiments: { faction_rules_off: ['inca_terrain_mobility'] } };
+    useGame.setState({ client, views: [ablated], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    act(() => root.render(<UnitPanel unit={unit} view={ablated} />));
+    expect(movesTip()).toContain('Forest and hills cost 2');
+  }
+});
+
+it("offers Move on the phone shell's full card even when an upgrade leads (the tray has no Move orb)", async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 60 });
+  const moveButton = () => [...container.querySelectorAll('.unit-panel button')].find((b) => /^Move/.test(b.textContent ?? ''));
+  const show = () => act(() => {
+    useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false], selection: { kind: 'unit', id: unit.id } });
+    root.render(<UnitPanel unit={unit} view={view} />);
+  });
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  show();
+  expect(moveButton()).toBeUndefined();
+  shell.on = true;
+  act(() => root.render(<></>));
+  show();
+  expect(moveButton()?.textContent).toMatch(/^Move or attack/);
+  shell.on = false;
 });

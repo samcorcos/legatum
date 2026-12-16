@@ -6,13 +6,14 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { PhoneSheet } from './PhoneSheet';
 import { UnitPanel } from './UnitPanel';
+import { UnitTray } from '../mobile/trays/UnitTray';
 import { TechTree } from './TechTree';
 
 let view: PlayerView;
@@ -585,4 +586,75 @@ it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoo
   expect(card.dataset.advisorId).not.toBe('welcome');
   expect(card.textContent).toContain('Drag to move the map. Pinch to zoom.');
   expect(useAdvisor.getState().seen).toContain('welcome');
+});
+
+it('brings a marked tile into view with the selected unit when a phone can show both', () => {
+  // Four tiles apart on one row at zoom 0.9 is 224 px: a 390 px phone shows both whole.
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 32, r: 8 });
+  // Too far apart for the screen, or no unit in hand: the tile itself.
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 320, 568)).toEqual({ q: 34, r: 8 });
+  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 30, r: 14 });
+  expect(tileJump({ q: 34, r: 8 }, null, 0.9, 390, 664)).toEqual({ q: 34, r: 8 });
+});
+
+it("on the phone shell's unit tray the ring finds the orb, and what has no orb is found behind More", () => {
+  const tray = document.body.appendChild(document.createElement('div'));
+  tray.setAttribute('data-advisor-actions', '');
+  for (const [key, label] of [['explore', 'Explore'], ['upgrade', 'Upgrade'], ['siege', 'Siege'], ['heal', 'Heal'], ['more', 'More']]) {
+    const b = tray.appendChild(document.createElement('button'));
+    b.dataset.advisorAction = key;
+    b.textContent = label;
+  }
+  const control = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: control(name) }, targetElement(control(name)));
+  for (const name of ['explore', 'upgrade', 'siege', 'heal']) expect(targetElement(control(name))?.dataset.advisorAction).toBe(name);
+  expect(says('explore', 'Tap Auto-explore.')).toBe('Tap Explore.');
+  expect(says('upgrade', 'Tap Upgrade to Swordsman.')).toBe('Tap Upgrade.');
+  expect(says('siege', 'Tap Siege under Improve.')).toBe('Tap Siege.');
+  expect(says('heal', 'Tap Heal.')).toBe('Tap Heal.');
+  for (const name of ['autoFire', 'pillage']) expect(targetElement(control(name))?.dataset.advisorAction).toBe('more');
+  expect(says('autoFire', 'Tap Auto-fire from city.')).toBe('Tap More, then Auto-fire from city.');
+  tray.remove();
+  // Without a tray (desktop, the old phone layout) nothing changes: no button, no ring.
+  expect(targetElement(control('autoFire'))).toBeNull();
+});
+
+it("names the phone shell's own orbs for an idle unit, and sends what the tray lacks through More", () => {
+  const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+  act(() => useGame.getState().select({ kind: 'unit', id: unit.id }));
+  render(<UnitTray unit={unit} view={view} onMore={() => {}} />);
+  const labels = [...document.querySelectorAll('[data-advisor-actions] button[data-advisor-action]')].map((b) => b.childNodes[b.childNodes.length - 1]?.textContent);
+  expect(labels).toContain('Fortify');
+  expect(labels).toContain('Skip turn');
+  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
+  // The idle step's two orders are both orbs, by the names on them.
+  expect(targetElement(target('fortify'))?.dataset.advisorAction).toBe('fortify');
+  expect(says('fortify', 'Tap Fortify, or move it, or tap Skip this turn.')).toBe('Tap Fortify, or move it, or tap Skip turn.');
+  // No enemy in range, so no Shoot orb; naming a unit and Move are only on the full card.
+  for (const name of ['ranged', 'renameVeteran', 'move']) expect(targetElement(target(name))?.dataset.advisorAction).toBe('more');
+  expect(says('renameVeteran', 'Tap Name unit.')).toBe('Tap More, then Name unit.');
+  // A step onto a tile that holds your own unit: Move first (behind More), then only the tile once the map is aiming.
+  const onto = { instruction: 'Tap Move or attack, then tap Athens.', target: { kind: 'tile' as const, hex: { q: 1, r: 1 } } };
+  const first = shellMoveStep(onto, false);
+  expect(first.target).toEqual({ kind: 'control', name: 'move' });
+  expect(stepInstruction(first, targetElement(target('move')))).toBe('Tap More, then Move or attack, then tap Athens.');
+  expect(shellMoveStep(onto, true)).toEqual({ instruction: 'Tap Athens.', target: onto.target });
+  const plain = { instruction: 'Tap the marked tile, then tap it again.', target: onto.target };
+  expect(shellMoveStep(plain, false)).toBe(plain);
+});
+
+it("calls the tray's ranged orb Shoot and its picker's orb Promote", () => {
+  const tray = document.body.appendChild(document.createElement('div'));
+  tray.setAttribute('data-advisor-actions', '');
+  for (const [key, label] of [['ranged', 'Shoot'], ['promote', 'Promote'], ['more', 'More']]) {
+    const b = tray.appendChild(document.createElement('button'));
+    b.dataset.advisorAction = key;
+    b.textContent = label;
+  }
+  const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
+  expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Shoot.');
+  expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
+  tray.remove();
 });

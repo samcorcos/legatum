@@ -19,6 +19,11 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    # The iPhone shell (mobile/) stays on Capacitor 8: Capacitor 9's command line needs Node 24 and the
+    # repository builds on Node 22 (.nvmrc). Remove this when the repository moves to Node 24.
+    ignore:
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
