@@ -39,7 +39,7 @@ function currentFocus(): LiveFeedbackFocus | undefined {
 const keepMapFocus = (e: React.MouseEvent) => e.preventDefault();
 
 /** "14:32" in the player's own clock. */
-const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 /** "8 min", or "1 h 5 min" for a long gap. */
 export function gapWords(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60_000));
@@ -159,7 +159,7 @@ export function LiveFeedbackPill() {
           : snap.interim
             ? snap.interim
             : snap.lastGapMs !== null
-              ? `Back · offline ${gapWords(snap.lastGapMs)}`
+              ? `Back · ${gapWords(snap.lastGapMs)} not recorded`
             : last
               ? `T${last.turn} · ${last.text}`
               : 'Listening — speak anytime';
