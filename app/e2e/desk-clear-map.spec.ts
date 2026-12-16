@@ -80,7 +80,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
 
     // The turn block is the one primary: it names the next decision and Return walks to it; with decisions left,
     // Shift+Return asks first and then ends the turn.
-    await expect(block).toContainText(/of 4/);
+    await expect(block).toContainText(/1 of 4/);
     await page.keyboard.press('Enter');
     await expect.poll(() => page.evaluate(() => !!(window as unknown as GameWindow).legatum.getState().selection)).toBe(true);
     await page.keyboard.press('Escape');

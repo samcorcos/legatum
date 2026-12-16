@@ -33,8 +33,8 @@ export default function DeskShell() {
   return (
     <div className="d-shell">
       <Strip view={view} menu={<LegacyMenu />} extras={<LegacyReadouts view={view} />} onOpenRace={openRace} />
-      {rail && <aside className="d-rail d-chrome" aria-label={rail === 'race' ? 'Victory race' : 'This turn'} data-testid="desk-rail">
-        <header><h3>{rail === 'race' ? 'Victory race' : 'This turn'}</h3><button type="button" className="d-link" onClick={close}>Close <Kbd>Esc</Kbd></button></header>
+      {rail && <aside className="d-rail d-chrome" aria-label={rail === 'race' ? 'Victory race' : 'This Turn'} data-testid="desk-rail">
+        <header><h3>{rail === 'race' ? 'Victory race' : 'This Turn'}</h3><button type="button" className="d-link" onClick={close}>Close <Kbd>Esc</Kbd></button></header>
         <div className="d-rail-body">{rail === 'race' ? <LegacyRace /> : <LegacyThisTurn onDone={close} />}</div>
       </aside>}
       <Console view={view} tools={<LegacyTurnTools />} turnExtra={<LegacyTrainingLine />} onOpenList={openTurn} />

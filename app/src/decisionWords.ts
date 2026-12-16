@@ -19,7 +19,7 @@ export function nextWords(view: PlayerView, d: PendingDecision, alarmLine: strin
       const name = unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Unit';
       return { kicker: d.kind === 'promotion' ? 'Promote' : d.kind === 'unit' && d.issue ? 'Fix order' : 'Next', what: name, art: unit ? unitCardUrl(unit.kind as UnitKind, faction) : null, icon: 'mark-move' };
     }
-    case 'city': return { kicker: d.label.includes(AUTOMATION_NO_CHOICE) ? 'Needs a choice' : 'Choose a build', what: view.cities.find((c) => c.id === d.id)?.name ?? 'City', icon: 'building-foundry' };
+    case 'city': return { kicker: d.label.includes(AUTOMATION_NO_CHOICE) ? 'Needs a choice' : 'Choose production', what: view.cities.find((c) => c.id === d.id)?.name ?? 'City', icon: 'building-foundry' };
     case 'freeTechs': return { kicker: 'Next', what: 'Free technology', icon: 'milestone-six-techs' };
     case 'research': return { kicker: 'Next', what: 'Research', icon: 'milestone-six-techs' };
     default: return { kicker: 'Next', what: 'Decision' };

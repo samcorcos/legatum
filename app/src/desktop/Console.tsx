@@ -9,12 +9,11 @@ import { nextDecision as nextPendingDecision, pendingDecisions, type PendingDeci
 import { readyAndPass, requestReady } from '../turnReady';
 import type { PlayerView } from '../types';
 import { Icon, Kbd } from '../ui/index';
-import { useCityAlarms } from '../ui/useCityAlarms';
 
 /** The turn limit joins the turn number only this close to it. */
 const FINAL_TURNS = 25;
 const CHIPS = 3;
-const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Build', research: 'Research', freeTechs: 'Research', diplomacy: 'Offer', goal: 'Goal', siege: 'Under attack', treasury: 'Treasury' };
+const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Production', research: 'Research', freeTechs: 'Research', diplomacy: 'Diplomacy', goal: 'Goal', siege: 'Under attack', treasury: 'Treasury' };
 const keyOf = (d: PendingDecision) => `${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`;
 
 /** What the turn still waits for, in the order Return walks it, and the one the turn block names. */
@@ -29,14 +28,13 @@ function useTurn(view: PlayerView) {
   const airHeld = useGame((s) => s.airHeld);
   const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const report = useGame((s) => s.report);
-  const alarms = useCityAlarms();
   const eliminated = isSeatEliminated(view, spectator);
   const decisions = eliminated ? [] : pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen, selection });
   // The turn block keeps to the most urgent kind of decision; walking wraps within it.
   const following = nextPendingDecision(decisions, selection);
   const wrap = !following?.issue && following?.kind !== decisions[0]?.kind;
   const next = wrap ? decisions[0] : following;
-  const words = (d: PendingDecision) => nextWords(view, d, d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id)?.forecast.short : undefined);
+  const words = (d: PendingDecision) => nextWords(view, d, undefined);
   return { seat, eliminated, decisions, next, wrap, words };
 }
 type Turn = ReturnType<typeof useTurn>;
@@ -64,12 +62,12 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           );
         })}
         {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}
-        {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready ? 'Your turn is in.' : 'Nothing is waiting for you.'}</p>}
+        {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}
       </div>
       <div className="d-tools">
         {tools}
-        <button type="button" className="d-link" data-testid="desk-this-turn" onClick={onOpenList}>This turn</button>
-        {decisions.length > 0 && !ready && !view.finished && <button type="button" className="d-link" disabled={busy} onClick={readyAndPass}>{solo ? 'End turn' : 'Ready'} <Kbd>Shift+Return</Kbd></button>}
+        <button type="button" className="d-link" data-testid="desk-this-turn" onClick={onOpenList}>This Turn</button>
+        {decisions.length > 0 && !ready && !view.finished && <button type="button" className="d-link" disabled={busy} onClick={readyAndPass}>{solo ? 'End turn anyway' : 'Ready anyway'} <Kbd>Shift+Return</Kbd></button>}
       </div>
     </div>
   );
@@ -97,10 +95,10 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else if (eliminated) {
     top = 'Observing'; what = canAdvance ? ready ? 'Waiting…' : 'End turn' : 'Watching'; act = readyAndPass; disabled = disabled || !canAdvance || ready || resolvingToEnd;
   } else if (ready) {
-    top = waiting.length ? `Waiting for ${waiting.join(', ')}` : 'Resolving…'; what = 'Take back'; act = () => requestReady(seat); disabled = busy;
+    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat); disabled = busy;
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
-    top = <>{w.kicker === 'Next' ? `Next of ${decisions.length}` : `${w.kicker} · ${at} of ${decisions.length}`} <Kbd>Return</Kbd></>;
+    top = <>{w.kicker} · {at} of {decisions.length} <Kbd>Return</Kbd></>;
     what = w.what; target = 'turn-next'; label = `Next decision: ${w.what}`;
     act = () => { useGame.getState().nextDecision(wrap); feel.select(); };
   } else {

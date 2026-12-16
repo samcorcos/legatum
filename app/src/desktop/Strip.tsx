@@ -106,7 +106,7 @@ function Faces({ view, onOpenRace }: { view: PlayerView; onOpenRace: () => void 
     <div className="d-faces" role="group" aria-label="Victory race" data-advisor-target="race" data-overlay-slot="victory-race">
       {mine && face(mine)}
       {met.map(face)}
-      {unmet > 0 && <button type="button" className="d-unmet" onClick={open}>{unmet} not met</button>}
+      {unmet > 0 && <button type="button" className="d-unmet" onClick={open} title={`${counted(unmet, 'empire')} you have not met. Click for the Victory race.`} aria-label={`${counted(unmet, 'empire')} you have not met`}>{unmet} not met</button>}
     </div>
   );
 }
