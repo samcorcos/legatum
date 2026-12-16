@@ -28,7 +28,7 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
   }
   if (gameWon !== undefined && /\bholds the last capital\b/.test(gameWon)) {
     const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
-    return `${name} ${plural ? 'hold' : 'holds'} the last original capital: every rival's has been taken or razed.`;
+    return `${name} ${plural ? 'hold' : 'holds'} the last original capital: every rival's has been taken or destroyed.`;
   }
   // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
   // a loaded save has no event, so a team at its target is taken to have held it.

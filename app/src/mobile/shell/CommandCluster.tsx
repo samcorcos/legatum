@@ -7,6 +7,7 @@ import { nextStep, pendingDecisions } from '../../turnFlow';
 import { readyAndPass, requestReady } from '../../turnReady';
 import { Icon } from '../../ui/index';
 import { useCityAlarms } from '../../ui/useCityAlarms';
+import { notePhoneNext } from '../legacy';
 
 export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
   const view = useGame((s) => s.views?.[s.seat]);
@@ -54,7 +55,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={busy || disconnected}
-      onClick={() => { useGame.getState().nextDecision(wrap); feel.select(); }}>
+      onClick={() => { useGame.getState().nextDecision(wrap); notePhoneNext(); feel.select(); }}>
       {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Icon name={w.icon ?? 'mark-move'} size={22} /></span>}
       <span><small>{w.kicker}</small><b>{w.what}</b></span>
     </button>;
