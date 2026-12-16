@@ -17,11 +17,12 @@
 :root:root .m-rp-eras button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted);
   font: 600 15px/1 var(--display); cursor: pointer; position: relative; }
 .m-rp-eras button::before { content: ''; position: absolute; inset: -2px 0; }
-.m-rp-eras button.k { color: var(--ink); }
-.m-rp-eras button.seen { border-bottom-color: var(--ink); }
-.m-rp-eras button.on { border-bottom-color: var(--y-gold); font-weight: 700; }
+/* (as specific as the base rule above, which has to beat the touch floor) */
+:root:root .m-rp-eras button.k { color: var(--ink); }
+:root:root .m-rp-eras button.seen { border-bottom-color: var(--ink); }
+:root:root .m-rp-eras button.on { border-bottom-color: var(--y-gold); font-weight: 700; }
 
-.m-rp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
+.m-rp-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
 /* The advisor's one line sits over the foot of the list: the list scrolls clear of it. */
 .game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) .m-rp-body { padding-bottom: 64px; }
 .m-rp-era h2 { margin: 16px 0 2px; font: 600 19px/1.2 var(--display); display: flex; align-items: baseline; gap: 8px; }
@@ -32,7 +33,8 @@
 .m-rp-now { padding-top: 10px; }
 :root:root .m-rp-now-card { position: relative; width: 100%; min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 12px;
   background: var(--tip-bg); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
-.m-rp-now-card.empty { border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
+/* (as specific as the base rule above) */
+:root:root .m-rp-now-card.empty { border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
 .m-rp-now-card .m-tc-text b { font-size: 21px; }
 .m-rp-meter { display: block; height: 6px; margin: 4px 0 3px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
 .m-rp-meter i { display: block; height: 100%; background: var(--y-science); }
@@ -63,12 +65,11 @@
 
 /* An open card: every benefit with its painting, the forecast, then its buttons. */
 .m-tc-body { padding: 0 12px 12px 12px; }
-:root:root .m-rp-ben { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 13.5px; line-height: 1.3; cursor: pointer; border-top: 1px solid var(--rule); }
+:root:root .m-rp-ben { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; line-height: 1.3; cursor: pointer; border-top: 1px solid var(--rule); }
 .m-rp-yield { white-space: nowrap; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .m-tc-facts { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
 .m-tc-facts b { color: var(--ink); }
 .m-tc-acts { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.m-tc-place { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-tc-way { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-2); }
 
 /* Dock: the queue in two lines and Done. */

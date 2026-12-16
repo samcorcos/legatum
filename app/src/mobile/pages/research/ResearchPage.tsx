@@ -13,7 +13,7 @@ import { Amount, Amounts } from '../../../ui/Amounts';
 import { eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, researchProgress, treatiseNotice, treatisePause, turnsText, unpaidTreatise, withOrderedTreatise } from '../../../ui/eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../../ui/index';
 import { techCardLine, techCardUnlocks, type TechCardUnlock } from '../../../ui/techCardUnlocks';
-import { arrivalIfStarted, dockLines, eraSections, onTheWay, queueLast, queuedWords, researchNow, type TechCard } from './researchCards';
+import { arrivalIfStarted, dockLines, eraSections, onTheWay, queueLast, queuedWords, repairQueue, researchNow, type TechCard } from './researchCards';
 import './research.css';
 
 /** A painting at 64 px, or 128 px on a dense screen (the files `artWarm.ts` fetches first for the tech tree). */
@@ -71,7 +71,7 @@ function Page({ view }: { view: PlayerView }) {
   const locked = view.finished || readOnly;
   const pause = treatisePause(forecastView);
   const close = () => useGame.getState().set({ techOpen: false });
-  const editQueue = (techs: TechId[]) => { if (!locked) editOrders((o) => setResearchQueue(o, techs, r), 'queue'); };
+  const editQueue = (techs: TechId[]) => { if (!locked) editOrders((o) => setResearchQueue(o, repairQueue(r, techs), r), 'queue'); };
 
   // It opens on what is being researched now, with its era under it; earlier eras are above.
   useLayoutEffect(() => {
@@ -93,7 +93,7 @@ function Page({ view }: { view: PlayerView }) {
   };
   const jump = (era: number) => {
     const el = body.current;
-    const target = era === r.era ? el?.querySelector<HTMLElement>('[data-now]') : el?.querySelector<HTMLElement>(`[data-era-section="${era}"]`);
+    const target = era === nowEra ? el?.querySelector<HTMLElement>('[data-now]') : el?.querySelector<HTMLElement>(`[data-era-section="${era}"]`);
     if (el && target) el.scrollTop = target.offsetTop - 8;
     feel.select();
   };
@@ -114,14 +114,17 @@ function Page({ view }: { view: PlayerView }) {
   const nowCost = nowCard?.cost ?? 0;
   const banked = Math.min(researchProgress(forecastView), nowCost);
   const noScience = firstScienceForecast(view);
+  // The now card sits above the era of what is being researched (your era with nothing queued): the page opens there.
+  const nowEra = nowCard?.era ?? sections.find((sec) => sec.era >= r.era)?.era ?? r.era;
 
   const card = (c: TechCard) => {
     const entries = techCardUnlocks(r, c.tech, faction);
     const isOpen = openTech === c.tech;
-    const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : entries[0].label) : null;
+    // The headline unlock: a unit, building or wonder by name; a rule in its card wording.
+    const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : `unlocks ${entries[0].label}`) : null;
     const line = c.state === 'known' ? 'Researched'
       : c.order !== null ? (c.arrival ? `Turn ${c.arrival}` : 'Needs Science')
-      : head ? `unlocks ${head}` : '';
+      : head ?? '';
     const needs = c.needs.length ? c.needs : [];
     return <div key={c.tech} className={`m-tc ${c.state}${isOpen ? ' open' : ''}`} data-tech={c.tech} data-state={c.state}>
       <button type="button" className="m-tc-hd" data-enter-activates aria-expanded={isOpen}
@@ -151,6 +154,7 @@ function Page({ view }: { view: PlayerView }) {
     const turns = slot ? slot.turns : solo?.turns ?? null;
     const extra = c.order === null && c.state !== 'known' ? onTheWay(r, queue, c.tech) : 0;
     const facts = c.state === 'known' ? null : <p className="m-tc-facts">
+      {c.order !== null && <><b>{queuedWords(c.order)}</b> · </>}
       <YieldIcon k="science" size={13} /> <b className="m-num">{c.cost}</b>
       {' · '}{turns === null ? 'Needs Science' : turnsText(turns)}
       {slot?.arrivalTurn ? ` · turn ${slot.arrivalTurn}` : solo?.arrival ? ` · turn ${solo.arrival} if started now` : ''}
@@ -164,10 +168,9 @@ function Page({ view }: { view: PlayerView }) {
           <button type="button" className="m-btn pri grow" data-research-now={c.tech} onClick={() => { editQueue(researchNow(r, queue, c.tech)); }}>Research</button>
           {queue.length > 0 && <button type="button" className="m-btn grow" data-queue-tech={c.tech} onClick={() => { editQueue(queueLast(r, queue, c.tech)); }}>+ Queue</button>}
         </> : <>
-          <span className="m-tc-place">{queuedWords(c.order)}</span>
-          <button type="button" className="m-btn" aria-label={`Remove ${c.name} from the queue`} onClick={() => { editQueue(removeFromQueue(r, queue, c.tech)); }}>Remove</button>
+          <button type="button" className="m-btn grow" aria-label={`Remove ${c.name} from the queue`} onClick={() => { editQueue(removeFromQueue(r, queue, c.tech)); }}>Remove</button>
           {c.order > 1 && c.state !== 'locked' && researchCatalog(r).find((t) => t.tech === c.tech)?.researchable
-            && <button type="button" className="m-btn" data-research-first={c.tech} onClick={() => editQueue(researchFirst(queue, c.tech))}>Research first</button>}
+            && <button type="button" className="m-btn grow" data-research-first={c.tech} onClick={() => editQueue(researchFirst(queue, c.tech))}>Research first</button>}
         </>}
       </div>}
       {!locked && extra > 0 && <p className="m-tc-way">Queues {extra} on the way</p>}
@@ -203,13 +206,13 @@ function Page({ view }: { view: PlayerView }) {
         </Tip>
       </header>
       <nav className="m-rp-eras" aria-label="Eras">
-        {sections.map((s) => <button key={s.era} type="button" className={`${s.era <= r.era ? 'k' : ''}${s.era === r.era ? ' on' : ''}${s.era === inView ? ' seen' : ''}`}
+        {sections.map((s) => <button key={s.era} type="button" className={`${s.known > 0 ? 'k' : ''}${s.era === r.era ? ' on' : ''}${s.era === inView ? ' seen' : ''}`}
           aria-label={`${eraName(s.era)}${s.era === r.era ? ', your era' : ''}`} aria-current={s.era === r.era ? 'true' : undefined} onClick={() => jump(s.era)}>{eraNumeral(s.era)}</button>)}
       </nav>
       <div className="m-rp-body" ref={body} onScroll={onScroll}>
         {complete && <Conversion view={view} locked={locked} />}
         {sections.map((s) => <Fragment key={s.era}>
-          {s.era === r.era && !complete && nowBlock}
+          {s.era === nowEra && !complete && nowBlock}
           <section className="m-rp-era" data-era-section={s.era} aria-label={`${eraName(s.era)} technologies`}>
             <h2>{s.title} <small>{s.known} of {s.total} known</small></h2>
             {s.cards.map(card)}

@@ -65,6 +65,15 @@ export function queueLast(r: Pick<ResearchView, 'catalog' | 'known'>, queue: rea
   return queueThrough(r, queue, tech);
 }
 
+/**
+ * The queue to send: each technology with whatever it needs ahead of it. A legal queue comes back unchanged; one the
+ * rules have since outgrown (a save whose queue predates a new prerequisite) gets the missing technologies moved or
+ * added in front, so the engine never refuses an edit made on this page.
+ */
+export function repairQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[]): TechId[] {
+  return queue.reduce<TechId[]>((ahead, tech) => queueThrough(r, ahead, tech), []);
+}
+
 /** How many other technologies Research or + Queue would add on the way (`Queues 3 on the way`): neither known nor queued. */
 export function onTheWay(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[], tech: TechId): number {
   return missingBefore(r, queue, tech).length;

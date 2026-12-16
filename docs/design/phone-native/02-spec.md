@@ -199,6 +199,8 @@ A page. Nav: `Research`, and at the right `50 a turn · 29 of 50`.
 
 No sideways tree on a phone. Prerequisites are named on the locked card and tapping the name scrolls to it.
 
+Built in `app/src/mobile/pages/research/ResearchPage.tsx` (2026-12-16, issue 2082), opened by everything that sets `techOpen` (the research medallion, This turn's research row, Next: Research, the menu's Research row); the desktop research screen is not mounted in the shell. The card states, the queue edits and the dock's lines come from `pages/research/researchCards.ts` over the shared `ui/eraResearch.ts`; the card wording (`techCardLine`, `benefitLine`) moved to `ui/techCardUnlocks.ts`, shared with the desktop tree. The now card sits above the era of the technology being researched (your era when nothing is queued), and the page opens on it: the engine's era is the first with an unknown technology, so an old Ancient technology left unresearched (the turn-203 save's Sailing) keeps your era at I while the research is in era VI. While an unqueued card is open its `Research` is the one filled button and Done steps back to paper; otherwise Done is filled once anything is queued. The Treatise pause greys the research medallion's ring and its badge shows a pause mark and the turns left. Not built here: the free-technology choice still opens the older picker (its banner, raised cards and `Take free` are left to a follow-up).
+
 ## 11. Victory race, Score ledger, Diplomacy
 
 One page with a three-way control: Race, Score ledger, Quick deals.
