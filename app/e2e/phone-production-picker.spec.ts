@@ -42,6 +42,7 @@ for (const [width, height] of [[320, 568], [390, 664]]) test.describe(`Productio
     };
     await checkTray();
     await expect(tray).toContainText('Choose what Athens builds');
+    await expect(inspect('Archer')).toContainText('(Ranged)');
     await inspect('Scout').tap();
     const detail = page.locator('.build-detail');
     const back = detail.getByRole('button', { name: /Back to/ });
@@ -77,7 +78,9 @@ for (const [width, height] of [[320, 568], [390, 664]]) test.describe(`Productio
     await expect(detail.locator('.production-blocker')).toBeVisible();
     await back.tap();
     expect(await orders()).toEqual(queued);
+    const food = await tray.locator('.amt-food .amt-n').first().innerText();
     await tray.getByRole('button', { name: /All builds/ }).tap();
+    await expect(page.getByTestId('city-food-net')).toHaveText(food);
     await expect(page.locator('[data-advisor="automate"]').first()).toBeAttached();
     await page.locator('.phone-sheet').dispatchEvent('advisor-release');
     await expect(page.locator('.phone-sheet')).toHaveAttribute('data-tall', 'true');

@@ -196,7 +196,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 }
 
 /** Controls found only in the full city or unit sheet. */
-const SHEET_CONTROLS = new Set<string>(['automate', 'buyTile', 'egyptGrow', 'ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
+const SHEET_CONTROLS = new Set<string>(['automate', 'buyCity', 'buyTile', 'egyptGrow', 'ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran']);
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
 function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {
@@ -359,8 +359,8 @@ function usePractice() {
 export function Advisor() {
   const card = useRef<HTMLElement>(null);
   const touch = useCoarsePointer();
-  const touchQueue = useCoarsePointer(true);
   const phone = usePhoneLayout();
+  const touchQueue = useCoarsePointer(true) || phone;
   const [liveAnchorKind, setLiveAnchorKind] = useState<TargetAnchorKind | null>(null);
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
@@ -626,7 +626,7 @@ export function Advisor() {
     <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
-      data-overlay-slot="story-hint" data-testid="advisor" data-needs-dock={step?.target?.kind === 'control' && step.target.name === 'turn' || undefined} data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
+      data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {(modal || inPlacement) && seal}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>

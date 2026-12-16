@@ -359,7 +359,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
 
   if (!d) {
     const teammate = owner?.team === view.team;
-    if (peek) return <p className="phone-selection-note">{city.name} · {teammate ? 'Managed by ' : ''}{owner?.name}</p>;
+    if (peek) return <p className="phone-selection-note">{city.name} · {teammate ? `Managed by ${owner?.name}` : empireOfPlayer(view, city.owner)}</p>;
     return (
       <div className="panel city-panel" style={{ ['--pc' as string]: col }}>
         {head}
@@ -1182,11 +1182,13 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       const active = sameItem(item, producing);
       const blocked = 'reason' in o || (!!o.resource_blocker && !active);
       const name = item.kind === 'Wonder' ? baseItemName(item, faction) : meterName(item);
+      const role = item.kind === 'Unit' ? classWord(item.unit) : null;
       return <div key={key} className="production-choice" data-item={key} data-unavailable={blocked || undefined}>
         <button className="build-card" aria-label={`Inspect ${name}`} aria-current={active || undefined}
           onClick={() => { setPhoneChoice(key); feel.select(); }}>
           <ItemArt item={item} faction={faction} size={40} />
           <b>{name}</b>
+          {role && <small>({role})</small>}
           <span>{blocked ? 'Not yet' : item.kind === 'Project' ? <Amounts text={projectRate(item, o.yields)} />
             : <><Amount n={costInFactionYield(faction ?? 'India', o.cost)} unit={costYield(faction ?? 'India')} /> · {o.turns > 0 ? `${o.turns}t` : '—'}</>}</span>
         </button>
@@ -1195,8 +1197,14 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     const alternatives = listOptions.filter((o) => o !== option && (o.item.kind === 'Wonder' ? siteCard(o.item.building) === o
       : o.item.kind !== 'Improvement' || directImprovementOptions.includes(o) || terrainPlaceCards.includes(o)));
     return <div className="city-panel build-tray">
-      <div className="build-city"><b>{city.name}</b><Amounts text={yieldsText(yields.total).replaceAll(', ', ' ')} /></div>
-      <div className="build-now">{status}{stopBuild}<button className="link" onClick={peek}>All builds &amp; Buy <span aria-hidden="true">→</span></button></div>
+      <div className="build-city">
+        <b>{city.name}</b>
+        <Amount n={signed(surplus)} unit="Food" />
+        {faction === 'Egypt' ? <span>Builds {egyptBuilding ? egyptProgress : 0}</span> : <Amount n={yields.total.production} unit="Production" />}
+        {!noGold && <Amount n={yields.total.gold} unit="Gold" />}
+        <Amount n={yields.total.science} unit="Science" />
+      </div>
+      <div className="build-now">{status}{stopBuild}<button className="link" onClick={peek}>{noGold ? 'All builds' : 'All builds & Buy'} <span aria-hidden="true">→</span></button></div>
       <div className="build-cards">
         {option && card(option)}
         {alternatives.filter((o) => !o.resource_blocker).map(card)}

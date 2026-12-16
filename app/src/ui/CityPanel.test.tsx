@@ -3,6 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CityPanel } from './CityPanel';
+import { AdvisorRing, targetElement } from './Advisor';
+import { PhoneSheet } from './PhoneSheet';
+import { buyCityState } from '../test/buyCityState';
 import { signed } from './bits';
 import { TileCard } from './TileCard';
 import { ForecastCard } from './ForecastCard';
@@ -1401,4 +1404,65 @@ it('keeps the waiting queue head distinct from an idle city in the phone tray', 
   expect(container.querySelector('.build-now')?.textContent).toContain('Spearman');
   expect(container.querySelector('.build-now')?.textContent).toContain('Waiting in queue');
   expect(container.querySelector('[data-testid="production-stop"]')).not.toBeNull();
+});
+
+it('shows zero net Food and offers only builds for the Inca in the phone tray', async () => {
+  const { city, view } = await renderCity('Inca');
+  city.detail!.yields.total.food = 2 * city.population;
+  act(() => root.render(<CityPanel city={city} view={view} peek={() => {}} />));
+  expect(container.querySelector('.build-city .amt-food .amt-n')?.textContent).toBe('0');
+  expect(container.querySelector('.build-now .link')?.textContent).toContain('All builds');
+  expect(container.querySelector('.build-now .link')?.textContent).not.toContain('Buy');
+});
+
+it('follows the recommended card to Build, Queue and Buy even on a narrow mouse screen', async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener() {}, removeEventListener() {} }));
+  const { city, view } = await renderCity('Athens', 500);
+  act(() => root.render(<PhoneSheet label={city.name} collapse onClose={() => {}}
+    peek={(expand) => <CityPanel city={city} view={view} peek={expand} />}>
+    <CityPanel city={city} view={view} />
+  </PhoneSheet>));
+  const target = (name: 'build' | 'queueBuild' | 'buyItem') => targetElement({ kind: 'control', name, value: 'u:Scout' });
+  const scout = target('build')!;
+  expect(scout.classList.contains('build-card')).toBe(true);
+  expect(target('queueBuild')).toBe(scout);
+  expect(target('buyItem')).toBe(scout);
+  act(() => scout.click());
+  expect(target('build')?.getAttribute('aria-label')).toBe('Build Scout');
+  expect(target('queueBuild')?.getAttribute('aria-label')).toBe('Queue Scout');
+  expect(target('buyItem')?.getAttribute('aria-label')).toMatch(/^Buy Scout/);
+  act(() => container.querySelector<HTMLButtonElement>('.build-detail > button')!.click());
+  // An explicit player tap opens All builds even while the Yields lesson holds the handle.
+  act(() => container.querySelector<HTMLButtonElement>('.build-now .link')!.click());
+  expect(container.querySelector('[data-advisor="automate"]')).not.toBeNull();
+  expect(useGame.getState().orders[0]).toEqual([]);
+});
+
+it('reveals the Byzantine offer for the advisor without placing a purchase', async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener() {}, removeEventListener() {} }));
+  const client = new FixtureClient();
+  const fx = buyCityState('buyer');
+  client.load(JSON.stringify(fx.state));
+  const view = client.view(0);
+  const city = view.cities.find((c) => c.id === fx.pylos)!;
+  useGame.setState({ client, views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], selection: { kind: 'city', id: city.id } });
+  const target = { kind: 'control', name: 'buyCity' } as const;
+  vi.useFakeTimers();
+  const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 44)] as unknown as DOMRectList);
+  try {
+    act(() => root.render(<div className="game">
+      <PhoneSheet label={city.name} onClose={() => {}} peek={(expand) => <CityPanel city={city} view={view} peek={expand} />}>
+        <CityPanel city={city} view={view} />
+      </PhoneSheet>
+      <AdvisorRing target={target} still />
+    </div>));
+    expect(container.querySelector('.phone-selection-note')?.textContent).toContain('Sparta');
+    expect(targetElement(target)).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(700); });
+    expect(targetElement(target)?.dataset.testid).toBe('buy-city-offer');
+    expect(useGame.getState().orders[0]).toEqual([]);
+  } finally {
+    rects.mockRestore();
+    vi.useRealTimers();
+  }
 });

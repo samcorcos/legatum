@@ -39,7 +39,9 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
   });
   const still = collapse || fits;
   const start = useRef<number | null>(null);
-  const toggle = () => { if (still) return; setExpandedBy(tall ? null : 'player'); feel.sheet(); };
+  // A lesson can put away the handle, but an explicit All builds tap belongs to the player.
+  const expandPanel = () => { setExpandedBy('player'); feel.sheet(); };
+  const toggle = () => { if (still && !tall) return; setExpandedBy(tall ? null : 'player'); feel.sheet(); };
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = box.current!;
@@ -63,7 +65,7 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
     return () => { watch.disconnect(); game.style.removeProperty('--phone-sheet-h'); };
   }, []);
   return (
-    <section ref={box} className="phone-sheet" data-held={collapse || undefined} data-tall={tall || undefined}
+    <section ref={box} className="phone-sheet" data-held={collapse && !tall || undefined} data-tall={tall || undefined}
       data-advisor-expanded={expandedBy === 'advisor' || undefined} data-peek={(!tall && !!peek) || undefined} aria-label={label}>
       <div className="phone-sheet-head"
         onPointerDown={(e) => { start.current = e.clientY; }}
@@ -78,13 +80,13 @@ export function PhoneSheet({ label, onClose, onBack, backLabel, peek, collapse =
         {onBack && <button type="button" className="phone-sheet-back" onClick={onBack} aria-label={`Back to ${backLabel ?? 'the list'}`}>
           <span aria-hidden="true">‹</span> {backLabel}
         </button>}
-        <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-disabled={still || undefined} data-fits={fits || undefined} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
+        <button type="button" className="phone-sheet-grip" aria-expanded={tall} aria-disabled={still && !tall || undefined} data-fits={fits || undefined} aria-label={tall ? `Show less of ${label}` : `Show more of ${label}`} onClick={toggle}>
           <span aria-hidden="true" />
         </button>
         <button type="button" className="phone-sheet-close" aria-label={`Close ${label}`} onClick={onClose}>×</button>
       </div>
       <div ref={body} className="phone-sheet-body" id="phone-sheet-content">{!tall && peek
-        ? typeof peek === 'function' ? peek(toggle) : peek
+        ? typeof peek === 'function' ? peek(expandPanel) : peek
         : children}</div>
     </section>
   );
