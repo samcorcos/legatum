@@ -1,6 +1,7 @@
 // The unit page: what the unit tray's More opens (docs/design/phone-native/02-spec.md, section 7). The unit's record,
 // its name with Rename, and its rules text; its orders live on the tray. Only what did not fit the tray's five orbs
-// sits here, and Disband, armed by a second tap, which is never an orb beside the others.
+// sits here, with Move (never a tray orb: there the tiles are the control), and Disband, armed by a second tap,
+// which is never an orb beside the others.
 import { useEffect, useRef, useState } from 'react';
 import { ownerName } from '../../barbarians';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
@@ -21,7 +22,7 @@ import { RecordTally } from '../../ui/TallyMarks';
 import { useUnitCard } from '../../ui/unitCardModel';
 import { LegacyUnitCard } from '../legacy';
 import { OrbButton } from '../trays/UnitTray';
-import { shortBlocker, splitOrbs, unitOrbs } from '../trays/unitOrbs';
+import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
 import { classWords, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
@@ -43,7 +44,9 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const tiles = statTiles(unit, { moves: m.moves, fullStrength: m.fullStrength, idleLoss: m.idleLoss, level: m.level, mine: m.mine, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
   const { rank, next } = rankLine(unit, m.owner?.faction);
   const perks = unit.promotions ?? [];
-  const { rest } = splitOrbs(unitOrbs(m, unit, view));
+  const move = moveOrb(m, unit);
+  // A blocked order is not offered on the page: its sentence in the rules text says why (the tray dashes it when it has room).
+  const rest = [...(move ? [move] : []), ...splitOrbs(unitOrbs(m, unit, view)).rest.filter((o) => !o.disabled)];
   const disbanding = m.pending?.type === 'DisbandUnit';
   const canDisband = m.mine && !m.over && !m.locked && m.campaignCity === null;
   const cls = unit.military ? classRule(unit.kind as UnitKind) : null;
@@ -77,17 +80,19 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (unit.military && unit.fortify > 0) notes.push(`Resting defence +${unit.fortify}.`);
     if (!m.exploring && !m.closed && !m.doomed && unit.resting_heal && unit.hp < 100) notes.push(`Resting here heals up to ${Math.min(unit.resting_heal.total, 100 - unit.hp)} health a turn.`);
     if (m.healOffered && m.healBlocked && m.standing !== 'Heal') notes.push(m.healBlocked);
-    // A blocked upgrade's orb says the short reason; the sentence adds the target and anything the orb had to cut.
-    if (m.upgrade?.blocker && !m.doomed) {
-      const to = itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy), why = m.upgrade.blocker.replace(/\.$/, '');
-      notes.push(shortBlocker(why) === why ? `Upgrades to ${to}.` : `Upgrades to ${to}: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`);
-    }
-    if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${m.siegeBlocked.replace(/\.$/, '')}.`);
+    // A blocked order has no orb here: its sentence says what it would do and why not now.
+    const lower = (why: string) => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
+    if (m.upgrade?.blocker && !m.doomed) notes.push(`Upgrades to ${itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy)}: ${lower(m.upgrade.blocker)}.`);
+    if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${lower(m.siegeBlocked)}.`);
+    // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
+    if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
+    if (m.canFound && m.foundBlocked) notes.push(`${m.foundLabel}: ${lower(m.foundBlocked)}.`);
   }
 
+  // It covers the map but asks no decision (data-dismissible): the advisor keeps teaching, and rings what is on it.
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
-    <section className="m-fl m-sheet m-unit-page" role="dialog" aria-label={name} data-testid="unit-page" data-game-overlay="">
+    <section className="m-fl m-sheet m-unit-page" role="dialog" aria-label={name} data-testid="unit-page" data-game-overlay="" data-dismissible="unit-page">
       <header className="m-unit-head">
         {art ? <img className="m-unit-mini" src={art} alt="" width={64} height={64} draggable={false} /> : <span className="m-unit-mini" />}
         <span className="m-unit-who">
@@ -102,7 +107,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
             <span className="m-unit-name">
               <h2 data-testid={m.veteranName ? 'unit-veteran-name' : undefined}>{name}</h2>
               {m.canRename && <button type="button" className="m-link m-rename-btn" data-testid="unit-rename-btn" data-advisor-target="renameVeteran"
-                onClick={() => { setDraft(m.veteranName ?? ''); setEditing(true); feel.select(); }}>{m.veteranName ? 'Rename' : 'Name it'}</button>}
+                onClick={() => { setDraft(m.veteranName ?? ''); setEditing(true); feel.select(); }}>{m.veteranName ? 'Rename' : 'Name unit'}</button>}
             </span>
           )}
           {/* The class in words; a tap gives its rule in the triangle (law 4). */}

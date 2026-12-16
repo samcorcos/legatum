@@ -8,8 +8,9 @@ import { centerOnWorld, mapViewport } from '../map/camera';
 import { HEX_SIZE } from '../map/grid';
 import { mobileShellOn } from '../mobile/flag';
 import { tileOnScreen } from '../map/screenPos';
+import { perkName } from '../promotion';
 import { useGame } from '../store';
-import type { Hex, PlayerView } from '../types';
+import type { Hex, PlayerView, VeteranPerk } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { FactionMark } from './bits';
 import { Kbd } from './index';
@@ -82,9 +83,19 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     }
     case 'found': return unitAction(/^Found City/i, 'found');
     case 'pillage': return unitAction(/^Pillage/i, 'pillage');
-    // The phone shell's promotion tray is the picker, and the unit tray's Promote orb opens it; naming a unit is on its
-    // full card or the phone's unit page, behind the tray's More.
-    case 'promote': return first('[data-testid="veteran-promotion-picker"]', '[data-advisor-target="promote"]') ?? orb('promote');
+    // The phone shell's promotion tray is the picker: the named perk's card (or the cards) until a perk is picked,
+    // then Choose. The unit tray's Promote orb opens it. Naming a unit is on its full card or the phone's unit page,
+    // behind the tray's More.
+    case 'promote': {
+      const tray = first('[data-testid="promotion-tray"]');
+      if (tray) {
+        const picked = tray.querySelector<HTMLElement>('.m-perks [aria-pressed="true"]');
+        const named = target.value ? tray.querySelector<HTMLElement>(`[data-testid="promo-choice-${target.value}"]`) : null;
+        if (picked && (!named || picked === named)) return tray.querySelector<HTMLElement>('[data-testid="promo-choose"]') ?? picked;
+        return named ?? tray.querySelector<HTMLElement>('.m-perks') ?? tray;
+      }
+      return first('[data-testid="veteran-promotion-picker"]', '[data-advisor-target="promote"]') ?? orb('promote');
+    }
     case 'renameVeteran': return first('[data-testid="unit-rename-btn"]') ?? orb('more');
     case 'fortify': return unitAction(/^(Fortify|Sleep)/i, 'fortify');
     case 'skip': return unitAction(/^Skip/i, 'skip');
@@ -138,12 +149,13 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'strip-faces' | 'default';
+export type TargetAnchorKind = 'production-card' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (!el) return 'default';
   if (el.matches('.build-card')) return 'production-card';
+  if (el.closest('.m-promo')) return el.dataset.testid === 'promo-choose' ? 'promo-choose' : 'promo-perk';
   if (el.matches('[data-advisor-actions] [data-advisor-action]')) return el.dataset.advisorAction === 'more' ? 'tray-more' : 'tray-orb';
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
@@ -165,6 +177,11 @@ export function stepInstruction(
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   // The phone shell's tray: an orb carries the short name, and what has no orb is on the unit's full card, behind More.
   if (kind === 'tray-more') return step.instruction.replace(/^Tap /, 'Tap More, then ');
+  // The phone's promotion tray: a perk's card, then Choose (the picker's words are the desktop card's).
+  if ((kind === 'promo-perk' || kind === 'promo-choose') && step.target?.kind === 'control' && step.target.name === 'promote') {
+    if (kind === 'promo-choose') return 'Tap Choose.';
+    return step.target.value ? `Tap ${perkName(step.target.value as VeteranPerk)}, then tap Choose.` : 'Tap a perk, then tap Choose.';
+  }
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
     : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
       .replace(/^Tap Ranged Attack/, 'Tap Shoot').replace(/tap Skip this turn/, 'tap Skip turn');
@@ -238,7 +255,7 @@ export function tileJump(hex: Hex, unit: Hex | null | undefined, zoom: number, w
 
 /**
  * The phone shell's tray has no Move orb: the tiles a unit can reach are the control. A tile that holds your own
- * unit selects it instead, so a step that sends a unit there points at Move (on the unit's full card, behind More)
+ * unit selects it instead, so a step that sends a unit there points at Move (an orb on the unit's page, behind More)
  * until the map is waiting for the tile.
  */
 export function shellMoveStep(step: AdvisorStep, aiming: boolean): AdvisorStep {

@@ -217,21 +217,26 @@ div.m-row { cursor: default; }
 .m-menu-state { margin: 0 0 8px 74px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
 
 /* Promotion tray: the unit tray becomes the choice (trays/PromotionTray.tsx). Two perk cards side by side; the picked
-   one is marked in ink, and Choose is the one filled button. */
-/* A long unit name wraps to a second line rather than losing its end ("Promote Mechanised Infantry" at 320). */
-.m-promo .m-th h2 { white-space: normal; font-size: 21px; line-height: 1.05; padding: 3px 0 2px; }
-.m-promo-note { margin: 0; min-height: 18px; font-size: 12.5px; line-height: 18px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-promo-note.art { padding-left: 76px; }
-.m-perks { display: flex; gap: 8px; margin-top: 8px; }
-.m-perk { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 7px 10px 8px; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--m-paper); color: var(--ink);
+   one is marked in ink and carries Choose, the one filled button. Within the unit tray's budget (02-spec.md, section 4):
+   a one-line title (18 px at 320; a long unit name drops the word Promote) where the miniature's box ends, the cards
+   just under the miniature, then a one-line note across the full width, and no foot. */
+.m-promo .m-th { gap: 4px; }
+.m-promo .m-th.art { padding-left: 70px; }
+.m-promo .m-th h2 { font-size: clamp(18px, 5.6vw, 22px); }
+.m-promo-note { margin: 4px 0 0; min-height: 16px; font-size: 12.5px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-perks { display: flex; gap: 8px; margin-top: 6px; }
+.m-perk { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--m-paper); color: var(--ink); }
+.m-perk-pick { flex: 1 1 auto; min-height: 44px; padding: 6px 10px 0; border: 0; background: none; color: inherit; font: inherit;
   display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.m-fl .m-perk b { font: 600 19px/1.1 var(--display); }
+.m-fl .m-perk b { display: flex; align-items: center; gap: 4px; font: 600 19px/1.1 var(--display); }
 .m-perk span { font: 500 12.5px/1.25 var(--sans); color: var(--ink-2); }
+.m-perk-hint { display: flex; align-items: center; height: 36px; margin-top: auto; font: 500 12px var(--sans); color: var(--muted); }
+.m-perk .m-btn { position: relative; height: 36px; margin: 4px 8px 5px; padding: 0 10px; }
+/* Choose is drawn at 36 px and taps at 44. */
+.m-perk .m-btn::after { content: ''; position: absolute; inset: -4px; }
+.m-perk:not(.on) .m-perk-pick { padding-bottom: 7px; }
 .m-perk.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .m-perk.on span { color: var(--ink); }
-.m-promo-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-.m-promo-foot .m-mut { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.m-promo-foot .m-btn { min-width: 120px; }
 
 /* Unit page: the unit's record, name and rules text (pages/UnitPage.tsx), in the sheet's language. */
 .m-sheet.m-unit-page { max-height: 80%; }
@@ -239,7 +244,8 @@ div.m-row { cursor: default; }
 .m-unit-mini { width: 64px; height: 64px; flex: none; object-fit: contain; filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--ink) 40%, transparent)); }
 .m-unit-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-unit-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.m-unit-name h2 { font: 600 26px/1.05 var(--display); margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A name wraps rather than cut beside Name unit at 320 px (a veteran's name is long: two lines, then the ellipsis). */
+.m-unit-name h2 { font: 600 26px/1.05 var(--display); margin: 0; min-width: 0; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .m-unit-who > .m-mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-unit-class { cursor: pointer; }
 .m-unit-name .m-rename-btn { flex: none; min-height: 44px; margin: -8px 0; font-size: 13px; }
@@ -262,7 +268,7 @@ div.m-row { cursor: default; }
 .m-unit-record .record-tally { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; }
 .m-unit-page .m-rows { margin-top: 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .m-unit-rules { margin: 10px 0 4px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
-.m-unit-orbs { padding-top: 10px; border-top: 1px solid var(--rule); justify-content: flex-start; }
+.m-unit-orbs { padding-top: 10px; justify-content: flex-start; }
 .m-unit-foot { display: flex; align-items: center; gap: 12px; margin-top: 6px; border-top: 1px solid var(--rule); }
 .m-unit-foot .m-mut { white-space: normal; }
 .m-link.m-danger { color: var(--bad); }

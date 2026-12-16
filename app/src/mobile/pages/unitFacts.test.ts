@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STRENGTH_PERCENT } from '../../promotion';
+import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
 import { classWords, rankLine, statTiles } from './unitFacts';
 
 const base = { hp: 100, max_moves: 2, military: true, strength: 30, ranged: 0, range: 0, sight: 2, unsupplied: null };
@@ -10,6 +10,9 @@ describe('statTiles', () => {
     expect(tiles.map((t) => [t.key, t.value, t.word])).toEqual([
       ['strength', '33', 'strength'], ['ranged', '44', 'range 2'], ['moves', '1/2', 'moves'], ['health', '100', 'health'], ['sight', '2', 'sight']]);
     expect(tiles.every((t) => t.icon && t.tip)).toBe(true);
+    // A level bonus is the real number, never a share of the total.
+    expect(tiles[0]!.tip).toBe(`Strength 33 in attack and defence: +${strengthBonus(30, 1)} from level 1.`);
+    expect(tiles.at(-1)!.tip).toBe('Sees 2 tiles (Hills add 1).');
     // A civilian has no strength tile; a rival's unit shows no sight.
     expect(statTiles({ ...base, military: false, strength: 0 }, { moves: 2, fullStrength: 0, idleLoss: 0, level: 0, mine: false }).map((t) => t.key)).toEqual(['moves', 'health']);
   });
@@ -17,7 +20,7 @@ describe('statTiles', () => {
   it('shows strength short of supply in red, and a badly hurt unit in red', () => {
     const [strength] = statTiles({ ...base, unsupplied: 'Iron' as never }, { moves: 2, fullStrength: 30, idleLoss: 15, level: 0, mine: true });
     expect(strength).toMatchObject({ value: '15', bad: true });
-    expect(strength!.tip).toContain('No Iron supply');
+    expect(strength!.tip).toBe('Strength 15 in attack and defence. Short of Iron: 30 once supplied.');
     expect(statTiles({ ...base, hp: 20 }, { moves: 2, fullStrength: 30, idleLoss: 0, level: 0, mine: true }).find((t) => t.key === 'health')!.bad).toBe(true);
   });
 });

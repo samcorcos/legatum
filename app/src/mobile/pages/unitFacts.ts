@@ -15,7 +15,7 @@ export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' |
   const tiles: StatTile[] = [];
   const strength = o.fullStrength - o.idleLoss;
   if (unit.military && o.fullStrength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(strength), word: 'strength', bad: o.idleLoss > 0,
-    tip: `Strength ${strength} in attack and defence${o.level ? `, ${o.level * STRENGTH_PERCENT}% of it from level ${o.level}` : ''}.${o.idleLoss ? ` No ${unit.unsupplied} supply: ${o.fullStrength} with it.` : ''}` });
+    tip: `Strength ${strength} in attack and defence${o.level ? `: +${strengthBonus(unit.strength, o.level)} from level ${o.level}` : ''}.${o.idleLoss ? ` Short of ${unit.unsupplied}: ${o.fullStrength} once supplied.` : ''}` });
   if (unit.ranged > 0) {
     const ranged = unit.ranged + strengthBonus(unit.ranged, o.level);
     tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(ranged), word: `range ${unit.range}`,
@@ -26,7 +26,7 @@ export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' |
   tiles.push({ key: 'health', icon: 'mark-heal', value: String(unit.hp), word: 'health', bad: unit.hp < 35,
     tip: o.woundsIgnored ? `Health ${unit.hp} of 100. Its wounds cost it no strength.` : `Health ${unit.hp} of 100. Strength drops by 1 for every 10 health lost.` });
   if (o.mine && unit.sight != null) tiles.push({ key: 'sight', icon: 'effect-insight', value: String(unit.sight), word: 'sight',
-    tip: `Sees ${unit.sight} tiles. Hills add 1.` });
+    tip: `Sees ${unit.sight} tiles (Hills add 1).` });
   return tiles;
 }
 

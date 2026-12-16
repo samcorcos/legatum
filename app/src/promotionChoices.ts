@@ -38,11 +38,11 @@ export function promotionOffered(asked: boolean, dismissedTurn: number | undefin
   return asked || dismissedTurn !== turn;
 }
 
-/** The quiet line under a phone chooser's title: which promotion of how many, and what the last one brings. */
+/** The quiet line under a phone chooser's title, one line at 320 px: it costs nothing, and what the perk then does. */
 export function promotionNote(unit: Pick<Promotable, 'promotions' | 'name' | 'air'>): string {
-  const tier = promotionTier(unit);
-  if (promotionNamesUnit(unit)) return unit.air ? 'The last one: it names the aircraft' : 'The last one: it names the unit after its battles';
-  return `${tier} of ${MAX_VETERAN_TIERS} · free, it still ${unit.air ? 'flies' : 'acts'} this turn`;
+  const free = `Free: it still ${unit.air ? 'flies' : 'acts'}.`;
+  if (promotionNamesUnit(unit)) return `${free} The ${unit.air ? 'aircraft' : 'unit'} earns a name.`;
+  return `${free} Kept when it upgrades.`;
 }
 
 /** A veteran's new name as the player typed it, with spaces trimmed and runs of spaces closed up (plain text only). */
