@@ -24,12 +24,12 @@ describe('phone-native boundary', () => {
     expect(bad).toEqual([]);
   });
 
-  it('the old phone layout only shrinks: phone media queries and usePhoneLayout call sites never go up', () => {
-    const css = files.filter((f) => f.endsWith('.css')).reduce((n, f) => n + (readFileSync(f, 'utf8').match(/max-width:\s*699px/g)?.length ?? 0), 0);
+  it('the old phone layout only shrinks: phone media queries (699px and 700px together) and usePhoneLayout call sites never go up', () => {
+    const css = files.filter((f) => f.endsWith('.css')).reduce((n, f) => n + (readFileSync(f, 'utf8').match(/max-width:\s*(699|700)px/g)?.length ?? 0), 0);
     const hooks = files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && /usePhoneLayout\(/.test(readFileSync(f, 'utf8'))).length;
     // Lower these as each increment deletes what it replaces; they end at 0 and 1.
     expect(css).toBeLessThanOrEqual(CSS_CEILING);
     expect(hooks).toBeLessThanOrEqual(HOOK_CEILING);
   });
 });
-const CSS_CEILING = 65, HOOK_CEILING = 36;
+const CSS_CEILING = 73, HOOK_CEILING = 36;
