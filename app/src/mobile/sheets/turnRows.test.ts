@@ -54,7 +54,8 @@ describe('This turn rows', () => {
     ] as PendingDecision[];
     const rows = decisionRows(view, decisions, []);
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toMatchObject({ subject: 'Scout', rest: 'can be promoted · needs orders', decision: 2 });
+    expect(rows[1]).toMatchObject({ subject: 'Scout', rest: 'can be promoted', decision: 2 });
+    expect(rows[1].sub).toMatch(/^Needs orders · \d tiles? \w+ of Bern$/);
     expect(rows[0].decision).toBe(1);
   });
 

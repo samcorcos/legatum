@@ -49,7 +49,7 @@ export function decisionRows(view: PlayerView, decisions: readonly PendingDecisi
   decisions.forEach((d, i) => {
     if (plain(d) && 'id' in d && promotable.has(d.id)) return;
     const row = { ...decisionRow(view, d, i, alarms), decision: i };
-    if (d.kind === 'promotion' && idle.has(d.id)) row.rest = `${row.rest} · needs orders`;
+    if (d.kind === 'promotion' && idle.has(d.id)) row.sub = row.sub ? `Needs orders · ${row.sub}` : 'Needs orders';
     rows.push(row);
   });
   return rows;
@@ -142,6 +142,6 @@ export function reportSections(view: Pick<PlayerView, 'cities'>, lines: readonly
     rows: lines
       .filter((l) => (SECTION[l.category] ?? (withMovement ? 'World' : null)) === section)
       .sort((a, b) => b.weight - a.weight || (a.tone === 'bad' ? -1 : 0) - (b.tone === 'bad' ? -1 : 0))
-      .map((line) => ({ line: short(line), icon: line.icon ?? CATEGORY_ICON[line.category], tone: line.tone, where: newPlace(line.text, where(view, line.at)) })),
+      .map((line) => { const row = short(line); return { line: row, icon: line.icon ?? CATEGORY_ICON[line.category], tone: line.tone, where: newPlace(row.text, where(view, line.at)) }; }),
   })).filter((s) => s.rows.length);
 }
