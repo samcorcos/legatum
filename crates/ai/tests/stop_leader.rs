@@ -39,16 +39,18 @@ fn last_turn() -> (GameState, UnitId) {
         );
         found_city(&mut state, settler, &mut vec![]).unwrap()
     };
-    found(US, 2, 2);
+    found(US, 1, 1);
     found(LEADER, 13, 2);
     let rome = found(ROME, 7, 5);
-    found(ROME, 12, 9);
+    let alternative = found(ROME, 3, 5);
     capture_city(&mut state, rome, LEADER, &mut vec![]);
     for _ in 1..data::VP_HOLD_TURNS {
         state = resolve_turn(&state, &BTreeMap::new()).0;
     }
     state.cities.get_mut(&rome).unwrap().hp = 1;
-    let unit = spawn_unit(&mut state, US, UnitKind::Spearman, Hex::from_offset(6, 5));
+    // One unit can reach either city. Only the occupied capital is worth a point.
+    state.cities.get_mut(&alternative).unwrap().hp = 1;
+    let unit = spawn_unit(&mut state, US, UnitKind::Spearman, Hex::from_offset(5, 5));
     update_explored(&mut state);
     (state, unit)
 }
