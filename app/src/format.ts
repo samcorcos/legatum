@@ -475,27 +475,29 @@ export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of 
  * within three (plain-language review of #2103). How repair works lives in the Guide.
  */
 export function wallsBarRule(city?: CityView): string {
+  // A damaged city's live repair status replaces the rule, so the tip stays at two sentences
+  // with the level line in front (#2103); the Guide and the Walls build card keep the rule.
+  return wallsRepairStatus(city) ?? 'Hits land on the Walls first.';
+}
+function wallsRepairStatus(city?: CityView): string | null {
   const constantinople = Boolean(city?.constantinople_walls);
-  const base = 'Hits land on the Walls first.';
   const d = city?.detail;
   const breachedConstantinople = constantinople && (city?.walls_max_hp ?? 0) === 0;
   const damaged = city && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0);
-  if (!d || (!damaged && !breachedConstantinople)) return base;
-  if (d.walls_repair_blocked) return `${base} Repair paused: an enemy military unit is next to the city.`;
+  if (!city || !d || (!damaged && !breachedConstantinople)) return null;
+  if (d.walls_repair_blocked) return 'Repair paused: an enemy military unit is next to the city.';
   if (d.walls_repair_in === 0) {
-    if (breachedConstantinople) {
-      return `${base} Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
-    }
+    if (breachedConstantinople) return `Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
     const rate = constantinople
       ? Math.floor(((city.walls_max_hp ?? 0) * CONSTANTINOPLE_WALLS_RECOVERY_PERCENT) / 100)
       : WALLS_REPAIR_PER_TURN;
-    return `${base} ${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
+    return `${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
   }
   if (typeof d.walls_repair_in === 'number' && d.walls_repair_in > 0) {
     const verb = breachedConstantinople ? 'Rebuild' : 'Repair';
-    return `${base} ${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
+    return `${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
   }
-  return base;
+  return null;
 }
 /** A walled city's level and upgrades ("Walls level II, 2 of 5 upgrades"), for the city panel's Walls tip (#2103). Empty with no Walls. */
 export function wallsLevelLine(city: Pick<CityView, 'walls' | 'walls_level' | 'walls_upgrades'>, walls = 'Walls'): string {

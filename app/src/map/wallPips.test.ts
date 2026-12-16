@@ -44,4 +44,9 @@ describe('Walls level line (#2103)', async () => {
     const { wallsBarRule } = await import('../format');
     expect(wallsBarRule(city(0, { walls_hp: 200, walls_max_hp: 200 }))).toBe('Hits land on the Walls first.');
   });
+  it('swaps the rule for the repair status when the Walls are damaged, so the tip stays at two sentences', async () => {
+    const { wallsBarRule } = await import('../format');
+    const hurt = city(0, { walls_hp: 150, walls_max_hp: 200, detail: { walls_repair_blocked: true } as never });
+    expect(wallsBarRule(hurt)).toBe('Repair paused: an enemy military unit is next to the city.');
+  });
 });
