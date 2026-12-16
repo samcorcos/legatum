@@ -256,8 +256,8 @@ says whether it is on.
   (`LOSING_PERCENT`) of theirs. "Winning"
   (`deals.rs::winning_war`): our side's public army is at least 150% (`WINNING_PERCENT`) of theirs, none of our cities
   is in danger.
-  - A losing AI's Peace offer pays 20% of its free Gold, at most 200 (nothing if that is under 20); `deal_gold` never
-    dips below a live held Swiss VP hoard (`SWISS_HOARD_GOLD` plus any turn deficit). It pays for a Peace it is asked to
+  - A losing AI's Peace offer pays 20% of its free Gold, at most 200 (nothing if that is under 20); on Hard, `deal_gold`
+    never dips below a live held Swiss VP hoard (`SWISS_HOARD_GOLD` plus any turn deficit). It pays for a Peace it is asked to
     pay for while losing (up to a third of its free Gold, at most 300), or on Hard when fighting 2+ living rivals and
     buying peace with a secondary rival (`pragmatic_two_front_tribute_ok`: 0 GPT, not `winning_war`, not the routed
     plan's war target, up to `two_front_truce_cap`: 25% of free Gold above `deficit_reserve` and any held Swiss hoard,

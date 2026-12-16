@@ -355,10 +355,10 @@ impl Planner<'_> {
     }
 
     /// Gold we have free for deals this turn (`gold_left` already holds back what our open
-    /// offers may still have to pay). Never dips into a live held Swiss VP hoard.
+    /// offers may still have to pay). On Hard, never dips into a live held Swiss VP hoard.
     fn deal_gold(&self) -> i32 {
         let free = self.gold_left.max(0);
-        if self.hoard_held() {
+        if self.difficulty == legatum_core::AiDifficulty::Hard && self.hoard_held() {
             let floor = legatum_core::goals::SWISS_HOARD_GOLD + (-self.planned_net_gold(0)).max(0);
             (free - floor).max(0)
         } else {

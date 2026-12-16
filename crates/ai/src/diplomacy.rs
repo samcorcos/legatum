@@ -4398,6 +4398,28 @@ mod multifront_tests {
             Some(-100),
             "held Swiss hoard at floor refuses any Gold tribute even when losing"
         );
+
+        // Normal Switzerland keeps the existing unguarded deal_gold() / truce_cap() behavior.
+        let mut p_normal = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            1,
+        );
+        p_normal.difficulty = legatum_core::AiDifficulty::Normal;
+        assert!(p_normal.hoard_held());
+        assert!(p_normal.losing_war(TeamId(2)));
+        assert_eq!(
+            p_normal.truce_cap(),
+            (hoard * crate::deals::TRUCE_PAY_PERCENT / 100).min(crate::deals::TRUCE_PAY_MAX),
+            "Normal Switzerland keeps existing truce_cap unchanged at the hoard floor"
+        );
+        assert!(
+            p_normal
+                .deal_response_score(&peace_proposal_from(TeamId(2), -20), TeamId(2), Some(20))
+                .is_some_and(|s| s >= 0),
+            "Normal Switzerland is unaffected by the Hard-only hoard floor"
+        );
     }
 
     #[test]
