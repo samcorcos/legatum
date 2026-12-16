@@ -259,8 +259,8 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
       lore: 'Beneath the dust, a voice had kept its vigil.',
       details: reward.research ? reward.research.progress_before >= reward.research.cost ? [
         // The bank already paid for this turn's tech (one completes per turn), so the find carries over.
-        `${TECH_NAME[reward.research.tech]} completed this turn with Science you already had.`,
-        `This +${reward.amount} carries over to your next research: ${reward.research.progress_before + reward.amount - reward.research.cost} Science banked.`,
+        `${TECH_NAME[reward.research.tech]} completed this turn with Science you had stored.`,
+        `The +${reward.amount} is kept: ${reward.research.progress_before + reward.amount - reward.research.cost} Science stored toward your next research.`,
       ] : [
         reward.research.completes ? `${TECH_NAME[reward.research.tech]} completed this turn.`
           : reward.research.turns_saved === null ? `Stored toward ${TECH_NAME[reward.research.tech]}; no ongoing Science income.`
