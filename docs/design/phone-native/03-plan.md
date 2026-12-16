@@ -64,6 +64,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 ### 7. Motorcycle: moments and the end
 `RevealPlate` for wonders, Ages with the score check, first contact, unit introductions; `EndGamePlate`; `GameReportPage`.
 
+**Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop and for the phone without `?mobile=1`; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` opens the older Pay plate until the race increment rebuilds it.
+
 **Shows:** `wonder`, `age`, `victory`, `defeat`.
 
 ### 8. Car: before the map, settings, rulebook
