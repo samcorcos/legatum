@@ -1,4 +1,6 @@
 import { recordLine } from '../battleRecord';
+import { classRule, siegeNote } from '../unitNotes';
+import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../promotionChoices';
 import { RecordTally } from './TallyMarks';
 import { ownerName } from '../barbarians';
 import { barbariansSpareMe } from '../diplomacy';
@@ -10,8 +12,7 @@ import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips, movesSentence } from './MovePips';
-import { siegeTier } from '../combat';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, CLASS_NOTE, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, itemName, unitClass, unitEraTier, wallLevelLabel } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, itemName, unitClass, unitEraTier } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
 import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected, upgradeSelected, siegeSelected } from '../commands';
 import { healthColor } from '../theme';
@@ -22,7 +23,7 @@ import { Action, UnitBadge } from './UnitAction';
 import { CampaignCard } from './Campaigns';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
-import { MAX_LEVEL, MAX_UNIT_NAME_CHARS, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
+import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -365,12 +366,9 @@ export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; na
     setEditing(true);
   };
 
-  const normalizeDraft = (raw: string) => raw.trim().replace(/\s+/g, ' ');
-  const scalarCount = (s: string) => Array.from(s).length;
-
   const commit = () => {
-    const cleaned = normalizeDraft(draft);
-    if (cleaned && scalarCount(cleaned) <= MAX_UNIT_NAME_CHARS) renameUnit(unitId, cleaned);
+    const cleaned = cleanUnitName(draft);
+    if (unitNameFits(cleaned)) renameUnit(unitId, cleaned);
     setEditing(false);
   };
 
@@ -390,9 +388,7 @@ export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; na
           value={draft}
           onChange={(e) => {
             const next = e.target.value;
-            if (next.length < draft.length || scalarCount(normalizeDraft(next)) <= MAX_UNIT_NAME_CHARS) {
-              setDraft(next);
-            }
+            if (unitNameDraftOk(draft, next)) setDraft(next);
           }}
           onKeyDown={(e) => {
             e.stopPropagation();
@@ -492,22 +488,14 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
 
 /** The class triangle in plain words, with the unit's own role first (pillar 5: the bonus is a number, shown in every forecast). */
 function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
-  const class_ = unitClass(kind)!;
-  // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
-  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{CLASS_NAME[class_]}.</b> No class bonuses from the World War era: it differs by strength, cost and moves.</p>;
+  const cls = classRule(kind)!;
+  // The triangle ends at the World War era (unitNotes.ts::classRule): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
+  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{cls.name}.</b> {cls.rule}</p>;
   return <>
-    <p><b>{CLASS_NAME[class_]}.</b> {CLASS_NOTE[class_]}</p>
+    <p><b>{cls.name}.</b> {cls.rule}</p>
     {isHorseMounted(kind) && <p><b>Harrying:</b> charges overtake fleeing enemies. <b>Outrider:</b> horses escape melee attackers that started farther away.</p>}
     {bow && <p>When it shoots it fights as a ranged unit: neither the melee line nor a mounted target gets a bonus against its arrows. When it charges it fights as mounted.</p>}
     <p>The triangle: the melee line beats mounted, ranged beats the melee line, mounted beats ranged in a charge. Siege supports.</p>
   </>;
 }
 
-const SIEGE_REACH = ['', 'I', 'II', 'III'];
-
-/** What Siege does for this unit today: its owner's technology sets how high it reaches (core `data::siege_tier`); a rival's is private. The rule itself is `SIEGE_RULE`. An Industrial or later unit has it built in (core `data::built_in_siege`). */
-function siegeNote(view: PlayerView, unit: UnitView): string {
-  if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: full damage to Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))}.`;
-  const tier = unit.owner === view.me ? siegeTier(view.research.known) : 0;
-  return `Siege: full damage to Walls up to level ${SIEGE_REACH[Math.max(1, tier)]}.`;
-}

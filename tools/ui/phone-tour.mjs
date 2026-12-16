@@ -169,7 +169,9 @@ for (const size of SIZES) {
       const id = await S(page, () => { const s = window.legatum.getState(), v = s.views[s.seat]; return v.units.find((u) => u.owner === v.me && u.ranged > 0 && u.moves > 0)?.id ?? v.units.find((u) => u.owner === v.me && u.military)?.id; });
       await S(page, (id) => { const s = window.legatum.getState(); s.select({ kind: 'unit', id }, true); s.jumpTo(s.views[s.seat].units.find((u) => u.id === id).pos); }, id);
       await page.waitForTimeout(900); await shot(page, size, '51-late-unit-tray');
-      await step(size, 'late more', async () => { await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '52-late-unit-card'); await escape(page); });
+      // A unit with a perk waiting opens on the promotion tray, which has no More: put the choice off first.
+      await step(size, 'late more', async () => { const promo = page.getByTestId('promo-tray-close'); if (await promo.count()) { await promo.tap(); await page.waitForTimeout(300); }
+        await page.getByRole('button', { name: /^More/ }).tap({ timeout: 3000 }); await page.waitForTimeout(700); await shot(page, size, '52-late-unit-card'); await escape(page); });
       await closeAll(page);
     });
     await step(size, 'promotion', async () => {

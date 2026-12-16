@@ -27,7 +27,7 @@ Each kind of knowledge lives in exactly one place. Don't duplicate design conten
 9. The next action is always obvious: every screen makes clear what decision or action it wants from the player, with one unmistakable primary call to action. Anything clickable looks clickable before it's hovered.
 10. Strategic diversity, no dominant strategy: every strategy (rush, wide, turtle, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, map, neighbours and what opponents do. Measured in the sims: winning strategies stay varied, and no archetype beats all others. This starts at turn 1: several openings (e.g. rush, greedy expand, defended expand, snowball) must be viable, each with a counter. If an opening phase has one right answer, cut it (e.g. start with more Settlers) rather than make players sit through it. Expansion, by settling or by conquest, is the core loop: "tall" (staying small) is deliberately not a viable strategy.
 
-11. Competitive to the end: a leader can pull ahead, but nobody should know the winner by turn 100 of 300. Rubber-band mechanics (e.g. tech diffusion, coalitions against the leader) keep games close without erasing a deserved lead.
+11. Competitive to the end: a leader can pull ahead and win, but nobody should know the winner by turn 100 of 300. Alliances against a runaway are the core balance of power (`legatum-design`), with tech diffusion; never a leader penalty.
 
 ## Architecture
 

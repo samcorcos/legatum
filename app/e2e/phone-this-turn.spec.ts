@@ -54,6 +54,21 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     expect(await filled(page)).toBe(1);
     await expect(sheet.getByRole('button', { name: /^Next: / })).toBeVisible();
 
+    // A dialog: it takes focus when it opens, and Escape puts it away (issue 2057).
+    await expect(sheet).toHaveAttribute('aria-modal', 'true');
+    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await page.locator('.m-turn').tap();
+    await expect(sheet).toBeVisible();
+    // Holding focus does not take Return from the game: it still does the filled button's job.
+    await page.keyboard.press('Enter');
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection !== null || (window as unknown as GameWindow).legatum.getState().techOpen)).toBe(true);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null, techOpen: false }));
+    await page.locator('.m-turn').tap();
+    await expect(sheet).toBeVisible();
+
     // A row goes to its decision and puts the sheet away.
     await rows.first().tap();
     await expect(sheet).toHaveCount(0);
