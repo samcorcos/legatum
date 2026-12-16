@@ -286,11 +286,8 @@ impl Planner<'_> {
         let mut planned_cities = own_cities;
         for u in veterans {
             let is_colonia = !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
-            let save_for_colonia = colonia_open && u.level == 2 && planned_cities >= 5;
-            let ordinary_ok = wants_ordinary
-                && !save_for_colonia
-                && planned_cities < 10
-                && !(v.turn > 160 && planned_cities >= 8);
+            let ordinary_ok =
+                wants_ordinary && planned_cities < 10 && !(v.turn > 160 && planned_cities >= 8);
             if !ordinary_ok && !is_colonia {
                 continue;
             }
