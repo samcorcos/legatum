@@ -336,7 +336,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   const block = queueHeadBlock(detail, head);
   if (!block) return `${name} starts by itself when the turn ends.`;
   const wasted = detail.idle_production_waste > 0 ? `${detail.idle_production_waste} Production is wasted next turn.` : '';
-  if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build${wasted ? `, or ${wasted}` : '.'}`;
+  if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
   const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
   if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;

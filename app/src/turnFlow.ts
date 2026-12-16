@@ -34,7 +34,7 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
  * when the turn ends (#2045).
  */
 function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
-  const block = city.detail ? queueHeadBlock(city.detail, item) : null;
+  const block = city.detail ? queueHeadBlock(city.detail, item) : { kind: 'gone' as const };
   const supply = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
     : !block ? null

@@ -809,7 +809,9 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
   expect(container.querySelector('.cp-now-tag')!.textContent).toBe('starts when the turn ends');
-  expect(container.querySelector('.production-warning')!.textContent).toBe('Spearman starts by itself when the turn ends.');
+  expect(container.querySelector('.cp-now-tag')!.className).toContain('starts');
+  expect(container.querySelector('.production-warning')).toBeNull();
+  expect(container.querySelector('.production-switch')!.textContent).toBe('Spearman starts by itself when the turn ends.');
   expect(listed()).toBe('Next: Spearman');
   // The other three states keep their own words in the list.
   spearman.buy_block = 'no_spawn_tile';
@@ -831,7 +833,7 @@ it('a queued build the city can no longer build asks for another choice', async 
   expect(container.querySelector('.production-warning')!.textContent).toBe(`${city.name} can't build Stock Exchange. Choose another build.`);
   city.detail!.idle_production_waste = 4;
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('.production-warning')!.textContent).toBe(`${city.name} can't build Stock Exchange. Choose another build, or 4 Production is wasted next turn.`);
+  expect(container.querySelector('.production-warning')!.textContent).toBe(`${city.name} can't build Stock Exchange. Choose another build. Otherwise 4 Production is wasted next turn.`);
 });
 
 it('greys out an unavailable Settler: clicking Build or + Queue adds no order and says why on the card', async () => {
