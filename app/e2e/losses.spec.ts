@@ -152,7 +152,8 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
     if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
   });
   await page.goto('/?client=wasm&mobile=1');
-  await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
+  // The phone shell's pregame has its own buttons: wait for the game store, then inject the turn.
+  await page.waitForFunction(() => 'legatum' in window, null, { timeout: 60_000 });
   await mkdir(art, { recursive: true });
   await inject(page);
   await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
