@@ -24,7 +24,7 @@ import { freeGold } from '../deals';
 import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
-import { availableWords, pointsAvailable, recommendedCard, turnsToScore } from '../pointsAvailable';
+import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 
@@ -643,8 +643,9 @@ function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell 
   return { key: `goal:${act.action}`, kind: 'goal', title: availableWords(act.vp),
     why: `You can ${act.title.charAt(0).toLowerCase()}${act.title.slice(1)} for ${points(act.vp)}, kept for good. ${actCost(v, act.action)}`,
     detail: 'You can wait: it stays ready.',
-    // The phone shell has no goal button: the act is a row in This turn (mobile/sheets/TurnExtras.tsx::GoalTurnRow).
-    steps: [{ instruction: shell ? `Tap This turn, then tap ${act.title}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
+    // The phone shell has no goal button: the act is a row in This turn (mobile/sheets/TurnExtras.tsx::GoalTurnRow), ringed
+    // once the sheet is open. The toast names the points, so it stays one line at 320 with any act and turn (#2131).
+    steps: [{ instruction: shell ? `Tap Turn ${v.turn} for ${vpWords(act.vp)}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
 }
 
 /**

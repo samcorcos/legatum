@@ -268,7 +268,6 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         </>}
         <ul className="m-rows" aria-label="Your faction goal"><GoalTurnRow view={view} decisions={decisions} onLeave={close} /></ul>
         {extras}
-        {remote && <SeatRows view={view} />}
         <CampaignRows view={view} onGo={close} />
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
@@ -285,6 +284,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}
+        {/* Actions first, the roster last (#2131). */}
+        {remote && <SeatRows view={view} />}
       </div>}
 
       {reportTab && report && <div className="m-sheet-body" data-report-turn={report.turn} aria-label="Turn report">

@@ -228,10 +228,12 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'goalAction' } }]);
   });
 
-  it('on the phone shell, says to open This turn and tap the act (no goal button there)', () => {
-    const t = strategyTip(scorched(), {}, true, null, [], null, {}, [], null, true, { team: null })!;
+  it('on the phone shell, says to open the Turn medallion and tap the act (no goal button there)', () => {
+    const v = scorched();
+    const t = strategyTip(v, {}, true, null, [], null, {}, [], null, true, { team: null })!;
     expect(t.id).toBe('tip:goal:ScorchedEarth');
-    expect(t.steps).toEqual([{ instruction: 'Tap This turn, then tap Enact Scorched Earth.', target: { kind: 'control', name: 'goalAction' } }]);
+    // The closed Turn medallion (it reads the turn number), then the act's row in This turn; one line at 320.
+    expect(t.steps).toEqual([{ instruction: `Tap Turn ${v.turn} for +2\u00a0VP.`, target: { kind: 'control', name: 'goalAction' } }]);
     // A phone without the shell keeps the goal button's wording.
     expect(strategyTip(scorched(), {}, true, null, [], null, {}, [], null, true, null)!.steps[0]!.instruction).toBe('Tap Enact Scorched Earth, then confirm.');
   });

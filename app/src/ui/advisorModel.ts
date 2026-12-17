@@ -505,7 +505,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       return null;
     }
     // A one-time faction act opens its dialog first, as the advisor's goal tip says ("Click Enact Scorched Earth, then confirm.").
-    const confirmAct = d.kind === 'goal' && (d.action === 'ScorchedEarth' || d.action === 'Swarm' || d.action === 'Broadcast');
+    // The shell's plate names its order on its one filled button, and the toast stays one line at 320 (#2131).
+    const confirmAct = !ctx.shell && d.kind === 'goal' && (d.action === 'ScorchedEarth' || d.action === 'Swarm' || d.action === 'Broadcast');
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,

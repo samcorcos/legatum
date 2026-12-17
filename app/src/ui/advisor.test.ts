@@ -437,6 +437,9 @@ describe('one decision at a time', () => {
     mine.vp = mine.target - 2;
     const s = advisorSuggestion({ ...ctx(), turnLabel: 'Enact Scorched Earth' }, ['welcome', 'report'], []);
     expect(s).toMatchObject({ id: 'answer:goal:', steps: [{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'turn' } }] });
+    // The shell's Next plaque names the act short, and its plate names the order: one line at 320 (#2131).
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnLabel: 'Scorched Earth' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Scorched Earth.', target: { kind: 'control', name: 'turn' } });
   });
 
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {

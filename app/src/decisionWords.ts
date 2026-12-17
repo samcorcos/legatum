@@ -6,6 +6,19 @@ import type { PendingDecision } from './turnFlow';
 import type { PlayerView, UnitKind } from './types';
 import { unitCardUrl } from './unitArt';
 
+/** A faction act by its name alone ("Scorched Earth"), for the phone's Next plaque, which has no room for the verb (#2131). */
+export function goalShortName(action: Extract<PendingDecision, { kind: 'goal' }>['action']): string {
+  switch (action) {
+    case 'ScorchedEarth': return 'Scorched Earth';
+    case 'Swarm': return 'The New Fire';
+    case 'Broadcast': return 'Share the Learning';
+    case 'CallTheWild': return 'Raise the Warbands';
+    case 'Retire': return 'Retire a veteran';
+    case 'Sakoku': return 'Close the country';
+    case 'Colonia': return 'Colonia Victrix';
+  }
+}
+
 /** Two lines for a pending decision: a kicker and the thing itself, named as the map names it. */
 export function nextWords(view: PlayerView, d: PendingDecision, alarmLine: string | undefined): { kicker: string; what: string; art?: string | null; icon?: string } {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
