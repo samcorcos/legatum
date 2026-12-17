@@ -557,6 +557,8 @@ export function Advisor() {
   const lossesShown = useLossesShown((s) => s.shown);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
+  // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
+  const fightsLoading = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
   usePractice();
   const overlays = useOverlays();
@@ -573,7 +575,7 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || !enabled || !view || view.finished;
+  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || !enabled || !view || view.finished;
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;

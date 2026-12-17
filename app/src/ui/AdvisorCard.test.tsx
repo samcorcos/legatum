@@ -821,6 +821,9 @@ it('stands down while your fights play one at a time, and returns after Skip or 
   };
   render(<Advisor />);
   expect(screen.getByTestId('advisor')).toBeTruthy();
+  // Held while its sprite sheets load, before the first fight: already stood down.
+  act(() => useGame.setState({ anim: { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan: buildCombatPlan(fight, view, view, { queue: true })!, moments: null, hold: true } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
   playing(0);
   expect(screen.queryByTestId('advisor')).toBeNull();
   act(() => useGame.getState().skipFights());

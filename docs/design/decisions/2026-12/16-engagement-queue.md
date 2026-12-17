@@ -4,7 +4,7 @@
 
 Choices made in implementation, not covered by the review:
 - **Skip plays what is left at once** instead of jumping to the end: every beat not yet started starts at the moment of the skip, with no more camera moves. Jumping to the end would make the damage tags of the queued fights vanish before they could be read. Skipping a replay ends it.
-- **The queue starts when the turn's moves end**, so moves stay first and simultaneous; the turn's payoff moments (founding, building, borders) start then too and do not wait for the queue.
+- **The queue starts when the turn's moves end**, so moves stay first and simultaneous; the turn's map effects (founding, building, borders) start then too and do not wait for the queue.
 - **Engagements**: fights within 2 hexes of one another, or sharing a unit or a city, are one engagement; the unit that walks in to take a city plays in that city's engagement.
 - **Beat length**: each beat holds the stage until its outcome has shown (its last blow, fall or capture), clamped to 0.6–2.5 s; when the sum passes 8 s every beat shortens in proportion, never below 0.6 s. The next beat may start while the last one's smoke fades.
 - **The strip** lives in the moment lane, above the Losses card, so it sits where the turn's story is told on desktop and phone.
