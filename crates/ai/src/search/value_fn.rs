@@ -165,7 +165,7 @@ impl PositionFeatures {
                 own_economy = econ;
                 own_era = era;
                 own_cap_standing = i32::from(p.capital_stands);
-                own_caps_taken = (p.capitals_taken.len() + p.capitals_sacked.len()) as i32;
+                own_caps_taken = p.capitals_taken.len() as i32;
             } else {
                 best_other_cities = best_other_cities.max(cities);
                 best_other_army = best_other_army.max(army);

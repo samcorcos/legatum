@@ -59,6 +59,16 @@ it('reports the capture resistance', () => {
   expect(report.details.join(' ')).toContain('resist for 6 turns');
 });
 
+it('says a city retaken by its founder came home with its full population (#2105)', () => {
+  const home = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 0 });
+  expect(home.text).toBe('You retook Tithe Station from Hollow Crown with its full population');
+  expect(home.details.join(' ')).toBe('It resists for 6 turns (no output).');
+  expect(home.details.join(' ')).not.toContain('lose half');
+  const taken = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 2 });
+  expect(taken.text).not.toContain('full population');
+  expect(taken.details.join(' ')).toContain('lose half their population');
+});
+
 it('reports the Athenian capture reward as a public technology gain', () => {
   const report = formatEvent({ type: 'AthensCityCaptured', city: 1, from: 2, to: 0 },
     { ...ctx, cityName: () => 'Delphi' });

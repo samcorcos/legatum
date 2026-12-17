@@ -11,12 +11,9 @@ import { Icon } from './bits';
 import { Tip } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
 import { AgeEffectChips, CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
+import { STRONG_ARMY_RATIO, teamStats, type RivalStats } from '../raceView';
 import './rivals.css';
 
-/** An army this many times yours or more reads red (cf. Civ 6's rival list: a threat is visible at a glance). */
-export const STRONG_ARMY_RATIO = 1.5;
-
-export interface RivalStats { gold: number; army: number; cities: number; science: number }
 
 /** A table number: "1,396", and "23k" from 10,000 up so five digits never overrun a narrow column. */
 export function shortNumber(n: number): string {
@@ -31,12 +28,8 @@ const crests = <T,>(members: T[]) => members.length > MAX_CRESTS ? members.slice
 /** " · AI 2" tells twin rows apart, so a wrap may fall before the dot but never strands the number. */
 const keepSuffix = (name: string) => name.replace(/ · AI (\d+)/g, ' ·\u00a0AI\u00a0$1');
 
-/** A team's public numbers: its members' Gold, army, cities and Science per turn added up. */
-export function teamStats(view: PlayerView, row: VpRow): RivalStats {
-  const members = view.players.filter((p) => row.members.some((m) => m.id === p.id));
-  const sum = (f: (p: (typeof members)[number]) => number | undefined) => members.reduce((n, p) => n + (p.alive ? f(p) ?? 0 : 0), 0);
-  return { gold: sum((p) => p.gold), army: sum((p) => p.army), cities: sum((p) => p.cities), science: sum((p) => p.science) };
-}
+/** Moved to `raceView.ts` (shared with the phone's empire page). */
+export { STRONG_ARMY_RATIO, teamStats, type RivalStats };
 
 /** What each column of the rivals table counts: the hover text on its icon (an icon alone never explains itself). */
 export const COLUMN_TIPS = {

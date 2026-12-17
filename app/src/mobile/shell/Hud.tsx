@@ -1,6 +1,7 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
 // strategic supplies down the left edge, and one red chip when a city is in danger (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
+import { ageCards, readyCard } from '../../ageCards';
 import { TECH_NAME } from '../../data';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
@@ -9,7 +10,7 @@ import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
 import { buildVpModel } from '../../vpModel';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../../ui/forecastWarnings';
-import { queueSchedule, researchProgress, unpaidTreatise, withOrderedTreatise } from '../../ui/eraResearch';
+import { queueSchedule, researchProgress, treatisePause, unpaidTreatise, withOrderedTreatise } from '../../ui/eraResearch';
 import { Amounts } from '../../ui/Amounts';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
@@ -61,17 +62,23 @@ function Race({ view }: { view: PlayerView }) {
   const member = rival && !rival.unmet ? rival.members[0] : undefined;
   const seal = rival && !rival.isMine ? <span className="m-seal">{member ? <Icon name={`faction-${member.faction.toLowerCase()}`} size={15} /> : '?'}</span> : null;
   const score = mine ? `you ${mine.vp} of ${mine.target} VP; ` : '';
+  // An Age card you could pay now and have not: a gilt dot on the pill (the Race page's row says what and has Pay).
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const readOnly = useGame(isReadOnlyObserver);
+  const card = !readOnly && !view.finished && !view.continued_after_victory && !!readyCard(ageCards(view, orders, errors));
   const turns = holder?.hold?.left ?? 0;
   const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} wins`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
     : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
   return (
     <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
-      aria-label={`Victory race: ${score}${status}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
+      aria-label={`Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
       {holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
         <Icon name="vp" size={16} />
         {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
         {rival && <><span className="m-sep" aria-hidden="true" />{seal}<b aria-hidden="true">{rival.vp}</b></>}
       </>}
+      {card && <i className="m-dot" data-testid="race-pill-card" aria-hidden="true" />}
     </button>
   );
 }
@@ -96,16 +103,20 @@ function Research({ view }: { view: PlayerView }) {
   const r = view.research;
   const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost)) : 0;
   const C = 2 * Math.PI * 18;
-  const label = tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
+  // A Treatise being written takes all Science: the ring greys and the badge counts the turns until research resumes.
+  const pause = tech ? treatisePause(forecastView) : null;
+  const label = pause ? `Research paused for your Treatise${pause.resumes ? `, resumes turn ${pause.resumes}` : ''}: ${TECH_NAME[tech!]}`
+    : tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
   return (
     <button type="button" className="m-fl m-med m-research" data-advisor-target="research" aria-label={label} aria-haspopup="dialog"
       onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
       {art ? <img src={art} alt="" width={28} height={28} draggable={false} /> : <Icon name="milestone-six-techs" size={20} />}
       {tech && <svg className="m-ring" viewBox="0 0 40 40" aria-hidden="true">
         <circle cx="20" cy="20" r="18" fill="none" stroke="var(--panel-3)" strokeWidth="3" />
-        <circle cx="20" cy="20" r="18" fill="none" stroke="var(--y-science)" strokeWidth="3" strokeDasharray={`${done * C} ${C}`} />
+        <circle cx="20" cy="20" r="18" fill="none" stroke={pause ? 'var(--muted)' : 'var(--y-science)'} strokeWidth="3" strokeDasharray={`${done * C} ${C}`} />
       </svg>}
-      {tech ? turns != null && <i className="m-badge" aria-hidden="true">{turns}</i> : !readOnly && <i className="m-badge alert" aria-hidden="true">!</i>}
+      {pause ? <i className="m-badge" aria-hidden="true"><svg width="7" height="9" viewBox="0 0 7 9" style={{ marginRight: pause.turns != null ? 2 : 0 }}><path d="M1 0v9M6 0v9" stroke="currentColor" strokeWidth="2" /></svg>{pause.turns ?? ''}</i>
+        : tech ? turns != null && <i className="m-badge" aria-hidden="true">{turns}</i> : !readOnly && <i className="m-badge alert" aria-hidden="true">!</i>}
     </button>
   );
 }

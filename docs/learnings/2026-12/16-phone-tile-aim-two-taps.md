@@ -1,0 +1,12 @@
+## 2026-12-16: tap-again on a map picker needs the double-tap zoom off, and an opt-in so desktop keeps one click
+
+- **Cause.** The phone shell's tile aim (issue 2111) asks for a tile twice: the first tap previews it, the second orders. The map's touch handler (`map/MapCanvas.tsx::touchHex`) turns any second tap on the same spot within the double-tap window into a 1.5x zoom before it reaches `pickerClick`, so a player who taps the previewed tile again quickly zooms instead of buying.
+- **What changed.** `touchHex` skips the double-tap zoom while the store's `place` is open. The preview lives on that same state (`place.preview`), and `pickerClick` previews first only when the placement was opened with `preview: null` (the shell's `useCityOrders`); the desktop city panel and the old phone layout open it without the field and still order on the first click, with no flag read in the map code.
+- **Evidence.** `e2e/phone-tile-aim.spec.ts` taps the previewed tile again at once and checks the camera zoom did not move and the `BuyTile` order is there.
+- **Rule.** Any new tap-again confirmation on the map must check what the double-tap zoom does with the second tap.
+
+## Review round 1: a hover wash is not a confirm mark, and a count must agree with the rows
+
+- **Cause.** The first build showed the previewed tile with the desktop hover wash. Among about 20 gold candidate tiles that read as a slightly darker mustard on plains, and on a wonder site it was an opaque olive patch over the terrain. It also vanished on a tile the treasury could not pay (`placeOverlay.hover` was null whenever the site had a refusal reason), so the tray named a tile the map did not show. Separately, the Cities list counted `row.idle` from `citiesOverview.ts` ("2 idle") while the rows were drawn red from the tray's `cityNow` words, so a city waiting to start at turn end was counted and a city with no output was not, and Needs you ranked a build with no turns last.
+- **What changed.** `map/confirmMark.ts` draws the mark (ink disc, paper ✓, pale halo, the tile's edge in ink; a red ring without the ✓ when it cannot be ordered) from `placeOverlay.mark`, set only while the shell's `place.preview` is on a lit tile, in place of the hover wash. The list works out each city's doing once (`empireLists.ts::cityList`), counts the rows drawn red (`needYou`) and sorts Needs you by that flag first.
+- **Rule.** A count, a red row and a "Needs you" sort must come from the same flag; a confirm mark is a mark, never a wash.

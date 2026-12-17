@@ -159,6 +159,8 @@ export interface ReportContext {
   unitPos?(id: number): Hex | null;
   cityName(id: number): string;
   cityPos(id: number): Hex | null;
+  /** The empire that founded a known city (`CityView::founder`), when known. */
+  cityFounder?(id: number): PlayerId | null;
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -239,6 +241,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitPos: (id) => unitPos.get(id) ?? null,
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
+    cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
     cityWallsBefore: (id) => {
       const c = before?.cities.find((x) => x.id === id);
@@ -1473,9 +1476,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const garrisonLost = (ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.owner === e.from
         && hexEq(x.at, ctx.cityPos(e.city)));
       const bounty = e.bounty ? ` and seized ${e.bounty} Gold` : '';
+      // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
+      const home = ctx.cityFounder?.(e.city) === e.to;
+      const homeText = home ? '. The city came home with its full population' : '';
       const text = assault
-        ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}. Its counterattack was split, ${counterSplit(assault)}`
-        : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from ${whom(ctx, e.from)}${bounty}`;
+        ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}. Its counterattack was split, ${counterSplit(assault)}`
+        : home
+          ? `${who(ctx, e.to)} retook ${ctx.cityName(e.city)} from ${whom(ctx, e.from)} with its full population${bounty}`
+          : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from ${whom(ctx, e.from)}${bounty}`;
       return line('combat', text, {
         at: ctx.cityPos(e.city),
         players: [e.from, e.to],
@@ -1483,7 +1491,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
           ...(assault ?? []).map((b) => `${unitLabel(ctx, b.attacker as number, b.attacker_owner)} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
-          `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
+          home
+            ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
+            : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
         ],
       });
     }
@@ -1638,10 +1648,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CapitalTaken':
       return line('victory', `${who(ctx, e.captor)} took the original capital ${e.name}: +1 VP while holding it`, {
         at: ctx.cityPos(e.capital), players: [e.captor], weight: 2, tone: toneFor(e.captor),
-      });
-    case 'CapitalSacked':
-      return line('victory', `${who(ctx, e.captor)} sacked the original capital ${e.name}: +1 VP, kept for good`, {
-        players: [e.captor], weight: 2, tone: e.captor === ctx.me ? 'good' : 'neutral',
       });
     case 'GoldGiven': {
       // Deals: a payment follows the accepted offer it pays for ("… 40 Gold for Peace").
