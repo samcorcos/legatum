@@ -1986,7 +1986,7 @@ impl Planner<'_> {
             } else {
                 0
             };
-            if self.decisions.army_banker > 0 {
+            if self.decisions.army_banker > 0 && !(self.hard_defense() && self.hoard_held()) {
                 return self
                     .troop_garrison_cities()
                     .max(legatum_core::data::FREE_MILITARY_UNITS)

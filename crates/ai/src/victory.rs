@@ -432,9 +432,10 @@ impl Planner<'_> {
         }
         let income = self.view().economy.gold_per_turn.total;
         let goal = legatum_core::goals::SWISS_HOARD_GOLD;
+        let max_horizon = if self.hard_defense() { 45 } else { 300 };
         let horizon = (legatum_core::data::EXPECTED_GAME_TURNS.saturating_sub(self.view().turn)
             as i32)
-            .min(300);
+            .min(max_horizon);
         self.saving_wins()
             || (income > 0
                 && (self.gold_left + income >= goal
