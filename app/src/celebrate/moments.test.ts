@@ -285,6 +285,8 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const city = view.cities.find((c) => c.owner === 0)!;
   const rival = view.players.find((p) => p.team !== view.team)!;
   const taken: Event = { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 };
+  const founder = city.founder;
+  city.founder = rival.id;
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
@@ -295,6 +297,10 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   expect(loss).toMatchObject({ tier: 'major', effect: `Taken by ${empireOfPlayer(view, rival.id)}`, kicker: 'A city is lost', loss: true });
   // No triumphant hook: the consequential cityLost feedback stays in charge.
   expect(soundHooksForMoments([loss], [lost])).toEqual({});
+  // A city you founded is retaken, not captured (#2105).
+  city.founder = 0;
+  expect(map([taken])[0].effect).toBe(`Retaken from ${empireOfPlayer(view, rival.id)}`);
+  city.founder = founder;
   // Captures between two other empires are not ours to celebrate.
   expect(map([{ type: 'CityCaptured', city: city.id, from: rival.id, to: rival.id + 1 }])).toEqual([]);
 });

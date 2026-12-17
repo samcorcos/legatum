@@ -197,7 +197,7 @@ export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: numbe
  * city is captured this turn, all from core's pooled forecast. Your unit's own HP result (city fire and counterattack included)
  * is the left side of the same card.
  */
-export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
+export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
   // The carried hit rides on the city's own row: its HP before and after say what it absorbed, the note what reaches the garrison (core `AssaultGarrison::carried`).
   const g = a.garrison;
   const rows: AssaultRow[] = [{ key: 'city', label: cityName, hp: a.city_hp, after: a.city_hp_after, ...(g?.carried && g.carried > 0 ? { note: `carries −${g.carried} to the garrison` } : {}) }];
@@ -213,7 +213,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     capture = `A shot cannot capture a city.${left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
-    capture = `${cityName} is captured this turn.`;
+    capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is captured this turn.`;
     captureTone = 'good';
   } else {
     capture = `${cityName} is not captured this turn${left ? `: ${left}` : ''}.`;
@@ -468,6 +468,23 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
   return distance(unit.pos, target) > 1
     ? `Your ${name} reaches ${city.name} this turn and becomes its garrison, unless an enemy takes the city first.`
     : `If an enemy attacks ${city.name} this turn, your ${name} gets there first and becomes its garrison.`;
+}
+
+/**
+ * A city you founded comes home with all its population when you retake it (core `battle.rs::capture_city`): say so,
+ * or the player assumes the usual halving (#2105). False for any other city or attack.
+ */
+export function homecoming(city: { owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
+  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner;
+}
+
+/**
+ * The homecoming as its own line, for when this attack does not take the city this turn. A capture this turn says it
+ * inside the capture line instead (`assaultSummary`'s `homecoming`). Null for any other city or attack.
+ */
+export function homecomingLine(city: { name: string; owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
+  if (capturedNow || !homecoming(city, unit, shot)) return null;
+  return `If you take it, ${city.name} keeps its full population (you founded it).`;
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */

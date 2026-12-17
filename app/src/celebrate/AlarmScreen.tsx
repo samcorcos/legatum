@@ -11,7 +11,7 @@ import { Kbd } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { PortraitFrame } from '../ui/premium';
 import { Ribbon } from '../ui/premium';
-import { eraArt } from './eraArt';
+import { eraArt, worldEra } from './eraArt';
 import { PlayerBadge } from '../ui/PlayerBadge';
 import { closeTips } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
@@ -185,7 +185,7 @@ export function AlarmScreen() {
   const primaryLabel = canDeclare && allies.length ? joinButtonLabel(view, top.team, allies, myOrders) : canDeclare ? `Declare War on ${headNameIfMet(view, top.team)}` : isRace ? 'See the race' : pending.length > 1 ? 'Continue' : top.kind === 'cityLost' ? `Show ${top.city!.name}` : top.kind === 'war' ? 'Show on map' : 'Continue';
   const diplomacyTeam = top.kind === 'cityLost' || isRace ? null : top.team;
 
-  const art = eraArt(Math.max(0, (single?.era ?? members[0]?.era ?? 1) - 1));
+  const art = eraArt(worldEra(view, single?.era ?? members[0]?.era ?? 1));
   return <div className={`alarm-screen ${variant}${phone ? ' phone' : ''}${motionOff ? ' reduced' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={title}
     data-game-overlay data-testid="alarm-screen" data-armed={armed ? '' : undefined} data-alarm={top.kind}>
     {art && <div className="alarm-art" aria-hidden="true"><img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" /></div>}

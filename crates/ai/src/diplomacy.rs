@@ -511,7 +511,8 @@ impl Planner<'_> {
     /// team other than ours and not our ally, with at least 5 cities per member, as many cities
     /// as any other living team and a public economy of at least the gene's percent of the next
     /// richest living team's. Needs three living teams: with two there is nobody to side with.
-    pub(crate) fn economic_runaway(&self) -> Option<TeamId> {
+    /// Returns it with its economy as that percent.
+    pub(crate) fn economic_lead(&self) -> Option<(TeamId, i32)> {
         let percent = i64::from(self.decisions.runaway_economy);
         if percent <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
             return None;
@@ -543,7 +544,28 @@ impl Planner<'_> {
             && cities >= 5 * members
             && cities >= most_cities
             && economy * 100 >= percent * next_economy.max(1))
-        .then_some(team)
+        .then(|| (team, (economy * 100 / next_economy.max(1)).min(1000) as i32))
+    }
+
+    /// Gene `enemy_of_enemy`: `other` fights an enemy of ours whose public army is at least
+    /// its own, so a Peace with `other` leaves the bigger enemy one more front (the maintainer,
+    /// 2026-12-16: a seven-year-old declared War on his attacker's enemy to win its favour).
+    pub(crate) fn enemy_of_enemy(&self, other: TeamId) -> i32 {
+        let gene = self.decisions.enemy_of_enemy;
+        if gene <= 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
+            return 0;
+        }
+        let v = self.view();
+        let ours = strength(v, other);
+        let shared = v
+            .players
+            .iter()
+            .filter(|p| p.alive && p.team != v.team && p.team != other)
+            .map(|p| p.team)
+            .any(|t| {
+                v.teams_at_war(v.team, t) && v.teams_at_war(other, t) && strength(v, t) >= ours
+            });
+        gene * i32::from(shared)
     }
 
     /// Gene `settle_for_runaway`: what ending a live war with `enemy` is worth because the war
@@ -579,9 +601,6 @@ impl Planner<'_> {
         // The threat model (captures, eliminations, wars, armies at our border, momentum)
         // names a conqueror long before VP or the city-count rule below would.
         if let Some(team) = self.top_threat_team() {
-            return Some(team);
-        }
-        if let Some(team) = self.economic_runaway() {
             return Some(team);
         }
         let v = self.view();
@@ -2133,6 +2152,7 @@ impl Planner<'_> {
         {
             terms.push(("settle to face the leader", pull));
         }
+        terms.push(("enemy of our enemy", self.enemy_of_enemy(other)));
         terms.retain(|(_, x)| *x != 0);
         terms
     }

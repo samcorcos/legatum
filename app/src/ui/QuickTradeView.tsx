@@ -6,11 +6,8 @@ import { freeGold, freeGpt, GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS, withDealTerms }
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import {
-  ASKING_FOR_PRICE,
-  buildQuickTradeRows,
   buildResourceTradeRows,
   buyableResources,
-  NO_HOST_REPLY,
   sellableResources,
   TRADE_TREATIES,
   type PaymentMode,
@@ -19,38 +16,18 @@ import {
 } from '../quickTrade';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
-import type { DealSuggestion, Order, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
+import type { Order, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { useAdvisor } from './advisorModel';
 import { Amount, Amounts } from './Amounts';
-import { useHostQuotes } from './dealQuotes';
+import { priceSummary, useTradeRows } from './dealQuotes';
+
+export { priceSummary, useTradeRows };
 import { EmpireMark } from './EmpireIdentity';
 import { StarDivider } from './premium';
 import { RelationBadge, TreatyEmblem } from './ringMedallion';
 import { useCoarsePointer } from './useCoarsePointer';
 
 type QuickDealsTab = 'treaties' | 'sell' | 'buy';
-
-/** A price in a few words, from the player's side, and its tone. */
-export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
-  if (row.status === 'willing' && row.gold !== null) {
-    if (row.gold < 0) return { tone: 'gain', headline: `+${-row.gold} Gold`, detail: 'They pay you' };
-    if (row.gold === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
-    return { tone: 'cost', headline: `−${row.gold} Gold`, detail: 'You pay' };
-  }
-  if (row.status === 'queued') return { tone: 'muted', headline: 'Offer queued', detail: 'Sent when you end the turn' };
-  if (row.status === 'unaffordable' && row.gold !== null) return { tone: 'muted', headline: `−${row.gold} Gold`, detail: row.reason ?? 'Not enough Gold' };
-  if (row.status === 'wont_pay') return { tone: 'muted', headline: 'Won’t pay Gold', detail: row.reason ?? undefined };
-  if (row.status === 'human') return { tone: 'muted', headline: 'Human player', detail: 'Make a deal to ask' };
-  if (row.status === 'no_answer') return { tone: 'muted', headline: 'No answer', detail: row.reason ?? undefined };
-  if (row.status === 'refused') {
-    const detail = row.reason && row.reason !== 'Would not accept right now.' ? row.reason : undefined;
-    return { tone: 'muted', headline: 'Refuses', detail };
-  }
-  if (row.status === 'no_quotes' && row.reason === ASKING_FOR_PRICE) return { tone: 'muted', headline: ASKING_FOR_PRICE };
-  if (row.status === 'no_quotes' && row.reason === NO_HOST_REPLY) return { tone: 'muted', headline: 'No price yet', detail: NO_HOST_REPLY };
-  if (row.status === 'no_quotes') return { tone: 'muted', headline: 'No price', detail: row.reason ?? undefined };
-  return { tone: 'muted', headline: 'Not now', detail: row.reason ?? undefined };
-}
 
 /** Price summary for a 30-turn strategic resource offer (Lump Gold or Gold a turn). */
 function resourcePriceSummary(row: ResourceTradeRow): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
@@ -124,20 +101,6 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
     onClick={() => onOpenDeal(row.team, kind, row.status === 'willing' ? row.gold : null)}>
     <span className="trade-cell-value"><Amounts text={price.headline} /></span>{detail}
   </button>;
-}
-
-/** Every agreement's row for each met empire, asking online hosts once per agreement. */
-export function useTradeRows(view: PlayerView, orders: Order[]): Map<TreatyKind, TradeRow[]> {
-  const client = useGame((s) => s.client);
-  const quotes: Partial<Record<TreatyKind, ((to: number) => DealSuggestion | null | undefined) | undefined>> = {
-    OpenBorders: useHostQuotes(view, 'OpenBorders'),
-    Peace: useHostQuotes(view, 'Peace'),
-    Alliance: useHostQuotes(view, 'Alliance'),
-  };
-  return useMemo(
-    () => new Map(TRADE_TREATIES.map((k) => [k, buildQuickTradeRows(view, orders, client, 'buy', k, quotes[k])])),
-    [view, orders, client, quotes.OpenBorders, quotes.Peace, quotes.Alliance],
-  );
 }
 
 /** Sell / Buy strategic resource panel inside Quick Deals. */

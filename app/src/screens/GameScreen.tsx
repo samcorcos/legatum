@@ -59,6 +59,14 @@ const MemoGameOver = lazyPanel(
   }),
   () => import('../ui/GameOver').then((m) => ({ default: m.GameOver })),
 );
+// The phone's end plate and game report (mobile/moments/EndGamePlate.tsx), on the same condition as GameOver.
+const MemoPhoneEnd = lazyPanel(
+  () => useGame((s) => {
+    const v = s.views?.[s.seat];
+    return !!v && (v.finished || isSeatEliminated(v, seatSpectator(s.spectator, s.seat, s.views?.length ?? 0)));
+  }),
+  () => import('../mobile/moments/EndGamePlate'),
+);
 const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
@@ -102,6 +110,7 @@ import '../ui/phonePolishHud.css';
 import '../ui/phoneCitySheet.css';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { mobileShellOn } from '../mobile/flag';
+import { phoneDraws } from '../mobile/moments/plateText';
 import { deskShellOn } from '../desktop/flag';
 // Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
 import '../desktop/desktop.css';
@@ -109,6 +118,8 @@ import '../desktop/legacy.css';
 
 // The phone-native shell (app/src/mobile/): its own chunk, so a desktop never downloads it.
 const MobileShell = lazy(() => import('../mobile/MobileShell'));
+// The phone's moment plates (mobile/moments/), drawn in the moment lane in place of the desktop takeovers.
+const PHONE_MOMENTS = { draws: phoneDraws, Plate: lazy(() => import('../mobile/moments/PhoneMoment')) };
 // The desktop-native frame (app/src/desktop/), behind ?desk=1 until it is the default.
 const DeskShell = lazy(() => import('../desktop/DeskShell'));
 
@@ -284,11 +295,11 @@ export function GameScreen() {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
       // In the order a player is likely to need them: each set waits for the one before it.
-      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
+      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v, mobile); warmSmallArt(); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
-  }, []);
+  }, [mobile]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleGameKey);
@@ -316,15 +327,17 @@ export function GameScreen() {
       <MemoMapCanvas />
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
-      <MemoMomentLane />
-      <MemoPeaceTalks />
-      <MemoObjectiveSheet />
+      <MemoMomentLane phone={mobile ? PHONE_MOMENTS : undefined} />
+      {/* The phone shell mounts its own peace talks (mobile/pages/race/RaceLayer.tsx::PeaceTalksLayer) and draws the
+          Victory race and diplomacy as its own pages (mobile/pages/race/). */}
+      {!mobile && <MemoPeaceTalks />}
+      {!mobile && <MemoObjectiveSheet />}
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
         : desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
         : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
-      <MemoDiplomacyPanel />
-      {!observerActive && <MemoDeclareWarPrompt />}
+      {!mobile && <MemoDiplomacyPanel />}
+      {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {!observerActive && <MemoGoalActionDialog />}
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
@@ -334,9 +347,11 @@ export function GameScreen() {
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />
-      <MemoTechPanel />
-      <MemoCitiesOverview />
-      <MemoGameOver />
+      {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
+      {!mobile && <MemoTechPanel />}
+      {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
+      {!mobile && <MemoCitiesOverview />}
+      {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}
       {!observerActive && <MemoFreeTechsPrompt />}

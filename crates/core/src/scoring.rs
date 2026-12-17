@@ -175,9 +175,6 @@ pub fn vp(state: &GameState, p: PlayerId) -> Vec<(VpSource, u32)> {
     for (capital, _) in capitals_held(state, p) {
         out.push((VpSource::CapitalTaken { capital }, CAPITAL_VP));
     }
-    for (capital, _) in &state.player(p).capitals_sacked {
-        out.push((VpSource::CapitalSacked { capital: *capital }, CAPITAL_VP));
-    }
     for (of, holder) in goals::holders(state) {
         if holder == p {
             out.push((
@@ -734,7 +731,7 @@ mod capitals_victory_tests {
     }
 
     #[test]
-    fn a_celtic_sack_of_the_last_rival_capital_wins() {
+    fn a_celtic_capture_of_the_last_rival_capital_keeps_it_and_wins() {
         let mut s = game(&[0, 1]);
         capital(&mut s, 0, 2);
         let b = capital(&mut s, 1, 8);
@@ -742,7 +739,7 @@ mod capitals_victory_tests {
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
         let mut events = Vec::new();
         crate::rules::battle::capture_city(&mut s, b, PlayerId(0), &mut events);
-        assert!(!s.cities.contains_key(&b));
+        assert_eq!(s.cities.get(&b).map(|c| c.owner), Some(PlayerId(0)));
         assert_eq!(won_by(&mut s).0, Some(TeamId(0)));
     }
 

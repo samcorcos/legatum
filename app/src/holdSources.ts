@@ -47,7 +47,6 @@ export function holdSources(view: PlayerView, team: number) {
           stakes.push({ name: city ? `${goal.name} · ${city.name}` : goal.name, vp, at: city?.pos });
           break;
         }
-        case 'CapitalSacked':
         case 'EraObjective':
           secured += vp;
       }

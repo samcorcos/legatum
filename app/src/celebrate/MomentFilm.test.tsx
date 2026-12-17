@@ -154,7 +154,7 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
   expect(later).toHaveLength(1);
   expect(later[0].deltas).toEqual([]);
   expect(later[0].at).toEqual(at);
-  expect(later[0].effect).toBe('Already discovered by another empire');
+  expect(later[0].effect).toBe('Another empire found it first.');
   expect(later[0].noReward).toBe(true);
 
   // 3. Shared vision teammate payout: teammate gets ONE card with both the film and partner reward attribution.

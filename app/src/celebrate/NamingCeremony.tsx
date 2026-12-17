@@ -6,23 +6,18 @@ import { renameUnit } from '../commands';
 import { useCombatFx } from '../feel';
 import { MAX_UNIT_NAME_CHARS } from '../promotion';
 import { deedStory } from '../battleRecord';
-import { useGame } from '../store';
 import { unitMiniatureUrl } from '../unitArt';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { TallyMarks } from '../ui/TallyMarks';
 import type { NamingCard } from './naming';
+import { showNamedUnit } from './momentActions';
+
+export { showNamedUnit };
 import './naming.css';
 
 /** Marks per row before "+N": twelve fit the phone card at 22 px. */
 const TALLY_CAP = 12;
 const clean = (raw: string) => raw.trim().replace(/\s+/g, ' ');
-
-/** After the ceremony: the named unit, selected on the map so its new ribbon is in view. */
-export function showNamedUnit(card: NamingCard) {
-  const s = useGame.getState();
-  s.jumpTo(card.at);
-  s.select({ kind: card.air ? 'air' : 'unit', id: card.unit });
-}
 
 export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss(): void }) {
   const reduced = useReducedMotion();

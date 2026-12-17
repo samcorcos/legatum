@@ -32,20 +32,18 @@ describe('rivalPointNotices', () => {
     expect(n.text).toBe('Tribute: paid 1400 Gold.');
   });
 
-  it('covers a world wonder, a faction goal and a sacked capital, and never the viewer’s own team', () => {
+  it('covers a world wonder and a faction goal, and never the viewer’s own team', () => {
     const view = ageView();
     const notices = rivalPointNotices([
       { type: 'GreatWorkCompleted', player: 2, of: 2, building: 'GreatLibrary', vp: 2, again: false },
       { type: 'FactionGoalCompleted', player: 2, faction: 'Athens', vp: 2 },
-      { type: 'CapitalSacked', captor: 1, capital: 7, name: 'Roma' },
       { ...levy, player: 0 } as Event,
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'GreatLibrary', vp: 2, again: false },
     ], view);
-    expect(notices.map((n) => n.player)).toEqual([2, 2, 1]);
+    expect(notices.map((n) => n.player)).toEqual([2, 2]);
     expect(notices[0].title).toBe('2 points for the Athenians: 6 of 10');
     expect(notices[0].text).toContain('Whoever holds its city has the points.');
     expect(notices[1].text.startsWith('Faction goal: ')).toBe(true);
-    expect(notices[2].text).toBe('Sacked Roma, an original capital. Kept for good.');
   });
 
   it('an empire you have not met is not named', () => {
