@@ -62,7 +62,7 @@ function Race({ view }: { view: PlayerView }) {
   const member = rival && !rival.unmet ? rival.members[0] : undefined;
   const seal = rival && !rival.isMine ? <span className="m-seal">{member ? <Icon name={`faction-${member.faction.toLowerCase()}`} size={15} /> : '?'}</span> : null;
   const score = mine ? `you ${mine.vp} of ${mine.target} VP; ` : '';
-  // An Age card the top bar's chip would count (it scores this turn, and paying is not risky now): a gilt dot on the pill
+  // An Age card the top bar's chip would count (it scores this turn, and paying is not risky now): an accent dot on the pill
   // (the Race page's row says what and has Pay).
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];

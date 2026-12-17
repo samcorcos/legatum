@@ -35,7 +35,7 @@ describe('a card ready to pay', () => {
     expect(tip(food)!.why).toBe("You can pay the Tribute now: 450 Food, for 1 VP kept for good. Your cities don't grow until it is paid.");
   });
 
-  it('is silent once you have queued the payment, and is rationed like every tip', () => {
+  it('is silent once you have queued the payment, and keeps its cooldown but not the gap after another tip', () => {
     const view = ageView();
     expect(tip(view, {}, [pay(3)])).toBeNull();
     // Shown this turn: it stays. Shown last turn: it waits out its cooldown, which doubles with each repeat.
@@ -43,8 +43,9 @@ describe('a card ready to pay', () => {
     expect(tip(view, { 'card:3': view.turn - 1, '#card': 1 })).toBeNull();
     expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 1 })?.id).toBe('tip:card:3');
     expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 2 })).toBeNull();
-    // Another tip two turns ago: the gap between any two tips holds.
-    expect(tip(view, { food: view.turn - 2 })).toBeNull();
+    // Another tip two turns ago: points on offer skip the gap between tips, so the advisor never says "End the turn"
+    // on the turn the end-turn check stops on them (issue 2147).
+    expect(tip(view, { food: view.turn - 2 })?.id).toBe('tip:card:3');
   });
 });
 

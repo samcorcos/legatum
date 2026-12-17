@@ -824,8 +824,9 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
     if (shownThisTurn(tip.key)) return true;
     const wait = TIP_COOLDOWN[tip.kind] * 2 ** Math.max(0, (log[`#${tip.kind}`] ?? 0) - 1);
     if (view.turn - lastOfKind(tip.kind) < wait) return false;
-    // Points on offer skip the gap (#2147): the end-turn check stops on them, so the advisor never says "End the turn" first.
-    return tip.kind === 'goal' || view.turn - lastOther(tip.key) >= TIP_GAP;
+    // Points on offer (an Age card, a faction act) skip the gap (#2147): the end-turn check stops on them, so another
+    // recent tip must not leave the advisor saying "End the turn" first. Their own cooldowns still apply.
+    return tip.kind === 'goal' || tip.kind === 'card' || view.turn - lastOther(tip.key) >= TIP_GAP;
   };
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);

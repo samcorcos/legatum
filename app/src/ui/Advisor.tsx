@@ -316,7 +316,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
     return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
   // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it,
-  // in a light tone that shows on the gilt fill (#2147).
+  // light on the gilt fill with a gilt line just outside it (#2147).
   if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true, onFill: true };
   // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
   const pad = 6, edge = 3;
