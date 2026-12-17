@@ -65,7 +65,8 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
   } else if (m.campaignCity !== null) {
     // A campaign member takes its orders from the campaign; a waiting promotion is a free choice and stays.
     if (m.lead === 'promote') orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', onClick: openPromotion, primary: true });
-    orbs.push({ key: 'campaign', label: 'Leave campaign', sub: m.campaignName ?? undefined, icon: 'mark-campaign', onClick: () => leaveCampaign(unit.id) });
+    // The status line already names the city ("On campaign: Sardis"), so the orb carries no sub-line.
+    orbs.push({ key: 'campaign', label: 'Leave campaign', icon: 'mark-campaign', onClick: () => leaveCampaign(unit.id) });
   } else {
     const upgrade = m.upgrade, upgradeQueued = pending?.type === 'UpgradeUnit';
     const siegeQueued = pending?.type === 'UpgradeSiege';

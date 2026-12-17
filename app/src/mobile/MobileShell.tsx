@@ -2,7 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { LegacySelectionSheet, useActivePlayClock, useStoryHolds } from './legacy';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { AccountPage } from './pages/AccountPage';
 import { EarlierTurnPage } from './pages/EarlierTurnPage';
@@ -27,6 +27,7 @@ import { CitySurface } from './trays/CityTray';
 import { ForecastStrip } from './trays/ForecastStrip';
 import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
+import { CampaignPlates } from './campaigns/Campaigns';
 import './kit/mobile.css';
 import './legacy.css';
 
@@ -42,6 +43,8 @@ export default function MobileShell() {
   const racing = useRaceLayerOpen();
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
+  // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
+  useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
   // `players`: the away plaque opens This turn scrolled to the away seat's row.
   const [turnFocus, setTurnFocus] = useState<'players' | null>(null);
@@ -145,7 +148,7 @@ export default function MobileShell() {
       {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
-      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} />}
       {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? 'This turn' : undefined} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
@@ -158,6 +161,8 @@ export default function MobileShell() {
       {!readOnly && <GoalPlate />}
       <TurnFailurePlate />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
+      {/* A campaign offer or dispatch, over the map only (never over a page, a sheet or the turn's story). */}
+      {!readOnly && !waiting && !research && !menuDialog && (bottom === 'command' || bottom === 'tray' || bottom === 'air' || bottom === 'city') && <CampaignPlates view={view} />}
       <MapTools view={view} />
       <Notices />
     </div>

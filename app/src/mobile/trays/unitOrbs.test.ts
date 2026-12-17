@@ -62,7 +62,9 @@ describe('unitOrbs', () => {
     expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore', 'campaign']);
   });
 
-  it("names a campaign member's campaign under Leave campaign", () => {
-    expect(unitOrbs(card({ campaignCity: 7, campaignName: 'Sardis' }), unit, view).find((o) => o.key === 'campaign')).toMatchObject({ label: 'Leave campaign', sub: 'Sardis' });
+  it("offers a campaign member Leave campaign, without repeating the city the status line names", () => {
+    const o = unitOrbs(card({ campaignCity: 7, campaignName: 'Sardis' }), unit, view).find((o) => o.key === 'campaign');
+    expect(o).toMatchObject({ label: 'Leave campaign' });
+    expect(o?.sub).toBeUndefined();
   });
 });

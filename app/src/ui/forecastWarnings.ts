@@ -45,6 +45,12 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
 
+/** The occupation lock in one line, for the phone's forecast strip (its full rule is behind Why?). */
+export function occupationLockShort(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
+  if (!occupationLockWarning(view, mover, city)) return null;
+  return `Your unit stays in ${city!.name} as its garrison until Peace with ${ownerName(view, city!.occupation_lock!)}.`;
+}
+
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
   if (!city || city.owner === view.me) return null;

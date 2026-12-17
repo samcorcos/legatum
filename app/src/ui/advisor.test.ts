@@ -7,6 +7,8 @@ import type { Order, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
+import { warForecast } from '../map/targetTags';
+import type { DiplomaticAction } from '../types';
 import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
@@ -640,6 +642,24 @@ describe('one decision at a time', () => {
     // Open on another tile, or not open: the usual steps.
     expect(advise(shot, { unit: unit.id, target: unit.pos })!.steps.at(-1)?.instruction).toBe('Tap the Horseman.');
     expect(advise(charge, null)!.steps.at(-1)?.instruction).toBe('Tap the Horseman, then tap it again.');
+  });
+
+  it('counts a War declared this turn: the outcome on a target at Peace is the forecast with that War (#2099, issue 2142)', async () => {
+    const { view, unit } = await opening();
+    const to = neighbors(unit.pos)[0];
+    const rival = view.players.find((p) => p.id !== view.me)!;
+    rival.team = (view.team ?? 0) + 99;
+    view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
+    // At Peace, with War on the rival available this turn and queued.
+    const declare: DiplomaticAction = { order: { type: 'DeclareWar', against: rival.team }, effective_turn: view.turn, cost: 0, blocked_reason: null };
+    view.diplomacy = { ...view.diplomacy!, actions: [...view.diplomacy!.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === rival.team)), declare] };
+    const orders: Order[] = [{ type: 'DeclareWar', against: rival.team }];
+    // The core forecasts a fight only once the War is in force: the queued wars arrive as its 6th argument.
+    const calls: unknown[][] = [];
+    const client = { forecast: (...args: unknown[]) => { calls.push(args); return args[5] ? { win_chance: 100 } : null; } } as never;
+    const why = advisorWhy({ type: 'MoveUnit', unit: unit.id, to }, view, undefined, unit, warForecast(client, view, orders).forecast);
+    expect(calls[0]?.[5]).toEqual([rival.team]);
+    expect(why).toBe('This attack destroys the target.');
   });
 
   it('says the exact outcome of an attack, never a chance', async () => {

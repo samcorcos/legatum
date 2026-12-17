@@ -4,19 +4,12 @@
 import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
-import { itemName } from '../data';
 import { useGame } from '../store';
-import type { AircraftView, CityView, PlayerView, UnitView } from '../types';
-import type { ForecastAim } from '../map/forecastAim';
+import type { CityView, PlayerView } from '../types';
 import { useAdvisor } from '../ui/advisorModel';
-import { AirWing } from '../ui/AirWing';
-import { ForecastCard } from '../ui/ForecastCard';
-import { Icon } from '../ui/index';
 import { CityPanel } from '../ui/CityPanel';
-import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { notePhoneNext } from '../ui/PhoneNextBuild';
-import { UnitPanel } from '../ui/UnitPanel';
 
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
 export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
@@ -34,17 +27,6 @@ export { useCelebration };
 export function useStoryHolds(): boolean {
   const { active, holding } = useCelebration();
   return holding || heldMoment(active);
-}
-
-/** Campaign rows This turn still borrows from the older panels (the combat leftovers lane gives them their own rows). */
-export function LegacyTurnExtras({ view }: { view: PlayerView }) {
-  return <div className="m-legacy-extras"><CampaignRows view={view} /></div>;
-}
-
-/** The older full unit card, now only for a campaign member's army and Call off (the unit page's Campaign row opens it). */
-export function LegacyUnitCard({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
-  const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return <PhoneSheet label={name} onClose={onClose}><UnitPanel unit={unit} view={view} /></PhoneSheet>;
 }
 
 /** The older full city sheet, for what the city page does not carry yet (Raze, where to build, upgrade chains, offers). */
@@ -67,7 +49,7 @@ export function LegacyCityPanel({ city, view, onClose }: { city: CityView; view:
   return <PhoneSheet label={city.name} onClose={onClose}><CityPanel city={city} view={view} /></PhoneSheet>;
 }
 
-/** A city that is not yours to run still opens its old phone sheet (aircraft have their tray: trays/AirTray.tsx). */
+/** A city that is not yours to run still opens its old phone sheet (aircraft have their tray and page: trays/AirTray.tsx). */
 export function LegacySelectionSheet({ view }: { view: PlayerView }) {
   const selection = useGame((s) => s.selection);
   const placing = useGame((s) => !!s.place);
@@ -83,28 +65,4 @@ export function LegacySelectionSheet({ view }: { view: PlayerView }) {
       <CityPanel city={city} view={view} />
     </PhoneSheet>
   );
-}
-
-/** "Why?" on the forecast strip (trays/ForecastStrip.tsx): the full forecast card, strength tables and notes, until
- * the breakdown page is rebuilt for the phone. */
-export function LegacyForecastBreakdown({ aim, view, onClose }: { aim: ForecastAim; view: PlayerView; onClose: () => void }) {
-  // A kit sheet over a dimmed map, the desktop card inside. data-map-aim: a tap in here keeps the aimed attack
-  // (map/MapCanvas.tsx clears it on a tap anywhere else off the map).
-  return <div className="m-aim-host" data-map-aim style={{ display: 'contents' }}>
-    <div className="m-dim" aria-hidden="true" onClick={onClose} />
-    <section className="m-fl m-sheet m-why" role="dialog" aria-label="Why" data-testid="forecast-why">
-      <div className="m-sh"><h2>Why</h2><span className="m-grow" />
-        <button type="button" className="m-x" aria-label="Close why" data-testid="forecast-why-close" onClick={onClose}><Icon name="ui-cross" size={16} /></button></div>
-      <div className="m-sheet-body">
-        <ForecastCard forecast={aim.forecast} ranged={aim.ranged} view={view} unit={aim.unit} target={aim.target} bowNote={aim.bowNote ?? undefined} shot={aim.shot ?? undefined}
-          touch assault={aim.assault} combined={aim.combined} partners={aim.partners} reachTurns={aim.reachTurns} doomed={aim.doomed} routeWarning={aim.routeWarning ?? undefined} />
-      </div>
-    </section>
-  </div>;
-}
-
-/** The air tray's More (trays/AirTray.tsx): the older full aircraft card, for its upgrade, Disband, name and record. */
-export function LegacyAirCard({ plane, city, view, onClose }: { plane: AircraftView; city: CityView; view: PlayerView; onClose: () => void }) {
-  const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === plane.owner)?.faction);
-  return <PhoneSheet label={name} onClose={onClose}><AirWing city={city} view={view} planeId={plane.id} /></PhoneSheet>;
 }
