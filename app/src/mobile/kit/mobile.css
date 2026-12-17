@@ -27,6 +27,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-hoard-line { position: absolute; left: 31px; bottom: 5px; width: calc((100% - 41px) * var(--m-done, 0%) / 100%); height: 2px; border-radius: 1px; background: var(--y-gold); pointer-events: none; }
 .m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
 .m-treasury.held .m-hoard-line { background: var(--good); }
+.m-reserve-rule { margin: 4px 0 2px; font: 500 13px/1.35 var(--sans); color: var(--ink); }
 .m-race { gap: 6px; }
 .m-race .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race .m-sep { width: 1px; height: 18px; background: var(--rule); margin: 0 2px; }
@@ -42,8 +43,17 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-badge { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--panel);
   font: 700 11px/18px var(--sans); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .m-badge.alert { background: var(--accent); color: var(--spend-ink); top: -4px; bottom: auto; }
+/* Under 360 px of screen the race pill never squeezes: the Reserve's /5k goes first (its hairline, ring and slip stay). */
+@container (max-width: 343px) {
+  .m-treasury .m-of { display: none; }
+}
 @container (max-width: 330px) {
   .m-plq { padding: 0 8px; }
+  /* A rival's hold says "wins in 4 turns" in full at 320: the pill tightens rather than cut its words. */
+  .m-race { flex-shrink: 0; }
+  .m-race.hold { gap: 4px; padding: 0 8px 0 5px; font-size: 13px; }
+  .m-race.hold .m-seal { width: 20px; height: 20px; }
+  .m-treasury { gap: 4px; }
   .m-treasury .m-inc, .m-full { display: none; }
   .m-tiny { display: inline; }
 }
@@ -380,8 +390,6 @@ div.m-row { cursor: default; }
 .m-note.flow > .m-note-text { display: block; padding: 7px 0; text-indent: 24px; }
 .m-note.flow > .m-note-text::before { content: ''; float: right; width: 36px; height: 1px; }
 :root:root .m-note.flow > .m-note-x { position: absolute; top: 2px; right: 3px; }
-/* A teammate's name can be long: the line wraps beside Go rather than being cut. */
-.m-note[data-testid='ping-notice'] > .m-note-text { flex-basis: 80px; white-space: normal; }
 .m-note-text b { font-weight: 700; }
 :root:root .m-note .m-note-act { position: relative; height: 32px; min-height: 32px; min-width: 0; margin-left: auto; padding: 0 14px; font-size: 14px; }
 .m-note .m-note-act::after { content: ''; position: absolute; inset: -6px -2px; }

@@ -83,10 +83,11 @@ export default function MobileShell() {
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
       game.style.setProperty('--m-surface', `${Math.round(h)}px`);
-      // A notice (shell/Notices.tsx) stands just above whatever is at the foot, a sheet and the advisor's line included,
+      // A notice (shell/Notices.tsx) stands just above whatever is at the foot (a tray, a sheet, the world map, the open
+      // Lens, the tile card, the advisor's line): never under a surface,
       // and never climbs over the top row or the city alarm under it: when a tall sheet leaves no room, it sits just
       // under them, over the sheet's top edge.
-      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
+      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
       const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
@@ -95,7 +96,7 @@ export default function MobileShell() {
     };
     publish();
     const watch = new MutationObserver(publish);
-    watch.observe(game, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek'] });
+    watch.observe(game, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek', 'data-open'] });
     window.addEventListener('resize', publish);
     // A sheet or tray slides in by transform, which no mutation reports: measure again where it comes to rest.
     game.addEventListener('transitionend', publish);

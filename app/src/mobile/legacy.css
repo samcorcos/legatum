@@ -14,6 +14,8 @@
 
 /* Map tools: the map's Lens as a medallion on the right edge, above the shell's own tools (shell/MapTools.tsx). */
 :root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 52px); width: 44px; max-width: calc(100vw - 16px); z-index: 19; }
+/* The shell's always-shown Settle key is the bar and "Tap a tile for why": a short slip over the map (PR 2150 review). */
+.mobile-game .settle-persistent-legend .settle-why-more { display: none; }
 /* With Settle on, its key is a slip of its own above the medallion, as wide as the screen allows (never past its left edge). */
 :root:root .mobile-game .map-lenses:not([data-open='true']) .settle-persistent-legend { position: absolute; right: 0; bottom: 52px; box-sizing: border-box; width: min(472px, calc(100vw - 16px)); margin: 0; }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { position: relative; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--ink); background: var(--tip-bg); color: var(--ink);

@@ -97,6 +97,42 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.screenshot({ path: info.outputPath(`tomb-${size.width}.png`) });
   });
 
+  test("the Swiss treasury never squeezes the race pill during a rival's hold (999, 1,234 and 12,345 Gold)", async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await startTurnOne(page);
+    const treasury = page.locator('.m-top .m-treasury'), pill = page.locator('.m-top .m-race');
+    for (const gold of [999, 1234, 12345]) {
+      await page.evaluate((gold) => {
+        const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+        v.economy.gold = gold;
+        const rival = v.standings.find((row) => row.team !== v.team)!;
+        rival.vp = rival.target;
+        rival.victory_hold = { turns_held: 6, turns_needed: 10 };
+        st.setState({ views });
+      }, gold);
+      await expect(pill).toHaveClass(/\bhold\b/);
+      // The race is never cut: "wins in 4 turns" in full.
+      await expect(pill).toContainText(/wins in \d+ turns?$/);
+      // Under 360 px the Reserve's /5k gives way first; its hairline (and the slip) stay.
+      await expect(treasury.getByTestId('gold-hoard-readout')).toBeVisible({ visible: size.width >= 360 });
+      await expect(treasury.locator('.m-hoard-line')).toHaveCount(1);
+      // A plaque's contents fit inside its border (scrollWidth also counts the 2 px of each plaque's ::before tap margin).
+      const cells = await page.locator('.m-top > .m-plq').evaluateAll((els) => els.map((el) => {
+        const box = el.getBoundingClientRect(), cs = getComputedStyle(el), range = document.createRange();
+        range.selectNodeContents(el);
+        const inner = range.getBoundingClientRect();
+        const over = inner.width ? Math.max(box.left + parseFloat(cs.borderLeftWidth) - inner.left, inner.right - (box.right - parseFloat(cs.borderRightWidth))) : 0;
+        return { name: el.className, over, scroll: el.scrollWidth - el.clientWidth, right: box.right };
+      }));
+      for (const c of cells) expect(c.over, `${gold} Gold: ${c.name} is not cut`).toBeLessThanOrEqual(0.5);
+      for (const c of cells) expect(c.scroll, `${gold} Gold: ${c.name} scrolls no more than its tap margin`).toBeLessThanOrEqual(2);
+      for (const c of cells) expect(c.right, `${gold} Gold: ${c.name} on screen`).toBeLessThanOrEqual(size.width);
+      const row = page.locator('.m-top > *');
+      for (let i = 0; i + 1 < await row.count(); i++) expect(apart(await box(row.nth(i)), await box(row.nth(i + 1))), `${gold} Gold: top row ${i} apart`).toBe(true);
+      await page.locator('.m-top').screenshot({ path: info.outputPath(`hold-${gold}-${size.width}.png`) });
+    }
+  });
+
   test('the map tools are medallions; the world map opens as a full-width sheet and Ping needs a teammate', async ({ page }, info) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
@@ -172,16 +208,26 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     }, seq);
     await sendPing(1);
     const pinged = page.getByTestId('ping-notice');
-    await expect(pinged).toHaveText(/^Your teammate pinged a tile\s*Go$/);
+    // It stays all turn, so it is one short line; the name is in Go's label.
+    await expect(pinged).toHaveText(/^Teammate's ping\s*Go$/);
     expect(await pinged.locator('.m-note-text').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'never cut').toBe(true);
     await expect(tools.locator('> *')).toHaveCount(2);
-    expect((await box(pinged)).height).toBeLessThanOrEqual(size.width < 360 ? 58 : 40);
+    expect((await box(pinged)).height).toBeLessThanOrEqual(40);
     for (const el of [ping, map, lens]) expect(apart(await box(pinged), await box(el))).toBe(true);
     await page.screenshot({ path: info.outputPath(`ping-notice-${size.width}.png`) });
-    await pinged.getByRole('button', { name: "Go to Your teammate's ping" }).tap();
+    await pinged.getByRole('button', { name: "Go to your teammate's ping" }).tap();
     await expect(pinged).toHaveCount(0);
     await sendPing(2);
     await expect(pinged).toBeVisible();
+    // Over the open Lens sheet the notice stands above it, never under it.
+    await lens.tap();
+    const lensSheet = page.locator('.map-lenses[data-open="true"]');
+    await expect(lensSheet).toBeVisible();
+    await expect.poll(async () => apart(await box(pinged), await box(lensSheet))).toBe(true);
+    await expect(pinged).toBeInViewport({ ratio: 1 });
+    expect(await uncovered(pinged.getByRole('button', { name: 'Dismiss' }))).toBe(true);
+    await page.screenshot({ path: info.outputPath(`ping-over-lens-${size.width}.png`) });
+    await lensSheet.getByRole('button', { name: 'Close map options' }).tap();
     await pinged.getByRole('button', { name: 'Dismiss' }).tap();
     await expect(pinged).toHaveCount(0);
 
@@ -216,6 +262,9 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     // Its key is a slip of its own above the medallion, inside the screen.
     const legend = lenses.locator('.settle-persistent-legend');
     await expect(legend).toBeInViewport({ ratio: 1 });
+    // A short slip: the bar and "Tap a tile for why".
+    expect(await legend.locator('p').first().innerText()).toBe('Tap a tile for why.');
+    expect((await box(legend)).height).toBeLessThanOrEqual(80);
     expect(apart(await box(legend), t)).toBe(true);
     expect(await outside(page)).toEqual([]);
     await page.screenshot({ path: info.outputPath(`lens-settle-${size.width}.png`) });
@@ -297,6 +346,27 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       expect(await uncovered(error.getByRole('button', { name: 'Dismiss' }))).toBe(true);
       await page.screenshot({ path: info.outputPath(`refusal-${i}-${size.width}.png`) });
     }
+    // The longest engine refusal (113 characters; shortening such strings is a follow-up): no line cap, but never cut.
+    await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }),
+      "No city needs a wild camp or has room for one: it needs a free tile of its territory, other than the city's own");
+    const long = async (what: string) => {
+      await expect(error.locator('.m-note-text')).toContainText("other than the city's own");
+      expect(await error.locator('.m-note-text').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 && getComputedStyle(el).whiteSpace === 'normal'), `${what}: never cut`).toBe(true);
+      await expect(error).toBeInViewport({ ratio: 1 });
+      for (const sel of ['.m-top', '.m-alarm', '.m-next', '.m-turn', '.m-tools > *', '.m-tray button']) {
+        const els = page.locator(sel);
+        for (let k = 0; k < await els.count(); k++) if (await els.nth(k).isVisible()) expect(apart(await box(error), await box(els.nth(k))), `${what}: clear of ${sel}`).toBe(true);
+      }
+    };
+    await long('command');
+    await page.screenshot({ path: info.outputPath(`refusal-113-command-${size.width}.png`) });
+    await selectCapital(page);
+    await expect(page.locator('.m-city-host > .m-tray')).toBeVisible();
+    await expect.poll(async () => { const t = await page.locator('.m-city-host > .m-tray').boundingBox(); await page.waitForTimeout(120); const u = await page.locator('.m-city-host > .m-tray').boundingBox(); return t?.y === u?.y; }).toBe(true);
+    await long('city tray');
+    await page.screenshot({ path: info.outputPath(`refusal-113-city-${size.width}.png`) });
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
     // Over the This turn sheet with a city alarm up: the refusal stays under the top row and the alarm.
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
@@ -309,6 +379,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await expect(alarm).toBeVisible();
     await expect.poll(async () => apart(await box(error), await box(alarm)) && apart(await box(error), await box(page.locator('.m-top')))).toBe(true);
     await page.screenshot({ path: info.outputPath(`refusal-over-turn-${size.width}.png`) });
+    await long('This turn with the alarm');
   });
 
   test("G17's undo, the autosave failure and the engine at work are shell notices with their actions", async ({ page }, info) => {

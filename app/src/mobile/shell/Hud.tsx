@@ -47,7 +47,11 @@ function Treasury({ view }: { view: PlayerView }) {
       summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn${hoard ? `. ${hoard.label}${hoard.held ? ', held' : ''}` : ''}`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
-        {hoard && <div className="bd-note" data-testid="reserve-note"><b>The Reserve</b> · +{hoard.vp} VP. {hoard.rule}. {hoard.label}{hoard.held ? ' · held' : ''}</div>}
+        {hoard && <div className="bd" data-testid="reserve-note">
+          <div className="bd-title">The Reserve · +{hoard.vp} VP</div>
+          <p className="m-reserve-rule">{hoard.rule}.</p>
+          <div className="bd-row bd-total"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
+        </div>}
         <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
         <div className="bd-note"><Amounts text={`Science ${signed(e.science_per_turn.total)} a turn.`} /></div>

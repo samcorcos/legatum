@@ -44,10 +44,11 @@ function TeammatePings() {
   const hide = (key: string) => setGone((was) => new Set(was).add(key));
   return <>{theirs.map((p) => {
     const key = `${p.from}:${p.seq}`;
-    const name = view.players.find((x) => x.id === p.from)?.name ?? 'Your teammate';
+    // It stays all turn, so it is one short line; the name is in Go's label.
+    const name = view.players.find((x) => x.id === p.from)?.name ?? 'your teammate';
     return <div key={key} className="m-fl m-note" role="status" data-testid="ping-notice">
       <LineIcon name="ping" size={18} />
-      <span className="m-note-text">{name} pinged a tile</span>
+      <span className="m-note-text">Teammate's ping</span>
       <button type="button" className="m-btn m-note-act" data-testid="ping-go" aria-label={`Go to ${name}'s ping`} onClick={() => { feel.select(); useGame.getState().jumpTo(p.hex); hide(key); }}>Go</button>
       <Close label="Dismiss" onClose={() => hide(key)} />
     </div>;
