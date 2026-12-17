@@ -39,14 +39,14 @@ export function TurnFailurePlate() {
       kicker={view ? `Turn ${view.turn}` : 'Ending the turn'} title="This turn will not finish"
       actions={<div className="m-end-acts">
         <PlateButton testId="failure-save" onClick={() => void save()}>Save and report</PlateButton>
-        {!failure.cleared && <div className="m-end-links"><PlateLink testId="failure-clear" onClick={() => { feel.commit(); useGame.getState().endTurnWithoutOrders(); }}>End the turn with my orders cleared</PlateLink></div>}
+        {!failure.cleared && <div className="m-end-links"><PlateLink testId="failure-clear" danger onClick={() => { feel.commit(); useGame.getState().endTurnWithoutOrders(); }}>End the turn with my orders cleared</PlateLink></div>}
       </div>}>
       <button type="button" className="m-plate-x" aria-label="Close" onClick={close}><Icon name="ui-cross" size={16} /></button>
       <p className="m-plate-lines">{failure.cleared
         ? 'It failed again, even without your orders. Your game is safe at the start of this turn.'
         : 'The game stopped while ending this turn, twice. Your game is safe at the start of this turn.'}</p>
       <ul className="m-plate-rows">
-        <li><Icon name="ui-check" size={16} />Save and report downloads your game and its history for a bug report.</li>
+        <li><Icon name="ui-check" size={16} />Save and report puts your game file and its history in your downloads, to send with a bug report.</li>
         {!failure.cleared && <li className="cost"><Icon name="ui-cross" size={16} />Clearing your orders drops what you planned this turn.</li>}
       </ul>
       <p className="m-plate-lines one" role="status" data-testid="failure-note">{note}</p>

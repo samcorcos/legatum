@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The phone Account page (issue 2136): the desktop dialog's steps (platform/accountFlow.ts) on the kit's page, with the
-// step's one filled button in the dock, synced games as rows, and Delete account asked by a second tap.
+// step's one filled button in the dock, synced games as rows, and a synced game or the account deleted only by a second tap.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -36,13 +36,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('signs in by email and code, lists the synced games as rows, and deletes the account only on a second tap', async () => {
+it('signs in by email and code, lists the synced games as rows, and deletes a synced game or the account only on a second tap', async () => {
   const deleted = vi.fn();
+  const removed = vi.fn();
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input), method = init?.method ?? 'GET';
     if (url.endsWith('/v1/auth/request-code')) return new Response(JSON.stringify({ ok: true, dev_code: '654321' }));
     if (url.endsWith('/v1/auth/verify-code')) return new Response(JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
     if (url.endsWith('/v1/saves') && method === 'GET') return new Response(JSON.stringify({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] }));
+    if (url.endsWith('/v1/saves/camp-1') && method === 'DELETE') { removed(); return new Response(JSON.stringify({ ok: true })); }
     if (url.endsWith('/v1/account') && method === 'DELETE') { deleted(); return new Response(JSON.stringify({ ok: true })); }
     return new Response('not found', { status: 404 });
   }) as unknown as typeof fetch;
@@ -52,6 +54,8 @@ it('signs in by email and code, lists the synced games as rows, and deletes the 
   const page = host.querySelector('dialog[data-testid="account-page"]')!;
   expect(page.hasAttribute('open')).toBe(true);
   expect(page.querySelector('h1')!.textContent).toBe('Sign in');
+  // Signing in starts with the email: the field has focus.
+  expect(document.activeElement?.id).toBe('m-account-email');
   // The step's one filled button sits in the dock and submits the form.
   expect(page.querySelectorAll('.m-dock .m-go')).toHaveLength(1);
   expect(button('Send code').getAttribute('form')).toBe('m-account-form');
@@ -73,7 +77,18 @@ it('signs in by email and code, lists the synced games as rows, and deletes the 
   const list = host.querySelector('[data-testid="cloud-saves-list"]')!;
   expect(list.textContent).toContain('Athens');
   expect(list.textContent).toContain('Turn 18');
-  expect(list.querySelector('.m-row button')!.textContent).toBe('Continue');
+  // The whole row continues the game; its second line is the year and the day it was saved.
+  expect(list.querySelector('.m-save-go')!.getAttribute('aria-label')).toBe('Continue Athens, turn 18');
+  expect(list.querySelector('.m-save-go small')!.textContent).toMatch(/ · (13 Dec|Today|Yesterday)$/);
+  // The × asks first: one tap sends no DELETE and says what the second tap does.
+  const x = host.querySelector<HTMLButtonElement>('[data-testid="cloud-save-remove"]')!;
+  await act(async () => x.click());
+  await flush();
+  expect(removed).not.toHaveBeenCalled();
+  expect(list.querySelector('.m-save-go small')!.textContent).toBe('Tap × again to remove this synced game');
+  await act(async () => x.click());
+  await flush();
+  expect(removed).toHaveBeenCalledOnce();
   // Nothing in the signed-in page is filled: no action is the next one.
   expect(page.querySelectorAll('.m-go, [data-primary-action]')).toHaveLength(0);
 

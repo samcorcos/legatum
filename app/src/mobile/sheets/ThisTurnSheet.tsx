@@ -54,7 +54,7 @@ function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: st
   );
 }
 
-export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras?: ReactNode }) {
+export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void; extras?: ReactNode; /** `players`: open scrolled to the away seat's row. */ focus?: 'players' | null }) {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
   const spectator = useGame((s) => s.spectator);
@@ -96,6 +96,17 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const sheet = useRef<HTMLElement>(null);
   const closeNow = useRef(close);
   closeNow.current = close;
+  // Opened armed (a review), the foot ignores taps for a moment: a quick second tap on the plaque that opened it lands
+  // on the end button, and a double tap must never complete a two-tap action.
+  const armedAt = useRef(performance.now());
+  useEffect(() => { if (review) armedAt.current = performance.now(); }, [review]);
+  const tooSoon = () => review && performance.now() - armedAt.current < 400;
+  // Opened from the away plaque: the away seat's row (or the players) in view.
+  useEffect(() => {
+    if (focus !== 'players') return;
+    const el = sheet.current?.querySelector('[data-seats] [data-away]') ?? sheet.current?.querySelector('[data-seats-heading]');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeNow.current(); };
@@ -162,7 +173,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
       <button type="button" className={`m-btn grow${hot ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
-        onClick={() => { if (!hot) { arm(); return; } end(); }}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+        onClick={() => { if (tooSoon()) return; if (!hot) { arm(); return; } end(); }}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
       <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
@@ -170,7 +181,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
     // Nothing left: Ready ends planning, unless a player is away, when the first tap says so and the second ends it.
     const asks = away.length > 0 || review;
     foot = <button type="button" className={`m-btn pri grow${hot ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
-      onClick={() => { if (asks && !hot) { arm(); return; } if (asks) { end(); return; } close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
+      onClick={() => { if (tooSoon()) return; if (asks && !hot) { arm(); return; } if (asks) { end(); return; } close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   const why = hot && !view.finished && !eliminated && !ready ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;

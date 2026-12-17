@@ -28,6 +28,22 @@ export function cloudPeoplesLabel(save: Pick<CloudSaveSummary, 'faction' | 'labe
   return save.label || 'Saved game';
 }
 
+/** A synced game's first people, for its leader's portrait (null when it names none). */
+export function cloudSaveFaction(save: Pick<CloudSaveSummary, 'faction'>): Faction | null {
+  return (save.faction ?? '').split(' & ').find((f): f is Faction => f in FACTION_INFO) ?? null;
+}
+
+/** The day a game was saved: "Today", "Yesterday", "16 Dec", or "16 Dec 2025" in another year. */
+export function savedDay(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** How syncing is going, in one word. */
 export function syncStatusLabel(sync: SyncState): string {
   return sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : 'Synced';
@@ -41,7 +57,7 @@ export function signInCode(typed: string): string | null {
 
 export const EMAIL_MISSING = 'Enter your email address.';
 export const CODE_INVALID = 'Enter the 6-digit code from your email.';
-export const SYNC_FAILED = 'Could not sync this game right now. Check your connection and try again.';
+export const SYNC_FAILED = 'Could not sync this game right now. Try again in a moment.';
 
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
 export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; onHostSave?: (save: SaveFile) => void }) {

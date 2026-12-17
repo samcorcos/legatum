@@ -11,7 +11,10 @@
 .m-seat-status.ready { color: var(--good); }
 .m-seat-status.away { color: var(--accent); }
 :root .m-row .m-seat-act { flex: none; min-height: 44px; padding: 0 2px; font-size: 13.5px; white-space: nowrap; }
-.m-seat-act.armed { text-decoration-thickness: 2px; }
+.m-seat-act.armed { color: var(--accent); text-decoration-thickness: 2px; }
+.m-seat-act.m-danger.armed { color: var(--bad); }
+/* Armed: the label stays; the row's second line says what the second tap does. */
+.m-seat.armed .m-row-text small { color: var(--accent); font-weight: 600; }
 
 /* Why the end-turn button asks a second tap (a player is away, or the host is reconnecting): one line over the foot. */
 .m-foot-why { flex: 1 1 100%; margin: 0 0 2px; font-size: 13px; line-height: 1.35; color: var(--accent); font-weight: 600; }
@@ -35,6 +38,8 @@
 :root .m-plate .m-plate-x { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); right: 8px; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%;
   border: 1px solid var(--ink); background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; cursor: pointer; z-index: 1; }
 .m-plate.failure .m-plate-lines.one:empty { display: none; }
+/* Something went wrong: the painting is greyed. */
+.m-plate.failure .m-plate-art { filter: grayscale(.85); }
 
 /* Who is away, on the supply rail: a plaque with a hollow dot (not connected); a tap opens This turn's seat rows. */
 :root .m-extras .m-away.stat { min-height: 32px; height: 32px; color: var(--accent); cursor: pointer; }

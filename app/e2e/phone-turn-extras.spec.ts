@@ -63,6 +63,8 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     const rows = pageEl.getByRole('radio');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toHaveAttribute('aria-checked', 'true');
+    // Each row's second line helps choose: the year and how long ago it was saved.
+    await expect(rows.first().locator('small')).toHaveText(/ · (just now|\d+ min ago)$/);
     // Marked in ink: the chosen turn's mark is filled with the ink colour.
     const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim());
     const mark = await rows.first().locator('.m-pick-mark').evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -103,6 +105,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect(row).toHaveAttribute('data-goal-row', 'action');
     await expect(row.locator('b')).toHaveText('Build the Royal Tomb');
     await expect(row).toContainText(/\+\d+ VP/);
+    await expect(row.locator('small')).toHaveText('15 turns of work, not started');
     expect((await row.locator('.m-row').boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.locator('.m-legacy-extras .goal-action')).toHaveCount(0);
     await row.locator('.m-row').tap();
@@ -113,6 +116,11 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect(page.locator('dialog.goal-dialog')).toHaveCount(0);
     await expect(plate.locator('h1')).toHaveText('Build the Royal Tomb?');
     await expect(plate.getByTestId('goal-lines')).toContainText(/building and growing for 15 turns/);
+    await expect(plate.getByTestId('goal-lines')).toContainText(/Once built: \+\d+ VP while you hold /);
+    // The kicker names the goal; the VP is said once, in the gain line.
+    await expect(plate.locator('.m-goal-kick')).not.toContainText('VP');
+    // Not now is the safe choice: ink, not red.
+    expect(await plate.getByTestId('goal-not-now').evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--ink-2)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
     await expect(plate.getByTestId('goal-cities')).toContainText('Memphis');
     expect(await filled(plate)).toBe(1);
     const confirm = plate.getByTestId('goal-confirm');
@@ -164,6 +172,9 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     expect((await save.boundingBox())!.y).toBeLessThan((await clear.boundingBox())!.y);
     expect(await filled(plate)).toBe(1);
     await expect(save).toBeFocused();
+    // The destructive link is red; the painting is greyed.
+    expect(await clear.evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--bad)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
+    expect(await plate.locator('.m-plate-art').evaluate((el) => getComputedStyle(el).filter)).toContain('grayscale');
     await noSideways(page);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/turn-failure-${size.width}.png` });
     // × and Escape put it away.
@@ -182,6 +193,26 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
 // Online: the host plays on a phone (the shell turns on once its window is phone-sized), the guest on a desktop. Each
 // seat is a This turn row; once the guest is away, ending the turn takes a second tap that says who is away and what
 // that means, in This turn, never a review dialog. Through the real relay under wrangler dev.
+/** Give every unit, city and research an order, so the plaque reads Ready (nothing left to decide). */
+async function clearDecisions(page: Page) {
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    const v = s.views![s.seat]!;
+    s.editOrders((o) => {
+      const out = [...o];
+      for (const u of v.units.filter((u) => u.owner === v.me)) out.push({ type: 'SleepUnit', unit: u.id });
+      for (const c of v.cities.filter((c) => c.owner === v.me && !c.detail?.producing)) {
+        const opt = c.detail?.options[0];
+        if (opt) out.push({ type: 'SetProduction', city: c.id, item: opt.item });
+      }
+      const tech = v.research.current ? null : v.research.available.find((t) => t.researchable);
+      if (tech) out.push({ type: 'SetResearch', tech: tech.tech });
+      return out;
+    });
+    s.select(null);
+  });
+}
+
 async function startOnline(host: Page, guest: Page) {
   await host.addInitScript(() => {
     localStorage.setItem('legatum.mobile-shell', '1');
@@ -230,6 +261,8 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     const mine = sheet.getByTestId('online-seat-0'), alice = sheet.getByTestId('online-seat-1');
     await expect(mine).toContainText('You');
     await expect(mine).toContainText('Planning');
+    // Your own row names only your empire.
+    await expect(mine.locator('small')).toHaveText(/^[A-Z][a-z]+$/);
     await expect(alice.locator('b')).toHaveText('Alice');
     await expect(alice).toContainText('online');
     await expect(alice.locator('.m-portrait')).toBeVisible();
@@ -249,10 +282,16 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     await plaque.tap();
     await expect(sheet).toBeVisible();
     await expect(alice).toContainText(/Away/);
+    // The plaque names Alice: This turn opens with her row in view.
+    await expect(alice).toBeInViewport({ ratio: 0.95 });
+    await expect.poll(async () => (await alice.boundingBox())!.y + (await alice.boundingBox())!.height <= (await sheet.getByTestId('phone-end-anyway').boundingBox())!.y + 1).toBe(true);
     const open = alice.getByRole('button', { name: "Open Alice's seat" });
     await expect(open).toHaveText('Open seat');
     await open.tap();
-    await expect(alice.locator('.m-seat-act')).toHaveText('Tap again');
+    // Armed: the label stays, and the row says what the second tap does.
+    await expect(alice.locator('.m-seat-act')).toHaveText('Open seat');
+    await expect(alice.locator('.m-seat-act')).toHaveClass(/armed/);
+    await expect(alice.locator('small')).toHaveText("Tap Open seat again: another device can take Alice's seat");
 
     // End turn anyway, with a player away: the first tap arms it and says who is away, in the sheet's foot.
     const anyway = sheet.getByTestId('phone-end-anyway');
@@ -264,14 +303,25 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     await host.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
 
-    // Ready asked for from elsewhere (a key, the plaque) opens This turn already armed with the reason: no dialog.
-    await host.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ endTurnConfirmation: { seat: s.seat, view: s.views![s.seat]!, orders: s.orders[s.seat]! } }); });
+    // Ready on the plaque, with nothing left to decide, opens This turn already armed with the reason: no dialog.
+    await clearDecisions(host);
+    const ready = host.locator('.m-next.plain').filter({ hasText: 'Ready' });
+    await expect(ready).toBeVisible();
+    const box = (await ready.boundingBox())!;
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // A quick double tap on the plaque never readies: the second tap lands on the armed button and is ignored.
+    await host.touchscreen.tap(at.x, at.y);
     await expect(sheet).toBeVisible();
-    await expect(anyway).toHaveText('Tap again to be ready');
+    await host.touchscreen.tap(at.x, at.y);
+    const foot = sheet.getByTestId('phone-ready');
+    await expect(foot).toHaveText('Tap again to be ready');
+    expect(await foot.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), at)).toBe(true);
+    expect(await host.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return !!s.ready[s.seat]; })).toBe(false);
     await expect(sheet.getByTestId('end-turn-why')).toContainText('Alice is not connected');
     await expect(host.locator('dialog[open], .end-turn-confirmation')).toHaveCount(0);
-    // The second tap ends planning, and the host plays on without Alice.
-    await anyway.tap();
+    // A deliberate second tap ends planning, and the host plays on without Alice.
+    await host.waitForTimeout(450);
+    await foot.tap();
     await expect(host.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
   });
 });

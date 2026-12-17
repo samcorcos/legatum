@@ -69,6 +69,12 @@ describe('the goal plate says gains, costs and a row per city in short lines', (
     const view = viewOf(tombState());
     const t = goalPlateText(view, 'Tomb', null, []);
     expect(t.costs[0]).toMatch(/building and growing for \d+ turns?$/);
+    expect(t.gains[0]).toMatch(/^Once built: \+\d+ VP while you hold /);
+    expect(t.notes).toEqual(['Gold and Science still come in; pause at any time']);
+    // Resuming says how far the work is, as a note (not under the cross).
+    const resumed = goalPlateText(viewOf(tombState(3, false)), 'Tomb', null, []);
+    expect(resumed.notes![0]).toMatch(/^3 of \d+ turns are done; \d+ to go$/);
+    expect(goalPlateText(viewOf(tombState(3, true)), 'TombPause', null, [])).toMatchObject({ costs: [], notes: [expect.stringMatching(/^3 of \d+ turns are done; \d+ to go$/)] });
     expect(t.rows.map((r) => r.name)).toEqual(view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id).map((c) => c.name));
   });
 });

@@ -16,6 +16,18 @@ export function earlierTurnForecast(pick: number, current: number): string {
   return pick === current - 1 ? `Turn ${pick} is played again. What you did in it is lost.` : `Turns ${pick} to ${current - 1} are played again. What you did in them is lost.`;
 }
 
+/** How long ago a turn was saved: "just now", "12 min ago", "3 hours ago", then the day ("16 Dec"). */
+export function savedAgo(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const min = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 /** What the list says when nothing earlier is kept. */
 export const NO_EARLIER_TURN = `No earlier turn is saved yet. The game keeps the last ${AUTOSAVE_SLOTS} turns.`;
 

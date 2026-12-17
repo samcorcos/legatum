@@ -5,9 +5,8 @@
 import { useEffect } from 'react';
 import { leaderPortraitUrl, largePortraitUrl } from '../../brand/ornaments';
 import { worldEra } from '../../celebrate/eraArt';
-import { factionGoalVp } from '../../data';
 import { feel } from '../../feel';
-import { goalDialogAvailable, goalDialogBlocker, goalDialogButton, goalDialogHeading, goalDialogOrder, goalDialogScores, goalOf } from '../../goalActionModel';
+import { goalDialogAvailable, goalDialogBlocker, goalDialogButton, goalDialogHeading, goalDialogOrder, goalOf } from '../../goalActionModel';
 import { answerDecision } from '../../notice';
 import { useGame } from '../../store';
 import { Icon } from '../../ui/index';
@@ -48,7 +47,7 @@ export function GoalPlate() {
   return <div className="m-goal-plate">
     <Plate testId="goal-plate" label={goalDialogHeading(view, dialog)} reduced={reduced} className="goal contact" art={eraPic(worldEra(view))}
       figure={portrait ? { src: portrait, x2: largePortraitUrl(me.faction), kind: 'portrait' } : null}
-      kicker={<span className="m-goal-kick"><Icon name={goal.icon} size={14} />{dialog === 'Sakoku' || dialog === 'SakokuReopen' ? 'Sakoku' : goal.name}{goalDialogScores(dialog) && <> · +{factionGoalVp(me.faction)} VP</>}</span>}
+      kicker={<span className="m-goal-kick"><Icon name={goal.icon} size={14} />{dialog === 'Sakoku' || dialog === 'SakokuReopen' ? 'Sakoku' : goal.name}</span>}
       title={goalDialogHeading(view, dialog)}
       actions={<>
         <PlateLink testId="goal-not-now" onClick={close}>Not now</PlateLink>

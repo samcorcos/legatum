@@ -53,7 +53,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const s = a?.sakoku;
       return {
         gains: ['War, Alliances and tech diffusion again'],
-        costs: [`${s?.holding ? `−${vp} VP now; ` : ''}${plural(s?.turns ?? 0, 'turn', 'turns')} closed are lost`],
+        costs: [s?.holding ? `−${vp} VP now, and your ${plural(s.turns ?? 0, 'closed turn', 'closed turns')} no longer count` : `Your ${plural(s?.turns ?? 0, 'closed turn', 'closed turns')} no longer count`],
         rows: [], when,
       };
     }
@@ -85,9 +85,9 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const site = tombSiteName(view);
       const cities = view.cities.filter((c) => c.owner === view.me).sort((x, y) => x.id - y.id);
       return {
-        gains: [`+${vp} VP while you hold its city, once built${site ? ` in ${site}` : ''}`],
+        gains: [`Once built: +${vp} VP while you hold ${site ?? 'its city'}`],
         costs: [`${cities.length === 1 ? 'Your city stops' : `All ${cities.length} cities stop`} building and growing for ${plural(left, 'turn', 'turns')}`],
-        notes: ['Gold and Science still come in; pause at any time'],
+        notes: [...(t && t.turns > 0 ? [`${t.turns} of ${t.target} turns are done; ${left} to go`] : []), 'Gold and Science still come in; pause at any time'],
         rows: cities.map((c) => {
           const waits = effectiveProduction([...orders], c.id, c.detail?.producing ?? null);
           return { name: c.name, what: waits ? `${itemName(waits, me?.faction)} waits · no growth` : 'No growth', tone: 'cost' };
@@ -98,7 +98,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
     case 'TombPause': {
       const t = a?.tomb;
       const left = t ? Math.max(0, t.target - t.turns) : 0;
-      return { gains: ['Your cities build and grow again'], costs: [`${t?.turns ?? 0} of ${t?.target ?? 0} turns stay done; ${plural(left, 'turn', 'turns')} still to do`], rows: [], when };
+      return { gains: ['Your cities build and grow again'], costs: [], notes: [`${t?.turns ?? 0} of ${t?.target ?? 0} turns are done; ${left} to go`], rows: [], when };
     }
     case 'ScorchedEarth': {
       const se = a?.scorched_earth;

@@ -3,7 +3,7 @@
 // and its one filled button goes back. The rules are the desktop dialog's (earlierTurns.ts).
 import { useEffect, useState } from 'react';
 import { calendarLabel } from '../../data';
-import { earlierTurnForecast, earlierTurns, NO_EARLIER_TURN, openEarlierTurn, type AutosaveTurn } from '../../earlierTurns';
+import { earlierTurnForecast, earlierTurns, NO_EARLIER_TURN, openEarlierTurn, savedAgo, type AutosaveTurn } from '../../earlierTurns';
 import { feel } from '../../feel';
 import { currentCampaign } from '../../store';
 import { Icon } from '../../ui/index';
@@ -53,7 +53,7 @@ export function EarlierTurnPage({ current, onClose }: { /** The turn being left:
               return <li key={t.id}>
                 <button type="button" role="radio" aria-checked={on} className={`m-row m-pick${on ? ' on' : ''}`} disabled={opening}
                   onClick={() => { setChosen(t.id); setProblem(null); feel.select(); }}>
-                  <span className="m-row-text"><span className="m-row-line"><b>Turn {t.turn}</b></span><small>{calendarLabel(t.turn)}</small></span>
+                  <span className="m-row-text"><span className="m-row-line"><b>Turn {t.turn}</b></span><small>{[calendarLabel(t.turn), savedAgo(t.savedAt)].filter(Boolean).join(' · ')}</small></span>
                   <span className="m-pick-mark" aria-hidden="true">{on && <Icon name="ui-check" size={14} />}</span>
                 </button>
               </li>;

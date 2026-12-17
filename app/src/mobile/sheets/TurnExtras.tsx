@@ -73,32 +73,54 @@ export function GoalTurnRow({ view, decisions, onLeave }: { view: PlayerView; de
   return <li data-testid="goal-row" data-goal-row="action">
     <button type="button" className="m-row" disabled={busy} onClick={() => { onLeave(); useGame.getState().set({ ...seen(), goalDialog: row.dialog }); feel.select(); }}>
       <Emblem icon={row.icon} />
-      <span className="m-row-text"><span className="m-row-line"><b>{row.label}</b>{scores}</span><small>{row.progress ?? `${row.goalName}: your faction goal`}</small></span>
+      <span className="m-row-text"><span className="m-row-line"><b>{row.label}</b>{scores}</span><small>{goalProgress(view, row.kind) ?? row.progress ?? `${row.goalName}: your faction goal`}</small></span>
       <Icon name="ui-chevron-down" size={14} className="m-chev" />
     </button>
   </li>;
 }
 
-/** A seat's second line: its empire, its connection and its orders this turn. */
-export function seatLine(row: SeatRow, view: PlayerView): string {
-  const empire = view.players.some((p) => p.id === row.player) ? empireOfPlayer(view, row.player) : null;
-  const conn = row.me ? (row.connected ? row.ownName : row.conn) : row.conn;
-  return [empire, conn, `${row.orders} ${row.orders === 1 ? 'order' : 'orders'}`].filter(Boolean).join(' · ');
+/** The Royal Tomb's row says how far its work is (the shared line is the desktop goal panel's sentence). */
+function goalProgress(view: PlayerView, kind: string): string | null {
+  const t = view.actions?.tomb;
+  if (kind !== 'Tomb' || !t) return null;
+  return t.turns > 0 ? `${t.turns} of ${t.target} turns done` : `${t.target} turns of work, not started`;
 }
 
-/** The host's admin action on a seat, asked by a second tap (the first names what the second does). */
-function SeatAction({ row, onDo, disabled }: { row: SeatRow; onDo: () => void; disabled: boolean }) {
+/** A seat's second line: its empire, its connection and its orders this turn; your own row names only your empire. */
+export function seatLine(row: SeatRow, view: PlayerView): string {
+  const empire = view.players.some((p) => p.id === row.player) ? empireOfPlayer(view, row.player) : null;
+  if (row.me) return empire ?? row.ownName ?? '';
+  return [empire, row.conn, `${row.orders} ${row.orders === 1 ? 'order' : 'orders'}`].filter(Boolean).join(' · ');
+}
+
+/** What the second tap on a seat's action does, said on the row while it is armed. */
+const seatArmedLine = (row: SeatRow) => row.canOpen ? `Tap Open seat again: another device can take ${row.name}'s seat` : `Tap Remove again to take ${row.name} out of the game`;
+
+/** One seat. The host's Open seat or Remove is asked by a second tap: the first arms it and the row says what the second does. */
+function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; disabled: boolean; onDo: () => void }) {
   const [armed, setArmed] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  const away = row.status.startsWith('Away');
+  const free = !row.me && !row.connected && row.conn === 'open';
+  const status = free ? 'Free seat' : row.status;
   const open = row.canOpen;
-  const label = armed ? 'Tap again' : open ? 'Open seat' : 'Remove';
-  return <button type="button" className={`m-link m-seat-act${open ? '' : ' m-danger'}${armed ? ' armed' : ''}`} disabled={disabled}
-    aria-label={armed ? (open ? `Tap again to let another device take ${row.name}'s seat` : `Tap again to remove ${row.name}`) : open ? `Open ${row.name}'s seat` : `Remove ${row.name}`}
-    onClick={() => {
-      if (!armed) { setArmed(true); feel.select(); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setArmed(false), 4000); return; }
-      setArmed(false); onDo(); feel.commit();
-    }}>{label}</button>;
+  return <li data-testid={`online-seat-${row.seat}`} data-away={away && !free ? '' : undefined}>
+    <div className={`m-row m-seat${row.me ? ' me' : ''}${armed ? ' armed' : ''}`}>
+      <Portrait url={row.faction ? leaderPortraitUrl(row.faction) : null} size={40} className="m-row-art" />
+      <span className="m-row-text">
+        <span className="m-row-line"><b>{row.name}</b> <span className={`m-seat-status${row.ready ? ' ready' : ''}${away && !free ? ' away' : ''}`}>{row.ready && <Icon name="ui-check" size={12} />}{status}</span></span>
+        <small>{armed ? seatArmedLine(row) : seatLine(row, view)}</small>
+      </span>
+      {(row.canOpen || row.canRemove) && <button type="button" className={`m-link m-seat-act${open ? '' : ' m-danger'}${armed ? ' armed' : ''}`} disabled={disabled}
+        aria-label={armed ? seatArmedLine(row) : open ? `Open ${row.name}'s seat` : `Remove ${row.name}`}
+        onClick={() => {
+          window.clearTimeout(timer.current);
+          if (!armed) { setArmed(true); feel.select(); timer.current = window.setTimeout(() => setArmed(false), 4000); return; }
+          setArmed(false); onDo(); feel.commit();
+        }}>{open ? 'Open seat' : 'Remove'}</button>}
+    </div>
+  </li>;
 }
 
 /** Online: every player's seat, yours first as the relay lists them, with whether each is ready or away. */
@@ -111,26 +133,15 @@ export function SeatRows({ view }: { view: PlayerView }) {
   if (!rows.length) return null;
   const s = useGame.getState();
   return <>
-    <h3 className="m-sec">Players</h3>
-    <ul className="m-rows" aria-label="Players">{rows.map((r) => {
-      const away = r.status.startsWith('Away');
-      return <li key={r.seat} data-testid={`online-seat-${r.seat}`}>
-        <div className={`m-row m-seat${r.me ? ' me' : ''}`}>
-          <Portrait url={r.faction ? leaderPortraitUrl(r.faction) : null} size={40} className="m-row-art" />
-          <span className="m-row-text">
-            <span className="m-row-line"><b>{r.name}</b> <span className={`m-seat-status${r.ready ? ' ready' : ''}${away ? ' away' : ''}`}>{r.ready && <Icon name="ui-check" size={12} />}{r.status}</span></span>
-            <small>{seatLine(r, view)}</small>
-          </span>
-          {(r.canOpen || r.canRemove) && <SeatAction row={r} disabled={net.conn !== 'open'} onDo={() => (r.canOpen ? s.releaseOnlineSeat(r.seat) : s.removeOnlinePlayer(r.seat))} />}
-        </div>
-      </li>;
-    })}</ul>
+    <h3 className="m-sec" data-seats-heading="">Players</h3>
+    <ul className="m-rows" aria-label="Players" data-seats="">{rows.map((r) =>
+      <Seat key={r.seat} row={r} view={view} disabled={net.conn !== 'open'} onDo={() => (r.canOpen ? s.releaseOnlineSeat(r.seat) : s.removeOnlinePlayer(r.seat))} />)}</ul>
   </>;
 }
 
 /**
  * Online: who is away, as a plaque on the supply rail (the map is never silent about a player who dropped). A tap opens
- * This turn, where each seat is a row. The desktop's floating banner does not fit a phone.
+ * This turn scrolled to the away seat's row. The desktop's floating banner does not fit a phone.
  */
 export function AwayPlaque({ onOpen }: { onOpen: () => void }) {
   const key = useGame((s) => JSON.stringify(awayPlayers(s)));

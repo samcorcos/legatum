@@ -40,7 +40,13 @@ export default function MobileShell() {
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   useActivePlayClock();
-  const openTurn = useCallback(() => { useGame.getState().select(null); useGame.getState().set({ citiesOpen: false }); setMenuOpen(false); setTurnOpen(true); }, []);
+  // `players`: the away plaque opens This turn scrolled to the away seat's row.
+  const [turnFocus, setTurnFocus] = useState<'players' | null>(null);
+  const openTurn = useCallback((focus: 'players' | null = null) => {
+    useGame.getState().select(null); useGame.getState().set(focus ? { citiesOpen: false, reportOpen: false } : { citiesOpen: false });
+    setMenuOpen(false); setTurnFocus(focus); setTurnOpen(true);
+  }, []);
+  const openPlayers = useCallback(() => openTurn('players'), [openTurn]);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
   const openMenu = useCallback(() => {
     const s = useGame.getState();
@@ -116,8 +122,8 @@ export default function MobileShell() {
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
-      <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<><LegacyReadouts view={view} /><AwayPlaque onOpen={openTurn} /></>} />
-      {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
+      <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<><LegacyReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
+      {bottom === 'command' && <CommandCluster onOpenTurn={() => openTurn()} />}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
       {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}
@@ -126,7 +132,7 @@ export default function MobileShell() {
       {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
-      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} extras={<LegacyTurnExtras view={view} />} />}
       {bottom === 'race' && <RaceLayer view={view} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
