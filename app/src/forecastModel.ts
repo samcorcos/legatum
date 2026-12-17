@@ -345,7 +345,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
     ownerName: ownerNameOf(view, defOwner),
-    defMax, defAfter, pooledCity, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
+    defMax, defAfter, pooledCity, sharedCounter, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning, rebelWarning,
@@ -359,6 +359,18 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // Only walled cities fire: say so when attacking one that can't, so no shot is expected.
     quiet: !!city && !city.walls && cityFireStatus(view, city) !== null,
   };
+}
+
+/**
+ * Your unit's health loss split into what fires before the fight and what the fight itself costs ("−27 city fire, −13 attack").
+ * The two always sum to the loss in your column: the attack part is that loss less the fire, so a shared counterattack shows your
+ * share, never the unshared counter (UI review of #2114). Null when nothing fires first.
+ */
+export function healthSplit(f: BattleForecast, m: ReturnType<typeof forecastModel>): { fire: number; attack: number } | null {
+  const before = m.fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : null);
+  if (before === null) return null;
+  const fire = Math.min(before, f.attacker_hp);
+  return { fire, attack: Math.max(0, f.attacker_hp - m.hpAfter - fire) };
 }
 
 /** The assault block's words for this model (null when the target is not a city with a pooled assault). `home`: a city you

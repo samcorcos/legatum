@@ -35,9 +35,10 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
 }
 
 /** Occupation lock: warns before a military unit enters a captured city, or captures one, that it will stay as its garrison. */
-export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
+export function occupationLockWarning(_view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
-  return `Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, city.occupation_lock)}, and the city builds and buys nothing until then.`;
+  // The board-game rule only (UI review of #2114): the garrison that stays, and who the Peace is with, are in the Guide.
+  return `Occupied until Peace: ${city.name} builds and buys nothing.`;
 }
 
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */

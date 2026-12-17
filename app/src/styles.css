@@ -3112,7 +3112,7 @@ dialog.settings-modal {
 /* Each attack (#2106): every pooled attack that does something, its share of the Walls, health and defenders; the rest share one
    "Not needed" line. Always shown (a hover card cannot be clicked), so it runs as one paragraph to stay short (#2114 review). */
 .forecast-assault-shares { margin-top: 4px; font-size: 12px; line-height: 1.3; }
-.forecast-assault-shares > .forecast-assault-name::after { content: ': '; }
+.forecast-assault-shares > .forecast-assault-name::after { content: ' — '; font-weight: 400; }
 .forecast-assault-shares ul { display: inline; margin: 0; padding: 0; list-style: none; font-family: var(--num-font); color: var(--ink-2); }
 .forecast-assault-shares li { display: inline; }
 .forecast-assault-shares li + li::before { content: ' · '; }
@@ -3188,15 +3188,14 @@ dialog.settings-modal {
   .forecast-assault-row { line-height: 1.25; }
   .forecast-assault-capture { margin-top: 2px; font-size: 12px; line-height: 1.2; }
   /* Each attack (#2114 review): always shown, since a hover card cannot be clicked; on a short window it runs as one paragraph
-     under the rows, its heading implied by the "Unit: damage" items. */
-  .forecast-assault-shares { margin-top: 2px; font-size: 11px; line-height: 1.2; }
+     under the rows at the card's 12 px, its heading implied by the "Unit: damage" items. */
+  .forecast-assault-shares { margin-top: 2px; font-size: 12px; line-height: 1.2; }
   .forecast-assault-shares > .forecast-assault-name { display: none; }
-  /* The largest pooled capture (seven attacks, the VP and occupation lines) was 58 px over at 1000x600. The "Not needed" item
-     (names only, no numbers: the map shows those units' orders), the defender's "−N health" (its "12 → 0" says it) and the
-     whole-fight heading (the headline says "Your attacks") give way when the breakdown shows. */
-  .forecast-assault-shares li.idle { display: none; }
+  /* Facts about this decision stay (the "N attacks this turn" heading, the "Not needed" item: units wasting their moves); generic
+     rules text gives way first (UI review of #2114). The defender's "−N health" gives way too: its "12 → 0" says it. */
   .forecast:has(.forecast-assault-shares) .fside.right .fside-delta { display: none; }
-  .forecast:has(.forecast-assault-shares) .forecast-assault-title { display: none; }
+  /* Keeping those facts costs the "N attacks" heading's line: the strength totals give way, as on a hold card (they show above the bars). */
+  .forecast:has(.forecast-assault-shares) .forecast-bd .bd-total { display: none; }
   /* The aftermath and fortification lines are headline-level, so they stay; they buy their room with width and tighter margins. */
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }

@@ -19,7 +19,7 @@ import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { captureUpkeepForecast } from './cityUpkeepForecast';
 import { Amounts } from './Amounts';
-import { assaultText, capturedNow, capturePointFor, combinedSummary, forecastModel, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
+import { assaultText, capturedNow, capturePointFor, combinedSummary, forecastModel, healthSplit, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts), which the phone's forecast strip
 // also reads; these names stay importable from here.
@@ -59,7 +59,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
         </div>
       ))}
       {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
-        <span className="forecast-assault-name">Each attack</span>
+        <b className="forecast-assault-name">Each attack</b>
         <ul>{shares.map((line, i) => <li key={i} className={line.startsWith('Not needed') ? 'idle' : undefined}>{line}</li>)}</ul>
       </div>}
       <div className={`forecast-assault-capture ${t.captureTone}`} data-testid="forecast-assault-capture">{t.capture}</div>
@@ -197,6 +197,7 @@ export function ForecastCard({
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
+  const split = healthSplit(f, m);
   const spartaKill = killHeals(view, unit, m);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
@@ -263,8 +264,8 @@ export function ForecastCard({
           hp={f.attacker_hp}
           max={100}
           after={m.hpAfter}
-          fire={fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : undefined)}
-          attack={fire ? fire.attack : m.preContactDamage > 0 ? m.combinedReply : undefined}
+          fire={split?.fire}
+          attack={split?.attack}
           lost={m.headline.kind === 'loss'}
         />
         <div className="forecast-vs">vs</div>

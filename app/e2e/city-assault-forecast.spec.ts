@@ -59,6 +59,16 @@ async function hoverAssault(page: Page, c: Case) {
   }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
 }
 
+/** Your column's "−N city fire, −M attack" sums to the health change above it (UI review of #2114), wherever the split shows. */
+async function expectSplitSums(page: Page) {
+  const split = page.locator('.fside:not(.right) .fside-split');
+  if (!(await split.isVisible())) return;
+  const parts = (await split.innerText()).match(/−(\d+) city fire(?:, −(\d+) attack)?/)!;
+  const hp = (await page.getByTestId('forecast-attacker-hp').innerText()).match(/(\d+)\s*→\s*(\d+|lost)/)!;
+  const after = hp[2] === 'lost' ? 0 : Number(hp[2]);
+  expect(Number(parts[1]) + Number(parts[2] ?? 0), 'city fire plus attack').toBe(Number(hp[1]) - after);
+}
+
 for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const) {
   for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     test(`one card shows the city, the garrison, the capture and your unit, pooling queued attacks: ${kind} city at ${width}x${height}`, async ({ page }) => {
@@ -86,6 +96,7 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
         expect(Number(pooled)).toBeLessThanOrEqual(Number(alone));
       } else expect(Number(pooled)).toBeLessThan(Number(alone));
       await expect(page.getByTestId('forecast-assault-capture')).toBeVisible();
+      await expectSplitSums(page);
       // The whole card is inside the window, never cut off.
       await page.waitForTimeout(200);
       const card = page.locator('.forecast');
@@ -100,7 +111,7 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
 
 // "Each attack" is always shown (a hover card cannot be clicked), so it must fit with the largest case at both sizes.
 for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spearmen, an Archer and two Bombers', 'all']] as const) {
-  for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+  for (const [width, height] of [[1440, 900], [1000, 701], [1000, 600]] as const) {
     test(`every attack on Berea fits the card, ${label}, at ${width}x${height}`, async ({ page }) => {
       const c = big.walled;
       await page.setViewportSize({ width, height });
@@ -117,13 +128,17 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       await expect(page.getByTestId('forecast-assault')).toContainText(`${attacks} attacks this turn`);
       await expect(page.getByTestId('forecast-assault-shares')).toContainText('Each attack');
       await expect(page.getByTestId('forecast-assault-shares')).toContainText('Bomber');
+      // Facts about this decision outlast generic rules text on a short window (UI review of #2114).
+      await expect(page.locator('.forecast-assault-title')).toBeVisible();
+      if (extra === 'all') await expect(page.locator('.forecast-assault-shares li.idle')).toBeVisible();
+      await expectSplitSums(page);
       await page.waitForTimeout(200);
       const card = page.locator('.forecast');
       const box = (await card.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
       expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
-      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}.png`) });
+      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}.png`) });
     });
   }
 }
