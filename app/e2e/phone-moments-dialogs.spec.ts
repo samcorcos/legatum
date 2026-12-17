@@ -300,10 +300,11 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // It grows to three lines of words at most (two of title): a longer line is a rule for the report, not the strip.
     expect(await strip.evaluate((root) => ['b', 'small'].map((t) => getComputedStyle(root.querySelector(`.m-ms-text ${t}`)!).webkitLineClamp))).toEqual(['2', '3']);
     await expect(strip.getByTestId('moment-more')).toHaveText('2 more');
-    // × puts it away; the next card, a one-line title, is a 56 px strip.
+    // × puts it away; the next card, a one-line title, is a 56 px strip with its count beside it at 390. At 320 the
+    // count wraps under its line, as any notice's action does (shell/Notices.tsx), within a transient strip's 88 px.
     await tapClear(page, strip.locator('.m-note-x'));
     await expect(strip).toContainText(`${city.name} grows`);
-    expect((await strip.boundingBox())!.height, 'a one-line card keeps its count beside it').toBeLessThanOrEqual(56);
+    expect((await strip.boundingBox())!.height, 'a one-line card and its count').toBeLessThanOrEqual(size.width >= 390 ? 56 : 88);
     expect(await cut()).toEqual([]);
     await tapClear(page, strip.locator('.m-ms-go'));
     await expect(strip).not.toContainText('Population 12');
