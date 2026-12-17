@@ -66,11 +66,12 @@ export function forecastHeadline(p: {
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
   pooled?: boolean;
   /** The city is at 0 health, so the hit lands on the garrison inside it: the damage line names that unit, not the city (#2167).
-   *  Written with the city's name ("Thessalonica's Spearman"), never "its": one title this line sits under names your own unit. */
+   *  Written with the city's name ("Thessalonica's Spearman garrison"), never "its": one title this line sits under names your
+   *  own unit. "Spearman garrison" is the one name the whole-fight block below uses too (#2180). */
   garrisonHit?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
-  const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName}` : p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
+  const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName} garrison` : p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
@@ -378,6 +379,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning, rebelWarning,
+    // A Celtic capture burns the city (the core sends `sack_gold` exactly then): the words say "sack".
+    sacked: f.sack_gold != null,
     // A city you founded comes home with its full population when you retake it (#2105).
     home: !!city && homecoming(city, unit, ranged),
     homeLine: city ? homecomingLine(city, unit, ranged) : null,
@@ -409,7 +412,7 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
-  return assaultSummary(m.assault, m.city.name, garrisonName, home);
+  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked);
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */
