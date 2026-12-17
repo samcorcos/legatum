@@ -23,7 +23,7 @@ export function goalDecisionText(kind: GoalDecisionKind, vp: number, siteKnown: 
 /** Timing calls wait in the sidebar until they pay, the windows the Hard AI uses (`goal_actions.rs`). Raise the Warbands: a camp's tile yields nothing, rivals come to clear it, and a city founded later breaks the goal, so it is offered once its VP would bring the team within 1 VP of victory (`wild_window`, `WILD_PLAYBOOK_SLACK`). Share the Learning hands every rival free technologies, so it is offered only once its VP would reach the victory target (`rite_pays`). */
 export const WILD_OFFER_SLACK = 1;
 export const BROADCAST_OFFER_SLACK = 0;
-function closeToVictory(view: PlayerView, vp: number, slack: number): boolean {
+export function closeToVictory(view: PlayerView, vp: number, slack: number): boolean {
   const s = view.standings.find((t) => t.team === view.team);
   return !!s && s.vp + vp + slack >= s.target;
 }

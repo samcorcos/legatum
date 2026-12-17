@@ -6,6 +6,9 @@ import type { Order, PlayerView } from '../types';
 import { ageEra, ageView } from '../celebrate/ageCardFixture';
 import { payDanger, strategyTip, TIP_COOLDOWN, type TipLog } from './advisorTips';
 import { targetElement } from './Advisor';
+import { pointsAvailable } from '../pointsAvailable';
+import { ageCards as playCards } from '../ageCards';
+import { leadCard } from './EraObjectives';
 
 const tip = (view: PlayerView, log: TipLog = {}, orders: Order[] = [], plan: Order[] | null = null) => strategyTip(view, log, false, null, orders, null, {}, [], plan);
 const pay = (era: number): Order => ({ type: 'Action', action: { action: 'PayAgeCard', era } } as Order);
@@ -14,8 +17,8 @@ describe('a card ready to pay', () => {
   it('names the card, the price, what paying costs and that waiting costs more, and rings its Pay button', () => {
     const t = tip(ageView())!;
     expect(t.id).toBe('tip:card:3');
-    expect(t.title).toBe('1 VP ready to score');
-    expect(t.why).toBe('You can pay the Tribute now: 450 Gold for 1 VP, kept for good. It leaves you 18 Gold.');
+    expect(t.title).toBe('+1 VP available');
+    expect(t.why).toBe('You can pay the Tribute now: 450 Gold, for 1 VP kept for good. It leaves you 18 Gold.');
     expect(t.detail).toBe('Every rival sees what you paid. Wait for the next Age and it costs 600 Gold.');
     expect(t.steps).toEqual([{ instruction: 'Click Pay on the Medieval Age card in the Victory race.', target: { kind: 'control', name: 'ageCardPay', value: '3' } }]);
     // It explains and points; it never pays for you.
@@ -24,12 +27,12 @@ describe('a card ready to pay', () => {
 
   it('says what each kind of price costs you', () => {
     const levy = ageView({ eras: [ageEra(3, 'Medieval', 'Levy', 'Levy', 'Levy: give up all your Iron for 30 turns', { price: 'Supply', resources: ['Iron'], turns: 30 }, null)], progress: [{ era: 3, ready: true }] });
-    expect(tip(levy)!.why).toBe('You can pay the Levy now: All your Iron for 30 turns for 1 VP, kept for good. Your units that need Iron fight weaker for 30 turns.');
+    expect(tip(levy)!.why).toBe('You can pay the Levy now: all your Iron for 30 turns, for 1 VP kept for good. Your units that need Iron fight weaker for 30 turns.');
   });
 
   it('a Food Tribute (the Inca) says their cities stop growing, not what Gold is left', () => {
     const food = ageView({ eras: [ageEra(3, 'Medieval', 'Tribute', 'Tribute', "Tribute: pay 450 Food. Your cities don't grow until it is paid", { price: 'Food', amount: 450 }, null)], progress: [{ era: 3, ready: true }] });
-    expect(tip(food)!.why).toBe("You can pay the Tribute now: 450 Food for 1 VP, kept for good. Your cities don't grow until it is paid.");
+    expect(tip(food)!.why).toBe("You can pay the Tribute now: 450 Food, for 1 VP kept for good. Your cities don't grow until it is paid.");
   });
 
   it('is silent once you have queued the payment, and is rationed like every tip', () => {
@@ -42,6 +45,58 @@ describe('a card ready to pay', () => {
     expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 2 })).toBeNull();
     // Another tip two turns ago: the gap between any two tips holds.
     expect(tip(view, { food: view.turn - 2 })).toBeNull();
+  });
+});
+
+describe('a Treatise the stored Science cannot cover yet (review of 2107)', () => {
+  const treatise = (tributeReady: boolean) => {
+    const view = ageView({ gold: tributeReady ? 468 : 100, eras: [
+      ageEra(2, 'Classical', 'Treatise', 'Treatise', 'Treatise: spend 486 Science', { price: 'Science', amount: 486 }, null),
+      ageEra(3, 'Medieval', 'Tribute', 'Tribute', 'Tribute: pay 450 Gold', { price: 'Gold', amount: 450 }, null),
+    ], progress: [{ era: 2, current: 125, target: 486, ready: true }] });
+    (view.economy as { science_per_turn?: unknown }).science_per_turn = { total: 19 };
+    return view;
+  };
+
+  it('recommends the card that scores this turn, as the top bar and the end-turn check do', () => {
+    expect(tip(treatise(true))!.id).toBe('tip:card:3');
+    expect(pointsAvailable(treatise(true), [], [], null).sources[0]).toMatchObject({ kind: 'age', title: 'Pay the Tribute' });
+  });
+
+  it('alone, says when it would score instead of calling it available', () => {
+    const t = tip(treatise(false))!;
+    expect(t.id).toBe('tip:card:2');
+    expect(t.title).toBe('+1 VP in about 19 turns');
+    expect(pointsAvailable(treatise(false), [], [], null).vp).toBe(0);
+  });
+});
+
+describe('one pick for every surface (review of 2107)', () => {
+  const emigration = () => {
+    const view = ageView({ eras: [
+      ageEra(2, 'Classical', 'Treatise', 'Treatise', 'Treatise: spend 486 Science', { price: 'Science', amount: 486 }, null),
+      ageEra(3, 'Medieval', 'Emigration', 'Emigration', 'Emigration: halve your 2 largest cities', { price: 'People', cities: 2 }, null),
+    ], progress: [{ era: 2, current: 125, target: 486, ready: true }, { era: 3, ready: true }] });
+    (view.economy as { science_per_turn?: unknown }).science_per_turn = { total: 19 };
+    return view;
+  };
+
+  it('names Emigration, which scores this turn, over a Treatise the stored Science cannot cover, without repeating its cost', () => {
+    const t = tip(emigration())!;
+    expect(t.id).toBe('tip:card:3');
+    expect(t.why).toBe('You can pay the Emigration now: half the people of your 2 largest cities, for 1 VP kept for good.');
+    expect(leadCard(emigration(), playCards(emigration()), null)?.name).toBe('Emigration');
+  });
+
+  it('the ring stays on the named card: its Pay button, else the card itself, never another card\'s Pay button', () => {
+    const rects = () => { for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.getClientRects = () => [{}] as unknown as DOMRectList; };
+    document.body.innerHTML = '<div data-advisor="age-card" data-era="2"><button data-advisor="age-card-pay" id="treatise">Pay 486 Science</button></div><div data-advisor="age-card" data-era="3" id="emigration"><button data-advisor="age-card-pay" id="pay">Pay</button></div>';
+    rects();
+    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('pay');
+    document.body.innerHTML = '<div data-advisor="age-card" data-era="2"><button data-advisor="age-card-pay" id="treatise">Pay 486 Science</button></div><button class="agc-tab" data-advisor="age-card" data-era="3" id="emigration">Emigration</button>';
+    rects();
+    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('emigration');
+    document.body.innerHTML = '';
   });
 });
 
@@ -64,6 +119,14 @@ describe('paying while exposed', () => {
   it('a Food Tribute at War says growth stops until the Food is paid', () => {
     const food = ageView({ war: [2], eras: [ageEra(3, 'Medieval', 'Tribute', 'Tribute', "Tribute: pay 450 Food. Your cities don't grow until it is paid", { price: 'Food', amount: 450 }, null)], progress: [{ era: 3, ready: true }] });
     expect(tip(food)!.why).toBe('You are at War with the Athenians. A Tribute now would stop your cities growing until 450 Food is paid.');
+  });
+
+  it('the top bar and the end-turn check hold the card too, unless the Hard plan pays it', () => {
+    const levy = () => ageView({ war: [1], eras: [ageEra(3, 'Medieval', 'Levy', 'Levy', 'Levy: give up all your Iron for 30 turns', { price: 'Supply', resources: ['Iron'], turns: 30 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(pointsAvailable(levy(), [], [], null).vp).toBe(0);
+    expect(tip(levy())?.id).toBe('tip:cardRisk:3');
+    expect(pointsAvailable(levy(), [], [], [pay(3)]).sources[0]).toMatchObject({ kind: 'age', title: 'Pay the Levy' });
+    expect(tip(levy(), {}, [], [pay(3)])?.id).toBe('tip:card:3');
   });
 
   it('follows the Hard plan when it pays the card anyway', () => {
@@ -113,15 +176,80 @@ describe('the ring', () => {
     document.body.innerHTML = html;
     for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.getClientRects = () => [{}] as unknown as DOMRectList;
   };
-  it('lands on the Pay button of the card for that Age, else the card, else the Victory race', () => {
+  it('lands on the Pay button of the card for that Age, else that card, else the Victory race', () => {
     mount('<div data-advisor="age-card" data-era="2"><button data-advisor="age-card-pay" id="old">Pay</button></div><div data-advisor="age-card" data-era="3"><button data-advisor="age-card-pay" id="pay">Pay</button></div>');
     expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('pay');
     expect(targetElement({ kind: 'control', name: 'ageCard', value: '3' })?.dataset.era).toBe('3');
     mount('<div data-advisor="age-card" id="card"><button data-advisor="age-card-pay" id="only">Pay</button></div>');
-    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('only');
-    expect(targetElement({ kind: 'control', name: 'ageCard', value: '3' })?.id).toBe('card');
+    // Another Age's card (or one with no Age) is never a stand-in for the named card.
+    expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })).toBeNull();
+    expect(targetElement({ kind: 'control', name: 'ageCardPay' })?.id).toBe('only');
+    expect(targetElement({ kind: 'control', name: 'ageCard' })?.id).toBe('card');
     mount('<div class="game"><div class="panel vp"><div class="rivals" id="race"></div></div></div>');
     expect(targetElement({ kind: 'control', name: 'ageCardPay', value: '3' })?.id).toBe('race');
     document.body.innerHTML = '';
+  });
+
+  it('lands on the faction act\'s button, else the top bar chip that opens it', () => {
+    mount('<button data-testid="point-ready" id="chip">+2 VP available</button>');
+    expect(targetElement({ kind: 'control', name: 'goalAction' })?.id).toBe('chip');
+    mount('<section data-goal-action="ScorchedEarth"><button class="goal-action-btn" id="act">Enact Scorched Earth</button></section><button data-testid="point-ready">+2 VP available</button>');
+    expect(targetElement({ kind: 'control', name: 'goalAction' })?.id).toBe('act');
+    document.body.innerHTML = '';
+  });
+});
+
+describe('a one-time faction act ready to score (issue 2107)', () => {
+  const scorched = (blocker: string | null = null) => {
+    const view = ageView({ progress: [{ era: 3, ready: false }] });
+    view.players.find((p) => p.id === view.me)!.faction = 'Russia';
+    view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 23, improvements: 23, strategic_deposits: 0, blocker } };
+    // Its 2 VP would win: the window the turn's offer and the Hard plan use for a destructive act.
+    view.standings.find((s) => s.team === view.team)!.vp = 8;
+    return view;
+  };
+
+  it('says the VP, the cost and that it can wait, and rings the act', () => {
+    const t = tip(scorched())!;
+    expect(t.id).toBe('tip:goal:ScorchedEarth');
+    expect(t.title).toBe('+2 VP available');
+    expect(t.why).toBe('You can enact Scorched Earth for 2 VP, kept for good. It destroys all 23 of your tile improvements.');
+    expect(t.detail).toBe('You can wait: it stays ready.');
+    expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'goalAction' } }]);
+  });
+
+  it('is silent until its VP would win', () => {
+    const view = scorched();
+    view.standings.find((s) => s.team === view.team)!.vp = 0;
+    expect(tip(view)?.id).not.toBe('tip:goal:ScorchedEarth');
+  });
+
+  it('is silent while blocked or once ordered, and is rationed', () => {
+    expect(tip(scorched('Needs 20 standing tile improvements'))?.id).not.toBe('tip:goal:ScorchedEarth');
+    expect(tip(scorched(), {}, [{ type: 'Action', action: { action: 'ScorchedEarth' } } as Order])?.id).not.toBe('tip:goal:ScorchedEarth');
+    const view = scorched();
+    expect(tip(view, { 'goal:ScorchedEarth': view.turn - 1, '#goal': 1 })).toBeNull();
+    expect(TIP_COOLDOWN.goal).toBe(20);
+  });
+
+  it('says the New Fire takes its population from the whole empire, biggest cities first', () => {
+    const view = ageView({ progress: [{ era: 3, ready: false }] });
+    view.players.find((p) => p.id === view.me)!.faction = 'Aztecs';
+    view.actions = { ...view.actions, swarm: { population: 6, spare: 6, blocker: null, cities: [] } };
+    const t = tip(view)!;
+    expect(t.id).toBe('tip:goal:Swarm');
+    expect(t.title).toBe('+2 VP available');
+    expect(t.why).toMatch(/^You can kindle the New Fire for 2 VP, kept for good\. You give up \d+ population in all, from your biggest cities first\.$/);
+    expect(t.steps[0]).toEqual({ instruction: 'Click Kindle the New Fire, then confirm.', target: { kind: 'control', name: 'goalAction' } });
+  });
+
+  it('waits to suggest Share the Learning until its VP would win, since it gifts every rival technologies', () => {
+    const view = ageView({ progress: [{ era: 3, ready: false }] });
+    view.players.find((p) => p.id === view.me)!.faction = 'Athens';
+    view.actions = { ...view.actions, broadcast: { techs_each: 2, blocker: null, receivers: [] } };
+    expect(tip(view)?.id).not.toBe('tip:goal:Broadcast');
+    const mine = view.standings.find((x) => x.team === view.team)!;
+    mine.vp = mine.target - 2;
+    expect(tip(view)?.id).toBe('tip:goal:Broadcast');
   });
 });

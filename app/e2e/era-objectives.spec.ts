@@ -84,7 +84,7 @@ for (const size of SIZES) {
       await expect(cards.getByTestId('age-card-tab')).toContainText('Triumph');
       // The call is in view at every size without scrolling: the top bar's chip.
       const chip = page.getByTestId('point-ready');
-      await expect(chip).toContainText('1 point ready');
+      await expect(chip).toContainText('+1 VP available');
       const box = (await chip.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(size.width);
@@ -113,8 +113,9 @@ for (const size of SIZES) {
         const state = store.getState();
         store.setState({ views: state.views!.map((x, i) => i === state.seat ? v : x) });
       }, view);
-      await expect(chip).toContainText('2 cards ready');
-      await expect(chip).toHaveAccessibleName(/2 cards ready\. Pay one Age card per turn\. Pay the Tribute for 1 VP/);
+      // One card can be paid a turn: the chip still says +1 VP and why.
+      await expect(chip).toContainText('+1 VP available');
+      await expect(chip).toHaveAccessibleName(/\+1 VP available: pay the Tribute \(1 VP\)\. Pay one Age card per turn\./);
       const multiple = (await chip.boundingBox())!;
       expect(multiple.x).toBeGreaterThanOrEqual(0);
       expect(multiple.x + multiple.width).toBeLessThanOrEqual(size.width);

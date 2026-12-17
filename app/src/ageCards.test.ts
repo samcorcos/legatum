@@ -3,9 +3,10 @@ import { FixtureClient } from './test/fixtureEngine';
 import { withV2, withWorldAges } from './test/vpV2Fixture';
 import {
   ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, cardAsk, cardHint, cardName, cardVp,
-  nextPriceLine, payAgeCard, payLabel, paymentWords, pendingAgePayment, pointsReady, priceWords, readyCard, riskLine, turnsLeft,
+  nextPriceLine, payAgeCard, payLabel, paymentWords, pendingAgePayment, priceWords, riskLine, turnsLeft,
 } from './ageCards';
 import type { AgePrice, Order, PlayerView } from './types';
+import { recommendedCard } from './pointsAvailable';
 
 async function baseView(): Promise<PlayerView> {
   const client = new FixtureClient();
@@ -46,7 +47,8 @@ describe('Age card wording', () => {
 
 describe('the Age cards of a seat', () => {
   it('a Tribute you can afford is ready, with your Gold, the Pay label and what waiting costs', async () => {
-    const cards = ageCards(withWorldAges(await baseView()));
+    const view = withWorldAges(await baseView());
+    const cards = ageCards(view);
     expect(cards.map((c) => [c.era, c.name, c.status])).toEqual([[2, 'Tribute', 'ready'], [3, 'Triumph', 'open']]);
     const tribute = cards[0];
     expect(tribute).toMatchObject({ age: 'Classical Age', kind: 'Tribute', vp: 1, paid: true, rule: 'Pay 450 Gold.', current: 468, target: 450, blocker: null });
@@ -55,8 +57,7 @@ describe('the Age cards of a seat', () => {
     expect(nextPriceLine(tribute)).toBe('Next Age: 600 Gold');
     expect(riskLine(tribute)).toBe('You will have 18 Gold left. Rivals will see this.');
     expect(paymentWords(tribute)).toBe('Classical Age: pay the Tribute (450 Gold) for 1 VP');
-    expect(readyCard(cards)).toBe(tribute);
-    expect(pointsReady(tribute, 1)).toBe('1 point ready');
+    expect(recommendedCard(view, cards, null)).toBe(tribute);
   });
 
   it('a card you cannot pay carries the reason in the core’s words', async () => {
@@ -89,8 +90,6 @@ describe('the Age cards of a seat', () => {
     const bigLevy = one(6, 0, { units_hit: 1 });
     expect(bigLevy.vp).toBe(2);
     expect(bigLevy.facts).toEqual(['1 unit of yours uses a strategic resource. It fights 25% weaker for 30 turns.']);
-    expect(pointsReady(bigLevy, 1)).toBe('2 points ready');
-    expect(pointsReady(bigLevy, 3)).toBe('3 cards ready');
     expect(riskLine(bigLevy)).toBe('Your units that use a strategic resource fight at 25% less for 30 turns. Rivals will see this.');
 
     const emigration = one(2, 1, { cities: [[city.id, 3]] });
@@ -103,7 +102,7 @@ describe('the Age cards of a seat', () => {
     view.eras = view.eras.map((e) => (e.era === 2 ? { ...e, objectives: [{ ...e.objectives[2], slot: 0 }] } : e));
     const breach = ageCards(view).find((c) => c.era === 2)!;
     expect(breach).toMatchObject({ name: 'Breach', paid: false, status: 'open', current: 0, target: 1, blocker: null });
-    expect(readyCard([breach])).toBeNull();
+    expect(recommendedCard(view, [breach], null)).toBeNull();
     view.objective_progress = view.objective_progress.map((p) => (p.era === 2 ? { ...p, current: 1, ready: true } : p));
     expect(ageCards(view).find((c) => c.era === 2)!.status).toBe('met');
   });
@@ -212,7 +211,7 @@ describe('the Pay order', () => {
     const view = withWorldAges(await baseView());
     const cards = ageCards(view, payAgeCard([], 2));
     expect(cards[0].status).toBe('queued');
-    expect(readyCard(cards)).toBeNull();
+    expect(recommendedCard(view, cards, null)).toBeNull();
   });
 
   it('the engine takes the order as an Action and answers with its own rule, not a decoding error', async () => {

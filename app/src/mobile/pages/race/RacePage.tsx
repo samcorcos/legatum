@@ -4,7 +4,8 @@
 // (one section per agreement, a row per empire that would agree, its price from your side). A row opens the empire's
 // page; a price opens the deal table filled in. The dock holds the one action the race calls for, when there is one.
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { ageCards, priceWords, readyCard } from '../../../ageCards';
+import { ageCards, priceWords } from '../../../ageCards';
+import { recommendedCard } from '../../../pointsAvailable';
 import { dealsOn } from '../../../deals';
 import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
@@ -71,7 +72,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
   const newWars = useGame((s) => s.report?.alarms?.[s.seat]);
   const live = !view.finished && !view.continued_after_victory;
   // Your Age card you have not paid: a second line on your row, with Pay reopening the New Age plate.
-  const card = !readOnly && live ? readyCard(ageCards(view, orders, errors).filter((c) => c.paid)) : null;
+  const card = !readOnly && live ? recommendedCard(view, ageCards(view, orders, errors).filter((c) => c.paid)) : null;
   const items = raceItems(model);
   return <ol className="m-vr-race" aria-label="The race">
     {items.map((item) => {

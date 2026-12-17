@@ -6,6 +6,8 @@ import { closeTips } from './Tip';
 import { Icon } from './bits';
 import { usePhoneLayout } from './usePhoneLayout';
 import { phoneDecisionLabel } from '../decisionLabel';
+import { availableWords, pointsAvailable, sourceList } from '../pointsAvailable';
+import { openPoints } from './ageCard/openPoints';
 import './EndTurnConfirmation.css';
 
 export { phoneDecisionLabel } from '../decisionLabel';
@@ -29,6 +31,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const firstButton = useRef<HTMLButtonElement>(null);
   const title = useId();
   const description = useId();
+  const pointsLine = useId();
   const current = review && views?.[review.seat] === review.view && orders[review.seat] === review.orders && !review.view.finished;
   const close = () => useGame.getState().set({ endTurnConfirmation: null });
   useLayoutEffect(() => {
@@ -42,28 +45,35 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [current, review]);
   if (!current || !review) return null;
-  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat, report, goalDecisionSeen: useGame.getState().goalDecisionSeen });
+  // VP you could still score this turn: the primary claims it when no decision comes first.
+  const points = pointsAvailable(review.view, review.orders, errors[review.seat]);
+  // A faction act the VP line already names is said once, there, not again as a decision.
+  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat, report, goalDecisionSeen: useGame.getState().goalDecisionSeen })
+    .filter((d) => !(d.kind === 'goal' && points.sources.some((s) => s.kind === 'goal' && s.action === d.action)));
   // Listed in the order the queue visits them; the primary goes to one decision, chosen once, and is named after it.
   const pending = queueOrder(listed, review.view);
   const first = reviewDecision(listed, selection, review.view);
   const who = namesList(away.map((a) => a.name));
+  const claim = !first ? points.sources[0] ?? null : null;
   // Name the decision the primary button opens (pillar 9), not just "the first one".
-  const go = !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'
+  const go = claim ? claim.title : !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'
     : first.kind === 'unit' ? `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders` : first.kind === 'city' ? 'Choose production' : 'Choose research';
-  return <dialog ref={dialog} className={`modal end-turn-confirmation${phone ? ' phone-bottom-sheet' : ''}`} aria-labelledby={title} aria-describedby={description}
+  return <dialog ref={dialog} className={`modal end-turn-confirmation${phone ? ' phone-bottom-sheet' : ''}`} aria-labelledby={title} aria-describedby={away.length || pending.length ? description : pointsLine}
     onCancel={(e) => { e.preventDefault(); close(); }}>
     <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title={phone ? undefined : 'Keep planning (Esc)'}><Icon name="ui-cross" size={phone ? 18 : 14} /></button>
-    <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : `End the turn without ${who}?`}</h2>
-    <p id={description}>
+    <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : points.vp ? 'End turn with VP unclaimed?' : `End the turn without ${who}?`}</h2>
+    <p id={description} hidden={!away.length && !pending.length}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{phone ? phoneDecisionLabel(review.view, d) : d.label}</li>)}</ul>}
+    {points.vp > 0 && <p id={pointsLine} className="end-turn-points" data-testid="end-turn-points"><b>{availableWords(points.vp)}</b>: you can {sourceList(points)}.</p>}
     {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();
-        if (first) useGame.getState().openDecision(first);
+        if (claim) openPoints(claim);
+        else if (first) useGame.getState().openDecision(first);
       }}>{go}</button>
       <button className="btn" disabled={blocked} onClick={onConfirm}>End turn anyway</button>
     </div>
