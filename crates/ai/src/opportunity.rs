@@ -603,9 +603,32 @@ impl Planner<'_> {
                 sim.aircraft.push(plane.clone());
             }
         }
-        let ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
+        let mut ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
         sim.units
             .retain(|u| u.owner != sim.me || ids.contains(&u.id));
+        // Gene `joint_siege`: other teams at War with the city's owner whose units already
+        // stand within 3 tiles of the city fight it too. They join the forecast as part of
+        // the force, in place from the first round; their losses are not ours.
+        let mut joined: Vec<UnitId> = Vec::new();
+        if self.decisions.joint_siege > 0 && self.hard_defense() {
+            let (me, team, target) = (sim.me, sim.team, sim.team_of(city.owner));
+            let theirs: Vec<UnitId> = sim
+                .units
+                .iter()
+                .filter(|u| u.military && u.kind != UnitKind::Scout && !u.owner.is_barbarian())
+                .filter(|u| {
+                    let t = sim.team_of(u.owner);
+                    t != team && t != target && sim.teams_at_war(t, target)
+                })
+                .filter(|u| u.pos != city.pos && u.pos.distance(city.pos) <= 3)
+                .map(|u| u.id)
+                .collect();
+            for u in sim.units.iter_mut().filter(|u| theirs.contains(&u.id)) {
+                u.owner = me;
+            }
+            joined = theirs;
+            ids.extend(&joined);
+        }
         for (u, to, _) in force {
             if let Some(s) = sim.units.iter_mut().find(|s| s.id == u.id) {
                 if s.pos != *to {
@@ -648,7 +671,11 @@ impl Planner<'_> {
         // A unit that needs `t` turns to reach its tile acts from round t + 1; the enemy
         // shoots at every unit of the force from round 1, approach included (rush-offense
         // replays: an Archer two turns out was shot to 15 HP before it could fire).
-        let arrives: BTreeMap<UnitId, i32> = force.iter().map(|(u, _, t)| (u.id, *t)).collect();
+        let arrives: BTreeMap<UnitId, i32> = force
+            .iter()
+            .map(|(u, _, t)| (u.id, *t))
+            .chain(joined.iter().map(|id| (*id, 0)))
+            .collect();
         let ready = |id: &UnitId, round: i32| arrives.get(id).is_some_and(|t| *t < round);
         let start_hp: BTreeMap<UnitId, i32> = force.iter().map(|(u, _, _)| (u.id, u.hp)).collect();
         let me = sim.me;
@@ -1015,6 +1042,37 @@ mod sparta_wound_tests {
             planner
                 .forecast_siege_rounds(&v, city, &[], &[], None)
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn another_empire_at_the_city_joins_the_siege_forecast() {
+        let v = ViewBuilder::new(20, 12)
+            .faction(Faction::India)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, crate::fixture::ENEMY, off(10, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(9, 5))
+            .unit(2, legatum_core::PlayerId(3), UnitKind::Spearman, off(10, 4))
+            .unit(3, legatum_core::PlayerId(3), UnitKind::Spearman, off(11, 5))
+            .build();
+        let city = v.cities.iter().find(|c| c.owner != ME).unwrap();
+        let force: Vec<_> = v
+            .units
+            .iter()
+            .filter(|u| u.owner == ME)
+            .map(|u| (u, u.pos, 0))
+            .collect();
+        let forecast = |gene: i32| {
+            let mut p = crate::fixture::planner(&v, 7);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.decisions.joint_siege = gene;
+            p.forecast_siege(&v, city, &force).map(|s| s.turns)
+        };
+        let (alone, joint) = (forecast(0), forecast(1));
+        let joint = joint.expect("three Spearmen take the city");
+        assert!(
+            alone.is_none_or(|t| joint < t),
+            "the other empire's two Spearmen must shorten the siege: {alone:?} vs {joint}"
         );
     }
 
