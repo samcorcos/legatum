@@ -7,6 +7,7 @@ import { feedbackForTurn, playTurnFeedback } from '../feel';
 import { soundHooksForMoments } from '../celebrate/feedback';
 import type { Event } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
+import { fightLabel } from '../celebrate/losses';
 
 async function startCelebrationFixture({ deals = false } = {}) {
   const client = new FixtureClient();
@@ -170,8 +171,10 @@ export async function raidCelebrationFixture(): Promise<void> {
   ];
   after.economy.gold = Math.max(0, after.economy.gold - 40);
   const moments = momentsForTurn(events, 0, before, after);
-  const plan = buildCombatPlan(events, before, after);
+  // As the store resolves a turn: your fights queued one at a time (#2097 Part 2), kept for a replay from a loss.
+  const plan = buildCombatPlan(events, before, after, { queue: true });
   useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    fights: plan?.queue ? { turn: after.turn - 1, beats: plan.queue.beats } : null,
     orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
     reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
     anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,
@@ -182,9 +185,10 @@ export async function raidCelebrationFixture(): Promise<void> {
 
 /**
  * A turn of losses (#2097): rival air strikes destroy two of your units. The strikes play on the map as aircraft on a
- * bomb run, and the Losses card names what you lost and to whom (on a phone, a one-line notice).
+ * bomb run, and the Losses card names what you lost and to whom (on a phone, a one-line notice). `story`: the same turn
+ * also finds a ruin's hoard (a major story card), which waits for your fights.
  */
-export async function lossesCelebrationFixture(): Promise<Event[]> {
+export async function lossesCelebrationFixture({ story = false }: { story?: boolean } = {}): Promise<Event[]> {
   const { client, before, after } = await startCelebrationFixture();
   const rival = after.players.find((p) => p.team !== after.team)!;
   for (const v of [before, after]) v.diplomacy = { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] };
@@ -195,10 +199,19 @@ export async function lossesCelebrationFixture(): Promise<Event[]> {
       attacker_strength: { total: 40, parts: [['Base', 40]] }, defender_strength: { total: 10, parts: [['Base', 10]] }, attacker_roll: 0, defender_roll: 0 } as unknown as Event,
     { type: 'UnitDestroyed', unit: u.id, owner: 0, unit_kind: u.kind, at: u.pos } as Event,
   ]);
+  if (story) {
+    const city = after.cities.find((c) => c.owner === 0)!;
+    events.push({ type: 'RuinExplored', unit: 2, owner: 0, at: city.pos,
+      reward: { kind: 'Gold', amount: 40, balance: 80, affordable: { city: city.id, item: { kind: 'Unit', unit: 'Spearman' }, cost: 60 } } });
+    after.economy.gold = 80;
+  }
   after.units = after.units.filter((u) => !lost.includes(u));
   const moments = momentsForTurn(events, 0, before, after);
-  const plan = buildCombatPlan(events, before, after);
+  // As the store resolves a turn: your fights queued one at a time (#2097 Part 2), kept for a replay from a loss.
+  const plan = buildCombatPlan(events, before, after, { queue: true });
+  for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, 0, before, after);
   useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    fights: plan?.queue ? { turn: after.turn - 1, beats: plan.queue.beats } : null,
     orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
     reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
     anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,

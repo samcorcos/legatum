@@ -80,6 +80,7 @@ import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { notifyMapCamera, registerMapCamera } from './camera';
+import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
@@ -793,6 +794,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } else focusAnimation.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
+
+  // The engagement queue (#2097): the camera glides to each of your fights in turn; Esc or a map click skips (queueCamera.ts).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!anim || still || !canvas) return;
+    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; } });
+  }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
   useEffect(() => {

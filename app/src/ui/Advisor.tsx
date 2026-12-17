@@ -23,6 +23,7 @@ import { discoveriesUsed } from './advisorDiscovery';
 import { pendingResearchQueue } from '../orders';
 import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
+import { useFightsPlaying } from '../celebrate/FightStrip';
 import { PHONE_LAYOUT_QUERY, usePhoneLayout } from './usePhoneLayout';
 import { OnOffRow } from './OnOffRow';
 import { expandForAdvisor } from './PhoneSheet';
@@ -299,7 +300,7 @@ export function stepInstruction(
   return step.instruction;
 }
 
-function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; inset?: boolean } | null {
+function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; inset?: boolean; onFill?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
@@ -317,6 +318,9 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if ((target.name === 'research' || (target.name === 'build' && el?.matches('button.prod'))) && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
     return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
+  // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it,
+  // light on the gilt fill with a gilt line just outside it (#2147).
+  if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true, onFill: true };
   // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
@@ -464,7 +468,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     };
   }, [sheetSelection, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${rect.onFill ? ' advisor-ring--on-fill' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
       {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none">
         {placed && <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="rgba(255, 250, 232, 0.24)" stroke="rgba(24, 18, 8, 0.85)" strokeWidth="11" />}
@@ -558,6 +562,10 @@ export function Advisor() {
   const { active: celebration, holding } = useCelebration();
   // The turn's Losses card sits where the advisor's card does: it stands down until the card is closed.
   const lossesShown = useLossesShown((s) => s.shown);
+  // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
+  const fightsPlaying = useFightsPlaying();
+  // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
+  const fightsLoading = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
   usePractice();
   const overlays = useOverlays();
@@ -574,7 +582,7 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || !enabled || !view || view.finished;
+  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || !enabled || !view || view.finished;
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;

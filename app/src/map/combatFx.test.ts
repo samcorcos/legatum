@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCombatPlan, cityShotKind, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { BEAT_FLOOR_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
 import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
@@ -403,5 +403,89 @@ describe('Walls playback', () => {
     const afterChange = glideMoveMotion(from, toSW, observerAnimElapsedMs(reanchored, 1312.5));
     expect(afterChange).toEqual({ kind: 'move', facing: 'sw', elapsedMs: 500 });
     expect(selectAnimCell(meta, 'move', afterChange.facing, afterChange.elapsedMs)).toEqual({ col: 4, row: 1 });
+  });
+});
+
+// The engagement queue (#2097 Part 2): your team's fights one at a time, losses first; other fights in the background.
+describe('engagement queue', () => {
+  const far = view([
+    { id: 7, owner: 0, kind: 'Archer', pos: { q: 3, r: 3 } },
+    { id: 9, owner: 2, kind: 'Spearman', pos: { q: 5, r: 3 } },
+    { id: 20, owner: 0, kind: 'Spearman', pos: { q: 20, r: 10 } },
+    { id: 21, owner: 2, kind: 'Archer', pos: { q: 22, r: 10 } },
+    { id: 30, owner: 2, kind: 'Archer', pos: { q: 30, r: 20 } },
+    { id: 31, owner: 3, kind: 'Spearman', pos: { q: 31, r: 20 } },
+  ]);
+  far.players.push({ id: 3, team: 2, era: 1 } as PlayerView['players'][number]);
+  const after = { ...far, units: far.units.filter((u) => u.id !== 20) } as PlayerView;
+  const events = [
+    // Your win at (5,3), then your Spearman lost at (20,10), and a rivals' fight far away.
+    battle({}),
+    battle({ attacker: 21, attacker_owner: 2, attacker_at: { q: 22, r: 10 }, defender: { kind: 'Unit', unit: 20, owner: 0, unit_kind: 'Spearman' }, at: { q: 20, r: 10 }, damage_to_defender: 100, defender_hp_after: 0 }),
+    { type: 'UnitDestroyed', unit: 20, owner: 0, unit_kind: 'Spearman', at: { q: 20, r: 10 } } as Event,
+    battle({ attacker: 30, attacker_owner: 2, attacker_at: { q: 30, r: 20 }, defender: { kind: 'Unit', unit: 31, owner: 3, unit_kind: 'Spearman' }, at: { q: 31, r: 20 } }),
+  ];
+
+  it('plays your losses first, then your wins; other fights in the background with no beat', () => {
+    const plan = buildCombatPlan(events, far, after, { queue: true })!;
+    const q = plan.queue!;
+    expect(q.beats.map((b) => [b.at, b.loss])).toEqual([[{ q: 20, r: 10 }, true], [{ q: 5, r: 3 }, false]]);
+    expect(q.beats[1].start).toBe(q.beats[0].start + q.beats[0].gap);
+    // The rivals' fight is not queued: it plays from the start.
+    const rival = plan.shots.find((s) => s.shooter === 30)!;
+    expect(rival.launch).toBeLessThan(q.beats[0].start + 1);
+    // Each beat's shot is shifted to its beat.
+    expect(plan.shots.find((s) => s.shooter === 21)!.launch).toBeGreaterThanOrEqual(q.beats[0].start);
+    expect(plan.shots.find((s) => s.shooter === 7)!.launch).toBeGreaterThanOrEqual(q.beats[1].start);
+    expect(beatAt(q, q.beats[1].start + 1)).toBe(1);
+    expect(beatAt(q, q.end)).toBe(-1);
+  });
+
+  it('acceptance: a unit that falls in a later beat stands, at its health then, until its beat plays', () => {
+    // Two losses: your Spearman (first beat), then your Archer (second beat).
+    const twoLosses = [events[1], events[2],
+      battle({ attacker: 9, attacker_owner: 2, attacker_at: { q: 5, r: 3 }, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Archer' }, at: { q: 3, r: 3 }, damage_to_defender: 100, defender_hp_after: 0 }),
+      { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Archer', at: { q: 3, r: 3 } } as Event];
+    const lost = { ...after, units: after.units.filter((u) => u.id !== 7) } as PlayerView;
+    const plan = buildCombatPlan(twoLosses, far, lost, { queue: true })!;
+    const [first, second] = plan.queue!.beats;
+    expect(second.at).toEqual({ q: 3, r: 3 });
+    const death = plan.deaths.find((d) => d.unit.id === 7)!;
+    expect(death.t).toBeGreaterThan(second.start);
+    // All through the first beat: still on the map where it stood, upright, at its health before the turn.
+    for (const t of [first.start, first.start + first.gap / 2, second.start - 1]) {
+      const g = fxUnits(plan, t).ghosts.find((x) => x.unit.id === 7)!;
+      expect(g).toBeDefined();
+      expect([g.alpha, g.tilt, g.x, g.y]).toEqual([1, 0, world({ q: 3, r: 3 }).x, world({ q: 3, r: 3 }).y]);
+      expect(hpAt(plan, 'u7', t)).toBe(100);
+    }
+    // Its own beat lands the blow and it falls.
+    expect(hpAt(plan, 'u7', death.t + HP_DRAIN_MS)).toBe(0);
+    expect(fxUnits(plan, death.t + DEATH_MS).ghosts.find((g) => g.unit.id === 7)).toBeUndefined();
+  });
+
+  it('never drops a fight: beats shorten to the floor to fit the budget, and longer if the floor needs it', () => {
+    expect(beatGaps([3000, 3000])).toEqual([BEAT_MAX_MS, BEAT_MAX_MS]);
+    expect(beatGaps([100])).toEqual([BEAT_FLOOR_MS]);
+    const many = beatGaps(Array(6).fill(2500));
+    expect(many.reduce((a, b) => a + b, 0)).toBeCloseTo(QUEUE_BUDGET_MS);
+    const lots = beatGaps(Array(20).fill(2500));
+    expect(lots).toHaveLength(20);
+    expect(Math.min(...lots)).toBe(BEAT_FLOOR_MS);
+  });
+
+  it('is off without the option (an observer) and keeps one clock', () => {
+    expect(buildCombatPlan(events, far, after)!.queue).toBeUndefined();
+  });
+
+  it('skip starts every beat not yet begun at once; a replay plays one engagement from 0', () => {
+    const plan = buildCombatPlan(events, far, after, { queue: true })!;
+    const t = plan.queue!.beats[0].start + 10;
+    const skipped = skipQueue(plan, t);
+    expect(skipped.queue!.skipped).toBe(true);
+    expect(skipped.shots.find((s) => s.shooter === 7)!.launch).toBeLessThan(plan.shots.find((s) => s.shooter === 7)!.launch);
+    const replay = replayPlan(plan.queue!.beats[0]);
+    expect(replay.queue!.replay).toBe(true);
+    expect(replay.shots.map((s) => s.shooter)).toEqual([21]);
   });
 });

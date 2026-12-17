@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
 import { feel, useCombatFx } from '../feel';
@@ -10,7 +10,7 @@ import { heldMoment, momentsForTurn, type Moment } from './moments';
 import { LOSSES_SHOWN } from './losses';
 import { useCelebration } from './MomentLane';
 
-/** Whether the Losses card (or its phone notice) is on screen: the advisor's card stands down while it is (advisor review of #2116). */
+/** Whether the Losses card (or its phone notice) is on screen, or waiting for the turn's fights to play: the advisor's card stands down meanwhile (advisor reviews of #2116 and #2119). */
 export const useLossesShown = create<{ shown: boolean }>(() => ({ shown: false }));
 
 /** The turn's Losses moment for this seat, if any (`losses.ts`). */
@@ -72,7 +72,11 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const [closed, setClosed] = useState<TurnReport | null>(null);
   // A takeover (era, VP, a meeting) or an alarm owns the screen: the card waits behind it, and behind the strikes.
   const visible = !!card?.losses && !!report && closed !== report && !alarmUp && !heldMoment(active) && !reportOpen && !playing;
-  useEffect(() => { useLossesShown.setState({ shown: visible }); }, [visible]);
+  // The advisor stands down from the moment the card is waiting on the playback (your fights, #2097 Part 2), so it
+  // never flashes up between the last fight and the card; set before paint for the same reason.
+  const waiting = !!card?.losses && !!report && closed !== report && playing;
+  const held = visible || waiting;
+  useLayoutEffect(() => { useLossesShown.setState({ shown: held }); }, [held]);
   useEffect(() => () => useLossesShown.setState({ shown: false }), []);
   // The turn's Destroyed labels hold a few seconds after the playback: as the card comes up, the map glides the first
   // loss clear of it (the Show losses on map offset), so the card never covers its own label (UI review of #2116).
@@ -89,7 +93,8 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   }, [visible, phone, card, report]);
   if (!visible || !card?.losses || !report) return null;
   const close = () => setClosed(report);
-  const show = (at: NonNullable<Moment['at']>) => { feel.select(); useGame.getState().jumpTo(at, true); };
+  // A loss shown on the map replays its fight there (#2097 Part 2), when map animations are on.
+  const show = (at: NonNullable<Moment['at']>) => { feel.select(); const s = useGame.getState(); s.jumpTo(at, true); s.replayFight(at); };
   const showAll = <button type="button" className="btn" onClick={() => card.at && show(card.at)}>Show losses on map</button>;
   if (phone) {
     return <div className="losses-toast" role="status" data-testid="losses-toast">

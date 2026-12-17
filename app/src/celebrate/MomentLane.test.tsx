@@ -328,6 +328,9 @@ describe('the Losses card (#2097)', () => {
     click('[data-testid="losses-card"] footer .btn');
     const first = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
     expect(useGame.getState().focus).toMatchObject({ hex: first.at, clear: true });
+    // It replays that fight (#2097 Part 2), stepping aside meanwhile.
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(10000));
     expect(losses()).not.toBeNull();
     // Opening the turn report, which repeats every loss, tucks the card away until it closes.
     act(() => useGame.setState({ reportOpen: true }));
@@ -362,7 +365,8 @@ describe('the Losses card (#2097)', () => {
     await act(async () => { await Promise.resolve(); });
     expect(losses()).toBeNull();
     expect(seen.some(Boolean)).toBe(false);
-    expect(shownLog.some(Boolean)).toBe(false);
+    // Held from the first render (the advisor stands down for the fights and the card to come), never shown on screen.
+    expect(shownLog.every(Boolean)).toBe(true);
     expect(moves).toEqual([]);
     act(() => vi.advanceTimersByTime(anim.plan!.total - 50));
     expect(losses()).toBeNull();
@@ -385,13 +389,46 @@ describe('the Losses card (#2097)', () => {
     await lossesCelebrationFixture();
     act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
-    act(() => vi.advanceTimersByTime(10000));
     const advisor = () => host.querySelector('[data-testid="advisor"]');
+    // No gap: not while the fights play, nor between the last beat and the card (#2119 advisor review).
+    const plan = useGame.getState().anim!.plan!;
+    let at = 0;
+    for (const t of [10, plan.queue!.end + 10, plan.total - 10]) {
+      act(() => vi.advanceTimersByTime(t - at));
+      at = t;
+      expect(advisor()).toBeNull();
+      expect(losses()).toBeNull();
+    }
+    act(() => vi.advanceTimersByTime(10000));
     expect(losses()).not.toBeNull();
     expect(advisor()).toBeNull();
     click('[data-testid="losses-card"] .moment-dismiss');
     expect(losses()).toBeNull();
     expect(advisor()).not.toBeNull();
+  });
+
+  it('waits for the whole queue of your fights, and a loss replays its fight, then the card comes back (#2097 Part 2)', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    const plan = useGame.getState().anim!.plan!;
+    const q = plan.queue!;
+    expect(q.beats.length).toBeGreaterThan(0);
+    render();
+    // Not before the last beat has played: the card never covers a fight still to come, nor stacks on the playback strip.
+    act(() => vi.advanceTimersByTime(q.end - 50));
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
+    expect(losses()).not.toBeNull();
+    // A loss replays its own fight; the card steps aside for it and returns when it is over.
+    click('.losses-list button');
+    const replay = useGame.getState().anim!.plan!;
+    expect(replay.queue!.replay).toBe(true);
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(replay.total + 100));
+    expect(losses()).not.toBeNull();
+    // Show losses on map replays the first loss's fight too.
+    click('[data-testid="losses-card"] footer .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
   });
 
   it('is one strip under a timed story card, never a second card stacked below it', async () => {
@@ -409,8 +446,43 @@ describe('the Losses card (#2097)', () => {
     expect(card()).not.toBeNull();
     expect(host.querySelector('.losses-strip')?.textContent).toContain('Show losses on map');
     expect(host.querySelector('.losses-card')).toBeNull();
+    // Its button replays the first loss's fight (#2097 Part 2); the strip steps aside meanwhile, never stacking on the playback strip.
+    click('.losses-strip .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    expect(host.querySelector('.losses-strip')).toBeNull();
+    act(() => useGame.setState({ anim: null }));
     act(() => vi.advanceTimersByTime(4000));
     expect(host.querySelector('.losses-card')).not.toBeNull();
+  });
+
+  it('the turn\'s story waits for your fights, then comes with the losses as one strip under it (UI review of #2119)', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    const plan = useGame.getState().anim!.plan!;
+    const q = plan.queue!;
+    render();
+    // No timed card covers the map while a fight plays, and the report stays held for the story to come.
+    for (const t of [10, q.end - 50]) {
+      act(() => vi.advanceTimersByTime(t - (t === 10 ? 0 : 10)));
+      expect(card()).toBeNull();
+    }
+    act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    expect(host.querySelector('.losses-strip')).not.toBeNull();
+    // A replay from the strip leaves the story where it is.
+    click('.losses-strip .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    expect(card()?.textContent).toContain('The buried hoard');
+  });
+
+  it('a skipped queue lets the story start at once', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(10));
+    expect(card()).toBeNull();
+    act(() => useGame.getState().skipFights());
+    expect(card()?.textContent).toContain('The buried hoard');
   });
 
   it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
