@@ -588,7 +588,7 @@ function payWarning(v: PlayerView, c: AgeCardState): string {
     case 'Science': return `A Treatise now would stop your research until ${p.amount} Science is paid.`;
     case 'Veterans': return `A Triumph now would retire ${p.units === 1 ? 'one of your most experienced units' : `${p.units} of your most experienced units`}.`;
     case 'Supply': return `A Levy now would weaken your ${p.resources.length === 1 ? `${p.resources[0]} units` : 'units that need a strategic resource'} for ${turnsOf(p.turns)}.`;
-    case 'People': return `Emigration now would halve the people of your largest ${p.cities === 1 ? 'city' : 'cities'}.`;
+    case 'People': return `An Emigration now would halve the people of your largest ${p.cities === 1 ? 'city' : 'cities'}.`;
     default: return 'Paying now would weaken you while you are exposed.';
   }
 }
@@ -824,7 +824,9 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
     if (shownThisTurn(tip.key)) return true;
     const wait = TIP_COOLDOWN[tip.kind] * 2 ** Math.max(0, (log[`#${tip.kind}`] ?? 0) - 1);
     if (view.turn - lastOfKind(tip.kind) < wait) return false;
-    return view.turn - lastOther(tip.key) >= TIP_GAP;
+    // Points on offer (an Age card, a faction act) skip the gap (#2147): the end-turn check stops on them, so another
+    // recent tip must not leave the advisor saying "End the turn" first. Their own cooldowns still apply.
+    return tip.kind === 'goal' || tip.kind === 'card' || view.turn - lastOther(tip.key) >= TIP_GAP;
   };
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);

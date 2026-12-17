@@ -127,7 +127,9 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
     onClose();
     s.set({ reportOpen: false });
     s.jumpTo(l.at, true);
-    if (l.category === 'combat') s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
+    // A fight of the last turn replays on the map (#2097 Part 2); an older one, or with animations off, gets the arrow.
+    const fight = l.category === 'combat' || l.category === 'losses';
+    if (fight && !(report === latest && s.replayFight(l.at))) s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
     feel.select();
   };
 

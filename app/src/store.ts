@@ -39,7 +39,8 @@ import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { aircraftNeedingOrders, settleHealing, spotsIn, strikeRange, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, releasedGarrisonLines, settlerSiteLines, type HoldCard, type ReportLine, type EventCategory } from './format';
-import { buildCombatPlan, captureTime, planAttackers, type CombatPlan } from './map/combatFx';
+import { buildCombatPlan, captureTime, planAttackers, replayPlan, skipQueue, type CombatPlan, type FxBeat } from './map/combatFx';
+import { fightLabel } from './celebrate/losses';
 import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './unitAnim';
 import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
@@ -372,6 +373,12 @@ export interface State {
   /** The turn the veteran promotion modal was dismissed with Esc for each seat's player. */
   promotionModalDismissed: Record<number, number>;
   anim: MoveAnim | null;
+  /** The last turn's engagements of your team (`combatFx.ts` queue), for a replay from the Losses card or the report. */
+  fights: { turn: number; beats: FxBeat[] } | null;
+  /** Ends the engagement queue now (Esc, a map click or drag, the strip's Skip): what is left plays at once. */
+  skipFights(): void;
+  /** Replays the last turn's engagement at `at` on its own; false when there is none to replay (or animations are off). */
+  replayFight(at: Hex): boolean;
   /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report). */
   focus: { hex: Hex; seq: number; clear?: boolean } | null;
   busy: string | null;
@@ -1018,6 +1025,7 @@ export const useGame = create<State>((set, get) => {
       reportHistory: [],
       reportTurn: null,
       reportArrow: null,
+      fights: null,
       pings: [],
       pingMode: false,
       lastHash: null,
@@ -1323,7 +1331,9 @@ export const useGame = create<State>((set, get) => {
     const seatEvents = events[seat] ?? [];
     const paths = movementPaths(seatEvents);
     const steps = Math.max(0, ...[...paths.values()].map((p) => p.length - 1));
-    const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView);
+    // Your team's fights play one engagement at a time (#2097); an observer's playback keeps one clock.
+    const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView, { queue: !readOnly });
+    for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const glide = paths.size ? Math.min(1400, 260 + steps * 230) : 0;
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
@@ -1371,6 +1381,7 @@ export const useGame = create<State>((set, get) => {
       reportHistory: pushReport(get().reportHistory, report),
       reportTurn: null,
       reportArrow: null,
+      fights: plan?.queue ? { turn: result.turn, beats: plan.queue.beats } : null,
       pings: [],
       pingMode: false,
       // Open the report when something notable happened to this team (in observer/spectator mode keep the spectator's drawer state).
@@ -1974,6 +1985,7 @@ export const useGame = create<State>((set, get) => {
     promotionModalOpen: false,
     promotionModalDismissed: {},
     anim: null,
+    fights: null,
     focus: null,
     busy: null,
     training: null,
@@ -2798,6 +2810,26 @@ export const useGame = create<State>((set, get) => {
     stopResolving,
 
     jumpTo: (hex, clear) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}) } }),
+
+    skipFights: () => {
+      const a = get().anim;
+      const q = a?.plan?.queue;
+      if (!a?.plan || !q || q.skipped) return;
+      // A replay skipped is over; the turn's queue skipped plays what is left at once.
+      if (q.replay) { set({ anim: null }); return; }
+      const t = observerAnimElapsedMs(a, performance.now());
+      if (t >= q.end) return;
+      set({ anim: { ...a, plan: skipQueue(a.plan, t), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+    },
+
+    replayFight: (at) => {
+      const { fights, report } = get();
+      if (!fights || report?.turn !== fights.turn || isMapMotionDisabled()) return false;
+      const beat = fights.beats.find((b) => b.hexes.includes(`${at.q},${at.r}`));
+      if (!beat) return false;
+      set({ anim: { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan: replayPlan(beat), moments: null } });
+      return true;
+    },
 
     reopenUnlock: (tech) => set({ unlockReopen: tech, eraReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
     reopenEra: (era, first, age) => set({ eraReopen: { era, first, age }, unlockReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),

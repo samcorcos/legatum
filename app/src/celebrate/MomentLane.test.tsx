@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider, CounterDelta, MomentLane } from './MomentLane';
@@ -301,5 +303,205 @@ describe('the tech unlock card', () => {
     await act(async () => { dialog.removeAttribute('open'); await Promise.resolve(); });
     expect(unlock()).not.toBeNull();
     dialog.remove();
+  });
+});
+
+describe('the Losses card (#2097)', () => {
+  const losses = () => host.querySelector('[data-testid="losses-card"]');
+  it('stands beside the story until closed: no timer, no Return key, Show on map to the first loss', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    const events = await lossesCelebrationFixture();
+    render();
+    // It waits for the strikes to land on the map, so it never covers them.
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(10000));
+    expect(losses()?.textContent).toMatch(/^.*Losses.*Lost /);
+    // Once it is on screen (a frame later) the map glides the first loss clear of it, so it never covers its own label.
+    act(() => vi.advanceTimersByTime(20));
+    const firstLoss = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
+    expect(useGame.getState().focus).toMatchObject({ hex: firstLoss.at, clear: true });
+    expect(host.querySelector('[data-testid="losses-card"] footer .btn')?.textContent).toBe('Show losses on map');
+    act(() => vi.advanceTimersByTime(60000)); expect(losses()).not.toBeNull();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => window.dispatchEvent(enter)); expect(losses()).not.toBeNull();
+    expect(host.querySelectorAll('.losses-list button')).toHaveLength(2);
+    click('[data-testid="losses-card"] footer .btn');
+    const first = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
+    expect(useGame.getState().focus).toMatchObject({ hex: first.at, clear: true });
+    // It replays that fight (#2097 Part 2), stepping aside meanwhile.
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(10000));
+    expect(losses()).not.toBeNull();
+    // Opening the turn report, which repeats every loss, tucks the card away until it closes.
+    act(() => useGame.setState({ reportOpen: true }));
+    expect(losses()).toBeNull();
+    expect(host.querySelector('.report-group[data-category="losses"]')).not.toBeNull();
+    act(() => useGame.setState({ reportOpen: false }));
+    expect(losses()).not.toBeNull();
+    click('[data-testid="losses-card"] .moment-dismiss');
+    expect(losses()).toBeNull();
+  });
+
+  it('at a second turn it never shows before the fights, and moves the camera only once it is back on screen', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    const { useLossesShown } = await import('./LossesCard');
+    await lossesCelebrationFixture();
+    const next = useGame.getState();
+    const report = next.report!, anim = next.anim!;
+    // Last turn: no losses, its playback long over; the card stays mounted into the next turn.
+    act(() => useGame.setState({ report: { ...report, hash: 'last-turn', events: [[]], moments: [[]], lines: [[]] }, anim: { ...anim, start: performance.now() - 1e6 } }));
+    render();
+    act(() => vi.advanceTimersByTime(100));
+    expect(losses()).toBeNull();
+    const shownLog: boolean[] = [];
+    const unShown = useLossesShown.subscribe((s) => shownLog.push(s.shown));
+    const moves: boolean[] = [];
+    const unFocus = useGame.subscribe((s, prev) => { if (s.focus !== prev.focus) moves.push(!!losses()); });
+    const seen: boolean[] = [];
+    const observer = new MutationObserver(() => seen.push(!!losses()));
+    observer.observe(host, { subtree: true, childList: true });
+    // This turn: losses, and the strikes play first.
+    act(() => useGame.setState({ report, anim: { ...anim, start: performance.now() } }));
+    await act(async () => { await Promise.resolve(); });
+    expect(losses()).toBeNull();
+    expect(seen.some(Boolean)).toBe(false);
+    // Held from the first render (the advisor stands down for the fights and the card to come), never shown on screen.
+    expect(shownLog.every(Boolean)).toBe(true);
+    expect(moves).toEqual([]);
+    act(() => vi.advanceTimersByTime(anim.plan!.total - 50));
+    expect(losses()).toBeNull();
+    expect(moves).toEqual([]);
+    act(() => vi.advanceTimersByTime(200));
+    expect(losses()).not.toBeNull();
+    // The camera moves a frame later, with the card on screen, so the first loss is cleared of it.
+    act(() => vi.advanceTimersByTime(50));
+    expect(moves).toEqual([true]);
+    const firstLoss = report.events[0]!.find((e) => e.type === 'UnitDestroyed') as Extract<typeof report.events[number][number], { type: 'UnitDestroyed' }>;
+    expect(useGame.getState().focus).toMatchObject({ hex: firstLoss.at, clear: true });
+    observer.disconnect(); unShown(); unFocus();
+  });
+
+  it('the advisor stands down while it shows, and comes back once it is closed (advisor on, its default)', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    const { Advisor } = await import('../ui/Advisor');
+    const { useAdvisor } = await import('../ui/advisorModel');
+    await lossesCelebrationFixture();
+    act(() => useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 }));
+    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane /><Advisor /></CelebrationProvider></StrictMode>));
+    const advisor = () => host.querySelector('[data-testid="advisor"]');
+    // No gap: not while the fights play, nor between the last beat and the card (#2119 advisor review).
+    const plan = useGame.getState().anim!.plan!;
+    let at = 0;
+    for (const t of [10, plan.queue!.end + 10, plan.total - 10]) {
+      act(() => vi.advanceTimersByTime(t - at));
+      at = t;
+      expect(advisor()).toBeNull();
+      expect(losses()).toBeNull();
+    }
+    act(() => vi.advanceTimersByTime(10000));
+    expect(losses()).not.toBeNull();
+    expect(advisor()).toBeNull();
+    click('[data-testid="losses-card"] .moment-dismiss');
+    expect(losses()).toBeNull();
+    expect(advisor()).not.toBeNull();
+  });
+
+  it('waits for the whole queue of your fights, and a loss replays its fight, then the card comes back (#2097 Part 2)', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    const plan = useGame.getState().anim!.plan!;
+    const q = plan.queue!;
+    expect(q.beats.length).toBeGreaterThan(0);
+    render();
+    // Not before the last beat has played: the card never covers a fight still to come, nor stacks on the playback strip.
+    act(() => vi.advanceTimersByTime(q.end - 50));
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
+    expect(losses()).not.toBeNull();
+    // A loss replays its own fight; the card steps aside for it and returns when it is over.
+    click('.losses-list button');
+    const replay = useGame.getState().anim!.plan!;
+    expect(replay.queue!.replay).toBe(true);
+    expect(losses()).toBeNull();
+    act(() => vi.advanceTimersByTime(replay.total + 100));
+    expect(losses()).not.toBeNull();
+    // Show losses on map replays the first loss's fight too.
+    click('[data-testid="losses-card"] footer .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+  });
+
+  it('is one strip under a timed story card, never a second card stacked below it', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    // A timed card in the turn's story alongside the losses.
+    const s = useGame.getState();
+    const report = s.report!;
+    const view = s.views![0];
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const { momentsForTurn } = await import('./moments');
+    const ruin = { type: 'RuinExplored', unit: 2, owner: 0, at: city.pos, reward: { kind: 'Gold', amount: 40, balance: 80, affordable: null } } as const;
+    act(() => useGame.setState({ anim: null, report: { ...report, moments: [[...report.moments![0], ...momentsForTurn([ruin], 0, null, view)]] } }));
+    render();
+    expect(card()).not.toBeNull();
+    expect(host.querySelector('.losses-strip')?.textContent).toContain('Show losses on map');
+    expect(host.querySelector('.losses-card')).toBeNull();
+    // Its button replays the first loss's fight (#2097 Part 2); the strip steps aside meanwhile, never stacking on the playback strip.
+    click('.losses-strip .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    expect(host.querySelector('.losses-strip')).toBeNull();
+    act(() => useGame.setState({ anim: null }));
+    act(() => vi.advanceTimersByTime(4000));
+    expect(host.querySelector('.losses-card')).not.toBeNull();
+  });
+
+  it('the turn\'s story waits for your fights, then comes with the losses as one strip under it (UI review of #2119)', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    const plan = useGame.getState().anim!.plan!;
+    const q = plan.queue!;
+    render();
+    // No timed card covers the map while a fight plays, and the report stays held for the story to come.
+    for (const t of [10, q.end - 50]) {
+      act(() => vi.advanceTimersByTime(t - (t === 10 ? 0 : 10)));
+      expect(card()).toBeNull();
+    }
+    act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    expect(host.querySelector('.losses-strip')).not.toBeNull();
+    // A replay from the strip leaves the story where it is.
+    click('.losses-strip .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    expect(card()?.textContent).toContain('The buried hoard');
+  });
+
+  it('a skipped queue lets the story start at once', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(10));
+    expect(card()).toBeNull();
+    act(() => useGame.getState().skipFights());
+    expect(card()?.textContent).toContain('The buried hoard');
+  });
+
+  it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture();
+    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phone={{ draws: () => false, Plate: () => null }} /></CelebrationProvider></StrictMode>));
+    act(() => vi.advanceTimersByTime(10000));
+    expect(losses()).toBeNull();
+    const toast = host.querySelector('[data-testid="losses-toast"]')!;
+    expect(toast.textContent).toContain('Lost ');
+    // One line: the title is its own classed element, and that class never wraps (ellipsis, not span:first-of-type).
+    const title = toast.querySelector('.losses-toast-title')!;
+    expect(title.textContent).toMatch(/^Lost /);
+    const css = readFileSync(join(__dirname, 'celebrate.css'), 'utf8');
+    const rule = css.match(/\.losses-toast-title \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('white-space: nowrap'); expect(rule).toContain('text-overflow: ellipsis'); expect(rule).toContain('overflow: hidden');
+    expect(css).not.toMatch(/losses-toast-open > span:first-of-type/);
+    click('.losses-toast-open');
+    expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });
+    expect(host.querySelector('[data-testid="losses-toast"]')).toBeNull();
   });
 });
