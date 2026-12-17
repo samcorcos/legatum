@@ -7,7 +7,7 @@ import { draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
 import * as cityFire from '../cityFire';
-import { FixtureClient } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { celebrationFixture } from '../test/celebrationFixture';
 import { cancelFeedback, useCombatFx } from '../feel';
@@ -499,6 +499,52 @@ it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack 
   tap(defender.pos);
   expect(document.querySelector('.forecast-kind')?.textContent).toBe('Attack');
   expect(document.querySelector('.confirm-order')?.textContent).toBe(label);
+});
+
+/** Our Spearman 2 tiles from an enemy Spearman at Peace, our Archer between them; `relation` is our standing with them. */
+function warSetup(relation: 'Peace' | 'Alliance') {
+  const client = useGame.getState().client as FixtureClient;
+  const state = client.debugState();
+  const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
+  const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
+  state.units = [spear, defender]; state.terrain.fill('Grassland');
+  spawnUnit(state, 0, 'Archer', { q: 6, r: 5 }, false);
+  spear.pos = { q: 5, r: 5 }; defender.pos = { q: 7, r: 5 };
+  const team = state.players[defender.owner].team;
+  for (const r of state.diplomacy?.relations ?? []) {
+    if ((r.a === 0 && r.b === team) || (r.b === 0 && r.a === team)) Object.assign(r, { state: relation, guarantee_until: 0 });
+  }
+  return { client, spear, defender, team };
+}
+
+it('a War declared this turn plans the route too: a target 2 turns away says "No attack this turn" (#2099)', () => {
+  vi.useFakeTimers(); capture();
+  const { client, spear, defender, team } = warSetup('Peace');
+  act(() => useGame.setState({ views: [client.view(0)], orders: [[{ type: 'DeclareWar', against: team, breach: false }]], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  const card = document.querySelector('.map-touch-card')!;
+  expect(card.querySelector('.map-touch-head b')?.textContent).toMatch(/^Move toward /);
+  expect(card.textContent).toContain('No attack this turn');
+  expect(card.textContent).not.toContain('No known path');
+  act(() => (card.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
+  const { x, y } = (window as unknown as { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } }).legatumMap.toScreen(defender.pos);
+  act(() => map.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true })));
+  expect(document.querySelector('[data-testid="forecast-headline"]')?.textContent).toBe('No attack this turn');
+});
+
+it('a War on an ally that starts next turn: the touch card names the unit and a second attack never asks to declare again (#2099)', () => {
+  vi.useFakeTimers(); capture();
+  const { client, spear, defender, team } = warSetup('Alliance');
+  act(() => useGame.setState({ views: [client.view(0)], orders: [[{ type: 'DeclareWar', against: team, breach: false }]], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  const title = document.querySelector('.map-touch-card .map-touch-head b')?.textContent ?? '';
+  expect(title).not.toMatch(/^Attack/);
+  expect(title).toMatch(/’s? Spearman$/);
+  expect(document.querySelector('.map-touch-card')?.textContent).toContain('starts next turn');
+  expect(document.querySelector('.map-touch-card .confirm-order')).toBeNull();
+  tap(defender.pos);
+  expect(useGame.getState().warPrompt).toBeNull();
+  expect(useGame.getState().error).toContain('starts next turn');
 });
 
 it('drops Confirm order on a doomed unit preview while keeping Close and Tile details (#1632 item 19)', () => {

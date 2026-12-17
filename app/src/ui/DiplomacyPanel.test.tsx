@@ -186,7 +186,7 @@ it('an Alliance offer shows its upkeep as the cost, without a net income line', 
   act(() => root.render(<DiplomacyPanel />));
   const card = container.querySelector('.offer-card')!;
   const lines = [...card.querySelectorAll('.offer-for-you li')];
-  expect(lines.slice(0, 1).map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold/turn']);
+  expect(lines.slice(0, 1).map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold a turn']);
   expect(container.textContent).not.toContain('Net income');
   expect(lines[0].classList.contains('cost')).toBe(true);
   expect(card.textContent).not.toContain('Each empire pays 1 Gold a turn for each city it owns');
@@ -240,7 +240,7 @@ it('a rival row shows its public betrayals, and an Alliance offer it refuses say
   act(() => root.render(<DiplomacyPanel />));
   const rows = [...container.querySelectorAll('.empire-row')];
   const betrayer = rows.find((r) => r.querySelector('.empire-pick-name')!.textContent === empireTitle(view, 1))!;
-  expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Broke an alliance on turn 52: ${empireTitle(view, 2)} won't ally until turn 72`);
+  expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Broke an Alliance on turn 52: ${empireTitle(view, 2)} won't ally until turn 72`);
   expect(container.querySelectorAll('.betrayal-line')).toHaveLength(1);
   expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent).toContain(`Alliance. ${refused}`);
   expect(container.textContent!.toLowerCase()).not.toMatch(/\btrust\b|\bnotice\b|\bpacts?\b/);
@@ -254,7 +254,7 @@ it('an Alliance deal shows its upkeep before you send it', () => {
   act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Alliance' } }));
   const table = container.querySelector('[data-testid=deal-table]')!;
-  expect([...table.querySelectorAll('.dt-consequences .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold/turn']);
+  expect([...table.querySelectorAll('.dt-consequences .cost')].map((li) => li.textContent)).toEqual(['Cost: Upkeep 1 Gold a turn']);
 });
 
 it('omits Gold alliance upkeep and Gold breach cost copy for moneyless Inca', () => {
@@ -315,7 +315,7 @@ it('turns an incoming offer into one decision card: who, what it means, what it 
   // G16: costs are red − lines (Gold first), gains green + lines.
   const lines = [...card.querySelectorAll('.offer-for-you li')];
   expect(lines[0].classList.contains('cost')).toBe(true);
-  expect(lines[0].textContent).toBe('Cost: Upkeep 1 Gold/turn');
+  expect(lines[0].textContent).toBe('Cost: Upkeep 1 Gold a turn');
   expect(lines.at(-1)!.classList.contains('gain')).toBe(true);
   expect([...card.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Accept Alliance', 'Decline']);
   expect(card.querySelectorAll('.offer-actions .cost-chip')).toHaveLength(0);
@@ -397,7 +397,7 @@ it('shows an empire on the map from its known location', () => {
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
   const where = container.querySelector('.offer-card .empire-where')!;
-  expect(where.textContent).toContain(`Nearest city Harmonia ~6 tiles E of ${mine.name}`);
+  expect(where.textContent).toContain(`Nearest city Harmonia about 6 tiles E of ${mine.name}`);
   act(() => (where.querySelector('button') as HTMLButtonElement).click());
   expect(useGame.getState().focus?.hex).toEqual({ q: mine.pos.q + 6, r: mine.pos.r });
   expect(useGame.getState().diplomacyOpen).toBe(false);

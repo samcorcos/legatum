@@ -637,6 +637,7 @@ fn raiders_burn_a_fallen_city_and_carry_the_gold_home() {
 fn raiders_loot_a_fallen_capital_and_leave_it_standing() {
     let mut s = peaceful();
     let c = city(&mut s, 0, hex(5, 5), 3);
+    s.cities.get_mut(&c).unwrap().is_capital = true;
     s.cities.get_mut(&c).unwrap().hp = 0;
     let (camp_id, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::Spearman, hex(6, 5));
     let gold = s.players[0].gold;

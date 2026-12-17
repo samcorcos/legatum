@@ -51,6 +51,9 @@ pub(crate) enum ClientMessage {
         mode: AttackMode,
         #[serde(default)]
         pending_promotions: Vec<legatum_core::PendingPromotion>,
+        /// Teams this turn's queued War declarations put at War at once (#2099).
+        #[serde(default)]
+        pending_wars: Vec<TeamId>,
     },
     /// The combined fight at an enemy city, with the viewer's other attacks queued on it.
     Assault {
@@ -62,6 +65,9 @@ pub(crate) enum ClientMessage {
         alongside: Vec<AlongsideAttack>,
         #[serde(default)]
         pending_promotions: Vec<legatum_core::PendingPromotion>,
+        /// Teams this turn's queued War declarations put at War at once (#2099).
+        #[serde(default)]
+        pending_wars: Vec<TeamId>,
     },
     /// Wave-based combined forecast against a visible hostile field unit, keyed to `(turn, queue_revision)`.
     CombinedForecast {
@@ -75,6 +81,9 @@ pub(crate) enum ClientMessage {
         departing: Vec<UnitId>,
         #[serde(default)]
         pending_promotions: Vec<legatum_core::PendingPromotion>,
+        /// Teams this turn's queued War declarations put at War at once (#2099).
+        #[serde(default)]
+        pending_wars: Vec<TeamId>,
     },
     /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
     /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.

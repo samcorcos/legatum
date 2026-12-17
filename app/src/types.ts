@@ -656,7 +656,7 @@ export interface CityView {
 }
 
 /** One way a player scored: the core's `types::VpSource`. A held goal (a capturable item) scores for whoever holds it, so the goal names its empire (`of`). */
-export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId } | { kind: 'CapitalSacked'; capital: CityId };
+export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
 export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
@@ -675,8 +675,6 @@ export interface PlayerPublic {
   /** What the VP are made of, by id: era objectives, captured capitals, Great Works and faction goals. */
   vp_sources: [VpSource, number][];
   capitals_taken?: [CityId, string][];
-  /** Celts only: rival original capitals this empire sacked, each 1 VP kept for good (core `capitals_sacked`). */
-  capitals_sacked?: [CityId, string][];
   /** Its original capital still stands in its own team's hands (public; core `scoring::capital_stands`). Absent in older views: standing. */
   capital_stands?: boolean;
   cities: number;
@@ -1586,7 +1584,6 @@ export type Event =
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
   | { type: 'WallsBreached'; city: CityId; owner: PlayerId; by?: PlayerId | null }
   | { type: 'CapitalTaken'; captor: PlayerId; capital: CityId; name: string }
-  | { type: 'CapitalSacked'; captor: PlayerId; capital: CityId; name: string }
   /** Team only: Gold one empire gave a teammate, after this turn's purchases. */
   | { type: 'GoldGiven'; from: PlayerId; to: PlayerId; amount: number }
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }

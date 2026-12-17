@@ -2,23 +2,13 @@
 // teams kept out of the way until the player wants them. The desktop seats table stays as it is; this edits the
 // same lobby through the same helpers (setSlot, addSlot, removeSlot), so both build the same game.
 import { useEffect, useId, useRef, useState } from 'react';
-import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
+import { seatLabel as labelOf, seatName as nameOf, sharedTeams, sheetTeams, teamLabels } from '../../lobbySeats';
 import { addSlot, lockedFor, MIN_SEATS, removeSlot, setSlot, type Lobby } from '../../lobby';
 import { FactionPicker } from '../../ui/FactionPicker';
 import { PortraitRoundel } from '../../ui/premium';
 import { Icon } from '../../ui/bits';
-
-/** Teams are on when any two empires share one. */
-const sharedTeams = (l: Lobby) => new Set(l.slots.map((s) => s.team)).size < l.slots.length;
-
-/** The number a team is shown with: teams in order of first appearance, 1, 2, 3 with no gaps (ids can skip). */
-const teamLabels = (l: Lobby) => {
-  const order: number[] = [];
-  for (const s of l.slots) if (!order.includes(s.team)) order.push(s.team);
-  return (team: number) => { const i = order.indexOf(team); return i < 0 ? order.length + 1 : i + 1; };
-};
 
 export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) => void }) {
   const [teamsOpen, setTeamsOpen] = useState(() => sharedTeams(lobby));
@@ -44,13 +34,8 @@ export function PhoneSoloSeats({ lobby, onChange }: { lobby: Lobby; onChange: (l
     } else setTeamsOpen(true);
   };
   // One name per seat for every heading and label: no "you", "your" or "opponent" while watching.
-  const seatName = (i: number) => {
-    const f = lobby.slots[i]!.faction;
-    if (!watching && i === 0) return 'your empire';
-    if (f !== 'Random') return FACTION_INFO[f].name;
-    return watching ? `empire ${i + 1}` : `opponent ${i}`;
-  };
-  const seatLabel = (i: number) => watching ? `Empire ${i + 1}` : i === 0 ? 'Your' : `Opponent ${i}`;
+  const seatName = (i: number) => nameOf(lobby, i);
+  const seatLabel = (i: number) => labelOf(lobby, i);
   const teamCount = new Set(lobby.slots.map((s) => s.team)).size;
   const label = teamLabels(lobby);
 
@@ -109,17 +94,6 @@ function TeamChip({ n, onClick, label }: { n: number; onClick: () => void; label
   );
 }
 
-const used = (l: Lobby, team: number) => l.slots.some((s) => s.team === team);
-/** The teams a seat can join: every team in use, in display order, then one unused id as a new team. */
-const sheetTeams = (l: Lobby) => {
-  const order: number[] = [];
-  for (const s of l.slots) if (!order.includes(s.team)) order.push(s.team);
-  let fresh = 0;
-  while (order.includes(fresh)) fresh++;
-  if (fresh < MAX_PLAYERS) order.push(fresh);
-  return order;
-};
-
 /** A bottom sheet: one row per team, with the empires already on it. Teammates share vision and victory. */
 function TeamSheet({ lobby, seat, who, label, onPick, onClose }: { lobby: Lobby; seat: number; who: string; label: (team: number) => number; onPick: (team: number) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -133,11 +107,11 @@ function TeamSheet({ lobby, seat, who, label, onPick, onClose }: { lobby: Lobby;
       <h3 id={titleId}>Team for {who}</h3>
       <p className="ps-sheet-lede">Teammates share vision and win together.</p>
       <div className="ps-sheet-list" role="radiogroup" aria-labelledby={titleId}>
-        {sheetTeams(lobby).filter((t) => used(lobby, t) || lobby.slots.some((s, i) => i !== seat && s.team === slot.team)).map((t) => {
+        {sheetTeams(lobby, seat).map(({ team: t, isNew }) => {
           const members = lobby.slots.map((s, i) => ({ s, i })).filter(({ s, i }) => s.team === t && i !== seat);
           return (
             <button key={t} type="button" role="radio" aria-checked={slot.team === t} className={`ps-sheet-row ${slot.team === t ? 'on' : ''}`} onClick={() => onPick(t)}>
-              <span className="ps-sheet-team">{used(lobby, t) ? `Team ${label(t)}` : 'New team'}</span>
+              <span className="ps-sheet-team">{isNew ? 'New team' : `Team ${label(t)}`}</span>
               <span className="ps-sheet-members">
                 {members.length === 0 ? <span className="ps-sheet-empty">{slot.team === t ? 'Just this empire' : 'No one yet'}</span>
                   : members.map(({ s, i }) => <PortraitRoundel key={i} faction={s.faction} size={28} eager />)}
