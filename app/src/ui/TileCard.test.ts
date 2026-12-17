@@ -417,6 +417,20 @@ it('gives a visible walled city its own Walls row: level, bar and upgrades (#210
   await act(async () => root.unmount());
 });
 
+it("names the owner's own Walls and drops the upgrade count once all 5 are built (#2148)", async () => {
+  const v = view('India');
+  v.players.push({ id: 1, team: 1, faction: 'Rome', name: 'Them' } as never);
+  v.cities = [{ id: 5, owner: 1, name: 'Roma', pos: { q: 1, r: 1 }, visible: true, population: 9, strength: 40, hp: 100,
+    walls: true, walls_level: 3, walls_hp: 240, walls_max_hp: 300, walls_upgrades: 5 } as unknown as CityView];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: v, hex: { q: 1, r: 1 } })));
+  // The banner's five filled squares already say every upgrade is built; the row stays on one line.
+  expect(host.querySelector('[data-testid="tile-walls"]')?.textContent).toBe('Castrum III · 240 of 300');
+  await act(async () => root.unmount());
+});
+
 it('shows the padlock line on a rival unit held in a city it took from you (#2104)', async () => {
   const { view } = cardWithCity(1, null);
   view.cities[0].name = 'Yaroslavl';

@@ -2,7 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { LegacySelectionSheet, useActivePlayClock, useCelebration, useStoryHolds } from './legacy';
+import { useActivePlayClock, useCelebration, useStoryHolds } from './legacy';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
@@ -29,6 +29,7 @@ import { RailReadouts } from './shell/Readouts';
 import { useForecastAim } from '../map/forecastAim';
 import { AirTray } from './trays/AirTray';
 import { CitySurface } from './trays/CityTray';
+import { CityLookTray } from './trays/CityLookTray';
 import { ForecastStrip } from './trays/ForecastStrip';
 import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
@@ -102,7 +103,7 @@ export default function MobileShell() {
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
-      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top)')]
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
@@ -136,12 +137,12 @@ export default function MobileShell() {
   // A selected aircraft has the air tray (trays/AirTray.tsx), and its promotion the same tray as a land unit's.
   const plane = view && selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : undefined;
   const promotingPlane = usePromotionOffer(plane, view);
-  // Your own city has its tray (trays/CityTray.tsx); a rival's or a teammate's city keeps the old sheet.
+  // Your own city has its tray (trays/CityTray.tsx); any other city, a short tray of its own (trays/CityLookTray.tsx).
   const city = view && selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const ownCity = city && city.owner === view?.me && city.detail && !readOnly ? city : undefined;
   if (!view) return null;
   const bottom = racing ? 'race' : menuOpen ? 'menu' : listOpen ? 'list' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
-    : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : selection ? 'sheet' : 'command';
+    : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : city ? 'look' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<><RailReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
@@ -153,7 +154,7 @@ export default function MobileShell() {
       {bottom === 'air' && plane && <AirTray key={plane.id} plane={plane} view={view} />}
       {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
-      {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
+      {bottom === 'look' && city && <CityLookTray key={city.id} city={city} view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} />}
       {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? 'This turn' : undefined} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}

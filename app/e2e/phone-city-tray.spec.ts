@@ -3,7 +3,7 @@
 // (a build, a queue and the advisor's line): its name and yields, what it makes and what follows, and a sideways strip of
 // build cards. A card opens the build's detail: Build is the filled button while the city is idle, + Queue while it is
 // busy. The quiet City link opens the city page: 44 px rows in the sheet's language, nothing sideways, no tracked
-// capitals; its Full city sheet docks at the foot like any sheet and puts itself away.
+// capitals.
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -161,10 +161,10 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await tray.locator('[data-advisor-build]:not([data-unavailable]):not(.blocked)').first().tap();
     await detail.getByTestId('build-now').tap();
     await expect.poll(async () => (await cityState(page, id)).queue.length).toBe(1);
-    // Build moves on to the next decision (on turn 1, Research): put it away and come back to the city.
-    const research = page.locator('dialog.tech-modal[open]');
+    // Build moves on to the next decision (on turn 1, Research, the shell's Research page): put it away and come back to the city.
+    const research = page.getByTestId('research-page');
     await research.waitFor({ timeout: 10_000 }).catch(() => {});
-    if (await research.count()) { await research.locator('button[aria-label="Close research"], .tree-done').first().tap(); await expect(research).toHaveCount(0); }
+    if (await research.count()) { await research.getByTestId('research-done').tap(); await expect(research).toHaveCount(0); }
     await selectCity(page);
     await expect(page.getByTestId('city-now')).toContainText(name);
     await expect(page.getByTestId('city-tray-title')).not.toHaveText(/^Choose/);
@@ -268,36 +268,6 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await sheet.getByTestId('city-page-close').tap();
     await expect(sheet).toHaveCount(0);
     await expect(tray).toBeVisible();
-  });
-
-  test('the Full city sheet docks at the foot under the top bar\'s reach, and × or Escape puts it away', async ({ page }) => {
-    test.setTimeout(180_000);
-    await openLate(page);
-    await selectCity(page, 1);
-    await page.getByTestId('city-tray-page').tap();
-    const open = async () => {
-      const row = page.getByTestId('city-page-legacy');
-      await row.scrollIntoViewIfNeeded();
-      await row.tap();
-      const legacy = page.locator('.m-city-host > .phone-sheet');
-      await expect(legacy).toBeVisible();
-      return legacy;
-    };
-    const legacy = await open();
-    // At the foot of the screen, its head clear of the top bar.
-    const box = await legacy.evaluate((el) => {
-      const r = el.getBoundingClientRect(), top = document.querySelector('.m-top')?.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, barBottom: top?.bottom ?? 0 };
-    });
-    expect(box.top, 'the sheet starts below the top bar').toBeGreaterThanOrEqual(box.barBottom - 1);
-    expect(box.bottom, 'the sheet sits at the foot').toBeGreaterThan(page.viewportSize()!.height - 80);
-    await legacy.locator('.phone-sheet-close').tap();
-    await expect(legacy).toHaveCount(0);
-    await expect(page.getByTestId('city-page')).toBeVisible();
-    const again = await open();
-    await page.keyboard.press('Escape');
-    await expect(again).toHaveCount(0);
-    await expect(page.getByTestId('city-page')).toBeVisible();
   });
 
   test('with the advisor on, its ring follows a card the strip has scrolled away, and the tray stays within its height', async ({ page }) => {

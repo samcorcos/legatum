@@ -25,3 +25,10 @@
 .m-lhp .m-meter { width: 36px; }
 .m-lidle { color: var(--ink); font-weight: 600; }
 .m-list-page .m-row-art.m-pic { border-radius: 50%; }
+/* A unit that can upgrade: its row and, at the end, the upgrade itself (its price); queued, a ready mark and Cancel. */
+.m-lup-row { display: flex; align-items: center; gap: 6px; }
+.m-lup-row > .m-row { flex: 1 1 auto; min-width: 0; }
+:root:root .m-lup { flex: none; min-height: 44px; height: 44px; min-width: 64px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  border: 1px solid var(--ink); border-radius: 22px; background: var(--m-paper); color: var(--ink); font: 700 13px var(--sans); font-variant-numeric: lining-nums tabular-nums; cursor: pointer; }
+:root:root .m-lup:disabled { border-color: var(--rule-2); color: var(--ink-2); background: none; cursor: default; }
+.m-lup-ready { flex: none; display: inline-flex; align-items: center; gap: 3px; font: 600 13px var(--sans); color: var(--good); }

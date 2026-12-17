@@ -1661,7 +1661,8 @@ export type Event =
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
-  | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number }
+  /** `healer_kinds`: the kind of each of `player`'s units that healed (#2160); absent in older reports. */
+  | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number; healer_kinds?: UnitKind[] }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
   | { type: 'PlayerEliminated'; player: PlayerId; rebels?: number }

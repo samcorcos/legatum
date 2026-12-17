@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemName } from './data';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, TechUnlock, UnavailableOption } from './types';
-import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, sortSites, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
+import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
 
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
 const MARKET: ProductionItem = { kind: 'Building', building: 'Market' };
@@ -142,5 +142,17 @@ describe('ordering', () => {
     expect(sortSites(sites).map((s) => s.name)).toEqual(['A', 'D', 'B', 'C']);
     expect(fastestSite(sites)?.name).toBe('A');
     expect(fastestSite([site('X', null)])).toBeNull();
+  });
+});
+
+describe('Build here and Queue here', () => {
+  it('queues at the back, or builds now and keeps the rest of the queue after it', () => {
+    const c = city({ id: 2, name: 'Bern', producing: SPEARMAN, queue: [FACTORY] });
+    const view = { me: 0, cities: [c] } as unknown as PlayerView;
+    const queueOf = (orders: Order[]) => (orders.find((o) => o.type === 'SetProductionQueue') as { queue: ProductionItem[] }).queue;
+    expect(queueOf(whereOrders([], view, 2, MARKET, 'queue'))).toEqual([SPEARMAN, FACTORY, MARKET]);
+    expect(queueOf(whereOrders([], view, 2, MARKET, 'build'))).toEqual([MARKET, FACTORY]);
+    // A city the viewer cannot see into gives no order.
+    expect(whereOrders([], view, 9, MARKET, 'queue')).toEqual([]);
   });
 });

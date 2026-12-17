@@ -3,15 +3,15 @@
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { bearing } from '../../empires';
-import { CLASS_NAME, costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
+import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { growthProgress, projectRate } from '../../cityProgress';
 import { tombWorking } from '../../goalCities';
-import { distance, tileIndex } from '../../hex';
-import { improvementName, improvementShortTitle, improvementWhere } from '../../improvements';
+import { tileIndex } from '../../hex';
+import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
-import { isPermanentlyUnavailable, unavailableText, unitLines } from '../../ui/productionChoices';
+import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -38,6 +38,8 @@ export interface BuildCard {
   fig: { icon: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string } | null;
   /** A second line the name leaves out ("+10% Walls health" for a Walls upgrade). */
   note: string | null;
+  /** Progress an earlier switch kept for it (banked), counted toward its cost; 0 for none or for what is being made. */
+  kept: number;
   /** How many tiles can take a terrain improvement (its card stands for the nearest). */
   tiles: number;
   /** An older unit of an upgrade line: the key of the line's lead. Only the city page lists it, folded under that lead. */
@@ -57,8 +59,14 @@ export interface BuildCard {
   queued: number;
   /** A build the queue may not hold twice is already in it. */
   duplicate: boolean;
-  /** Every tile left for a terrain improvement (nearest first), every Walls upgrade left: Queue all N. */
+  /** Every tile left for a terrain improvement (nearest first), every Walls upgrade left, or Walls with every upgrade: Queue all N. */
   all: ProductionItem[];
+  /** The Queue all link's words when they are not "Queue all N" ("Queue Walls + 5 upgrades"). */
+  allLabel: string | null;
+  /** An upgrade whose building is missing here: what "+ Queue after <building>" adds (that building, then the upgrade). */
+  chain: ProductionItem[];
+  /** The building an upgrade follows, by name, for "+ Queue after Granary". */
+  after: string | null;
   /** A world wonder or the Yam Relay Station not placed yet: Build, Queue and Buy first ask for its tile on the map. */
   unplaced: boolean;
 }
@@ -148,11 +156,9 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     if (!was || (!placedSite(was) && placedSite(o))) sites.set(o.item.building, o);
   }
   // Terrain improvements are one card per kind, on the nearest free tile, with every free tile behind Queue all.
-  const claimed = new Set([...queue, ...bought.map((b) => b.item)].flatMap((item) => item.kind === 'Improvement' ? [`${item.tile.q},${item.tile.r}`] : []));
   const terrain = new Map<ImprovementKind, ProductionOption[]>();
-  for (const o of d.options) if (o.item.kind === 'Improvement' && o.improvement && !o.improvement.resource && !o.improvement.repair && !claimed.has(`${o.item.tile.q},${o.item.tile.r}`))
-    terrain.set(o.item.improvement, [...(terrain.get(o.item.improvement) ?? []), o]);
-  for (const list of terrain.values()) list.sort((a, b) => distance(city.pos, (a.item as { tile: CityView['pos'] }).tile) - distance(city.pos, (b.item as { tile: CityView['pos'] }).tile));
+  for (const o of d.options) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
+    terrain.set(o.item.improvement, improvementSites(city, orders, o.item.improvement));
 
   // Units by upgrade line (legatum-ui): the best one that can start leads; a newer one short of supply follows it; the
   // older ones only fold under it on the city page.
@@ -180,21 +186,29 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       : walls ? walls.name : itemName(o.item, faction);
     const rate = o.item.kind === 'Project' ? rateParts(projectRate(o.item.project, o.yields, faction, city.population, d)) : null;
     const role = lineRole.get(itemKey(o.item));
+    // Unbuilt Walls queue with every upgrade left (the old panel's "Queue Walls + N upgrades").
+    const wallsUpgrades = o.item.kind === 'Building' && o.item.building === 'Walls' && n === 0 && !repairing
+      && (d.unavailable ?? []).some((u) => isUpgradeWalls(u.item) && u.prerequisite_building === 'Walls')
+      ? Math.max(0, wallsLeft - queue.filter(isUpgradeWalls).length) : 0;
     const all = view.finished || repair || blocked || o.item.kind === 'Wonder' ? []
       : terrainList ? terrainList.map((x) => x.item)
-      : isUpgradeWalls(o.item) && wallsLeft - n > 1 ? Array.from({ length: wallsLeft - n }, () => o.item) : [];
+      : isUpgradeWalls(o.item) && wallsLeft - n > 1 ? Array.from({ length: wallsLeft - n }, () => o.item)
+      : wallsUpgrades > 0 ? [o.item, ...Array.from({ length: wallsUpgrades }, (): ProductionItem => ({ kind: 'Building', building: 'UpgradeWalls' }))] : [];
     cards.push({
       key: itemKey(o.item), item: o.item, option: o, unavailable: null, kind: kindOf(o.item), name,
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
       turns: o.item.kind === 'Project' || o.turns <= 0 ? null : o.turns,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
+      kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
       state: active ? 'active' : blocked || wallsUnderAttack ? 'blocked' : 'ready',
       why: wallsUnderAttack ? 'Under attack' : blocked ? o.supply_need ? `Needs ${o.supply_need}` : 'Waits for supply' : null,
       pick: false, queued: n,
       duplicate: !terrainList && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && n >= (isUpgradeWalls(o.item) ? wallsLeft : 1),
       all: all.length > 1 ? all : [],
+      allLabel: wallsUpgrades > 0 && all.length > 1 ? `Queue ${name} + ${all.length - 1} upgrade${all.length === 2 ? '' : 's'}` : isUpgradeWalls(o.item) && all.length > 1 ? `Queue ${all.length} upgrades` : null,
+      chain: [], after: null,
       unplaced: o.item.kind === 'Wonder' && !placedSite(o),
     });
   }
@@ -202,14 +216,18 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     if (isPermanentlyUnavailable(u, faction) || u.reason.startsWith('Already built') || hallStands(u.reason)) continue;
     const label = isUpgradeWalls(u.item) ? itemLabel(view, city, u.item) : itemName(u.item, faction);
     const text = unavailableText(u, city.name, city.population, null, label);
-    // An upgrade whose building is already queued can wait behind it (the desktop panel's "+ Queue after").
+    // An upgrade whose building is already queued can wait behind it; one whose building can be built here queues
+    // behind that building too (the desktop panel's "+ Queue after").
     const before = u.prerequisite_building ? queue.find((q) => q.kind === 'Building' && q.building === u.prerequisite_building) : undefined;
+    const chain = u.prerequisite_building ? upgradeChain(d.options, d.unavailable ?? [], faction, d.buildings, queue, u.item, wallsLeft) : null;
     const n = positions(u.item);
     cards.push({
       key: itemKey(u.item), item: u.item, option: null, unavailable: u, kind: kindOf(u.item), name: label, where: null,
       cost: u.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', u.cost), costUnit: unit, turns: null, rate: null, fig: null, note: null, tiles: 0,
-      olderOf: null, betterOf: null, queueable: !!before && n === 0,
-      state: 'notyet', why: before ? `After ${itemName(before, faction)}` : shortWhy(u.reason, text.short), pick: false, queued: n, duplicate: n > 0, all: [], unplaced: false,
+      kept: u.production_banked > 0 ? costInFactionYield(faction ?? 'India', u.production_banked) : 0,
+      olderOf: null, betterOf: null, queueable: (!!before && n === 0) || !!chain?.missing.length,
+      state: 'notyet', why: before ? `After ${itemName(before, faction)}` : shortWhy(u.reason, text.short), pick: false, queued: n, duplicate: n > 0 && !chain?.missing.length,
+      all: [], allLabel: null, chain: chain?.missing.length ? chain.missing : [], after: chain ? itemLabel(view, city, chain.parent) : null, unplaced: false,
     });
   }
   const rank = (c: BuildCard) => (c.pick ? 0 : c.state === 'active' ? 1 : c.state === 'ready' ? 2 : c.state === 'blocked' ? 3 : 4) * 10 + KIND_ORDER.indexOf(c.kind);
@@ -255,6 +273,10 @@ export interface CityNow {
   rows: QueueRow[];
   /** Egypt's Royal Tomb work: none of its cities builds; the queue waits. */
   tomb: boolean;
+  /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
+  banked: { item: ProductionItem; name: string; progress: number; cost: number | null; why: string | null }[];
+  /** A build changed this turn: what the old one keeps ("Forge keeps 30"). */
+  setAside: { name: string; progress: number } | null;
 }
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
@@ -281,6 +303,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   const cost = item?.kind === 'Project' ? null : changed ? option?.cost ?? null : d.production_cost ?? option?.cost ?? d.options.find((o) => sameItem(o.item, item))?.cost ?? null;
   let walled = 0;
+  // Banked progress is said once, on an item's first queued copy.
+  const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
   let done = waiting ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
@@ -288,16 +312,30 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && q.kind !== 'Project' ? done + o.turns : null;
-    const note = o?.resource_blocker && o.supply_need ? `Needs ${o.supply_need}` : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const when = o?.resource_blocker && o.supply_need ? `Needs ${o.supply_need}` : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
+    const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
+    const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
+    rows0.add(itemKey(q));
+    const note = [kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
   const first = rows[0];
   const next = first ? `then ${first.name}${rows.length > 1 ? ` and ${rows.length - 1} more` : ''}` : null;
+  const inQueue = (i: ProductionItem) => queue.some((q) => sameItem(q, i));
+  const banked = (d.production_banked ?? []).filter((b) => b.progress > 0 && !inQueue(b.item) && !sameItem(b.item, item)).map((b) => {
+    const u = (d.unavailable ?? []).find((x) => sameItem(x.item, b.item));
+    const listed = d.options.find((o) => sameItem(o.item, b.item))?.cost ?? u?.cost ?? null;
+    return { item: b.item, name: itemLabel(view, city, b.item), progress: costInFactionYield(faction ?? 'India', b.progress),
+      cost: listed === null ? null : costInFactionYield(faction ?? 'India', listed), why: u ? shortWhy(u.reason) : null };
+  });
+  const old = d.producing;
+  const setAside = changed && old && old.kind !== 'Project' && d.production_stored > 0 && !sameItem(old, item)
+    ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb,
+    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, banked, setAside,
   };
 }
 
@@ -331,6 +369,8 @@ export function queueAfterStop(city: CityView, queue: ProductionItem[]): Product
 /** Whether a world wonder card is for the great works (only one empire completes it, and it cannot be bought). */
 export const greatWork = (item: ProductionItem) => item.kind === 'Wonder' && isGreatWork(item.building);
 
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`;
+
 /** A build detail's facts: the class in words, icon-and-number tiles (each with its one-line rule) and one line of effect. */
 export interface DetailTile { key: string; icon: string; yieldIcon?: 'food' | 'production' | 'gold' | 'science'; value: string; word: string; tip: string; bad?: boolean }
 export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): { classLine: string; tiles: DetailTile[]; effect: string } {
@@ -348,6 +388,12 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   if (o?.upkeep) tiles.push(o.upkeep.free
     ? { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: 'Free', word: 'upkeep', tip: `No upkeep: ${o.upkeep.free_slots_left === 1 ? '1 more free unit' : `${o.upkeep.free_slots_left} more free units`} before units cost Gold.` }
     : { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: `−${o.upkeep.rate}`, word: 'a turn', bad: true, tip: `Costs ${o.upkeep.rate} Gold a turn. Your income would then be ${o.upkeep.gold_per_turn_after > 0 ? '+' : ''}${o.upkeep.gold_per_turn_after} Gold a turn.` });
+  // A Settler's city costs upkeep once founded (the old panel's Settler line, ui/cityUpkeepForecast.ts).
+  const cityUpkeep = view.added_city_upkeep ?? 0;
+  if (item.kind === 'Unit' && item.unit === 'Settler' && cityUpkeep > 0 && !isNoGoldPlayer(view)) {
+    const nth = view.cities.filter((c) => c.owner === view.me).length + 1;
+    tiles.push({ key: 'city-upkeep', icon: 'city', yieldIcon: 'gold', value: `−${cityUpkeep}`, word: 'city upkeep', bad: true, tip: `Your ${ordinal(nth)} city would cost ${cityUpkeep} Gold a turn in upkeep.` });
+  }
   let classLine = KIND_WORD[card.kind].replace(/s$/, '');
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);

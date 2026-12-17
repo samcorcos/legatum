@@ -18,6 +18,13 @@ const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
   .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
+// A long city name (#2167): beside the "carries −N to the garrison" note it must stay whole. The same city at 0 health
+// is the fight against its garrison alone.
+const long = assaultFixture();
+long.fixture.cities.find((c) => c.id === long.open.city)!.name = 'Thessalonica';
+const longSave = coreFixture(long.fixture);
+long.fixture.cities.find((c) => c.id === long.open.city)!.hp = 0;
+const fallenSave = coreFixture(long.fixture);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
 test.beforeEach(async ({ page }, info) => {
@@ -30,7 +37,7 @@ test.beforeEach(async ({ page }, info) => {
       names: ['Explorer'], savedAt: new Date().toISOString(), game,
     }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, info.title.includes('every attack') ? bigSave : coreFixture(fx.fixture));
+  }, info.title.includes('every attack') ? bigSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture));
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
@@ -141,4 +148,46 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}.png`) });
     });
   }
+}
+
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+  test(`a long city name is never broken mid-word beside its health line at ${width}x${height}`, async ({ page }) => {
+    const c = long.open;
+    await page.setViewportSize({ width, height });
+    await page.evaluate(({ c }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
+      s.select({ kind: 'unit', id: c.first }, true);
+    }, { c });
+    await hoverAssault(page, c);
+    await expect(page.getByTestId('forecast-assault-carried')).toBeVisible();
+    const name = page.locator('[data-testid="forecast-assault-city"] .forecast-assault-name');
+    await expect(name).toHaveText('Thessalonica');
+    expect(await name.evaluate((el) => el.getClientRects().length), 'lines the city name takes').toBe(1);
+    const card = page.locator('.forecast');
+    const box = (await card.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(shots, `assault-long-name-${width}.png`) });
+  });
+
+  test(`at a city on 0 health the headline names the garrison that takes the hit at ${width}x${height}`, async ({ page }) => {
+    const c = long.open;
+    await page.setViewportSize({ width, height });
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
+    await expect.poll(async () => {
+      const at = await cityPoint(page, c);
+      await page.mouse.move(at.x + 3, at.y + 3);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      return page.getByTestId('forecast-outcome').isVisible();
+    }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
+    await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman");
+    await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
+    await page.waitForTimeout(200);
+    const card = page.locator('.forecast');
+    const box = (await card.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(shots, `assault-fallen-${width}.png`) });
+  });
 }

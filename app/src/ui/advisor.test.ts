@@ -554,12 +554,49 @@ describe('one decision at a time', () => {
     const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
     expect(previewed).toMatchObject({ current: 3 });
     expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Queue.', target: { kind: 'control', name: 'buyConfirm' } });
+    // With a mouse the same step says Click.
+    const mouse = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
+    expect(mouse?.steps[3]?.instruction).toBe('Click Queue.');
     const elsewhere = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' }, placePreview: millHex }, seen, []);
     expect(elsewhere).toMatchObject({ current: 2 });
     expect(elsewhere?.steps).toHaveLength(3);
     const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
+  });
+
+  it('on the phone shell, walks a terrain improvement with several free tiles through its tile aim', async () => {
+    const { city, ctx } = await opening();
+    const base = city.detail!.options[0];
+    const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+    const farmHex = { q: city.pos.q + 1, r: city.pos.r };
+    const otherHex = { q: city.pos.q, r: city.pos.r + 1 };
+    const farm = (tile: typeof farmHex) => ({ kind: 'Improvement' as const, tile, improvement: 'Farm' as const });
+    city.detail!.options = city.detail!.options.filter((o) => o.item.kind !== 'Improvement');
+    city.detail!.options.push(
+      { ...base, item: farm(farmHex), improvement: { tile: farmHex, resource: null, gain: { ...zeroYields, food: 1 }, repair: false } },
+      { ...base, item: farm(otherHex), improvement: { tile: otherHex, resource: null, gain: { ...zeroYields, food: 1 }, repair: false } },
+    );
+    const seen = ['welcome', 'tileImprovements'];
+    const order: Order = { type: 'SetProduction', city: city.id, item: farm(farmHex) };
+    const shell = { touch: true, phone: true, shell: true };
+    // Desktop keeps two steps; the shell adds the marked tile, as for a wonder.
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }, [order]), seen, [])?.steps).toHaveLength(2);
+    const before = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell }, seen, []);
+    expect(before?.steps).toHaveLength(3);
+    expect(before?.current).toBe(1);
+    const placing = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: 'Farm' } }, seen, []);
+    expect(placing).toMatchObject({ id: `city:${city.id}`, current: 2 });
+    expect(placing?.steps[2]).toEqual({ instruction: 'Tap the marked tile.', target: { kind: 'tile', hex: farmHex } });
+    const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell, placingBuild: { city: city.id, building: null, intent: 'buy', improvement: 'Farm' }, placePreview: farmHex }, seen, []);
+    expect(previewed).toMatchObject({ current: 3 });
+    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Buy.', target: { kind: 'control', name: 'buyConfirm' } });
+    // Another improvement in hand is not this build.
+    const other = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: 'Mine' } }, seen, []);
+    expect(other?.current).toBe(1);
+    // One free tile left: the build goes straight there, so no tile step.
+    city.detail!.options = city.detail!.options.filter((o) => !(o.item.kind === 'Improvement' && o.item.tile.r === otherHex.r && o.item.tile.q === otherHex.q));
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), ...shell }, seen, [])?.steps).toHaveLength(2);
   });
 
   it('skips one suggestion for the turn without changing orders', async () => {

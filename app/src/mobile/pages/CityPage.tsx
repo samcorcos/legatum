@@ -1,29 +1,33 @@
 // The city page (docs/design/phone-native/02-spec.md, section 8, City page): everything the tray leaves out, as 52 px
 // rows in the sheet's language. What it makes and its queue, Automate, Gold to spend and Buy a tile, every build by
 // kind, then the city itself: growth, defence, tiles, buildings, wonders and whatever its people or its situation add.
-// A build row opens the build's detail in the tray. What the page does not carry yet (Raze, a building's where-to-build
-// list, the upgrades) is one row away, on the older city sheet.
+// A build row opens the build's detail in the tray (where a costly building is compared across your cities and an
+// upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
+// The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
 import { useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
-import { capitalFallLine } from '../../buyCity';
+import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
 import { claimSummary, growthProgress, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
-import { isGrow, isNoGoldPlayer, itemName } from '../../data';
+import { isGrow, isNoGoldPlayer, itemName, RULES } from '../../data';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { CITY_HEAL_RULE, cityFireStatus, cityHealStatus, cityStrengthRule, wallsBarRule } from '../../format';
-import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine } from '../../goalCities';
-import { errorsWhere, isProductionOrder, refusalLine, toggleBuyTile } from '../../orders';
+import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../../goalCities';
+import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
+import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
+import { captureBounty } from '../../foreignCity';
+import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { purchasePreviews } from '../../ui/productionPurchases';
 import { cityOccupiedLine } from '../../ui/forecastWarnings';
+import { lockedWonders, otherWonderSite, ownWonder, yamRelayHint } from '../../wonderLocks';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderYieldWord } from '../../wonders';
 import { LineIcon } from '../kit/lineIcons';
-import { LegacyCityPanel } from '../legacy';
 import { buildCards, cityNow, KIND_WORD, itemLabel, type BuildCard, type CardKind } from '../trays/cityCards';
 import { CityStats, ItemPicture } from '../trays/CityTray';
 import type { CityOrders } from '../trays/useCityOrders';
@@ -42,10 +46,10 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
-  const [legacy, setLegacy] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // Raze asks first, in place: what it destroys, then Keep or Raze.
+  const [razeAsk, setRazeAsk] = useState(false);
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
-  if (legacy) return <LegacyCityPanel city={city} view={view} onClose={() => setLegacy(false)} />;
 
   const d = city.detail!;
   const owner = view.players.find((p) => p.id === city.owner);
@@ -75,15 +79,48 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item)) : undefined;
   // The catalogue by kind, each folded to its best few (units by upgrade line; an older unit only in the open list,
   // after its line's lead). A kind with a single build joins the others under "Other builds".
+  // The world wonders this city can't start and the one you built close the World wonders group, which then stands
+  // even with one card or none; the Mongols' Yam Relay line closes Buildings (the old panel's locked list and hint).
+  const locked = occupied ? [] : lockedWonders(view, city);
+  const built = occupied ? null : ownWonder(view);
+  const yam = occupied ? null : yamRelayHint(view, city);
+  const otherWonder = otherWonderSite(view, city);
+  const wonderRows = locked.length > 0 || !!built;
   const byKind = new Map<CardKind, BuildCard[]>();
   for (const c of cards) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), c]);
+  if (wonderRows && !byKind.has('wonder')) byKind.set('wonder', []);
   const groups: { key: string; title: string; list: BuildCard[] }[] = [];
   const singles: BuildCard[] = [];
   for (const [kind, list] of byKind) {
-    if (list.filter((c) => !c.olderOf).length > 1) groups.push({ key: kind, title: KIND_WORD[kind], list });
+    if (list.filter((c) => !c.olderOf).length > 1 || (kind === 'wonder' && wonderRows)) groups.push({ key: kind, title: KIND_WORD[kind], list });
     else singles.push(...list);
   }
   if (singles.length) groups.push({ key: 'other', title: groups.length ? 'Other builds' : 'Builds', list: singles });
+  // Projects come last, whatever order the cards arrived in.
+  groups.sort((a, b) => Number(a.key === 'project') - Number(b.key === 'project'));
+  const yamHome = groups.find((g) => g.key === 'building')?.key ?? groups.find((g) => g.key !== 'project')?.key ?? null;
+  // What a captor would take from your treasury with this city (Switzerland), once it is worth defending over.
+  const bounty = captureBounty(view, city);
+  // The captor's take is a standing fact: alarm only while the city is under attack or an enemy stands next to it.
+  const danger = !!(d.attacked_last_turn || d.heal_blocked || d.walls_blocked);
+  // A refused order sits under the row it concerns: Raze's in the Raze row, a purchase's under Gold, the rest under
+  // Production.
+  const refusedOf = (pred: (o: Order) => boolean) => errorsWhere(orders, errors, (o) => orderCity(o) === city.id && !isProductionOrder(o, city.id) && pred(o));
+  const razeRefused = refusedOf((o) => o.type === 'Raze');
+  const goldRefused = refusedOf((o) => o.type === 'BuyTile' || o.type === 'BuyItem');
+  const otherRefused = refusedOf((o) => o.type !== 'Raze' && o.type !== 'BuyTile' && o.type !== 'BuyItem');
+  const refusedRows = (list: string[], key: string) => list.map((m, i) => <Row key={`${key}-${i}`} testId="city-order-refused" tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>Order refused</b>} sub={refusalLine(m)} />);
+  // A Byzantium that could buy this city now: its price, and what raises it (the old panel's offer line).
+  const offer = publicCityBuy(view, city.id);
+  // Raze (rules 151 and 160): only a city you captured, never an original capital.
+  const raze = razeOffered(city);
+  const step = razeStep(city, orders);
+  const razePop = projectedPopulationForRaze(city, orders, tombWorking(view), view);
+  const razeTurns = Math.max(1, razePop);
+  const razeLeft = `${razeTurns} turn${razeTurns === 1 ? '' : 's'}`;
+  const goldPerPop = RULES.razeGoldPerPopulation;
+  const razeLoss = razeAsk ? razeLossLines(razeLosses(view, city, orders)) : [];
+  const editOrders = useGame.getState().editOrders;
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
   const kicker = `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
   const gold = purchases.gold.toLocaleString('en-US');
@@ -98,10 +135,44 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
     <Chev />
   </button></li>;
   const SHOWN = 3;
+  // One kind of build as a section, folded to its best few.
+  const groupView = (g: { key: string; title: string; list: BuildCard[] }, extra: ReactNode = null) => {
+    const leads = g.list.filter((c) => !c.olderOf);
+    const all = open.has(g.key) || g.list.length <= SHOWN + 1;
+    const folded = all ? [] : [...leads.slice(SHOWN), ...g.list.filter((c) => c.olderOf)];
+    return <section key={g.key} aria-label={g.title} data-advisor-fold={all ? undefined : ''}>
+      <h3 className="m-sec">{g.title}</h3>
+      <ul className="m-rows" data-testid={`city-page-builds-${g.key}`}>
+        {leads.flatMap((c, i) => [buildRow(c, false, !all && i >= SHOWN), ...g.list.filter((o) => o.olderOf === c.key).map((o) => buildRow(o, true, !all))])}
+        {!all && <li><button type="button" className="m-row" data-testid={`city-page-all-${g.key}`} data-advisor-unfold="" onClick={() => setOpen(new Set([...open, g.key]))}>
+          <span className="m-row-art m-emblem"><Icon name="ui-chevron-down" size={16} /></span>
+          <span className="m-row-text"><span className="m-row-line"><b>All {g.list.length}</b> {g.title.toLowerCase()}</span><small>{folded.map((c) => c.name).join(', ')}</small></span>
+        </button></li>}
+        {extra}
+      </ul>
+    </section>;
+  };
+  const yamRow = yam && <Row key="yam" testId="city-yam" art={<ItemPicture item={{ kind: 'Building', building: 'YamRelayStation' }} faction={faction} size={40} className="m-row-art" />} line={<b>Yam Relay Station</b>} sub={yam} />;
+  const wonderExtra = <>
+    {locked.length > 0 && (open.has('locked') ? locked.map((w) => <li key={w.building} data-testid="wonder-locked" data-wonder={w.building}><div className="m-row quiet">
+      <ItemPicture item={{ kind: 'Building', building: w.building }} faction={faction} size={40} className="m-row-art" />
+      <span className="m-row-text"><span className="m-row-line"><b>{w.name}</b> · <YieldIcon k="production" size={13} />{w.cost}</span><small>{w.blocker}</small></span>
+    </div></li>)
+      : <li><button type="button" className="m-row" data-testid="city-page-locked" onClick={() => setOpen(new Set([...open, 'locked']))}>
+        <span className="m-row-art m-emblem"><Icon name="mark-lock" size={18} /></span>
+        <span className="m-row-text"><span className="m-row-line"><b>{locked.length} world wonder{locked.length === 1 ? '' : 's'}</b> you can't build yet</span>
+          <small>{otherWonder ? `${otherWonder.city.name} ${otherWonder.now ? 'is building' : 'has queued'} ${itemName({ kind: 'Building', building: otherWonder.building }, faction)}` : 'Tap to see what each needs'}</small></span>
+        <Icon name="ui-chevron-down" size={16} />
+      </button></li>)}
+    {built && <Row testId="wonder-limit-used" art={<ItemPicture item={{ kind: 'Building', building: built }} faction={faction} size={40} className="m-row-art" />} line={<>You built <b>{itemName({ kind: 'Building', building: built }, faction)}</b></>}
+      sub="Each empire builds one world wonder" />}
+  </>;
 
+  // It covers the map but asks no decision (data-dismissible, as the unit page): the advisor keeps teaching and rings
+  // what is on it. Without the mark the advisor hid as the page opened for its ring, and the page shut again, in a loop.
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
-    <section className="m-fl m-sheet m-city-page" role="dialog" aria-label={city.name} data-testid="city-page" data-game-overlay="">
+    <section className="m-fl m-sheet m-city-page" role="dialog" aria-label={city.name} data-testid="city-page" data-game-overlay="" data-dismissible="city-page">
       <header className="m-unit-head">
         <span className="m-unit-who">
           <h2>{city.name}</h2>
@@ -116,6 +187,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         <ul className="m-rows" data-testid="city-page-production">
           {occupied && <Row testId="city-occupied" tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Occupied</b>} sub={occupied} />}
           {refused && <Row testId="production-refused" tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>Build refused</b>} sub={`${refusalLine(refused)} Choose another build.`} />}
+          {refusedRows(otherRefused, 'other')}
           {now.item ? <li data-testid="city-page-now"><div className="m-row">
             <ItemPicture item={now.item} faction={faction} size={40} className="m-row-art" />
             <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{now.status}</small></span>
@@ -129,6 +201,10 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             {!done && <button type="button" className="m-x m-qx" aria-label={`Move ${r.name} up`} onClick={() => act.moveUp(r.index)}><LineIcon name="up" size={16} /></button>}
             {!done && <button type="button" className="m-x m-qx" aria-label={`Remove ${r.name} from queue`} onClick={() => act.remove(r.index)}><Icon name="ui-cross" size={12} /></button>}
           </div></li>)}
+          {now.setAside && <Row testId="city-set-aside" art={<Emblem><Icon name="ui-check" size={18} /></Emblem>} line={<><b>{now.setAside.name}</b> keeps {now.setAside.progress} {faction === 'Egypt' ? 'Food' : 'Production'}</>}
+            sub="Kept for when you build it again" />}
+          {now.banked.length > 0 && <Row testId="city-banked" art={<Emblem><YieldIcon k="production" size={18} /></Emblem>} line={<b>Kept for later</b>}
+            sub={now.banked.map((b) => `${b.name}: ${b.progress}${b.cost === null ? '' : ` of ${b.cost}`} kept${b.why ? ` (${b.why.charAt(0).toLowerCase()}${b.why.slice(1)})` : ''}`).join(' · ')} />}
           {d.wonder_lost && !now.item && act.queue.length > 0 && <Row art={<Emblem><Icon name="ui-alert" size={18} /></Emblem>} line={<><b>{itemName({ kind: 'Building', building: d.wonder_lost.building }, faction)}</b> lost to {empireOfPlayer(view, d.wonder_lost.winner)}</>}
             sub={`Resume ${itemLabel(view, city, act.queue[0]!)}`} onClick={done ? undefined : act.resume} />}
           {growOption && <Row advisor="egyptGrow" testId="egypt-grow-instead" art={<ItemPicture item={growOption.item} faction={faction} size={40} className="m-row-art" />} line={<b>Grow instead</b>}
@@ -155,6 +231,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                 <span className="m-row-text"><span className="m-row-line"><b>Buy a tile</b></span><small>{tile.reason ? `${tile.reason} · ${gold} Gold to spend` : `From ${tile.cheapest} Gold (you have ${gold}) · pick it on the map`}</small></span>
                 {!tile.reason && <Chev />}
               </button></li>}
+            {refusedRows(goldRefused, 'gold')}
           </ul>
         </>}
 
@@ -173,6 +250,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
               <small>Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></span>
             {meter(city.hp, city.max_hp, 'var(--good)')}
           </Tip></li>
+          {bounty !== null && <Row testId="city-bounty" tone={danger ? 'alarm' : undefined} art={<Emblem tone={danger ? 'alarm' : undefined}><YieldIcon k="gold" size={18} /></Emblem>} line={<>A captor takes about <b>{bounty.toLocaleString('en-US')}</b> Gold</>}
+            sub={city.is_capital ? 'Doubled: it is your capital' : 'Its share of your treasury'} />}
           <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<><b>{counts.worked}</b> tiles worked · {counts.owned} owned</>} sub="Works every tile it owns" />
           {fire && <Row art={<Emblem><Icon name="mark-autofire" size={18} /></Emblem>} line={fire.text} />}
           {exposed && <li><Tip as="div" className="m-row alarm" content={BOMBARD_RULE}><span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span><span className="m-row-text"><span className="m-row-line">{exposed}</span></span></Tip></li>}
@@ -180,6 +259,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {goalCitiesAt(view, city.id).map((g) => <Row key={g.kind} testId={`city-goal-${g.kind}`} art={<Emblem><Icon name={GOAL_CITY_ICON[g.kind]} size={18} /></Emblem>} line={goalCityLine(view, g)} />)}
           {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={TOMB_CITY_NOTE} />}
           {fall && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={fall} />}
+          {offer && <Row testId="city-buy-owner" art={<Emblem><YieldIcon k="gold" size={18} /></Emblem>} line={<>{empireOfPlayer(view, offer.buyer)} can buy it for <b>{offer.price.toLocaleString('en-US')}</b> Gold</>}
+            sub="Units in or next to it and Walls raise the price" />}
           {city.greece_captive_at_risk && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line="If a rival takes it, they get a free technology" />}
           {based.map((a) => <Row key={a.id} art={<ItemPicture item={{ kind: 'Unit', unit: a.kind }} faction={faction} size={40} className="m-row-art" />} line={<b>{itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>} sub={`In the hangar · health ${a.hp}`}
             onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)} end={<Chev />} />)}
@@ -195,27 +276,46 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             return <li key={b}><span className={`m-chip${off ? ' off' : ''}`}>{itemName({ kind: 'Building', building: b }, faction)}{off ? ` · idle, no ${off.resource}` : ''}</span></li>;
           })}
         </ul> : <p className="m-empty">Nothing yet</p>}
+        <button type="button" className="m-link m-city-compare" data-testid="city-page-compare" onClick={() => { onClose(); useGame.getState().set({ citiesOpen: true }); feel.select(); }}>
+          Cities<span aria-hidden="true"> ›</span></button>
 
-        {groups.map((g) => {
-          const leads = g.list.filter((c) => !c.olderOf);
-          const all = open.has(g.key) || g.list.length <= SHOWN + 1;
-          const folded = all ? [] : [...leads.slice(SHOWN), ...g.list.filter((c) => c.olderOf)];
-          return <section key={g.key} aria-label={g.title} data-advisor-fold={all ? undefined : ''}>
-            <h3 className="m-sec">{g.title}</h3>
-            <ul className="m-rows" data-testid={`city-page-builds-${g.key}`}>
-              {leads.flatMap((c, i) => [buildRow(c, false, !all && i >= SHOWN), ...g.list.filter((o) => o.olderOf === c.key).map((o) => buildRow(o, true, !all))])}
-              {!all && <li><button type="button" className="m-row" data-testid={`city-page-all-${g.key}`} data-advisor-unfold="" onClick={() => setOpen(new Set([...open, g.key]))}>
-                <span className="m-row-art m-emblem"><Icon name="ui-chevron-down" size={16} /></span>
-                <span className="m-row-text"><span className="m-row-line"><b>All {g.list.length}</b> {g.title.toLowerCase()}</span><small>{folded.map((c) => c.name).join(', ')}</small></span>
+        {groups.map((g) => groupView(g, <>{g.key === 'wonder' && wonderExtra}{g.key === yamHome && yamRow}</>))}
+        {!yamHome && yamRow && <ul className="m-rows">{yamRow}</ul>}
+
+
+
+        {raze !== 'no' && <>
+          <ul className="m-rows m-city-raze" data-testid="city-raze">
+            {raze === 'capital'
+              ? <Row testId="city-raze-never" art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Can't be razed</b>}
+                sub="An original capital is never razed or burnt." />
+              : step === 'on' ? <li data-testid="city-raze-row"><div className="m-row alarm">
+                <span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span>
+                <span className="m-row-text"><span className="m-row-line"><b>Being razed</b></span><small>{razeLeft} left · growth paused{noGold ? '' : ` · +${goldPerPop} Gold a turn`}</small></span>
+                <button type="button" className="m-btn" data-testid="raze-stop" disabled={done} onClick={() => { editOrders((list) => withRaze(list, city.id, false), 'commit'); feel.commit(); }}>Stop</button>
+              </div></li>
+              : step === 'starting' ? <Row testId="city-raze-row" tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>Razing starts this turn</b>}
+                sub={`Loses 1 population a turn, ${razeLeft} left · tap to undo`} onClick={() => editOrders((list) => withoutRaze(list, city.id))} />
+              : step === 'stopping' ? <Row testId="city-raze-row" art={<Emblem><Icon name="ui-check" size={18} /></Emblem>} line={<b>Razing stops this turn</b>}
+                sub={`Keeps its ${city.population} population · tap to undo`} onClick={() => editOrders((list) => withoutRaze(list, city.id))} />
+              : razeAsk ? <li data-testid="raze-confirm" role="group" aria-label={`Raze ${city.name}?`}><div className="m-raze-ask">
+                <p className="m-raze-q"><b>Raze {city.name}?</b> {razePop <= 1 ? 'It is destroyed at the end of this turn.' : `It loses 1 population a turn and is destroyed in ${razeLeft}.`}</p>
+                {(razeLoss.length > 0 || !noGold) && <p className="m-raze-loses">{razeLoss.length > 0 && `It also destroys: ${razeLoss.join('; ')}.`}{razeLoss.length > 0 && !noGold && ' '}{!noGold && `+${razePop * goldPerPop} Gold in all.`}</p>}
+                <div className="m-raze-buttons">
+                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={() => setRazeAsk(false)}>Keep it</button>
+                  <button type="button" className="m-btn grow danger" data-testid="raze-confirm-go" disabled={done}
+                    onClick={() => { editOrders((list) => withRaze(list, city.id, true), 'commit'); setRazeAsk(false); feel.commit(); }}>Raze {city.name}</button>
+                </div>
+              </div></li>
+              : <li data-testid="city-raze-row"><button type="button" className="m-row" disabled={done || !!d.raze_blocker} onClick={() => { setRazeAsk(true); feel.select(); }}>
+                <span className="m-row-art m-emblem"><Icon name="ui-alert" size={18} /></span>
+                <span className="m-row-text"><span className="m-row-line"><b>Raze {city.name}</b></span>
+                  <small>{d.raze_blocker ?? `Gone in ${razeLeft}${noGold ? '' : ` · +${goldPerPop} Gold a turn`}`}</small></span>
+                {!d.raze_blocker && <Chev />}
               </button></li>}
-            </ul>
-          </section>;
-        })}
-
-        <ul className="m-rows m-city-more">
-          {d.captured && <Row testId="city-raze-row" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>{city.razing ? 'Being razed' : 'Raze or keep'}</b>} sub="On the full city sheet" onClick={() => setLegacy(true)} end={<Chev />} />}
-          <Row testId="city-page-legacy" art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<b>Full city sheet</b>} sub="Everything else about this city" onClick={() => setLegacy(true)} end={<Chev />} />
-        </ul>
+            {refusedRows(razeRefused, 'raze')}
+          </ul>
+        </>}
       </div>
     </section>
   </>;

@@ -129,6 +129,21 @@ describe('feature discovery', () => {
     });
     // Active wonder placement suppresses discovery lessons.
     expect(discoverySuggestion({ ...ctx, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, [], {})).toBeNull();
+    // On the phone shell a second free tile opens the tile aim: the lesson walks the marked tile and the aim's button.
+    const lesson = before!.steps[0].target as { value?: string };
+    const advised = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker)!;
+    if (advised.item.kind === 'Improvement' && advised.improvement && !advised.improvement.resource && !advised.improvement.repair) {
+      const at = advised.item.tile, second = { q: at.q, r: at.r + 1 };
+      d.options.push({ ...advised, item: { ...advised.item, tile: second }, improvement: { ...advised.improvement, tile: second } });
+      const shell = { ...ctx, touch: true, phone: true, shell: true };
+      const kind = advised.item.improvement;
+      expect(discoverySuggestion(shell, seen, [], {})?.steps).toHaveLength(2);
+      const placing = discoverySuggestion({ ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: kind } }, seen, [], {});
+      expect(placing).toMatchObject({ id: 'tileImprovements', current: 1, steps: [{ target: { value: lesson.value } }, { instruction: 'Tap the marked tile.', target: { kind: 'tile', hex: at } }] });
+      const previewed = discoverySuggestion({ ...shell, placingBuild: { city: city.id, building: null, intent: 'build', improvement: kind }, placePreview: at }, seen, [], {});
+      expect(previewed).toMatchObject({ current: 2, steps: [{}, {}, { instruction: 'Tap Build.', target: { kind: 'control', name: 'buyConfirm' } }] });
+      d.options.pop();
+    } else throw new Error('the fixture advises no terrain improvement');
     d.producing = { kind: 'Building', building: 'Granary' }; d.production_queue = [];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'productionQueue', steps: [{ target: { name: 'queueBuild' } }] });
     // The instruction names the control the player has: Shift+click with a mouse, + Queue when a touch screen is there too.

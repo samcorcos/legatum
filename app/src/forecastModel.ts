@@ -65,9 +65,12 @@ export function forecastHeadline(p: {
   attackerHealsTo?: number;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
   pooled?: boolean;
+  /** The city is at 0 health, so the hit lands on the garrison inside it: the damage line names that unit, not the city (#2167).
+   *  Written with the city's name ("Thessalonica's Spearman"), never "its": one title this line sits under names your own unit. */
+  garrisonHit?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
-  const target = p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
+  const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName}` : p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
@@ -279,7 +282,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
     wallsLose: wallsLoss, intercepted: !!intercept, sacked: f.sack_gold != null,
-    pooled: pooledCity,
+    pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     defenderHealsTo: spartaHeal ? defAfter + spartaHeal : undefined, attackerHealsTo: ownHealTo || undefined,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
@@ -555,14 +558,25 @@ export interface ForecastStrip {
   you: StripSide | null;
   them: StripSide | null;
   strength: [number, number] | null;
+  /** Said with "Why?" when a side's health jumps after the fight: Sparta's kill heal (#2160). */
+  why: string | null;
   verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Confirm';
+}
+
+/**
+ * The strip's reason for a jump in health: Sparta's kill heal (#2160). It names the healer as the strip does, so it
+ * never reads as the headline's unit (a dying Pikeman) healing.
+ */
+function stripHealWhy(to: number | undefined, name: string): string | null {
+  if (!to) return null;
+  return to >= 100 ? `${name} heals to full.` : `${name} heals back to ${to}.`;
 }
 
 export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
   const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
-  if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
+  if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, why: null, verb };
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
-    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Confirm' };
+    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, why: null, verb: 'Confirm' };
   }
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
@@ -573,11 +587,14 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
     : null;
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
+  const youHealTo = m.ownHealTo || undefined;
+  const themHealTo = m.spartaHeal ? m.defAfter + m.spartaHeal : undefined;
   return {
     mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack ?? home, verb,
-    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null, healTo: m.ownHealTo || undefined },
+    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null, healTo: youHealTo },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
-    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls, healTo: m.spartaHeal ? m.defAfter + m.spartaHeal : undefined },
+    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls, healTo: themHealTo },
     strength: [f.attacker_strength.total, f.defender_strength.total],
+    why: youHealTo ? stripHealWhy(youHealTo, `Your ${m.unitLabel}`) : stripHealWhy(themHealTo, m.defName),
   };
 }

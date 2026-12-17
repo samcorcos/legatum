@@ -6,7 +6,8 @@ import { IMPROVEMENT_INFO, RULES } from './data';
 import { bearing } from './empires';
 import { distance } from './hex';
 import { RESOURCE_INFO } from './resources';
-import type { Hex, ImprovementKind, ProductionItem, Resource, TechId, TileView, Yields } from './types';
+import { productionQueue } from './orders';
+import type { CityView, Hex, ImprovementKind, Order, ProductionItem, ProductionOption, Resource, TechId, TileView, Yields } from './types';
 
 type ResourceImprovement = { kind: ImprovementKind; upgradeYields: Yields; productionBonusTech: TechId | null };
 const FOR_RESOURCE = RULES.improvements.forResource as unknown as Record<Resource, ResourceImprovement>;
@@ -89,3 +90,23 @@ export const isDormant = (tile: Pick<TileView, 'resource' | 'owner' | 'improveme
 export const offersImprovement = (faction: string | undefined, resource: Resource, known: readonly TechId[] = []): boolean =>
   !(faction === 'Egypt' && resource === 'Stone')
   && !(faction === 'Inca' && resource === 'Copper' && !known.includes('SteamPower'));
+
+/** A terrain improvement (a Farm, Mine, Lumber Mill or Aquaculture on bare land), not a resource's or a repair. */
+export const isTerrainImprovement = (o: ProductionOption): boolean =>
+  o.item.kind === 'Improvement' && !!o.improvement && !o.improvement.resource && !o.improvement.repair;
+
+/**
+ * The free tiles one terrain improvement can still go on for a city, nearest first: every tile the core offers it on
+ * that this turn's queue or a purchase has not claimed. The phone's build card stands for the nearest, and choosing
+ * another is a tap on the map (map/tilePickers.ts).
+ */
+export function improvementSites(city: Pick<CityView, 'id' | 'pos' | 'detail'>, orders: readonly Order[], kind: ImprovementKind): ProductionOption[] {
+  const d = city.detail;
+  if (!d) return [];
+  const queue = productionQueue([...orders], city.id, d.producing, d.production_queue);
+  const bought = orders.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []));
+  const claimed = new Set([...queue, ...bought].flatMap((item) => (item.kind === 'Improvement' ? [`${item.tile.q},${item.tile.r}`] : [])));
+  const tile = (o: ProductionOption) => (o.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile;
+  return d.options.filter((o) => isTerrainImprovement(o) && o.item.kind === 'Improvement' && o.item.improvement === kind && !claimed.has(`${tile(o).q},${tile(o).r}`))
+    .sort((a, b) => distance(city.pos, tile(a)) - distance(city.pos, tile(b)));
+}

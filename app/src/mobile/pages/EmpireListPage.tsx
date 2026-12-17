@@ -1,14 +1,17 @@
 // The phone's Cities and Army list (docs/design/phone-native/02-spec.md, section 13; issue 2111): the sheet the menu's
 // Cities row opens. A two-way control at its head, then one 52 px row per city or unit: its picture, its name and what it
 // is doing, and its numbers as icons. One quiet control steps through the sorts. A tap on a row selects that city or
-// unit on the map and puts the sheet away. The numbers are the Cities overview's (citiesOverview.ts), the words the
+// unit on the map and puts the sheet away. A unit that can upgrade now carries the upgrade on its row (its price, one
+// tap queues it; armyUpgrades.ts, shared with the desktop's Army overview). The numbers are the Cities overview's (citiesOverview.ts), the words the
 // Army overview's (armyStatus.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Star } from '../../brand/ornaments';
 import type { CityRow, CitySortKey } from '../../citiesOverview';
 import { isNoGoldPlayer } from '../../data';
 import { feel } from '../../feel';
-import { useGame } from '../../store';
+import { withUpgrade } from '../../armyUpgrades';
+import { clearAirOrder, clearUnitOrder } from '../../orders';
+import { isReadOnlyObserver, useGame } from '../../store';
 import type { Faction, PlayerView } from '../../types';
 import { Icon, YieldIcon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
@@ -58,29 +61,55 @@ function CityRowView({ row, doing, sort, noGold, faction, onGo }: { row: CityRow
   </button></li>;
 }
 
-function ArmyRowView({ row, faction, onGo }: { row: ArmyRow; faction?: Faction; onGo: () => void }) {
+function ArmyRowView({ row, faction, finished, onGo, onUpgrade, onCancel }: { row: ArmyRow; faction?: Faction; finished: boolean; onGo: () => void; onUpgrade: () => void; onCancel: () => void }) {
   const idle = row.status === 'Idle';
-  return <li><button type="button" className="m-row m-lrow" data-testid="list-unit" data-unit={row.id} data-air={row.air || undefined} onClick={onGo}>
+  const up = row.upgrade;
+  return <li className={up ? 'm-lup-row' : undefined}><button type="button" className="m-row m-lrow" data-testid="list-unit" data-unit={row.id} data-air={row.air || undefined} data-can-upgrade={up && !up.queued ? '' : undefined} onClick={onGo}>
     <ItemPicture item={{ kind: 'Unit', unit: row.kind }} faction={faction} size={40} className="m-row-art" />
     <span className="m-row-text">
       <span className="m-row-line m-lline">
         <b className="m-lname">{row.name}</b>{row.named && <span className="m-lnamed">{row.named}</span>}
         <span className="m-lfig on m-lhp"><span className={`m-meter${row.hp < 35 ? ' low' : row.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${row.hp}`}><i style={{ width: `${row.hp}%` }} /></span>{row.hp}</span>
       </span>
-      <small><span className={idle ? 'm-lidle' : undefined}>{row.status}</span>{row.where ? ` · ${row.where}` : ''}</small>
+      {/* An upgradable unit names what it becomes in place of where it stands, so the price on its button reads as a buy. */}
+      <small><span className={idle ? 'm-lidle' : undefined}>{row.status}</span>{up ? <> · To <b data-testid="list-upgrade-to">{up.to}</b></> : row.where ? ` · ${row.where}` : ''}</small>
     </span>
-  </button></li>;
+  </button>
+  {/* The mark that it can upgrade is the action itself: one tap queues it. Queued, it reads as a ready line with its own
+      Cancel beside it (the queued-order rule: never a second tap on the same button). */}
+  {up && !up.queued && <button type="button" className="m-lup" data-testid="list-upgrade" disabled={finished}
+    aria-label={`Upgrade to ${up.to}${up.cost ? ` for ${up.cost} Gold` : ''}`} onClick={onUpgrade}>
+    <Icon name="ui-trend-up" size={15} />{up.cost ? <><YieldIcon k="gold" size={12} />{up.cost}</> : 'Upgrade'}
+  </button>}
+  {/* The row's status already reads "Upgrade queued": the mark is the tick alone. */}
+  {up?.queued && <span className="m-lup-ready" data-testid="list-upgrade-queued" role="img" aria-label={`Upgrade to ${up.to} queued`}><Icon name="ui-check" size={16} /></span>}
+  {up?.queued && <button type="button" className="m-x m-lup-x" data-testid="list-upgrade-cancel" disabled={finished} aria-label={`Cancel the upgrade to ${up.to}`} onClick={onCancel}><Icon name="ui-cross" size={12} /></button>}
+  </li>;
 }
 
 export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: () => void }) {
   const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
+  const readOnly = useGame(isReadOnlyObserver);
   const [tab, setTab] = useState<'cities' | 'army'>('cities');
   const noGold = isNoGoldPlayer(view);
   const [cityKey, setCityKey] = useState<CitySortKey>(loadSort);
   const [armyKey, setArmyKey] = useState<ArmySortKey>('idle');
   const sortKey = noGold && cityKey === 'gold' ? DEFAULT_PHONE_CITY_SORT : cityKey;
   const cities = useMemo(() => cityList(view, orders ?? [], sortKey), [view, orders, sortKey]);
-  const army = useMemo(() => sortArmy(armyList(view, orders ?? []), armyKey), [view, orders, armyKey]);
+  const army = useMemo(() => sortArmy(armyList(view, orders ?? [], errors ?? []), armyKey), [view, orders, errors, armyKey]);
+  const canUpgrade = army.filter((r) => r.upgrade && !r.upgrade.queued).length;
+  const upgrade = (row: ArmyRow) => {
+    if (!row.upgrade || readOnly) return;
+    const offer = row.upgrade.offer;
+    useGame.getState().editOrders((list, current) => withUpgrade(list, current, view.me, offer));
+    feel.commit();
+  };
+  const cancelUpgrade = (row: ArmyRow) => {
+    if (!row.upgrade?.queued || readOnly) return;
+    useGame.getState().editOrders((list) => (row.air ? clearAirOrder(list, row.id) : clearUnitOrder(list, row.id)));
+    feel.select();
+  };
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', close);
@@ -103,7 +132,7 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
   // The switch already counts the rows; the bar says only how many need you (the rows drawn red), or idle units.
   const count = tab === 'cities'
     ? needCities > 0 && <b className="m-neg">{needCities} need{needCities === 1 ? 's' : ''} you</b>
-    : idleUnits > 0 && <b>{idleUnits} idle</b>;
+    : (idleUnits > 0 || canUpgrade > 0) && <>{idleUnits > 0 && <b>{idleUnits} idle</b>}{idleUnits > 0 && canUpgrade > 0 && ' · '}{canUpgrade > 0 && <span data-testid="list-can-upgrade">{canUpgrade} can upgrade</span>}</>;
 
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
@@ -127,7 +156,7 @@ export function EmpireListPage({ view, onClose }: { view: PlayerView; onClose: (
         {tab === 'cities'
           ? cities.length ? <ul className="m-rows" aria-label="Your cities">{cities.map(({ row, doing }) => <CityRowView key={row.id} row={row} doing={doing} sort={sortKey} noGold={noGold} faction={faction} onGo={() => go({ kind: 'city', id: row.id })} />)}</ul>
             : <p className="m-empty">No cities yet. A Settler founds one.</p>
-          : army.length ? <ul className="m-rows" aria-label="Your army">{army.map((row) => <ArmyRowView key={`${row.air}-${row.id}`} row={row} faction={faction} onGo={() => go({ kind: row.air ? 'air' : 'unit', id: row.id })} />)}</ul>
+          : army.length ? <ul className="m-rows" aria-label="Your army">{army.map((row) => <ArmyRowView key={`${row.air}-${row.id}`} row={row} faction={faction} finished={view.finished || readOnly} onGo={() => go({ kind: row.air ? 'air' : 'unit', id: row.id })} onUpgrade={() => upgrade(row)} onCancel={() => cancelUpgrade(row)} />)}</ul>
             : <p className="m-empty">No units.</p>}
       </div>
     </section>

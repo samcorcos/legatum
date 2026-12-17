@@ -42,4 +42,16 @@ describe('the phone aim tray', () => {
     const bare = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: { q: 0, r: 1 } }, [], []);
     expect(bare.sub).toBe('Gives up nothing · tap the tile again to build');
   });
+  it('marks the free tiles of a terrain improvement, then names the tapped one and what it adds', () => {
+    const farm = (q: number) => ({ item: { kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }, cost: 30, turns: 5,
+      improvement: { gain: { food: 1, production: 0, gold: 0, science: 0 }, resource: null, repair: false } });
+    const c = city({ options: [farm(1), farm(2)] });
+    const queued = [{ type: 'SetProductionQueue', city: 10, queue: [{ kind: 'Improvement', improvement: 'Farm', tile: { q: 2, r: 0 } }] }] as never;
+    const open = tileAim(view(0, c), c, { city: 10, building: null, intent: 'queue', preview: null, improvement: 'Farm' }, queued, []);
+    expect(open).toMatchObject({ title: 'Tap a marked tile for the Farm', sub: 'Queue in Bern · 1 tile to choose from', confirm: null, ready: false });
+    const aimed = tileAim(view(0, c), c, { city: 10, building: null, intent: 'build', preview: { q: 1, r: 0 }, improvement: 'Farm' }, [], []);
+    expect(aimed).toMatchObject({ confirm: 'Build', ready: true });
+    expect(aimed.title).toMatch(/^Farm: /);
+    expect(aimed.sub).toMatch(/^Adds .*Food.* · tap the tile again to build$/);
+  });
 });

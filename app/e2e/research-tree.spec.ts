@@ -174,3 +174,25 @@ for (const size of SIZES.filter((s) => s.width >= 1000)) {
     }
   });
 }
+
+for (const size of SIZES.filter((s) => s.width >= 1000)) {
+  test(`a queued card keeps its name on one line beside its date at ${size.width} (#2133)`, async ({ page }) => {
+    await page.setViewportSize(size); await load(page, []);
+    const tree = page.getByTestId('tech-tree');
+    // The last technology queues the whole tree: the longest names, with "Done turn N" and "After the game ends".
+    const last = tree.locator('.tree-node[data-tech="AutonomousSystems"]');
+    await last.scrollIntoViewIfNeeded();
+    await last.click({ modifiers: ['Shift'] });
+    await expect(last.getByTestId('tree-order-badge')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const queued = tree.locator('.tree-node:is(.queued, .researching)');
+    await expect(queued.locator('.tn-meta[data-late]').first()).toHaveText('After the game ends');
+    const heads = await queued.evaluateAll((cards) => cards.map((card) => {
+      const name = card.querySelector<HTMLElement>('.tn-head b')!, list = card.querySelector<HTMLElement>('.tn-benefits')!;
+      return { tech: card.getAttribute('data-tech'), lines: Math.round(name.offsetHeight / parseFloat(getComputedStyle(name).lineHeight)), cut: list.scrollHeight - list.clientHeight };
+    }));
+    expect(heads.length).toBeGreaterThan(30);
+    expect(heads.filter((h) => h.lines !== 1 || h.cut > 1)).toEqual([]);
+    await shot(page, size, '06-long-names-queued');
+  });
+}

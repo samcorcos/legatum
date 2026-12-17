@@ -995,6 +995,9 @@ export function itemName(item: ProductionItem, faction?: Faction): string {
   if (item.kind === 'Improvement') return IMPROVEMENT_INFO[item.improvement]?.name ?? String(item.improvement);
   const replacement = faction && factionItemName(faction, item.kind === 'Unit' ? item.unit : item.building);
   if (replacement) return replacement;
+  // A faction that renames its Walls upgrades them under that name ("Upgrade Alpine Redoubt"), on every screen (#2152).
+  const ownWalls = item.kind === 'Building' && item.building === 'UpgradeWalls' && faction && factionItemName(faction, 'Walls');
+  if (ownWalls) return `Upgrade ${ownWalls}`;
   return (item.kind === 'Unit' ? UNIT_NAME[item.unit] : BUILDING_NAME[item.building]) ?? String(item.kind === 'Unit' ? item.unit : item.building);
 }
 

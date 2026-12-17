@@ -7,10 +7,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
-import { itemName } from '../../data';
+import { itemName, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
+import { razeOffered, razeStep } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../../types';
 import { loadedWasmModule, loadWasmModule } from '../../wasmClient';
@@ -24,6 +25,7 @@ import { pictureArt, pictureIcon } from './itemPicture';
 import { TileAim } from './TileAim';
 import { useCityOrders, type CityOrders } from './useCityOrders';
 import { CityPage } from '../pages/CityPage';
+import { WherePage } from '../pages/WherePage';
 import './city.css';
 
 /** A build's painting: a unit's figure, a building's or improvement's miniature; an engraved icon while unpainted. */
@@ -39,9 +41,6 @@ export function CardFig({ card, size = 13 }: { card: BuildCard; size?: number })
   if (card.rate) return <span className="m-bcard-fig">{card.rate}</span>;
   return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}<LineIcon name="turns" size={size} />{card.turns ?? '—'}</span>;
 }
-
-/** A card's name: a Walls upgrade's own name ("Upgrade Alpine Redoubt") would run to three lines, so the card says what it does; its detail and page row keep the name. */
-const cardName = (card: BuildCard) => (card.item.kind === 'Building' && card.item.building === 'UpgradeWalls' ? 'Upgrade Walls' : card.name);
 
 /** The advisor's pick for this idle city (the plan loads with the engine; until then nothing is ringed). */
 function useAdvisorPick(city: CityView, view: PlayerView): string | null {
@@ -70,14 +69,17 @@ export function CityStats({ city, view, big = false }: { city: CityView; view: P
   ))}</>;
 }
 
+/** A name this long ("Upgrade Alpine Redoubt") can't set in two lines on the 92 px card, so its card is wider (#2152). */
+const WIDE_NAME = 20;
+
 function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Faction; onOpen: () => void }) {
   const no = card.state === 'notyet' || card.state === 'blocked';
   return (
-    <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
+    <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}${card.name.length > WIDE_NAME ? ' wide' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
       aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}, ${card.turns ?? 'no'} turns`)}`} aria-current={card.state === 'active' || undefined}
       onClick={() => { onOpen(); feel.select(); }}>
       <ItemPicture item={card.item} faction={faction} size={36} />
-      <b>{cardName(card)}</b>
+      <b>{card.name}</b>
       {card.state === 'notyet' ? <span className="m-bcard-no">{card.queueable ? card.why : 'Not yet'}</span>
         : card.state === 'blocked' ? <span className="m-bcard-no">{card.why}</span>
         : <CardFig card={card} />}
@@ -94,8 +96,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders }, automated);
   const occupied = cityOccupiedLine(view, city);
-  // The strip: what the city could start; what it makes now is the row above, and older units are on the page.
-  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && (!c.olderOf || c.pick));
+  // The strip: what the city could start; what it makes now is the row above (a waiting first build too, #2152), and older units are on the page.
+  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
   const notice = useGame((s) => s.notice);
   const alarm = useCityAlarms().find((a) => a.cityId === city.id);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
@@ -103,7 +105,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const close = () => useGame.getState().select(null);
   // One line, the most pressing: what just happened with Undo (G17; the floating notice steps back while the tray is
-  // up), frozen, refused, being razed, under attack, a wonder race lost, a purchase waiting for the turn's end.
+  // up), frozen, refused, being razed, under attack, a wonder race lost, a purchase waiting for the turn's end, a captured city to keep or raze.
   const line: ReactNode = notice ? <p className="m-line m-buying" role="status" data-testid="city-notice"><span>{notice.text}</span>
       <button type="button" className="m-link" onClick={undoNotice}>Undo</button></p>
     : occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
@@ -113,6 +115,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
     : d.wonder_lost && !now.item ? <p className="m-line warn">{itemName({ kind: 'Building', building: d.wonder_lost.building }, faction)} was completed elsewhere. Choose a new build.</p>
     : buying ? <p className="m-line m-buying" data-testid="pending-purchase"><span>Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end</span>
       <button type="button" className="m-link" disabled={view.finished} onClick={() => act.cancelBuy(buying.item)}>Cancel</button></p>
+    : razeOffered(city) === 'yes' && razeStep(city, orders) === 'off' ? <p className="m-line" data-testid="city-captured-status">
+      <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Captured: keep or raze on its page<span aria-hidden="true"> ›</span></button></p>
     : null;
   const title = now.choose ? `Choose what ${city.name} builds` : automated && !now.item ? `${city.name} · automated` : city.name;
   return (
@@ -148,6 +152,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
 export function CitySurface({ city, view }: { city: CityView; view: PlayerView }) {
   const [detail, setDetail] = useState<string | null>(null);
   const [page, setPage] = useState<'player' | 'advisor' | null>(null);
+  // Where to build a costly building, over its detail (pages/WherePage.tsx).
+  const [where, setWhere] = useState<ProductionItem | null>(null);
   const placing = useGame((s) => s.place?.city === city.id);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const act = useCityOrders(city, view);
@@ -161,7 +167,8 @@ export function CitySurface({ city, view }: { city: CityView; view: PlayerView }
     return () => { host.removeEventListener('advisor-expand', open); host.removeEventListener('advisor-release', release); };
   }, [host]);
   // A placement or a purchase from the page goes to the map: the page steps aside for it.
-  useEffect(() => { if (placing) { setPage(null); setDetail(null); } }, [placing]);
+  useEffect(() => { if (placing) { setPage(null); setDetail(null); setWhere(null); } }, [placing]);
+  useEffect(() => setWhere(null), [detail]);
   // A card's key can move on as its tile is queued (a terrain improvement, a wonder's site): it is found again by kind.
   const cards = detail ? buildCards({ view, city, orders }, null) : [];
   const card = detail ? cards.find((c) => c.key === detail)
@@ -170,7 +177,10 @@ export function CitySurface({ city, view }: { city: CityView; view: PlayerView }
     <div ref={setHost} className="m-city-host" data-advisor-expand="">
       {placing ? <TileAim city={city} view={view} />
         : page ? <CityPage city={city} view={view} act={act} onClose={() => setPage(null)} onDetail={(key) => { setPage(null); setDetail(key); }} />
-        : card ? <BuildDetail key={card.key} card={card} city={city} view={view} act={act} onBack={() => setDetail(null)} />
+        : card ? <>
+          <BuildDetail key={card.key} card={card} city={city} view={view} act={act} onBack={() => setDetail(null)} onWhere={() => setWhere(card.item)} />
+          {where && <WherePage item={where} here={city.id} view={view} onClose={() => setWhere(null)} />}
+        </>
         : <CityTray city={city} view={view} act={act} onDetail={setDetail} onPage={() => setPage('player')} />}
     </div>
   );

@@ -9,6 +9,14 @@ it('writes unit plurals the way the turn report and alarms say them', () => {
     .toEqual(['Legionaries', 'Spearmen', 'Infantry', 'Archers', 'Combat Drones']);
 });
 
+it("upgrades a faction's renamed Walls under that name, so one build reads one name everywhere (#2152)", () => {
+  const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
+  expect(itemName(upgrade, 'Switzerland')).toBe('Upgrade Alpine Redoubt');
+  expect(itemName(upgrade, 'Rome')).toBe('Upgrade Castrum');
+  expect(itemName(upgrade, 'India')).toBe('Upgrade Walls');
+  expect(itemName(upgrade)).toBe('Upgrade Walls');
+});
+
 it('derives German Industry cost eligibility from each building stat line', () => {
   expect(BUILDING_KINDS.filter(isProductionBuilding)).toEqual(['Workshop', 'HighlandParkFordPlant', 'Fab18', 'Forge', 'Factory', 'VenetianArsenal']);
   expect(BUILDING_STATS.Forge.yields.food).toBeUndefined();

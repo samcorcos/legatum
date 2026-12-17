@@ -33,6 +33,14 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
     expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose 50 health, Lugano 20.');
     expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses 31 health, you none.');
   });
+
+  it('at a city on 0 health the damage line names the garrison that takes the hit, never the city (#2167)', () => {
+    const fallen = { ...base, cityName: 'Thessalonica', defName: 'Spearman', winLabel: 'capture the city', garrisonHit: true };
+    expect(forecastHeadline({ ...fallen, youLose: 28, theyLose: 32 })).toMatchObject({ title: 'Thessalonica holds this turn', detail: "You deal more damage: Thessalonica's Spearman loses 32 health, you 28." });
+    expect(forecastHeadline({ ...fallen, youLose: 40, theyLose: 12 }).detail).toBe("You take more damage: you lose 40 health, Thessalonica's Spearman 12.");
+    expect(forecastHeadline({ ...fallen, loss: 100, youLose: 60, theyLose: 12 }).detail).toBe("Thessalonica's Spearman loses only 12 health.");
+    expect(forecastHeadline({ ...fallen, win: 100, youLose: 10, theyLose: 30 }).title).toBe('You will capture Thessalonica');
+  });
 });
 
 describe('forecastHeadline: Sparta kill heal in the same words for both sides (#2113 review)', () => {

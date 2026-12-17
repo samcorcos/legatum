@@ -7,11 +7,6 @@
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
 
-/* Old sheets (a rival's city, the city page's Full city sheet) take the foot of the screen. */
-/* The city page's Full city sheet (LegacyCityPanel) mounts inside the city surface's host (display: contents), not
-   directly in the shell: it gets the same placement. */
-.mobile-game .m-shell > .phone-sheet, .mobile-game .m-city-host > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
-
 /* Map tools: the map's Lens as a medallion on the right edge, above the shell's own tools (shell/MapTools.tsx). */
 :root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 52px); width: 44px; max-width: calc(100vw - 16px); z-index: 19; }
 /* The shell's always-shown Settle key is the bar and "Tap a tile for why": a short slip over the map (PR 2150 review). */

@@ -34,7 +34,8 @@
 .m-now-name small { line-height: 15px; }
 .m-now-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-now-name small { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-now .m-meter { width: 64px; }
+/* Narrower at 320 px, so a long name and its waiting line stay whole ("Upgrade Alpine Redoubt", #2152). */
+.m-now .m-meter { width: clamp(20px, 100vw - 300px, 64px); }
 :root:root .m-qx { width: 30px; height: 30px; min-height: 0; margin: 0 -6px 0 0; position: relative; }
 
 /* The strip of build cards: art first, cost and turns as icon and number. About 3.6 cards show at 390 px, so the cut
@@ -43,6 +44,8 @@
 .m-bcards::-webkit-scrollbar { display: none; }
 :root:root .m-bcard { position: relative; flex: none; width: 92px; min-height: 0; min-width: 0; padding: 4px 4px 3px; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--m-paper); color: var(--ink);
   display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; scroll-snap-align: start; cursor: pointer; font: 600 12px/1.15 var(--sans); }
+/* A long name ("Upgrade Alpine Redoubt") keeps two lines at 12.5 px on a wider card, never a shorter generic name (#2152). */
+:root:root .m-bcard.wide { width: 104px; }
 .m-bcard > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: 100%; font: 600 12.5px/1.08 var(--sans); overflow-wrap: anywhere; }
 .m-bcard .m-pic { border-radius: 8px; }
 .m-bcard-fig { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; font: 600 12px var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
@@ -94,7 +97,23 @@
 .m-switch.on i { left: 19px; background: var(--panel); }
 .m-chip.off { border-style: dashed; color: var(--ink-2); cursor: default; }
 .m-city-buildings .m-chip { cursor: default; }
-.m-city-more { margin-top: 10px; border-top: 1px solid var(--rule); }
+/* Raze on a captured city: a row, then in place the question with what it destroys, Keep it and a red-ruled Raze
+   (never filled: the filled button is never the destructive one). */
+.m-row.alarm .m-btn { flex: none; }
+.m-raze-ask { padding: 8px 0 10px; font-size: 13.5px; line-height: 1.35; }
+.m-raze-ask p { margin: 0 0 6px; }
+.m-raze-loses { color: var(--ink-2); }
+.m-raze-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.m-btn.danger { border-color: var(--bad); color: var(--bad); }
+.m-btn.danger:disabled { border-color: var(--rule-2); color: var(--muted); }
+
+/* Where to build (pages/WherePage.tsx): one row per city, its name a link to it, Queue and Build at its end. */
+.m-sheet.m-where { max-height: 80%; }
+.m-where .m-unit-head h2 { font: 600 26px/1.05 var(--display); margin: 0; }
+.m-where-sum { margin: 4px 0 6px; font-size: 13px; color: var(--ink-2); }
+.m-where-city { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.m-where .m-row { gap: 6px; }
+.m-where .m-row .m-btn { flex: none; padding: 0 12px; }
 .m-row.m-row-older { padding-left: 24px; }
 
 /* The aim tray (trays/TileAim.tsx): one short tray while a tile is chosen on the map. The tile's name on one line
@@ -108,3 +127,23 @@
 .m-aim-tray .m-aim p small.m-neg { color: var(--bad); font-weight: 600; }
 .m-aim-tray .m-btn.pri { padding: 0 16px; }
 :root:root .m-aim-tray .m-x { margin: 0 -6px 0 0; position: relative; }
+
+/* The tray for a city that is not yours (trays/CityLookTray.tsx): the owner's portrait in their ink, the name over
+   whose it is with where you stand, the numbers as icons, one line, then the actions in one row. */
+.m-look-head { gap: 10px; align-items: flex-start; }
+.m-look-crest { flex: none; display: grid; place-items: center; width: 44px; height: 44px; }
+.m-look-who { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.m-look-owner { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; font-size: 13px; color: var(--ink-2); }
+.m-look-owner > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.m-look-stats { margin-top: 6px; }
+.m-look-stats .m-meter { width: 40px; }
+.m-look-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* The shell gives every button a 44 px floor; a label here is never cut, the row wraps instead. */
+:root .m-look .m-look-acts .m-btn.grow { flex: 1 1 0; min-width: max-content; padding: 0 12px; }
+.m-look-why { text-decoration: underline dotted; text-underline-offset: 3px; }
+/* A tap tip on the one line keeps the line at text height (no 44 px floor) and gets its 44 px hit area from ::after. */
+:root:root:root .m-look .m-line .tip-trigger { min-height: 0; }
+.m-look .m-look-why { position: relative; }
+.m-look .m-look-why::after { content: ''; position: absolute; inset: -14px -10px; }
+.m-look-bounty { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 3px; font: 600 13px var(--sans); color: var(--ink); }
+.m-city-page .m-city-compare { display: block; margin: -6px 0 0 auto; }

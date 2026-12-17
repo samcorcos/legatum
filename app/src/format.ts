@@ -1427,9 +1427,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const theirs = mine(e.victim_owner) ? `your ${lost}` : `${possessive(ctx, e.victim_owner)} ${lost}`;
       // Show on map goes to where the unit fell (#2113 review).
       const fell = (ctx.events ?? []).find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === e.unit);
-      return line('combat', `Spartan units healed ${e.hp_healed} health by destroying ${theirs}`, {
-        ...(fell ? { at: fell.at } : {}), players: [e.player, e.victim_owner], tone: mine(e.player) ? 'good' : mine(e.victim_owner) ? 'bad' : 'neutral', weight: 2,
-        details: ['Destroying a unit heals the Spartan melee units that hit it. They share up to 100 health between them.'],
+      // Name the healer (#2160): "Your Pikeman" when one unit healed, "Your Spartan units" when several shared it.
+      const kinds = e.healer_kinds ?? [];
+      const owner = possessive(ctx, e.player);
+      // "Sparta's Hoplite", not "Sparta's Spartan Hoplite": the owner already says Spartan.
+      const kindName = (k: UnitKind) => {
+        const n = itemName({ kind: 'Unit', unit: k }, ctx.playerFaction?.(e.player));
+        return owner === "Sparta's" ? n.replace(/^Spartan /, '') : n;
+      };
+      const healer = kinds.length === 1
+        ? `${owner} ${kindName(kinds[0])}`
+        : kinds.length > 1 ? (e.player === ctx.me ? 'Your Spartan units' : `${owner} units`) : 'Spartan units';
+      const tone: Tone = mine(e.player) ? 'good' : mine(e.victim_owner) ? 'bad' : 'neutral';
+      // The healed amount is coloured like a combat line's health changes: good for the healer's side, bad for the victim's.
+      const gain: HpMark = { text: `+${e.hp_healed} health`, tone };
+      return line('combat', `${cap(healer)} healed ${gain.text} by destroying ${theirs}.`, {
+        ...(fell ? { at: fell.at } : {}), players: [e.player, e.victim_owner], tone, weight: 2, hp: [gain],
+        // One wording for the rule, as on the forecast card's perk line.
+        details: ['A kill heals up to 100 health, shared by the Spartan melee units that hit the target.'],
       });
     }
     case 'UnitAwakened':

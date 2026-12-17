@@ -123,6 +123,9 @@ test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
     await expect(you).toBeVisible();
     await expect(you.locator('.m-num')).toHaveText('40 → 27 → 100');
     await expect(you.locator('.m-neg')).toHaveText('−13');
+    // The strip says why health jumps to 100 (#2160).
+    await expect(tray.getByTestId('strip-why-note')).toBeVisible();
+    await expect(tray.getByTestId('strip-why-note')).toHaveText('Your Pikeman heals to full.');
   });
 
   test('a Spartan Hoplite that destroys your attacker ends on 100 in the strip', async ({ page }, testInfo) => {
@@ -131,6 +134,31 @@ test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
     await expect(them).toBeVisible();
     await expect(them.locator('.m-num')).toHaveText('100 → 65 → 100');
     await expect(them.locator('.m-neg')).toHaveText('−35');
+    // It names the healer, so it never reads as your dying unit healing (UI review of #2170).
+    await expect(tray.getByTestId('strip-why-note')).toHaveText('Spartan Hoplite heals to full.');
     await expect(tray.getByTestId('strip-headline')).toBeVisible();
+  });
+});
+
+// The smallest phone: the named heal note, "Why?" and the strengths still fit beside Attack (UI review of #2170).
+test.describe('Sparta kill heal on the phone forecast strip at 320x568', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+
+  test('the heal note names the Spartan Hoplite and fits on the strip', async ({ page }, testInfo) => {
+    await boot(page, victim.fixture, true);
+    await select(page, victim.pikeman);
+    const promo = page.getByTestId('promo-tray-close');
+    if (await promo.isVisible()) await promo.tap();
+    const at = await hexPoint(page, victim.enemy);
+    await page.touchscreen.tap(at.x, at.y);
+    const tray = page.getByTestId('forecast-strip');
+    await expect(tray).toBeVisible();
+    await expect(tray.getByTestId('strip-why-note')).toHaveText('Spartan Hoplite heals to full.');
+    const why = tray.getByTestId('strip-why');
+    await expect(why).toContainText('Strength');
+    // Nothing clipped: the button grows to its text, and the strip and Attack stay on screen.
+    expect(await why.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await expect(tray.getByTestId('strip-order')).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath('sparta-strip-victim-320x568.png'), animations: 'disabled' });
   });
 });

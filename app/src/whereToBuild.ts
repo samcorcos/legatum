@@ -4,7 +4,7 @@
 // the research preview (`TechUnlock.cities`) for an item not yet researched. This module only picks
 // the right figure per city, words the reasons plainly and chooses the fastest.
 import { isGreatWork, itemName, sameItem } from './data';
-import { isProductionOrder, productionQueue } from './orders';
+import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
 import { vowelSound } from './plural';
 import type { CityView, Order, PlayerView, ProductionItem } from './types';
 
@@ -192,3 +192,19 @@ export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
   const later = w.researched ? '' : ' once researched';
   return { kind: 'fastest', text: `Best city for this${later}: ${best.cityId === here ? 'here' : best.name}${when}.${hereNote}` };
 }
+
+/**
+ * Build here (replacing what the city makes, whose progress stays banked) or Queue here (at the end of its queue), for
+ * a site in the list: the orders after it. The desktop list (ui/WhereToBuild.tsx) and the phone's (mobile/pages/
+ * WherePage.tsx) give the same order.
+ */
+export function whereOrders(orders: Order[], view: PlayerView, cityId: number, item: ProductionItem, mode: 'build' | 'queue'): Order[] {
+  const d = view.cities.find((c) => c.id === cityId)?.detail;
+  if (!d) return orders;
+  const queue = productionQueue(orders, cityId, d.producing, d.production_queue);
+  const next = mode === 'build' ? queueAfterBuild(queue, effectiveProduction(orders, cityId, d.producing), item) : [...queue, item];
+  return setProductionQueue(orders, cityId, next);
+}
+
+/** A tile-placed build (a world wonder, the Yam Relay Station) is chosen in its city, on the map: no Build here. */
+export const whereNeedsTile = (item: ProductionItem): boolean => oncePerEmpire(item);

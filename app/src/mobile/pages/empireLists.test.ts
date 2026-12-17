@@ -9,6 +9,8 @@ const view = () => ({
   cities: [{ id: 10, name: 'Bern', owner: 1, pos: { q: 0, r: 0 } }],
   units: [unit(1, 'Musketman'), unit(2, 'Spearman', { hp: 40, fortify: 1, pos: { q: 2, r: 0 } }), unit(3, 'Scout', { owner: 2 }), unit(4, 'Archer', { name: 'Old Guard', level: 6, pos: { q: 9, r: 9 } })],
   aircraft: [{ id: 7, owner: 1, kind: 'Fighter', city: 10, hp: 80 }],
+  economy: { gold: 500 }, research: { known: [] }, supply: [],
+  tiles: Array.from({ length: 100 }, () => ({ owner: 1 })),
 }) as unknown as PlayerView;
 
 describe('the phone city list sort', () => {
@@ -64,6 +66,18 @@ describe('the phone army list', () => {
     expect(rows.find((r) => r.id === 7)).toMatchObject({ air: true, status: 'At base', where: 'In Bern' });
     const ordered: Order[] = [{ type: 'MoveUnit', unit: 1, to: { q: 1, r: 0 } } as Order];
     expect(armyList(view(), ordered).find((r) => r.id === 1)?.status).toBe('Order queued');
+  });
+
+  it('offers a unit\'s upgrade it can take now on its row, and keeps it pressed once queued', () => {
+    const v = view();
+    Object.assign(v.units[0]!, { upgrade_to: 'Spearman', upgrade_cost: 120 });
+    const row = armyList(v, []).find((r) => r.id === 1)!;
+    expect(row.upgrade).toMatchObject({ to: 'Spearman', cost: 120, queued: false });
+    const queued = armyList(v, [row.upgrade!.offer.order]).find((r) => r.id === 1)!;
+    expect(queued.upgrade).toMatchObject({ queued: true });
+    // One it cannot afford offers nothing on the row (the unit's card says why).
+    Object.assign(v.units[0]!, { upgrade_cost: 900 });
+    expect(armyList(v, []).find((r) => r.id === 1)!.upgrade).toBeNull();
   });
 
   it('sorts what needs you first, the most hurt first, or by era, the oldest first', () => {
