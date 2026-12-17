@@ -7,7 +7,7 @@
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
 
-/* Old sheets (city: increment 2; aircraft: 3; This turn and a unit's full card: 4) take the foot of the screen. */
+/* Old sheets (a rival's city, the city page's Full city sheet, the air tray's More) take the foot of the screen. */
 /* The city page's Full city sheet (LegacyCityPanel) mounts inside the city surface's host (display: contents), not
    directly in the shell: it gets the same placement. */
 .mobile-game .m-shell > .phone-sheet, .mobile-game .m-city-host > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
@@ -27,8 +27,9 @@
 .mobile-game:has(.m-shell:not([data-bottom='command'])):not(:has(.advisor-card[data-advisor-id='teamPing'])) .m-tools > .ping-row,
 .mobile-game:has(.map-touch-card) :is(.map-lenses:not([data-open='true']), .minimap-button) { display: none; }
 
-/* The map's own tile card (increment 3 turns it into the aim and forecast strips): it is the bottom surface while
-   it is up, so the tray and the command cluster step back. */
+/* The map's own tile card (an attack's forecast is now the forecast strip, trays/ForecastStrip.tsx; a move, a tile
+   inspection and a target at Peace still use this card): it is the bottom surface while it is up, so the tray and the
+   command cluster step back. */
 :root:root .mobile-game .map-touch-card:not(.at-top) { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); border-radius: 18px; border: 1px solid var(--ink); z-index: 22; max-height: 46%; }
 .mobile-game:has(.map-touch-card) :is(.m-tray, .m-turn, .m-next) { display: none; }
 
@@ -57,8 +58,6 @@
    waits while a tray or a sheet stands in their place. */
 :root:root:root .game.mobile-game:has(.map-touch-card:not(.at-top)) .advisor-card:not(.welcome, .in-dialog, .in-placement),
 :root:root:root .game.mobile-game:has(.m-shell:not([data-bottom='command'])) .advisor-card:is([data-advisor-id='report'], [data-advisor-control='turn']) { display: none; }
-/* The tile card's list scrolls under its button: the last line fades, so a cut row reads as more below. */
-.mobile-game .map-touch-card > .phone-forecast-body { padding-bottom: 14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { font-size: 9px; overflow: hidden; }
 
 /* Confirm prompts (faction goal, war): the portrait is small and beside the heading, so the question and its rows
@@ -81,3 +80,7 @@
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the floating notice steps back. */
 .mobile-game:has(.m-city-host > .m-tray) .decision-notice { display: none; }
+
+/* The forecast strip's Why (LegacyForecastBreakdown): the desktop forecast card, a floating 320 px slip, sits in a kit
+   sheet's body at its width, as the old tile card held it (touch.css). */
+.mobile-game .m-why .forecast { position: static; width: 100%; min-width: 0; max-width: none; max-height: none; overflow: visible; margin: 0; pointer-events: auto; animation: none; background: none; border: 0; }

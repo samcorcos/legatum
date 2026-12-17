@@ -9,6 +9,8 @@ type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex
 const setup = promotionFixture();
 setup.fixture.players[0].faction = 'Sparta';
 setup.fixture.units.find((unit) => unit.id === setup.pikeman)!.hp = 40;
+// A wounded enemy, so the attack is a certain lone kill and the card draws the exact heal (#2113 review).
+setup.fixture.units.find((unit) => unit.id === setup.enemy)!.hp = 15;
 
 async function select(page: Page, id: number) {
   await page.evaluate((id) => {
@@ -64,7 +66,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.mouse.move(at.x, at.y);
     const card = page.locator('.forecast');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('A kill restores up to 100 health, shared by your surviving melee units that hit the target.');
+    // The certain lone kill draws the heal on your own bar and in the headline, visible on the short laptop screen too
+    // (toBeVisible: toContainText also reads text a short-screen rule hides; #2113 review).
+    await expect(card.getByTestId('forecast-attacker-hp')).toBeVisible();
+    await expect(card.getByTestId('forecast-attacker-hp')).toHaveText('Health 40 → 27 → 100');
+    const outcome = card.getByTestId('forecast-outcome');
+    await expect(outcome).toBeVisible();
+    await expect(outcome).toHaveText('▲ Your Pikeman loses 13 health, then heals to full for the kill.');
+    await expect(outcome).not.toContainText('You take more damage');
     await page.screenshot({ path: testInfo.outputPath(`sparta-forecast-${size.width}x${size.height}.png`), animations: 'disabled' });
 
     // Pressing F (the map hover is off the enemy now) queues Fortify, which heals at the normal rate.
