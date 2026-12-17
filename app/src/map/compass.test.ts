@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COMPASS_R, compassAnchor, compassCovered, placeCompass } from './compass';
+import { COMPASS_CLIMB, COMPASS_R, compassAnchor, compassCovered, placeCompass } from './compass';
 import { drawLabel } from './sprites';
 
 const b = { minX: 0, minY: 0, maxX: 2000, maxY: 1200 };
@@ -105,17 +105,22 @@ describe('rendered label obstacles', () => {
     expect(compassCovered(64, 836 - rect.h / 2, [drawn], 0)).toBe(false);
   });
 
-  it('climbs clear of the phone shell\'s Turn medallion and a notice in the corner, never past the middle (#2131)', () => {
+  it('steps up past the phone shell\'s Turn medallion and a notice, at most a short way, and fades under a tray (#2131)', () => {
     const b = { minX: -5000, minY: -5000, maxX: 5000, maxY: 5000 };
     const cam = { x: 0, y: 0, zoom: 1 };
-    const turn = { x: 8, y: 568 - 8 - 56, w: 56, h: 56 }, notice = { x: 8, y: 450, w: 250, h: 38 };
+    const turn = { x: 8, y: 568 - 8 - 56, w: 56, h: 56, climb: true }, notice = { x: 8, y: 450, w: 250, h: 38, climb: true };
     expect(placeCompass(b, cam, 320, 568, [turn, notice]).covered).toBe(true);
-    const p = placeCompass(b, cam, 320, 568, [turn, notice], undefined, true);
+    const p = placeCompass(b, cam, 320, 568, [turn, notice], undefined, COMPASS_CLIMB);
     expect(p.covered).toBe(false);
     expect(compassCovered(p.x, p.y, [turn, notice])).toBe(false);
     expect(p.y).toBeLessThan(notice.y);
-    expect(p.y).toBeGreaterThanOrEqual(568 / 2);
-    // A tray over the lower half leaves no room: the rose fades.
-    expect(placeCompass(b, cam, 320, 568, [{ x: 0, y: 260, w: 320, h: 308 }], undefined, true).covered).toBe(true);
+    expect(568 - 24 - COMPASS_R - p.y).toBeLessThanOrEqual(COMPASS_CLIMB);
+    // A tall notice plate leaves no room within the climb: the rose fades rather than rise onto the map.
+    expect(placeCompass(b, cam, 320, 568, [turn, { ...notice, y: 380, h: 110 }], undefined, COMPASS_CLIMB).covered).toBe(true);
+    // A tray or sheet over the corner is never climbed past: the rose fades where it is.
+    const tray = { x: 8, y: 400, w: 304, h: 160 };
+    const under = placeCompass(b, cam, 320, 568, [tray], undefined, COMPASS_CLIMB);
+    expect(under.covered).toBe(true);
+    expect(placeCompass(b, cam, 320, 568, [turn, { x: 0, y: 260, w: 320, h: 308 }], undefined, COMPASS_CLIMB).covered).toBe(true);
   });
 });

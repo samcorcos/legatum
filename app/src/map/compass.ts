@@ -11,6 +11,13 @@ export interface Rect {
   h: number;
 }
 
+/** An obstacle for the rose; `climb` marks a small corner piece it may step up past (the phone shell's Turn medallion,
+ *  a notice), never a tray or sheet. */
+export type CompassObstacle = Rect & { climb?: boolean };
+
+/** How far the rose may step up past corner pieces before it fades: it never climbs into the playing area. */
+export const COMPASS_CLIMB = 120;
+
 /** Half the rose's box, in CSS px (the ring is r 28, the N sits above it). */
 export const COMPASS_R = 40;
 
@@ -49,17 +56,19 @@ export function compassCovered(x: number, y: number, rects: Rect[], pad = 8): bo
 }
 
 /**
- * Avoid panel and rendered label rectangles in CSS screen pixels; `covered` means fade it. With `climb` (the phone
- * shell, whose Turn medallion and notices hold the lower-left corner) a covered corner steps up the left edge, never
- * past the screen's middle, before the rose fades.
+ * Avoid panel and rendered label rectangles in CSS screen pixels; `covered` means fade it. When only corner pieces
+ * marked `climb` (the phone shell's Turn medallion and notices) hold the lower-left corner, the rose steps up the left
+ * edge at most `climbMax` px; a tray or sheet over the corner, or no room within that, fades it (#2131).
  */
-export function placeCompass(b: Bounds, cam: { x: number; y: number; zoom: number }, w: number, h: number, obstacles: Rect[], safe: CompassSafe = SAFE, climb = false) {
+export function placeCompass(b: Bounds, cam: { x: number; y: number; zoom: number }, w: number, h: number, obstacles: CompassObstacle[], safe: CompassSafe = SAFE, climbMax = 0) {
   const hug = compassAnchor(b, cam, w, h, safe);
   if (!compassCovered(hug.x, hug.y, obstacles)) return { ...hug, covered: false };
   const corner = { x: safe.left + COMPASS_R, y: h - safe.bottom - COMPASS_R };
   if (!compassCovered(corner.x, corner.y, obstacles)) return { ...corner, covered: false };
-  if (climb) for (let y = corner.y - 8; y >= Math.max(safe.top + COMPASS_R, h / 2); y -= 8) {
-    if (!compassCovered(corner.x, y, obstacles)) return { x: corner.x, y, covered: false };
+  if (climbMax > 0 && !compassCovered(corner.x, corner.y, obstacles.filter((r) => !r.climb))) {
+    for (let y = corner.y - 8; y >= Math.max(safe.top + COMPASS_R, corner.y - climbMax); y -= 8) {
+      if (!compassCovered(corner.x, y, obstacles)) return { x: corner.x, y, covered: false };
+    }
   }
   return { ...hug, covered: true };
 }
