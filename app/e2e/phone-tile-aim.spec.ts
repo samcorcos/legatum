@@ -344,6 +344,7 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
     // The advised tile previewed: the lesson's last step is the tray's Buy, and the ring moves to it.
     await page.touchscreen.tap(iron!.x, iron!.y);
     await expect(page.getByTestId('aim-confirm')).toBeEnabled();
+    // gate-allow: the touch Buy step is still 'Tap Buy.' at runtime; the source now builds it from click(touch).
     await expect(card).toContainText('Tap Buy.');
     await expect.poll(async () => { const r = await ring.boundingBox(), b = await page.getByTestId('aim-confirm').boundingBox(); return !!r && !!b && overlap(r, b) > 0; }).toBe(true);
     await clear('with the tile previewed');
