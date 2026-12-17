@@ -53,6 +53,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 ### 4. Bicycle: the turn
 `ThisTurnSheet` with the armed End turn anyway, `TurnReportPage`, `MenuSheet`. Deletes `EndTurnConfirmation`'s phone sheet and the phone dock rules in `SeatBar`.
 
+**Built (2026-12-17, issue 2136):** the leftovers. Account and Load an earlier turn are pages, the end-turn review is This turn's second tap, the faction goal and the online seats are This turn rows with the goal's confirm a plate, and a turn that will not finish is a plate. `EndTurnConfirmation`'s phone sheet stays for the phone layout without `?mobile=1` until increment 9.
+
 **Shows:** `thisturn`, `report`, `menu`.
 
 ### 5. Bicycle: research

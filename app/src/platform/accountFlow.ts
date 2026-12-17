@@ -1,0 +1,148 @@
+// Signing in and the account's synced games: the steps both the desktop dialog (ui/AccountDialog.tsx) and the phone
+// page (mobile/pages/AccountPage.tsx) take. No markup here: each side draws the same state its own way.
+import { useEffect, useState } from 'react';
+import { FACTION_INFO, factionName } from '../data';
+import type { SaveFile } from '../store';
+import type { Faction } from '../types';
+import {
+  deleteAccount,
+  findImportableLocalSave,
+  importLocalSaveToAccount,
+  refreshCloudSaves,
+  requestSignInCode,
+  useAccount,
+  verifySignInCode,
+  type CloudSaveSummary,
+  type SyncState,
+} from './accounts';
+import type { AutosaveRecord } from './autosaveStore';
+import { resumeCloudSave as openCloudSave } from './cloudResume';
+
+/** A synced game's peoples ("Rome & Egypt", "Rome, Egypt +2"), or its label when it names none. */
+export function cloudPeoplesLabel(save: Pick<CloudSaveSummary, 'faction' | 'label'>): string {
+  const peoples = (save.faction ?? '').split(' & ').filter((f): f is Faction => f in FACTION_INFO);
+  if (peoples.length > 0) {
+    const names = peoples.map(factionName);
+    return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(' & ');
+  }
+  return save.label || 'Saved game';
+}
+
+/** A synced game's first people, for its leader's portrait (null when it names none). */
+export function cloudSaveFaction(save: Pick<CloudSaveSummary, 'faction'>): Faction | null {
+  return (save.faction ?? '').split(' & ').find((f): f is Faction => f in FACTION_INFO) ?? null;
+}
+
+/** The day a game was saved: "Today", "Yesterday", "16 Dec", or "16 Dec 2025" in another year. */
+export function savedDay(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** How syncing is going, in one word. */
+export function syncStatusLabel(sync: SyncState): string {
+  return sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : 'Synced';
+}
+
+/** The six digits of a sign-in code as typed (spaces dropped), or null when it is not six digits. */
+export function signInCode(typed: string): string | null {
+  const cleaned = typed.replace(/\s+/g, '');
+  return /^\d{6}$/.test(cleaned) ? cleaned : null;
+}
+
+export const EMAIL_MISSING = 'Enter your email address.';
+export const CODE_INVALID = 'Enter the 6-digit code from your email.';
+export const SYNC_FAILED = 'Could not sync this game right now. Try again in a moment.';
+
+/** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
+export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; onHostSave?: (save: SaveFile) => void }) {
+  const account = useAccount();
+  const { session } = account;
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [devCode, setDevCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [resumingId, setResumingId] = useState<string | null>(null);
+  const [importable, setImportable] = useState<AutosaveRecord | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!session) {
+      setImportable(null);
+      return;
+    }
+    void refreshCloudSaves();
+    let live = true;
+    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
+    return () => { live = false; };
+  }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sendCode = async () => {
+    if (!email.trim()) return setError(EMAIL_MISSING);
+    setBusy(true);
+    setError(null);
+    const res = await requestSignInCode(email);
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    setDevCode(res.devCode ?? null);
+    setStep('code');
+  };
+
+  const submitCode = async () => {
+    const cleaned = signInCode(code);
+    if (!cleaned) return setError(CODE_INVALID);
+    setBusy(true);
+    setError(null);
+    const res = await verifySignInCode(email, cleaned);
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    setCode('');
+    setDevCode(null);
+    setStep('email');
+  };
+
+  const changeEmail = () => { setStep('email'); setCode(''); setError(null); };
+
+  const resume = async (summary: CloudSaveSummary) => {
+    setResumingId(summary.campaignId);
+    setError(null);
+    const result = await openCloudSave(summary, {
+      onHostSave: onHostSave ? (save) => { onClose(); onHostSave(save); } : undefined,
+    });
+    setResumingId(null);
+    if (result.ok) onClose();
+    else setError(result.error);
+  };
+
+  const importLocal = async () => {
+    if (!importable) return;
+    setImporting(true);
+    setError(null);
+    const ok = await importLocalSaveToAccount(importable);
+    setImporting(false);
+    if (ok) setImportable(null);
+    else setError(SYNC_FAILED);
+  };
+
+  /** True once the account is gone. */
+  const removeAccount = async (): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    const res = await deleteAccount();
+    setBusy(false);
+    if (!res.ok) { setError(res.error); return false; }
+    return true;
+  };
+
+  return {
+    ...account, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error,
+    sendCode, submitCode, changeEmail, resume, importLocal, removeAccount,
+  };
+}

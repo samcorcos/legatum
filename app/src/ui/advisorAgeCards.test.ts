@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // The advisor leads with the next victory point: pay a card that is ready when it is safe, warn before paying while
 // exposed, say what an open card still needs, and say that prices rise when a new Age is close. All of it is rationed.
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import type { Order, PlayerView } from '../types';
 import { ageEra, ageView } from '../celebrate/ageCardFixture';
@@ -9,6 +11,8 @@ import { targetElement } from './Advisor';
 import { pointsAvailable } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
 import { leadCard } from './EraObjectives';
+import { GoalTurnRow } from '../mobile/sheets/TurnExtras';
+import { useGame } from '../store';
 
 const tip = (view: PlayerView, log: TipLog = {}, orders: Order[] = [], plan: Order[] | null = null) => strategyTip(view, log, false, null, orders, null, {}, [], plan);
 const pay = (era: number): Order => ({ type: 'Action', action: { action: 'PayAgeCard', era } } as Order);
@@ -17,7 +21,7 @@ describe('a card ready to pay', () => {
   it('names the card, the price, what paying costs and that waiting costs more, and rings its Pay button', () => {
     const t = tip(ageView())!;
     expect(t.id).toBe('tip:card:3');
-    expect(t.title).toBe('+1 VP available');
+    expect(t.title).toBe('+1\u00a0VP available');
     expect(t.why).toBe('You can pay the Tribute now: 450 Gold, for 1 VP kept for good. It leaves you 18 Gold.');
     expect(t.detail).toBe('Every rival sees what you paid. Wait for the next Age and it costs 600 Gold.');
     expect(t.steps).toEqual([{ instruction: 'Click Pay on the Medieval Age card in the Victory race.', target: { kind: 'control', name: 'ageCardPay', value: '3' } }]);
@@ -218,10 +222,47 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
   it('says the VP, the cost and that it can wait, and rings the act', () => {
     const t = tip(scorched())!;
     expect(t.id).toBe('tip:goal:ScorchedEarth');
-    expect(t.title).toBe('+2 VP available');
+    expect(t.title).toBe('+2\u00a0VP available');
     expect(t.why).toBe('You can enact Scorched Earth for 2 VP, kept for good. It destroys all 23 of your tile improvements.');
     expect(t.detail).toBe('You can wait: it stays ready.');
     expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'goalAction' } }]);
+  });
+
+  it('on the phone shell, says to open This turn and tap the act (no goal button there)', () => {
+    const t = strategyTip(scorched(), {}, true, null, [], null, {}, [], null, true, { team: null })!;
+    expect(t.id).toBe('tip:goal:ScorchedEarth');
+    expect(t.steps).toEqual([{ instruction: 'Tap This turn, then tap Enact Scorched Earth.', target: { kind: 'control', name: 'goalAction' } }]);
+    // A phone without the shell keeps the goal button's wording.
+    expect(strategyTip(scorched(), {}, true, null, [], null, {}, [], null, true, null)!.steps[0]!.instruction).toBe('Tap Enact Scorched Earth, then confirm.');
+  });
+
+  it("rings the goal button, else This turn's goal row (or the goal's decision row), else the This turn plaque, else the VP chip", () => {
+    const rects = () => { for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.getClientRects = () => [{}] as unknown as DOMRectList; };
+    const ring = (html: string) => { document.body.innerHTML = html; rects(); return targetElement({ kind: 'control', name: 'goalAction' })?.id; };
+    const chip = '<button data-testid="point-ready" id="chip">+2 VP available</button>';
+    const plaque = '<button class="m-fl m-turn" id="plaque">Turn 1</button>';
+    const row = '<li data-testid="goal-row"><button class="m-row" id="row">Enact Scorched Earth</button></li>';
+    const decision = '<li data-goal-decision=""><button class="m-row" id="decision">Scorched Earth</button></li>';
+    expect(ring(`<div data-goal-action><button class="goal-action-btn" id="desk">Enact</button></div>${row}${plaque}${chip}`)).toBe('desk');
+    expect(ring(`${chip}${plaque}${row}`)).toBe('row');
+    expect(ring(`${chip}${plaque}${decision}`)).toBe('decision');
+    expect(ring(`${chip}${plaque}`)).toBe('plaque');
+    expect(ring(chip)).toBe('chip');
+    document.body.innerHTML = '';
+  });
+
+  it("rings the mounted goal row's button in This turn", () => {
+    const view = scorched();
+    useGame.setState({ seat: 0, orders: [[]], ready: [false], busy: null });
+    const host = document.body.appendChild(document.createElement('ul'));
+    const root = createRoot(host);
+    act(() => root.render(createElement(GoalTurnRow, { view, decisions: [], onLeave: () => {} })));
+    for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.getClientRects = () => [{}] as unknown as DOMRectList;
+    const el = targetElement({ kind: 'control', name: 'goalAction' });
+    expect(el?.closest('[data-testid="goal-row"]')).not.toBeNull();
+    expect(el?.textContent).toContain('Enact Scorched Earth');
+    act(() => root.unmount());
+    host.remove();
   });
 
   it('is silent until its VP would win', () => {
@@ -249,7 +290,7 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     view.actions = { ...view.actions, swarm: { population: 6, spare: 6, blocker: null, cities: [] } };
     const t = tip(view)!;
     expect(t.id).toBe('tip:goal:Swarm');
-    expect(t.title).toBe('+2 VP available');
+    expect(t.title).toBe('+2\u00a0VP available');
     expect(t.why).toMatch(/^You can kindle the New Fire for 2 VP, kept for good\. You give up \d+ population in all, from your biggest cities first\.$/);
     expect(t.steps[0]).toEqual({ instruction: 'Click Kindle the New Fire, then confirm.', target: { kind: 'control', name: 'goalAction' } });
   });

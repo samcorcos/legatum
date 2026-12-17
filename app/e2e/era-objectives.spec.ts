@@ -115,7 +115,7 @@ for (const size of SIZES) {
       }, view);
       // One card can be paid a turn: the chip still says +1 VP and why.
       await expect(chip).toContainText('+1 VP available');
-      await expect(chip).toHaveAccessibleName(/\+1 VP available: pay the Tribute \(1 VP\)\. Pay one Age card per turn\./);
+      await expect(chip).toHaveAccessibleName(/\+1\sVP available: pay the Tribute \(1 VP\)\. Pay one Age card per turn\./);
       const multiple = (await chip.boundingBox())!;
       expect(multiple.x).toBeGreaterThanOrEqual(0);
       expect(multiple.x + multiple.width).toBeLessThanOrEqual(size.width);

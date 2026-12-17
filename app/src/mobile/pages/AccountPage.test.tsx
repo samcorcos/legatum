@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+// The phone Account page (issue 2136): the desktop dialog's steps (platform/accountFlow.ts) on the kit's page, with the
+// step's one filled button in the dock, synced games as rows, and a synced game or the account deleted only by a second tap.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
+import { AccountPage } from './AccountPage';
+
+let root: Root, host: HTMLDivElement;
+const original = globalThis.fetch;
+const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const setVal = (el: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+// Past the two-tap guard (kit/useTwoTap.ts): a second tap sooner than about 350 ms is a double tap and is ignored.
+const pastGuard = () => act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
+  localStorage.clear();
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  resetAccountStateForTest();
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  globalThis.fetch = original;
+  setAccountsUrlForTest(null);
+  resetAccountStateForTest();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('signs in by email and code, lists the synced games as rows, and deletes a synced game or the account only on a second tap', async () => {
+  const deleted = vi.fn();
+  const removed = vi.fn();
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input), method = init?.method ?? 'GET';
+    if (url.endsWith('/v1/auth/request-code')) return new Response(JSON.stringify({ ok: true, dev_code: '654321' }));
+    if (url.endsWith('/v1/auth/verify-code')) return new Response(JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+    if (url.endsWith('/v1/saves') && method === 'GET') return new Response(JSON.stringify({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] }));
+    if (url.endsWith('/v1/saves/camp-1') && method === 'DELETE') { removed(); return new Response(JSON.stringify({ ok: true })); }
+    if (url.endsWith('/v1/account') && method === 'DELETE') { deleted(); return new Response(JSON.stringify({ ok: true })); }
+    return new Response('not found', { status: 404 });
+  }) as unknown as typeof fetch;
+  const onClose = vi.fn();
+  await act(async () => root.render(<AccountPage onClose={onClose} />));
+
+  const page = host.querySelector('dialog[data-testid="account-page"]')!;
+  expect(page.hasAttribute('open')).toBe(true);
+  expect(page.querySelector('h1')!.textContent).toBe('Sign in');
+  // Signing in starts with the email: the field has focus.
+  expect(document.activeElement?.id).toBe('m-account-email');
+  // The step's one filled button sits in the dock and submits the form.
+  expect(page.querySelectorAll('.m-dock .m-go')).toHaveLength(1);
+  expect(button('Send code').getAttribute('form')).toBe('m-account-form');
+  // An empty email is refused with the reason, before any request.
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe('Enter your email address.');
+
+  await act(async () => setVal(host.querySelector('#m-account-email')!, 'sam@example.com'));
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  await flush();
+  expect(host.querySelector('[data-testid="dev-code-hint"]')!.textContent).toContain('654321');
+  expect(button('Change email')).toBeTruthy();
+  await act(async () => setVal(host.querySelector('#m-account-code')!, '654 321'));
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  await flush();
+
+  expect(page.querySelector('h1')!.textContent).toBe('Account');
+  expect(host.querySelector('[data-testid="account-email"]')!.textContent).toBe('sam@example.com');
+  const list = host.querySelector('[data-testid="cloud-saves-list"]')!;
+  expect(list.textContent).toContain('Athens');
+  expect(list.textContent).toContain('Turn 18');
+  // The whole row continues the game; its second line is the year and the day it was saved.
+  expect(list.querySelector('.m-save-go')!.getAttribute('aria-label')).toBe('Continue Athens, turn 18');
+  expect(list.querySelector('.m-save-go small')!.textContent).toMatch(/ · (13 Dec|Today|Yesterday)$/);
+  // The × asks first: one tap sends no DELETE and says what the second tap does.
+  const x = host.querySelector<HTMLButtonElement>('[data-testid="cloud-save-remove"]')!;
+  await act(async () => x.click());
+  await flush();
+  expect(removed).not.toHaveBeenCalled();
+  expect(list.querySelector('.m-save-go small')!.textContent).toBe('Tap × again to remove this synced game');
+  // A double tap (the second within 80 ms) does not complete it.
+  await act(async () => { await new Promise((r) => setTimeout(r, 60)); x.click(); });
+  await flush();
+  expect(removed).not.toHaveBeenCalled();
+  await pastGuard();
+  await act(async () => x.click());
+  await flush();
+  expect(removed).toHaveBeenCalledOnce();
+  // Nothing in the signed-in page is filled: no action is the next one.
+  expect(page.querySelectorAll('.m-go, [data-primary-action]')).toHaveLength(0);
+
+  const del = host.querySelector<HTMLButtonElement>('[data-testid="account-delete"]')!;
+  await act(async () => del.click());
+  expect(del.textContent).toContain('Tap again to delete your account');
+  expect(deleted).not.toHaveBeenCalled();
+  await act(async () => del.click());
+  expect(deleted).not.toHaveBeenCalled();
+  await pastGuard();
+  await act(async () => del.click());
+  await flush();
+  expect(deleted).toHaveBeenCalledOnce();
+
+  // Back closes it.
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="page-back"]')!.click());
+  expect(onClose).toHaveBeenCalled();
+});

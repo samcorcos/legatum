@@ -1318,3 +1318,68 @@ describe('your losses (#2097)', () => {
     expect(lines.map((l) => [l.category, l.weight])).toEqual([['losses', 2]]);
   });
 });
+
+describe('single death and tile per fight (#2153)', () => {
+  const bd = (total: number) => ({ total, parts: [['Base', total]] as [string, number][] });
+  const atkTile = { q: 6, r: 2 };
+  const defTile = { q: 7, r: 2 };
+  const withPlace: ReportContext = {
+    ...ctx,
+    place: (h) => `${h.q - 2} tiles E of Agra`,
+  };
+
+  it('drops the duplicate death sentence and matches the battle tile when a named veteran attacker falls', () => {
+    const fight: Event = {
+      type: 'Battle', attacker: 11, attacker_owner: 0, attacker_at: atkTile,
+      defender: { kind: 'Unit', unit: 22, owner: 2, unit_kind: 'Spearman' }, at: defTile,
+      attacker_strength: bd(20), defender_strength: bd(35), attacker_roll: 0, defender_roll: 0,
+      meeting: false, damage_to_attacker: 40, damage_to_defender: 20,
+      attacker_hp_after: 0, defender_hp_after: 80, ranged: false,
+    } as Event;
+    const fell: Event = {
+      type: 'UnitDestroyed', unit: 11, owner: 0, unit_kind: 'Pikeman', at: atkTile, unit_name: '1st Legio',
+    };
+    const lines = formatEvents([fight, fell], withPlace);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].text).not.toContain('The attacker was destroyed');
+    expect(lines[0].text).toContain('5 tiles E of Agra');
+    expect(lines[1].text).toContain('1st Legio');
+    expect(lines[1].text).toContain('5 tiles E of Agra');
+    expect(lines[1].text).not.toContain('4 tiles E of Agra');
+    expect(lines[1].at).toEqual(defTile);
+  });
+
+  it('drops the duplicate death sentence when a rival unit dies in melee and a UnitDestroyed line follows', () => {
+    const fight: Event = {
+      type: 'Battle', attacker: 11, attacker_owner: 0, attacker_at: atkTile,
+      defender: { kind: 'Unit', unit: 22, owner: 2, unit_kind: 'Scout' }, at: defTile,
+      attacker_strength: bd(35), defender_strength: bd(10), attacker_roll: 0, defender_roll: 0,
+      meeting: false, damage_to_attacker: 12, damage_to_defender: 55,
+      attacker_hp_after: 88, defender_hp_after: 0, ranged: false,
+    } as Event;
+    const fell: Event = {
+      type: 'UnitDestroyed', unit: 22, owner: 2, unit_kind: 'Scout', at: defTile,
+    };
+    const lines = formatEvents([fight, fell], withPlace);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].text).not.toContain('The defender was destroyed');
+    expect(lines[1].text).toContain('was destroyed');
+    expect(lines[1].text).toContain('5 tiles E of Agra');
+  });
+
+  it('keeps the death sentence on the single line when an unnamed own unit dies in melee (UnitDestroyed suppressed)', () => {
+    const fight: Event = {
+      type: 'Battle', attacker: 11, attacker_owner: 0, attacker_at: atkTile,
+      defender: { kind: 'Unit', unit: 22, owner: 2, unit_kind: 'Spearman' }, at: defTile,
+      attacker_strength: bd(20), defender_strength: bd(35), attacker_roll: 0, defender_roll: 0,
+      meeting: false, damage_to_attacker: 40, damage_to_defender: 20,
+      attacker_hp_after: 0, defender_hp_after: 80, ranged: false,
+    } as Event;
+    const fell: Event = {
+      type: 'UnitDestroyed', unit: 11, owner: 0, unit_kind: 'Pikeman', at: atkTile,
+    };
+    const lines = formatEvents([fight, fell], withPlace);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toContain('The attacker was destroyed.');
+  });
+});

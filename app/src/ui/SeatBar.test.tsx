@@ -144,7 +144,7 @@ it('flags VP left unclaimed once, with the claim as the primary, then ends the t
   act(() => requestReady(0));
   const dialog = host.querySelector<HTMLDialogElement>('dialog')!;
   expect(dialog.querySelector('h2')?.textContent).toBe('End turn with VP unclaimed?');
-  expect(dialog.querySelector('[data-testid=end-turn-points]')?.textContent).toBe('+2 VP available: you can enact Scorched Earth (2 VP).');
+  expect(dialog.querySelector('[data-testid=end-turn-points]')?.textContent).toBe('+2\u00a0VP available: you can enact Scorched Earth (2 VP).');
   expect(dialog.querySelector('ul')).toBeNull();
   expect(document.activeElement?.textContent).toBe('Enact Scorched Earth');
   act(() => (document.activeElement as HTMLButtonElement).click());

@@ -1,7 +1,7 @@
 // This turn: the sheet the turn medallion opens (docs/design/phone-native/02-spec.md, section 9). Two views under one
 // title: what still needs you, one row per decision, and last turn's report, one row per event. Each row is one tap
 // target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, itemName } from '../../data';
 import { feel } from '../../feel';
@@ -9,6 +9,7 @@ import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFil
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
+import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
 import type { UnitKind } from '../../types';
 import { unitCardUrl } from '../../unitArt';
@@ -16,9 +17,13 @@ import { Amounts } from '../../ui/Amounts';
 import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
+import { useTwoTap } from '../kit/useTwoTap';
+import { openPoints } from '../legacy';
+import { availableWords, pointsAvailable } from '../../pointsAvailable';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
+import { GoalTurnRow, SeatRows } from './TurnExtras';
 import { CampaignRows } from '../campaigns/Campaigns';
 
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
@@ -53,7 +58,7 @@ function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: st
   );
 }
 
-export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras?: ReactNode }) {
+export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void; extras?: ReactNode; /** `players`: open scrolled to the away seat's row. */ focus?: 'players' | null }) {
   const view = useGame((s) => s.views?.[s.seat]);
   const seat = useGame((s) => s.seat);
   const spectator = useGame((s) => s.spectator);
@@ -74,24 +79,59 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   const reportTab = useGame((s) => s.reportOpen && !!s.report);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const alarms = useCityAlarms();
-  const [armed, setArmed] = useState(false);
+  // Online: who is away. Ending the turn without them takes a second tap that says so (the desktop asks in a dialog).
+  const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
+  const away = useMemo(() => JSON.parse(awayKey) as AwayPlayer[], [awayKey]);
+  // Ready from anywhere else (the End turn plaque, a key) that asked first (turnReady.ts::requestReady) opens this
+  // sheet with its end-turn button already armed: the review is this sheet's second tap, not a dialog.
+  const review = useGame((s) => {
+    const r = s.endTurnConfirmation;
+    return !!r && r.seat === s.seat && s.views?.[r.seat] === r.view && s.orders[r.seat] === r.orders && !r.view.finished;
+  });
+  // Ending early, or with a player away, is a second tap on the same button; a double tap never completes it (kit/useTwoTap.ts).
+  const two = useTwoTap();
+  const armed = two.armed !== null;
   const [everyone, setEveryone] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
-  const disarm = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(disarm.current), []);
   useEffect(() => { setEveryone(godView); }, [godView, report?.turn]);
   const ctx = useMemo(() => (view ? contextFromViews(null, view) : null), [view]);
-  const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null }); onClose(); };
+  const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null, endTurnConfirmation: null }); onClose(); };
   // A dialog: it takes focus when it opens and Escape puts it away (a keyboard on the web or an iPad).
   const sheet = useRef<HTMLElement>(null);
   const closeNow = useRef(close);
   closeNow.current = close;
+  // Opened armed (a review), the foot ignores taps for a moment: a quick second tap on the plaque that opened it lands
+  // on the end button, and a double tap must never complete a two-tap action.
+  const armedAt = useRef(performance.now());
+  useEffect(() => { if (review) armedAt.current = performance.now(); }, [review]);
+  const tooSoon = () => review && performance.now() - armedAt.current < 400;
+  // Opened from the away plaque: the away seat's row (or the players) in view.
+  useEffect(() => {
+    if (focus !== 'players') return;
+    const el = sheet.current?.querySelector('[data-seats] [data-away]') ?? sheet.current?.querySelector('[data-seats-heading]');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeNow.current(); };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, []);
+  // VP you could still score this turn (pointsAvailable.ts): an Age card to pay is a row below, a faction act its goal
+  // row, and an armed end button says it in ink, one line under the away line (an opportunity, not a problem).
+  const points = view && !view.finished && !isSeatEliminated(view, spectator) ? pointsAvailable(view, orders[seat] ?? [], errors[seat] ?? []) : null;
+  const pointsWhy = points && points.vp > 0
+    ? `${availableWords(points.vp)}: ${points.sources.map((p) => `${p.title.charAt(0).toLowerCase()}${p.title.slice(1)}`).join(' and ')}.` : null;
+  // The reason lines grow the foot when the end button arms: keep the row they are about in view (the away seat, else
+  // the Age card's row, else the faction act's goal row or decision row).
+  const whyShown = (armed || review) && !ready && !!view && !view.finished && (away.length > 0 || !!pointsWhy);
+  useLayoutEffect(() => {
+    if (!whyShown) return;
+    const el = sheet.current;
+    const target = away.length ? el?.querySelector('[data-seats] [data-away]')
+      : el?.querySelector('[data-testid="points-row"]') ?? el?.querySelector('[data-testid="goal-row"]') ?? el?.querySelector('[data-goal-decision]');
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [whyShown]);
   if (!view || !ctx) return null;
 
   const remote = !!net;
@@ -101,6 +141,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
   const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
+  const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const solo = !remote && humans.length === 1;
@@ -138,6 +179,11 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   // The label names exactly what the store's nextDecision opens (the turn bar's rule: SeatBar.tsx).
   const { next, wrap } = nextStep(decisions, selection, view);
   const blocked = busy || disconnected || resolvingToEnd;
+  const hot = armed || review;
+  // A tap on an end button: opened armed (a review), it ends; otherwise the first tap arms and a second, past the guard, ends.
+  const endTap = () => { if (tooSoon()) return; if (review || two.tap(true)) end(); };
+  // The second tap ends planning (a review opened elsewhere is only shown while its plan is unchanged: `review`).
+  const end = () => { close(); commitReady(seat); feel.commit(); };
   let foot: ReactNode;
   if (view.finished) {
     foot = <button type="button" className="m-btn pri grow" disabled={!view.history} onClick={() => { close(); useGame.getState().openGameReport(); }}>Game report</button>;
@@ -149,17 +195,22 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
-      <button type="button" className={`m-btn grow${armed ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
-        onClick={() => {
-          if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
-          close(); commitReady(seat); feel.commit();
-        }}>{armed ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+      <button type="button" className={`m-btn grow${hot ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
+        onClick={endTap}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
       <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
   } else {
-    foot = <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked} onClick={() => { close(); readyAndPass(); }}>{solo ? 'End turn' : 'Ready'}</button>;
+    // Nothing left: Ready ends planning, unless a player is away, when the first tap says so and the second ends it.
+    const asks = away.length > 0 || review;
+    foot = <button type="button" className={`m-btn pri grow${hot ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
+      onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
+  // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
+  // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
+  const asking = hot && !view.finished && !eliminated && !ready;
+  const why = asking ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;
+  const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
     ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
@@ -189,7 +240,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
         {!latest && rows.length > 0 && <h3 className="m-sec" data-testid="need-count">{needLabel}</h3>}
         {rows.length === 0 && <p className="m-empty">Nothing needs you this turn.</p>}
         {rows.length > 0 && <ul className="m-rows" aria-label="Still needs you">
-          {rows.map((r, i) => <li key={r.key}>
+          {rows.map((r, i) => <li key={r.key} data-goal-decision={decisions[r.decision]?.kind === 'goal' ? '' : undefined}>
             <button type="button" className={`m-row${r.alarm ? ' alarm' : ''}`} disabled={busy || ready} onClick={() => go(i)}>
               <Art row={r} />
               <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={r.sub} /></small>}</span>
@@ -197,6 +248,13 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
             </button>
           </li>)}
         </ul>}
+        {card && <ul className="m-rows" aria-label="VP available"><li data-testid="points-row">
+          <button type="button" className="m-row" disabled={busy || ready} onClick={() => { close(); openPoints(card); feel.select(); }}>
+            <span className="m-row-art m-emblem good"><Icon name="vp" size={22} /></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{availableWords(card.vp)}</b></span><small>{card.title}</small></span>
+            <Icon name="ui-chevron-down" size={14} className="m-chev" />
+          </button>
+        </li></ul>}
         {wounded.length > 0 && <>
           <h3 className="m-sec">Worth a look</h3>
           <ul className="m-rows">{wounded.map(({ unit }) => <li key={unit.id}>
@@ -208,7 +266,9 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
             </button>
           </li>)}</ul>
         </>}
+        <ul className="m-rows" aria-label="Your faction goal"><GoalTurnRow view={view} decisions={decisions} onLeave={close} /></ul>
         {extras}
+        {remote && <SeatRows view={view} />}
         <CampaignRows view={view} onGo={close} />
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
@@ -242,7 +302,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
         {everyone && !godView && <button type="button" className="m-link m-more" onClick={() => setEveryone(false)}>Only your team's news</button>}
       </div>}
 
-      {foot && <footer className="m-sheet-foot">{foot}</footer>}
+      {foot && <footer className="m-sheet-foot">{why && <p className="m-foot-why" role="status" data-testid="end-turn-why">{why}</p>}{whyVp && <p className="m-foot-why m-why-ink" role="status" data-testid="end-turn-why-vp">{whyVp}</p>}{foot}</footer>}
     </section>
   </>;
 }
