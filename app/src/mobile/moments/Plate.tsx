@@ -99,8 +99,8 @@ export function PlateButton({ onClick, children, testId, disabled, hostile }: { 
 }
 
 /** A quiet choice beside it: a word, never a second filled button. */
-export function PlateLink({ onClick, children, testId, renameOpen }: { onClick(): void; children: ReactNode; testId?: string; /** Return on it opens the rename form, not the moment's primary. */ renameOpen?: boolean }) {
-  return <button type="button" className="m-plate-link" data-testid={testId} data-naming-rename-open={renameOpen || undefined} onClick={onClick}>{children}</button>;
+export function PlateLink({ onClick, children, testId, renameOpen, danger }: { onClick(): void; children: ReactNode; testId?: string; /** Return on it opens the rename form, not the moment's primary. */ renameOpen?: boolean; /** The destructive choice: red. Every other quiet link is ink. */ danger?: boolean }) {
+  return <button type="button" className={`m-plate-link${danger ? ' danger' : ''}`} data-testid={testId} data-naming-rename-open={renameOpen || undefined} onClick={onClick}>{children}</button>;
 }
 
 const played = new WeakSet<object>();

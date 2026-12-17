@@ -42,7 +42,7 @@ describe('VP available this turn (issue 2107)', () => {
     const points = pointsAvailable(view);
     expect(points.vp).toBe(1);
     expect(points.moreCards).toBe(1);
-    expect(availableWords(points.vp)).toBe('+1 VP available');
+    expect(availableWords(points.vp)).toBe('+1\u00a0VP available');
     expect(sourceList(points)).toBe('pay the Tribute (1 VP)');
   });
 

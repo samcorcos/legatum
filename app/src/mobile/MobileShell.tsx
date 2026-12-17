@@ -2,10 +2,12 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { LegacyEndTurnReview, LegacyMenuDialog, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useCelebration, useStoryHolds } from './legacy';
+import { LegacySelectionSheet, useActivePlayClock, useCelebration, useStoryHolds } from './legacy';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
+import { AccountPage } from './pages/AccountPage';
+import { EarlierTurnPage } from './pages/EarlierTurnPage';
 import { AlarmLayer } from './pages/race/AlarmPlate';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { FreeTechLayer } from './pages/research/FreeTechPage';
@@ -15,7 +17,10 @@ import { SettingsPage } from './pages/SettingsPage';
 import { UnitPage } from './pages/UnitPage';
 import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
 import type { MenuDialog } from './sheets/menuRows';
+import { GoalPlate } from './sheets/GoalPlate';
+import { AwayPlaque } from './sheets/TurnExtras';
 import { ThisTurnSheet } from './sheets/ThisTurnSheet';
+import { TurnFailurePlate } from './sheets/TurnFailurePlate';
 import { CommandCluster } from './shell/CommandCluster';
 import { Hud } from './shell/Hud';
 import { MapTools } from './shell/MapTools';
@@ -47,7 +52,13 @@ export default function MobileShell() {
   useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
   const { reduced } = useCelebration();
-  const openTurn = useCallback(() => { useGame.getState().select(null); useGame.getState().set({ citiesOpen: false }); setMenuOpen(false); setTurnOpen(true); }, []);
+  // `players`: the away plaque opens This turn scrolled to the away seat's row.
+  const [turnFocus, setTurnFocus] = useState<'players' | null>(null);
+  const openTurn = useCallback((focus: 'players' | null = null) => {
+    useGame.getState().select(null); useGame.getState().set(focus ? { citiesOpen: false, reportOpen: false } : { citiesOpen: false });
+    setMenuOpen(false); setTurnFocus(focus); setTurnOpen(true);
+  }, []);
+  const openPlayers = useCallback(() => openTurn('players'), [openTurn]);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
   const openMenu = useCallback(() => {
     const s = useGame.getState();
@@ -66,6 +77,10 @@ export default function MobileShell() {
   // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report.
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
   useEffect(() => { if (reportShown) openTurn(); }, [reportShown, openTurn]);
+  // Ready that asks first (pending decisions, or a player away: turnReady.ts::requestReady) opens This turn with its
+  // end-turn button armed and the reason above it; no review dialog (sheets/ThisTurnSheet.tsx).
+  const reviewing = useGame((s) => !!s.endTurnConfirmation);
+  useEffect(() => { if (reviewing) openTurn(); }, [reviewing, openTurn]);
   // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
   const waiting = useStoryHolds();
   // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
@@ -129,8 +144,8 @@ export default function MobileShell() {
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
-      <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<RailReadouts view={view} />} />
-      {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
+      <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<><RailReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
+      {bottom === 'command' && <CommandCluster onOpenTurn={() => openTurn()} />}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
       {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}
@@ -139,7 +154,7 @@ export default function MobileShell() {
       {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
-      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} />}
       {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? 'This turn' : undefined} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
@@ -150,8 +165,11 @@ export default function MobileShell() {
       {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
       <PayLayer view={view} reduced={reduced} />
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
-      {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
-      <LegacyEndTurnReview />
+      {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
+      {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
+      {/* The faction goal's confirm and a turn that will not finish are plates, never the desktop dialogs. */}
+      {!readOnly && <GoalPlate />}
+      <TurnFailurePlate />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
       {/* The turn's alarms before its story (pages/race/AlarmPlate.tsx); a new game's name. A rival's point or era is a
           line in the notices column (Notices' children). */}

@@ -67,8 +67,10 @@
 :root .m-plate .m-plate-go { margin-left: auto; min-width: 150px; height: 50px; min-height: 50px; padding: 0 22px; border-radius: 25px; border: 1px solid var(--primary-bg);
   background: var(--primary-bg); color: var(--primary-ink); font: 600 21px/1 var(--display); cursor: pointer; touch-action: manipulation; }
 :root .m-plate .m-plate-go:active { transform: translateY(1px); }
-:root .m-plate .m-plate-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: 600 14px var(--sans); text-decoration: underline; text-underline-offset: 3px;
+:root .m-plate .m-plate-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font: 600 14px var(--sans); text-decoration: underline; text-underline-offset: 3px;
   cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+/* A plate's quiet link is ink; red only for the destructive choice. */
+:root .m-plate .m-plate-link.danger { color: var(--bad); }
 .m-plate-rename { margin: 0; }
 :root .m-plate-rename input { width: 100%; min-height: 44px; font: 600 30px/1.1 var(--display); color: var(--ink); background: var(--tip-bg); border: 1px solid var(--ink); border-radius: 8px; padding: 2px 10px; }
 

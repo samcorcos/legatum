@@ -338,7 +338,8 @@ export function GameScreen() {
       <MemoTurnReport />
       {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
-      {!observerActive && <MemoGoalActionDialog />}
+      {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
+      {!observerActive && !mobile && <MemoGoalActionDialog />}
       {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
           (mobile/pages/research/FreeTechPage.tsx). */}
       {!observerActive && !mobile && <AgePayDialog />}
@@ -350,7 +351,8 @@ export function GameScreen() {
       {!observerActive && !mobile && <CampaignLaunch />}
       {!observerActive && !mobile && <CampaignDispatch />}
       {!mobile && <MemoSaveNotice />}
-      <MemoTurnFailureDialog />
+      {/* The phone shell's own plate (mobile/sheets/TurnFailurePlate.tsx). */}
+      {!mobile && <MemoTurnFailureDialog />}
       {/* The phone shell tells a rival's point or era in one line (mobile/moments/RivalNotice.tsx). */}
       {!mobile && <MemoEraNotice />}
       {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
@@ -387,7 +389,8 @@ export function GameScreen() {
             Leave
           </button>
         </div>
-      ) : conn === 'open' && away ? (
+      ) : conn === 'open' && away && !mobile ? (
+        // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
         <div className="conn-banner away-banner" role="status" data-testid="away-banner">
           <span className="conn-dot" aria-hidden /> {away}
         </div>

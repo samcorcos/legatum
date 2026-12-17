@@ -109,6 +109,8 @@ for (const size of SIZES) test.describe(`This turn at ${size.width}×${size.heig
     expect([after.x, after.y, after.width]).toEqual([before.x, before.y, before.width]);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await turn(page)).toBe(1);
+    // Past the double-tap guard (mobile/kit/useTwoTap.ts): a second tap within about 350 ms is ignored.
+    await page.waitForTimeout(400);
     await anyway.tap();
     await expect.poll(() => turn(page), { timeout: 90_000 }).toBe(2);
     await expect(page.locator('dialog[open]')).toHaveCount(0);

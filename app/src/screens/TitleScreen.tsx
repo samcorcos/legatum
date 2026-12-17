@@ -44,6 +44,7 @@ let titleArrived = false;
 
 // The phone-native pages the title opens (mobile/): loaded when first opened, never with the title.
 const SettingsPage = lazy(() => import('../mobile/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AccountPage = lazy(() => import('../mobile/pages/AccountPage').then((m) => ({ default: m.AccountPage })));
 const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').then((m) => ({ default: m.MultiplayerHome })));
 
 /** Main menu: Single Player, online Multiplayer, Continue, Load Game. `phone`: a phone-sized window (App.tsx asks).
@@ -570,7 +571,10 @@ function Settings({ gear = false, native = false, onHostSave }: { gear?: boolean
         {open && !native && <SettingsDialog onClose={close} />}
         {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
         {open && native && <Suspense fallback={null}><SettingsPage onClose={close} onAccount={() => setAccount(true)} /></Suspense>}
-        {account && <AccountDialog onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} />}
+        {/* Its Account row opens the phone Account page over it, Back returns to Settings. */}
+        {account && (native
+          ? <Suspense fallback={null}><AccountPage onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} /></Suspense>
+          : <AccountDialog onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} />)}
       </>
     );
   }

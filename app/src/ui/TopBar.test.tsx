@@ -173,8 +173,8 @@ it('says "+1 VP available" beside your VP only while an Age card can be paid, an
   const mine = view.standings.find((s) => s.team === view.team)!;
   act(() => useGame.setState({ views: [view] }));
   const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
-  expect(chip.textContent).toBe(`+1${mine.vp} of ${mine.target} VP+1 VP available`);
-  expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. +1 VP available: pay the Tribute (1 VP).`);
+  expect(chip.textContent).toBe(`+1${mine.vp} of ${mine.target} VP+1\u00a0VP available`);
+  expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. +1\u00a0VP available: pay the Tribute (1 VP).`);
   useAgePay.setState({ era: null });
   act(() => chip.click());
   expect(useAgePay.getState().era).toBe(2);
@@ -194,7 +194,7 @@ it('adds a one-time faction act to the VP available and opens the bigger reward 
   act(() => useGame.setState({ views: [view], goalDialog: null }));
   act(() => root.render(<TopBar />));
   const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
-  expect(chip.querySelector('em')?.textContent).toBe('+3 VP available');
+  expect(chip.querySelector('em')?.textContent).toBe('+3\u00a0VP available');
   expect(chip.title).toBe('You can enact Scorched Earth (2 VP) and pay the Tribute (1 VP).');
   act(() => chip.click());
   expect(useGame.getState().goalDialog).toBe('ScorchedEarth');
@@ -215,7 +215,7 @@ it('says "+2 VP available" for a later Age\'s card', () => {
   const view = withV2(structuredClone(useGame.getState().views![0]), { era: 6, scored: [2, 3, 4, 5], progress: { '6:0': [3, 3] } });
   act(() => useGame.setState({ views: [view] }));
   act(() => root.render(<TopBar />));
-  expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('+2 VP available');
+  expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('+2\u00a0VP available');
 });
 
 it('shortens the narrowest phone Gold figure from 1,000 and never rounds up past the next unit', () => {
