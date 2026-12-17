@@ -512,7 +512,11 @@ export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel>
 }
 
 /** One side of the phone's forecast strip: health before and after (a lost side says so), and a city's Walls first. */
-export interface StripSide { name: string; hp: number; after: number; max: number; lost: boolean; walls: { hp: number; after: number; max: number } | null }
+export interface StripSide {
+  name: string; hp: number; after: number; max: number; lost: boolean; walls: { hp: number; after: number; max: number } | null;
+  /** Sparta's kill heal, when the forecast knows it exactly: the health this side ends the turn on after the fight (#2113 review). */
+  healTo?: number;
+}
 
 /** The phone's forecast strip, from the same model as the desktop card: the outcome in words, both sides as numbers on
  * health bars, the strengths for "Why?", and the one order the strip gives. */
@@ -546,9 +550,9 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {
     mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack ?? home, verb,
-    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
+    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null, healTo: m.ownHealTo || undefined },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
-    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls },
+    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls, healTo: m.spartaHeal ? m.defAfter + m.spartaHeal : undefined },
     strength: [f.attacker_strength.total, f.defender_strength.total],
   };
 }

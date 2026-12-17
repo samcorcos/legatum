@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForecastCard, ForecastSummary, forecastModel } from './ForecastCard';
 import { useGame } from '../store';
+import { forecastStrip } from '../forecastModel';
 import { classBonusStrength, exactOdds, unitAttackStrength, unitDefenseStrength, addFightClassBonus } from '../combat';
 import { unitStatsFor } from '../data';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
@@ -206,6 +207,8 @@ describe('ForecastCard', () => {
     expect(byTestId('forecast-defender-hp').textContent).toBe('Health 100 → 79 → 100');
     render(<ForecastSummary forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
     expect(container.textContent).toContain('health 100 → 79 → 100');
+    // The phone strip is its own model: it carries the heal too.
+    expect(forecastStrip(kill, forecastModel(kill, false, v, attacker, defender.pos, []), { ranged: false }).them).toMatchObject({ after: 79, healTo: 100 });
     // Both survive: no heal anywhere.
     const both = { ...kill, loss_chance: 0, expected_damage_to_attacker: 20 };
     render(<ForecastCard forecast={both} ranged={false} view={v} unit={attacker} target={defender.pos} />);
@@ -235,6 +238,7 @@ describe('ForecastCard', () => {
     expect(container.querySelector('[data-testid="forecast-sparta-kill-heal"]')).toBeNull();
     render(<ForecastSummary forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
     expect(container.textContent).toContain('health 40 → 20 → 100');
+    expect(forecastStrip(kill, forecastModel(kill, false, v, attacker, defender.pos, []), { ranged: false }).you).toMatchObject({ after: 20, healTo: 100 });
     // With another melee attacker on the tile the 100 is shared: no exact figure, the general line instead.
     const mate = addUnit(v, 0, 'Spearman', at(9, 4), { hp: 50 });
     render(<ForecastCard forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} partners={[{ unit: mate.id, forecast: kill }]} />);
@@ -255,9 +259,9 @@ describe('ForecastCard', () => {
       // Not a certain lone kill, so the card gives the general rule rather than an exact heal.
       const f = { ...charge(attacker, defender), win_chance: 0 };
       render(<ForecastCard forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill restores up to 100 health, shared by your surviving melee units that hit the target.');
+      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill heals up to 100 health, shared by your melee units that hit the target.');
       render(<ForecastSummary forecast={f} ranged={false} view={v} unit={attacker} target={defender.pos} />);
-      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill restores up to 100 health, shared by your surviving melee units that hit the target.');
+      expect(byTestId('forecast-sparta-kill-heal').textContent).toBe('A kill heals up to 100 health, shared by your melee units that hit the target.');
 
       // Ablation: sparta_kill_heal off hides the note even for melee infantry.
       v.rule_experiments = { faction_rules_off: ['sparta_kill_heal'] };
