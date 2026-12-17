@@ -24,7 +24,10 @@ describe('Age card wording', () => {
     expect(cardTitle('Tribute: pay 450 Gold')).toBe('Tribute');
     expect(cardRule('Tribute: pay 450 Gold')).toBe('Pay 450 Gold.');
     expect(theCard('Tribute')).toBe('the Tribute');
-    expect(theCard('Emigration')).toBe('Emigration');
+    expect(theCard('Emigration')).toBe('the Emigration');
+    // The two capture cards read as phrases of their own: no article.
+    expect(theCard('Breach')).toBe('Breach');
+    expect(theCard('Humble the mighty')).toBe('Humble the mighty');
   });
 
   it('tells how a card was paid about you or about a named empire', () => {

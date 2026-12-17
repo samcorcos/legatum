@@ -229,7 +229,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             {meter(d.food_stored, d.growth_threshold, 'var(--y-food)')}
           </Tip></li>}
           {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left: no Food, Production or growth`} />}
-          <li data-testid="city-defence"><Tip as="div" className="m-row" content={`${cityStrengthRule(city, faction, owner ? owner.era - 1 : 0)} ${(city.walls_max_hp ?? 0) > 0 ? wallsBarRule('Upgrade Walls', city) : ''} ${CITY_HEAL_RULE}`}>
+          <li data-testid="city-defence"><Tip as="div" className="m-row" content={`${cityStrengthRule(city, faction, owner ? owner.era - 1 : 0)} ${(city.walls_max_hp ?? 0) > 0 ? wallsBarRule(city) : ''} ${CITY_HEAL_RULE}`}>
             <span className="m-row-art m-emblem"><Icon name="building-walls" size={20} /></span>
             <span className="m-row-text"><span className="m-row-line">{(city.walls_max_hp ?? 0) > 0 ? <>Walls <b>{city.walls_hp ?? 0}</b> · </> : ''}Health <b>{city.hp}</b></span>
               <small>Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></span>
