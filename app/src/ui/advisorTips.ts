@@ -644,7 +644,7 @@ function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell 
     why: `You can ${act.title.charAt(0).toLowerCase()}${act.title.slice(1)} for ${points(act.vp)}, kept for good. ${actCost(v, act.action)}`,
     detail: 'You can wait: it stays ready.',
     // The phone shell has no goal button: the act is a row in This turn (mobile/sheets/TurnExtras.tsx::GoalTurnRow).
-    steps: [{ instruction: shell ? `Tap This turn, then tap ${act.title}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
+    steps: [{ instruction: shell ? `${click(touch)} This turn, then ${click(touch).toLowerCase()} ${act.title}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
 }
 
 /**
@@ -711,7 +711,7 @@ type ShellPage = { team: TeamId | null } | null;
 const diplomacySteps = (touch: boolean, team: TeamId, name: string, then: string, shell: ShellPage,
   second: { instruction: string; target: NonNullable<AdvisorStep['target']> }): Pick<Tip, 'steps' | 'current'> => shell ? {
   steps: [
-    { instruction: `Open the Victory race and tap ${name}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } },
+    { instruction: `Open the Victory race and ${click(touch).toLowerCase()} ${name}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } },
     second,
   ],
   current: shell.team === team ? 1 : 0,
@@ -737,7 +737,7 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
       : `Peace with ${name} frees your army and lets your cities grow.`;
   return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why,
     ...diplomacySteps(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Peace`, shell,
-      { instruction: 'Tap Make a deal and pick Peace.', target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
+      { instruction: `${click(touch)} Make a deal and pick Peace.`, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
 }
 
 /** The Hard plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
@@ -766,7 +766,7 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
     : `Allies defend each other at once. ${name} would help you if you are attacked.`;
   return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why,
     ...diplomacySteps(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Alliance`, shell,
-      { instruction: 'Tap Make a deal and pick Alliance.', target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
+      { instruction: `${click(touch)} Make a deal and pick Alliance.`, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
 }
 
 /** Hard's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
@@ -781,7 +781,7 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
     return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
       why: `${leads(v, leader)} ${o.amount} Gold helps ${name} keep fighting ${empireTitle(v, leader.team)}.`,
       ...diplomacySteps(touch, team, name, `${click(touch).toLowerCase()} Give Gold and send ${o.amount} Gold`, shell,
-        { instruction: `Tap Give Gold and send ${o.amount} Gold.`, target: { kind: 'control', name: 'giveGold', value: String(team) } }) };
+        { instruction: `${click(touch)} Give Gold and send ${o.amount} Gold.`, target: { kind: 'control', name: 'giveGold', value: String(team) } }) };
   }
   return null;
 }

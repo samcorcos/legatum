@@ -647,6 +647,8 @@ it("in the phone shell a diplomacy tip's second step rings the empire page's own
   expect(targetElement(control('makeDeal', '1'))).toBe(back);
   expect(targetElement(control('rivalRow', '1'))).toBe(back);
   expect(says('rivalRow', 'Open the Victory race and tap Rome.', '1')).toBe('Tap back, then tap Rome.');
+  // A narrow window with a mouse gets the shell too: the step keeps the mouse's verb.
+  expect(says('rivalRow', 'Open the Victory race and click Rome.', '1')).toBe('Click back, then click Rome.');
   // Back on the race: the row again, then "Tap Rome."
   empire.remove();
   expect(targetElement(control('makeDeal', '1'))).toBe(row);

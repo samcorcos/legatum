@@ -59,6 +59,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - "What would it take?" is never the primary when their price is above your free Gold (the dock says "X wants 160 Gold from you; you have 120." in red), and says why when disabled (PR 2093).
     - A page whose hero scrolls keeps its back control in view; shared text that names a desktop place ("under Empires") gets a phone variant; a Gold figure shown only as a coin still says "Gold" in its accessible text (PR 2093).
     - A new phone control the advisor names carries `data-advisor-target` or `data-advisor-actions` (`ui/Advisor.tsx::targetElement`).
+    - A Guide or advisor line that branches on the shell takes Tap or Click from the pointer (`tap`, `click(touch)`), never from the width, and never says "On a phone": a narrow window with a mouse gets the shell too. A shell-only Guide row never sits inside a `!touch` block (plain-language review of PR 2181, 2026-12-17).
     - Anything that floats over the map is a `hudObstacles` box for the map's glide.
     - A second tap within 16 px of the first confirms a previewed tile (`map/tapOrders.ts::retapsPreview`).
     - The title's entry to Single Player is `New game` (issue 2085): phone e2e and tours tap `/^New game/`, open the setup's More options (`setup-more`) for the map seed (`e2e/mapSeed.ts::openAdvanced`), and press `setup-start`.

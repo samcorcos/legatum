@@ -4,7 +4,7 @@ import type { PendingDecision } from './turnFlow';
 import type { PlayerView } from './types';
 
 /**
- * A This turn list names things as a player sees them on the map: a unit by its name and the nearest city ("Scout near
+ * The This Turn list names things as a player sees them on the map: a unit by its name and the nearest city ("Scout near
  * Bern"), research as the choice it is. Anything with more to say (a broken order, a healed unit) keeps its line.
  */
 export function decisionRowLabel(view: PlayerView, d: PendingDecision): string {

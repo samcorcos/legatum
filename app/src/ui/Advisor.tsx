@@ -250,11 +250,23 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   return 'default';
 }
 
-/** Match the instruction to the control the player can currently reach. */
+/** Match the instruction to the control the player can currently reach. The verb follows the pointer: the phone
+ *  shell's wording below says Tap, and a step written for a mouse (a narrow window gets the shell too) keeps Click. */
 export function stepInstruction(
   step: { instruction: string; target?: AdvisorTarget },
   resolved: TargetAnchorKind | HTMLElement | null,
   label = typeof resolved === 'string' ? undefined : anchorLabel(step.target, resolved),
+): string {
+  const mouse = /\b[Cc]lick\b/.test(step.instruction) && !/\b[Tt]ap\b/.test(step.instruction);
+  if (!mouse) return reachableInstruction(step, resolved, label);
+  const out = reachableInstruction({ ...step, instruction: step.instruction.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap') }, resolved, label);
+  return out.replace(/\bTap\b/g, 'Click').replace(/\btap\b/g, 'click');
+}
+
+function reachableInstruction(
+  step: { instruction: string; target?: AdvisorTarget },
+  resolved: TargetAnchorKind | HTMLElement | null,
+  label: string | undefined,
 ): string {
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
   if (kind === 'production-card') return 'Tap the highlighted card to see the build options.';
