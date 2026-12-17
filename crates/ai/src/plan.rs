@@ -1342,7 +1342,6 @@ impl Planner<'_> {
                 && p.team != v.team_of(city.owner)
                 && v.teams_at_war(v.team, p.team)
                 && !(self.decisions.march_ignores_dead_war > 0 && p.cities == 0)
-                && !(self.decisions.march_past_quiet_war > 0 && self.quiet_war(p.team))
                 && !(self.decisions.march_ignores_second_war > 0
                     && (self.sparta_chain_target(city)
                         || (self.value_first_target()
@@ -1930,22 +1929,6 @@ impl Planner<'_> {
             return None;
         }
         Some(f)
-    }
-
-    /// Hard: a war in which `team` has no military unit in sight within 6 tiles of our cities.
-    fn quiet_war(&self, team: TeamId) -> bool {
-        let v = self.view();
-        self.difficulty == legatum_core::AiDifficulty::Hard
-            && !self.ctx.enemy_units.iter().any(|u| {
-                u.military
-                    && !u.owner.is_barbarian()
-                    && v.team_of(u.owner) == team
-                    && self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|home| home.pos.distance(u.pos) <= 6)
-            })
     }
 
     /// The best campaign a new war on `team` could run: its known city with the strongest
