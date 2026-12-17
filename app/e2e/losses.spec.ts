@@ -2,6 +2,8 @@ import { test as base, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 
 // A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
 // card names what you lost; it stays until closed, and Show losses on map leaves the lost unit's tile clear of the card.
@@ -143,6 +145,57 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.screenshot({ path: `${art}/${width}x${height}-11-story-after.png` });
   });
 }
+
+// An 8-empire game at 1000x600 (UI review of #2119): the rivals panel is wide, and the fight strip's count and Skip stay
+// on top of it, never under it.
+test('1000: in an 8-empire game the fight strip stays above the rivals panel', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const save = gunzipSync(readFileSync(path.resolve('e2e/saves/sidebar-mid-t117.current.legatum.gz'))).toString('utf8');
+  await page.addInitScript((save) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', save);
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+  }, save);
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 90_000 });
+  // The save opens on a veteran's promotion: put it off (Later) so only the map and the HUD are on screen.
+  const promo = page.locator('.promo-modal');
+  if (await promo.isVisible()) { await page.keyboard.press('Escape'); await expect(promo).toHaveCount(0); }
+  // Your fights this turn: a rival's strikes on two of your units, played slowly so the strip stays up.
+  await page.evaluate(async () => {
+    const file = '/src/map/combatFx.ts';
+    const { buildCombatPlan } = await import(/* @vite-ignore */ file);
+    const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
+    const s = store.getState(), view = s.views![s.seat]!;
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const mine = view.units.filter((u) => u.owner === view.me).slice(0, 2);
+    const events = mine.map((u, i) => ({ type: 'Battle', attacker: 9000 + i, attacker_owner: rival.id, defender: { kind: 'Unit', unit: u.id, owner: view.me, unit_kind: u.kind }, at: u.pos,
+      damage_to_attacker: 0, damage_to_defender: 10, attacker_hp_after: 100, defender_hp_after: 90, ranged: true, air_strike: true, meeting: false }));
+    const plan = buildCombatPlan(events, view, view, { queue: true })!;
+    for (const b of plan.queue!.beats) b.label = 'Hit by an air strike';
+    store.setState({ anim: { start: performance.now(), duration: 0, rate: 0.1, paths: new Map(), plan, moments: null } });
+  });
+  const strip = page.getByTestId('fight-strip');
+  await expect(strip).toBeVisible();
+  const ribbon = await page.getByTestId('leader-ribbon').boundingBox();
+  const skip = strip.getByRole('button', { name: /Skip/ });
+  const box = await skip.boundingBox();
+  expect(ribbon && box).toBeTruthy();
+  // Nothing covers Skip or the count: what the pointer finds at each is the strip itself.
+  for (const el of [skip, strip.locator('.fight-strip-count')]) {
+    if (!(await el.count())) continue;
+    const hit = await el.evaluate((node) => {
+      const r = node.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!top && (node === top || node.contains(top));
+    });
+    expect(hit, 'the fight strip is on top of the rivals panel').toBe(true);
+  }
+  await mkdir(art, { recursive: true });
+  await page.screenshot({ path: `${art}/1000x600-8-empires-strip.png` });
+});
 
 // A 320 px phone (UI review of #2116): the one-line notice and its close button stay inside the window.
 test('320: the phone notice and its × fit the window', async ({ page }) => {
