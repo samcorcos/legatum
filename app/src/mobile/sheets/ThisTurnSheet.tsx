@@ -17,6 +17,7 @@ import { Amounts } from '../../ui/Amounts';
 import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
+import { useTwoTap } from '../kit/useTwoTap';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
@@ -84,11 +85,11 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     const r = s.endTurnConfirmation;
     return !!r && r.seat === s.seat && s.views?.[r.seat] === r.view && s.orders[r.seat] === r.orders && !r.view.finished;
   });
-  const [armed, setArmed] = useState(false);
+  // Ending early, or with a player away, is a second tap on the same button; a double tap never completes it (kit/useTwoTap.ts).
+  const two = useTwoTap();
+  const armed = two.armed !== null;
   const [everyone, setEveryone] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
-  const disarm = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(disarm.current), []);
   useEffect(() => { setEveryone(godView); }, [godView, report?.turn]);
   const ctx = useMemo(() => (view ? contextFromViews(null, view) : null), [view]);
   const close = () => { useGame.getState().set({ reportOpen: false, reportArrow: null, endTurnConfirmation: null }); onClose(); };
@@ -164,7 +165,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const { next, wrap } = nextStep(decisions, selection, view);
   const blocked = busy || disconnected || resolvingToEnd;
   const hot = armed || review;
-  const arm = () => { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); };
+  // A tap on an end button: opened armed (a review), it ends; otherwise the first tap arms and a second, past the guard, ends.
+  const endTap = () => { if (tooSoon()) return; if (review || two.tap(true)) end(); };
   // The second tap ends planning (a review opened elsewhere is only shown while its plan is unchanged: `review`).
   const end = () => { close(); commitReady(seat); feel.commit(); };
   let foot: ReactNode;
@@ -179,7 +181,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
       <button type="button" className={`m-btn grow${hot ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
-        onClick={() => { if (tooSoon()) return; if (!hot) { arm(); return; } end(); }}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+        onClick={endTap}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
       <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
@@ -187,7 +189,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     // Nothing left: Ready ends planning, unless a player is away, when the first tap says so and the second ends it.
     const asks = away.length > 0 || review;
     foot = <button type="button" className={`m-btn pri grow${hot ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
-      onClick={() => { if (tooSoon()) return; if (asks && !hot) { arm(); return; } if (asks) { end(); return; } close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
+      onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   const why = hot && !view.finished && !eliminated && !ready ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;

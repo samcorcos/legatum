@@ -48,7 +48,18 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     // End turn 1 (a second tap), so turn 1 is kept to go back to.
     await page.locator('.m-turn').tap();
     const anyway = page.getByTestId('phone-end-anyway');
-    await anyway.tap();
+    // A double tap never ends the turn: the second tap, 80 ms after the first, is ignored and the button stays armed.
+    const y = async () => (await anyway.boundingBox())!.y;
+    await expect.poll(async () => { const a = await y(); await page.waitForTimeout(120); return (await y()) === a; }).toBe(true);
+    const b = (await anyway.boundingBox())!;
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(80);
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(150);
+    expect((await state(page)).turn).toBe(1);
+    await expect(anyway).toHaveText('Tap again to end turn');
+    // A deliberate second tap, past the guard, ends it.
+    await page.waitForTimeout(400);
     await anyway.tap();
     await expect.poll(async () => (await state(page)).turn, { timeout: 90_000 }).toBe(2);
     await expect(page.locator('.m-turn')).toBeVisible({ timeout: 30_000 });
