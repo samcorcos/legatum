@@ -230,6 +230,9 @@
 /* Short windows (the 1000x600 laptop): the gains stay, the explanatory lines go to the turn report. */
 @media (max-height: 700px) and (min-width: 961px) {
   .moment-details { display: none; }
+  /* The Losses card (#2097): a smaller title, and its list scrolls past three rows. */
+  .moment-card.losses-card h2 { font-size: 17px; }
+  .losses-list { max-height: 68px; }
   .moment-gains { margin-top: 8px; gap: 2px 16px; }
   .moment-card .moment-lore { margin: 8px 0 6px; font-size: 17px; }
   /* A picture card (a ruin's archive) with a two-line title cut its quote at 600px (UX review, 2026-11-21): a smaller picture and title make room. */
@@ -294,10 +297,6 @@
 .losses-card h2 { margin: 0 24px 6px; font-size: 20px; }
 .losses-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; min-height: 0; overflow-y: auto; font: 13px/1.4 var(--sans); }
 .losses-list button.link { min-height: 32px; }
-@media (max-height: 700px) and (min-width: 961px) {
-  .losses-card h2 { font-size: 17px; }
-  .losses-list { max-height: 68px; }
-}
 /* Phone: one line, never a prose card over the map; it opens the turn report on This turn's sheet. */
 .losses-toast { pointer-events: auto; display: flex; align-items: center; width: 100%; max-width: 440px; height: 40px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--bad); border-left-width: 4px; box-shadow: 0 3px 12px #0003; }
 .losses-toast-open { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: transparent; color: var(--ink); font: 600 13px var(--sans); text-align: left; cursor: pointer; }
