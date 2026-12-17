@@ -206,7 +206,8 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await disband.tap();
     await expect(disband).toHaveText('Tap again to disband');
     expect((await state(page)).orders.some((o) => o.type === 'DisbandUnit')).toBe(false);
-    await page.locator('.m-dim').tap({ position: { x: 20, y: 40 } });
+    // Just above the page: the top row stands over the dim since #2150.
+    await page.locator('.m-dim').tap({ position: { x: 20, y: (await sheet.boundingBox())!.y - 12 } });
     await expect(sheet).toHaveCount(0);
     await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
   });

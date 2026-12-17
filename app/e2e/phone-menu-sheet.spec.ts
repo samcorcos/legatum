@@ -86,7 +86,8 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await expect(page.locator('.m-turn')).toBeVisible();
     await page.getByTestId('menu-medallion').tap();
     await expect(sheet).toBeVisible();
-    await page.locator('.m-dim').tap({ position: { x: size.width / 2, y: 30 } });
+    // Just above the sheet: the top row stands over the dim since #2150 (one tap reaches the race pill or a medallion).
+    await page.locator('.m-dim').tap({ position: { x: size.width / 2, y: (await sheet.boundingBox())!.y - 12 } });
     await expect(sheet).toHaveCount(0);
   });
 });

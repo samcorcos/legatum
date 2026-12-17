@@ -301,11 +301,16 @@ test.describe('site inspector on a 390x844 phone (#1541)', () => {
     await open(page, false, away.fixture);
     await frameSettler(page, 1, { id: away.settler!, at: away.settlerAt });
     await expect(page.locator('.settle-persistent-legend')).toBeVisible();
+    // The phone shell hides the map tools under the Settler's tray (one bottom surface): put the tray away first.
+    await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+    await showMapOptions(page);
+    await page.getByRole('radio', { name: 'Settle', exact: true }).click();
     await showMapOptions(page);
     await page.getByRole('button', { name: 'Inspect best spot', exact: true }).click();
     const inspector = page.getByLabel('Settlement suitability').last();
     await expect(inspector.locator('[data-settle-band]')).toBeVisible();
-    const preview = page.getByRole('button', { name: 'Preview move to this site' });
+    // With no Settler selected the card's action selects one here instead of previewing its move.
+    const preview = page.locator('.map-touch-card').getByRole('button', { name: /^(Preview move to this site|Select here)/i });
     await expect(preview).toBeInViewport({ ratio: 1 });
     // The closed Lens chip and the Settle legend share the card's place at the foot of the map: none of the
     // card is under them, so what a finger hits anywhere on it is the card itself.

@@ -115,7 +115,7 @@ test('on a phone, Ping is a map tool over the map uncovered and a ping reaches t
   await expect(guest.getByTestId('ping-go')).toHaveText(/Ada pinged · Go to ping$/, { timeout: 20_000 });
 });
 
-test('on a short phone the Ping lesson keeps Ping reachable over the This Turn sheet', async ({ page: host, guestPage: guest, relay: _relay }) => {
+test('on a short phone the Ping lesson rings Ping, uncovered, and a tap arms it', async ({ page: host, guestPage: guest, relay: _relay }) => {
   test.setTimeout(150_000);
   // The advisor on with every other lesson learned (advisorDiscovery.ts's DISCOVERY_IDS), so Ping's lesson is next.
   await host.addInitScript((seen) => {
@@ -134,10 +134,8 @@ test('on a short phone the Ping lesson keeps Ping reachable over the This Turn s
   });
   const card = host.getByTestId('advisor');
   await expect(card).toHaveAttribute('data-advisor-id', 'teamPing', { timeout: 15_000 });
-  await host.getByRole('button', { name: /^This Turn: turn/ }).click();
-  await expect(host.getByTestId('this-turn-sheet')).toBeVisible();
-  // The tools column steps back under a sheet, but the lesson keeps Ping, uncovered.
-  await expect(card).toHaveAttribute('data-advisor-id', 'teamPing');
+  // The lesson rings the Ping medallion in the tools column, uncovered.
+  await expect(host.getByTestId('advisor-ring')).toBeVisible();
   const button = host.getByTestId('ping-button');
   await expect(button).toBeInViewport({ ratio: 1 });
   expect(await uncovered(button)).toBe(true);
