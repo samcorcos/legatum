@@ -870,7 +870,13 @@ impl Planner<'_> {
                 })
                 .filter_map(|e| {
                     let f = self.melee_forecast(u, e.pos)?;
-                    (f.win_chance >= 70 && f.loss_chance <= 15).then_some((f.win_chance, e.pos))
+                    let (min_win, max_loss) = if self.ctx.own_cities.len() < 4 {
+                        (60, 20)
+                    } else {
+                        (70, 15)
+                    };
+                    (f.win_chance >= min_win && f.loss_chance <= max_loss)
+                        .then_some((f.win_chance, e.pos))
                 })
                 .chain(
                     v.barbarian_camps

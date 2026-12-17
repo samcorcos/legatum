@@ -586,6 +586,15 @@ impl Planner<'_> {
             {
                 250
             }
+            TechId::Writing | TechId::Irrigation
+                if self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && self.view().research.known.contains(&TechId::IronWorking)
+                    && !self.view().research.known.contains(&TechId::Mathematics)
+                    && self.has_reachable_enemy_city() =>
+            {
+                250
+            }
             TechId::Irrigation => d.irrigation_bias,
             TechId::Currency => {
                 if self.mongol_iron_push() {

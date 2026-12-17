@@ -421,7 +421,7 @@ impl<'a> Planner<'a> {
             return;
         }
         let mut have = self.own_siege().len() as i32;
-        if have >= 3 {
+        if have >= 5 {
             return;
         }
         let mut iron = self.siege_iron_spare();
