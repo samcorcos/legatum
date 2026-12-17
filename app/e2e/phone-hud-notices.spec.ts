@@ -416,10 +416,11 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     const save = page.getByTestId('save-notice');
     await expect(save).toBeVisible();
     await expect(save.getByRole('button', { name: 'Save to file' })).toBeVisible();
+    // The city tray has just slid away: the plate settles above the Next plaque once the shell has measured again.
+    await expect.poll(async () => apart(await box(save), await box(page.locator('.m-next')))).toBe(true);
     const sv = await box(save);
     expect(sv.height).toBeLessThanOrEqual(80);
     expect(apart(sv, await box(page.locator('.m-top')))).toBe(true);
-    expect(apart(sv, await box(page.locator('.m-next')))).toBe(true);
     expect(await smallestText(save)).toBeGreaterThanOrEqual(12);
     // One filled action at most: the notice's buttons are paper.
     await expect(page.locator('.m-notes .m-btn.pri')).toHaveCount(0);
