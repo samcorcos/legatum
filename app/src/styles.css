@@ -3595,6 +3595,8 @@ dialog.tech-modal::backdrop {
 }
 .rline-details {
   margin-top: 4px;
+  /* Scrolled into view when opened: bring the row's bottom padding along (#2184). */
+  scroll-margin-bottom: 10px;
   font-size: 12px;
   font-weight: 400;
   color: var(--muted);
