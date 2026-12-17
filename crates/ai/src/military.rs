@@ -4325,6 +4325,24 @@ impl Planner<'_> {
             .map(|(_, _, pos)| pos)
     }
 
+    /// Hard: how many other living teams are at War with `team` (public), at most 2.
+    pub(crate) fn other_fronts(&self, team: TeamId) -> i32 {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
+            return 0;
+        }
+        let v = self.view();
+        let mut teams: Vec<_> = v
+            .players
+            .iter()
+            .filter(|p| p.alive && p.team != v.team && p.team != team)
+            .filter(|p| v.teams_at_war(p.team, team))
+            .map(|p| p.team)
+            .collect();
+        teams.sort();
+        teams.dedup();
+        teams.len().min(2) as i32
+    }
+
     pub(crate) fn available_campaign(&mut self, against: TeamId) -> Option<Hex> {
         let army: Vec<_> = self
             .ctx
@@ -4498,6 +4516,11 @@ impl Planner<'_> {
                     .iter()
                     .find(|p| p.id == city.owner)?
                     .team;
+                // Gene `pile_on`: an empire already fighting other teams cannot hold every
+                // front, so its city is worth marching on at worse odds.
+                let piled = self.decisions.pile_on * self.other_fronts(team);
+                let winnable =
+                    winnable || (piled > 0 && force * 100 >= (threshold - piled) * t.their.max(1));
                 let leading = contained
                     || (leader > 0
                         && self.view().standings.iter().any(|s| {
@@ -4532,6 +4555,7 @@ impl Planner<'_> {
                 + self.byz_collapse_value(city)
                     + self.swarm_weakness_value(city)
                     + self.flower_wars_campaign_value(city)
+                    + 2 * piled
                     + 15 * self
                         .view()
                         .cities
