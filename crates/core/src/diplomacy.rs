@@ -610,7 +610,7 @@ impl DiplomacyState {
         let cut = breach.then_some((a, t));
         side_without(&self.relations, a, cut).contains(&t).then(|| {
             format!(
-                "You can't declare war on {} while you're both in the same Alliance. Leave that Alliance first.",
+                "You can't declare War on {} inside your Alliance: leave it first",
                 // `t` can be an ally's ally the declarer hasn't met.
                 empire_label_seen(state, self, &[a], t)
             )
@@ -627,7 +627,7 @@ impl DiplomacyState {
                 // them hasn't met stays unnamed (first-contact rule).
                 let seen = |t| empire_label_seen(state, self, &[a, b], t);
                 format!(
-                    "{} is at War with {}, and this Alliance would make them allies: end that War first",
+                    "{} is at War with {}: end that War before this Alliance",
                     capitalized(&seen(x)),
                     seen(y)
                 )
@@ -649,7 +649,7 @@ impl DiplomacyState {
             let r = self.relation(w.team, w.enemy)?;
             (effective < r.guarantee_until).then(|| {
                 format!(
-                    "{} would have to join the war on {}, but their peace is guaranteed through turn {}",
+                    "{} can't join the war on {}: their Peace holds through turn {}",
                     capitalized(&empire_label_seen(state, self, viewers, w.team)),
                     empire_label_seen(state, self, viewers, w.enemy),
                     r.guarantee_until - 1
@@ -949,7 +949,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             if r.state == RelationState::Alliance {
                 if !breach {
                     return Err(format!(
-                        "You are allied with {}: leave the Alliance first, or declare war on your ally as a betrayal",
+                        "You are allied with {}: leave the Alliance first, or betray it",
                         empire_label(state, other)
                     ));
                 }
@@ -1302,7 +1302,7 @@ fn validate_treaty_orders(
                     let next_gpt = gpt_committed.saturating_add(out_gpt);
                     if next_gpt > gpt_cap {
                         return Err(format!(
-                            "Your Gold-a-turn offers add up to {next_gpt} Gold a turn, more than your income of {gpt_cap} Gold a turn"
+                            "Your offers promise {next_gpt} Gold a turn; your income is {gpt_cap}"
                         ));
                     }
                 }
@@ -3129,7 +3129,7 @@ fn check_resource_terms_propose(
         });
         if !single_recipient_eligible {
             return Err(format!(
-                "No single empire on {} has revealed all resources and enough spare supply to accept this offer",
+                "No one empire on {} can supply all these resources",
                 empire_label(state, other)
             ));
         }
@@ -3496,10 +3496,9 @@ fn check_kind(r: &Relation, kind: TreatyKind) -> Result<(), String> {
         (TreatyKind::Alliance, RelationState::Peace) | (TreatyKind::Peace, RelationState::War) => {
             Ok(())
         }
-        (TreatyKind::Alliance, RelationState::War) => Err(
-            "You are at war with them, or an ally of yours is: make peace before an Alliance"
-                .into(),
-        ),
+        (TreatyKind::Alliance, RelationState::War) => {
+            Err("You or an ally are at War with them: make Peace first".into())
+        }
         (TreatyKind::Alliance, RelationState::Alliance) => {
             Err("You are already allied with them".into())
         }

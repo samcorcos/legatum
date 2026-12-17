@@ -2175,7 +2175,7 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
                         data::air_base_cap(&state.player(city.owner).techs)
                     )
                 } else {
-                    "No room for the new unit in or next to the city; move a unit out of the way first".into()
+                    "No room for the new unit: move a unit away from the city".into()
                 }
             }),
         ));
@@ -2406,14 +2406,13 @@ fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
 /// razed it): while it stands in another city, even one a rival captured, retake that city
 /// instead. An active or queued build in another city counts too.
 fn yam_relay_station_blocker(state: &GameState, city: &City) -> Option<String> {
-    if let Some((tile, holder)) =
+    if let Some((_, holder)) =
         crate::landmarks::site(state, city.owner, BuildingKind::YamRelayStation)
         && holder.is_none()
     {
-        return Some(format!(
-            "The Yam Relay Station still stands on unclaimed land at {},{}; reclaim its tile instead",
-            tile.q, tile.r
-        ));
+        return Some(
+            "The Yam Relay Station stands on unclaimed land: reclaim its tile instead".into(),
+        );
     }
     if let Some(hall) = crate::goals::hall_city(state, city.owner) {
         return Some(if hall.owner == city.owner {
@@ -2622,8 +2621,7 @@ pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -
                 data::air_base_cap(&state.player(city.owner).techs)
             )
         } else {
-            "No room for the new unit in or next to the city; move a unit out of the way first"
-                .into()
+            "No room for the new unit: move a unit away from the city".into()
         });
     }
     None

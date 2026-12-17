@@ -306,7 +306,7 @@ it('after the call the row reports full coverage and offers no redundant camp or
   const row = host.querySelector('[data-goal-action="CallTheWild"]')!;
   expect(row.querySelector('[data-testid="wild-progress"]')!.textContent).toBe('3 of 3 cities have a wild camp in their territory.');
   expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
-  expect(row.textContent).toContain('No city needs a wild camp');
+  expect(row.textContent).toContain('Every city already has a wild camp');
 });
 
 /** Select an Sparta unit by id and render its panel. */

@@ -18,7 +18,7 @@ import { pendingSpend, purchasePreviews, tilePurchasePreview } from './productio
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
 const relay: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: fromOffset(5, 4) };
-const spawnBlocker = 'No room for the new unit in or next to the city; move a unit out of the way first';
+const spawnBlocker = 'No room for the new unit: move a unit away from the city';
 const remote = () => new RemoteClient(0, 'P0', 'ws://unused/ws');
 
 function previews(client: GameClient, view: PlayerView, orders: Order[], errors: OrderError[] = []) {

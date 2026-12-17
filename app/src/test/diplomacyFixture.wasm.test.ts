@@ -62,7 +62,7 @@ it.skipIf(!available)('an accepted Alliance adds upkeep to income, and leaving e
   expect(leave).toMatchObject({ cost: breachCost, betrayal: true, blocked_reason: null });
   // Plain War on an ally is refused; the explicit betrayal is the way.
   const plain = v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && !a.order.breach)!;
-  expect(plain.blocked_reason).toMatch(/^You are allied with .+: leave the Alliance first, or declare war on your ally as a betrayal$/);
+  expect(plain.blocked_reason).toMatch(/^You are allied with .+: leave the Alliance first, or betray it$/);
   client.endTurn({ 0: [leave.order] });
   v = client.view(0);
   expect(v.diplomacy.relations[0].state).toBe('Peace');

@@ -200,7 +200,7 @@ it('an active Alliance shows its protected window; leaving early and war on the 
   const view = allied(12, [
     { order: { type: 'BreakTreaty', with: 1, agreement: 'Security' }, cost: 60, betrayal: true },
     { order: { type: 'DeclareWar', against: 1, breach: true }, cost: 60, betrayal: true },
-    { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0, blocked_reason: 'You are allied with Bo: leave the Alliance first, or declare war on your ally as a betrayal' },
+    { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0, blocked_reason: 'You are allied with Bo: leave the Alliance first, or betray it' },
   ]);
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));

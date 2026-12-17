@@ -807,9 +807,7 @@ fn closed_borders(view: &PlayerView, what: &str, at: Hex) -> String {
             .iter()
             .find(|p| p.id == owner)
             .map_or("A rival", |p| p.name.as_str());
-        return format!(
-            "{what}: {name} has closed the country (Sakoku): no foreign unit may enter its land at Peace"
-        );
+        return format!("{what}: {name} has closed the country to foreign units at Peace");
     }
     what.to_string()
 }

@@ -18,6 +18,7 @@ import {
   ENEMIES_IN_THE_WAY,
   groupLines,
   movementPaths,
+  plainOrderError,
   objectiveCloseLines,
   settlerSiteLines,
   upkeepText,
@@ -850,6 +851,13 @@ it('names a failed Settler by kind and place, never by its id, and pluralizes no
     .toBe('Order failed: Ranged attack by your Settler 1 tile E of Brasslock failed: no target');
 });
 
+it('words a refused build in about 12 words, the population gate shortest (#2131)', () => {
+  expect(plainOrderError('Bern cannot produce Field Cannon: Field Cannon needs population 4 (currently 2)')).toBe('Bern needs 4 population for Field Cannon (has 2).');
+  expect(plainOrderError('Queue item 2: Bern cannot produce Settler: Requires population 2 (currently 1)')).toBe('Bern needs 2 population for Settler (has 1).');
+  expect(plainOrderError("Thun cannot produce Castle: Build Upgrade Walls instead.")).toBe("Thun can't build Castle: build Upgrade Walls instead.");
+  expect(plainOrderError('War with Sparta starts next turn. You can attack then.')).toBe('War with Sparta starts next turn. You can attack then.');
+});
+
 it('reads a city that had to stop or skip a build as city news with what happens next, never "Order failed"', () => {
   const cities: ReportContext = { ...ctx, cityNamed: (name) => (name === 'Hymnal' ? { q: 4, r: 4 } : null) };
   const stopped = formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked' }, cities);
@@ -857,8 +865,8 @@ it('reads a city that had to stop or skip a build as city news with what happens
     text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production stays banked for the Settler. Choose a new build.' });
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Settler: Settler needs population 2 (currently 1)' }, cities).text)
     .toBe('Hymnal dropped Settler from its plan: it needs 2 population and the city has 1.');
-  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit in or next to the city; move a unit out of the way first; kept in queue' }, cities).text)
-    .toBe("Hymnal's queued Spearman is waiting: no room for the new unit in or next to the city. It stays in the queue and starts by itself once it can.");
+  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit: move a unit away from the city; kept in queue' }, cities).text)
+    .toBe("Hymnal's queued Spearman is waiting: no room for the new unit. It stays in the queue and starts by itself once it can.");
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue' }, cities).text)
     .toBe("Hymnal's queued Pikeman is waiting: no Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
 });

@@ -2123,12 +2123,17 @@ export function plainOrderError(message: string): string {
   const m = /^(?:Queue item \d+: )?(.+?) cannot produce (.+?): (.+)$/s.exec(message);
   if (!m) return message;
   const [, city, item, why] = m;
+  // The commonest refusal, said in the fewest words: "Bern needs 4 population for Field Cannon (has 2)."
+  const pop = POPULATION_GATE.exec(why);
+  if (pop) return `${city} needs ${pop[1]} population for ${item} (has ${pop[2]}).`;
   return `${city} can't build ${item}: ${plainBlocker(why)}.`;
 }
 
+const POPULATION_GATE = /^(?:\w[\w ]*? needs|Requires) population (\d+) \(currently (\d+)\)$/;
+
 /** Core's population gate, in plain words: "it needs 2 population and the city has 1". */
 const plainBlocker = (reason: string) => reason
-  .replace(/^(?:\w[\w ]*? needs|Requires) population (\d+) \(currently (\d+)\)$/, 'it needs $1 population and the city has $2')
+  .replace(POPULATION_GATE, 'it needs $1 population and the city has $2')
   .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
   .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
@@ -2148,7 +2153,7 @@ function cityProductionFailure(reason: string): { city: string; text: string } |
   if (skipped) {
     const [, city, item, why, kept] = skipped;
     return { city, text: kept
-      ? `${city}'s queued ${item} is waiting: ${plainBlocker(why).replace(/; move a unit out of the way first$/, '')}. It stays in the queue and starts by itself once it can.`
+      ? `${city}'s queued ${item} is waiting: ${plainBlocker(why).replace(/: move a unit away from the city$/, '')}. It stays in the queue and starts by itself once it can.`
       : `${city} dropped ${item} from its plan: ${plainBlocker(why)}.` };
   }
   return null;

@@ -104,7 +104,7 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
 pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
-            "{} is holding {} down and cannot shoot until Peace with {} or their elimination",
+            "{} is holding {} down: no shooting until Peace with {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
             crate::data::faction_name(state.player(from).faction)

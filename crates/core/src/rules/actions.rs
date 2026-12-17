@@ -52,7 +52,7 @@ pub fn swarm_blocker(state: &GameState, p: PlayerId) -> Option<String> {
     let spare = goals::spare_population(state, p);
     if spare < goals::AZTEC_NEW_FIRE_POPULATION {
         return Some(format!(
-            "The New Fire needs {} population to offer, and every city keeps 1; you can spare {spare}",
+            "The New Fire needs {} population; you can spare {spare} (each city keeps 1)",
             goals::AZTEC_NEW_FIRE_POPULATION
         ));
     }
@@ -201,9 +201,7 @@ pub fn wild_blocker(state: &GameState, p: PlayerId) -> Option<String> {
         return Some("Raising warbands needs a city to raise its camps in".into());
     }
     if crate::rules::barbarians::rite_plan(state, p).is_empty() {
-        return Some(
-            "No city needs a wild camp or has room for one: it needs a free tile of its territory, other than the city's own".into(),
-        );
+        return Some("Every city already has a wild camp or no free tile for one".into());
     }
     None
 }

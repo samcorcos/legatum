@@ -787,7 +787,7 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
     assert!(
         errs[0]
             .message
-            .contains("No city needs a wild camp or has room")
+            .contains("already has a wild camp or no free tile")
     );
     // Twice in one turn is flagged; another faction can't.
     let (fresh, _) = celts_game();

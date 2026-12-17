@@ -294,8 +294,10 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     const error = page.getByTestId('phone-error');
     // A production refusal as plainOrderError words it (the Settler at size 1 is the commonest), and war's
     // declared-this-turn refusal: the longest a phone player meets in a toast.
+    // A refusal is at most about 12 words (#2131): the population gate reads "Schaffhausen needs 2 population for Settler (has 1).".
     for (const [i, raw] of ['Schaffhausen cannot produce Settler: Settler needs population 2 (currently 1)',
-      'War with the Kingdom of the Zulus starts next turn. You can attack then.'].entries()) {
+      'War with the Kingdom of the Zulus starts next turn. You can attack then.',
+      'Every city already has a wild camp or no free tile for one'].entries()) {
       await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }), raw);
       await expect(error).toBeVisible();
       const text = error.locator('.m-note-text');
@@ -310,11 +312,16 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       expect(await uncovered(error.getByRole('button', { name: 'Dismiss' }))).toBe(true);
       await page.screenshot({ path: info.outputPath(`refusal-${i}-${size.width}.png`) });
     }
-    // The longest engine refusal (113 characters; shortening such strings is a follow-up): no line cap, but never cut.
+    await expect(error.locator('.m-note-text')).toHaveText('Every city already has a wild camp or no free tile for one');
+    // One of the longest engine refusals with long empire names (#2131 shortened them to about 12 words): it keeps the
+    // line cap, is never cut, and stays clear over the city tray and This turn.
     await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }),
-      "No city needs a wild camp or has room for one: it needs a free tile of its territory, other than the city's own");
+      "The Kingdom of the Zulus can't join the war on Switzerland Â· AI 2: their Peace holds through turn 140");
     const long = async (what: string) => {
-      await expect(error.locator('.m-note-text')).toContainText("other than the city's own");
+      await expect(error.locator('.m-note-text')).toContainText('their Peace holds through turn 140');
+      const text = error.locator('.m-note-text');
+      const lines = await text.evaluate((el) => Math.round((el.getBoundingClientRect().height - 14) / parseFloat(getComputedStyle(el).lineHeight)));
+      expect(lines, `${what}: lines`).toBeLessThanOrEqual(size.width < 360 ? 3 : 2);
       expect(await error.locator('.m-note-text').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 && getComputedStyle(el).whiteSpace === 'normal'), `${what}: never cut`).toBe(true);
       await expect(error).toBeInViewport({ ratio: 1 });
       for (const sel of ['.m-top', '.m-alarm', '.m-next', '.m-turn', '.m-tools > *', '.m-tray button']) {
@@ -323,12 +330,12 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       }
     };
     await long('command');
-    await page.screenshot({ path: info.outputPath(`refusal-113-command-${size.width}.png`) });
+    await page.screenshot({ path: info.outputPath(`refusal-long-command-${size.width}.png`) });
     await selectCapital(page);
     await expect(page.locator('.m-city-host > .m-tray')).toBeVisible();
     await expect.poll(async () => { const t = await page.locator('.m-city-host > .m-tray').boundingBox(); await page.waitForTimeout(120); const u = await page.locator('.m-city-host > .m-tray').boundingBox(); return t?.y === u?.y; }).toBe(true);
     await long('city tray');
-    await page.screenshot({ path: info.outputPath(`refusal-113-city-${size.width}.png`) });
+    await page.screenshot({ path: info.outputPath(`refusal-long-city-${size.width}.png`) });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
     // Over the This turn sheet with a city alarm up: the refusal stays under the top row and the alarm.
