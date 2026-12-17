@@ -568,7 +568,11 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::IronWorking)
                     && self.has_reachable_enemy_city() =>
             {
-                350
+                if d.rome_siege_prereq_push > 0 {
+                    350
+                } else {
+                    180
+                }
             }
             TechId::Engineering
                 if self.faction == Faction::Rome
@@ -576,7 +580,11 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
             {
-                250
+                if d.rome_siege_prereq_push > 0 {
+                    250
+                } else {
+                    120
+                }
             }
             TechId::Machinery
                 if self.faction == Faction::Rome
@@ -584,11 +592,16 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::Engineering)
                     && self.has_reachable_enemy_city() =>
             {
-                300
+                if d.rome_siege_prereq_push > 0 {
+                    300
+                } else {
+                    150
+                }
             }
             TechId::Writing | TechId::Irrigation
                 if self.faction == Faction::Rome
                     && self.hard_defense()
+                    && d.rome_siege_prereq_push > 0
                     && self.view().research.known.contains(&TechId::IronWorking)
                     && !self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
@@ -598,6 +611,7 @@ impl Planner<'_> {
             TechId::Masonry
                 if self.faction == Faction::Rome
                     && self.hard_defense()
+                    && d.rome_siege_prereq_push > 0
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && !self.view().research.known.contains(&TechId::Engineering)
                     && self.has_reachable_enemy_city() =>

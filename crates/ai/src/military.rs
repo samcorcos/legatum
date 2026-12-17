@@ -870,12 +870,12 @@ impl Planner<'_> {
                 })
                 .filter_map(|e| {
                     let f = self.melee_forecast(u, e.pos)?;
-                    let (min_win, max_loss) = if self.ctx.own_cities.len() < 4 {
-                        (60, 15)
+                    let min_win = if self.ctx.own_cities.len() < 4 {
+                        self.decisions.rome_barb_hunt_min_win.max(0) as u32
                     } else {
-                        (70, 15)
+                        70
                     };
-                    (f.win_chance >= min_win && f.loss_chance <= max_loss)
+                    (f.win_chance >= min_win && f.loss_chance <= 15)
                         .then_some((f.win_chance, e.pos))
                 })
                 .chain(
