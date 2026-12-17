@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { aircraftStatus, unitStatus } from '../armyStatus';
 import { useGame } from '../store';
 import { eraName, isNoGoldPlayer, itemName, unitClass, unitEraTier } from '../data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from '../orders';
@@ -23,10 +24,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     const order: Order = { type: 'UpgradeUnit', unit: u.id };
     const balance = spend.available(order);
     const check = upgradeCheck(u, view, balance.gold, balance.supply);
-    const status = pending?.type === 'UpgradeUnit' ? 'Upgrade queued' : pending ? 'Order queued'
-      : u.occupation_lock != null ? 'Locked' : u.standing_order === 'Heal' ? 'Healing'
-      : u.standing_order === 'AutoFire' ? 'Auto-fire' : u.standing_order === 'Sleep' || u.fortify > 0 ? 'Fortified'
-      : u.automation ? 'Automated' : u.goto ? 'Moving' : 'Idle';
+    const status = unitStatus(u, orders);
     return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: u.upgrade_held_back ? `${name(u.upgrade_held_back.to)} needs ${u.upgrade_held_back.need}` : undefined,
       offers: check ? [{ order, name: name(check.to), cost: check.cost, need: check.need,
         blocker: pending ? 'Cancel the queued order in the unit card first.' : check.blocker ?? (u.upgrade_cost === null ? 'Upgrade unavailable here.' : null) }] : [] };
@@ -35,7 +33,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     const pending = pendingAirOrder(orders, u.id);
     const balance = spend.available({ type: 'UpgradeAircraft', plane: u.id });
     return { id: u.id, air: true, name: name(u.kind), class: 'Air', era: unitEraTier(u.kind), hp: u.hp,
-      status: pending?.type === 'UpgradeAircraft' ? 'Upgrade queued' : pending ? 'Order queued' : 'At base',
+      status: aircraftStatus(u, orders),
       offers: (u.upgrade_options ?? []).map((option) => {
         const need = unitNeed(option.to);
         const spare = need && need !== unitNeed(u.kind) ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;

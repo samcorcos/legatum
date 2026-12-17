@@ -356,7 +356,7 @@ Used by `rules/battle.rs::ranged_target`, the melee step classification in
 attack on this city tile damage" for AI scoring. Client display uses `app/src/combat.ts::cityTileDefender`; WASM behavior checks in `app/src/test/cityStrike.wasm.test.ts`. UI: the forecast headline says "The city absorbs
 damage first. The hit that empties its health carries on to the garrison with the part of its damage the city did not absorb; later hits strike the garrison in full" (`app/src/ui/forecastWarnings.ts::garrisonHeadline`),
 the win line says what a win does (`forecastWinLabel`), and the Guide's combat entry explains it.
-Split counterattack and overflow in the UI (`app/src/ui/ForecastCard.tsx::forecastModel`): with
+Split counterattack and overflow in the UI (`app/src/forecastModel.ts::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
 attack, so you share the counterattack. You lose 7 health, not 21." (or "You lose N health to it." when the pooled share is not smaller) and counts the share in HP, loss and risk.
 A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
@@ -430,7 +430,7 @@ an invalid path through it (`crates/ai/src/scripted.rs::unit_order`,
 
 **Capture**: a melee unit dropping an ungarrisoned city to 0 HP captures it, as does a melee unit
 that destroys the garrison of a city already at 0 HP (above); ranged alone cannot. Capture halves
-the city's population, rounded down (min 1; rules 31, designer 2026-11-13; a city coming home to its founder keeps it all), clears production, loses capital status, starts 6 turns of zero
+the city's population, rounded down (min 1; rules 31, designer 2026-11-13; a city coming home to its founder keeps it all; a melee attack's forecast on a city you founded says "If you take it, X keeps its full population (you founded it)." in gilt, or folds it into the capture line ("X is captured this turn, with its full population.") when the pooled assault takes it this turn; the report reads "You retook X from Y with its full population" and the moment card "Retaken from Y", `forecastWarnings.ts::homecomingLine`, `format.ts` `CityCaptured`, #2105), clears production, loses capital status, starts 6 turns of zero
 output. Celts is the exception: capture sacks and burns the city (**unless it is an original capital — rules 160, #2044 — or the Celtic captor founded it: a city you founded comes home intact when you retake it, and any original capital is kept through the ordinary capture path with no sack Gold, no camp and no `CityRazed`; designer, 2026-11-14, Celts game turn 156: "if i take back my own city it shouldn't be razed". Any other city founded by someone else, a teammate included, is still sacked.** `battle.rs::capture_city` checks `!c.original_capital && c.founder != captor`; `forecast.rs` shows no `sack_gold` for either; `CityView::founder` is public and the AI's `sack_gold_value`/`Planner::sacks_city` value such captures as kept cities), releases its owned tiles, and transfers
 **60 Gold per population of the city, nothing else** to the Celts (`economy::SACK_GOLD_PER_POPULATION`,
 `economy::celts_sack_gold(population)`; the victim's treasury is not touched; designer, 2026-11-03: "simplify the gold
@@ -439,7 +439,7 @@ capture... that explanation in the rules is too complicated"), and raises a warb
 nearest (`barbarians::raise_sack_camp`). A sack takes no technology (the 2026-10-23 steal was removed 2026-11-03: it
 fired in 0 of 2 sacks in the designer's 8.9.25 game and 12% of AI Celtic sacks). The 60 Gold value doubles the previous fixed sack payout (designer review, 2026-11-06).
 `CityRazed` carries `sack_gold` and `camp`, both public: `forecast.rs::forecast_attack_mode` shows the exact amount
-(`ForecastCard`: "Sack: +N Gold (60 per population)"), and `event_visibility.rs` no longer strips `sack_gold` (the
+(`BattleForecast::sack_gold`, `Some(0)` with `CeltsSack` off; `app/src/forecastModel.ts` turns it into the win line "You will sack X" and the phone strip's "The city burns: +N Gold.", and drops the occupation-lock warning, since a burnt city keeps no garrison), and `event_visibility.rs` no longer strips `sack_gold` (the
 ordered Raze's 10 per population is public math too); there is no optional sack order. Capture through a garrison uses the same path, so the sack, Swiss bounty and resistance all apply unchanged. A
 Sparta capture fully heals its melee infantry (`UnitClass::Melee`) within two hexes (`crates/core/src/rules/battle.rs::capture_city`).
 

@@ -538,6 +538,13 @@ describe('one decision at a time', () => {
     expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
     const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
     expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    // The phone previews the tile first: on the advised tile, the last step is the aim tray's button, named as it is.
+    const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
+    expect(previewed).toMatchObject({ current: 3 });
+    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Queue.', target: { kind: 'control', name: 'buyConfirm' } });
+    const elsewhere = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' }, placePreview: millHex }, seen, []);
+    expect(elsewhere).toMatchObject({ current: 2 });
+    expect(elsewhere?.steps).toHaveLength(3);
     const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);
@@ -604,6 +611,25 @@ describe('one decision at a time', () => {
     expect(lastStep(move, false)?.instruction).toBe('Right-click Karakorum. On a trackpad, click with two fingers.');
     expect(lastStep(shot, true)?.instruction).toBe('Tap Karakorum.');
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
+  });
+
+  it("once the shell's forecast strip is open on the step's target, the last step rings its button", async () => {
+    const { view, unit, plan, ctx } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const to = neighbors(unit.pos)[0];
+    view.units.push({ ...unit, id: 9999, kind: 'Horseman', owner: rival.id, pos: to });
+    const advise = (order: Order, stripAim: AdvisorContext['stripAim']) =>
+      advisorSuggestion({ ...ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]), touch: true, shell: true, phone: true, stripAim }, ['welcome', 'autoExplore'], []);
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    const charge: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const open = { unit: unit.id, target: to };
+    const ranged = advise(shot, open)!;
+    expect(ranged.current).toBe(2);
+    expect(ranged.steps[2]).toEqual({ instruction: 'Tap Ranged Attack, or tap the Horseman again.', target: { kind: 'control', name: 'stripOrder' } });
+    expect(advise(charge, open)!.steps.at(-1)).toEqual({ instruction: 'Tap Attack, or tap the Horseman again.', target: { kind: 'control', name: 'stripOrder' } });
+    // Open on another tile, or not open: the usual steps.
+    expect(advise(shot, { unit: unit.id, target: unit.pos })!.steps.at(-1)?.instruction).toBe('Tap the Horseman.');
+    expect(advise(charge, null)!.steps.at(-1)?.instruction).toBe('Tap the Horseman, then tap it again.');
   });
 
   it('says the exact outcome of an attack, never a chance', async () => {

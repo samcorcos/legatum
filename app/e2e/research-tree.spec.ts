@@ -116,12 +116,12 @@ for (const size of SIZES) {
     if (size.width >= 1000) {
       await node('Engineering').hover();
       await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
-      await expect(page.getByTestId('tree-status')).toContainText(/Click to switch to Engineering \(\d+ technologies\) \(Turn \d+\)/);
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to switch to Engineering \(\d+ technologies\) \(done turn \d+\)/);
       expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
       await shot(page, size, '04a-hover-preview', true);
       const addBtn = tree.locator('[data-tech-add="Engineering"]');
       await addBtn.hover();
-      await expect(page.getByTestId('tree-status')).toContainText(/Click to add \d+ technologies to queue \(Turn \d+\)/);
+      await expect(page.getByTestId('tree-status')).toContainText(/Click to add \d+ technologies to queue \(done turn \d+\)/);
       await shot(page, size, '04a2-hover-add-queue', true);
     }
     // One era ahead: Shift+click (or + button) appends the whole path behind the current queue.

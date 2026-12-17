@@ -3,7 +3,7 @@
 // same row's second line; the queue itself is on the city page), and a sideways strip of build cards, the advisor's
 // pick first. A card opens its build detail in the same tray; the
 // quiet City link opens the city page. While a tile is being chosen on the map (a wonder's site, a tile to buy) the tray
-// steps back to one aiming line.
+// steps back to the short aim tray (trays/TileAim.tsx).
 import { useEffect, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
@@ -21,6 +21,7 @@ import { LineIcon } from '../kit/lineIcons';
 import { BuildDetail } from './BuildDetail';
 import { buildCards, cityNow, cityStats, itemLabel, type BuildCard } from './cityCards';
 import { pictureArt, pictureIcon } from './itemPicture';
+import { TileAim } from './TileAim';
 import { useCityOrders, type CityOrders } from './useCityOrders';
 import { CityPage } from '../pages/CityPage';
 import './city.css';
@@ -140,27 +141,6 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   );
 }
 
-/** Choosing a tile on the map: the tray is one aiming line with Cancel (the map prices the tiles; a tap there orders). */
-function CityAim({ city, view }: { city: CityView; view: PlayerView }) {
-  const place = useGame((s) => s.place)!;
-  const faction = view.players.find((p) => p.id === city.owner)?.faction;
-  useEffect(() => {
-    const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); useGame.getState().set({ place: null }); } };
-    window.addEventListener('keydown', cancel, true);
-    return () => window.removeEventListener('keydown', cancel, true);
-  }, []);
-  const name = place.building ? itemName({ kind: 'Building', building: place.building }, faction) : null;
-  const verb = place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build';
-  return (
-    <section className="m-fl m-tray" data-testid="city-placement" aria-label={name ? `Choose a tile for ${name}` : 'Choose a tile to buy'}>
-      <div className="m-aim">
-        <p>{name ? `Tap a marked tile for ${name}` : `Tap a priced tile to buy it`}<small>{name ? `${verb} in ${city.name}` : `For ${city.name} · ${view.economy.gold} Gold`}</small></p>
-        <button type="button" className="m-btn" data-testid="city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel</button>
-      </div>
-    </section>
-  );
-}
-
 /**
  * The bottom surface for your own city: its tray, a build's detail or the city page, or the aiming line while a tile is
  * chosen. An advisor step that names a control only the page has (Automate, Buy a tile) opens the page.
@@ -188,7 +168,7 @@ export function CitySurface({ city, view }: { city: CityView; view: PlayerView }
     ?? cards.find((c) => (c.item.kind === 'Improvement' && detail.startsWith(`i:${c.item.improvement}:`)) || (c.item.kind === 'Wonder' && detail.startsWith(`w:${c.item.building}:`))) : undefined;
   return (
     <div ref={setHost} className="m-city-host" data-advisor-expand="">
-      {placing ? <CityAim city={city} view={view} />
+      {placing ? <TileAim city={city} view={view} />
         : page ? <CityPage city={city} view={view} act={act} onClose={() => setPage(null)} onDetail={(key) => { setPage(null); setDetail(key); }} />
         : card ? <BuildDetail key={card.key} card={card} city={city} view={view} act={act} onBack={() => setDetail(null)} />
         : <CityTray city={city} view={view} act={act} onDetail={setDetail} onPage={() => setPage('player')} />}

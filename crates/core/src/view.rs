@@ -398,8 +398,9 @@ pub struct UnitView {
     /// binary A/B choices available via `Order::PromoteUnit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promotion_choices: Option<[VeteranPerk; 2]>,
-    /// Own units only: the civ this unit is locked in its city against, until Peace with it
-    /// (`rules::occupation::lock`).
+    /// The civ this unit is locked in its city against, until Peace with it
+    /// (`rules::occupation::lock`). Filled for every unit the viewer sees (2104): the lock follows
+    /// from public facts, the city's previous owner and the war.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupation_lock: Option<PlayerId>,
     /// Gold to upgrade now, if possible (own units in own territory with the tech).
@@ -2492,7 +2493,13 @@ pub fn player_view_cached(
                 || is_visible(u.pos)
                 || visibility::attack_revealed_to(state, team, u)
         })
-        .map(|u| unit_view(state, me, u, supply.as_ref(), disband_saves))
+        .map(|u| {
+            let mut v = unit_view(state, me, u, supply.as_ref(), disband_saves);
+            if state.team_of(u.owner) != team && !is_visible(u.pos) {
+                v.occupation_lock = None;
+            }
+            v
+        })
         .collect();
 
     // Territory of the viewer's own cities, in map order, gathered in one pass.
@@ -3172,9 +3179,9 @@ fn unit_view(
         } else {
             None
         },
-        occupation_lock: own
-            .then(|| crate::rules::occupation::lock(state, u).map(|(_, from)| from))
-            .flatten(),
+        // Public facts (the city's previous owner and the war), so every unit in the view carries
+        // it; `player_view` clears it on a unit seen only by its attack, off the viewer's sight.
+        occupation_lock: crate::rules::occupation::lock(state, u).map(|(_, from)| from),
         sight: own.then(|| {
             data::UNIT_SIGHT
                 + i32::from(

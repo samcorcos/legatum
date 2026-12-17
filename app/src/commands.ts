@@ -1,7 +1,7 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
-import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedNow } from './diplomacy';
+import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
@@ -61,6 +61,12 @@ export { emptyCampAt, rangedEnemyAt } from './rangedTargets';
 export function promptWar(team: TeamId, unit: number | null = null, target: Hex | null = null, ranged = false, air = false) {
   const view = seatView();
   if (!view) return;
+  // War on them is already queued (on an ally it starts next turn): never ask to declare it a second time (#2099).
+  if (warQueuedLater(view, st().orders[st().seat] ?? [], team)) {
+    st().set({ error: `War with ${empireTitle(view, team)} starts next turn. You can attack then.` });
+    feel.invalid();
+    return;
+  }
   st().setMode('normal');
   st().set({ warPrompt: { seat: st().seat, view, unit, target, team, ranged, air } });
 }
@@ -174,9 +180,12 @@ function lockedRangedRefusal(u: UnitView): boolean {
 }
 
 /** The route planner's "sure to clear its tile" test, from this client's attack forecast (issue 892). */
-export function routeClears(view: PlayerView) {
+export function routeClears(view: PlayerView, pendingWars: readonly TeamId[] = []) {
   const client = st().client;
-  return client ? suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee')) : undefined;
+  // `pendingWars`: this turn's surprise wars (`queuedWarTeams`, #2099), so a sure kill on their units clears the way too.
+  return client ? suresToClear(view, (unit, at) => pendingWars.length > 0
+    ? client.forecast(view.me, unit, at, 'Melee', undefined, [...pendingWars])
+    : client.forecast(view.me, unit, at, 'Melee')) : undefined;
 }
 
 export function moveSelected(to: Hex, waypoint = false) {
@@ -188,7 +197,8 @@ export function moveSelected(to: Hex, waypoint = false) {
   }
   const view = seatView()!;
   // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
-  if (shootsOnTap(view, u, to, st().mode)) {
+  // A War declared this turn opens before the shots land (#2099), so its targets count.
+  if (shootsOnTap(withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? [])), u, to, st().mode)) {
     rangedSelected(to);
     return;
   }

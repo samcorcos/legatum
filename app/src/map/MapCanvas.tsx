@@ -44,7 +44,9 @@ import { civilianCaptureRace, occupationSelectionNotice, reinforcementNote } fro
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { Icon } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
-import { PeaceHint } from '../ui/PeaceHint';
+import { PeaceHint, peaceHintText } from '../ui/PeaceHint';
+import { defenderAt } from '../combat';
+import { possessiveName } from '../offerStatus';
 import { empireTitle, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { mapPlayerColor } from './style';
@@ -68,7 +70,7 @@ import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
-import { atWar, relationWith } from '../diplomacy';
+import { atWar, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 
 import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
@@ -81,6 +83,8 @@ import { notifyMapCamera, registerMapCamera } from './camera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
+import { strikeTags, unitTags, warForecast, type DrawnTag } from './targetTags';
+import { useForecastAim } from './forecastAim';
 
 /** Whether a field the draw loop reads changed between two renders (by identity; the effects flag by value). */
 const NO_PINGS: PingMark[] = [];
@@ -372,7 +376,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (holdTimer.current) clearTimeout(holdTimer.current);
   }, [seat, view?.turn, busy]);
   useEffect(() => {
-    const outside = (e: PointerEvent) => { if (!wrapRef.current?.contains(e.target as Node)) clearTouch(); };
+    // The phone shell's forecast strip and its breakdown stand outside the map but belong to the aimed attack.
+    const outside = (e: PointerEvent) => { if (!wrapRef.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-map-aim]')) clearTouch(); };
     const stop = () => {
       if (holdTimer.current) clearTimeout(holdTimer.current);
       gesture.current = emptyGesture();
@@ -406,8 +411,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A unit that fights only at range previews a shot at an enemy it can hit (commands.moveSelected shoots there), so the
   // preview, the forecast and the cursor read as in ranged mode without entering it.
   const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
-  const aim: typeof mode = view && ownSel && shotTarget && shootsOnTap(view, ownSel, shotTarget, mode) ? 'ranged' : mode;
-  const intent = view && hover && !pingMode ? pointerIntent(view, ownSel, hover.hex, aim) : 'none';
+  // A War declared this turn opens before the attacks resolve (#2099): hovering its target is an attack with a forecast, not a Peace hint,
+  // and a unit that fights only at range shoots it (the shot is tested on the war view too).
+  const queuedWars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
+  const warView = useMemo(() => (view ? withQueuedWars(view, queuedWars) : view), [view, queuedWars]);
+  const aim: typeof mode = warView && ownSel && shotTarget && shootsOnTap(warView, ownSel, shotTarget, mode) ? 'ranged' : mode;
+  const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
   const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
   // Holding Shift plans the next waypoint: the preview and the reach start from the end of the queued route.
@@ -444,42 +453,43 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     return ids;
   }, [view, orders, orderErrors]);
+  // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
-    if (!view || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (!warView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
     if (waypointBase?.length) {
       const end = waypointBase[waypointBase.length - 1];
       const others = (orders ?? []).filter((o) => !('unit' in o && o.unit === ownSel.id));
-      const leg = hexEq(end, previewTarget) ? [] : previewPath(view, end, previewTarget, others, ownSel.id, { clears: routeClears(view) });
+      const leg = hexEq(end, previewTarget) ? [] : previewPath(warView, end, previewTarget, others, ownSel.id, { clears: routeClears(warView, queuedWars) });
       if (leg) {
         const p = joinRoute(ownSel.pos, waypointBase, leg);
         if (p.length) {
           // The exact route keeps the normal route's warnings: a blocked unit waits, so they matter most here.
           const to = p[p.length - 1];
-          const { risk, danger, crossed } = previewRoute(view, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view), exact: p });
-          const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, to, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
+          const { risk, danger, crossed } = previewRoute(warView, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars), exact: p });
+          const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
+          return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, to, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
         }
       }
     }
-    const { path: p, risk, danger, crossed } = previewRoute(view, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
+    const { path: p, risk, danger, crossed } = previewRoute(warView, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars) });
     if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     // Friends the route passes through are never where a turn ends (core `path::hop`).
-    const steps = planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
-    return { steps, unreachable: null, risk, warning: [routeCityFireText(view, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(view, ownSel, previewTarget, steps.length), risk && routeRiskText(view, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
-  }, [view, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
+    const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
+  }, [warView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
    * plans no preview route, so the arrival is planned here (#1647). Cleared whenever the unit, orders or view change. */
-  const reinforceTurns = useMemo(() => new Map<string, number | null>(), [view, ownSel, orders]);
+  const reinforceTurns = useMemo(() => new Map<string, number | null>(), [warView, ownSel, orders]);
   const routeTurnsTo = (h: Hex): number | null => {
     const known = reachTurnsAt(h);
     if (known !== undefined) return known;
-    if (!view || !ownSel) return null;
+    if (!warView || !ownSel) return null;
     const key = `${h.q},${h.r}`;
     if (!reinforceTurns.has(key)) {
-      const { path: p, crossed } = previewRoute(view, ownSel.pos, h, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(view) });
-      reinforceTurns.set(key, p ? (planTurns(view, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (x) => !!crossed?.some((c) => hexEq(c, x)), ownSel).at(-1)?.turn ?? 1) : null);
+      const { path: p, crossed } = previewRoute(warView, ownSel.pos, h, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars) });
+      reinforceTurns.set(key, p ? (planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (x) => !!crossed?.some((c) => hexEq(c, x)), ownSel).at(-1)?.turn ?? 1) : null);
     }
     return reinforceTurns.get(key)!;
   };
@@ -499,16 +509,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     && view.tiles[tileIndex(previewTarget, view.width, view.height)]?.explored
     ? foundCityBlocker(view, previewTarget) : null;
 
-  const pathAttack = !!(view && previewTarget && ownSel?.military && enemyAt(view, previewTarget));
+  const pathAttack = !!(warView && previewTarget && ownSel?.military && enemyAt(warView, previewTarget));
   /** Ranged targeting: a unit or city of a team at Peace in range, with no War queued on them yet. */
   const rangedPeaceAt = (v: PlayerView, h: Hex) => {
     if (!ownSel || distance(ownSel.pos, h) > ownSel.range || rangedEnemyAt(v, h)) return null;
     const peace = peacefulRangedAt(v, h);
     return peace && !warQueuedNow(v, orders, peace.team) ? peace : null;
   };
-  const previewPeace = view && activePreview && ownSel?.military
-    ? aim !== 'ranged' ? peacefulAt(view, activePreview.target)
-      : rangedPeaceAt(view, activePreview.target)
+  const previewPeace = warView && activePreview && ownSel?.military
+    ? aim !== 'ranged' ? peacefulAt(warView, activePreview.target)
+      : rangedPeaceAt(warView, activePreview.target)
     : null;
 
   const pendingLines = useMemo(() => {
@@ -638,7 +648,20 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
-  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick);
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick);
+  // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
+  // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
+  const shellMap = mobileShellOn();
+  const airPick = useGame((s) => s.air);
+  const targetTags = useMemo((): DrawnTag[] | null => {
+    if (!shellMap || !client || !view || pingMode || view.finished) return null;
+    // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
+    const w = warForecast(client, view, orders ?? []);
+    const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast)
+      : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast) : [];
+    return tags.length ? tags : null;
+  }, [shellMap, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shellForecast = shellMap && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
     ? reinforcementAt(touchInfo.hex, true) : undefined;
@@ -667,6 +690,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     improveOverlay,
     placeOverlay,
     airOverlay,
+    targetTags,
     goalPreview,
     hover,
     hoverSelect: false,
@@ -685,7 +709,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -702,6 +726,24 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
+
+  // The shell's chrome over the map, measured when target tags appear (and on a resize): tags keep out from under it.
+  const tagKeepOut = useRef<{ left: number; top: number; right: number; bottom: number }[]>([]);
+  useEffect(() => {
+    if (!targetTags) { tagKeepOut.current = []; return; }
+    const measure = () => {
+      const canvas = canvasRef.current, game = canvas?.closest('.game');
+      if (!canvas || !game) return;
+      const r = canvas.getBoundingClientRect();
+      const stats = [...game.querySelectorAll('.m-extras .stat')].map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
+        .map((b) => ({ left: b.left - r.left, right: b.right - r.left, top: b.top - r.top, bottom: b.bottom - r.top }));
+      tagKeepOut.current = [...hudObstacles(canvas, game).map((b) => ({ left: b.left + 6, right: b.right - 6, top: b.top + 6, bottom: b.bottom - 6 })), ...stats];
+      dirty.current = true;
+    };
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure); };
+  }, [targetTags]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   useEffect(() => {
@@ -862,12 +904,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const world = hexToPixel(touchInfo.hex, HEX_SIZE);
     const frameId = requestAnimationFrame(() => {
       const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
-      if (!canvas || !game || !card) return;
-      const r = canvas.getBoundingClientRect(), b = card.getBoundingClientRect();
+      // The phone shell shows an aimed attack on its forecast strip, not this card: the strip is among the HUD's obstacles.
+      if (!canvas || !game || (!card && !mobileShellOn())) return;
+      const r = canvas.getBoundingClientRect(), b = card?.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const start = { ...cam.current };
       const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
-      const obstacles = [...hudObstacles(canvas, game), { left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }];
+      const obstacles = [...hudObstacles(canvas, game), ...(b ? [{ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }] : [])];
       const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
       if (!visible) return;
       const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
@@ -959,6 +1002,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       /** Planned air orders as last drawn: the strike, recon and rebase lines from each base, and each wing's badge. */
       get airOrders() { const f = frame.current; return { lines: f.pendingLines.filter((l) => l.air).map((l) => ({ from: l.from, to: l.to, air: l.air })), wings: Object.fromEntries(f.wingMarks) }; },
       get air() { const a = frame.current.airOverlay; return a ? { center: a.center, rings: a.rings.map((r) => [r.radius, r.label]), pick: a.pickKind, candidates: a.candidates } : null; },
+      /** The phone shell's target tags as last built (map/targetTags.ts): each target's hex, text and tone, or null. */
+      get targetTags() { return frame.current.targetTags; },
       camera: cam.current,
       redraw: () => (dirty.current = true),
       /** Dev switch for the territory border look (`current`, `a`, `b`, `c`); also `?borders=` in the URL. */
@@ -1025,7 +1070,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome';
+    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it.
+    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
@@ -1330,6 +1376,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         improve: f.improveOverlay,
         place: f.placeOverlay,
         air: f.airOverlay,
+        targetTags: f.targetTags,
+        tagKeepOut: f.targetTags ? tagKeepOut.current : undefined,
         unitPos,
         unitShift,
         unitMotion,
@@ -1596,7 +1644,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     const tap = { point, time: performance.now() };
-    if (!context && isDoubleTap(lastTap.current, tap)) {
+    // While a tile is being placed or bought, a second tap on the tile confirms it (tilePickers.ts): it never zooms.
+    if (!context && !s.place && isDoubleTap(lastTap.current, tap)) {
       zoomAt(point.x, point.y, 1.5);
       clearTouch();
       lastTap.current = null;
@@ -1706,8 +1755,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     else moveSelected(targetAtScreen(p.x, p.y));
   };
 
+  const lastPinchWheel = useRef(-Infinity);
   const onWheel = (e: React.WheelEvent) => {
     const p = local(e);
+    if (e.ctrlKey) lastPinchWheel.current = performance.now();
     // Trackpad pinch arrives as ctrl+wheel with small deltas; mouse wheels as larger steps.
     const k = e.ctrlKey ? 0.012 : 0.0018;
     // Pixel-mode wheel events (trackpad two-finger scroll and pinch) arrive at 60–120 Hz and must
@@ -1738,7 +1789,26 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const c = canvasRef.current!;
     const prevent = (e: WheelEvent) => e.preventDefault();
     c.addEventListener('wheel', prevent, { passive: false });
-    return () => c.removeEventListener('wheel', prevent);
+    // Safari sends a trackpad pinch as gesture events, not ctrl+wheel; the page guard stops them zooming the page
+    // (platform/pageZoom.ts, #2101), so the map zooms from them here. A touch pinch is already the pointer gesture's.
+    let lastScale = 1;
+    const start = (e: Event) => { lastScale = (e as Event & { scale?: number }).scale ?? 1; };
+    const change = (e: Event) => {
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      if (!g.scale || g.clientX === undefined || g.clientY === undefined || gesture.current.contacts.length >= 2) return;
+      // A Safari that also sends the pinch as ctrl+wheel is zoomed by onWheel already.
+      if (performance.now() - lastPinchWheel.current < 250) { lastScale = g.scale; return; }
+      const p = local({ clientX: g.clientX, clientY: g.clientY });
+      zoomAt(p.x, p.y, g.scale / lastScale);
+      lastScale = g.scale;
+    };
+    c.addEventListener('gesturestart', start);
+    c.addEventListener('gesturechange', change);
+    return () => {
+      c.removeEventListener('wheel', prevent);
+      c.removeEventListener('gesturestart', start);
+      c.removeEventListener('gesturechange', change);
+    };
   }, []);
 
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
@@ -1753,8 +1823,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const c = cam.current;
     return { x: (p.x - c.x) * c.zoom + size.current.w / 2, y: (p.y - c.y) * c.zoom + size.current.h / 2 };
   };
-  const peaceHere = !hover || !view ? null : intent === 'peaceful' ? peacefulAt(view, hover.hex)
-    : mode === 'ranged' && ownSel?.military ? rangedPeaceAt(view, hover.hex) : null;
+  const peaceHere = !hover || !warView ? null : intent === 'peaceful' ? peacefulAt(warView, hover.hex)
+    : mode === 'ranged' && ownSel?.military ? rangedPeaceAt(warView, hover.hex) : null;
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const at = toScreen(hover.hex);
     const r = HEX_SIZE * cam.current.zoom;
@@ -1770,6 +1840,26 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } : undefined;
     return { x: at.x, y: at.y, r, avoid, banners: banners.current.map(rect), unit, route };
   })() : null;
+
+  // The phone shell's forecast strip (mobile/trays/ForecastStrip.tsx) shows the aimed attack instead of this tile card:
+  // publish it, with the same order a second tap on the target gives.
+  const aimConfirm = useRef<() => void>(() => {});
+  aimConfirm.current = () => { if (activePreview) confirmOrder(activePreview); };
+  const aimCancel = useRef<() => void>(() => {});
+  aimCancel.current = () => clearTouch();
+  useEffect(() => {
+    if (!shellForecast || !activePreview || !forecast || !ownSel) {
+      if (useForecastAim.getState().aim) useForecastAim.setState({ aim: null });
+      return;
+    }
+    useForecastAim.setState({ aim: {
+      target: activePreview.target, unit: ownSel, forecast, ranged: forecast.ranged, assault, combined, partners, view: attackView ?? null,
+      reachTurns: reachTurnsAt(activePreview.target), doomed: previewDoomed, shot: shotForecast ?? null, blocked: blockedShot || null,
+      routeWarning: aim !== 'ranged' ? routeWarningAt(activePreview.target) ?? null : null, bowNote: shotWhy ?? null,
+      confirm: () => aimConfirm.current(), cancel: () => aimCancel.current(),
+    } });
+  }, [shellForecast, activePreview, forecast, ownSel, assault, combined, partners, attackView, previewDoomed, shotForecast, blockedShot, shotWhy, pathInfo, aim]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => useForecastAim.setState({ aim: null }), []);
 
   // Keep the action outside the phone forecast's scrolling text. A later-turn attack only confirms an order;
   // a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
@@ -1813,7 +1903,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         }} />;
         return phone ? lensEl : <Minimap lenses={lensEl} />;
       })()}
-      {touchInfo && view && (
+      {touchInfo && view && !shellForecast && (
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
           <div className={phoneForecast ? "phone-forecast-body" : "touch-card-content"}>
           <div className="map-touch-head">
@@ -1826,6 +1916,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
               if (aim === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
               // No attack this turn (a later-turn attack, or a unit city fire destroys first): the title promises none (#1632).
               if (pathAttack && !previewPeace && (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1)) return `Move toward ${target ?? place ?? 'here'}`;
+              // A War that starts next turn (on an ally) allows no attack now: the title names the unit, not an attack.
+              if (previewPeace && warQueuedLater(view, orders ?? [], previewPeace.team)) {
+                const d = defenderAt(view, touchInfo.hex);
+                return d.unit && (!d.city || d.unit.military) ? `${possessiveName(empireTitle(view, previewPeace.team))} ${d.name}` : d.name;
+              }
               if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
               return place ? `Move to ${place}` : 'Move here';
             })()}</b>
@@ -1836,12 +1931,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
           }}>Preview move to this site</button></div>}
           {activePreview && previewPeace && <>
-            <p className="peace-hint-text">{relationWith(view, previewPeace.team)?.state === 'Alliance' ? <><b>Allied with {empireTitle(view, previewPeace.team)}.</b> Declaring War on an ally is a betrayal.</> : <><b>At Peace with {empireTitle(view, previewPeace.team)}.</b> Declare War to attack.</>}</p>
-            <button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button>
+            <p className="peace-hint-text">{peaceHintText(empireTitle(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
+            {!warQueuedLater(view, orders ?? [], previewPeace.team) && <button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button>}
           </>}
           {activePreview && !previewPeace && <>
             {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
+            {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
             {aim !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
             {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
             {/* A unit the city fire destroys before anyone moves gets no path promise (the warning above says why). */}
@@ -1853,7 +1948,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             {!phoneForecast && confirmButton}
             {!blockedShot && !previewDoomed && <p className="muted">{lastPointerType.current === 'mouse' ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
           </>}
-          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
+          {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
           {!activePreview && combined && <CombinedForecastCard combined={combined} view={view} />}
           {!inspectedSite && (() => {
             const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
@@ -1879,12 +1974,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           {phoneForecast && confirmButton}
         </section>
       )}
-      {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} />}
+      {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
       {!touchInfo && forecast && hover && ownSel && view && (
-        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
+        <ForecastCard forecast={forecast} anchor={cardAnchor!} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
       )}
       {!touchInfo && !forecast && airForecast && airShot && hover && view && (
-        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={view} unit={airShot.unit} target={hover.hex} combined={combined} />
+        <ForecastCard forecast={airForecast} anchor={cardAnchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
       )}
       {!touchInfo && !forecast && !airForecast && !peaceHere && combined && hover && view && !gesture.current.contacts.length && (
         <CombinedForecastCard combined={combined} anchor={cardAnchor!} view={view} />

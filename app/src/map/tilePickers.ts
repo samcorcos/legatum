@@ -8,12 +8,15 @@ import { useGame } from '../store';
 import { hexEq } from '../hex';
 import { itemName, theName, tileRingPercent } from '../data';
 import { yieldsText } from '../cityProgress';
-import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
+import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
+import { mobileShellOn } from '../mobile/flag';
+import { queuedWarTeams } from '../diplomacy';
 import type { ImproveOverlay } from './render';
+import type { ConfirmMark } from './confirmMark';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -53,7 +56,11 @@ export function useImproveOverlay(view: PlayerView | null, selection: Selection,
   return useMemo(() => improveOverlayFor(view, selection, orders, improve), [selection, view, improve, orders]);
 }
 
-export interface PlaceOverlay { candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[] }
+export interface PlaceOverlay {
+  candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[];
+  /** The phone shell's previewed tile: the confirm mark (without its ✓ on a tile the treasury cannot pay), in place of the hover wash. */
+  mark?: ConfirmMark | null;
+}
 
 /** A tile-chosen build being placed from the selected city's panel: its eligible tiles, and what the hovered one gives up or adds. */
 export function usePlacePicker(view: PlayerView | null, selection: Selection, orders: Order[] | undefined, orderErrors: OrderErrors | undefined, hover: Hex | null | undefined) {
@@ -72,11 +79,19 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
     return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
   }, [place, selection, view, orders, orderErrors]);
-  const placeHover = placeSites && hover ? placeSites.sites.find((x) => hexEq(x.tile, hover)) ?? null : null;
-  const placeOverlay: PlaceOverlay | null = useMemo(() => placeSites ? placeSites.sites.some((x) => x.price > 0)
-    ? { candidates: placeSites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: placeHover && !placeHover.reason ? placeHover.tile : null,
-      prices: placeSites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })) }
-    : { candidates: placeSites.sites.map((x) => x.tile), hover: placeHover?.tile ?? null } : null, [placeSites, placeHover]);
+  // The phone shell's previewed tile stands in for the pointer a touch screen does not have.
+  const at = place?.preview ?? hover;
+  const placeHover = placeSites && at ? placeSites.sites.find((x) => hexEq(x.tile, at)) ?? null : null;
+  const previewed = !!place?.preview && !!placeHover;
+  const placeOverlay: PlaceOverlay | null = useMemo(() => {
+    if (!placeSites) return null;
+    // The shell's previewed tile wears the confirm mark, not the hover wash.
+    const mark = previewed && placeHover ? { tile: placeHover.tile, ok: !placeHover.reason } : null;
+    return placeSites.sites.some((x) => x.price > 0)
+      ? { candidates: placeSites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: !mark && placeHover && !placeHover.reason ? placeHover.tile : null,
+        prices: placeSites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })), mark }
+      : { candidates: placeSites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark };
+  }, [placeSites, placeHover, previewed]);
   // Buying a tile: an affordable lit tile says what a click does; an unaffordable one is refused in place, in red, on the tile card.
   const placeRefusal = placeSites?.kind === 'tile' && hover && placeHover && placeHover.reason
     ? `Costs ${placeHover.price} Gold. You have ${placeHover.funds} Gold, ${placeHover.price - placeHover.funds} short.` : undefined;
@@ -114,7 +129,13 @@ export function useAirPicker(client: Pick<GameClient, 'forecast'> | null | undef
     // A queued air promotion fights in this turn's strike, so the forecast includes it.
     const promote = orders?.find((o) => o.type === 'PromoteUnit' && o.unit === airShot.plane.id);
     const pending = promote?.type === 'PromoteUnit' ? [{ unit: promote.unit, perk: promote.perk }] : undefined;
-    try { return client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending); } catch { return null; }
+    // A War declared this turn opens before the strike lands (#2099).
+    const wars = queuedWarTeams(view, orders ?? []);
+    try {
+      return wars.length > 0
+        ? client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending, wars)
+        : client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending);
+    } catch { return null; }
   }, [client, view, airShot, hover, forecastTick, pingMode, orders]); // eslint-disable-line react-hooks/exhaustive-deps
   return { airOverlay, airShot, airForecast };
 }
@@ -148,19 +169,26 @@ export function pickerClick(h: Hex): boolean {
   if (!v) return false;
   // Placing a tile-chosen build: a lit tile is the pick (the city panel turns it into the order);
   // any other click cancels the placement and acts as usual. Buying a tile queues its order here.
+  // The phone shell opens placement with a `preview` (null): there the first tap on a lit tile only marks it, and its
+  // aim tray prices it; a second tap on the same tile, or the tray's Confirm, gives the order.
   if (s.place) {
     const own = s.selection?.kind === 'city' && s.selection.id === s.place.city ? v.cities.find((c) => c.id === s.place!.city && c.owner === v.me) : undefined;
+    const previewFirst = s.place.preview !== undefined && !(s.place.preview && hexEq(s.place.preview, h));
+    const mark = () => { s.set({ place: { ...s.place!, preview: h } }); feel.preview(); return true; };
     if (s.place.intent === 'tile') {
       const tag = own ? tilePurchasePreview(own, v, s.orders[s.seat], s.errors[s.seat]).tags.find((t) => hexEq(t.tile, h)) : undefined;
       if (!v.finished && own && tag?.affordable) {
+        if (previewFirst) return mark();
         s.set({ place: null });
         s.editOrders((ord) => toggleBuyTile(ord, own.id, h), 'purchase');
         feel.select();
         return true;
       }
-      // A lit tile the treasury cannot pay is refused in place: the mode stays open and the tile card (still under the cursor) says why.
-      if (own && tag) return true;
+      // A lit tile the treasury cannot pay is refused in place: the mode stays open and the tile card (still under the
+      // cursor) says why; on the phone the aim tray does, with its Confirm off.
+      if (own && tag) return previewFirst ? mark() : true;
     } else if (!v.finished && own?.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
+      if (previewFirst) return mark();
       s.set({ place: { ...s.place, pick: h } });
       feel.select();
       return true;
@@ -178,9 +206,22 @@ export function pickerClick(h: Hex): boolean {
       promptWar(pick.peaceTeam, plane.id, h, true, true);
       return true;
     }
+    // The phone shell aims a strike before ordering it: the first tap shows its forecast strip (mobile/trays/AirTray.tsx),
+    // a second tap on the same target (or the strip's Strike) orders it.
+    if (plane && pick && !v.finished && s.air.what === 'strike' && mobileShellOn() && !(s.air.hover && hexEq(s.air.hover, h))) {
+      s.set({ air: { ...s.air, hover: h } });
+      feel.select();
+      return true;
+    }
     if (plane && pick && !v.finished) {
       s.editOrders((ord) => setAirOrder(ord, s.air.what === 'strike' ? { type: 'AirStrike', plane: plane.id, target: h } : s.air.what === 'recon' ? { type: 'AirRecon', plane: plane.id, target: h } : { type: 'Rebase', plane: plane.id, to: pick.city!.id }), 'commit');
       s.set({ air: { plane: null, what: null, hover: null } });
+      // The phone shell stays in the hangar: another aircraft there with its order still free is next.
+      if (mobileShellOn()) {
+        const g = useGame.getState(), next = aircraftNeedingOrders(v, g.orders[g.seat] ?? [], g.airHeld[v.me])
+          .find((a) => a.plane.id !== plane.id && a.plane.city === plane.city);
+        if (next) { g.select({ kind: 'air', id: next.plane.id }, true); return true; }
+      }
       useGame.getState().airAnswered(plane.id);
       return true;
     }

@@ -44,9 +44,9 @@ interface WasmGame {
   observer_view?(): string;
   observer_view_for?(player: number): string;
   validate(p: number, ordersJson: string): string;
-  forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string): string | null | undefined;
-  assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string): string | null | undefined;
-  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string): string | null | undefined;
+  forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
+  assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
+  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -354,33 +354,39 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(this.g.validate(player, JSON.stringify(orders)));
   }
 
-  forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[]): BattleForecast | null {
-    const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
-    const s = promos !== undefined
-      ? this.g.forecast(player, unit, target.q, target.r, mode, promos)
-      : this.g.forecast(player, unit, target.q, target.r, mode);
+  forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[], pendingWars?: number[]): BattleForecast | null {
+    const [promos, wars] = projections(pendingPromotions, pendingWars);
+    const s = wars !== undefined
+      ? this.g.forecast(player, unit, target.q, target.r, mode, promos, wars)
+      : promos !== undefined
+        ? this.g.forecast(player, unit, target.q, target.r, mode, promos)
+        : this.g.forecast(player, unit, target.q, target.r, mode);
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
 
-  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[]): CityAssaultForecast | null {
-    const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
-    const s = promos !== undefined
-      ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos)
-      : this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
+  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CityAssaultForecast | null {
+    const [promos, wars] = projections(pendingPromotions, pendingWars);
+    const s = wars !== undefined
+      ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos, wars)
+      : promos !== undefined
+        ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos)
+        : this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
 
-  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[]): CombinedUnitForecast | null {
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CombinedUnitForecast | null {
     if (typeof this.g.combined_forecast !== 'function') return null;
     const dep = departing && departing.length > 0 ? JSON.stringify(departing) : undefined;
-    const promos = pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined;
-    const s = promos !== undefined
-      ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos)
-      : dep !== undefined
-        ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep)
-        : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
+    const [promos, wars] = projections(pendingPromotions, pendingWars);
+    const s = wars !== undefined
+      ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos, wars)
+      : promos !== undefined
+        ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos)
+        : dep !== undefined
+          ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep)
+          : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }
@@ -589,4 +595,12 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.invalidateCaches();
     previous?.free?.();
   }
+}
+
+/** The forecast projections as the engine takes them: queued promotions and this turn's War declarations (#2099), JSON or omitted. */
+function projections(pendingPromotions?: PendingPromotion[], pendingWars?: number[]): [string | undefined, string | undefined] {
+  return [
+    pendingPromotions && pendingPromotions.length > 0 ? JSON.stringify(pendingPromotions) : undefined,
+    pendingWars && pendingWars.length > 0 ? JSON.stringify(pendingWars) : undefined,
+  ];
 }

@@ -23,15 +23,19 @@ export interface TileBuyState {
   funds: number;
 }
 
+/** A tile as a player names it from the city: "Hills (Iron), 2 tiles NE". */
+export function tileWhere(view: PlayerView, city: Pick<CityView, 'pos'>, at: Hex): string {
+  const tile = view.tiles[tileIndex(at, view.width, view.height)];
+  const n = distance(city.pos, at);
+  return `${tile?.terrain ? TERRAIN_NAME[tile.terrain] : 'Tile'}${tile?.resource ? ` (${RESOURCE_INFO[tile.resource].name})` : ''}, ${n} tile${n === 1 ? '' : 's'} ${bearing(city.pos, at)}`;
+}
+
 export function tileBuyState(city: CityView, view: PlayerView, orders: Order[], errors: OrderError[]): TileBuyState {
   const buy = tilePurchasePreview(city, view, orders, errors);
   const queuedTag = buy.tags.find((t) => t.queued);
   let queued: TileBuyState['queued'] = null;
   if (buy.queued && queuedTag) {
-    const tile = view.tiles[tileIndex(buy.queued.tile, view.width, view.height)];
-    const n = distance(city.pos, buy.queued.tile);
-    const what = `${tile?.terrain ? TERRAIN_NAME[tile.terrain] : 'Tile'}${tile?.resource ? ` (${RESOURCE_INFO[tile.resource].name})` : ''}, ${n} tile${n === 1 ? '' : 's'} ${bearing(city.pos, buy.queued.tile)}`;
-    queued = { tile: buy.queued.tile, what, price: queuedTag.price, goldBefore: buy.goldBefore, error: buy.error };
+    queued = { tile: buy.queued.tile, what: tileWhere(view, city, buy.queued.tile), price: queuedTag.price, goldBefore: buy.goldBefore, error: buy.error };
   }
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const otherName = buy.other?.type === 'BuyItem' ? itemName(buy.other.item, faction) : null;
