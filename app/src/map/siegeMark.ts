@@ -78,7 +78,7 @@ export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: numbe
     ctx.textBaseline = 'middle';
     // The bar goes by its owner's name ("Alpine Redoubt 100/120"); when that won't fit, the numbers alone, never another word.
     const named = `${wallsName} ${hp}/${maxHp}`;
-    const label = walls && ctx.measureText(named).width <= w - 6 ? named : `${hp}/${maxHp}`;
+    const label = walls && ctx.measureText(named).width <= w - 10 ? named : `${hp}/${maxHp}`;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;

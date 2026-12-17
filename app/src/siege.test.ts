@@ -69,7 +69,7 @@ describe('cities under attack', () => {
     expect(forecast).toMatchObject({ turns: 1, level: 'now', text: 'Falls next turn unless reinforced' });
     expect(perTurn).toBeGreaterThan(40);
     expect(forecast.detail).toContain('loses about 84 health a turn to 3 Spearmen');
-    expect(forecast.detail).toContain('Nothing garrisons it');
+    expect(forecast.detail).toContain('Waypost Seven has no garrison.');
   });
 
   it('a rider charging the city loses the mounted penalty, as the engine charges it', () => {
@@ -107,7 +107,7 @@ describe('cities under attack', () => {
     expect(open.forecast.turns).toBe(2);
     const standing = captureForecast(walled, own, walled.units.filter((u) => attackers.includes(u.id)));
     expect(standing.forecast.turns!).toBeGreaterThan(open.forecast.turns!);
-    expect(standing.forecast.detail).toContain("Its Walls don't repair while enemies are next to it.");
+    expect(standing.forecast.detail).toContain("While enemies stand next to it, Waypost Seven doesn't heal and its Walls don't repair.");
     expect(open.forecast).toMatchObject({ level: 'soon', text: 'Holds about 2 turns unless reinforced' });
     const ownCity = view.cities.find((c) => c.id === own)!;
     const garrisoned = { ...view, units: [...view.units, { ...view.units.find((u) => u.owner === view.me)!, id: 800, kind: 'Spearman' as const, military: true, strength: 9, ranged: 0, range: 0, hp: 100, fortify: 2, pos: ownCity.pos }] };

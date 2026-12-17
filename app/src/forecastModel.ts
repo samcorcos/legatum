@@ -65,6 +65,8 @@ export function forecastHeadline(p: {
   attackerHealsTo?: number;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
   pooled?: boolean;
+  /** The city owner's name for its Walls ("Alpine Redoubt"); "Walls" when omitted (#2183). */
+  wallsName?: string;
   /** The city is at 0 health, so the hit lands on the garrison inside it: the damage line names that unit, not the city (#2167).
    *  Written with the city's name ("Thessalonica's Spearman garrison"), never "its": one title this line sits under names your
    *  own unit. "Spearman garrison" is the one name the whole-fight block below uses too (#2180). */
@@ -76,8 +78,9 @@ export function forecastHeadline(p: {
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
   // A walled city's loss names its Walls: "Berlin loses 9 Walls" (and its health, once a hit gets past them).
-  const theirs = walls > 0 ? `${target} loses ${walls} Walls${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
-  const pooledTake = [walls > 0 ? `${walls} Walls` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
+  const wallsName = p.wallsName ?? 'Walls';
+  const theirs = walls > 0 ? `${target} loses ${walls} ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
+  const pooledTake = [walls > 0 ? `${walls} ${wallsName}` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
   const detail = p.pooled && pooledTake
     // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
     ? `Your attacks take ${pooledTake}.`
@@ -284,6 +287,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
     wallsLose: wallsLoss, intercepted: !!intercept, sacked: f.sack_gold != null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
+    wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : undefined,
     defenderHealsTo: spartaHeal ? defAfter + spartaHeal : undefined, attackerHealsTo: ownHealTo || undefined,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
@@ -504,7 +508,8 @@ export function capturePointFor(view: PlayerView, city: { id: number; owner: num
 
 /** What a strike that lands does, for the target picker: a certain result named as the card names it ("Drops it to 0
  * health" at a city), else the damage, with a walled city's Walls apart from its health. */
-export function strikeOutcome(f: BattleForecast, city: boolean): string {
+/** `walls`: the city owner's name for its Walls ("Alpine Redoubt"). */
+export function strikeOutcome(f: BattleForecast, city: boolean, walls = 'Walls'): string {
   // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time.
   if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.destroys ? 'Destroys the city' : `−${f.bombard.population_lost} population`;
   // Rules 147: the strike outlasts the fallen city's garrison, and the rest of it reaches the people.
@@ -513,10 +518,10 @@ export function strikeOutcome(f: BattleForecast, city: boolean): string {
     const label = forecastWinLabel(f, city, true, true);
     return label === 'destroy it' ? 'Destroys it' : label === 'destroy the garrison' ? 'Destroys the garrison' : 'Drops it to 0 health';
   }
-  const walls = city ? Math.min(f.walls?.expected_damage ?? 0, f.expected_damage_to_defender) : 0;
-  const health = f.expected_damage_to_defender - walls;
-  if (walls === 0 && health <= 0) return 'No damage';
-  return [walls > 0 ? `−${walls} Walls` : null, health > 0 ? `−${health} ${city ? 'city health' : 'health'}` : null]
+  const wallsHit = city ? Math.min(f.walls?.expected_damage ?? 0, f.expected_damage_to_defender) : 0;
+  const health = f.expected_damage_to_defender - wallsHit;
+  if (wallsHit === 0 && health <= 0) return 'No damage';
+  return [wallsHit > 0 ? `−${wallsHit} ${walls}` : null, health > 0 ? `−${health} ${city ? 'city health' : 'health'}` : null]
     .filter(Boolean).join(' · ');
 }
 

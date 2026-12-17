@@ -409,12 +409,12 @@ it('a hit the Walls absorb leaves the city health whole, and an intercepted stri
   const m = forecastModel(f, true, view, attacker, target, []);
   expect(m.wallsLoss).toBe(24);
   expect(m.defAfter).toBe(150);
-  expect(m.headline.detail).toMatch(/loses 24 Walls/);
+  expect(m.headline.detail).toMatch(/loses 24 Alpine Redoubt/);
   expect(m.headline.detail).not.toMatch(/city health/);
   // Part through: 30 dealt, 24 to the Walls, 6 to the health.
   const through = forecastModel({ ...f, expected_damage_to_defender: 30 }, true, view, attacker, target, []);
   expect(through.defAfter).toBe(144);
-  expect(through.headline.detail).toMatch(/loses 24 Walls and 6 city health/);
+  expect(through.headline.detail).toMatch(/loses 24 Alpine Redoubt and 6 city health/);
   // Air Defence meets the strike: nothing lands, on the Walls or the health.
   const met = forecastModel({ ...f, air_defence: { interceptor_strength: 40, striker_strength: 30, expected_damage_to_attacker: 18, loss_chance: 0 } },
     true, view, attacker, target, []);
@@ -465,8 +465,8 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   const both = forecastModel(f, false, view, attacker, target, [], pooled);
   expect(both.wallsLoss).toBe(32);
   // The headline is the whole assault, not this attack alone (#2114 review).
-  expect(both.headline.detail).toBe('Your attacks take 32 Walls.');
-  expect(alone.headline.detail).toMatch(/loses 16 Walls/);
+  expect(both.headline.detail).toBe('Your attacks take 32 Alpine Redoubt.');
+  expect(alone.headline.detail).toMatch(/loses 16 Alpine Redoubt/);
 });
 
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {

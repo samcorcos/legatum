@@ -43,7 +43,7 @@ describe('Walls tip first sentence (#2103)', async () => {
   });
   it('keeps the Walls tip rule to one sentence when the bar is full', async () => {
     const { wallsBarRule } = await import('../format');
-    expect(wallsBarRule(city(0, { walls_hp: 200, walls_max_hp: 200 }))).toBe('Hits land on the Walls first.');
+    expect(wallsBarRule(city(0, { walls_hp: 200, walls_max_hp: 200 }))).toBe('Hits land on them first.');
   });
   it('swaps the rule for the repair status when the Walls are damaged, so the tip stays at two sentences', async () => {
     const { wallsBarRule } = await import('../format');

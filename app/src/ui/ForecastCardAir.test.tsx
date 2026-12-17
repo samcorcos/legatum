@@ -41,10 +41,10 @@ describe('an air strike on a walled city', () => {
     const bomber = addUnit(v, 0, 'Archer', at(6, 5));
     const city = addCity(v, 2, 'Nicaea', at(8, 5));
     render(<ForecastCard forecast={strike} ranged view={v} unit={bomber} target={city.pos} />);
-    expect(container.textContent).toContain('This hit breaks them');
+    expect(container.textContent).toContain('This hit breaks it');
     const met = { ...strike, air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } };
     render(<ForecastCard forecast={met} ranged view={v} unit={bomber} target={city.pos} />);
-    expect(container.textContent).not.toContain('This hit breaks them');
+    expect(container.textContent).not.toContain('This hit breaks it');
     expect(container.querySelector('[data-testid="forecast-walls"]')).toBeNull();
   });
 

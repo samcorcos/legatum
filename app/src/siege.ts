@@ -415,14 +415,15 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const lose = potential ? 'could lose' : standing && plural ? 'lose' : 'loses';
   const ifAttacked = potential ? (modes.length === 1 ? ' if it attacks' : ' if they attack') : '';
   const sum = standing
-    ? `${city.name}'s ${wallsName} ${lose} about ${wallLoss} a turn to ${force}${ifAttacked}. Once ${plural ? 'they break' : 'it breaks'}, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
+    ? `${city.name}'s ${wallsName} ${lose} about ${wallLoss} a turn to ${force}${ifAttacked}. Once ${plural ? 'they break' : 'it breaks'}, hits land on ${city.name}'s ${city.hp} health`
     : `${city.name} ${lose} about ${first} health a turn to ${force}${ifAttacked}. ${city.name} doesn't heal while enemies stand next to it`;
   // Barbarians never keep a city: they burn it, or loot a capital (`rules::barbarians::burns`).
   const raiders = modes.every((m) => isBarbarian(m.u.owner));
   const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
-  const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ' Nothing garrisons it.';
-  const wallsNote = standing ? ` Its ${wallsName} ${plural ? "don't" : "doesn't"} repair while enemies are next to it.` : '';
-  const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
+  const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ` ${city.name} has no garrison.`;
+  // One sentence for what enemies beside the city stop (UI review of #2183).
+  const wallsNote = standing ? ` While enemies stand next to it, ${city.name} doesn't heal and its ${wallsName} ${plural ? "don't" : "doesn't"} repair.` : '';
+  const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? " Ranged units wear it down but can't break in." : " Ranged units wear it down but can't take it."}`;
   if (fell !== null) {
     const when = fell <= 1 ? 'next turn' : `in about ${fell} turns`;
     const text = potential ? `Could fall ${when} if attacked` : fell <= 1 ? 'Falls next turn unless reinforced' : `Holds about ${fell} turns unless reinforced`;

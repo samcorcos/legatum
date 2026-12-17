@@ -8,6 +8,9 @@ import { cityDefenceTip, cityFireStatus, cityStrengthRule, contextFromViews, for
 import { wallsLine } from './ui/forecastWarnings';
 import { splitWallsName } from './mobile/trays/cityCards';
 import { whoLine } from './ui/SiegeAlerts';
+import { forecastModel, strikeOutcome } from './forecastModel';
+import { forecastWhy } from './forecastWhy';
+import { addCity, addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, CityView, Event, Faction, PlayerView } from './types';
 
 const OWN: [Faction, string][] = [['Switzerland', 'Alpine Redoubt'], ['Rome', 'Castrum']];
@@ -30,7 +33,8 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     for (const t of texts) {
       expect(t, t).not.toMatch(generic);
     }
-    expect(cityDefenceTip(city, faction)).toMatch(new RegExp(`^${name} \\d+ of \\d+ \\(level [IVX]+, \\d of 5 upgrades\\)\\. Hits land on the ${name} first\\. Strength \\d+: 10, plus 2 per population, plus \\d+ from the ${name}`));
+    expect(cityDefenceTip(city, faction)).toBe(`${name} ${city.walls_hp} of ${city.walls_max_hp}. Hits land on it first. Strength ${city.strength}. Heals 20 a turn when not attacked.`);
+    expect(cityDefenceTip(city, 'Athens')).toBe(`Walls ${city.walls_hp} of ${city.walls_max_hp}. Hits land on them first. Strength ${city.strength}. Heals 20 a turn when not attacked.`);
   });
 
   it('the siege forecast, the siege card and the turn report', () => {
@@ -51,6 +55,24 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     const line = formatEvents([hit], contextFromViews(before, after)).find((l) => l.category === 'attack')!;
     for (const t of [line.text, ...line.details, ...(line.hp ?? []).map((m) => m.text)]) expect(t, t).not.toMatch(generic);
     expect(line.text).toContain(`${name} `);
+  });
+
+  it('the phone forecast for an attack on its city', async () => {
+    const v = await arenaView('Mongols');
+    v.players.find((p) => p.id === 2)!.faction = faction;
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const city = addCity(v, 2, 'Bern', { q: 8, r: 5 });
+    const f: BattleForecast = {
+      attacker_strength: { total: 48, parts: [['Archer', 40]] }, defender_strength: { total: 30, parts: [['City', 20], ['Walls', 10]] }, win_chance: 0, loss_chance: 0,
+      expected_damage_to_attacker: 0, expected_damage_to_defender: 28, attacker_hp: 100, defender_hp: 200, ranged: true,
+      walls: { tier: 2, covered: 2, percent: 100, hp: 28, max_hp: 200, expected_damage: 28, break_chance: 100 },
+    } as BattleForecast;
+    const model = forecastModel(f, true, v, archer, city.pos, []);
+    const w = forecastWhy(f, model, v, archer, city.pos, { ranged: true });
+    const texts = [...w.notes.map((n) => n.text), ...w.health.map((h) => h.label), model.headline.detail, strikeOutcome(f, true, name)];
+    for (const t of texts) expect(t, t).not.toMatch(generic);
+    expect(w.notes.find((n) => n.key === 'walls')!.text).toBe(`${name} II: Siege does full damage to Bern's ${name}. This hit breaks it.`);
+    expect(w.health.map((h) => h.label)).toContain(`Bern ${name}`);
   });
 
   it('the attack forecast line and the build notes', () => {

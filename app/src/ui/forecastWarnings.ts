@@ -253,7 +253,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
  * plain name. When the capture happens this turn one melee line "takes the city" (a UI label: see `combat.md`). Attacks
  * that do nothing merge into one "Not needed" line, so the list stays two or three lines (#2114 review). Empty for a lone attack.
  */
-export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number): string[] {
+export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number, walls = 'Walls'): string[] {
   const shares = a.shares ?? [];
   if (shares.length < 2) return [];
   const behind = a.garrison ? 'the garrison' : 'the defenders';
@@ -269,7 +269,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
     if (x.intercepted) { lines.push(`${label(x)}: stopped by Air Defence`); continue; }
     if (!dealt(x) && x !== taker) { idle.push(x); continue; }
     const parts = [
-      x.walls > 0 ? `−${x.walls} Walls` : null,
+      x.walls > 0 ? `−${x.walls} ${walls}` : null,
       x.city_hp > 0 ? `−${x.city_hp} city health` : null,
       (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
       x === taker ? 'takes the city' : null,

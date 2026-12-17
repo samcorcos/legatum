@@ -5,7 +5,7 @@
 // each with its breakdown, as rows of an icon and a figure (pillar 5). No JSX. The numbers are the shared forecast
 // model's (forecastModel.ts) and the sentences the shared warning helpers' (ui/forecastWarnings.ts).
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
-import { attacksInMelee, RULES, unitClass, unitIconName } from './data';
+import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import {
   assaultText, capturedNow, capturePointFor, combinedSummary, killHeals, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
@@ -96,13 +96,15 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air), 'plain', 'fortify');
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
-  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt) : null;
+  // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
+  const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : 'Walls';
+  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
   if (walls) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   note('counter', m.counterText, 'plain', 'fortify');
   if (m.fire && city && m.strike) note('city-fire', `City fire: ${city.name} ${f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −${m.fire.fire} health to your ${m.unitLabel}${m.strike.deadly ? ', which destroys it' : ''}.`, 'bad', 'city');
   if (m.strike && !m.fire) note('city-fire-elsewhere', m.elsewhereText ?? m.strike.text, 'plain', 'city');
-  if (city && !m.strike && m.quiet) note('no-city-fire', `${city.name} cannot fire back: it has no standing Walls.`, 'good', 'city');
+  if (city && !m.strike && m.quiet) note('no-city-fire', `${city.name} cannot fire back: it has no standing ${cityWalls}.`, 'good', 'city');
   if (o.routeWarning) note('route', o.routeWarning, isCalmRouteNote(o.routeWarning) ? 'plain' : 'bad', isCalmRouteNote(o.routeWarning) ? 'mark-move' : 'ui-alert');
   note('bow', o.bowNote, 'plain', 'unit-archer');
   note('risk', m.risk, 'bad', 'ui-alert');
@@ -169,7 +171,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
     : m.preContactDamage > 0 ? [{ label: 'City fire', value: m.preContactDamage }, ...(m.combinedReply ? [{ label: 'Counterattack', value: m.combinedReply }] : [])] : [];
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit, ...(m.ownHealTo && !lost ? { healTo: m.ownHealTo } : {}) }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
-  if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} Walls`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
   if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [], ...(m.spartaHeal ? { healTo: m.defAfter + m.spartaHeal } : {}) });
 
   const blocks: WhyBlock[] = [];
