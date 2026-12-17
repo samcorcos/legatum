@@ -427,6 +427,13 @@ describe('situational tips', () => {
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
+    // On the phone, once that tile is previewed the last step is the aim tray's Buy; another previewed tile keeps the ring on it.
+    const previewed = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, spot.pos);
+    expect(previewed).toMatchObject({ current: 3 });
+    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Buy.', target: { kind: 'control', name: 'buyConfirm' } });
+    const other = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, city.pos);
+    expect(other).toMatchObject({ current: 2 });
+    expect(other?.steps).toHaveLength(3);
     expect(buy!.why).toBe(`You have no Iron, and some units and buildings need it. ${city.name} can buy it for 75 Gold; then improve it.`);
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
     // Not when the treasury is short, the city can't buy, or the tile is already ordered: then settle instead.

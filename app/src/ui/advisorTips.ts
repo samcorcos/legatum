@@ -467,7 +467,7 @@ function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
     steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy' } }] };
 }
 
-function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null): Tip | null {
+function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null, preview: Hex | null = null): Tip | null {
   const cities = ownCities(v);
   if (!cities.length) return null;
   for (const s of v.supply ?? []) {
@@ -488,11 +488,14 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     if (offers[0]) {
       const { city, price, tile: at } = offers[0];
       const inCity = selection?.kind === 'city' && selection.id === city.id;
+      // The phone previews the tile first: once it is the advised one, the last step is the aim tray's Buy.
+      const previewed = placingTile === city.id && !!preview && hexEq(preview, at);
       return { key: `resource:${r}`, kind: 'resource', title: `Buy the ${r} tile near ${city.name}`,
-        why: `${reason} ${city.name} can buy it for ${price} Gold; then improve it.`, current: placingTile === city.id ? 2 : inCity ? 1 : 0,
+        why: `${reason} ${city.name} can buy it for ${price} Gold; then improve it.`, current: previewed ? 3 : placingTile === city.id ? 2 : inCity ? 1 : 0,
         steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
           { instruction: `${click(touch)} Buy a tile.`, target: { kind: 'control', name: 'buyTile' } },
-          { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) }] };
+          { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) },
+          ...(previewed ? [{ instruction: 'Tap Buy.', target: { kind: 'control' as const, name: 'buyConfirm' as const } }] : [])] };
     }
     const site = free.map((f) => ({ ...f, city: nearest(cities, f.pos) })).filter((f): f is typeof f & { city: CityView } => !!f.city && distance(f.city.pos, f.pos) <= 8)
       .sort((a, b) => distance(a.city.pos, a.pos) - distance(b.city.pos, b.pos))[0];
@@ -778,7 +781,7 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
 }
 
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it. */
-export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, phone = false): Suggestion | null {
+export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, phone = false, preview: Hex | null = null): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
@@ -797,7 +800,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan), allyTip(view, touch, phone, orders, plan), aidTip(view, touch, phone, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan), allyTip(view, touch, phone, orders, plan), aidTip(view, touch, phone, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };

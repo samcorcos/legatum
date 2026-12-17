@@ -3,14 +3,14 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import { TECH_NAME, effectiveTurnLimit } from '../data';
 import type { Faction, PlayerView, TechId } from '../types';
 import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, unpaidTreatise, techTurns, researchProgress, treatiseNotice, turnsText, type QueueSlot } from './eraResearch';
-import { techCardUnlocks } from './techCardUnlocks';
+import { techCardLine, techCardUnlocks } from './techCardUnlocks';
 import { unlockEntryArt } from '../unlockArt';
 import { Icon } from './bits';
 import { Pips } from './vpParts';
 import { Tip } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
 import { usePhoneLayout } from './usePhoneLayout';
-import { BenefitLedger, benefitLine } from './BenefitLedger';
+import { BenefitLedger } from './BenefitLedger';
 import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { YIELD_LABEL } from './yieldKeys';
@@ -54,10 +54,6 @@ interface Props {
 const duration = (turns: number | null) => turns === null ? 'Needs Science' : turnsText(turns);
 
 
-/** The card's shortest wording; the side panel keeps the full line. */
-const cardLine = (entry: TechCardUnlock) => benefitLine(entry)
-  .replace(/^Can build (.+?) \((.+)\)$/, '$1 $2')
-  .replace(/^.+? upgrade: (.+?) \((.+)\)$/, '$1 $2');
 
 /** One line per benefit, all of them: a painting, the unlock's name and what it yields. */
 function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {
@@ -67,7 +63,7 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
   return <span className="tn-chip" data-kind={entry.kind}>
     {art ? <img src={art} srcSet={`${art} 1x, ${art2 ?? art} 2x`} alt="" width={24} height={24} />
       : <span className="tn-chip-icon" aria-hidden="true"><Icon name={entry.icon} size={14} /></span>}
-    <span><Amounts text={cardLine(entry)} />{entry.yields.map(([k, v]) => <Fragment key={k}> <Amount n={v} sign={v > 0 ? '+' : undefined} unit={YIELD_LABEL[k] as AmountUnit} /></Fragment>)}</span>
+    <span><Amounts text={techCardLine(entry)} />{entry.yields.map(([k, v]) => <Fragment key={k}> <Amount n={v} sign={v > 0 ? '+' : undefined} unit={YIELD_LABEL[k] as AmountUnit} /></Fragment>)}</span>
   </span>;
 }
 

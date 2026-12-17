@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GameOver, winReason } from './GameOver';
+import { eraArt } from '../celebrate/eraArt';
 import type { TeamTrack } from '../vp';
 import { saveFile, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -214,8 +215,8 @@ it('names how the game was won: VP target, last team standing, or turn limit', (
   expect(winReason(done, [done, track(1, 3, true)], 10)).toBe('You held the 10 VP target for 10 turns.');
   expect(winReason(done, [done, track(1, 3, true)], 5)).toBe('You held the 10 VP target for 5 turns.');
   const reason = "Ada holds the last capital: every rival's capital has fallen";
-  expect(winReason(done, [done, track(1, 3, true)], 10, reason)).toBe("You hold the last original capital: every rival's has been taken or razed.");
-  expect(winReason(rival, [rival, track(0, 2, true, true)], 10, reason)).toBe("P1 holds the last original capital: every rival's has been taken or razed.");
+  expect(winReason(done, [done, track(1, 3, true)], 10, reason)).toBe("You hold the last original capital: every rival's has been taken or destroyed.");
+  expect(winReason(rival, [rival, track(0, 2, true, true)], 10, reason)).toBe("P1 holds the last original capital: every rival's has been taken or destroyed.");
   // The GameWon reason decides: a team over its target at the turn limit had not finished holding.
   expect(winReason(done, [done, track(1, 3, true)], 10, 'Ada held 10 of 10 VP for 10 turns')).toBe('You held the 10 VP target for 10 turns.');
   expect(winReason(done, [done, track(1, 3, true)], 10, 'Ada has the most VP (11) at the turn limit')).toBe('You had the most VP at the turn limit.');
@@ -813,4 +814,14 @@ it('in an all-AI observer game, shows seat 0 empire name instead of You in final
   const timelineTab = [...dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.includes('Timeline'))!;
   act(() => timelineTab.click());
   expect([...dialog.querySelectorAll('.pg-switch button')].map((b) => b.textContent)).toEqual(['Key events', 'Every empire']);
+});
+
+it('paints the latest Age when the winner skipped an old technology (issue 2108)', () => {
+  const view = useGame.getState().views![0];
+  // The core keeps an empire's era at the first era with a technology it does not know.
+  const late = { ...view, players: view.players.map((p) => ({ ...p, era: 1 })), eras: [{ ...view.eras[0], era: 1 }, { ...view.eras[0], era: 6 }] };
+  act(() => useGame.setState({ views: [late] }));
+  const painted = host.querySelector<HTMLImageElement>('.gr-art img')!.getAttribute('src');
+  expect(painted).toBe(eraArt(5)!.small);
+  expect(painted).not.toBe(eraArt(0)!.small);
 });

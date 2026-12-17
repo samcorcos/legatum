@@ -148,7 +148,7 @@ function Verdict({ view, team, kind, gold, gpt, hasResources, quote, retry }: {
     : gpt !== 0 ? ', with the Gold a turn on the table' : '';
   if (acceptsAt(q, gold)) {
     return <p className="dt-verdict yes" role="status" data-testid="deal-verdict" data-verdict="yes">
-      <span className="dt-mark" aria-hidden="true">✓</span> <strong>{name} accepts these terms.</strong> Their price: {price}{withTerms}.
+      <span className="dt-mark" aria-hidden="true">✓</span> <strong>{name} would accept these terms now.</strong> Their price: {price}{withTerms}.
     </p>;
   }
   return <p className="dt-verdict no" role="status" data-testid="deal-verdict" data-verdict="no">
@@ -312,7 +312,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!canAsk} onClick={takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window">Sent when you end the turn. {name} has up to 3 turns to answer; if they accept, it starts on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {name} has up to 3 turns to answer. If they accept, it starts on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

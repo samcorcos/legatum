@@ -1,5 +1,5 @@
-// The game room on a phone (docs/design/phone-native/02-spec.md, section 14): the invite band first (the game's name,
-// its private code, Copy invite link), the seats as rows with a ready check, the settings in one line, and Ready or
+// The game room on a phone (docs/design/phone-native/02-spec.md, section 14): the invite band first (the private
+// code if the game has one, Copy invite link), the seats as rows with a ready check, the settings in one line, and Ready or
 // Start in the dock. The host edits the room through the desktop lobby's own state and rules (lobbyFlow.ts, lobby.ts);
 // a guest's seat, name and Ready go through the store as on desktop (StagingScreen).
 import { useEffect, useState, type ReactNode } from 'react';
@@ -63,7 +63,7 @@ export function HostRoom() {
   const ready = staging ? staging.config.seats.filter((s, i) => s.kind === 'open' && staging.occupants[i]?.ready && staging.occupants[i]?.connected).length : 0;
   const problem = blockers[0];
   return (
-    <Page title={room ? listedRoomName(room) : 'Game room'} onBack={() => void back()} side="You host" className="m-room" testid="game-room"
+    <Page title={room ? listedRoomName(room) : 'Game room'} onBack={() => void back()} className="m-room" testid="game-room"
       over={<>
         {seat !== null && <SeatSheet lobby={lobby} shown={shown} staging={staging} seat={seat} label={label} onChange={setLobby} onPeople={() => { setPicking(seat); setSeat(null); }} onClose={() => setSeat(null)} />}
         {settings && <SettingsSheet lobby={lobby} onChange={setLobby} onClose={() => setSettings(false)} />}
@@ -71,7 +71,7 @@ export function HostRoom() {
       dock={<>
         {problem && <p className="m-dock-note" role="status">{problem}</p>}
         <button type="button" className="m-go" disabled={!!busy || blockers.length > 0} data-testid="room-start" onClick={() => { touchHaptic('commit'); start(); }}>
-          {busy ?? 'Start game'}<small>{shown.slots.filter((s) => s.kind !== 'closed').length} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map</small>
+          {busy ?? (room ? 'Start game' : 'Host the game')}<small>{shown.slots.filter((s) => s.kind !== 'closed').length} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map</small>
         </button>
       </>}>
       {error && <p className={`m-alert${error === HOST_AWAY ? ' info' : ''}`} role="alert">{error}</p>}
@@ -105,16 +105,15 @@ export function HostRoom() {
   );
 }
 
-/** How friends find the game: its listed name, the private code, and a link to send. */
+/** How friends find the game: the private code if it has one, and a link to send. The page title already says the
+ * game's listed name, so a game without a code shows the link button alone. */
 function InviteBand({ room, code }: { room: string; code: string | null }) {
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => { if (copy !== 'copied') return; const t = setTimeout(() => setCopy('idle'), 4000); return () => clearTimeout(t); }, [copy]);
   const link = inviteLink(room);
   return (
-    <section className="m-invite" aria-label="Invite" data-testid="room-invite">
-      <div className="m-grow">
-        {code ? <><small>Private code</small><b className="m-code">{code}</b></> : <><small>Listed as</small><b>{listedRoomName(room)}</b></>}
-      </div>
+    <section className={`m-invite${code ? '' : ' bare'}`} aria-label="Invite" data-testid="room-invite">
+      {code && <div className="m-grow"><small>Private code</small><b className="m-code">{code}</b></div>}
       <button type="button" className="m-btn" onClick={async () => { touchHaptic('select'); try { await navigator.clipboard.writeText(link); setCopy('copied'); } catch { setCopy('failed'); } }}>
         {copy === 'copied' ? 'Link copied' : 'Copy invite link'}
       </button>

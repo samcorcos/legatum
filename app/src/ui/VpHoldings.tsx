@@ -22,7 +22,7 @@ export function CapitalChip({ row, nameOf }: { row: VpRow; nameOf: (e: VpEmpire)
   const detail = row.members.length > 1 ? ` ${row.members.map((m) => `${nameOf(m)}: ${m.capitalStands ? 'standing' : 'fallen'}`).join('; ')}.` : '';
   const title = row.capitalStands
     ? `${who}: an original capital of its own still stands.${detail}`
-    : `${who}: every original capital of its own has been taken or razed, so it cannot win by holding the last capital unless it retakes one. It can still win by VP.`;
+    : `${who}: every original capital of its own has been taken or destroyed, so it cannot win by holding the last capital unless it retakes one. It can still win by VP.`;
   return <Tip hoverOnly content={title}><span className={`vhc-capital${row.capitalStands ? '' : ' fallen'}`} data-testid="capital-chip" data-team={row.team} data-stands={row.capitalStands ? 'true' : 'false'}
     aria-label={`${who}: original capital ${row.capitalStands ? 'standing' : 'fallen'}`}>
     <Star size={9} />{row.capitalStands ? 'Capital' : 'Capital fallen'}

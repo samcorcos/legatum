@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-158 saved state as a current (rules-159) one, for analysis that starts from
+/// Read a rules-49 to rules-159 saved state as a current (rules-160) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 158) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 159) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -206,7 +206,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(132) | Some(133) | Some(134) | Some(135) | Some(136) | Some(137) | Some(138)
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
-        | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) => {
+        | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -253,10 +253,8 @@ pub fn upgrade_value_from_50(v: Value) -> Result<GameState, String> {
 
 /// The rules-49 to rules-60 upgrade of a parsed state (54 only adds defaulted fields):
 /// - `Player::capitals_taken` (49: every original capital the empire ever captured, kept for good)
-///   is gone. Rules 50 derives a held capital's point from who holds it now, so a capital the
-///   taker still holds keeps scoring and one it lost stops. A Celtic entry whose city no longer
-///   exists was a sack, so it moves to `capitals_sacked` and keeps its point for good. Any other
-///   entry whose city is gone (an ordered Raze) loses its point, as in rules 50.
+///   is gone. Rules 50+ derives a held capital's point from who holds it now, so a capital the
+///   taker still holds keeps scoring and one it lost or razed stops.
 /// - Removed fields (`objectives_deck`, retired `FightStats` counters, `Levels::techs`) are ignored.
 /// - A scored Age record keeps its point, and its slot becomes 0 (one card per Age). A record's
 ///   counting snapshot is kept, so a 49 era-arm game's open eras count from the same turn. The
@@ -265,20 +263,11 @@ pub fn upgrade_value_from_50(v: Value) -> Result<GameState, String> {
 /// Faithful except for the slot, which only names which card scored (it never changes VP).
 pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
     migrate_legacy_walls(&mut v);
-    let mut taken: Vec<Vec<(u64, String)>> = Vec::new();
     if let Some(players) = v.get_mut("players").and_then(Value::as_array_mut) {
         for p in players {
-            let list = p
-                .as_object_mut()
-                .and_then(|o| o.remove("capitals_taken"))
-                .and_then(|m| m.as_object().cloned())
-                .map(|m| {
-                    m.into_iter()
-                        .filter_map(|(k, name)| Some((k.parse().ok()?, name.as_str()?.to_owned())))
-                        .collect()
-                })
-                .unwrap_or_default();
-            taken.push(list);
+            if let Some(o) = p.as_object_mut() {
+                o.remove("capitals_taken");
+            }
         }
     }
     if let Some(setup) = v.get_mut("setup") {
@@ -286,26 +275,6 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
     }
     let mut state: GameState =
         serde_json::from_value(v).map_err(|e| format!("invalid rules-49 state: {e}"))?;
-    // Other later rule changes do not alter these scored records.
-    for (i, list) in taken.into_iter().enumerate() {
-        let Some(p) = state.players.get(i) else {
-            continue;
-        };
-        if p.faction != legatum_core::Faction::Celts {
-            continue;
-        }
-        let gone: Vec<(legatum_core::CityId, String)> = list
-            .into_iter()
-            .map(|(id, name)| (legatum_core::CityId(id as u32), name))
-            .filter(|(id, _)| !state.cities.contains_key(id))
-            .collect();
-        let sacked = &mut state.players[i].capitals_sacked;
-        for entry in gone {
-            if !sacked.iter().any(|(id, _)| *id == entry.0) {
-                sacked.push(entry);
-            }
-        }
-    }
     for p in &mut state.players {
         for record in p.eras.values_mut() {
             if let Some(score) = &mut record.scored {
@@ -438,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_159_saves_round_trip_and_a_version_158_save_is_refused() {
+    fn rules_160_saves_round_trip_and_a_version_159_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -610,7 +579,8 @@ mod tests {
         // Rules 157: Inca start with Warak'aq + Scout and all Inca units ignore Hills/Forest move penalties (#2000). Save shape unchanged.
         // Rules 158: upgrade lines follow the tech tree (six new prerequisite edges, #1996). Save shape unchanged.
         // Rules 159: Russia's starting capital begins at population 2 (#2080). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 159);
+        // Rules 160: Original capitals cannot be razed by any empire, including the Celts; permanent CapitalSacked VP / capitals_sacked removed (#2044).
+        assert_eq!(legatum_core::RULES_VERSION, 160);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -633,7 +603,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":159"));
+        assert!(save.contains("\"save_version\":160"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -644,12 +614,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(158);
+        old["save_version"] = Value::from(159);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(158), current {}",
+                    "incompatible rules version: saved Some(159), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );

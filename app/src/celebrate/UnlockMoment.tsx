@@ -3,6 +3,7 @@ import { Amount, Amounts } from '../ui/Amounts';
 import { feel } from '../feel';
 import { useGame } from '../store';
 import type { Moment } from './moments';
+import { chooseResearch } from './momentActions';
 import type { UnlockCard, UnlockTile } from './unlockCard';
 import { itemArtUrl, slugUrl, unlockEntryArt } from '../unlockArt';
 import { resourceArtUrl } from '../icons';
@@ -32,10 +33,8 @@ function TileIllustration({ tile, multiple }: { tile: UnlockTile; multiple: bool
     : <span className="unlock-frame"><Icon name={tile.icon} size={multiple ? 30 : 40} /></span>;
 }
 
-/** Open the tech panel to pick what to research next. */
-export function chooseResearch(): void {
-  useGame.getState().set({ reportOpen: false, techOpen: true });
-}
+/** Open the tech panel to pick what to research next (`momentActions.ts`). */
+export { chooseResearch };
 
 /** The card's primary action (Return): open the city that builds the unlock first, else pick research, else nothing. */
 export function activateUnlock(card: UnlockCard): void {

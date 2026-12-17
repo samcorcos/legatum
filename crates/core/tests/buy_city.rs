@@ -372,19 +372,24 @@ fn no_refuge_saves_the_empire_since_the_heir_was_retired() {
 }
 
 #[test]
-fn a_celtic_captor_sacks_every_byzantine_city() {
+fn a_celtic_captor_sacks_every_non_capital_byzantine_city() {
     let (mut s, cities) = collapse_world(&[]);
     let mut events = Vec::new();
     rules::battle::capture_city(&mut s, cities[0], THIRD, &mut events);
+    assert_eq!(
+        s.cities.get(&cities[0]).map(|c| c.owner),
+        Some(THIRD),
+        "original capital is kept"
+    );
     assert!(
-        cities.iter().all(|c| !s.cities.contains_key(c)),
-        "all burned"
+        cities[1..].iter().all(|c| !s.cities.contains_key(c)),
+        "non-capital cities are burned"
     );
     let razed = events
         .iter()
         .filter(|e| matches!(e, Event::CityRazed { by: THIRD, .. }))
         .count();
-    assert_eq!(razed, 3);
+    assert_eq!(razed, 2);
 }
 
 #[test]

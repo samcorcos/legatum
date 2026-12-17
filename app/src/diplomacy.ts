@@ -285,8 +285,41 @@ export function warDeclaration(v: PlayerView, team: TeamId): { action: Diplomati
 }
 
 /** War on `team` is already queued this turn and opens before attacks resolve (a surprise war). */
-export function warQueuedNow(v: PlayerView, orders: Order[], team: TeamId): boolean {
+export function warQueuedNow(v: PlayerView, orders: readonly Order[], team: TeamId): boolean {
   const war = warDeclaration(v, team);
   return 'action' in war && war.action.effective_turn === v.turn
     && orders.some((o) => o.type === 'DeclareWar' && o.against === team);
+}
+
+/** War on `team` is queued but starts only next turn (a declaration on an ally): no attack on them this turn. */
+export function warQueuedLater(v: PlayerView, orders: readonly Order[], team: TeamId): boolean {
+  return orders.some((o) => o.type === 'DeclareWar' && o.against === team) && !warQueuedNow(v, orders, team);
+}
+
+/**
+ * The teams this turn's queued War declarations put at War before the attacks resolve (#2099): each surprise war's
+ * target and the allies who defend it at once (`DiplomaticAction.new_wars`). Battle forecasts project these, so the
+ * preview appears on the turn War is declared (core `forecast::project_wars_on_view`).
+ */
+export function queuedWarTeams(v: PlayerView, orders: readonly Order[]): TeamId[] {
+  const out: TeamId[] = [];
+  for (const o of orders) {
+    if (o.type !== 'DeclareWar' || out.includes(o.against) || !warQueuedNow(v, orders, o.against)) continue;
+    const war = warDeclaration(v, o.against);
+    out.push(o.against);
+    if ('action' in war) {
+      for (const w of war.action.new_wars ?? []) if (w.enemy === v.team && !out.includes(w.team)) out.push(w.team);
+    }
+  }
+  return out;
+}
+
+/** `v` with the queued surprise wars on `teams` in force, for the battle preview's hostility checks (`atWar`). */
+export function withQueuedWars(v: PlayerView, teams: readonly TeamId[]): PlayerView {
+  if (teams.length === 0 || !v.diplomacy) return v;
+  const relations = v.diplomacy.relations.map((r) => {
+    const other = r.a === v.team ? r.b : r.b === v.team ? r.a : null;
+    return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const } : r;
+  });
+  return { ...v, diplomacy: { ...v.diplomacy, relations } };
 }
