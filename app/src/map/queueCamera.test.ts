@@ -1,0 +1,70 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useGame } from '../store';
+import { buildCombatPlan, world } from './combatFx';
+import { followQueue } from './queueCamera';
+import type { Event, PlayerView } from '../types';
+
+// A resolved turn whose only fight of yours is a loss far off screen: the queue's camera glides to it, even though
+// the game itself asks for a jump meanwhile; only the player's own drag, zoom or armed order stops it.
+const view = {
+  me: 0, team: 0, width: 60, height: 40, players: [{ id: 0, team: 0, era: 3 }, { id: 2, team: 1, era: 3 }],
+  units: [{ id: 7, owner: 0, kind: 'Spearman', pos: { q: 40, r: 30 } }, { id: 9, owner: 2, kind: 'Archer', pos: { q: 42, r: 30 } }]
+    .map((u) => ({ hp: 100, military: true, ranged: 0, ...u })),
+  cities: [], aircraft: [],
+} as unknown as PlayerView;
+const after = { ...view, units: view.units.filter((u) => u.id !== 7) } as PlayerView;
+const events = [
+  { type: 'Battle', attacker: 9, attacker_owner: 2, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Spearman' }, at: { q: 40, r: 30 }, attacker_at: { q: 42, r: 30 },
+    damage_to_attacker: 0, damage_to_defender: 100, attacker_hp_after: 100, defender_hp_after: 0, ranged: true, meeting: false },
+  { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 40, r: 30 } },
+] as unknown as Event[];
+
+let canvas: HTMLElement;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+  useGame.setState(useGame.getInitialState(), true);
+  canvas = document.body.appendChild(document.createElement('canvas'));
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
+});
+afterEach(() => { canvas.remove(); useGame.setState(useGame.getInitialState(), true); vi.useRealTimers(); });
+
+const resolve = () => {
+  const plan = buildCombatPlan(events, view, after, { queue: true })!;
+  const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+  useGame.setState({ views: [after], anim });
+  const cam = { x: 0, y: 0, zoom: 1 };
+  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {} });
+  return { plan, cam, stop };
+};
+
+it('glides to an off-screen loss when its beat starts, despite a jump the game makes on its own', () => {
+  const { plan, cam, stop } = resolve();
+  const fight = world({ q: 40, r: 30 });
+  // The game's own centring (a focus request) does not take the camera from the queue.
+  useGame.getState().jumpTo({ q: 1, r: 1 });
+  vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
+  expect(cam.x).toBeCloseTo(fight.x, 0);
+  expect(cam.y).toBeCloseTo(fight.y, 0);
+  stop();
+});
+
+it('stops for good once the player zooms or arms an order', () => {
+  const { cam, stop } = resolve();
+  canvas.dispatchEvent(new Event('wheel'));
+  vi.advanceTimersByTime(3000);
+  expect([cam.x, cam.y]).toEqual([0, 0]);
+  stop();
+  const second = resolve();
+  useGame.getState().setMode('move');
+  vi.advanceTimersByTime(3000);
+  expect([second.cam.x, second.cam.y]).toEqual([0, 0]);
+  second.stop();
+});
+
+it('a map click skips what is left and still reaches the map', () => {
+  const { stop } = resolve();
+  canvas.dispatchEvent(new Event('pointerdown'));
+  expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
+  stop();
+});

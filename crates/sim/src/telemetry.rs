@@ -137,6 +137,17 @@ pub struct BalanceEmpire {
     pub techs: u32,
     /// Living players of other teams this empire is at War with.
     pub wars: Vec<u8>,
+    /// This empire's land and sea military units.
+    #[serde(default)]
+    pub units: u32,
+    /// For each player in `wars`, in the same order: how many of those units stand within
+    /// `FRONT_REACH` tiles of one of that player's cities (war-scale measure, #2071).
+    #[serde(default)]
+    pub at_front: Vec<u32>,
+    /// For each player in `wars`: tiles between the nearest pair of our city and theirs (99
+    /// when either has none).
+    #[serde(default)]
+    pub war_distance: Vec<i32>,
 }
 
 /// Every empire's public standing after one resolved turn (diplomacy system measure, #2071).
@@ -146,13 +157,46 @@ pub struct BalanceRow {
     pub players: Vec<BalanceEmpire>,
 }
 
+/// A unit this close to an enemy city can attack it within two turns.
+const FRONT_REACH: i32 = 4;
+
 fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
     let last = |series: &[i32]| series.last().copied().unwrap_or(0);
+    let army = |p: PlayerId| {
+        state.units_of(p).filter(|u| {
+            legatum_core::rules::is_military(u.kind) && !legatum_core::data::is_aircraft(u.kind)
+        })
+    };
     let players = state
         .players
         .iter()
         .map(|p| {
             let h = state.history.empires.get(usize::from(p.id.0));
+            let wars: Vec<u8> = state
+                .players
+                .iter()
+                .filter(|q| q.alive && p.alive && q.id != p.id && state.at_war(p.id, q.id))
+                .map(|q| q.id.0)
+                .collect();
+            let at_front = wars
+                .iter()
+                .map(|q| {
+                    let cities: Vec<_> = state.cities_of(PlayerId(*q)).map(|c| c.pos).collect();
+                    army(p.id)
+                        .filter(|u| cities.iter().any(|c| c.distance(u.pos) <= FRONT_REACH))
+                        .count() as u32
+                })
+                .collect();
+            let war_distance = wars
+                .iter()
+                .map(|q| {
+                    state
+                        .cities_of(PlayerId(*q))
+                        .flat_map(|c| state.cities_of(p.id).map(move |o| o.pos.distance(c.pos)))
+                        .min()
+                        .unwrap_or(99)
+                })
+                .collect();
             BalanceEmpire {
                 player: p.id.0,
                 team: state.team_of(p.id).0,
@@ -164,12 +208,10 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                 gold: h.map_or(0, |h| last(&h.gold)),
                 army_strength: h.map_or(0, |h| last(&h.army)),
                 techs: h.and_then(|h| h.techs.last().copied()).unwrap_or(0),
-                wars: state
-                    .players
-                    .iter()
-                    .filter(|q| q.alive && p.alive && q.id != p.id && state.at_war(p.id, q.id))
-                    .map(|q| q.id.0)
-                    .collect(),
+                units: army(p.id).count() as u32,
+                at_front,
+                war_distance,
+                wars,
             }
         })
         .collect();

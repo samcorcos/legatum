@@ -13,7 +13,7 @@ import { Amount, Amounts } from '../../../ui/Amounts';
 import { eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, researchProgress, treatiseNotice, treatisePause, turnsText, unpaidTreatise, withOrderedTreatise } from '../../../ui/eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../../ui/index';
 import { techCardLine, techCardUnlocks, type TechCardUnlock } from '../../../ui/techCardUnlocks';
-import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, repairQueue, researchNow, type TechCard } from './researchCards';
+import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, researchNow, type TechCard } from './researchCards';
 import './research.css';
 
 /** A painting from a file at least twice its size: 64 px (128 on a dense screen), or 128 (256) for the now card. */
@@ -76,7 +76,7 @@ function Page({ view }: { view: PlayerView }) {
   const locked = view.finished || readOnly;
   const pause = treatisePause(forecastView);
   const close = () => useGame.getState().set({ techOpen: false });
-  const editQueue = (techs: TechId[]) => { if (!locked) editOrders((o) => setResearchQueue(o, repairQueue(r, techs), r), 'queue'); };
+  const editQueue = (techs: TechId[]) => { if (!locked) editOrders((o) => setResearchQueue(o, techs, r), 'queue'); };
 
   // It opens on what is being researched now, with its era under it; earlier eras are above.
   useLayoutEffect(() => {
