@@ -3072,6 +3072,8 @@ dialog.settings-modal {
   color: var(--ink-2);
 }
 /* The capital point: gilt, with the VP seal, right under the header. */
+/* The health figures never break mid-arrow ("100 → 79 → 100" with Sparta's heal; #2113 review). */
+.fside-hp-value { white-space: nowrap; }
 .forecast-vp { display: flex; align-items: center; gap: 8px; padding: 3px 16px; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--gilt) 10%, var(--panel)); font: 700 12px/1.25 var(--sans); color: color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
 .forecast-vp .vh-seal.inline { position: static; flex: none; width: 22px; height: 22px; box-shadow: 0 0 0 1.5px var(--gilt); }
 .forecast-vp .vh-seal.inline b { font-size: 10px; }

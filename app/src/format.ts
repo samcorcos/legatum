@@ -1386,7 +1386,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const fell = (ctx.events ?? []).find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === e.unit);
       return line('combat', `Spartan units recovered ${e.hp_healed} health by destroying ${theirs}`, {
         ...(fell ? { at: fell.at } : {}), players: [e.player, e.victim_owner], tone: mine(e.player) ? 'good' : mine(e.victim_owner) ? 'bad' : 'neutral', weight: 2,
-        details: ['Destroying a unit heals the Spartan melee infantry that hit it. They share up to 100 health.'],
+        details: ['Destroying a unit heals the Spartan melee units that hit it. They share up to 100 health between them.'],
       });
     }
     case 'UnitAwakened':
