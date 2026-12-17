@@ -20,10 +20,11 @@ export function useFightsPlaying(): boolean {
   useEffect(() => {
     if (!anim || !q || !live) return;
     const left = q.end - observerAnimElapsedMs(anim, performance.now());
-    const timer = setTimeout(() => setOver(q), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
+    // Keyed by the playback, not its plan: a playback restarted on the same plan plays its fights again.
+    const timer = setTimeout(() => setOver(anim), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
     return () => clearTimeout(timer);
   }, [anim, q, live]);
-  return live && over !== q;
+  return live && over !== anim;
 }
 
 /**
