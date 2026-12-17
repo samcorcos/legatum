@@ -20,6 +20,7 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bmelee infantry\b/i, reason: 'Sparta\'s heal covers every melee unit, Hoplites and later ones alike; "infantry" is a narrower word (plain-language review of #2113, 2026-12-16)', instead: '"melee units"', source: true },
   { pattern: /\bcity walls\b/i, reason: 'Walls is a building; what a rival city shoots with is its city fire (plain-language review of #2116, 2026-12-16)', instead: '"Roman city fire"', source: true },
   { pattern: /\bcards? ready\b/i, reason: 'say the VP you can score, not a count of cards (Russia playtest, 2026-12-16, issue 2107)', instead: '"+2 VP available"' },
   { pattern: /\bpoints? ready\b/i, reason: 'say the VP you can score in one form everywhere (plain-language review, issue 2107)', instead: '"+1 VP available"' },

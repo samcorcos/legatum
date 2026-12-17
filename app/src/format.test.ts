@@ -41,6 +41,19 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
   expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
+it('tells the side that lost a unit that the Spartans healed from the kill (#2098)', () => {
+  const victim = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Tank', hp_healed: 60 }, ctx);
+  expect(victim.text).toBe('Spartan units healed 60 health by destroying your Tank');
+  expect(victim.tone).toBe('bad');
+  expect(victim.details).toContain('Destroying a unit heals the Spartan melee units that hit it. They share up to 100 health between them.');
+  const own = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 }, ctx);
+  expect(own.text).toBe("Spartan units healed 60 health by destroying Hollow Crown's Tank");
+  // Show on map goes to where the unit fell.
+  const heal = { type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 } as const;
+  const fell = { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Tank', at: { q: 4, r: 7 } } as const;
+  expect(formatEvent(heal, { ...ctx, events: [fell, heal] }).at).toEqual({ q: 4, r: 7 });
+});
+
 it('reports the capture resistance', () => {
   const report = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, ctx);
   expect(report.details.join(' ')).toContain('resist for 6 turns');

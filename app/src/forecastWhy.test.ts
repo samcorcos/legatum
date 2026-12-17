@@ -80,6 +80,22 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(later.notes.map((n) => n.key)).toEqual(['route']);
   });
 
+  it('Sparta’s kill heal: the exact heal on the health rows, else the general rule (#2113)', async () => {
+    const v = await arenaView('Sparta');
+    const hoplite = addUnit(v, 0, 'Spearman', { q: 8, r: 5 }, { hp: 40 });
+    const foe = addUnit(v, 2, 'Spearman', { q: 9, r: 5 }, { hp: 15 });
+    const kill = fight({ ranged: false, attacker_hp: 40, defender_hp: 15, win_chance: 100, expected_damage_to_attacker: 20, expected_damage_to_defender: 15,
+      attacker_strength: { total: 30, parts: [['Spearman', 30]] }, defender_strength: { total: 20, parts: [['Spearman', 20]] } });
+    const w = forecastWhy(kill, forecastModel(kill, false, v, hoplite, foe.pos, []), v, hoplite, foe.pos, { ranged: false });
+    expect(w.health[0]).toMatchObject({ label: 'Your Spartan Hoplite', hp: 40, after: 20, healTo: 100 });
+    expect(w.notes.some((n) => n.key === 'sparta')).toBe(false);
+    // Not a certain kill: no exact figure, the general rule instead (the desktop card's line, word for word).
+    const maybe = { ...kill, win_chance: 60 };
+    const w2 = forecastWhy(maybe, forecastModel(maybe, false, v, hoplite, foe.pos, []), v, hoplite, foe.pos, { ranged: false });
+    expect(w2.health[0].healTo).toBeUndefined();
+    expect(w2.notes.find((n) => n.key === 'sparta')?.text).toBe('A kill heals up to 100 health, shared by your melee units that hit the target.');
+  });
+
   it('picks an icon for the core’s own term labels', () => {
     expect(termIcon('River crossing', -5, false, null)).toBe('mark-move');
     expect(termIcon('Experimental wall masonry', 8, false, null)).toBe('ui-siege');

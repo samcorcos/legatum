@@ -36,7 +36,8 @@ function Side({ side, mine, war }: { side: StripSide; mine: boolean; war?: boole
       <div className="m-fhp" data-testid={mine ? 'strip-you-hp' : 'strip-them-hp'} data-after={side.lost ? 'lost' : side.after}>
         {side.walls && <span className="m-fword">Health</span>}
         {bar(side.hp, side.lost ? 0 : side.after, side.max)}
-        <span className="m-num">{side.hp} → <b>{side.lost ? 'lost' : side.after}</b></span>
+        {/* Sparta's kill heal reads as on the desktop card: "63 → 100" after the fight's loss (#2113 review). */}
+        <span className="m-num">{side.hp} → {side.lost ? <b>lost</b> : side.healTo ? <>{side.after !== side.hp && <>{side.after} → </>}<b>{side.healTo}</b></> : <b>{side.after}</b>}</span>
         {!side.lost && side.after < side.hp && <span className="m-neg">−{side.hp - side.after}</span>}
       </div>
     </div>

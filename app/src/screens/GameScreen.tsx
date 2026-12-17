@@ -341,11 +341,13 @@ export function GameScreen() {
       {!observerActive && <MemoGoalActionDialog />}
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
-      {!observerActive && <MemoDecisionNotice />}
+      {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
+          a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}
+      {!observerActive && !mobile && <MemoDecisionNotice />}
       {/* The phone shell offers and reports campaigns on its own plates (mobile/campaigns/Campaigns.tsx). */}
       {!observerActive && !mobile && <CampaignLaunch />}
       {!observerActive && !mobile && <CampaignDispatch />}
-      <MemoSaveNotice />
+      {!mobile && <MemoSaveNotice />}
       <MemoTurnFailureDialog />
       <MemoEraNotice />
       {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
@@ -360,9 +362,9 @@ export function GameScreen() {
       {!observerActive && !mobile && <MemoPromotionModal />}
       {!observerActive && <MemoAdvisor />}
       {!observerActive && <PhoneNextBuildRing />}
-      <MemoObserverBar />
-      {!observerActive && <LiveFeedbackPill />}
-      <BusyOverlay />
+      {!mobile && <MemoObserverBar />}
+      {!observerActive && !mobile && <LiveFeedbackPill />}
+      {!mobile && <BusyOverlay />}
       {credentialRejected ? (
         <div className="conn-banner">
           Your saved seat credential is no longer valid.
@@ -392,7 +394,7 @@ export function GameScreen() {
           </div>
         )
       )}
-      {conn !== 'taken' && <MemoGameErrorToast />}
+      {conn !== 'taken' && !mobile && <MemoGameErrorToast />}
     </div></CelebrationProvider>
   );
 }
