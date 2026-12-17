@@ -9,7 +9,6 @@ import { ring, tileIndex } from '../../src/hex';
 import { endPlanning } from '../turnActions';
 import { SIZES, loadFixture, shot, type GameWindow, type Size } from './helpers';
 
-const PHONE = { name: '390x844', width: 390, height: 844 } as const;
 
 const LONGEST = 'Guard of the Long Walls, Piraeus';
 
@@ -109,10 +108,9 @@ for (const size of SIZES) test.describe(`veteran names ${size.name}`, () => {
 });
 
 // The ceremony, played for real: pick the third perk, end the turn, and the next turn opens on the unit's new name.
-for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name}`, () => {
-  test.use(size.name === PHONE.name
-    ? { viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, promotions: 'show' }
-    : { viewport: { width: size.width, height: size.height }, promotions: 'show' });
+// A phone names its veterans on a plate (phone-moments).
+for (const size of SIZES) test.describe(`naming ceremony ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height }, promotions: 'show' });
 
   test('a veteran earns its name', async ({ page }) => {
     const s = improvementCity({ techs: ['Mathematics', 'IronWorking'] });
@@ -135,13 +133,7 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
     await expect(page.getByTestId('promotion-modal')).toBeVisible();
     await page.getByTestId('promo-modal-choice-Stalwart').click();
-    if (size.name === PHONE.name) {
-      // While a unit still needs orders the phone turn bar offers only "Next"; ending early lives in the This Turn sheet.
-      await page.getByRole('button', { name: 'This Turn', exact: true }).click();
-      await page.getByTestId('phone-end-anyway').click();
-      const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
-      if (await dialog.isVisible().catch(() => false)) await dialog.getByRole('button', { name: 'End turn anyway', exact: true }).click();
-    } else await endPlanning(page);
+    await endPlanning(page);
     await expect.poll(async () => {
       const d = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
       if (await d.isVisible().catch(() => false)) await d.getByRole('button', { name: 'End turn anyway', exact: true }).click();
@@ -177,8 +169,6 @@ for (const size of [...SIZES, PHONE]) test.describe(`naming ceremony ${size.name
 
     await page.getByTestId('naming-continue').click();
     await expect(ceremony).toHaveCount(0);
-    // gate-allow: PhoneSheet still renders the peek grip for manual expansion. Only the advisor stopped clicking it.
-    if (size.name === PHONE.name) await page.locator('.phone-sheet[data-peek] .phone-sheet-grip').click();
     await expect(page.getByTestId('unit-battle-record')).toContainText('6 battles');
     await expect(page.getByTestId('unit-battle-record')).toContainText('3 enemies destroyed');
     await page.waitForTimeout(600);

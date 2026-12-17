@@ -30,7 +30,7 @@ async function openLate(page: Page, hints: { except: string } | null = null) {
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints ?? { enabled: false, seen: [] }));
   }, { save: save(), hints: hints ? { enabled: true, seen: LESSONS.filter((l) => l !== hints.except) } : null });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
@@ -40,7 +40,7 @@ async function openLate(page: Page, hints: { except: string } | null = null) {
 
 async function startTurnOne(page: Page) {
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();
@@ -66,7 +66,7 @@ async function openStaged(page: Page, game: string) {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, { game, turn: STAGED });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect.poll(() => turn(page), { timeout: 90_000 }).toBe(STAGED);

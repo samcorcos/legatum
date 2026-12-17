@@ -15,7 +15,7 @@ type GameWindow = Window & { legatum: typeof useGame; legatumMap: { camera: Cam 
 type Watch = (context: import('@playwright/test').BrowserContext) => void;
 
 async function start(browser: Browser, baseURL: string | undefined, watchErrors: Watch, size: { width: number; height: number }, touch = false) {
-  const context = await browser.newContext({ baseURL, viewport: size, hasTouch: touch, isMobile: touch && size.width < 700 });
+  const context = await browser.newContext({ baseURL, viewport: size, hasTouch: touch });
   watchErrors(context);
   // A context of its own: it needs the shared setup that skips the people's introduction, as the page fixture does.
   await context.addInitScript(skipPeopleIntro);
@@ -28,8 +28,7 @@ async function start(browser: Browser, baseURL: string | undefined, watchErrors:
   const press = (name: RegExp) => touch ? page.getByRole('button', { name }).tap() : page.getByRole('button', { name }).click();
   await press(/^Single Player/);
   // A new lobby has 6 empires; these checks are about a full table of 8, so add the last two.
-  // (A phone counts its opponents with a − / + stepper instead.)
-  for (let i = 0; i < 2; i++) await press(size.width < 700 ? /^One more opponent/ : /^\+ Add an AI empire/);
+  for (let i = 0; i < 2; i++) await press(/^\+ Add an AI empire/);
   await setMapSeed(page, '424242');
   await press(/^Start game/);
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
@@ -173,25 +172,6 @@ for (const size of [{ width: 1024, height: 768 }, { width: 1366, height: 1024 }]
     }
   });
 }
-
-test('phone 390x844: World map overview button stays anchored in viewport, opens dialog, and closes cleanly', async ({ browser, baseURL, watchErrors }) => {
-  const { context, page } = await start(browser, baseURL, watchErrors, { width: 390, height: 844 }, true);
-  try {
-    const btn = page.getByRole('button', { name: 'World map overview' });
-    await expect(btn).toBeVisible();
-    const box = (await btn.boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(844);
-    await btn.tap();
-    const dialog = page.getByRole('dialog', { name: 'World map' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId('minimap-canvas')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close' }).tap();
-    await expect(dialog).toHaveCount(0);
-  } finally {
-    await context.close();
-  }
-});
 
 test('narrow desktop 800x600 with city selected: minimap collapse toggle is unobscured by hit-test and clear of right sidebar', async ({ browser, baseURL, watchErrors }) => {
   const { context, page } = await start(browser, baseURL, watchErrors, { width: 800, height: 600 }, false);

@@ -44,7 +44,7 @@ async function tambosCard(page: import('@playwright/test').Page, size: { name: s
   await expect(card).toContainText('+1 Food');
   await expect(card).toContainText('links cities within 10 tiles');
   await expect(card).not.toContainText('Gold');
-  if (size.name !== 'iphone13') await parkMouse(page);
+  await parkMouse(page);
   await shot(page, size as never, '01-tambos-card');
   const more = card.getByText('More', { exact: false }).first();
   if (await more.count()) {
@@ -52,7 +52,7 @@ async function tambosCard(page: import('@playwright/test').Page, size: { name: s
     await page.waitForTimeout(300);
     await expect(card).not.toContainText("Warak'aq");
     await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    if (size.name !== 'iphone13') await parkMouse(page);
+    await parkMouse(page);
     await shot(page, size as never, '02-tambos-card-more');
   }
 }
@@ -67,10 +67,8 @@ async function canalCard(page: import('@playwright/test').Page, size: { name: st
   await expect(card).toContainText('Grand Canal');
   await expect(card).toContainText('+2 Food');
   await expect(card).not.toContainText('Gold');
-  if (size.name !== 'iphone13') await parkMouse(page);
+  await parkMouse(page);
   await shot(page, size as never, '03-grand-canal-card');
-  // The phone sheet does not scroll the card into its half-height view: keep the card itself too.
-  if (size.name === 'iphone13') await card.screenshot({ path: `test-results/screen-tour/${size.name}/inca-tambos/04-grand-canal-card-only.png` });
 }
 
 for (const size of SIZES) test.describe(`inca tambos ${size.name}`, () => {
@@ -79,15 +77,32 @@ for (const size of SIZES) test.describe(`inca tambos ${size.name}`, () => {
   test('Grand Canal build card says Food', async ({ page }) => { test.setTimeout(120_000); await canalCard(page, size); });
 });
 
+/** On a phone the city tray's strip card opens its build detail: the same Food, never Gold. */
+async function phoneCard(page: import('@playwright/test').Page, items: string[], name: string, food: string, shotName: string) {
+  const setup = incaCity();
+  await loadFixture(page, coreFixture(setup.fixture), 2);
+  await selectThing(page, 'city', setup.city);
+  await expect(page.getByTestId('city-tray')).toBeVisible();
+  const card = page.locator(items.map((item) => `[data-testid="build-card"][data-item${item.endsWith('*') ? '^' : ''}="${item.replace('*', '')}"]`).join(', ')).first();
+  await card.evaluate((el) => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  await card.tap();
+  const detail = page.getByTestId('build-detail');
+  await expect(detail).toContainText(name);
+  await expect(detail).toContainText(food);
+  await expect(detail).not.toContainText('Gold');
+  await page.screenshot({ path: `test-results/screen-tour/iphone13/inca-tambos/${shotName}.png` });
+}
+
+// A phone gets the shell (2026-12-17, #2178): the build card is the city tray's strip card and its detail.
 test.describe('inca tambos iPhone 13', () => {
   const { defaultBrowserType: _, ...device } = devices['iPhone 13'];
   test.use(device);
-  test('Tambos build card says Food', async ({ page }) => {
+  test('Tambos build detail says Food', async ({ page }) => {
     test.setTimeout(120_000);
-    await tambosCard(page, { name: 'iphone13', width: device.viewport.width, height: device.viewport.height });
+    await phoneCard(page, ['b:Roadworks'], 'Tambos', '+1 Food', '01-tambos-detail');
   });
-  test('Grand Canal build card says Food', async ({ page }) => {
+  test('Grand Canal build detail says Food', async ({ page }) => {
     test.setTimeout(120_000);
-    await canalCard(page, { name: 'iphone13', width: device.viewport.width, height: device.viewport.height });
+    await phoneCard(page, ['w:GrandCanal*', 'b:GrandCanal'], 'Grand Canal', '+2 Food', '03-grand-canal-detail');
   });
 });

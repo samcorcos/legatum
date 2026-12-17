@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { expectGameTurn } from './tour/helpers';
 import { ALARM_TURN, alarmCoreSave } from '../src/test/alarmFixture';
 import { holdBroken, holdStarted, stageHoldReport } from './holdFixture';
 
@@ -21,7 +22,7 @@ async function load(page: Page) {
   }, { game: alarmCoreSave(), turn: ALARM_TURN });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText(String(ALARM_TURN));
+  await expectGameTurn(page, ALARM_TURN);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 

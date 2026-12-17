@@ -65,7 +65,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
   test('turn 1: the advisor rings a card, then Research, then + Queue for its picks, then Done', async ({ page }) => {
     test.setTimeout(150_000);
     await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] })));
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^New game/ }).tap();
     await setMapSeed(page, '424242');
     await page.getByRole('button', { name: /^Start game/ }).tap();
@@ -146,7 +146,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
       localStorage.setItem('legatum.autosave.v1', save);
       localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     }, save());
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
     await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });

@@ -31,7 +31,7 @@ async function openLate(page: Page, lesson?: string) {
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
   }, { save: save(), hints });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });

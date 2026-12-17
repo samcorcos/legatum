@@ -139,9 +139,19 @@ export async function loadFixture(page: Page, game: string, turn: number, hints 
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   // WebKit can spend several seconds compiling WASM and painting a large saved game on the box.
-  // The turn number, rather than the Continue click, is the ready signal for the fixture.
-  await expect(page.getByTestId('turn-number')).toHaveText(String(turn), { timeout: 60_000 });
+  // The turn, rather than the Continue click, is the ready signal for the fixture.
+  await expectGameTurn(page, turn, 60_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
+}
+
+/** The game is on screen at `turn`. Read from the store: on a phone the turn medallion steps aside while a tray is up
+ * (a save can open with a unit selected), so the turn number is not always on screen. */
+export async function expectGameTurn(page: Page, turn: number, timeout = 10_000) {
+  await expect(page.locator('[data-game-map]')).toBeVisible({ timeout });
+  await expect.poll(() => page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum?.getState();
+    return s?.views?.[s.seat]?.turn ?? null;
+  }), { timeout }).toBe(turn);
 }
 
 export async function selectThing(page: Page, kind: 'unit' | 'city', id: number) {

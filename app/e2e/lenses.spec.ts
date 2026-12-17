@@ -46,7 +46,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       const u = v.units.find((u) => u.owner === v.me && u.kind === 'Scout')!;
       s.select({ kind: 'unit', id: u.id }); s.jumpTo(u.pos);
     });
-    const phone = size.width < 700;
     const group = page.getByRole('radiogroup', { name: 'Map lens', exact: true });
     const toggle = page.getByRole('button', { name: /^Lens: / });
     const openLenses = async () => {
@@ -59,30 +58,19 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
         const a = panel.getBoundingClientRect();
         const visible = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden';
         const intersects = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        const issues = [...document.querySelectorAll('.advisor-card, .topbar, .unit-panel, .vp, .seatbar, .phone-selection-slot, .phone-turn-dock, .phone-vp-strip')]
+        const issues = [...document.querySelectorAll('.advisor-card, .topbar, .unit-panel, .vp, .seatbar')]
           .filter((el) => visible(el) && intersects(a, el.getBoundingClientRect())).map((el) => el.className);
         if (a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight) issues.push('offscreen');
-        const unit = document.querySelector('.phone-selection-slot, .unit-panel')!.getBoundingClientRect();
-        const turn = document.querySelector('.phone-turn-dock, .seatbar')!.getBoundingClientRect();
+        const unit = document.querySelector('.unit-panel')!.getBoundingClientRect();
+        const turn = document.querySelector('.seatbar')!.getBoundingClientRect();
         if (intersects(unit, turn)) issues.push('unit actions covered by This Turn');
         for (const el of document.querySelectorAll('.settle-persistent-legend, .map-touch-card, .settlement-card')) {
           if (!visible(el)) continue;
           const b = el.getBoundingClientRect();
           if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) issues.push(`${el.className} offscreen`);
-          for (const other of document.querySelectorAll('.advisor-card, .topbar, .unit-panel, .vp, .seatbar, .phone-selection-slot, .phone-turn-dock, .phone-vp-strip, .map-lenses, .lens-content')) {
+          for (const other of document.querySelectorAll('.advisor-card, .topbar, .unit-panel, .vp, .seatbar, .map-lenses, .lens-content')) {
             if (!visible(other) || other.contains(el)) continue;
             if (intersects(b, other.getBoundingClientRect())) issues.push(`${el.className} overlaps ${other.className}`);
-          }
-        }
-        if (innerWidth < 700) {
-          if (Math.abs(a.height - 44) > 1) issues.push('lens dock must be 44px');
-          const map = document.querySelector('.map-canvas')!, canvas = map.getBoundingClientRect();
-          if (document.elementFromPoint(canvas.left + canvas.width / 2, canvas.top + canvas.height / 2) !== map) issues.push('map center covered');
-          if (unit.top < canvas.bottom) issues.push('unit panel extends into the canvas');
-          for (const el of document.querySelectorAll('.lens-content, .map-touch-card, .settle-persistent-legend')) {
-            if (!visible(el)) continue;
-            const b = el.getBoundingClientRect();
-            if (b.bottom > canvas.top) issues.push('inspector extends into canvas');
           }
         }
         return issues;
@@ -90,7 +78,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     };
     await openLenses();
     await group.getByRole('radio', { name: 'Settle', exact: true }).click();
-    if (phone) await expect(toggle).toHaveText('Lens: Settle');
     const assertSettleLegend = async () => {
       const wasOpen = await group.isVisible();
       await openLenses();
@@ -100,7 +87,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       await expect(page.locator('.map-lenses')).not.toContainText(/scores in points|0–59|60–119|120\+/);
       if (!wasOpen) await toggle.click();
     };
-    await assertSettleLegend(); // On a phone this is visible before opening the chooser.
+    await assertSettleLegend();
     await openLenses();
     await expect(group.getByRole('radio', { name: 'Settle', exact: true })).toBeChecked();
     // A random opening may know zero to three safe sites. Every state
@@ -114,11 +101,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     if (await toggle.isVisible()) await page.getByRole('button', { name: 'Close map options' }).click();
     // Every action, including Disband, is either in view or in a labelled scroller with
     // a persistent hint. Check real hit targets without issuing an irreversible order.
-    if (phone) {
-      await page.locator('.phone-sheet-handle').click();
-      await page.locator('.phone-sheet-handle').click();
-      await expect(page.locator('.phone-sheet')).toHaveAttribute('data-detent', 'full');
-    }
     const actions = page.locator('.unit-panel .actions button.act');
     const scroll = page.getByRole('region', { name: 'Unit details and actions' });
     if (await scroll.evaluate((el) => el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0)) {
@@ -130,10 +112,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
         const b = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
       })).toBe(true);
-    }
-    if (phone) {
-      await page.locator('.phone-sheet-handle').click();
-      await expect(page.locator('.phone-sheet')).toHaveAttribute('data-detent', 'peek');
     }
     // Yields stays on over both lenses.
     await openLenses();
@@ -174,7 +152,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(group.getByRole('radio', { name: 'Settle', exact: true })).toBeChecked();
     await expect(group.getByRole('radio', { name: 'Settle', exact: true })).toBeFocused();
     await expect(overlayBox(page, 'Yields')).toBeChecked(); // Yields stayed on through both lenses
-    if (phone) { await page.keyboard.press('Escape'); await expect(toggle).toBeFocused(); }
     await expect(page.getByTestId('turn-number')).toHaveText('1');
     for (const zoom of [0.28, 2.4, 0.9]) {
       await page.evaluate((z) => { const m = (window as unknown as GameWindow).legatumMap; m.camera.zoom = z; m.redraw(); }, zoom);
@@ -211,26 +188,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     }
     await assertDockClear();
     expect(errors).toEqual([]);
-  });
-});
-
-test.describe('phone lens chooser', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('shows the Yields note and remembers the overlay when switching lenses', async ({ page }) => {
-    await startWithAdvisor(page);
-    const group = page.getByRole('radiogroup', { name: 'Map lens', exact: true });
-    const toggle = page.getByRole('button', { name: /^Lens: / });
-    await toggle.tap();
-    const box = overlayBox(page, 'Yields');
-    await box.tap();
-    await expect(box).toBeChecked();
-    await expect(page.getByTestId('lens-note')).toHaveText(yieldLegend);
-    await group.getByRole('radio', { name: 'Settle', exact: true }).tap();
-    await expect(toggle).toHaveText('Lens: Settle · Yields');
-    await expect(group).toBeHidden();
-    await toggle.tap();
-    await expect(box).toBeChecked();
-    await expect(page.getByTestId('lens-note')).toHaveText(yieldLegend);
   });
 });
 

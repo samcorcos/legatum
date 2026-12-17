@@ -3,25 +3,12 @@ import { coreFixture } from '../src/test/coreFixture';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { loadFixture, type GameWindow } from './tour/helpers';
 
-for (const [width, height] of [[390, 664], [375, 667], [1000, 600], [1440, 900]]) test.describe(`Wonder placement at ${width}×${height}`, () => {
-  const phone = width < 700;
-  test.use({ viewport: { width, height }, hasTouch: phone, reducedMotion: 'reduce' });
+for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe(`Wonder placement at ${width}×${height}`, () => {
+  test.use({ viewport: { width, height }, reducedMotion: 'reduce' });
 
   test('the advisor stays in one row and map banners cannot show through the HUD', async ({ page }) => {
     const fixture = improvementCity({ techs: ['Masonry', 'IronWorking'] });
     await loadFixture(page, coreFixture(fixture), fixture.turn, true);
-    if (phone) {
-      // Phones skip Welcome, so the report and victory lessons precede city guidance on this turn.
-      const advisor = page.getByTestId('advisor');
-      await expect(advisor).toHaveAttribute('data-advisor-id', 'report');
-      await advisor.getByRole('button', { name: 'Got it' }).tap();
-      await expect(advisor).toHaveAttribute('data-advisor-id', 'howToWin');
-      await expect.poll(() => page.getByTestId('advisor-ring').evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.phone-vp-pill');
-      })).toBe(true);
-      await advisor.getByRole('button', { name: 'Got it' }).tap();
-    }
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
       const views = [...s.views!];
@@ -36,7 +23,7 @@ for (const [width, height] of [[390, 664], [375, 667], [1000, 600], [1440, 900]]
 
     const strip = page.locator('.advisor-card.in-placement');
     const dismiss = strip.getByRole('button', { name: 'Not now' });
-    await expect(strip).toContainText(phone ? 'Tap the marked tile.' : 'Click the marked tile.');
+    await expect(strip).toContainText('Click the marked tile.');
     await page.evaluate(() => document.fonts.ready);
     const action = (await dismiss.boundingBox())!;
     for (const part of [strip.locator(':scope > .advisor-seal'), strip.locator('.advisor-step')]) {
@@ -46,7 +33,6 @@ for (const [width, height] of [[390, 664], [375, 667], [1000, 600], [1440, 900]]
     }
     const bars = [page.locator('.topbar'), page.locator('.right-sidebar')];
     for (const bar of bars) await expect(bar).toHaveCSS('opacity', '1');
-    if (phone) for (const selector of ['.supplies', '.phone-vp-strip', '.phone-turn-dock']) await expect(page.locator(selector)).toBeVisible();
     await expect.poll(() => page.getByTestId('advisor-ring').evaluate(el => {
       const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.matches('[data-game-map]');

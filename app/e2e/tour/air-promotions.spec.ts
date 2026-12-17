@@ -7,7 +7,6 @@ import { siegeFixture } from '../../src/test/siegeFixture';
 import { endPlanning } from '../turnActions';
 import { SIZES, shot, type GameWindow, type Size } from './helpers';
 
-const PHONE = { name: '390x844', width: 390, height: 844 } as const;
 
 type Plane = { id: number; kind: string; xp: number; promotions?: string[]; record?: Record<string, unknown>; name?: string };
 
@@ -36,11 +35,9 @@ async function start(page: Page, planes: Plane[]) {
 
 const store = (page: Page) => page.evaluate(() => { const st = (window as unknown as GameWindow).legatum.getState(); return { orders: st.orders[st.seat], view: st.views![st.seat] }; });
 
-for (const size of [...SIZES, PHONE]) test.describe(`air promotions ${size.name}`, () => {
-  const phone = size.name === PHONE.name;
-  test.use(phone
-    ? { viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, promotions: 'show' }
-    : { viewport: { width: size.width, height: size.height }, promotions: 'show' });
+// A phone picks perks on the promotion tray and names its veterans on a plate (phone-promotion-tray, phone-moments).
+for (const size of SIZES) test.describe(`air promotions ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height }, promotions: 'show' });
 
   test('a Bomber takes its first air perk', async ({ page }) => {
     await start(page, [{ id: 900, kind: 'Bomber', xp: 20 }]);
@@ -80,12 +77,7 @@ for (const size of [...SIZES, PHONE]) test.describe(`air promotions ${size.name}
     await page.mouse.move(20, 25);
     await shot(page, size as unknown as Size, '04-third-air-perk');
     await page.getByTestId('promo-modal-choice-Ace').click();
-    if (phone) {
-      await page.getByRole('button', { name: 'This Turn', exact: true }).click();
-      await page.getByTestId('phone-end-anyway').click();
-      const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
-      if (await dialog.isVisible().catch(() => false)) await dialog.getByRole('button', { name: 'End turn anyway', exact: true }).click();
-    } else await endPlanning(page);
+    await endPlanning(page);
     await expect.poll(async () => {
       const d = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
       if (await d.isVisible().catch(() => false)) await d.getByRole('button', { name: 'End turn anyway', exact: true }).click();

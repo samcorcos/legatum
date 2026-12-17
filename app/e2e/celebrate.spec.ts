@@ -193,32 +193,6 @@ for (const width of [1024, 1440]) for (const look of ['atlas']) {
       await expect(page.getByTestId('first-game-hint')).toHaveCount(0);
       await expect(page.locator('.moment-card .moment-primary')).toBeVisible();
       await expect(page.locator('.moment-card .moment-primary')).toHaveText(/^Show on map/);
-      if (width < 700) {
-        expect((await page.locator('.moment-card').boundingBox())!.height).toBeLessThanOrEqual(184);
-        await expect(page.locator('.population-counter')).toBeHidden();
-        await expect(page.locator('.science-stored')).toBeHidden();
-        const boxes = await page.locator('.gold-stat, .science-stat, .research-slot, .topbar .turn, .topbar .menu').evaluateAll((els) => els.map((el) => {
-          const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width };
-        }));
-        expect(boxes).toHaveLength(5);
-        for (let i = 0; i < boxes.length; i++) {
-          expect(boxes[i].width).toBeGreaterThanOrEqual(44);
-          expect(boxes[i].left).toBeGreaterThanOrEqual(0);
-          expect(boxes[i].right).toBeLessThanOrEqual(width);
-          if (i) expect(boxes[i].left).toBeGreaterThanOrEqual(boxes[i - 1].right - .5);
-        }
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-        if (tier === 'major') {
-          await expect(page.locator('.moment-card')).toHaveCSS('border-image-source', 'none');
-          await expect(page.locator('.moment-card')).toHaveCSS('border-left-width', '6px');
-          await expect(page.locator('.moment-rays:visible')).toHaveCount(0);
-        }
-        if (tier === 'legendary') {
-          await expect(page.locator('.moment-kicker')).toBeVisible();
-          await expect(page.locator('.moment-kicker')).toHaveCSS('background-color', 'rgb(224, 189, 102)');
-          await expect(page.locator('.moment-rays:visible')).toHaveCount(0);
-        }
-      }
       if (tier === 'legendary') await expect(page.locator('button.moment-effect')).toHaveCount(0);
       await page.screenshot({ path: path.join(art, `${look}-${width}-${tier}.png`) });
     }

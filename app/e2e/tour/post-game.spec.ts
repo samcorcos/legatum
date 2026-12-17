@@ -188,7 +188,8 @@ async function expectResultFits(card: Locator, viewport: { width: number; height
   }
 }
 
-for (const viewport of [{ width: 390, height: 844 }, { width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+// A phone's end is the shell's end plate and game report (phone-moments).
+for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`result card ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     for (const kind of ['victory', 'team-victory', 'defeat', 'observer'] as const) {

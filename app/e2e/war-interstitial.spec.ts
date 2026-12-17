@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { expectGameTurn } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
@@ -19,7 +20,7 @@ async function load(page: Page) {
   }, { game: warDeclaredCoreSave(), names: ['Ada'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await expectGameTurn(page, 1);
 }
 
 // Sparta is first met on the same turn: its first-contact plate follows the alarm. The specs keep it (instead of the

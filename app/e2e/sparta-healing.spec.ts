@@ -50,7 +50,7 @@ async function boot(page: Page, fixture: typeof setup.fixture, mobile = false) {
     }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, coreFixture(fixture));
-  await page.goto(mobile ? '/?client=wasm&mobile=1' : '/?client=wasm');
+  await page.goto('/?client=wasm');
   if (mobile) {
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

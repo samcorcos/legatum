@@ -139,29 +139,3 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     expect(route.length).toBeLessThanOrEqual(4);
   });
 }
-
-test.describe('phone melee forecast', () => {
-  test.use({ hasTouch: true, isMobile: true });
-  for (const width of [390, 375]) test(`scrolls above Confirm at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 664 });
-    const scene = await open(page, 'fog');
-    await selectUnit(page, scene.horseman);
-    await page.evaluate(hex => (window as unknown as GameWindow).legatum.getState().jumpTo(hex), scene.archerTile);
-    const at = await hexPoint(page, scene.archerTile);
-    await page.touchscreen.tap(at.x, at.y);
-    const body = page.locator('.phone-forecast-body');
-    const confirm = page.locator('.map-touch-card .confirm-order');
-    await expect(body.getByTestId('forecast-summary').getByTestId('forecast-fortify')).toBeVisible();
-    await expect(confirm).toBeInViewport({ ratio: 1 });
-    const action = (await confirm.boundingBox())!;
-    const content = (await body.boundingBox())!;
-    expect(content.y + content.height).toBeLessThanOrEqual(action.y);
-    expect(action.height).toBeGreaterThanOrEqual(48);
-    await page.screenshot({ path: path.join(shots, `phone-${width}.png`) });
-    expect(await body.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; })).toBeGreaterThan(0);
-    expect((await confirm.boundingBox())!.y).toBe(action.y);
-    await page.screenshot({ path: path.join(shots, `scrolled-${width}.png`) });
-    await confirm.tap();
-    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders.flat().length)).toBeGreaterThan(0);
-  });
-});

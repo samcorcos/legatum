@@ -1,4 +1,4 @@
-// The phone-native shell (?mobile=1, docs/design/phone-native/02-spec.md): the map owns the screen, and a new player
+// The phone-native shell (docs/design/phone-native/02-spec.md): the map owns the screen, and a new player
 // can follow the advisor through turn 1 on it. The 390 px column is the gate (clear map 70% on the turn, 65% with a
 // unit selected); 320 px may fall at most 8 points below it.
 import type { Page } from '@playwright/test';
@@ -27,7 +27,7 @@ const clearMap = (page: Page) => page.evaluate((selector) => {
 
 const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; });
 async function startTurnOne(page: Page) {
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();

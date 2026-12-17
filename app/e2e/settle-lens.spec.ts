@@ -11,6 +11,7 @@ import { settleLensFixture } from '../src/test/settleLensFixture';
 import { moveCost } from '../src/data';
 import { distance, tileIndex, within } from '../src/hex';
 import { showMapOptions } from './overlayHelpers';
+import { expectGameTurn } from './tour/helpers';
 
 type Tile = { index: number; band?: string; rank?: number };
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; lensTiles: Tile[]; toScreen(h: { q: number; r: number }): { x: number; y: number } } };
@@ -52,7 +53,7 @@ async function open(page: Page, advisor = false, fixture = setup.fixture) {
   }, { game: coreFixture(fixture), advisor });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
+  await expectGameTurn(page, 12);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }

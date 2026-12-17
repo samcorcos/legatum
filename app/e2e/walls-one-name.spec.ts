@@ -13,13 +13,13 @@ import type { GameWindow } from './tour/helpers';
 const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
 const shots = path.resolve('../.progress/ui/walls-one-name');
 
-async function open(page: Page, mobile: boolean) {
+async function open(page: Page) {
   await page.addInitScript((save) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, save());
-  await page.goto(`/?client=wasm${mobile ? '&mobile=1' : ''}`);
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
   await expect(page.locator('.loading-screen')).toHaveCount(0);
@@ -46,7 +46,7 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }] as
     test.use({ viewport: size, hasTouch: true, isMobile: true });
 
     test('the Swiss Walls upgrade has one name on the strip card, the now row and the detail', async ({ page }) => {
-      await open(page, true);
+      await open(page);
       const city = await bern(page);
       expect(city, 'Bern, the Swiss city queueing a Walls upgrade').not.toBeNull();
       await select(page, city!.id);
@@ -92,7 +92,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] 
     test.use({ viewport: size });
 
     test('the city panel names the Swiss upgrade once, and the tile card names the Alpine Redoubt', async ({ page }) => {
-      await open(page, false);
+      await open(page);
       const city = await bern(page);
       expect(city).not.toBeNull();
       await select(page, city!.id);
