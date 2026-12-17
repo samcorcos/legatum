@@ -534,18 +534,24 @@ impl Planner<'_> {
                                         && !v.same_team(v.me, e.owner)
                                         && !v.allied(v.me, e.owner)
                                         && v.faction_of(e.owner) == Faction::Sparta
-                                        && e.pos.distance(cap.pos) <= 8
+                                        && e.pos.distance(cap.pos) <= 10
                                 })
                                 || v.cities.iter().any(|ec| {
                                     !ec.owner.is_barbarian()
                                         && !v.same_team(v.me, ec.owner)
                                         && !v.allied(v.me, ec.owner)
                                         && v.faction_of(ec.owner) == Faction::Sparta
-                                        && ec.pos.distance(cap.pos) <= 10
+                                        && ec.pos.distance(cap.pos) <= 12
                                 }))
                     }) =>
             {
-                300
+                if self.faction == Faction::Rome {
+                    // Must outscore Rome's BronzeWorking/IronWorking (+450) so Castrum unlocks
+                    // before Sparta's T16–T30 Hoplite rush eliminates an unwalled 1-city Rome.
+                    650
+                } else {
+                    300
+                }
             }
             TechId::BronzeWorking => {
                 d.bronze_bias

@@ -2893,52 +2893,6 @@ impl Planner<'_> {
             && self.difficulty == legatum_core::AiDifficulty::Hard
     }
 
-    /// Hard Rome frontier Castrum (`Walls`): non-capital frontier cities at Pop 2+ build a
-    /// Castrum when an unallied rival city is within `open_prize_radius` over reachable land and
-    /// Walls finish within 12 turns (so Pop-1/low-hammer outposts don't stall for 25 turns).
-    fn rome_frontier_castrum(&self, c: &CityView) -> Option<ProductionItem> {
-        if self.faction != Faction::Rome
-            || !self.hard_defense()
-            || c.is_capital
-            || c.walls
-            || c.population < 2
-            || self.ctx.own_cities.len() < 2
-        {
-            return None;
-        }
-        let d = c.detail.as_ref()?;
-        if d.walls_blocked {
-            return None;
-        }
-        let walls = ProductionItem::Building {
-            building: BuildingKind::Walls,
-        };
-        if !d
-            .options
-            .iter()
-            .any(|o| o.item == walls && o.turns > 0 && o.turns <= 10)
-        {
-            return None;
-        }
-        let v = self.view();
-        let allied = |owner: legatum_core::PlayerId| {
-            v.diplomacy.relations.iter().any(|r| {
-                r.between(v.team, v.team_of(owner))
-                    && r.state == legatum_core::diplomacy::RelationState::Alliance
-            })
-        };
-        v.cities
-            .iter()
-            .any(|e| {
-                !e.owner.is_barbarian()
-                    && !v.same_team(v.me, e.owner)
-                    && !allied(e.owner)
-                    && e.pos.distance(c.pos) <= self.decisions.open_prize_radius
-                    && self.ctx.reachable(c.pos, e.pos)
-            })
-            .then_some(walls)
-    }
-
     fn flower_wars_build_value(&self, city: &CityView, item: ProductionItem) -> i32 {
         if !self.rule_on(legatum_core::experiments::FactionRule::AztecsFlowerWars) {
             return 0;
@@ -3101,8 +3055,8 @@ impl Planner<'_> {
     }
 
     /// Hard Rome's unwalled 1-city capital has a visible non-ally Spartan military unit within
-    /// 6 hexes: yield the opening melee stream so anticipatory defense can build a Castrum
-    /// (`Walls`) or shooter before Sparta's early Hoplite rush lands.
+    /// 10 hexes or a Spartan city within 12 hexes: yield the opening melee stream so anticipatory
+    /// defense can build a Castrum (`Walls`) or shooter before Sparta's T16–T30 Hoplite rush lands.
     fn rome_sparta_capital_rush(&self, c: &CityView) -> bool {
         let v = self.view();
         self.faction == Faction::Rome
@@ -3111,7 +3065,7 @@ impl Planner<'_> {
             && !c.walls
             && self.ctx.own_cities.len() == 1
             && v.turn <= 30
-            && self
+            && (self
                 .ctx
                 .threat_units
                 .iter()
@@ -3122,8 +3076,15 @@ impl Planner<'_> {
                         && !v.same_team(v.me, e.owner)
                         && !v.allied(v.me, e.owner)
                         && v.faction_of(e.owner) == Faction::Sparta
-                        && e.pos.distance(c.pos) <= 6
+                        && e.pos.distance(c.pos) <= 10
                 })
+                || v.cities.iter().any(|ec| {
+                    !ec.owner.is_barbarian()
+                        && !v.same_team(v.me, ec.owner)
+                        && !v.allied(v.me, ec.owner)
+                        && v.faction_of(ec.owner) == Faction::Sparta
+                        && ec.pos.distance(c.pos) <= 12
+                }))
     }
 
     fn choose_item_inner(&self, ci: usize, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
@@ -3350,9 +3311,6 @@ impl Planner<'_> {
         if let Some(walls) = self.aztec_frontier_walls(c) {
             return self.early_choice(walls, "Aztec frontier Walls");
         }
-        if let Some(walls) = self.rome_frontier_castrum(c) {
-            return self.early_choice(walls, "Rome frontier Castrum");
-        }
         // A safe provincial city starts its Revenue Office (no city upkeep, +3 Gold, a step
         // toward the Imperial Diwan) while the opening still has time to use it. The ordinary
         // opening queue would otherwise postpone the first Office for many turns after Currency.
@@ -3512,8 +3470,8 @@ impl Planner<'_> {
             && self.decisions.roman_founders > 0
             && (c.is_capital || c.population >= 3)
             && ((self.ctx.own_cities.len() < 5 && self.view().turn <= 65)
-                || (self.ctx.own_cities.len() < 7
-                    && self.view().turn <= 105
+                || (self.ctx.own_cities.len() < 6
+                    && self.view().turn <= 90
                     && self
                         .view()
                         .research
@@ -3531,7 +3489,7 @@ impl Planner<'_> {
                 let cap = if c.is_capital && self.view().turn <= 40 {
                     (self.ctx.own_cities.len() as i32 + 3).clamp(4, 6)
                 } else {
-                    (self.ctx.own_cities.len() as i32 + 3).clamp(4, 7)
+                    (self.ctx.own_cities.len() as i32 + 2).min(6)
                 };
                 free_melee < cap
             }
