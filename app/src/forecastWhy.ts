@@ -109,7 +109,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (killHeals(view, unit, m)) note('sparta', 'A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.', 'good', 'mark-heal');
 
   const rules: WhyRule[] = [];
-  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `City fire hits the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
+  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
   else if (m.strike) rules.push({ key: 'city-fire-how', lead: 'City fire', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   if (city && (m.assault || !f.spill?.destroys)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });

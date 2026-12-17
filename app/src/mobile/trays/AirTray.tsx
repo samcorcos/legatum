@@ -205,7 +205,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-air-targets" role="dialog" aria-label="Targets in reach" data-testid="air-target-sheet">
-      <div className="m-sh"><h2>Targets</h2><span className="m-mut">{targets.filter((t) => !t.peace).length} in reach</span><span className="m-grow" />
+      <div className="m-sh"><h2>Targets</h2><span className="m-mut">{reachWords(targets.filter((t) => !t.peace).length, targets.filter((t) => t.peace).length)}</span><span className="m-grow" />
         <button type="button" className="m-x" aria-label="Close targets" onClick={onClose}><Icon name="ui-cross" size={16} /></button></div>
       <div className="m-sheet-body">
         <ul className="m-rows">

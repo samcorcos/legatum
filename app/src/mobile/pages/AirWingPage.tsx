@@ -22,6 +22,12 @@ import { OrbButton } from '../trays/UnitTray';
 import type { Orb } from '../trays/unitOrbs';
 import '../trays/combat.css';
 
+/** The tray's overflow orders as the page shows them: the live ones, and never Rebase when the page lists a Rebase row per
+ * city (one control per action). */
+export function pageOverflow(rest: readonly Orb[], rebaseRows: boolean): Orb[] {
+  return rest.filter((o) => !o.disabled && !(rebaseRows && o.key === 'rebase'));
+}
+
 /** `rest`: the air tray's orders past its fourth orb (Recon, Rebase…), which sit at the page's foot before Upgrade. */
 export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }: { plane: AircraftView; city: CityView; view: PlayerView; rest?: Orb[]; onClose: () => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -86,13 +92,13 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
     key: `upgrade-${u.via}`, label: upgrades.length > 1 ? u.name : 'Upgrade', sub: `${u.cost} Gold`, icon: 'ui-trend-up',
     onClick: () => { order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) }); onClose(); },
   }));
-  const orbs: Orb[] = [...(over ? [] : overflow.filter((o) => !o.disabled)), ...upgradeOrbs];
   const rebases = over || c.state.kind === 'ordered' ? [] : c.rebases;
+  const orbs: Orb[] = [...(over ? [] : pageOverflow(overflow, rebases.length > 0)), ...upgradeOrbs];
   const tiles = [
     { key: 'hp', icon: 'mark-heal', word: 'Health', value: `${plane.hp}`, bad: plane.hp < 35, tip: `Health ${plane.hp} of 100.` },
     { key: 'range', icon: 'mark-move', word: 'Range', value: c.unlimited ? 'Map' : `${stats.range}`, tip: c.unlimited ? 'Strikes and scouts anywhere on the map.' : `Strikes up to ${stats.range} tiles from its city.` },
     { key: 'str', icon: 'title-strongest-army', word: 'Strength', value: plane.unsupplied ? `${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)}` : `${stats.ranged}`, bad: !!plane.unsupplied,
-      tip: `Air strike strength ${stats.ranged}${plane.unsupplied ? ` (${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)} while you are short of ${plane.unsupplied})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It adds +${siegeBonusOf(plane.kind)} against city health.`}` },
+      tip: `Air strike strength ${stats.ranged}${plane.unsupplied ? ` (${Math.round((stats.ranged * UNSUPPLIED_STRENGTH_PERCENT) / 100)} while you are short of ${plane.unsupplied})` : ''}. ${c.fighter ? 'It gets no bonus against city health.' : `It gets +${siegeBonusOf(plane.kind)} against city health.`}` },
     { key: 'hangar', icon: 'unit-bomber', word: 'Hangar', value: `${based.length}/${cap}`, tip: `Aircraft based in ${city.name}: ${based.length} of ${cap} hangar slots used.` },
     // Supply is a cost, so it reads as one: −1 Oil.
     ...(supply ? [{ key: 'supply', icon: `resource-${supply.toLowerCase()}`, word: supply, value: '−1', tip: `Uses 1 ${supply} supply while based.` }] : []),

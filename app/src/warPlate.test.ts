@@ -30,6 +30,9 @@ describe('the war plate forecasts the attack it starts (issue 2142)', () => {
     expect(warPromptTerms(prompt, outcome).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout: Scout destroyed, you lose 12 health\./);
     // Without a forecast the plate says it plainly, as on desktop.
     expect(warPromptTerms(prompt).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout this turn\./);
+    // An untouched side reads the same way on both sides: "<unit> unhurt".
+    const shot = warAttackOutcome({ forecast: () => fight({ expected_damage_to_attacker: 0, expected_damage_to_defender: 30, win_chance: 0 }) }, prompt, []);
+    expect(shot).toBe('Scout loses 30 health, your Spearman is unhurt');
   });
 
   it('says nothing when the War starts later, or there is no forecast', async () => {

@@ -120,9 +120,9 @@ export function warAttackOutcome(client: Pick<GameClient, 'forecast'>, prompt: W
   const them = s.them, you = s.you;
   const theirs = m.city && m.win >= 100 && /capture/.test(m.winLabel) ? `${m.city.name} captured`
     : them.lost ? `${them.name} destroyed`
-      : them.walls && them.walls.after > 0 && them.hp === them.after ? `${them.name}’s Walls lose ${them.walls.hp - them.walls.after}`
+      : them.walls && them.walls.after > 0 && them.hp === them.after ? `${them.name}’s Walls lose ${them.walls.hp - them.walls.after} health`
         : them.hp === them.after ? `${them.name} unhurt` : `${them.name} loses ${them.hp - them.after} health`;
-  const yours = you.lost ? `your ${you.name} is destroyed` : you.hp === you.after ? 'you lose nothing' : `you lose ${you.hp - you.after} health`;
+  const yours = you.lost ? `your ${you.name} is destroyed` : you.hp === you.after ? `your ${you.name} is unhurt` : `you lose ${you.hp - you.after} health`;
   return `${theirs}, ${yours}`;
 }
 

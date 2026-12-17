@@ -147,7 +147,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(page.locator('.map-touch-card')).toHaveCount(0);
     await expect(plate.getByRole('heading', { level: 1 })).toHaveText(/^Declare War on .+\?$/);
     // What the attack does, as the strip would say it at War, then what it costs, as icon rows, and one filled answer.
-    await expect(plate.locator('.m-war-rows > li').first()).toContainText(/^War starts now\. Your Archer fires on their Harmonia: Harmonia.*(health|unhurt|Walls lose \d+), you lose (\d+ health|nothing)\./);
+    await expect(plate.locator('.m-war-rows > li').first()).toContainText(/^War starts now\. Your Archer fires on their Harmonia: Harmonia.*(health|unhurt), (you lose \d+ health|your Archer is unhurt)\./);
     expect(await plate.locator('.m-war-rows > li').count()).toBeGreaterThan(0);
     expect(await filled(page)).toBe(1);
     await snap(page, size.width, '2-war-plate');
