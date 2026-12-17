@@ -366,6 +366,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 - Anything that takes a city's surplus Food (Egypt's build, the Royal Tomb, the Inca Tribute) names itself in the growth slot, the growth breakdown and the Cities overview. "Not growing" is only for a city with no surplus (2026-12-11).
 - A refusal shown to a player about their own faction uses "you", not the faction name ("You use no Gold, so you can't break an Alliance in its first 10 turns.", not "The Inca use no Gold, so they..."; 2026-12-11).
 - Never shorten a unit's name in one line to avoid repeating the owner's adjective; the name matches the other lines on the same screen (#2174).
+- When code scrolls an expanded detail into view, bring the container's padding with it (`scroll-margin`), so the detail never sits flush against the edge (#2184).
 - One card gives a thing one name: a city's garrison is "Spearman garrison" in the headline, the row and the result line ("Thessalonica's Spearman garrison", "its Spearman garrison"), never "Spearman" in one and "Spearman garrison" in the next. A row whose numbers do not change ("Health 0 → 0") is dropped (#2180).
 
 - A threshold rule ("up to N are free, past that ...") must say what happens to the first N once you pass N. Check the wording against the formula at N+1: city upkeep charges all 7 cities at 7, so "your first 6 cities are free" was wrong (plain-language review, 2026-11-26).
