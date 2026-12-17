@@ -403,3 +403,16 @@ it('omits the Celts sack warning on a rival original capital, and keeps it on no
   city.original_capital = false;
   expect(await render(v)).toContain('Celts sack this city when they capture it.');
 });
+
+it('gives a visible walled city its own Walls row: level, bar and upgrades (#2103)', async () => {
+  const v = view('India');
+  v.players.push({ id: 1, team: 1, faction: 'Germany', name: 'Them' } as never);
+  v.cities = [{ id: 5, owner: 1, name: 'Berlin', pos: { q: 1, r: 1 }, visible: true, population: 4, strength: 20, hp: 100,
+    walls: true, walls_level: 2, walls_hp: 130, walls_max_hp: 180, walls_upgrades: 2 } as unknown as CityView];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: v, hex: { q: 1, r: 1 } })));
+  expect(host.querySelector('[data-testid="tile-walls"]')?.textContent).toBe('Walls II · 130 of 180 · 2 of 5 upgrades');
+  await act(async () => root.unmount());
+});

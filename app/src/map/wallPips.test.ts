@@ -22,23 +22,24 @@ describe('Walls upgrades on the city banner (#2103)', () => {
 
   it('draws one whole-pixel pip per possible upgrade, and none before the first', () => {
     expect(wallPipLayout(0, 14).width).toBe(0);
-    for (const fs of [11, 13.5, 16]) {
+    for (const fs of [9, 11, 13.5, 16]) {
       const p = wallPipLayout(2, fs);
       expect(p.count).toBe(MAX_WALL_UPGRADES);
       expect(Number.isInteger(p.size) && Number.isInteger(p.gap)).toBe(true);
-      expect(p.size).toBeGreaterThanOrEqual(3);
+      expect(p.size).toBeGreaterThanOrEqual(4);
+      expect(p.gap).toBeGreaterThanOrEqual(2);
       expect(p.width).toBe(p.count * p.size + (p.count - 1) * p.gap);
     }
   });
 });
 
-describe('Walls level line (#2103)', async () => {
-  const { wallsLevelLine } = await import('../format');
-  it('names the level and the upgrades built', () => {
-    expect(wallsLevelLine(city(0, { walls_upgrades: 3 }))).toBe('Walls level III, 3 of 5 upgrades');
-    expect(wallsLevelLine(city(0, { walls_level: 1, walls_upgrades: 0 }))).toBe('Walls level I, 0 of 5 upgrades');
-    expect(wallsLevelLine(city(0, { walls_upgrades: 1 }), 'Castrum')).toBe('Castrum level III, 1 of 5 upgrades');
-    expect(wallsLevelLine(city(0, { walls: false }))).toBe('');
+describe('Walls tip first sentence (#2103)', async () => {
+  const { wallsBarLine } = await import('../format');
+  it('puts the bar first, with the level and upgrades in brackets', () => {
+    expect(wallsBarLine(city(0, { walls_level: 2, walls_upgrades: 2, walls_hp: 130, walls_max_hp: 180 }))).toBe('Walls 130 of 180 (level II, 2 of 5 upgrades).');
+    expect(wallsBarLine(city(0, { walls_level: 1, walls_upgrades: 0, walls_hp: 100, walls_max_hp: 100 }))).toBe('Walls 100 of 100 (level I, 0 of 5 upgrades).');
+    expect(wallsBarLine(city(0, { walls_upgrades: 1, walls_hp: 90, walls_max_hp: 120 }), 'Castrum')).toBe('Castrum 90 of 120 (level III, 1 of 5 upgrades).');
+    expect(wallsBarLine(city(0, { walls: false, walls_hp: 0, walls_max_hp: 0 }))).toBe('');
   });
   it('keeps the Walls tip rule to one sentence when the bar is full', async () => {
     const { wallsBarRule } = await import('../format');

@@ -834,13 +834,15 @@ export const WALL_TIER_LABEL = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VI
 
 /**
  * The upgrade pips after the Walls level (#2103: a player who built several upgrades could not see them on the map):
- * whole-pixel squares, one per possible upgrade, filled for each one built. None while no upgrade stands, so an
- * ordinary walled city's banner stays as it was. Returns the pip size, gap and the drawn width (0 for none).
+ * whole-pixel squares, one per possible upgrade, ink for each one built and a pale fill for each still to build. At
+ * least 4 CSS px with a 2 px gap, so at dpr 1 an empty slot never collapses into a 1 px outline that reads like a built
+ * one (UI review of PR 2118). None while no upgrade stands, so an ordinary walled city's banner stays as it was.
+ * Returns the pip size, gap and the drawn width (0 for none).
  */
 export function wallPipLayout(upgrades: number, fs: number): { size: number; gap: number; count: number; width: number } {
   if (upgrades <= 0) return { size: 0, gap: 0, count: 0, width: 0 };
-  const size = Math.max(3, Math.round(fs * 0.32));
-  const gap = Math.max(1, Math.round(fs * 0.12));
+  const size = Math.max(4, Math.round(fs * 0.36));
+  const gap = Math.max(2, Math.round(fs * 0.12));
   const count = MAX_WALL_UPGRADES;
   return { size, gap, count, width: count * size + (count - 1) * gap };
 }
@@ -1127,14 +1129,13 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
       g.textBaseline = 'alphabetic';
     }
     if (pips.width) {
-      // One square per possible upgrade: ink when built, an ink outline for those still to build.
+      // One square per possible upgrade: ink when built, a pale ink fill for those still to build (never a 1 px outline).
       const built = Math.min(b.wallUpgrades ?? 0, MAX_WALL_UPGRADES);
       let px = Math.round(wx + ww + 1 + wallLabelW + 3);
       const py = Math.round(0.5 + (h - pips.size) / 2);
-      g.lineWidth = 1;
       for (let i = 0; i < pips.count; i++) {
-        if (i < built) { g.fillStyle = I.ink; g.fillRect(px, py, pips.size, pips.size); }
-        else { g.strokeStyle = I.ink2; g.strokeRect(px + 0.5, py + 0.5, pips.size - 1, pips.size - 1); }
+        g.fillStyle = i < built ? I.ink : rgba(I.ink2, 0.35);
+        g.fillRect(px, py, pips.size, pips.size);
         px += pips.size + pips.gap;
       }
       g.fillStyle = I.ink;

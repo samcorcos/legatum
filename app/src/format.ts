@@ -499,12 +499,18 @@ function wallsRepairStatus(city?: CityView): string | null {
   }
   return null;
 }
-/** A walled city's level and upgrades ("Walls level II, 2 of 5 upgrades"), for the city panel's Walls tip (#2103). Empty with no Walls. */
-export function wallsLevelLine(city: Pick<CityView, 'walls' | 'walls_level' | 'walls_upgrades'>, walls = 'Walls'): string {
-  if (!city.walls) return '';
+/**
+ * The Walls tip's first sentence, bar first: "Walls 130 of 180 (level II, 2 of 5 upgrades)." The level and upgrades
+ * qualify the number in brackets, never "qualifier: number" (UI review of PR 2118). `walls` is the faction's name for
+ * them (Rome's "Castrum"). Empty without a standing Walls bar.
+ */
+export function wallsBarLine(city: Pick<CityView, 'walls' | 'walls_level' | 'walls_upgrades' | 'walls_hp' | 'walls_max_hp'>, walls = 'Walls'): string {
+  if ((city.walls_max_hp ?? 0) <= 0) return '';
+  const bar = `${walls} ${city.walls_hp ?? 0} of ${city.walls_max_hp}`;
+  if (!city.walls) return `${bar}.`;
   const level = wallLevelLabel(Math.max(1, city.walls_level ?? 1));
   const n = Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES);
-  return `${walls} level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades`;
+  return `${bar} (level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades).`;
 }
 export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Production waits.";
 

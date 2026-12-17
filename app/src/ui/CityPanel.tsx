@@ -22,7 +22,7 @@ import { CityYieldHover } from './CityYieldHover';
 import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CityMeter } from './CityMeter';
-import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsLevelLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
+import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
 import { BOMBARD_RULE, cityExposedLine } from '../bombard';
 import { WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
@@ -295,7 +295,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
             <b>{city.strength}</b>
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
-          {showWallsMeta && <Tip content={(hasWallsBar ? `${wallsLevelLine(city, baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)) || 'Walls'}: ${city.walls_hp ?? 0} of ${city.walls_max_hp}. ` : '') + wallsBarRule(city)}>
+          {showWallsMeta && <Tip content={(hasWallsBar ? `${wallsBarLine(city, baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction))} ` : '') + wallsBarRule(city)}>
             <span className="lbl">Walls</span>
             {hasWallsBar ? <>
               <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
