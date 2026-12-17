@@ -56,7 +56,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // The dev server takes seconds to load the fixture, so the playback restarts once the page has it, at a quarter
     // speed so a slow runner still sees the strip.
     await replaySlowly(page);
-    await expect(page.getByTestId('fight-strip')).toContainText('Hit by');
+    await expect(page.getByTestId('fight-strip')).toContainText('Lost a');
     const strip = page.getByTestId('fight-strip');
     await expect(strip).toBeVisible();
     await expect(card).toHaveCount(0);

@@ -79,8 +79,9 @@ function unitsPhrase(kinds: UnitKind[], name: (k: UnitKind) => string): string[]
 }
 
 /**
- * The playback strip's words for one engagement of the viewer's team (#2097 Part 2): what is hitting you and what
- * you lost ("Hit by Celtic air strikes: lost 2 Tanks"), or "Your attack on a Celtic Rifleman".
+ * The playback strip's words for one engagement of the viewer's team (#2097 Part 2): what you lost first and to whom
+ * ("Lost 2 Tanks to Celtic air strikes", "Lost a Spearman in your attack on Kazan"), else "Hit by Celtic air strikes"
+ * or "Your attack on a Celtic Rifleman".
  */
 export function fightLabel(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView): string {
   const { team, empire, cities, killerOf, own } = namer(viewer, before, after);
@@ -88,23 +89,24 @@ export function fightLabel(events: readonly Event[], viewer: PlayerId, before: P
   const lost = events.flatMap((e) => (e.type === 'UnitDestroyed' && team.has(e.owner) ? [e.unit_kind] : []));
   const lostCities = events.flatMap((e) => ((e.type === 'CityCaptured' || e.type === 'CityRazed') && team.has(e.from) && !team.has(e.type === 'CityCaptured' ? e.to : e.by) ? [cities.get(e.city)?.name ?? 'a city'] : []));
   const lostPart = [...(lost.length ? unitsPhrase(lost, own) : []), ...lostCities];
-  const losses = lostPart.length ? `: lost ${listed(lostPart)}` : '';
+  // What you lost leads, so a strip cut short still says it (UI re-review of #2119).
+  const lostText = lostPart.length ? `Lost ${listed(lostPart)}` : '';
   const incoming = battles.filter((b) => team.has(b.defender.owner) && !team.has(b.attacker_owner));
   if (incoming.length) {
     const killers = incoming.map((b) => killerOf(b, b.defender.kind === 'Unit' ? b.defender.unit : -1)).filter((k): k is Killer => !!k);
     const keys = new Set(killers.map((k) => k.key)), owners = new Set(killers.map((k) => k.owner));
     const k0 = killers[0];
     const by = !k0 ? 'several empires' : keys.size === 1 ? (killers.length > 1 ? k0.many : k0.one) : owners.size === 1 ? empire(k0.owner) : 'several empires';
-    return `Hit by ${by}${losses}`;
+    return lostText ? `${lostText} to ${by}` : `Hit by ${by}`;
   }
   const out = battles.find((b) => team.has(b.attacker_owner) && !team.has(b.defender.owner));
   if (out) {
-    const who = out.attacker_owner === viewer ? 'Your attack' : "Your ally's attack";
-    if (out.defender.kind === 'City') return `${who} on ${cities.get(out.defender.city)?.name ?? 'a city'}${losses}`;
-    const target = killerOf(out, attackerUnit(out.attacker) ?? -1);
-    return `${who}${target ? ` on ${target.one}` : ''}${losses}`;
+    const who = out.attacker_owner === viewer ? 'your attack' : 'your ally’s attack';
+    const target = out.defender.kind === 'City' ? cities.get(out.defender.city)?.name ?? 'a city' : killerOf(out, attackerUnit(out.attacker) ?? -1)?.one;
+    const what = `${who}${target ? ` on ${target}` : ''}`;
+    return lostText ? `${lostText} in ${what}` : what.charAt(0).toUpperCase() + what.slice(1);
   }
-  return lostPart.length ? `Lost ${listed(lostPart)}` : 'Your fight';
+  return lostText || 'Your fight';
 }
 
 /**

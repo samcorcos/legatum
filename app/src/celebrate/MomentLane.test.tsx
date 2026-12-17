@@ -365,7 +365,8 @@ describe('the Losses card (#2097)', () => {
     await act(async () => { await Promise.resolve(); });
     expect(losses()).toBeNull();
     expect(seen.some(Boolean)).toBe(false);
-    expect(shownLog.some(Boolean)).toBe(false);
+    // Held from the first render (the advisor stands down for the fights and the card to come), never shown on screen.
+    expect(shownLog.every(Boolean)).toBe(true);
     expect(moves).toEqual([]);
     act(() => vi.advanceTimersByTime(anim.plan!.total - 50));
     expect(losses()).toBeNull();
