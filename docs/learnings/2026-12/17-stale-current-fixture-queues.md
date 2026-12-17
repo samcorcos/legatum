@@ -3,8 +3,8 @@
 - `tools/sim/refresh-save-version-fixtures.py` only rewrites the `save_version` number. Everything else in a
   `.current` save stays as it was recorded, so queued orders can go stale under a current label.
   `app/e2e/saves/p892-race-panel-t203` (recorded 2026-10-17) still had a `Castle` building or queued in three cities
-  and five research queues that started on a technology whose prerequisite the empire did not know (Combustion,
-  added as a requirement in Rules 158; Steam Power for Railways).
+  and five research queues that listed a technology before the Combustion it needs (Electricity, Steel, Flight,
+  Replaceable Parts), or Railways without Steam Power.
 - The engine refuses any queue that holds such an item, so every later edit to that queue failed (issues 2092 and
   2095). A player cannot get there: a real save from another rules version is refused on load.
 - The save also predates Sailing, an Ancient technology. No empire knew it, and the engine wants an earlier era
