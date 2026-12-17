@@ -197,7 +197,10 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     : hovered && !locked && detailsHidden && queue.includes(hovered) ? 'Show details to remove it from the queue'
     : null;
   const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`;
-  const costLine = !option || !choice ? '' : `${option.cost.total} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : pathArrival ? ` · ${arrivalText(pathArrival, lastTurn, { tight: true })}${pathArrival > lastTurn ? '' : ' if started now'}` : ''}`;
+  // A date after the last turn says only that: no length beside it (issue 2133).
+  const costArrival = slot?.arrivalTurn ?? pathArrival;
+  const costLine = !option || !choice ? '' : costArrival && costArrival > lastTurn ? `${option.cost.total} Science · ${arrivalText(costArrival, lastTurn, { tight: true })}`
+    : `${option.cost.total} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : pathArrival ? ` · ${arrivalText(pathArrival, lastTurn, { tight: true })} if started now` : ''}`;
   const renderCard = (t: TechId) => {
     const at = pos.get(t)!;
     const opt = r.catalog.find((c) => c.tech === t)!;
