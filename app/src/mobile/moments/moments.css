@@ -256,6 +256,8 @@
   background: none; color: var(--ink-2); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; text-decoration: underline; text-underline-offset: 2px;
   white-space: nowrap; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 .m-moment-strip .m-ms-more::after { content: ''; position: absolute; inset: -15px -6px; }
+/* Wrapped onto its own row under a long title: the target grows downward only, never over the title. */
+.m-moment-strip .m-ms-more[data-wrapped]::after { inset: 0 -6px -14px; }
 @media (prefers-reduced-motion: no-preference) {
   .m-moment-strip { animation: m-ms-in 160ms ease-out; }
   @keyframes m-ms-in { from { opacity: 0; transform: translateY(6px); } }

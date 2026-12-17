@@ -166,6 +166,10 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const pick = plate.getByTestId('pay-veterans');
     await expect(pick).toBeVisible();
     await check(page, plate, size, 'pay-triumph', { primary: false });
+    // Three veterans to choose from still leave Pay in view at 320, with nothing scrolled.
+    const pay = (await plate.getByTestId('pay-confirm').boundingBox())!;
+    expect(pay.y + pay.height, 'Pay in view').toBeLessThanOrEqual(size.height);
+    expect(await plate.evaluate((root) => [root, ...root.querySelectorAll<HTMLElement>('*')].some((el) => el.scrollTop > 0)), 'nothing scrolled').toBe(false);
     await expect(pick.locator('input')).toHaveCount(0);
     const rows = pick.getByRole('switch');
     await expect(rows).toHaveCount(3);
@@ -344,13 +348,24 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       const t = root.querySelector('.m-ms-text b')!.getBoundingClientRect();
       return a.top >= t.top - 4 && a.top < t.top + 22;
     });
-    const target = () => link.evaluate((el) => el.getBoundingClientRect().height - 2 * parseFloat(getComputedStyle(el, '::after').top));
-    expect(await target(), 'a 44 px target').toBeGreaterThanOrEqual(44);
+    const target = () => link.evaluate((el) => { const a = getComputedStyle(el, '::after'); return el.getBoundingClientRect().height - parseFloat(a.top) - parseFloat(a.bottom); });
+    // Under this long title the count wraps onto its own row: its target grows downward only, so a tap anywhere on the
+    // title, its left edge included, still shows the place and never opens the report.
+    if (await link.getAttribute('data-wrapped') !== null) {
+      const hits = await strip.evaluate((root) => {
+        const t = root.querySelector('.m-ms-text b')!.getBoundingClientRect();
+        return [t.top + 2, t.top + t.height / 2, t.bottom - 1].map((y) => document.elementFromPoint(t.left + 3, y)?.classList.contains('m-ms-go'));
+      });
+      expect(hits, 'the title is the strip\'s tap, not the count\'s').toEqual([true, true, true]);
+    } else expect(await target(), 'a 44 px target').toBeGreaterThanOrEqual(44);
+    if (size.width >= 390) expect(await link.getAttribute('data-wrapped'), 'the long Alliance title pushes the count onto its own row at 390').not.toBeNull();
     // × puts it away; the next card, one line of words, stays a 56 px strip with its count, even at 320.
     await tapClear(page, strip.locator('.m-note-x'));
     await expect(strip).toContainText('A camp cleared');
     await expect(link).toHaveText('2 more');
     expect(await onTitleRow(), 'the count on the title row').toBe(true);
+    await expect(link).not.toHaveAttribute('data-wrapped');
+    expect(await target(), 'a 44 px target').toBeGreaterThanOrEqual(44);
     expect((await strip.boundingBox())!.height, 'a one-line card and its count').toBeLessThanOrEqual(56);
     expect(await cut()).toEqual([]);
     // The strip is one tap (its go button lies under the words); tap it on its picture, clear of the count's link.

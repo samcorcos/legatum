@@ -3,7 +3,7 @@
 // (celebrate/MomentLane.tsx) still owns the queue, the keys and the timing; this only draws the card it hands over.
 // Every plate is closed by its own controls (a held card), except a natural wonder with nothing to claim, which a tap
 // on its painting also closes.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ageCards } from '../../ageCards';
 import { deedStory } from '../../battleRecord';
@@ -88,6 +88,21 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   const portrait = people ? leaderPortraitUrl(people, true) : null;
   const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : card.treaty?.gold?.text ?? card.effect;
   const go = () => { feel.select(); primary.act(); dismiss(); };
+  // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
+  // never over the title (whose tap shows the place). Measured, since CSS cannot tell a wrapped flex item.
+  const head = useRef<HTMLSpanElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    const el = head.current;
+    const link = el?.querySelector<HTMLElement>('.m-ms-more');
+    const title = el?.querySelector<HTMLElement>('b');
+    if (!el || !link || !title) { setWrapped(false); return; }
+    const measure = () => setWrapped(link.offsetTop >= title.offsetTop + title.offsetHeight - 2);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [card.id, more?.count]);
   const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
     {/* The whole strip is one tap (the go button lies under its words); the count of cards behind it is a quiet link on
         the title row, so it never adds a row of its own to a one-line strip. */}
@@ -99,9 +114,9 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
         : card.goalMark ? <span className="m-ms-art seal"><Icon name={card.goalMark} size={22} /></span>
         : <span className="m-ms-art seal"><CrestMedallion faction={card.faction} color={playerColor(card.owner)} size={32} /></span>}
       <span className="m-ms-text">
-        <span className="m-ms-head">
+        <span className="m-ms-head" ref={head}>
           <b aria-hidden="true">{card.title}</b>
-          {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
+          {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" data-wrapped={wrapped || undefined} onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
         </span>
         <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={line} /></small>
       </span>
