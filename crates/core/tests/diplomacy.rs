@@ -2041,7 +2041,10 @@ fn a_guaranteed_peace_blocks_the_defender_who_would_have_to_break_it() {
         .unwrap()
         .guarantee_until = turn + 5;
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("holds through turn"), "{errors:?}");
+    assert!(
+        errors[0].message.contains("holds through turn"),
+        "{errors:?}"
+    );
 }
 
 #[test]
