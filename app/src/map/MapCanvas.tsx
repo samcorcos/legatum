@@ -1755,8 +1755,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     else moveSelected(targetAtScreen(p.x, p.y));
   };
 
+  const lastPinchWheel = useRef(-Infinity);
   const onWheel = (e: React.WheelEvent) => {
     const p = local(e);
+    if (e.ctrlKey) lastPinchWheel.current = performance.now();
     // Trackpad pinch arrives as ctrl+wheel with small deltas; mouse wheels as larger steps.
     const k = e.ctrlKey ? 0.012 : 0.0018;
     // Pixel-mode wheel events (trackpad two-finger scroll and pinch) arrive at 60–120 Hz and must
@@ -1787,7 +1789,26 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const c = canvasRef.current!;
     const prevent = (e: WheelEvent) => e.preventDefault();
     c.addEventListener('wheel', prevent, { passive: false });
-    return () => c.removeEventListener('wheel', prevent);
+    // Safari sends a trackpad pinch as gesture events, not ctrl+wheel; the page guard stops them zooming the page
+    // (platform/pageZoom.ts, #2101), so the map zooms from them here. A touch pinch is already the pointer gesture's.
+    let lastScale = 1;
+    const start = (e: Event) => { lastScale = (e as Event & { scale?: number }).scale ?? 1; };
+    const change = (e: Event) => {
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      if (!g.scale || g.clientX === undefined || g.clientY === undefined || gesture.current.contacts.length >= 2) return;
+      // A Safari that also sends the pinch as ctrl+wheel is zoomed by onWheel already.
+      if (performance.now() - lastPinchWheel.current < 250) { lastScale = g.scale; return; }
+      const p = local({ clientX: g.clientX, clientY: g.clientY });
+      zoomAt(p.x, p.y, g.scale / lastScale);
+      lastScale = g.scale;
+    };
+    c.addEventListener('gesturestart', start);
+    c.addEventListener('gesturechange', change);
+    return () => {
+      c.removeEventListener('wheel', prevent);
+      c.removeEventListener('gesturestart', start);
+      c.removeEventListener('gesturechange', change);
+    };
   }, []);
 
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;

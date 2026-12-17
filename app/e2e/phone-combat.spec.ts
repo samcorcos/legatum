@@ -207,7 +207,8 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     expect(await fits(page, '[data-testid="forecast-strip"] .m-fhp')).toEqual([]);
     // Nothing under 12 px, every control a 44 px target.
     expect(await strip.evaluate((el) => [...el.querySelectorAll<HTMLElement>('*')].filter((e) => e.textContent?.trim() && parseFloat(getComputedStyle(e).fontSize) < 12).length)).toBe(0);
-    for (const b of await strip.locator('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // 44 px targets (43.99: a box can measure a hair under 44 at a fractional layout position).
+    for (const b of await strip.locator('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
     // A short tray: the map stays clear to the floor while aiming, and the target stays in view.
     if (size.width === 390) expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(200);
     await page.waitForTimeout(600);
@@ -269,7 +270,7 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    for (const b of await tray.locator('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    for (const b of await tray.locator('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
     expect(await fits(page, '[data-testid="air-tray"] .m-plane small')).toEqual([]);
     await page.waitForTimeout(500);
     await snap(page, size.width, '4-air-tray');

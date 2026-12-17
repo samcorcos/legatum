@@ -12,14 +12,14 @@ import { playerColor } from '../theme';
 import { useGame } from '../store';
 import { CITY_HEAL, siegeTier, outriderBlocks } from '../combat';
 import { WALLS_STONE } from '../map/siegeMark';
-import { bombardText, spillLine, cityEntryWarning, garrisonHeadline, wallsLine } from './forecastWarnings';
+import { bombardText, spillLine, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { forecastEraHeadline, outclasses, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { captureUpkeepForecast } from './cityUpkeepForecast';
 import { Amounts } from './Amounts';
-import { assaultText, capturePointFor, combinedSummary, forecastModel, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
+import { assaultText, capturedNow, capturePointFor, combinedSummary, forecastModel, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts), which the phone's forecast strip
 // also reads; these names stay importable from here.
@@ -43,8 +43,8 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
  * captured this turn and what your unit is left with. Every number is core's (`CityAssaultForecast`), pooled with the
  * attacks you have queued on the same city.
  */
-function AssaultBlock({ m, view }: { m: ReturnType<typeof forecastModel>; view: PlayerView }) {
-  const t = assaultText(m, view);
+function AssaultBlock({ m, view, home }: { m: ReturnType<typeof forecastModel>; view: PlayerView; home: boolean }) {
+  const t = assaultText(m, view, home);
   if (!t) return null;
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
@@ -218,6 +218,7 @@ export function ForecastCard({
         // A goal city's points go with a capture (Rome's Colonia, Egypt's tomb), the same gilt line as the capital's.
         <div key={g.kind} className="forecast-vp" data-testid={`forecast-goal-${g.kind}`}><RingMedallion icon={GOAL_CITY_ICON[g.kind]} tone="gilt" size={22} /><span>{goalCityCaptureLine(view, g, vp)}</span></div>)}
       {city && !ranged && attacksInMelee(unit.kind) && <CaptureHold view={view} city={city} />}
+      {city && homecomingLine(city, unit, ranged, capturedNow(m)) && <div className="forecast-vp" data-testid="forecast-homecoming">{homecomingLine(city, unit, ranged, capturedNow(m))}</div>}
       {city && !ranged && attacksInMelee(unit.kind) && city.owner !== unit.owner && !(faction === 'Celts' && city.founder !== unit.owner) && captureUpkeepForecast(view) && <div className="forecast-risk" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
       {outriderEscapes && <div className="forecast-risk forecast-outrider" data-testid="forecast-outrider">If the {m.defName} moves this turn, it gets away.</div>}
       {m.aftermath?.severe && <AftermathLine m={m} />}
@@ -263,7 +264,7 @@ export function ForecastCard({
         />
       </div>
       {m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
-      {city && m.assault && <AssaultBlock m={m} view={view} />}
+      {city && m.assault && <AssaultBlock m={m} view={view} home={homecoming(city, unit, ranged)} />}
       {!city && combined && <CombinedBlock combined={combined} />}
       {m.lockWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
       {m.rebelWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{m.rebelWarning}</div>}
@@ -344,8 +345,9 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {combined && combinedText && <div className={`forecast-summary-shield forecast-assault-capture ${combinedText.tone}`} data-testid="forecast-combined-summary">{combinedText.title}: health {combined.defender_hp} → <b>{combined.hp_after}</b> · {combinedText.outcome}</div>}
       {m.aftermath && <div className={`forecast-summary-shield forecast-aftermath${m.aftermath.severe ? ' severe' : ''}`} data-testid="forecast-aftermath" data-risk={m.aftermath.risk}>{m.aftermath.line}</div>}
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
-      {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view)!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view)!.capture}</div>}
+      {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view, homecoming(m.city, unit, ranged))!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view, homecoming(m.city, unit, ranged))!.capture}</div>}
       {m.city && !ranged && attacksInMelee(unit.kind) && <CaptureHold view={view} city={m.city} />}
+      {m.city && homecomingLine(m.city, unit, ranged, capturedNow(m)) && <div className="forecast-vp" data-testid="forecast-homecoming">{homecomingLine(m.city, unit, ranged, capturedNow(m))}</div>}
       {m.city && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !(view.players.find((p) => p.id === unit.owner)?.faction === 'Celts' && m.city.founder !== unit.owner) && captureUpkeepForecast(view) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
       {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
       {m.rebelWarning && <div className="forecast-summary-shield" data-testid="forecast-last-city">{m.rebelWarning}</div>}

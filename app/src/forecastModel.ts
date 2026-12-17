@@ -9,7 +9,7 @@ import { capitalMark } from './capitalMark';
 import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { attackAftermath } from './aftermath';
-import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel } from './ui/forecastWarnings';
+import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -337,6 +337,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning, rebelWarning,
+    // A city you founded comes home with its full population when you retake it (#2105).
+    home: !!city && homecoming(city, unit, ranged),
+    homeLine: city ? homecomingLine(city, unit, ranged) : null,
     fortify: fortified > 0 && unfortified !== null && defUnit
       ? { bonus: fortified, win: unfortified, shoots: defUnit.ranged > 0 }
       : null,
@@ -346,12 +349,18 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   };
 }
 
-/** The assault block's words for this model (null when the target is not a city with a pooled assault). */
-export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerView) {
+/** The assault block's words for this model (null when the target is not a city with a pooled assault). `home`: a city you
+ * founded, which comes home with its full population (`homecoming`, #2105). */
+export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerView, home = false) {
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
-  return assaultSummary(m.assault, m.city.name, garrisonName);
+  return assaultSummary(m.assault, m.city.name, garrisonName, home);
+}
+
+/** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */
+export function capturedNow(m: ReturnType<typeof forecastModel>): boolean {
+  return !!m.assault && m.assault.can_capture && m.assault.capture_chance >= 100;
 }
 
 /** Plain-language wave summary for a combined field-unit forecast (core `forecast_combined_attack`). */
@@ -493,10 +502,14 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
   const sack = m.city && m.win >= 100 && /capture/.test(m.winLabel) && f.sack_gold != null ? (f.sack_gold > 0 ? `The city burns: +${f.sack_gold} Gold.` : 'The city burns.') : null;
+  // A city you founded comes home whole (#2105): said with the capture, or as "If you take it" when it holds, as on the desktop card.
+  const home = m.city && m.home
+    ? m.win >= 100 && /capture/.test(m.winLabel) ? 'It keeps its full population (you founded it).' : m.homeLine
+    : null;
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {
-    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack, verb,
+    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack ?? home, verb,
     you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
     them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls },

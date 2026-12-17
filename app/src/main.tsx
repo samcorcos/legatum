@@ -14,6 +14,7 @@ import { useGame } from './store';
 import { retryGameHistory } from './platform/archive';
 import { installSound } from './feel';
 import { installDisplay } from './platform/display';
+import { installPageZoomGuard } from './platform/pageZoom';
 import { setMusicForView } from './feel/sound';
 import { terrainSpritesReady } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
@@ -34,6 +35,8 @@ startBootTracking();
 installSound();
 // Full screen and the browser's install offer (Settings shows them where the browser supports them).
 installDisplay();
+// A trackpad pinch zooms the map, never the whole page (#2101).
+installPageZoomGuard();
 useGame.subscribe((state) => {
   const view = state.screen === 'game' ? state.views?.[state.seat] ?? null : null;
   // Several people at one screen (hot seat) share the music every people hears; one player hears their own people's.

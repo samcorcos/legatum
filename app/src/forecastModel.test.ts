@@ -132,6 +132,15 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const heldModel = forecastModel(held, false, v, spear, city.pos, [], capture);
     expect(forecastStrip(held, heldModel, { ranged: false })).toMatchObject({ line: null, title: 'You will capture Geneva' });
     expect(heldModel.lockWarning).toMatch(/^Occupation: /);
+    // A city you founded comes home whole (#2105): with the capture, or "If you take it" while it holds.
+    city.founder = 0;
+    city.occupation_lock = null as never;
+    expect(forecastStrip(held, forecastModel(held, false, v, spear, city.pos, [], capture), { ranged: false }).line).toBe('It keeps its full population (you founded it).');
+    const holds = { ...held, win_chance: 0, defender_hp: 100, expected_damage_to_defender: 30 };
+    const holding = { ...capture, city_hp: 100, city_hp_after: 70, capture_chance: 0 };
+    expect(forecastStrip(holds, forecastModel(holds, false, v, spear, city.pos, [], holding), { ranged: false }).line).toBe('If you take it, Geneva keeps its full population (you founded it).');
+    // A shot never takes a city: no homecoming line.
+    expect(forecastStrip(siege, forecastModel(siege, true, v, archer, city.pos, []), { ranged: true }).line).toBeNull();
   });
 
   it('a melee route that lands on a later turn promises no fight, and its order only confirms the move', async () => {
