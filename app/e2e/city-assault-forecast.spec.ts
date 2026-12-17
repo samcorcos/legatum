@@ -181,7 +181,11 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return page.getByTestId('forecast-outcome').isVisible();
     }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
-    await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman");
+    await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman garrison");
+    // One name for the garrison down the card, and no "Health 0 → 0" row for the fallen city (#2180).
+    await expect(page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name')).toHaveText('Spearman garrison');
+    await expect(page.getByTestId('forecast-assault-capture')).toContainText('its Spearman garrison survives');
+    await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
     await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
     await page.waitForTimeout(200);
     const card = page.locator('.forecast');

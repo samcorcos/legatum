@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
@@ -475,17 +475,34 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   const s = assaultSummary(a, 'Lugano', 'Spearman');
   expect(s.title).toBe('The whole fight at Lugano: 2 attacks this turn');
   expect(s.rows.map((r) => [r.key, r.hp, r.after])).toEqual([['city', 40, 0], ['garrison', 100, 61]]);
-  expect(s.capture).toBe('Lugano is not captured this turn: its Spearman survives with 61 health.');
+  expect(s.capture).toBe('Lugano is not captured this turn: its Spearman garrison survives with 61 health.');
   expect(s.captureTone).toBe('bad');
   const falls = assaultSummary({ ...a, capture_chance: 100, garrison: { ...a.garrison, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman');
   expect(falls.capture).toBe('Lugano is captured this turn.');
   // A city you founded: the homecoming rides in the capture line (#2105 review).
   expect(assaultSummary({ ...a, capture_chance: 100, garrison: null }, 'Lugano', null, true).capture).toBe('Lugano is captured this turn, with its full population.');
-  expect(assaultSummary(a, 'Lugano', 'Spearman', true).capture).toBe('Lugano is not captured this turn: its Spearman survives with 61 health.');
+  expect(assaultSummary(a, 'Lugano', 'Spearman', true).capture).toBe('Lugano is not captured this turn: its Spearman garrison survives with 61 health.');
   expect(falls.rows[1].note).toBe('destroyed');
+  // One name for the garrison: the row says what the sentence says (#2180).
+  expect(s.rows[1].label).toBe('Spearman garrison');
+  // A Celtic capture burns the city: "sacked", as the headline says (#2180).
+  expect(assaultSummary({ ...a, capture_chance: 100, garrison: null }, 'Lugano', null, false, true).capture).toBe('Lugano is sacked this turn.');
+  expect(assaultSummary(a, 'Lugano', 'Spearman', false, true).capture).toBe('Lugano is not sacked this turn: its Spearman garrison survives with 61 health.');
+  // A city already at 0 health has no "0 → 0" row: only its garrison is listed (#2180).
+  expect(assaultSummary({ ...a, city_hp: 0 }, 'Lugano', 'Spearman').rows.map((r) => r.key)).toEqual(['garrison']);
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
   expect(shot.rows.map((r) => r.key)).toEqual(['city']);
+});
+
+it('knows which captures are Celtic sacks: not a city the Celts founded, not an original capital (#2180)', () => {
+  const me = view.me;
+  const celts = { ...view, players: view.players.map((p) => (p.id === me ? { ...p, faction: 'Celts' as const } : p)) };
+  expect(celticSack(celts, { founder: 1 }, me)).toBe(true);
+  expect(celticSack(celts, { founder: me }, me)).toBe(false);
+  expect(celticSack(celts, { founder: 1, original_capital: true }, me)).toBe(false);
+  const others = { ...view, players: view.players.map((p) => (p.id === me ? { ...p, faction: 'Rome' as const } : p)) };
+  expect(celticSack(others, { founder: 1 }, me)).toBe(false);
 });
 
 it('says who does what in a pooled city assault, air strikes included (#2106)', () => {

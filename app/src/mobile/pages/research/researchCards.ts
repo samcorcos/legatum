@@ -75,10 +75,11 @@ export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number,
 }
 
 /** The dock's lines: `2 queued` and the names in order; one line when nothing is (the now card says what to do). */
-export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], complete = false): { head: string; names: string } {
+export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], lastTurn: number, complete = false): { head: string; names: string } {
   if (!queue.length) return { head: complete ? 'Every technology is known' : 'Nothing queued', names: '' };
   const last = schedule[queue.length - 1]?.arrivalTurn;
-  return { head: `${queue.length} queued${last ? ` · until turn ${last}` : ''}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
+  // A turn after the last one is never named (legatum-ui, issue 2133).
+  return { head: `${queue.length} queued${!last ? '' : last > lastTurn ? ' · after the game ends' : ` · until turn ${last}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
 }
 
 /** The ordinal a queued card's open view says (`Queued second`). */

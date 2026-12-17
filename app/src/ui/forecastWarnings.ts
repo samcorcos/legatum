@@ -1,4 +1,4 @@
-import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -182,6 +182,12 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
     .sort((a, b) => a.hp - b.hp || a.id - b.id)[0] ?? null;
 }
 
+/** A capture by this empire burns the city (core `battle.rs::capture_city`): the Celts sack every city they take, except one
+ * they founded (it comes home) and an original capital (it cannot burn). The words then say "sack", never "capture". */
+export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital'>, captor: PlayerId): boolean {
+  return view.players.find((p) => p.id === captor)?.faction === 'Celts' && city.founder !== captor && !city.original_capital;
+}
+
 /**
  * The forecast headline for attacking a garrisoned city (core `combat::city_tile_defender`): who
  * takes the damage, and what a win does. Null when the target city has no visible garrison.
@@ -209,15 +215,20 @@ export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: numbe
  * city is captured this turn, all from core's pooled forecast. Your unit's own HP result (city fire and counterattack included)
  * is the left side of the same card.
  */
-export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
+export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
   // The carried hit rides on the city's own row: its HP before and after say what it absorbed, the note what reaches the garrison (core `AssaultGarrison::carried`).
   const g = a.garrison;
-  const rows: AssaultRow[] = [{ key: 'city', label: cityName, hp: a.city_hp, after: a.city_hp_after, ...(g?.carried && g.carried > 0 ? { note: `carries −${g.carried} to the garrison` } : {}) }];
+  // A city already at 0 health has no row: "Health 0 → 0" says nothing, and the fight is with its garrison (#2180).
+  const rows: AssaultRow[] = a.city_hp > 0 ? [{ key: 'city', label: cityName, hp: a.city_hp, after: a.city_hp_after, ...(g?.carried && g.carried > 0 ? { note: `carries −${g.carried} to the garrison` } : {}) }] : [];
+  // One name for the garrison on the card: the row, this sentence and the note above all say "Spearman garrison" (#2180).
+  const garrison = garrisonName ? `${garrisonName} garrison` : null;
   if (g) {
-    rows.push({ key: 'garrison', label: `${garrisonName ?? 'Garrison'} garrison`, hp: g.hp, after: g.hp_after, ...(g.destroyed_chance > 0 ? { note: g.destroyed_chance >= 100 ? 'destroyed' : `${g.destroyed_chance}% destroyed` } : {}) });
+    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(g.destroyed_chance > 0 ? { note: g.destroyed_chance >= 100 ? 'destroyed' : `${g.destroyed_chance}% destroyed` } : {}) });
   }
+  // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
+  const taken = sacked ? 'sacked' : 'captured';
   const left = g && g.hp_after > 0
-    ? `its ${garrisonName ?? 'garrison'} survives with ${g.hp_after} health`
+    ? `its ${garrison ?? 'garrison'} survives with ${g.hp_after} health`
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
@@ -225,10 +236,10 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     capture = `A shot cannot capture a city.${left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
-    capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is captured this turn.`;
+    capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
     captureTone = 'good';
   } else {
-    capture = `${cityName} is not captured this turn${left ? `: ${left}` : ''}.`;
+    capture = `${cityName} is not ${taken} this turn${left ? `: ${left}` : ''}.`;
     captureTone = 'bad';
   }
   const title = a.attacks > 1 ? `The whole fight at ${cityName}: ${a.attacks} attacks this turn` : `The whole fight at ${cityName}`;

@@ -248,6 +248,18 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     await page.mouse.move(2, 2);
     await expect(far.locator('.m-tc-facts').last()).toHaveText(/turn \d+, counting the \d+ it needs$/);
 
+    // A game that ends this turn: no date names a turn the game never reaches, and no length sits beside it (#2133).
+    await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum, s = g.getState();
+      g.setState({ views: s.views!.map((v) => ({ ...v, turn_limit: v.turn })) });
+    });
+    await expect(far.locator('.m-tc-facts').last()).toHaveText(/· after the game ends$/);
+    await expect(rp.locator('.m-rp-q b')).toHaveText(/ queued · after the game ends$/);
+    await expect(rp.locator('.m-rp-now-card small').last()).toHaveText('After the game ends');
+    for (const t of await queue(page)) await expect(rp.locator(`.m-tc[data-tech="${t}"] .m-tc-hd`)).toHaveAttribute('aria-label', /, after the game ends\.$/);
+    await phoneRules(page);
+    await shot(page, 'research-late-ended');
+
     // Done (or the back chevron) puts the page away.
     await page.getByTestId('research-done').tap();
     await expect(rp).toHaveCount(0);

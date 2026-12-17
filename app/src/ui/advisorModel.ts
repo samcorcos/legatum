@@ -19,7 +19,7 @@ import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
-import { occupiedCityName } from './forecastWarnings';
+import { celticSack, occupiedCityName } from './forecastWarnings';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, UnitView } from '../types';
@@ -223,8 +223,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
       if (enemyCity && enemyCity.hp <= 0 && !enemy) {
-        if (order.type !== 'RangedAttack') return `Walking in captures ${enemyCity.name}.`;
-        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in captures it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in captures it instead.`;
+        // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
+        const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : 'captures';
+        if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
+        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in ${takes} it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
       }
       // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
       // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.

@@ -16,7 +16,7 @@ import { forecastEraHeadline, outclasses } from './map/unitEra';
 import { isCalmRouteNote } from './path';
 import type { BattleForecast, Breakdown, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from './types';
 import { captureUpkeepForecast } from './ui/cityUpkeepForecast';
-import { bombardText, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
+import { bombardText, celticSack, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
 
 type Model = ReturnType<typeof forecastModel>;
 
@@ -74,7 +74,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
   const melee = !o.ranged && attacksInMelee(unit.kind);
-  const sacks = faction === 'Celts' && !!city && city.founder !== unit.owner;
+  const sacks = !!city && celticSack(view, city, unit.owner);
   const notes: WhyNote[] = [];
   const note = (key: string, text: string | null | undefined, tone: WhyNote['tone'], icon: string) => { if (text) notes.push({ key, text, tone, icon }); };
 
