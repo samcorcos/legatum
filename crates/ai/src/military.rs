@@ -871,7 +871,7 @@ impl Planner<'_> {
                 .filter_map(|e| {
                     let f = self.melee_forecast(u, e.pos)?;
                     let (min_win, max_loss) = if self.ctx.own_cities.len() < 4 {
-                        (60, 20)
+                        (60, 15)
                     } else {
                         (70, 15)
                     };

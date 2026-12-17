@@ -576,7 +576,7 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
             {
-                200
+                250
             }
             TechId::Machinery
                 if self.faction == Faction::Rome
@@ -584,7 +584,7 @@ impl Planner<'_> {
                     && self.view().research.known.contains(&TechId::Engineering)
                     && self.has_reachable_enemy_city() =>
             {
-                250
+                300
             }
             TechId::Writing | TechId::Irrigation
                 if self.faction == Faction::Rome
@@ -593,7 +593,16 @@ impl Planner<'_> {
                     && !self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
             {
-                250
+                350
+            }
+            TechId::Masonry
+                if self.faction == Faction::Rome
+                    && self.hard_defense()
+                    && self.view().research.known.contains(&TechId::Mathematics)
+                    && !self.view().research.known.contains(&TechId::Engineering)
+                    && self.has_reachable_enemy_city() =>
+            {
+                200
             }
             TechId::Irrigation => d.irrigation_bias,
             TechId::Currency => {
