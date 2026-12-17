@@ -46,6 +46,7 @@ describe('welcome', () => {
     expect(advisorSuggestion({ ...ctx(), phone: true }, [], [])).toMatchObject({ id: 'report' });
     // The phone shell's turn medallion reads "Turn N": the lesson names what is on it.
     expect(advisorSuggestion({ ...ctx(), phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Tap Turn 2, then Last turn.");
+    expect(advisorSuggestion({ ...ctx(), phone: true, shell: true, turnClock: true }, [], [])?.steps[0]?.instruction).toBe('Tap the turn medallion, then Last turn.');
   });
 });
 
