@@ -79,11 +79,6 @@
    tray's status line (trays/CityTray.tsx); the floating notice steps back. */
 .mobile-game:has(.m-city-host > .m-tray) .decision-notice { display: none; }
 
-/* An order the core refused (screens/GameScreen.tsx's error toast) stands just above the bottom surface, never over
-   its head or its back button (#2131), with a 44 px ×. */
-:root:root .game.mobile-game .toast.game-error-toast { bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above)); width: calc(100% - 16px); max-width: 560px; }
-:root:root .game.mobile-game .toast.game-error-toast .toast-close { min-width: 44px; min-height: 44px; }
-
 /* The forecast strip's Why (LegacyForecastBreakdown): the desktop forecast card, a floating 320 px slip, sits in a kit
    sheet's body at its width, as the old tile card held it (touch.css). */
 .mobile-game .m-why .forecast { position: static; width: 100%; min-width: 0; max-width: none; max-height: none; overflow: visible; margin: 0; pointer-events: auto; animation: none; background: none; border: 0; }

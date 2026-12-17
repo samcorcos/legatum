@@ -2,7 +2,7 @@
 // it from here (the desktop's foreign city card, ui/ForeignCityActions.tsx, and the phone's city tray for a city that is
 // not yours, mobile/trays/CityLookTray.tsx). No JSX.
 import { isBarbarian } from './barbarians';
-import { attacksInMelee, RULES } from './data';
+import { attacksInMelee, isNoGoldPlayer, RULES } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
 import { distance } from './hex';
 import type { CityView, Order, PlayerView, UnitId } from './types';
@@ -39,4 +39,16 @@ export function celticCapture(view: Pick<PlayerView, 'me' | 'players'>, city: Pi
   if (city.original_capital) return { burns: false, gold: 0, line: 'Taking it keeps it: an original capital is never burnt' };
   const gold = RULES.celtsSackGoldPerPopulation * city.population;
   return { burns: true, gold, line: `Taking it burns it: +${gold} Gold` };
+}
+
+/** Your own city's capture bounty shows from this many Gold (playtest-6 H4: "~1 Gold" was noise). */
+export const OWN_BOUNTY_SHOWN = 25;
+
+/**
+ * About how much Gold a captor takes with this city (core `capture_bounty`: a Switzerland city pays from its
+ * treasury), or null: none, out of sight, a viewer with no Gold, or your own city's bounty too small to defend over.
+ */
+export function captureBounty(view: PlayerView, city: Pick<CityView, 'owner' | 'visible' | 'capture_bounty'>): number | null {
+  if (isNoGoldPlayer(view) || !city.visible || city.capture_bounty === undefined || city.capture_bounty === null) return null;
+  return city.owner === view.me && city.capture_bounty < OWN_BOUNTY_SHOWN ? null : city.capture_bounty;
 }

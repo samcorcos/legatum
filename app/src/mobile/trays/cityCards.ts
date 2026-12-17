@@ -38,6 +38,8 @@ export interface BuildCard {
   fig: { icon: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string } | null;
   /** A second line the name leaves out ("+10% Walls health" for a Walls upgrade). */
   note: string | null;
+  /** Progress an earlier switch kept for it (banked), counted toward its cost; 0 for none or for what is being made. */
+  kept: number;
   /** How many tiles can take a terrain improvement (its card stands for the nearest). */
   tiles: number;
   /** An older unit of an upgrade line: the key of the line's lead. Only the city page lists it, folded under that lead. */
@@ -198,6 +200,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
       turns: o.item.kind === 'Project' || o.turns <= 0 ? null : o.turns,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
+      kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
       state: active ? 'active' : blocked || wallsUnderAttack ? 'blocked' : 'ready',
       why: wallsUnderAttack ? 'Under attack' : blocked ? o.supply_need ? `Needs ${o.supply_need}` : 'Waits for supply' : null,
@@ -221,6 +224,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     cards.push({
       key: itemKey(u.item), item: u.item, option: null, unavailable: u, kind: kindOf(u.item), name: label, where: null,
       cost: u.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', u.cost), costUnit: unit, turns: null, rate: null, fig: null, note: null, tiles: 0,
+      kept: u.production_banked > 0 ? costInFactionYield(faction ?? 'India', u.production_banked) : 0,
       olderOf: null, betterOf: null, queueable: (!!before && n === 0) || !!chain?.missing.length,
       state: 'notyet', why: before ? `After ${itemName(before, faction)}` : shortWhy(u.reason, text.short), pick: false, queued: n, duplicate: n > 0 && !chain?.missing.length,
       all: [], allLabel: null, chain: chain?.missing.length ? chain.missing : [], after: chain ? itemLabel(view, city, chain.parent) : null, unplaced: false,
@@ -269,6 +273,10 @@ export interface CityNow {
   rows: QueueRow[];
   /** Egypt's Royal Tomb work: none of its cities builds; the queue waits. */
   tomb: boolean;
+  /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
+  banked: { item: ProductionItem; name: string; progress: number; cost: number | null; why: string | null }[];
+  /** A build changed this turn: what the old one keeps ("Forge keeps 30"). */
+  setAside: { name: string; progress: number } | null;
 }
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
@@ -295,6 +303,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   const cost = item?.kind === 'Project' ? null : changed ? option?.cost ?? null : d.production_cost ?? option?.cost ?? d.options.find((o) => sameItem(o.item, item))?.cost ?? null;
   let walled = 0;
+  // Banked progress is said once, on an item's first queued copy.
+  const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
   let done = waiting ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
@@ -302,16 +312,30 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && q.kind !== 'Project' ? done + o.turns : null;
-    const note = o?.resource_blocker && o.supply_need ? `Needs ${o.supply_need}` : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const when = o?.resource_blocker && o.supply_need ? `Needs ${o.supply_need}` : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
+    const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
+    const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
+    rows0.add(itemKey(q));
+    const note = [kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
   const first = rows[0];
   const next = first ? `then ${first.name}${rows.length > 1 ? ` and ${rows.length - 1} more` : ''}` : null;
+  const inQueue = (i: ProductionItem) => queue.some((q) => sameItem(q, i));
+  const banked = (d.production_banked ?? []).filter((b) => b.progress > 0 && !inQueue(b.item) && !sameItem(b.item, item)).map((b) => {
+    const u = (d.unavailable ?? []).find((x) => sameItem(x.item, b.item));
+    const listed = d.options.find((o) => sameItem(o.item, b.item))?.cost ?? u?.cost ?? null;
+    return { item: b.item, name: itemLabel(view, city, b.item), progress: costInFactionYield(faction ?? 'India', b.progress),
+      cost: listed === null ? null : costInFactionYield(faction ?? 'India', listed), why: u ? shortWhy(u.reason) : null };
+  });
+  const old = d.producing;
+  const setAside = changed && old && old.kind !== 'Project' && d.production_stored > 0 && !sameItem(old, item)
+    ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb,
+    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, banked, setAside,
   };
 }
 

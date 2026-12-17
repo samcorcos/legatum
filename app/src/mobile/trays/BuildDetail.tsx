@@ -84,6 +84,8 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
     : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
     : aim ? `${card.tiles} tiles to choose from on the map`
     : null;
+  // Progress an earlier switch kept for this build (the old panel's "45/320 banked").
+  const kept = card.kept > 0 && card.cost !== null ? `${card.kept} of ${card.cost} kept from before` : null;
   const after = buyable && !buyWhy && price !== null && !purchase!.selected ? `${purchase!.gold.toLocaleString('en-US')} → ${(purchase!.gold - price).toLocaleString('en-US')} Gold if you buy` : null;
 
   return (
@@ -121,7 +123,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
         </button>}
       </div>
       <p className={`m-build-why${(card.state === 'notyet' && !card.queueable) || card.state === 'blocked' ? ' bad' : ''}`} data-testid="build-why">
-        {why ?? after ?? ' '}
+        {kept && <span data-testid="build-kept">{kept}{why ?? after ? ' · ' : ''}</span>}{why ?? after ?? (kept ? '' : ' ')}
         {card.all.length > 1 && !done && <button type="button" className="m-link m-all" data-testid="queue-all" disabled={act.full}
           onClick={() => act.append(card.all, `all:${card.key}`)}>{allFlash ?? card.allLabel ?? `Queue all ${card.all.length}`}</button>}
         {compare && <button type="button" className="m-link m-all" data-testid="build-where" aria-label={`Where to build ${card.name}: compare your cities`}

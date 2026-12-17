@@ -176,3 +176,30 @@ describe('short reasons', () => {
     expect(shortBuyWhy('World wonders cannot be bought', null, 200)).toBe("Can't be bought");
   });
 });
+
+describe('kept progress', () => {
+  const forge = { kind: 'Building', building: 'Forge' } as const;
+  const market = { kind: 'Building', building: 'Market' } as const;
+  const settler = { kind: 'Unit', unit: 'Settler' } as const;
+  const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+  it('names banked progress on its card, its queue row, or the page\'s Kept for later line, and what a switch sets aside', () => {
+    const city = cityWith({
+      producing: spear, production_stored: 12, production_cost: 40, turns_to_complete: 3, production_queue: [market],
+      options: [opt(spear, 40, 3), opt(forge, 320, 20, { production_stored: 45, production_banked: 45 }), opt(market, 200, 12, { production_stored: 30, production_banked: 30 })],
+      unavailable: [{ ...notYet(settler, 'Settler needs population 4 (currently 3)'), production_banked: 20 }],
+      production_banked: [{ item: forge, progress: 45 }, { item: market, progress: 30 }, { item: settler, progress: 20 }],
+    });
+    const cards = buildCards({ view: viewWith(city), city, orders: [] }, null);
+    expect(cards.find((c) => c.key === 'b:Forge')!.kept).toBe(45);
+    expect(cards.find((c) => c.key === 'u:Settler')!.kept).toBe(20);
+    expect(cards.find((c) => c.key === 'u:Spearman')!.kept).toBe(0);
+    const now = cityNow({ view: viewWith(city), city, orders: [] });
+    expect(now.rows[0]!.note).toMatch(/^30 of 200 kept · /);
+    expect(now.banked.map((b) => [b.name, b.progress, b.cost, b.why])).toEqual([['Forge', 45, 320, null], ['Settler', 20, 80, 'Needs 4 population']]);
+    expect(now.setAside).toBeNull();
+    // Building the Forge now sets the Spearman's 12 aside.
+    const switched = cityNow({ view: viewWith(city), city, orders: [{ type: 'SetProductionQueue', city: 10, queue: [forge, market] }] });
+    expect(switched.setAside).toEqual({ name: 'Spearman', progress: 12 });
+    expect(switched.banked.map((b) => b.name)).toEqual(['Settler']);
+  });
+});

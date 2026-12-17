@@ -8,7 +8,7 @@ import { buyChoice, renameSeats, withBuy, withoutBuy } from '../../buyCity';
 import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
 import { empireOfPlayer, empireTitle } from '../../empires';
-import { celticCapture, foreignCityChoice } from '../../foreignCity';
+import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
 import { feel } from '../../feel';
 import { cityFireStatus } from '../../format';
 import { isReadOnlyObserver, useGame } from '../../store';
@@ -73,7 +73,11 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
       {choice!.state === 'Alliance' ? 'Allies: no War while in the Alliance' : 'No War for now'}</Tip></p>
     : sightings.length ? <p className="m-line">Hangar: {sightings.map((a) => itemName({ kind: 'Unit', unit: a.kind }, owner?.faction)).join(', ')}</p>
     : null;
+  // What taking it pays (a Switzerland city's capture bounty), beside the attack that would take it.
+  const bounty = !teammate && !celts?.burns ? captureBounty(view, city) : null;
   const acts = choice ? <div className="m-look-acts" data-testid="foreign-city-actions">
+    {bounty !== null && <Tip className="m-look-bounty" content="Taking a Switzerland city pays its captor that city's share of the Swiss treasury, doubled for a capital." summary={`Take it: about ${bounty} Gold`}>
+      <span data-testid="look-bounty"><YieldIcon k="gold" size={14} />+{bounty.toLocaleString('en-US')} if taken</span></Tip>}
     {choice.canAttack && <button type="button" className="m-btn pri grow" data-primary-action="" data-testid="look-attack" onClick={attack}>{choice.bow ? 'Charge' : 'Attack'}{asks ? '…' : ''}</button>}
     {choice.canShoot && <button type="button" className="m-btn grow" data-testid="look-shoot" onClick={shoot}>Shoot{asks ? '…' : ''}</button>}
     {buy && !buy.never && <button type="button" className={`m-btn grow${buyFilled ? ' pri' : ''}`} data-primary-action={buyFilled || undefined} data-testid="buy-city-offer"

@@ -87,8 +87,16 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
   test('a rival\'s city opens a short native tray: portrait, name, whose, numbers, Diplomacy; an ally\'s says War is off in a line', async ({ page }, info) => {
     test.setTimeout(150_000);
     await openLate(page);
-    await select(page, await cityId(page, 'Munich'));
+    // Munich as a Switzerland city would read: what taking it pays sits beside the attack.
+    const munich = await cityId(page, 'Munich');
+    await page.evaluate((id) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+      views[s.seat] = { ...v, cities: v.cities.map((c) => (c.id === id ? { ...c, capture_bounty: 240 } : c)) };
+      store.setState({ views });
+    }, munich);
+    await select(page, munich);
     const tray = page.getByTestId('city-look');
+    await expect(tray.getByTestId('look-bounty')).toHaveText('+240 if taken');
     await expect(tray).toBeVisible();
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'look');
     // Not the old sheet: no phone-sheet, no dialog box.
@@ -111,6 +119,9 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await select(page, await cityId(page, 'Lausanne'));
     await expect(tray.getByTestId('city-look-title')).toHaveText('Lausanne');
     await expect(tray.getByTestId('look-no-war')).toHaveText('Allies: no War while in the Alliance');
+    // The owner line is whole at 320 (it wraps rather than cut off).
+    expect(await tray.locator('.m-look-owner > span').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(tray.locator('.m-look-owner')).toContainText('Switzerland · AI 2');
     await expect(tray.getByTestId('look-war')).toHaveCount(0);
     expect(await fits(page, '[data-testid="city-look"]')).toEqual([]);
     await shot(page, info, size, 'ally-tray');
@@ -151,6 +162,43 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(sheet.getByTestId('city-raze-row')).toHaveCount(0);
   });
 
+  test('the city page keeps what the old sheet showed: kept progress, locked wonders, the captor\'s take, Compare cities', async ({ page }, info) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    const basel = await cityId(page, 'Basel');
+    // Progress kept for a Library the city is not making (an earlier switch), and a bounty worth defending over.
+    await page.evaluate((id) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+      const library = { kind: 'Building', building: 'Library' } as const;
+      views[s.seat] = { ...v, cities: v.cities.map((c) => (c.id === id ? { ...c, capture_bounty: 180, detail: { ...c.detail!, production_banked: [{ item: library, progress: 20 }],
+        options: c.detail!.options.map((o) => (o.item.kind === 'Building' && o.item.building === 'Library' ? { ...o, production_stored: 20, production_banked: 20 } : o)) } } : c)) };
+      store.setState({ views });
+    }, basel);
+    await select(page, basel);
+    // The Library's detail says what is kept.
+    const library = page.getByTestId('city-tray').locator('[data-testid="build-card"][data-item="b:Library"]');
+    await library.scrollIntoViewIfNeeded();
+    await library.tap();
+    await expect(page.getByTestId('build-kept')).toContainText(/^20 of \d+ kept from before/);
+    await page.getByTestId('build-detail-back').tap();
+    await tapClear(page, 'city-tray-page');
+    const sheet = page.getByTestId('city-page');
+    await expect(sheet.getByTestId('city-banked')).toContainText(/Library 20 of \d+/);
+    await expect(sheet.getByTestId('city-bounty')).toContainText('A captor takes about 180 Gold');
+    // Locked wonders fold into one row; a tap lists each with what it needs.
+    await tapClear(page, 'city-page-locked', sheet);
+    await expect(sheet.getByTestId('wonder-locked').first()).toBeVisible();
+    expect(await sheet.getByTestId('wonder-locked').count()).toBeGreaterThan(0);
+    expect(await fits(page, '[data-testid="city-page"]')).toEqual([]);
+    expect(await small(page, '[data-testid="city-page"]')).toEqual([]);
+    await sheet.getByTestId('wonder-locked').first().scrollIntoViewIfNeeded();
+    await shot(page, info, size, 'locked-wonders');
+    // Compare cities opens the Cities list.
+    await tapClear(page, 'city-page-compare', sheet);
+    await expect(page.getByTestId('empire-list')).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+  });
+
   test('an upgrade waits behind its building: + Queue after it queues both; Compare lists where else it builds', async ({ page }, info) => {
     test.setTimeout(150_000);
     await openLate(page);
@@ -182,6 +230,10 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     const q = await queueOf(page, city);
     expect(q.indexOf(first)).toBeLessThan(q.indexOf(then));
 
+    // Thun's saved queue holds a Castle the core refuses, so any edit there raises the game's refusal notice (#2131,
+    // the HUD lane's notice pattern): put it away before going on.
+    const notice = page.locator('.game-error-toast .toast-close');
+    if (await notice.count()) await notice.tap();
     // Compare: the first costly building card that more than one city can make (Zürich: a Forge or University; its orders stand).
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await select(page, await cityId(page, 'Zürich'));
@@ -275,6 +327,13 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await up.first().scrollIntoViewIfNeeded();
     await up.first().tap();
     await expect.poll(async () => (await orders(page)).filter((o) => o.type === 'UpgradeUnit' || o.type === 'UpgradeAircraft').length).toBe(before + 1);
-    await expect(list.locator('[data-testid="list-upgrade"][aria-pressed="true"]')).toHaveCount(1);
+    // Queued: a ready line with its own Cancel, never a second tap on the same button.
+    await expect(list.getByTestId('list-upgrade-queued')).toHaveCount(1);
+    expect(await small(page, '[data-testid="empire-list"]')).toEqual([]);
+    expect(await fits(page, '[data-testid="empire-list"]')).toEqual([]);
+    await shot(page, info, size, 'army-upgrade-queued');
+    await tapClear(page, 'list-upgrade-cancel', list);
+    await expect.poll(async () => (await orders(page)).filter((o) => o.type === 'UpgradeUnit' || o.type === 'UpgradeAircraft').length).toBe(before);
+    await expect(list.getByTestId('list-upgrade-queued')).toHaveCount(0);
   });
 });

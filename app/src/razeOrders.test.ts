@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { celticCapture } from './foreignCity';
+import { captureBounty, celticCapture } from './foreignCity';
 import { razeOffered, razeStep, withRaze, withoutRaze } from './razeOrders';
 import type { CityView, Order, PlayerView } from './types';
 
@@ -42,5 +42,16 @@ describe('a Celtic capture', () => {
     expect(celticCapture(view('Sparta'), city())).toBeNull();
     expect(celticCapture(view('Celts'), city({ owner: 1 }))).toBeNull();
     expect(celticCapture(view('Celts'), city({ founder: 1 }))).toBeNull();
+  });
+});
+
+describe('a capture bounty', () => {
+  const view = { me: 1, players: [{ id: 1, faction: 'Sparta' }], economy: { gold: 100 } } as unknown as PlayerView;
+  it('shows what taking a rival city pays, and your own only once it is worth defending over', () => {
+    expect(captureBounty(view, { owner: 2, visible: true, capture_bounty: 12 })).toBe(12);
+    expect(captureBounty(view, { owner: 1, visible: true, capture_bounty: 12 })).toBeNull();
+    expect(captureBounty(view, { owner: 1, visible: true, capture_bounty: 40 })).toBe(40);
+    expect(captureBounty(view, { owner: 2, visible: false, capture_bounty: 12 })).toBeNull();
+    expect(captureBounty(view, { owner: 2, visible: true, capture_bounty: null })).toBeNull();
   });
 });
