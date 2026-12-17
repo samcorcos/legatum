@@ -58,9 +58,11 @@ export function StripView({ s, warn, blocked, canOrder, onOrder, onClose, onWhy,
       {s.you && s.them && <div className="m-fc"><Side side={s.you} mine /><Side side={s.them} mine={false} war /></div>}
       {(blocked ?? warn) && <p className="m-line warn" role="alert" data-testid="strip-warning">{blocked ?? warn}</p>}
       <div className="m-aim">
-        {s.strength
-          ? <button type="button" className="m-link m-grow m-why" data-testid="strip-why" onClick={onWhy}>Why? Strength <span className="m-num">{s.strength[0]}</span> vs <span className="m-num">{s.strength[1]}</span></button>
-          : <button type="button" className="m-link m-grow m-why" data-testid="strip-why" onClick={onWhy}>Why?</button>}
+        {/* A jump in health says why next to "Why?" (Sparta's kill heal, #2160). */}
+        <button type="button" className="m-link m-grow m-why" data-testid="strip-why" onClick={onWhy}>
+          {s.why && <span className="m-why-note" data-testid="strip-why-note">{s.why} </span>}
+          Why?{s.strength && <> Strength <span className="m-num">{s.strength[0]}</span> vs <span className="m-num">{s.strength[1]}</span></>}
+        </button>
         {canOrder && <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" disabled={!!blocked} onClick={onOrder}>{s.verb}</button>}
       </div>
     </section>

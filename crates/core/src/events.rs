@@ -442,6 +442,10 @@ pub enum Event {
         victim_owner: PlayerId,
         unit_kind: UnitKind,
         hp_healed: i32,
+        /// The kind of each of `player`'s units that healed, so the report can name the healer
+        /// (#2160). Display only: no rule reads it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        healer_kinds: Vec<UnitKind>,
     },
     UnitDisbanded {
         unit: UnitId,

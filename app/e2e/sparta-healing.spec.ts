@@ -123,6 +123,9 @@ test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
     await expect(you).toBeVisible();
     await expect(you.locator('.m-num')).toHaveText('40 → 27 → 100');
     await expect(you.locator('.m-neg')).toHaveText('−13');
+    // The strip says why health jumps to 100 (#2160).
+    await expect(tray.getByTestId('strip-why-note')).toBeVisible();
+    await expect(tray.getByTestId('strip-why-note')).toHaveText('Heals to full for the kill.');
   });
 
   test('a Spartan Hoplite that destroys your attacker ends on 100 in the strip', async ({ page }, testInfo) => {
@@ -131,6 +134,7 @@ test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
     await expect(them).toBeVisible();
     await expect(them.locator('.m-num')).toHaveText('100 → 65 → 100');
     await expect(them.locator('.m-neg')).toHaveText('−35');
+    await expect(tray.getByTestId('strip-why-note')).toHaveText('Heals to full for the kill.');
     await expect(tray.getByTestId('strip-headline')).toBeVisible();
   });
 });

@@ -3716,6 +3716,10 @@ exports[`reinforcement core behavior > a garrison killed by overflow is a Sparta
     "unit_kind": "Spearman",
   },
   {
+    "healer_kinds": [
+      "Spearman",
+      "Spearman",
+    ],
     "hp_healed": 100,
     "player": 0,
     "type": "SpartaKillHeal",

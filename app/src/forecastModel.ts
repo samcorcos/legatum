@@ -555,14 +555,22 @@ export interface ForecastStrip {
   you: StripSide | null;
   them: StripSide | null;
   strength: [number, number] | null;
+  /** Said with "Why?" when a side's health jumps after the fight: Sparta's kill heal (#2160). */
+  why: string | null;
   verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Confirm';
+}
+
+/** The strip's reason for a jump in health: Sparta's kill heal, in the headline's words (#2160). */
+function stripHealWhy(to: number | undefined): string | null {
+  if (!to) return null;
+  return to >= 100 ? 'Heals to full for the kill.' : `Heals back to ${to} for the kill.`;
 }
 
 export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
   const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
-  if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
+  if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, why: null, verb };
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
-    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Confirm' };
+    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, why: null, verb: 'Confirm' };
   }
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).
@@ -573,11 +581,14 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
     : null;
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
+  const youHealTo = m.ownHealTo || undefined;
+  const themHealTo = m.spartaHeal ? m.defAfter + m.spartaHeal : undefined;
   return {
     mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack ?? home, verb,
-    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null, healTo: m.ownHealTo || undefined },
+    you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null, healTo: youHealTo },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
-    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls, healTo: m.spartaHeal ? m.defAfter + m.spartaHeal : undefined },
+    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls, healTo: themHealTo },
     strength: [f.attacker_strength.total, f.defender_strength.total],
+    why: stripHealWhy(youHealTo ?? themHealTo),
   };
 }

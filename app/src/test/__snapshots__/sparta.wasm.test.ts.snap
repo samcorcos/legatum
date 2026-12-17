@@ -66,6 +66,9 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
     "unit_kind": "Scout",
   },
   {
+    "healer_kinds": [
+      "Spearman",
+    ],
     "hp_healed": 71,
     "player": 0,
     "type": "SpartaKillHeal",

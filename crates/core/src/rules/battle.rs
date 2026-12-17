@@ -1221,6 +1221,7 @@ fn heal_sparta_killers(
         .collect();
     let mut remaining = 100;
     let mut healed = BTreeMap::<PlayerId, i32>::new();
+    let mut healers = BTreeMap::<PlayerId, BTreeSet<UnitId>>::new();
     while remaining > 0 && !active.is_empty() {
         let share = (remaining / active.len() as i32).max(1);
         let mut next = Vec::new();
@@ -1233,6 +1234,9 @@ fn heal_sparta_killers(
             u.hp += amount;
             remaining -= amount;
             *healed.entry(u.owner).or_default() += amount;
+            if amount > 0 {
+                healers.entry(u.owner).or_default().insert(id);
+            }
             if u.hp < data::UNIT_HP {
                 next.push(id);
             }
@@ -1241,12 +1245,19 @@ fn heal_sparta_killers(
     }
     for (player, hp_healed) in healed {
         if hp_healed > 0 {
+            let healer_kinds = healers
+                .get(&player)
+                .into_iter()
+                .flatten()
+                .map(|id| state.units[id].kind)
+                .collect();
             events.push(Event::SpartaKillHeal {
                 player,
                 unit: victim_id,
                 victim_owner,
                 unit_kind: victim_kind,
                 hp_healed,
+                healer_kinds,
             });
         }
     }
@@ -2482,6 +2493,15 @@ mod tests {
             })
             .sum();
         assert_eq!(healed, 100);
+        // The report names who healed (#2160): both city attackers, not the bystander.
+        let kinds: Vec<UnitKind> = events
+            .iter()
+            .flat_map(|e| match e {
+                Event::SpartaKillHeal { healer_kinds, .. } => healer_kinds.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(kinds, vec![s.units[&a].kind, s.units[&b].kind]);
     }
 
     #[test]
@@ -2520,7 +2540,7 @@ mod tests {
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::SpartaKillHeal { hp_healed: 99, .. }))
+                .any(|e| matches!(e, Event::SpartaKillHeal { hp_healed: 99, healer_kinds, .. } if healer_kinds == &[UnitKind::Spearman]))
         );
     }
 

@@ -41,13 +41,22 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
   expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
-it('tells the side that lost a unit that the Spartans healed from the kill (#2098)', () => {
-  const victim = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Tank', hp_healed: 60 }, ctx);
-  expect(victim.text).toBe('Spartan units healed 60 health by destroying your Tank');
+it('tells the side that lost a unit that the Spartans healed from the kill, naming the healer (#2098, #2160)', () => {
+  const sparta = { ...ctx, playerFaction: (id: number): Faction => (id === 2 ? 'Sparta' : 'India') };
+  const victim = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Pikeman', hp_healed: 31, healer_kinds: ['Spearman'] }, { ...sparta, empireOf: (id) => (id === 2 ? 'Sparta' : 'India') });
+  expect(victim.text).toBe("Sparta's Spartan Hoplite healed 31 health by destroying your Pikeman");
   expect(victim.tone).toBe('bad');
-  expect(victim.details).toContain('Destroying a unit heals the Spartan melee units that hit it. They share up to 100 health between them.');
-  const own = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 }, ctx);
-  expect(own.text).toBe("Spartan units healed 60 health by destroying Hollow Crown's Tank");
+  // One wording for the rule, as on the forecast card's perk line.
+  expect(victim.details).toEqual(['A kill heals up to 100 health, shared by the Spartan melee units that hit the target.']);
+  const own = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Spearman', hp_healed: 75, healer_kinds: ['Pikeman'] }, ctx);
+  expect(own.text).toBe("Your Pikeman healed 75 health by destroying Hollow Crown's Spearman");
+  const shared = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60, healer_kinds: ['Pikeman', 'Spearman'] }, ctx);
+  expect(shared.text).toBe("Your Spartan units healed 60 health by destroying Hollow Crown's Tank");
+  const theirs = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Tank', hp_healed: 60, healer_kinds: ['Pikeman', 'Spearman'] }, ctx);
+  expect(theirs.text).toBe("Hollow Crown's units healed 60 health by destroying your Tank");
+  // A report without the healers keeps the general wording.
+  const old = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 }, ctx);
+  expect(old.text).toBe("Spartan units healed 60 health by destroying Hollow Crown's Tank");
   // Show on map goes to where the unit fell.
   const heal = { type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 } as const;
   const fell = { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Tank', at: { q: 4, r: 7 } } as const;

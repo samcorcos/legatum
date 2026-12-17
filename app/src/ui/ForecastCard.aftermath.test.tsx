@@ -208,7 +208,7 @@ describe('ForecastCard', () => {
     render(<ForecastSummary forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
     expect(container.textContent).toContain('health 100 → 79 → 100');
     // The phone strip is its own model: it carries the heal too.
-    expect(forecastStrip(kill, forecastModel(kill, false, v, attacker, defender.pos, []), { ranged: false }).them).toMatchObject({ after: 79, healTo: 100 });
+    expect(forecastStrip(kill, forecastModel(kill, false, v, attacker, defender.pos, []), { ranged: false })).toMatchObject({ them: { after: 79, healTo: 100 }, why: 'Heals to full for the kill.' });
     // Both survive: no heal anywhere.
     const both = { ...kill, loss_chance: 0, expected_damage_to_attacker: 20 };
     render(<ForecastCard forecast={both} ranged={false} view={v} unit={attacker} target={defender.pos} />);
@@ -238,7 +238,8 @@ describe('ForecastCard', () => {
     expect(container.querySelector('[data-testid="forecast-sparta-kill-heal"]')).toBeNull();
     render(<ForecastSummary forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} />);
     expect(container.textContent).toContain('health 40 → 20 → 100');
-    expect(forecastStrip(kill, forecastModel(kill, false, v, attacker, defender.pos, []), { ranged: false }).you).toMatchObject({ after: 20, healTo: 100 });
+    // The strip says why health jumps to 100 (#2160).
+    expect(forecastStrip(kill, forecastModel(kill, false, v, attacker, defender.pos, []), { ranged: false })).toMatchObject({ you: { after: 20, healTo: 100 }, why: 'Heals to full for the kill.' });
     // With another melee attacker on the tile the 100 is shared: no exact figure, the general line instead.
     const mate = addUnit(v, 0, 'Spearman', at(9, 4), { hp: 50 });
     render(<ForecastCard forecast={kill} ranged={false} view={v} unit={attacker} target={defender.pos} partners={[{ unit: mate.id, forecast: kill }]} />);

@@ -505,6 +505,7 @@ mod tests {
             victim_owner: PlayerId(victim_owner),
             unit_kind: UnitKind::Pikeman,
             hp_healed: 60,
+            healer_kinds: vec![UnitKind::Spearman],
         };
         // Our unit fed the heal (#2098): we see it. A heal from killing someone else's stays private.
         assert_eq!(visible_events(&[heal(0)], &view, &view).len(), 1);

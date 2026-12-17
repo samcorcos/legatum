@@ -1413,9 +1413,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const theirs = mine(e.victim_owner) ? `your ${lost}` : `${possessive(ctx, e.victim_owner)} ${lost}`;
       // Show on map goes to where the unit fell (#2113 review).
       const fell = (ctx.events ?? []).find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === e.unit);
-      return line('combat', `Spartan units healed ${e.hp_healed} health by destroying ${theirs}`, {
+      // Name the healer (#2160): "Your Pikeman" when one unit healed, "Your Spartan units" when several shared it.
+      const kinds = e.healer_kinds ?? [];
+      const healer = kinds.length === 1
+        ? `${possessive(ctx, e.player)} ${itemName({ kind: 'Unit', unit: kinds[0] }, ctx.playerFaction?.(e.player))}`
+        : kinds.length > 1 ? (e.player === ctx.me ? 'Your Spartan units' : `${possessive(ctx, e.player)} units`) : 'Spartan units';
+      return line('combat', `${cap(healer)} healed ${e.hp_healed} health by destroying ${theirs}`, {
         ...(fell ? { at: fell.at } : {}), players: [e.player, e.victim_owner], tone: mine(e.player) ? 'good' : mine(e.victim_owner) ? 'bad' : 'neutral', weight: 2,
-        details: ['Destroying a unit heals the Spartan melee units that hit it. They share up to 100 health between them.'],
+        // One wording for the rule, as on the forecast card's perk line.
+        details: ['A kill heals up to 100 health, shared by the Spartan melee units that hit the target.'],
       });
     }
     case 'UnitAwakened':
