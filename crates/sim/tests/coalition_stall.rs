@@ -19,13 +19,23 @@ fn held_out_coalition_stall_seed_finishes() {
     // Baseline games on these maps end by turn 550. With promotions (G9) this seed follows a
     // different path through the same title deadlock (0 captures, every team at 5-9 VP) and
     // ends at turn 726; 900 still fails long before the old 1,200-turn stall.
+    // `turn_limit: None` now falls back to `DEFAULT_TURN_LIMIT` (500), so the game must end
+    // there at the latest: with a winner, or a draw when the top teams tie on VP. Since the AI
+    // routes around its own occupation-locked cities (#2104) this seed ends in such a draw at
+    // turn 501 (Mongols and India on 7 VP); without that filter India wins on turn 348.
     while !session.state.finished && session.state.turn < 900 {
         let orders = session.ai_orders();
         session.step(&orders);
     }
     assert!(
-        session.state.finished && session.state.winner.is_some(),
+        session.state.finished,
         "stalled at turn {}",
+        session.state.turn
+    );
+    let limit = legatum_core::data::DEFAULT_TURN_LIMIT;
+    assert!(
+        session.state.winner.is_some() || session.state.turn > limit,
+        "a draw before the turn limit at turn {}",
         session.state.turn
     );
 }
