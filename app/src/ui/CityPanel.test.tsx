@@ -371,7 +371,12 @@ it('previews Sparta shared kill healing against military targets', async () => {
     win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 20,
     attacker_hp: 40, defender_hp: 20, ranged: false };
   act(() => root.render(<ForecastCard forecast={forecast} ranged={false} view={view} unit={unit} target={enemy.pos} />));
-  expect(container.textContent).toContain('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
+  // A certain lone kill draws the exact heal instead of the general rule (#2113 review).
+  expect(container.querySelector('[data-testid="forecast-attacker-hp"]')!.textContent).toBe('Health 40 → 100');
+  expect(container.textContent).toContain('Your Spartan Hoplite takes no damage, then heals to full for the kill.');
+  // Not a certain kill: the general rule line.
+  act(() => root.render(<ForecastCard forecast={{ ...forecast, win_chance: 0, expected_damage_to_defender: 10 }} ranged={false} view={view} unit={unit} target={enemy.pos} />));
+  expect(container.textContent).toContain('A kill heals up to 100 health, shared by your melee units that hit the target.');
 });
 
 it('previews build-derived yields and explains the Settler population gate', async () => {
