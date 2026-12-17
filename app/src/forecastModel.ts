@@ -560,10 +560,13 @@ export interface ForecastStrip {
   verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Confirm';
 }
 
-/** The strip's reason for a jump in health: Sparta's kill heal, in the headline's words (#2160). */
-function stripHealWhy(to: number | undefined): string | null {
+/**
+ * The strip's reason for a jump in health: Sparta's kill heal (#2160). It names the healer as the strip does, so it
+ * never reads as the headline's unit (a dying Pikeman) healing.
+ */
+function stripHealWhy(to: number | undefined, name: string): string | null {
   if (!to) return null;
-  return to >= 100 ? 'Heals to full for the kill.' : `Heals back to ${to} for the kill.`;
+  return to >= 100 ? `${name} heals to full.` : `${name} heals back to ${to}.`;
 }
 
 export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
@@ -589,6 +592,6 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
     them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls, healTo: themHealTo },
     strength: [f.attacker_strength.total, f.defender_strength.total],
-    why: stripHealWhy(youHealTo ?? themHealTo),
+    why: youHealTo ? stripHealWhy(youHealTo, `Your ${m.unitLabel}`) : stripHealWhy(themHealTo, m.defName),
   };
 }
