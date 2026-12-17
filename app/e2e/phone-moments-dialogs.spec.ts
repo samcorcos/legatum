@@ -159,18 +159,25 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(page.locator(DESKTOP)).toHaveCount(0);
     await tapClear(page, page.locator('.m-research'));
     const ft = page.getByTestId('free-tech-page');
-    await expect(ft.getByTestId('free-tech-banner')).toContainText('Choose 2 free technologies');
+    await expect(ft.locator('.m-rp-nav h1')).toHaveText('Choose 2 free');
+    await expect(ft.getByTestId('free-tech-banner')).toContainText('shared its learning');
+    // The Research page's marks: + can be taken (✓ means known there).
+    await expect(ft.locator('.m-ft-card.takeable .m-tc-mark').first()).toBeVisible();
+    expect(await ft.locator('.m-ft-card .m-tc-mark svg path').first().getAttribute('d')).toBe('M12 5v14M5 12h14');
     await check(page, ft, size, 'free-tech', { primary: false });
-    // Open a card: Take free is the one filled button; Done is paper until both are chosen.
+    // Open a card: Take it free is the one filled button; Done is paper until both are chosen.
     const cards = ft.locator('.m-ft-card.takeable');
     await tapClear(page, cards.first().locator('.m-tc-hd'));
-    await expect(ft.getByTestId('free-tech-take')).toBeVisible();
+    await expect(ft.getByTestId('free-tech-take')).toHaveText('Take it free');
     await check(page, ft, size, 'free-tech-open');
     await tapClear(page, ft.getByTestId('free-tech-take'));
     await expect(ft.locator('.m-rp-q b')).toHaveText('1 of 2 chosen');
     await tapClear(page, ft.locator('.m-ft-card.takeable').first().locator('.m-tc-hd'));
     await tapClear(page, ft.getByTestId('free-tech-take'));
     await expect(ft.locator('.m-rp-q b')).toHaveText('2 of 2 chosen');
+    // A full choice: the rest lose their ring and their +, and an open one says how to change it.
+    await expect(ft.locator('.m-ft-card.takeable')).toHaveCount(0);
+    await expect(ft.locator('.m-ft-card.spare .m-tc-mark')).toHaveCount(0);
     await check(page, ft, size, 'free-tech-done');
     await tapClear(page, ft.getByTestId('free-tech-done'));
     await expect(ft).toHaveCount(0);
@@ -192,10 +199,19 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await check(page, plate, size, 'alarm-war');
     await expect(plate.getByTestId('alarm-facts')).toContainText('War is in effect');
     await expect(plate.getByTestId('alarm-next')).toBeVisible();
+    // One name per empire: the race's label, never the people's name.
+    await expect(plate.locator('h1')).toHaveText(/ declares war on you$/);
+    await expect(plate.locator('h1')).not.toHaveText(/^The /);
+    // The plate fits whole: nothing under the dock, at 320 too.
+    const fits = () => plate.locator('.m-vr-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(await fits(), 'the war plate fits whole').toBeLessThanOrEqual(1);
     // Continue (more alarms wait) steps to the next one: a rival's hold, with its count of turns held.
     await tapClear(page, plate.getByTestId('alarm-primary'));
     await expect(plate.getByTestId('alarm-hold')).toBeVisible();
+    await expect(plate.getByTestId('alarm-facts')).toContainText(/below 10 VP,? (and )?the count restarts/);
+    await expect(plate.getByTestId('alarm-facts')).not.toContainText('The turn the target was reached');
     await check(page, plate, size, 'alarm-hold');
+    expect(await fits(), 'the hold plate fits whole').toBeLessThanOrEqual(1);
     // The × closes every alarm this turn; the turn's story and This turn follow.
     await tapClear(page, plate.getByTestId('plate-later'));
     await expect(plate).toHaveCount(0);
@@ -234,15 +250,32 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
 
     v = await view(page);
     const city = v.cities.find((c) => c.owner === v.me)!;
-    await stage(page, { moments: [blank(v, { tier: 'notable', title: `${city.name} grows`, effect: 'Population 12', emblem: 'growth', at: city.pos })] });
+    // A treaty's real words first (moments.ts treatyCard: the race's label, the Alliance's effect), and four more cards:
+    // two play after it and two fold into the tab under it.
+    const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
+    await stage(page, { moments: [
+      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos }),
+      ...[1, 2, 3, 4].map((n) => blank(v, { tier: 'notable', title: `${city.name} grows`, effect: `Population ${11 + n}`, emblem: 'growth', at: city.pos, eventIndex: n })),
+    ] });
     const strip = page.getByTestId('moment-strip');
     await check(page, strip, size, 'strip', { primary: false });
-    // Under the top row and clear of the supply rail; a tap takes it to the place.
+    // Under the top row and clear of the supply rail; its words wrap rather than cut; a tap takes it to the place.
     const box = (await strip.boundingBox())!;
     expect(box.y).toBeLessThan(size.height * 0.25);
-    expect(box.height).toBeLessThanOrEqual(56);
+    expect(box.x, 'clear of the supply rail').toBeGreaterThanOrEqual(60);
+    // The strip grows rather than cut a name or a number: two lines of title, up to three of words at 320.
+    expect(box.height).toBeLessThanOrEqual(92);
+    const cut = () => strip.evaluate((root) => [...root.querySelectorAll<HTMLElement>('.m-ms-text b, .m-ms-text small')]
+      .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent));
+    expect(await cut(), 'no word of the strip is cut').toEqual([]);
+    await expect(strip.getByTestId('moment-more')).toHaveText('2 more');
+    // × puts it away; the next card, a one-line title, is a 56 px strip.
+    await tapClear(page, strip.locator('.m-ms-x'));
+    await expect(strip).toContainText(`${city.name} grows`);
+    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(56);
+    expect(await cut()).toEqual([]);
     await tapClear(page, strip.locator('.m-ms-go'));
-    await expect(strip).toHaveCount(0);
+    await expect(strip).not.toContainText('Population 12');
   });
 
   test("a rival's point is one line that opens the race", async ({ page }) => {
@@ -254,7 +287,10 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await stage(page, { events });
     const line = page.getByTestId('rival-point');
     await check(page, line, size, 'rival-point', { primary: false });
-    expect((await line.boundingBox())!.height).toBeLessThanOrEqual(40);
+    // The race's label, the count whole: two lines rather than a cut.
+    await expect(line).toContainText(new RegExp(`A point for ${rival.faction}\\s·`));
+    expect((await line.boundingBox())!.height).toBeLessThanOrEqual(48);
+    expect(await line.locator('.m-rival-text').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), 'the line is whole').toBe(true);
     await tapClear(page, line.locator('.m-rival-go'));
     await expect(line).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().vpExpanded)).toBe(true);

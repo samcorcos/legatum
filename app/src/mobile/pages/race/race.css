@@ -197,3 +197,8 @@ div.m-vr-row { cursor: default; }
 .m-alarm-hold p { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
 .m-alarm-count { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .m-alarm-count b { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+/* The kicker reads in ink over the painting's fade (red when it is bad news), never the muted grey. */
+.m-war-kicker .m-alarm-kick { color: var(--ink); }
+/* The alarm plate's painting is a little shorter than the war plate's, so a war's facts, the threat and the army points fit
+   a 320 px phone whole (e2e/phone-moments-dialogs.spec.ts checks the body does not scroll). */
+.m-alarm-plate .m-war-hero { height: max(168px, 28vh); }

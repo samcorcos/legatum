@@ -13,3 +13,10 @@ What to do:
 - Before you name a phone class, grep every stylesheet for `\.<name>[ .:{,]`. Short generic names (`vp`, `pay`, `cost`) are the risky ones. Keep a phone page's prefix (`m-rp`, `m-gr`, `m-ft`) to one page.
 - A held plate's test asserts its box is the viewport (`e2e/phone-moments-dialogs.spec.ts`). A "visible" check cannot catch a reshaped plate.
 - Read the screenshots. Map tiles that are still rasterizing look blurry, but a cut-off panel with a sharp edge is a layout bug.
+
+## Clamped text and capped lists hide what they cut
+
+The same PR's UI review found two more cuts that the checks missed:
+
+- **Ellipsis on a one-line notice.** "Thun gro…" and "A point for the Swiss: 0 o…" passed every check. A `text-overflow: ellipsis` line is still "visible". The fix lets the line wrap with `-webkit-line-clamp`. A line clamp can cut too, but vertically, so the test checks both directions: `scrollWidth <= clientWidth` and `scrollHeight <= clientHeight + 1` on each text element. Test at 320 px with a real-length line. A treaty with the race's label (`Alliance with Switzerland · AI 2`) needs two lines for the title and three for its effect.
+- **A list cut by `.slice(0, n)` keeps whatever came first.** The alarm facts listed rules and battle details before the VP lost and the allies. The facts now carry tags (`rule`, `restates`, `detail`, `act`). The phone filters on them, then ranks before it cuts (`celebrate/alarms.ts::phoneAlarmFacts`). The unit tests check that the top fact of each kind survives. The desktop leader screen still shows every line.

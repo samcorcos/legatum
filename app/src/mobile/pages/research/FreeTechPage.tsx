@@ -2,7 +2,8 @@
 // Learning, or a captured Athenian city's spoils, left free technologies to choose, a decision the turn waits for. In
 // the Research page's language: a banner under the nav names who gave them and how many; the cards that can be taken
 // are raised and ringed, each with its painting, its crossed-out cost and its headline unlock; tapping one opens it
-// in place with every benefit and `Take free` as the one filled button. The dock counts `1 of 2 chosen`; its `Done`
+// in place with every benefit and `Take it free` as the one filled button; once the choice is full the rest lose their
+// ring and their `+` (the Research page's marks: `+` can be taken, ✓ is known). The dock counts `1 of 2 chosen`; its `Done`
 // is filled, and orders them, once all are chosen (before that it reads `Later` and the offer stays). Nothing is chosen
 // for a human. The picking rules are the desktop picker's (`goalActions.ts`); the order resolves when the turn ends.
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -16,9 +17,9 @@ import { isReadOnlyObserver, useGame } from '../../../store';
 import type { PlayerView, TechId } from '../../../types';
 import { Amounts } from '../../../ui/Amounts';
 import { eraName, eraNumeral, researchCatalog } from '../../../ui/eraResearch';
-import { Icon, YieldIcon } from '../../../ui/index';
+import { YieldIcon } from '../../../ui/index';
 import { techCardLine, techCardUnlocks } from '../../../ui/techCardUnlocks';
-import { Art, BACK, Benefit, lead } from './ResearchPage';
+import { Art, BACK, Benefit, lead, PLUS } from './ResearchPage';
 import './research.css';
 
 /** The page for the seat in play, while it has a grant to spend and `freeTechsOpen` is set (Next, This turn, the medallion). */
@@ -74,11 +75,11 @@ function FreeTechPage({ view }: { view: PlayerView }) {
     data-testid="free-tech-page" data-game-overlay="" data-dismissible="research">
     <header className="m-rp-nav">
       <button type="button" className="m-rp-back" aria-label="Choose later" onClick={close}>{BACK}</button>
-      <h1>Free technologies</h1>
+      <h1>Choose {target} free</h1>
     </header>
     <div className="m-ft-banner" data-testid="free-tech-banner">
       {portrait ? <img src={portrait} alt="" width={40} height={40} draggable={false} /> : <span className="m-ft-seal"><YieldIcon k="science" size={20} /></span>}
-      <p><b>Choose {target} free {target === 1 ? 'technology' : 'technologies'}</b><small>{who}</small></p>
+      <p>{who}</p>
     </div>
     <div className="m-rp-body">
       {eras.map((era) => <section key={era} className="m-rp-era" aria-label={`${eraName(era)} technologies`}>
@@ -90,20 +91,20 @@ function FreeTechPage({ view }: { view: PlayerView }) {
           const entries = techCardUnlocks(r, tech, faction);
           const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : `unlocks ${entries[0].label}`) : '';
           const full = !isChosen && complete;
-          return <div key={tech} className={`m-tc m-ft-card${isChosen ? ' chosen' : ' takeable'}${isOpen ? ' open' : ''}`} data-tech={tech} data-state={state}>
+          return <div key={tech} className={`m-tc m-ft-card${isChosen ? ' chosen' : full ? ' spare' : ' takeable'}${isOpen ? ' open' : ''}`} data-tech={tech} data-state={state}>
             <button type="button" className="m-tc-hd" aria-expanded={isOpen} aria-label={`${TECH_NAME[tech]}. ${isChosen ? `Chosen, ${chosen.indexOf(tech) + 1} of ${target}` : 'Free to take'}.`} onClick={() => toggle(tech)}>
               <Art entry={lead(entries, faction)} faction={faction} size={44} />
               <span className="m-tc-text">
                 <b>{TECH_NAME[tech]}</b>
                 {!isOpen && <small><YieldIcon k="science" size={12} /> <s className="m-num">{cost.total}</s> free{head ? ' · ' : ''}<Amounts text={head} /></small>}
               </span>
-              {isChosen ? <i className="m-tc-qn m-ft-n" aria-hidden="true">{chosen.indexOf(tech) + 1}</i> : !full && !isOpen && <span className="m-tc-mark"><Icon name="ui-check" size={14} /></span>}
+              {isChosen ? <i className="m-tc-qn m-ft-n" aria-hidden="true">{chosen.indexOf(tech) + 1}</i> : !full && !isOpen && <span className="m-tc-mark">{PLUS}</span>}
             </button>
             {isOpen && <div className="m-tc-body">
               {entries.length ? entries.map((e, i) => <Benefit key={i} entry={e} faction={faction} />) : <p className="m-tc-facts">No new unlocks</p>}
               <div className="m-tc-acts">
-                {isChosen ? <button type="button" className="m-btn grow" data-testid="free-tech-unchoose" onClick={() => pick(tech)}>Unchoose</button>
-                  : <button type="button" className={`m-btn grow${full ? '' : ' pri'}`} data-testid="free-tech-take" disabled={full} onClick={() => pick(tech)}>{full ? `${target} chosen: unchoose one first` : 'Take free'}</button>}
+                {isChosen ? <button type="button" className="m-btn grow" data-testid="free-tech-remove" onClick={() => pick(tech)}>Remove</button>
+                  : <button type="button" className={`m-btn grow${full ? '' : ' pri'}`} data-testid="free-tech-take" disabled={full} onClick={() => pick(tech)}>{full ? `${target} chosen. Remove one first` : 'Take it free'}</button>}
               </div>
             </div>}
           </div>;

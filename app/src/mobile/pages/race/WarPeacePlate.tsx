@@ -35,7 +35,7 @@ export function Row({ icon, bad, children, testId }: { icon: string; bad?: boole
 
 /** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
  *  other alarms). */
-export function Plate({ view, team, label, title, testId, children, dock, onLater, armyTeams = [], kicker: kickerText, plain, laterLabel = 'Decide later' }: {
+export function Plate({ view, team, label, title, testId, children, dock, onLater, armyTeams = [], kicker: kickerText, plain, laterLabel = 'Decide later', className }: {
   view: PlayerView; team: TeamId; label: string; title: string; testId: string; children: ReactNode; dock: ReactNode;
   /** Allies whose armies count on the rival's side. */
   armyTeams?: TeamId[];
@@ -46,6 +46,8 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
   /** No army points and no cities-held line (an alarm that is not about fighting). */
   plain?: boolean;
   laterLabel?: string;
+  /** A variant of the frame (the alarm plate's shorter painting). */
+  className?: string;
 }) {
   const later = useRef<HTMLButtonElement>(null);
   useEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
@@ -54,7 +56,7 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
   const rows = plain ? null : armyRows(view, team, armyTeams);
   const kicker = kickerText ?? since(view, team);
   const facts = plain ? [] : extraFacts(view, team);
-  return <section className="m-rpage m-war" role="dialog" aria-label={label} data-testid={testId} data-game-overlay="">
+  return <section className={`m-rpage m-war${className ? ` ${className}` : ''}`} role="dialog" aria-label={label} data-testid={testId} data-game-overlay="">
     {onLater && <button ref={later} type="button" className="m-ep-back" aria-label={laterLabel} data-testid="plate-later" onClick={() => { onLater(); feel.select(); }}>
       <Icon name="ui-cross" size={18} />
     </button>}

@@ -98,9 +98,8 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
         <b>{card.title}</b>
         <small className={card.loss ? 'm-neg' : undefined}><Amounts text={line} /></small>
       </span>
-      {primary.label !== 'Continue' && <span className="m-ms-act" aria-hidden="true"><Icon name={card.choose !== undefined ? 'production' : 'mark-move'} size={16} /></span>}
     </button>
-    {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`${more.count} more in the turn report`}>+{more.count}</button>}
+    {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`${more.count} more in the turn report`}>{more.count} more</button>}
     <button type="button" className="m-ms-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>
     {view && card.partner && <span className="sr-only">From your ally</span>}
   </div>;
@@ -151,13 +150,13 @@ function UnlockPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): 
 
 /**
  * A victory point your team scored (the desktop VP takeover): what scored, `+1`, where the team now stands as the
- * target's boxes with the new points outlined, how it was earned and whether it can be lost, and the next point within
+ * target's boxes with the new points filled and ringed (so the filled boxes always count the VP), how it was earned and whether it can be lost, and the next point within
  * reach. Held: only Continue closes it.
  */
 function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void; reduced: boolean }) {
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const card = moment.vp!;
-  const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'new' : 'open'));
+  const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'won' : 'open'));
   return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={eraPic(myEra(view))}
     kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
     actions={<PlateButton testId="vp-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton>}>

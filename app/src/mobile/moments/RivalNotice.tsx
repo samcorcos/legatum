@@ -29,7 +29,7 @@ export function RivalNotice({ view }: { view: PlayerView }) {
     if (!report || view.finished) return [];
     const events = report.events[seat] ?? [];
     return [
-      ...rivalPointNotices(events, view, report.turn).map((n) => ({ key: n.key, text: n.title, faction: n.faction, unmet: n.unmet, era: null })),
+      ...rivalPointNotices(events, view, report.turn, { labels: true }).map((n) => ({ key: n.key, text: n.title, faction: n.faction, unmet: n.unmet, era: null })),
       ...rivalEraNotices(events, view, report.turn).map((n) => ({ key: `era:${n.key}`, text: n.text, faction: null, unmet: false, era: n.era })),
     ];
   }, [report, seat, view]);
@@ -56,7 +56,7 @@ export function RivalNotice({ view }: { view: PlayerView }) {
       {head.era !== null ? <span className="m-rival-era" aria-hidden="true">{eraNumeral(head.era - 1)}</span>
         : portrait ? <img src={portrait} alt="" width={26} height={26} draggable={false} /> : <span className="m-rival-era" aria-hidden="true">?</span>}
       <span className="m-rival-text">{head.text}</span>
-      {more > 0 && <span className="m-rival-more" aria-label={`${more} more`}>+{more}</span>}
+      {more > 0 && <span className="m-rival-more">{more} more</span>}
     </button>
     <button type="button" className="m-rival-x" aria-label="Dismiss" onClick={() => { feel.select(); next(); }}><Icon name="ui-cross" size={14} /></button>
   </div>;

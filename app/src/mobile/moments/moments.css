@@ -80,6 +80,8 @@
 .m-vp-box.held { background: var(--y-gold); border-color: var(--y-gold); color: var(--panel); box-shadow: inset 0 0 0 2px var(--panel); }
 .m-vp-box.new { border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); color: var(--y-gold); }
 .m-vp-box.open { border-style: dashed; border-color: var(--rule-2); }
+/* A VP plate's new point: filled like the rest and ringed, so the filled boxes count the VP with or without motion. */
+.m-vp-box.won { background: var(--y-gold); border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); }
 /* Motion starts when the plate shows (data-ready), never while it waits for its pictures. A tap or reduced motion
    (`.still`) skips it all. Every plate inks its kicker and title in; the score check stamps its boxes; a name inks
    in and its battle record stamps mark by mark, as the desktop ceremony does. */
@@ -87,7 +89,7 @@
   .m-plate[data-ready]:not(.still, .m-report) :is(.m-plate-kick, h1) { animation: m-ink 300ms ease-out backwards; }
   .m-plate[data-ready]:not(.still, .m-report) h1 { animation-delay: 80ms; }
   .m-plate[data-ready]:not(.still) .m-vp-box:is(.kept, .held) { animation: m-stamp 240ms cubic-bezier(.2, .9, .3, 1.25) backwards; animation-delay: calc(500ms + var(--i) * 80ms); }
-  .m-plate[data-ready]:not(.still) .m-vp-box.new { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
+  .m-plate[data-ready]:not(.still) .m-vp-box:is(.new, .won) { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
   .m-plate.named[data-ready]:not(.still) h1 { animation: m-ink-name 500ms ease-out backwards; }
   .m-plate.named[data-ready]:not(.still) .m-plate-tally .tally-mark { animation: m-stamp 320ms cubic-bezier(.2, .9, .3, 1.2) backwards; animation-delay: calc(600ms + var(--i) * 60ms); }
   @keyframes m-stamp { from { transform: scale(1.7); opacity: 0; } }
@@ -210,13 +212,13 @@
 .mobile-game:has(.m-rail .m-extras .tomb-stat) { --m-under: 102px; }
 .mobile-game:has(.m-rail .m-extras > *):has(.m-alarm) { --m-under: 130px; }
 .mobile-game:has(.m-rail .m-extras .tomb-stat):has(.m-alarm) { --m-under: 142px; }
-.m-rival-note { right: 8px; top: calc(var(--m-top) + var(--m-under, 50px)); max-width: calc(100% - 64px); height: 38px; border-radius: 19px; display: flex; align-items: center; padding: 0 0 0 4px; }
-:root:root .m-rival-note button { min-height: 38px; height: 38px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation; position: relative; }
+.m-rival-note { right: 8px; top: calc(var(--m-top) + var(--m-under, 50px)); max-width: calc(100% - 68px); min-height: 38px; border-radius: 19px; display: flex; align-items: center; padding: 0 0 0 4px; }
+:root:root .m-rival-note button { min-height: 38px; height: auto; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation; position: relative; }
 .m-rival-note button::before { content: ''; position: absolute; inset: -3px 0; }
 :root:root .m-rival-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 2px 0 0; text-align: left; }
 .m-rival-go img, .m-rival-era { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
 .m-rival-era { display: grid; place-items: center; border-color: var(--accent); color: var(--accent); font: 700 12px/1 var(--display); }
-.m-rival-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.m-rival-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; padding: 3px 0; font-size: 13px; line-height: 1.25; font-weight: 600; }
 .m-rival-more { flex: none; font-size: 12px; color: var(--ink-2); }
 :root:root .m-rival-x { flex: none; width: 40px; display: grid; place-items: center; color: var(--ink-2); }
 
@@ -233,21 +235,25 @@
   @keyframes m-name-in { 0% { opacity: 0; } 12%, 85% { opacity: 1; } 100% { opacity: 0; } }
 }
 
-/* A timed moment (PhoneMoment.tsx MomentStrip): one floating strip under the top row, clear of the supply rail, for the
-   lane's few seconds. Below the faction readout and the alarm chip (--m-under, above). */
+/* A timed moment (PhoneMoment.tsx MomentStrip): one floating strip under the top row, clear of the supply rail and the
+   shortage ring, for the lane's few seconds. Below the faction readout and the alarm chip (--m-under, above). The whole
+   strip is the tap target (no arrow); its title wraps to two lines and its line to three rather than cut a word, and the count of
+   cards behind it hangs as a tab under its right end, so the words keep the width. */
 .mobile-game .moment-lane:has(.m-moment-strip) { z-index: 26; }
-.m-moment-strip { position: fixed; left: 48px; right: 8px; top: calc(var(--m-top) + var(--m-under, 50px)); min-height: 52px; border-radius: 14px; display: flex; align-items: center; pointer-events: auto; text-align: left; }
+.m-moment-strip { position: fixed; left: 60px; right: 8px; top: calc(var(--m-top) + var(--m-under, 50px)); min-height: 52px; border-radius: 14px; display: flex; align-items: center; pointer-events: auto; text-align: left; }
 .m-moment-strip.loss { border-color: var(--bad); }
 :root:root .m-moment-strip button { min-height: 50px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation; }
-:root:root .m-ms-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 4px 5px 6px; text-align: left; }
-.m-ms-art { flex: none; width: 40px; height: 40px; object-fit: contain; display: grid; place-items: center; }
+:root:root .m-ms-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 6px; text-align: left; }
+.m-ms-art { flex: none; width: 36px; height: 36px; object-fit: contain; display: grid; place-items: center; }
 .m-ms-art.round { border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
 .m-ms-art.seal { border-radius: 50%; background: var(--panel-3); color: var(--ink); }
 .m-ms-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.m-ms-text b { font: 600 17px/1.15 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-ms-text small { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-ms-act { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--ink); }
-:root:root .m-ms-more { flex: none; min-width: 40px; padding: 0 4px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.m-ms-text b, .m-ms-text small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.m-ms-text b { font: 600 16px/1.12 var(--display); }
+.m-ms-text small { font-size: 12px; line-height: 1.25; color: var(--ink-2); -webkit-line-clamp: 3; }
+:root:root .m-moment-strip .m-ms-more { position: absolute; top: 100%; right: 40px; min-height: 26px; height: 26px; padding: 0 10px; border: 1px solid var(--ink); border-top: 0;
+  border-radius: 0 0 10px 10px; background: var(--m-paper); font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.m-ms-more::before { content: ''; position: absolute; inset: -4px -2px -14px; }
 :root:root .m-ms-x { flex: none; width: 40px; display: grid; place-items: center; color: var(--ink-2); }
 @media (prefers-reduced-motion: no-preference) {
   .m-moment-strip { animation: m-ms-in 160ms ease-out; }

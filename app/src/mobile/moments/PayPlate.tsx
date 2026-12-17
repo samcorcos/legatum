@@ -62,7 +62,7 @@ function PayPlate({ view, card, reduced, onClose }: { view: PlayerView; card: Ag
         <p className="m-pay-head"><span>You get</span><b className="m-pos"><Icon name="vp" size={16} /> +{card.vp} VP</b></p>
         <dl className="m-pay-rows">
           <div><dt>Your VP</dt><dd className="m-pos">{vp.now} → {vp.after} of {vp.target}</dd></div>
-          <div><dt>When</dt><dd>{payWhen(card)}</dd></div>
+          <div><dt>When</dt><dd>{card.price?.price === 'Science' ? payWhen(card) : 'At turn end'}</dd></div>
         </dl>
       </section>
     </div>
@@ -74,7 +74,7 @@ function PayPlate({ view, card, reduced, onClose }: { view: PlayerView; card: Ag
         <span>{v.name}{v.place ? ` in ${v.place}` : ''}</span><small>{counted(v.level, 'promotion')}</small>
       </label>)}
     </fieldset>}
-    <p className="m-plate-lines one" data-testid="pay-risk">{riskLine(card)}{card.nextPrice && <> Next Age it costs {priceWords(card.nextPrice)}.</>}</p>
+    <p className="m-plate-lines one" data-testid="pay-risk">{card.price?.price === 'Gold' ? 'Rivals will see this.' : riskLine(card)}{card.nextPrice && <> Next Age it costs {priceWords(card.nextPrice)}.</>}</p>
     {why && <p className="m-plate-lines one warn" role="alert" data-testid="pay-why">{why}.</p>}
   </Plate>;
 }

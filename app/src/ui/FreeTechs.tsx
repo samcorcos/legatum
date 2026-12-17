@@ -178,7 +178,7 @@ export function FreeTechPicker() {
               const price = cost(t);
               return <button key={t} className={`ftp-tech ${state}${full ? ' full' : ''}`} aria-pressed={state === 'chosen'} aria-disabled={state === 'known' || state === 'blocked' || full}
                 data-tech={t} data-state={state}
-                title={state === 'known' ? 'Already known' : full ? `You have chosen ${target}: unchoose one first` : undefined}
+                title={state === 'known' ? 'Already known' : full ? `You have chosen ${target}. Remove one first` : undefined}
                 onClick={() => { if (state !== 'known' && state !== 'blocked') setChosen((c) => togglePick(research, c, t, target, allowed)); }}>
                 <span className="ftp-mark" aria-hidden="true">
                   {state === 'chosen' ? <b>{chosen.indexOf(t) + 1}</b> : state === 'known' ? <Icon name="ui-check" size={12} /> : <b>{eraNumeral(era)}</b>}
