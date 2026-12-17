@@ -230,11 +230,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     const q = await queueOf(page, city);
     expect(q.indexOf(first)).toBeLessThan(q.indexOf(then));
 
-    // Thun's saved queue holds a Castle the core refuses, so any edit there raises the game's refusal notice (#2131,
-    // the HUD lane's notice pattern): put it away before going on.
-    const notice = page.locator('.game-error-toast .toast-close');
-    if (await notice.count()) await notice.tap();
-    // Compare: the first costly building card that more than one city can make (Zürich: a Forge or University; its orders stand).
+    // Compare: the first costly building card that more than one city can make (Zürich: a Forge or University).
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await select(page, await cityId(page, 'Zürich'));
     const keys = await tray.locator('[data-testid="build-card"][data-item^="b:"]:not([data-unavailable])').evaluateAll((els) => els.map((e) => e.getAttribute('data-item')!));
