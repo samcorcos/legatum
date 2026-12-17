@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { pointsAvailable } from '../../pointsAvailable';
 import { TECH_NAME } from '../../data';
+import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
 import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
@@ -37,10 +38,20 @@ function Treasury({ view }: { view: PlayerView }) {
       <YieldIcon k="science" size={18} /><b className="m-pos" data-celebration-counter="science">{signed(e.science_per_turn.total)}</b>
     </Tip>
   );
+  // Switzerland's Reserve is this same Gold: the plaque adds its target after the figure and the share as a hairline,
+  // ringed green once held, rather than a second plaque repeating the coin and the figure.
+  const hoard = hoardReadout(view, gold);
+  const share = hoard ? Math.min(100, Math.round(100 * hoard.value / Math.max(1, hoard.target))) : 0;
   return (
-    <Tip className={`m-fl m-plq m-treasury${warn ? ' warn' : ''}`} summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn`}
+    <Tip className={`m-fl m-plq m-treasury${warn ? ' warn' : ''}${hoard ? ' hoard' : ''}${hoard?.held ? ' held' : ''}`}
+      summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn${hoard ? `. ${hoard.label}${hoard.held ? ', held' : ''}` : ''}`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
+        {hoard && <div className="bd" data-testid="reserve-note">
+          <div className="bd-title">The Reserve · +{hoard.vp} VP</div>
+          <p className="m-reserve-rule">{hoard.rule}.</p>
+          <div className="bd-row bd-total"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
+        </div>}
         <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
         <div className="bd-note"><Amounts text={`Science ${signed(e.science_per_turn.total)} a turn.`} /></div>
@@ -49,6 +60,8 @@ function Treasury({ view }: { view: PlayerView }) {
       {warn && <Icon name="ui-alert" size={14} label="Treasury warning" />}
       <YieldIcon k="gold" size={18} />
       <b data-celebration-counter="gold"><span className="m-full">{compactNumber(gold)}</span><span className="m-tiny">{tinyNumber(gold)}</span></b>
+      {hoard && <span className="m-of" data-testid="gold-hoard-readout">/{tinyNumber(hoard.target)}</span>}
+      {hoard && <i className="m-hoard-line" aria-hidden="true" style={{ ['--m-done' as string]: `${share}%` }} />}
       <span className={`m-inc ${e.gold_per_turn.total < 0 ? 'm-neg' : 'm-pos'}`}>{signed(e.gold_per_turn.total)}</span>
     </Tip>
   );

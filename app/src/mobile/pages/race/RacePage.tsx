@@ -35,8 +35,10 @@ export function openDeal(team: TeamId, kind: TreatyKind | null, gold: number | n
 /** Open a met rival's empire page (the Race page stays under it, so back returns here). */
 const openEmpire = (team: TeamId) => { useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team }); feel.select(); };
 
-export function RacePage({ view, tab, onTab, onClose, onAnswer }: {
+export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   view: PlayerView; tab: RaceTab; onTab: (t: RaceTab) => void; onClose: () => void;
+  /** The sheet under the page, if any: back returns to it, and says so. */
+  under?: string;
   /** Open the offer sheet for an offer or a call to arms awaiting your answer. */
   onAnswer: (id: number) => void;
 }) {
@@ -47,7 +49,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer }: {
   const [ledgerAt, setLedgerAt] = useState(0);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
   return <section className="m-rpage" role="dialog" aria-label="Victory race" data-testid="race-page" data-game-overlay="" data-dismissible="victory">
-    <PageNav title="Victory race" onBack={onClose} backLabel="Close the Victory race" />
+    <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
     <div className="m-vr-body">
       <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">

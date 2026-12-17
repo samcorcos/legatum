@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useGame } from './store';
 import type { Order, PlayerView } from './types';
 
@@ -29,4 +30,28 @@ export function undoNotice(): void {
   if (n.seat !== s.seat || s.orders[s.seat] !== n.after) { s.set({ notice: null }); return; }
   s.editOrders(() => n.before);
   s.set({ notice: null, ...(n.reopenTeam !== undefined ? { diplomacyOpen: true, diplomacyTeam: n.reopenTeam } : {}) });
+}
+
+/** G19: Z (or Ctrl/Cmd+Z) undoes the last answer while its notice shows, except in text entry. */
+function undoKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+  if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  undoNotice();
+}
+
+/**
+ * The notice's lifetime, shared by the desktop toast (ui/DecisionNotice.tsx) and the phone shell's notice
+ * (mobile/shell/Notices.tsx): it goes after NOTICE_MS, and Z undoes it while it shows. It runs even while the notice is
+ * drawn elsewhere (the phone's city tray carries it in its status line).
+ */
+export function useNoticeLifetime(): void {
+  const notice = useGame((s) => s.notice);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => { if (useGame.getState().notice?.id === notice.id) useGame.getState().set({ notice: null }); }, NOTICE_MS);
+    window.addEventListener('keydown', undoKey, true);
+    return () => { clearTimeout(timer); window.removeEventListener('keydown', undoKey, true); };
+  }, [notice]);
 }
