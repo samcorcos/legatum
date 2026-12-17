@@ -99,7 +99,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
     if (promote) orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', primary: true, onClick: () => useGame.getState().set({ promotionModalOpen: true }) });
     if (ordered) orbs.push({ key: 'cancel', label: 'Cancel order', icon: 'ui-cross', onClick: () => s.editOrders((o) => clearAirOrder(o, plane.id)) });
     else {
-      if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: c.reach.hostile.length || !c.reach.peaceful.length ? `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}` : `${c.reach.peaceful.length} at Peace`, icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
+      if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: c.reach.hostile.length || !c.reach.peaceful.length ? `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}` : 'At Peace', icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
       if (c.healOffered && c.healPrimary) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', primary: !promote, on: c.healing, onClick: () => s.healAir(plane.id) });
       if (c.showHold) orbs.push({ key: 'hold', label: holdWord(c.holdLabel), icon: c.fighter && !c.asleep ? 'fortify' : 'mark-sleep', primary: !promote && c.holdPrimary, on: c.answered,
         onClick: () => (c.holdSleeps ? s.sleepAir(plane.id) : s.holdAir(plane.id)) });

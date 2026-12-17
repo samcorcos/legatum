@@ -54,7 +54,8 @@
   text-align: left; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .m-tc-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .m-tc-text b { font: 600 19px/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-tc-text small { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A card's line is a rule (what it unlocks): it wraps to a second line rather than cut a name at 320 (#2131). */
+.m-tc-text small { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); overflow-wrap: break-word; }
 .m-tc-text small b { font: 700 12.5px var(--sans); color: var(--ink); }
 :root:root .m-tc.known .m-tc-hd { min-height: 44px; padding-block: 4px; }
 .m-tc.known .m-tc-text b { font-size: 17px; }
