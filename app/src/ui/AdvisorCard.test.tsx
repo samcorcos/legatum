@@ -149,6 +149,17 @@ it.each([true, false])('keeps the Build ring clear of the effect and More row on
   expect(ring.classList.contains('advisor-ring--inset')).toBe(phone);
 });
 
+it('draws the ring on an Age card\'s Pay button, not around it, so it stays off the line above (issue 2147)', () => {
+  render(<div data-advisor="age-card" data-era="2"><p>Lose a city and pay again.</p><button className="agc-pay" data-advisor="age-card-pay">Pay 320 Gold</button></div>);
+  const button = screen.getByText('Pay 320 Gold');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 240, 34));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<AdvisorRing target={{ kind: 'control', name: 'ageCardPay', value: '2' }} still />);
+  const ring = screen.getByTestId('advisor-ring');
+  expect([ring.style.top, ring.style.height]).toEqual(['300px', '34px']);
+  expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
+});
+
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
   document.body.innerHTML = '<div class="city-panel"><details class="unit-line"><summary>Also: Spearman</summary><div class="production-choice" data-item="u:Spearman"><button class="prod">Build</button></div></details></div>';
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');

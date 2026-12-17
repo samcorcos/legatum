@@ -315,6 +315,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if ((target.name === 'research' || (target.name === 'build' && el?.matches('button.prod'))) && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
     return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
+  // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it (#2147).
+  if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);

@@ -68,11 +68,9 @@
   50% { transform: scale(1.12); filter: drop-shadow(0 0 12px var(--gilt)); }
 }
 
-@media (max-width: 699px) {
-  /* Keep the glow inside phone controls that touch neighboring text. */
-  .advisor-ring--inset { border-radius: 4px; box-shadow: none; }
-}
-@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+/* Keep the glow inside controls that touch neighboring text (phone Research and Build, an Age card's Pay button). */
+.advisor-ring--inset { border-radius: 4px; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
   .advisor-ring.advisor-ring--inset:not(.map-target):not(.still) { animation-name: advisor-inset-ring; }
 }
 @keyframes advisor-inset-ring {

@@ -121,6 +121,11 @@ describe('paying while exposed', () => {
     expect(tip(food)!.why).toBe('You are at War with the Athenians. A Tribute now would stop your cities growing until 450 Food is paid.');
   });
 
+  it('an Emigration at War takes its article, like the other cards (issue 2147)', () => {
+    const people = ageView({ war: [2], eras: [ageEra(3, 'Medieval', 'Emigration', 'Emigration', 'Emigration: halve your 2 largest cities', { price: 'People', cities: 2 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(tip(people)!.why).toBe('You are at War with the Athenians. An Emigration now would halve the people of your largest cities.');
+  });
+
   it('the top bar and the end-turn check hold the card too, unless the Hard plan pays it', () => {
     const levy = () => ageView({ war: [1], eras: [ageEra(3, 'Medieval', 'Levy', 'Levy', 'Levy: give up all your Iron for 30 turns', { price: 'Supply', resources: ['Iron'], turns: 30 }, null)], progress: [{ era: 3, ready: true }] });
     expect(pointsAvailable(levy(), [], [], null).vp).toBe(0);
@@ -230,6 +235,11 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     const view = scorched();
     expect(tip(view, { 'goal:ScorchedEarth': view.turn - 1, '#goal': 1 })).toBeNull();
     expect(TIP_COOLDOWN.goal).toBe(20);
+  });
+
+  it('shows right after another tip: the end-turn check stops on these points, so the advisor names them first (issue 2147)', () => {
+    const view = scorched();
+    expect(tip(view, { 'card:2': view.turn - 1, '#card': 1 })?.id).toBe('tip:goal:ScorchedEarth');
   });
 
   it('says the New Fire takes its population from the whole empire, biggest cities first', () => {
