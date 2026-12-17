@@ -9,7 +9,7 @@ import { readyAndPass, confirmEndTurn, requestReady, SeatBar } from './SeatBar';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { skipSelected, sleepSelected } from '../commands';
 import { decodeOrders } from '../orderDecoding';
-import { wildState } from '../test/goalActionsFixture';
+import { scorchedEarthState, wildState } from '../test/goalActionsFixture';
 import { empireTitle } from '../empires';
 
 let root: Root;
@@ -129,6 +129,31 @@ it('Ready anyway lists all pending decisions, focuses navigation, and offers one
   expect(useGame.getState().busy).toBe('Resolving turn…');
   act(() => vi.advanceTimersByTime(40));
   expect(useGame.getState().views![0].turn).toBe(turn + 1);
+});
+
+it('flags VP left unclaimed once, with the claim as the primary, then ends the turn without asking again (issue 2107)', () => {
+  const client = new FixtureClient(); client.load(JSON.stringify(scorchedEarthState()));
+  const view = client.view(0);
+  // Scorched Earth counts only once its 2 VP would win, the window its turn offer uses too: the offer is not listed twice.
+  const mine = view.standings.find((s) => s.team === view.team)!;
+  mine.vp = mine.target - 2;
+  const orders = [{ type: 'SkipUnit' as const, unit: 1 }, ...view.cities.filter((c) => c.owner === 0)
+    .map((c) => ({ type: 'SetProduction' as const, city: c.id, item: { kind: 'Unit' as const, unit: 'Scout' as const } })),
+  { type: 'SetResearch' as const, tech: view.research.available[0]!.tech }];
+  act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]], goalDecisionSeen: {} }));
+  act(() => requestReady(0));
+  const dialog = host.querySelector<HTMLDialogElement>('dialog')!;
+  expect(dialog.querySelector('h2')?.textContent).toBe('End turn with VP unclaimed?');
+  expect(dialog.querySelector('[data-testid=end-turn-points]')?.textContent).toBe('+2 VP available: you can enact Scorched Earth (2 VP).');
+  expect(dialog.querySelector('ul')).toBeNull();
+  expect(document.activeElement?.textContent).toBe('Enact Scorched Earth');
+  act(() => (document.activeElement as HTMLButtonElement).click());
+  expect(useGame.getState()).toMatchObject({ goalDialog: 'ScorchedEarth', endTurnConfirmation: null, ready: [false] });
+  act(() => useGame.setState({ goalDialog: null }));
+  // Already flagged: the same chance does not stop the turn again.
+  act(() => requestReady(0));
+  expect(useGame.getState().endTurnConfirmation).toBeNull();
+  expect(useGame.getState().busy).toBe('Resolving turn…');
 });
 
 it('the primary review button selects and centers the first unit without ending the turn', () => {
