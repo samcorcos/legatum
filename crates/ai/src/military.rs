@@ -4325,6 +4325,36 @@ impl Planner<'_> {
             .map(|(_, _, pos)| pos)
     }
 
+    /// Gene `shared_front`: with no campaign to run, the free army stages on the nearest city
+    /// of an enemy that other teams are also at War with (the one most teams fight first), so
+    /// a war we share is not left on paper. The assault itself keeps every forecast gate.
+    fn shared_front(&self, army: &[&UnitView]) -> Option<Hex> {
+        if self.decisions.shared_front == 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
+            return None;
+        }
+        let v = self.view();
+        let mut enemies: Vec<(i32, TeamId)> = v
+            .players
+            .iter()
+            .filter(|p| p.alive && p.team != v.team && v.teams_at_war(v.team, p.team))
+            .map(|p| p.team)
+            .filter_map(|team| {
+                let others = v
+                    .players
+                    .iter()
+                    .filter(|q| q.alive && q.team != v.team && q.team != team)
+                    .filter(|q| v.teams_at_war(q.team, team))
+                    .count() as i32;
+                (others > 0).then_some((-others, team))
+            })
+            .collect();
+        enemies.sort();
+        enemies.dedup();
+        enemies
+            .into_iter()
+            .find_map(|(_, team)| self.open_front(army, team))
+    }
+
     pub(crate) fn available_campaign(&mut self, against: TeamId) -> Option<Hex> {
         let army: Vec<_> = self
             .ctx
@@ -4703,6 +4733,7 @@ impl Planner<'_> {
             })
             .or_else(|| self.conquest_city().map(|c| c.pos))
             .or_else(|| self.campaign_target(&force))
+            .or_else(|| self.shared_front(&force))
         else {
             return;
         };
