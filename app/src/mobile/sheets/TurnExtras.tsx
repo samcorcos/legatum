@@ -1,7 +1,6 @@
 // Rows This turn adds under the decisions (docs/design/phone-native/02-spec.md, section 9): the faction goal's action and,
 // online, each player's seat. Each is the spec's row: a picture, three to six words with the subject in bold, a second
 // line with where or the one fact that matters. The rules are shared with desktop (goalActionModel.ts, onlineSeats.ts).
-import { useEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
 import { empireOfPlayer } from '../../empires';
@@ -14,6 +13,7 @@ import type { PendingDecision } from '../../turnFlow';
 import type { PlayerView } from '../../types';
 import { Icon } from '../../ui/index';
 import { Portrait } from '../kit/Page';
+import { useTwoTap } from '../kit/useTwoTap';
 import './turn.css';
 
 const Emblem = ({ icon, done }: { icon: string; done?: boolean }) =>
@@ -98,9 +98,8 @@ const seatArmedLine = (row: SeatRow) => row.canOpen ? `Tap Open seat again: anot
 
 /** One seat. The host's Open seat or Remove is asked by a second tap: the first arms it and the row says what the second does. */
 function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; disabled: boolean; onDo: () => void }) {
-  const [armed, setArmed] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const two = useTwoTap();
+  const armed = two.armed !== null;
   const away = row.status.startsWith('Away');
   const free = !row.me && !row.connected && row.conn === 'open';
   const status = free ? 'Free seat' : row.status;
@@ -114,11 +113,7 @@ function Seat({ row, view, disabled, onDo }: { row: SeatRow; view: PlayerView; d
       </span>
       {(row.canOpen || row.canRemove) && <button type="button" className={`m-link m-seat-act${open ? '' : ' m-danger'}${armed ? ' armed' : ''}`} disabled={disabled}
         aria-label={armed ? seatArmedLine(row) : open ? `Open ${row.name}'s seat` : `Remove ${row.name}`}
-        onClick={() => {
-          window.clearTimeout(timer.current);
-          if (!armed) { setArmed(true); feel.select(); timer.current = window.setTimeout(() => setArmed(false), 4000); return; }
-          setArmed(false); onDo(); feel.commit();
-        }}>{open ? 'Open seat' : 'Remove'}</button>}
+        onClick={() => { if (!two.tap(true)) return; onDo(); feel.commit(); }}>{open ? 'Open seat' : 'Remove'}</button>}
     </div>
   </li>;
 }

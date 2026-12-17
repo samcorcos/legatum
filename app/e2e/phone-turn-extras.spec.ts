@@ -298,6 +298,8 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     await anyway.tap();
     await expect(anyway).toHaveText('Tap again to be ready');
     await expect(sheet.getByTestId('end-turn-why')).toHaveText(/^Alice is not connected, so .*India|^Alice is not connected, so /);
+    // The reason line grows the foot; Alice's row stays in view above it.
+    await expect.poll(async () => (await alice.boundingBox())!.y + (await alice.boundingBox())!.height <= (await sheet.getByTestId('end-turn-why').boundingBox())!.y + 1).toBe(true);
     await expect(host.locator('dialog[open]')).toHaveCount(0);
     if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-away-${size.width}.png` });
     await host.keyboard.press('Escape');

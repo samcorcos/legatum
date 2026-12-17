@@ -14,6 +14,8 @@ const setVal = (el: HTMLInputElement, value: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 };
+// Past the two-tap guard (kit/useTwoTap.ts): a second tap sooner than about 350 ms is a double tap and is ignored.
+const pastGuard = () => act(async () => { await new Promise((r) => setTimeout(r, 380)); });
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
 
 beforeEach(() => {
@@ -86,6 +88,11 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   await flush();
   expect(removed).not.toHaveBeenCalled();
   expect(list.querySelector('.m-save-go small')!.textContent).toBe('Tap × again to remove this synced game');
+  // A double tap (the second within 80 ms) does not complete it.
+  await act(async () => { await new Promise((r) => setTimeout(r, 60)); x.click(); });
+  await flush();
+  expect(removed).not.toHaveBeenCalled();
+  await pastGuard();
   await act(async () => x.click());
   await flush();
   expect(removed).toHaveBeenCalledOnce();
@@ -96,6 +103,9 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   await act(async () => del.click());
   expect(del.textContent).toContain('Tap again to delete your account');
   expect(deleted).not.toHaveBeenCalled();
+  await act(async () => del.click());
+  expect(deleted).not.toHaveBeenCalled();
+  await pastGuard();
   await act(async () => del.click());
   await flush();
   expect(deleted).toHaveBeenCalledOnce();

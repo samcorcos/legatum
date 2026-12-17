@@ -29,6 +29,7 @@
 :root .m-save .m-save-go { flex: 1 1 auto; min-width: 0; }
 .m-save .m-portrait { width: 40px; height: 40px; }
 :root .m-row.m-save .m-x { position: relative; width: 36px; height: 36px; min-width: 36px; min-height: 36px; margin: 0 0 0 4px; }
+.m-save .m-x::before { inset: -4px; }
 .m-save .m-x.armed { background: var(--bad); color: var(--spend-ink); }
 .m-save.armed .m-row-text small { color: var(--bad); font-weight: 600; }
 /* The privacy link is a 44 px target inside its line. */

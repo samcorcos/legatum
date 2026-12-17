@@ -13,25 +13,24 @@ import type { SaveFile } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
 import { Page, Portrait } from '../kit/Page';
+import { useTwoTap } from '../kit/useTwoTap';
 import './turnPages.css';
 
 export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: () => void; onHostSave?: (save: SaveFile) => void; modal?: boolean }) {
   const flow = useAccountFlow({ onClose, onHostSave });
   const { session, syncState, cloudSaves, loadingSaves, step, email, code, devCode, busy, resumingId, importable, importing, error } = flow;
+  // Delete account and a synced game's × are asked by a second tap (never a double tap: kit/useTwoTap.ts).
+  const del = useTwoTap(5000);
   const [deleting, setDeleting] = useState(false);
   // The synced game whose × was tapped once: the second tap removes it (a save is never deleted by one tap).
-  const [removing, setRemoving] = useState<string | null>(null);
-  const disarm = useRef<number | undefined>(undefined);
-  const disarmRemove = useRef<number | undefined>(undefined);
+  const remove = useTwoTap<string>();
+  const removing = remove.armed;
   const emailField = useRef<HTMLInputElement>(null);
-  useEffect(() => () => { window.clearTimeout(disarm.current); window.clearTimeout(disarmRemove.current); }, []);
   // Signing in starts with the email: the field takes focus when the page opens (and when Change email goes back).
   const onEmailStep = !session && step === 'email';
   useEffect(() => { if (onEmailStep) emailField.current?.focus({ preventScroll: true }); }, [onEmailStep]);
   const removeTap = (id: string) => {
-    window.clearTimeout(disarmRemove.current);
-    if (removing !== id) { setRemoving(id); feel.select(); disarmRemove.current = window.setTimeout(() => setRemoving(null), 4000); return; }
-    setRemoving(null);
+    if (!remove.tap(id)) return;
     feel.commit();
     void deleteCloudSave(id);
   };
@@ -112,15 +111,15 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
           <span className="m-row-art m-emblem"><LineIcon name="exit" /></span>
           <span className="m-row-text"><span className="m-row-line">Sign out</span><small>Games on this phone stay</small></span>
         </button></li>
-        <li><button type="button" className={`m-row m-danger-row${deleting ? ' armed' : ''}`} data-testid="account-delete" disabled={busy}
+        <li><button type="button" className={`m-row m-danger-row${del.armed || deleting ? ' armed' : ''}`} data-testid="account-delete" disabled={busy}
           onClick={() => {
-            if (!deleting) { setDeleting(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setDeleting(false), 5000); return; }
-            window.clearTimeout(disarm.current);
+            if (!del.tap(true)) return;
+            setDeleting(true);
             void flow.removeAccount().then(() => setDeleting(false));
           }}>
           <span className="m-row-art m-emblem"><Icon name="ui-cross" size={16} /></span>
-          <span className="m-row-text"><span className="m-row-line">{busy && deleting ? 'Deleting…' : deleting ? 'Tap again to delete your account' : 'Delete account'}</span>
-            <small>{deleting ? 'Your synced saves go too. Games on this phone stay.' : 'Your synced saves go too'}</small></span>
+          <span className="m-row-text"><span className="m-row-line">{busy && deleting ? 'Deleting…' : del.armed ? 'Tap again to delete your account' : 'Delete account'}</span>
+            <small>{del.armed ? 'Your synced saves go too. Games on this phone stay.' : 'Your synced saves go too'}</small></span>
         </button></li>
       </ul>
     </Page>

@@ -1,7 +1,7 @@
 // This turn: the sheet the turn medallion opens (docs/design/phone-native/02-spec.md, section 9). Two views under one
 // title: what still needs you, one row per decision, and last turn's report, one row per event. Each row is one tap
 // target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, itemName } from '../../data';
 import { feel } from '../../feel';
@@ -113,6 +113,12 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, []);
+  // The reason line grows the foot when the end button arms with a player away: keep the away seat's row in view.
+  const whyShown = (armed || review) && away.length > 0 && !ready && !!view && !view.finished;
+  useLayoutEffect(() => {
+    if (!whyShown) return;
+    sheet.current?.querySelector('[data-seats] [data-away]')?.scrollIntoView({ block: 'nearest' });
+  }, [whyShown]);
   if (!view || !ctx) return null;
 
   const remote = !!net;
