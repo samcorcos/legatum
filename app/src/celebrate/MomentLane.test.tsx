@@ -316,6 +316,9 @@ describe('the Losses card (#2097)', () => {
     expect(losses()).toBeNull();
     act(() => vi.advanceTimersByTime(10000));
     expect(losses()?.textContent).toMatch(/^.*Losses.*Lost /);
+    // As it comes up the map glides the first loss clear of it, so it never covers its own Destroyed label.
+    const firstLoss = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
+    expect(useGame.getState().focus).toMatchObject({ hex: firstLoss.at, clear: true });
     expect(host.querySelector('[data-testid="losses-card"] footer .btn')?.textContent).toBe('Show losses on map');
     act(() => vi.advanceTimersByTime(60000)); expect(losses()).not.toBeNull();
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });

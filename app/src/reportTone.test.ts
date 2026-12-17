@@ -382,7 +382,7 @@ describe('turn report tone, from the viewer\'s side', () => {
     // One line per loss (#2097): the shot that destroyed your Archer says so, under Losses; no second "destroyed" line.
     expect(lost).toHaveLength(2);
     expect(lost[1]).toMatchObject({ tone: 'bad', category: 'losses', from: { q: 5, r: 1 } });
-    expect(lost[1].text).toMatch(/^P2's Spearman destroyed your Archer at Beacon, from 2 tiles E/);
+    expect(lost[1].text).toBe("P2's Spearman destroyed your Archer at Beacon (from 2 tiles E).");
   });
 });
 

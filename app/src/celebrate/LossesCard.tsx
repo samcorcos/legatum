@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
 import { feel, useCombatFx } from '../feel';
@@ -67,6 +67,14 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const visible = !!card?.losses && !!report && closed !== report && !alarmUp && !heldMoment(active) && !reportOpen && !playing;
   useEffect(() => { useLossesShown.setState({ shown: visible }); }, [visible]);
   useEffect(() => () => useLossesShown.setState({ shown: false }), []);
+  // The turn's Destroyed labels hold a few seconds after the playback: as the card comes up, the map glides the first
+  // loss clear of it (the Show losses on map offset), so the card never covers its own label (UI review of #2116).
+  const cleared = useRef<TurnReport | null>(null);
+  useEffect(() => {
+    if (!visible || phone || !card?.at || cleared.current === report) return;
+    cleared.current = report;
+    useGame.getState().jumpTo(card.at, true);
+  }, [visible, phone, card, report]);
   if (!visible || !card?.losses || !report) return null;
   const close = () => setClosed(report);
   const show = (at: NonNullable<Moment['at']>) => { feel.select(); useGame.getState().jumpTo(at, true); };

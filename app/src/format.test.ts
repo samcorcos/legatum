@@ -1284,7 +1284,8 @@ describe('your losses (#2097)', () => {
     const losses = lines.filter((l) => l.category === 'losses');
     expect(losses).toHaveLength(1);
     expect(lines.filter((l) => l.category === 'combat')).toHaveLength(0);
-    expect(losses[0].text).toMatch(/^Hollow Crown's air strike destroyed your Scout .*\(−100 health\)$/);
+    expect(losses[0].text).toMatch(/^Hollow Crown's air strike destroyed your Scout .*\(from out of sight\)\.$/);
+    expect(losses[0].text).not.toContain('health');
     expect(losses[0].text).not.toContain('unit');
     expect(losses[0].weight).toBe(2);
   });
