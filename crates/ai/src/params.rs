@@ -1013,6 +1013,10 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "open_followup", 1),
     (Faction::Rome, "walled_prize", 1),
     (Faction::Rome, "era_entry_percent", 45),
+    (Faction::Rome, "air_tech", 400),
+    (Faction::Rome, "engaged_assault_keep", 1),
+    (Faction::Rome, "campaign_march_patience", 12),
+    (Faction::Rome, "infantry_bonus", 100),
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
     // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
