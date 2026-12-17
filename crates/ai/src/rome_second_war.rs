@@ -300,6 +300,15 @@ impl Planner<'_> {
         if v.teams_at_war(v.team, against) {
             return None;
         }
+        // Hard Rome fights one war at a time: never open a second front via `rome_second_war`
+        // while already at war with another living rival.
+        if self.faction == Faction::Rome
+            && v.players
+                .iter()
+                .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id))
+        {
+            return None;
+        }
         if self.faction == Faction::Rome {
             let staged = self
                 .ctx
