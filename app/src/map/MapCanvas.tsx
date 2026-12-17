@@ -80,6 +80,7 @@ import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { notifyMapCamera, registerMapCamera } from './camera';
+import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
@@ -648,7 +649,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
-  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick);
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
   // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
   // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
   const shellMap = mobileShellOn();
@@ -780,6 +781,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } else focusAnimation.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
+
+  // The engagement queue (#2097): the camera glides to each of your fights in turn; Esc or a map click skips (queueCamera.ts).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!anim || still || !canvas) return;
+    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; } });
+  }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
   useEffect(() => {

@@ -137,7 +137,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
-  test('mid game with Age cards ready (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
+  test('mid game with VP available from Age cards (turn 117) the strip still fits and research keeps its name', async ({ page }) => {
     test.setTimeout(150_000);
     const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
     await page.addInitScript((save) => {

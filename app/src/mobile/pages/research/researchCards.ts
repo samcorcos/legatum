@@ -65,15 +65,6 @@ export function queueLast(r: Pick<ResearchView, 'catalog' | 'known'>, queue: rea
   return queueThrough(r, queue, tech);
 }
 
-/**
- * The queue to send: each technology with whatever it needs ahead of it. A legal queue comes back unchanged; one the
- * rules have since outgrown (a save whose queue predates a new prerequisite) gets the missing technologies moved or
- * added in front, so the engine never refuses an edit made on this page.
- */
-export function repairQueue(r: Pick<ResearchView, 'catalog' | 'known'>, queue: readonly TechId[]): TechId[] {
-  return queue.reduce<TechId[]>((ahead, tech) => queueThrough(r, ahead, tech), []);
-}
-
 /** When a technology that is not queued would arrive if it were researched now, route included; null with no Science.
  *  `needs` counts that same route (every unknown technology ahead of it, queued or not), so the date and the count it
  *  quotes (`turn 422, counting the 16 it needs`) always describe one route. */

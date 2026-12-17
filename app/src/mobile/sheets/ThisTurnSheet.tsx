@@ -18,6 +18,8 @@ import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useTwoTap } from '../kit/useTwoTap';
+import { openPoints } from '../legacy';
+import { availableWords, pointsAvailable, sourceList } from '../../pointsAvailable';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
@@ -129,6 +131,10 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
   const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
+  // VP you could still score this turn (pointsAvailable.ts): an Age card to pay is a row here (a faction act has its own
+  // goal row), and a Ready that asks first because of it says so over the foot.
+  const points = eliminated || view.finished ? null : pointsAvailable(view, seatOrders, errors[seat] ?? []);
+  const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const solo = !remote && humans.length === 1;
@@ -156,7 +162,9 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     onClose();
     s.set({ reportOpen: false });
     s.jumpTo(l.at, true);
-    if (l.category === 'combat') s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
+    // A fight of the last turn replays on the map (#2097 Part 2); an older one, or with animations off, gets the arrow.
+    const fight = l.category === 'combat' || l.category === 'losses';
+    if (fight && !(report === latest && s.replayFight(l.at))) s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
     feel.select();
   };
 
@@ -192,7 +200,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
       onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
-  const why = hot && !view.finished && !eliminated && !ready ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;
+  const pointsWhy = points && points.vp > 0 ? `${availableWords(points.vp)}: you can ${sourceList(points)}.` : null;
+  const why = hot && !view.finished && !eliminated && !ready ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : [away.length ? awayLine(away, 'turn') : null, pointsWhy].filter(Boolean).join(' ') || null) : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
     ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
@@ -230,6 +239,13 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
             </button>
           </li>)}
         </ul>}
+        {card && <ul className="m-rows" aria-label="VP available"><li data-testid="points-row">
+          <button type="button" className="m-row" disabled={busy || ready} onClick={() => { close(); openPoints(card); feel.select(); }}>
+            <span className="m-row-art m-emblem good"><Icon name="vp" size={22} /></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{availableWords(card.vp)}</b></span><small>{card.title}</small></span>
+            <Icon name="ui-chevron-down" size={14} className="m-chev" />
+          </button>
+        </li></ul>}
         {wounded.length > 0 && <>
           <h3 className="m-sec">Worth a look</h3>
           <ul className="m-rows">{wounded.map(({ unit }) => <li key={unit.id}>

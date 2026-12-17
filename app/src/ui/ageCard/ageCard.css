@@ -1,4 +1,4 @@
-/* Age cards (AgeCardFace.tsx, AgePayDialog.tsx): the card on the table, the Pay plate, the top bar's "point ready"
+/* Age cards (AgeCardFace.tsx, AgePayDialog.tsx): the card on the table, the Pay plate, the top bar's "+N VP available"
    chip and the Levy mark on a rival's row. Paper, ink and gilt from the brand tokens; nothing glows unless a
    point can be taken now. */
 
@@ -90,7 +90,7 @@
 .vp-ready-chip.quiet .agc-hex { background: var(--ink-2); }
 @media (hover: hover) { .vp-ready-chip:hover { background: color-mix(in srgb, var(--gilt) 24%, transparent); } }
 @media (min-width: 701px) {
-  /* A crowded bar keeps the call ("1 point ready"); the count is in the Victory race beside it. */
+  /* A crowded bar keeps the call ("+1 VP available"); the count is in the Victory race beside it. */
   .topbar[data-compact~='tight'] .vp-ready-chip .vp-ready-count { display: none; }
   .topbar[data-compact~='tight'] .vp-ready-chip { margin-right: 4px; padding-right: 8px; }
 }

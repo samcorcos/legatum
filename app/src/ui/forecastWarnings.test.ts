@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
 import { damage, exactOdds, siegeCover, wallDamagePercent } from '../combat';
 import { BUILT_IN_SIEGE_NOTE, builtInSiege, itemName } from '../data';
 import { forecastModel } from './ForecastCard';
+import { healthSplit } from '../forecastModel';
 import { Game } from '../wasm-pkg/legatum.js';
 import { loadWasmModule } from '../wasmClient';
 
@@ -463,7 +464,9 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   expect(alone.wallsLoss).toBe(16);
   const both = forecastModel(f, false, view, attacker, target, [], pooled);
   expect(both.wallsLoss).toBe(32);
-  expect(both.headline.detail).toMatch(/loses 32 Walls/);
+  // The headline is the whole assault, not this attack alone (#2114 review).
+  expect(both.headline.detail).toBe('Your attacks take 32 Walls.');
+  expect(alone.headline.detail).toMatch(/loses 16 Walls/);
 });
 
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {
@@ -483,6 +486,37 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
   expect(shot.rows.map((r) => r.key)).toEqual(['city']);
+});
+
+it('says who does what in a pooled city assault, air strikes included (#2106)', () => {
+  const a = { attacks: 3, city_hp: 200, city_hp_after: 175, walls_hp: 80, walls_hp_after: 0, capture_chance: 0, can_capture: true,
+    shares: [
+      { unit: 1, kind: 'Tank' as const, ranged: false, walls: 0, city_hp: 25, defenders: 0 },
+      { unit: 2, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
+      { unit: 3, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
+      { unit: 4, kind: 'Bomber' as const, air: true, ranged: true, walls: 0, city_hp: 0, intercepted: true },
+    ] };
+  const L = (x: { kind: string }) => x.kind;
+  const N = (k: string) => k;
+  // Resolution order: air and ranged before melee.
+  expect(assaultShareLines(a, 'Berea', L, N)).toEqual(['Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence', 'Tank: −25 city health']);
+  // One attack alone needs no breakdown: the card above is its share.
+  expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, 'Berea', L, N)).toEqual([]);
+  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, 'Berea', L, N)[1]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');
+  // The unit that walks into a fallen city takes it; attacks that do nothing share one line (#2114 review).
+  const sp = (unit: number) => ({ unit, kind: 'Spearman' as const, ranged: false, walls: 0, city_hp: 0, defenders: 0 });
+  const falls = { ...a, capture_chance: 100, shares: [sp(1), a.shares[1], sp(5), sp(6), { unit: 7, kind: 'Archer' as const, ranged: true, walls: 0, city_hp: 0 }] };
+  expect(assaultShareLines(falls, 'Berea', L, N, 1)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: Archer, 2 Spearmen']);
+  expect(assaultShareLines(falls, 'Berea', L, N, 5)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: this Spearman, Archer, Spearman']);
+  expect(assaultShareLines({ ...falls, capture_chance: 0 }, 'Berea', L, N).at(-1)).toBe('Not needed: Archer, 3 Spearmen');
+});
+
+it('names the direction an attack comes from', () => {
+  expect(compassFrom({ q: 5, r: 5 }, { q: 6, r: 5 })).toBe('east');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 4, r: 5 })).toBe('west');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 6, r: 4 })).toBe('north-east');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 5, r: 4 })).toBe('north-west');
+  expect(compassFrom({ q: 5, r: 5 }, { q: 4, r: 6 })).toBe('south-west');
 });
 
 it('ranged attacks never show a counterattack split', () => {
@@ -580,7 +614,8 @@ describe('occupation lock experiment', () => {
     const away = { ...mover, pos: { q: city.pos.q + 3, r: city.pos.r } };
     expect(occupationLockWarning(view, away, city)).toBeNull();
     city.occupation_lock = rival.id;
-    expect(occupationLockWarning(view, away, city)).toBe(`Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, rival.id)}, and the city builds and buys nothing until then.`);
+    expect(occupationLockWarning(view, away, city)).toBe(`Your ${itemName({ kind: 'Unit', unit: away.kind }, view.players.find((p) => p.id === away.owner)?.faction)} stays as ${city.name}'s garrison until Peace.`);
+    expect(occupationLockWarning(view, away, city, true)).toMatch(new RegExp(`^Ending here: your .+ stays as ${city.name}'s garrison until Peace\\.$`));
     expect(occupationLockWarning(view, { ...away, military: false }, city)).toBeNull();
     expect(occupationLockWarning(view, { ...away, pos: city.pos }, city)).toBeNull();
     const held = { ...mover, pos: city.pos, occupation_lock: rival.id };
@@ -623,7 +658,7 @@ describe('occupation lock experiment', () => {
       win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
     const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBe(occupationLockWarning(view, attacker, enemy));
-    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toContain(`until Peace with ${ownerName(view, rival.id)}`);
+    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toMatch(/^Your .+ stays as Tessitura's garrison until Peace\.$/);
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, capture_chance: 0 }).lockWarning).toBeNull();
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).lockWarning).toBeNull();
     expect(forecastModel(f, false, view, attacker, target, []).lockWarning).toBeNull();
@@ -699,4 +734,17 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   // A pooled share no smaller than the lone one (the garrison and supporters reply too): no "not N" comparison.
   const more = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: m.fire!.attack + 5 }, partners);
   expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose ${m.fire!.attack + 5} health to it.`);
+  // None of the counterattack reaches this unit: no line, never "you lose 0 health" against a city-fire loss (#2114 review).
+  const none = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: 0 }, partners);
+  expect(none.counterText).toBeNull();
+  // The column's "−N city fire, −M attack" always sums to the health change above it: the shared figure, never the
+  // unshared counter (UI review of #2114: "−27 city fire, −29 attack" under "−27 health" when the share was 0).
+  for (const [x, attack] of [[m, 17], [none, 0], [more, m.fire!.attack + 5], [pending, m.fire!.attack], [forecastModel(f, false, view, attacker, target, orders, { ...assault, attacks: 7, reply: 0 }, partners), 0]] as const) {
+    const split = healthSplit(f, x)!;
+    expect(split).toEqual({ fire: m.fire!.fire, attack });
+    expect(split.fire + split.attack).toBe(f.attacker_hp - x.hpAfter);
+  }
+  const lost = healthSplit(f, dead)!;
+  expect(lost.fire + lost.attack).toBe(100);
+  expect(healthSplit({ ...f, city_strike: undefined }, forecastModel({ ...f, city_strike: undefined }, false, view, attacker, target, []))).toBeNull();
 });

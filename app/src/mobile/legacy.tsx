@@ -26,6 +26,8 @@ export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock 
 export { openGuide } from '../ui/guideState';
 /** A turn that will not finish: the desktop dialog's save path (the game file and its history), shared, not copied. */
 export { saveAndReport } from '../ui/TurnFailureDialog';
+// VP on offer opens the desktop's own route to it (the Age card's Pay plate, or the faction act's decision).
+export { openPoints } from '../ui/ageCard/openPoints';
 /** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
 export { Cinematic } from '../celebrate/Cinematic';

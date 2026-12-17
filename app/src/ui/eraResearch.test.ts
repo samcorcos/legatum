@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, Order, OrderError, ResearchView, TechId, TechOption } from '../types';
-import { queueSchedule, researchProgress, techTurns, treatiseNotice, treatisePause, treatiseTurns, unpaidTreatise, queueThrough, researchFirst, withOrderedTreatise } from './eraResearch';
+import { arrivalText, queueSchedule, researchProgress, techTurns, treatiseNotice, treatisePause, treatiseTurns, unpaidTreatise, queueThrough, researchFirst, withOrderedTreatise } from './eraResearch';
 
 const breakdown = (parts: [string, number][]): Breakdown => ({ parts, total: parts.reduce((n, [, v]) => n + v, 0) });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -185,5 +185,17 @@ describe('a Treatise ordered this turn', () => {
     expect(withOrderedTreatise({ ...base, eras: gold }, [pay])).toEqual({ ...base, eras: gold });
     const paying = { ...base, players: [{ id: 1, treatise: { price: 130, paid: 50 } }] };
     expect(withOrderedTreatise(paying, [pay])).toBe(paying);
+  });
+});
+
+describe('arrivalText (#2133)', () => {
+  it('names the turn, and never a turn after the last one', () => {
+    expect(arrivalText(12, 500)).toBe('done turn 12');
+    expect(arrivalText(500, 500, { capital: true })).toBe('Done turn 500');
+    expect(arrivalText(607, 500)).toBe('after the game ends');
+    expect(arrivalText(607, 500, { capital: true })).toBe('After the game ends');
+  });
+  it('keeps the date on one line where the column is narrow', () => {
+    expect(arrivalText(230, 500, { tight: true })).toBe('done\u00a0turn\u00a0230');
   });
 });

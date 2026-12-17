@@ -172,7 +172,7 @@ for (const { name, sizes } of SAVES) {
       await page.evaluate(() => { const s = (window as unknown as Win).legatum.getState(); (window as any).__t0 = s.views[s.seat].turn; s.toggleReady(); });
       await page.waitForFunction(() => { const s = (window as unknown as Win).legatum.getState(); return s.views[s.seat].turn > (window as any).__t0 && !s.busy; }, null, { timeout: 120_000 });
       // The turn's celebrations (an era takeover, moment cards) paint on the map while they are open: close them all.
-      for (let i = 0; i < 10 && await page.locator('.era-takeover, .moment-card').count() > 0; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+      for (let i = 0; i < 10 && await page.locator('.era-takeover, .moment-card:not(.losses-card)').count() > 0; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
       await page.evaluate(() => { const g = (window as unknown as Win).legatum; g.setState({ reportOpen: false, techOpen: false }); g.getState().select(null); });
       const targets = cities.slice(0, 3);
       const cams = [0.9, 1.4, 0.6];

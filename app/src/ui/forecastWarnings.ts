@@ -1,11 +1,11 @@
-import type { BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { damage } from '../combat';
-import { attacksInMelee, isGreatWork, itemName, sameItem, wallLevelLabel } from '../data';
+import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
-import { distance, hexEq } from '../hex';
+import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { productionStallText } from '../cityProgress';
@@ -34,10 +34,15 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
   return `Reaches the ${civilian.kind} in ${steps} steps: ${labels.join(' and ')} ${rivals.length === 1 ? 'is' : 'are'} already next to it and may capture it first.`;
 }
 
-/** Occupation lock: warns before a military unit enters a captured city, or captures one, that it will stay as its garrison. */
-export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
+/**
+ * Occupation lock: warns before a military unit enters a captured city (`entering`, the tile card), or captures one, that it will
+ * stay as its garrison. Only the consequence for the unit you are ordering (UI review of #2114): the city's freeze has its own status
+ * line, and who the Peace is with is in the Guide.
+ */
+export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined, entering = false): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
-  return `Occupation: a unit that ends its move in ${city.name} stays as its garrison, holding the city down until Peace with ${ownerName(view, city.occupation_lock)}, and the city builds and buys nothing until then.`;
+  const name = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
+  return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
 
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
@@ -222,6 +227,55 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   }
   const title = a.attacks > 1 ? `The whole fight at ${cityName}: ${a.attacks} attacks this turn` : `The whole fight at ${cityName}`;
   return { title, rows, capture, captureTone };
+}
+
+/**
+ * Each attack's share of a pooled assault (#2106), from core `CityAssaultForecast::shares`: what it takes off the Walls,
+ * the city's health and the garrison, in resolution order (air and ranged before melee), so the attack that does the work
+ * comes before the one that walks in. `label` names each attack ("This Spearman", "Bomber from Kyoto"); `name` is a unit's
+ * plain name. When the capture happens this turn one melee line "takes the city" (a UI label: see `combat.md`). Attacks
+ * that do nothing merge into one "Not needed" line, so the list stays two or three lines (#2114 review). Empty for a lone attack.
+ */
+export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number): string[] {
+  const shares = a.shares ?? [];
+  if (shares.length < 2) return [];
+  const behind = a.garrison ? 'the garrison' : 'the defenders';
+  const captured = a.can_capture && a.capture_chance >= 100;
+  const melee = (x: AssaultShare) => !x.ranged && !x.air;
+  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) > 0;
+  // The unit that walks in: the first melee attack left with nothing to hit, else the first melee attack.
+  const taker = !captured ? undefined : shares.find((x) => melee(x) && !dealt(x)) ?? shares.find(melee);
+  const ordered = [...shares.filter((x) => !melee(x)), ...shares.filter(melee)];
+  const lines: string[] = [];
+  const idle: AssaultShare[] = [];
+  for (const x of ordered) {
+    if (x.intercepted) { lines.push(`${label(x)}: stopped by Air Defence`); continue; }
+    if (!dealt(x) && x !== taker) { idle.push(x); continue; }
+    const parts = [
+      x.walls > 0 ? `−${x.walls} Walls` : null,
+      x.city_hp > 0 ? `−${x.city_hp} city health` : null,
+      (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
+      x === taker ? 'takes the city' : null,
+    ].filter((p): p is string => p !== null);
+    lines.push(`${label(x)}: ${parts.join(', ')}`);
+  }
+  if (idle.length) {
+    const mine = idle.find((x) => x.unit === selected);
+    const counts = new Map<UnitKind, number>();
+    for (const x of idle) if (x !== mine) counts.set(x.kind, (counts.get(x.kind) ?? 0) + 1);
+    const names = [...(mine ? [`this ${name(mine.kind)}`] : []), ...[...counts].map(([k, n]) => (n > 1 ? `${n} ${pluralUnit(name(k))}` : name(k)))];
+    lines.push(`Not needed${captured ? `, ${cityName} falls first` : ''}: ${names.join(', ')}`);
+  }
+  return lines;
+}
+
+/** Eight-way compass word for where `from` lies seen from `to` ("north-west"), for naming an attack by where it comes from. */
+export function compassFrom(to: Hex, from: Hex): string {
+  const a = hexToPixel(to, 1);
+  const b = hexToPixel(from, 1);
+  const deg = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
+  const words = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
+  return words[((Math.round(deg / 45) % 8) + 8) % 8] ?? 'east';
 }
 
 /**

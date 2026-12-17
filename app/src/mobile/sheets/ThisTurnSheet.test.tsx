@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+// This turn's end button (issue 2136): a Ready that asks first opens the sheet armed with the reason over the foot (VP
+// left unclaimed, issue 2107, says what it is), and a double tap never ends the turn, armed in place or opened armed.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useGame } from '../../store';
+import { FixtureClient } from '../../test/fixtureEngine';
+import { scorchedEarthState } from '../../test/goalActionsFixture';
+import { requestReady } from '../../turnReady';
+import { ThisTurnSheet } from './ThisTurnSheet';
+
+let root: Root, host: HTMLDivElement, now = 1000;
+const onClose = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const client = new FixtureClient(); client.load(JSON.stringify(scorchedEarthState()));
+  const view = client.view(0);
+  // Scorched Earth counts as VP on offer only once its 2 VP would win.
+  const mine = view.standings.find((s) => s.team === view.team)!;
+  mine.vp = mine.target - 2;
+  const orders = [{ type: 'SkipUnit' as const, unit: 1 }, ...view.cities.filter((c) => c.owner === 0)
+    .map((c) => ({ type: 'SetProduction' as const, city: c.id, item: { kind: 'Unit' as const, unit: 'Scout' as const } })),
+  { type: 'SetResearch' as const, tech: view.research.available[0]!.tech }];
+  useGame.setState(useGame.getInitialState(), true);
+  useGame.setState({ screen: 'game', client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]], goalDecisionSeen: {} });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  onClose.mockReset();
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const endButton = () => host.querySelector<HTMLButtonElement>('[data-testid=phone-end-anyway], [data-testid=phone-ready]')!;
+const tapAt = (t: number) => { now = t; act(() => endButton().click()); };
+
+it('opened armed by VP left unclaimed, it says what is on offer and ignores a tap 80 ms after opening', () => {
+  act(() => requestReady(0));
+  expect(useGame.getState().endTurnConfirmation).not.toBeNull();
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  expect(host.querySelector('[data-testid=end-turn-why]')?.textContent).toBe('+2 VP available: you can enact Scorched Earth (2 VP).');
+  expect(endButton().textContent).toMatch(/^Tap again to/);
+  tapAt(1080);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(useGame.getState().endTurnConfirmation).not.toBeNull();
+  tapAt(1500);
+  expect(onClose).toHaveBeenCalled();
+});
+
+it('armed in place, a second tap 80 ms later does not end the turn; one past the guard does', () => {
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  expect(host.querySelector('[data-testid=end-turn-why]')).toBeNull();
+  tapAt(2000);
+  expect(endButton().textContent).toMatch(/^Tap again to/);
+  // Armed by its own tap (no review), it names what is on offer too.
+  expect(host.querySelector('[data-testid=end-turn-why]')?.textContent).toContain('+2 VP available');
+  tapAt(2080);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(endButton().textContent).toMatch(/^Tap again to/);
+  tapAt(2400);
+  expect(onClose).toHaveBeenCalled();
+});

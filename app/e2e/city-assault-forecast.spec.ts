@@ -12,9 +12,17 @@ import { assaultFixture } from '../src/test/assaultFixture';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const fx = assaultFixture();
+// The largest pooled case (#2114 review): four Spearmen, an Archer and two Bombers on Berea. Aircraft are not map
+// units, so the two Bombers go into the save's hangars as text (the save holds u64 bitsets JSON.parse would round).
+const big = assaultFixture(true);
+const BOMBERS = [900, 901];
+const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
+  .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
+  // The WASM engine boots slowly on a loaded machine.
+  test.setTimeout(120_000);
   await page.addInitScript((game) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({
@@ -22,10 +30,10 @@ test.beforeEach(async ({ page }) => {
       names: ['Explorer'], savedAt: new Date().toISOString(), game,
     }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(fx.fixture));
+  }, info.title.includes('every attack') ? bigSave : coreFixture(fx.fixture));
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
 
@@ -48,7 +56,17 @@ async function hoverAssault(page: Page, c: Case) {
     await page.mouse.move(at.x + 3, at.y + 3);
     await page.mouse.move(at.x, at.y, { steps: 3 });
     return page.getByTestId('forecast-assault').isVisible();
-  }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+  }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
+}
+
+/** Your column's "−N city fire, −M attack" sums to the health change above it (UI review of #2114), wherever the split shows. */
+async function expectSplitSums(page: Page) {
+  const split = page.locator('.fside:not(.right) .fside-split');
+  if (!(await split.isVisible())) return;
+  const parts = (await split.innerText()).match(/−(\d+) city fire(?:, −(\d+) attack)?/)!;
+  const hp = (await page.getByTestId('forecast-attacker-hp').innerText()).match(/(\d+)\s*→\s*(\d+|lost)/)!;
+  const after = hp[2] === 'lost' ? 0 : Number(hp[2]);
+  expect(Number(parts[1]) + Number(parts[2] ?? 0), 'city fire plus attack').toBe(Number(hp[1]) - after);
 }
 
 for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const) {
@@ -78,14 +96,49 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
         expect(Number(pooled)).toBeLessThanOrEqual(Number(alone));
       } else expect(Number(pooled)).toBeLessThan(Number(alone));
       await expect(page.getByTestId('forecast-assault-capture')).toBeVisible();
+      await expectSplitSums(page);
       // The whole card is inside the window, never cut off.
       await page.waitForTimeout(200);
       const card = page.locator('.forecast');
       const box = (await card.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
-      expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
       await page.screenshot({ path: path.join(shots, `assault-${kind}-pooled-${width}.png`) });
+    });
+  }
+}
+
+// "Each attack" is always shown (a hover card cannot be clicked), so it must fit with the largest case at both sizes.
+for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spearmen, an Archer and two Bombers', 'all']] as const) {
+  for (const [width, height] of [[1440, 900], [1000, 701], [1000, 600]] as const) {
+    test(`every attack on Berea fits the card, ${label}, at ${width}x${height}`, async ({ page }) => {
+      const c = big.walled;
+      await page.setViewportSize({ width, height });
+      await page.evaluate(({ c, extra, bombers }) => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const moves = [c.second, ...(extra === 'all' ? c.more : [])].map((unit) => ({ type: 'MoveUnit', unit, to: c.pos }));
+        const strikes = (extra === 'all' ? bombers : bombers.slice(0, 1)).map((plane) => ({ type: 'AirStrike', plane, target: c.pos }));
+        const shot = extra === 'all' ? [{ type: 'RangedAttack', unit: c.archer, target: c.pos }] : [];
+        s.editOrders((o) => [...o, ...moves, ...strikes, ...shot] as typeof o);
+        s.select({ kind: 'unit', id: c.first }, true);
+      }, { c, extra, bombers: BOMBERS });
+      await hoverAssault(page, c);
+      const attacks = extra === 'all' ? 7 : 3;
+      await expect(page.getByTestId('forecast-assault')).toContainText(`${attacks} attacks this turn`);
+      await expect(page.getByTestId('forecast-assault-shares')).toContainText('Each attack');
+      await expect(page.getByTestId('forecast-assault-shares')).toContainText('Bomber');
+      // Facts about this decision outlast generic rules text on a short window (UI review of #2114).
+      await expect(page.locator('.forecast-assault-title')).toBeVisible();
+      if (extra === 'all') await expect(page.locator('.forecast-assault-shares li.idle')).toBeVisible();
+      await expectSplitSums(page);
+      await page.waitForTimeout(200);
+      const card = page.locator('.forecast');
+      const box = (await card.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
+      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}.png`) });
     });
   }
 }

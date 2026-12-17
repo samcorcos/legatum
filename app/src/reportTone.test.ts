@@ -375,8 +375,10 @@ describe('turn report tone, from the viewer\'s side', () => {
     expect(lines[1]).toMatchObject({ tone: 'good', from: { q: 5, r: 1 } });
     const lost = formatEvents([enemyShot, ev({ ...enemyShot, defender_hp_after: 0 } as Record<string, unknown>),
       ev({ type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Archer', at })], ctx);
-    expect(lost[2].tone).toBe('bad');
-    expect(lost[2].text).toBe("Your Archer was destroyed at Beacon by P2's Spearman from 2 tiles E");
+    // One line per loss (#2097): the shot that destroyed your Archer says so, under Losses; no second "destroyed" line.
+    expect(lost).toHaveLength(2);
+    expect(lost[1]).toMatchObject({ tone: 'bad', category: 'losses', from: { q: 5, r: 1 } });
+    expect(lost[1].text).toBe("P2's Spearman destroyed your Archer at Beacon (from 2 tiles E).");
   });
 });
 

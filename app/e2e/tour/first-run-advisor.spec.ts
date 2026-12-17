@@ -198,12 +198,32 @@ test.describe('locked garrison lesson 1000x600', () => {
     await expect(page.getByTestId('turn-number')).toHaveText('2');
     for (let i = 0; i < 8; i++) {
       // Switzerland's peace offer opens as its own takeover: Decide later (Esc) leaves the War, and the lock, in place.
-      if (await page.locator('.moment-card').isVisible() || await page.getByTestId('peace-talks').isVisible()) await page.keyboard.press('Escape');
+      // The Losses card owns no key (Esc never closes it) and the advisor waits behind it: close it with its ×.
+      if (await page.getByTestId('losses-card').isVisible()) await page.getByRole('button', { name: 'Dismiss losses' }).click();
+      else if (await page.locator('.moment-card:not(.losses-card)').isVisible() || await page.getByTestId('peace-talks').isVisible()) await page.keyboard.press('Escape');
       else if (await page.getByRole('button', { name: 'Close report' }).isVisible()) {
         await page.getByRole('button', { name: 'Close report' }).click();
         break;
       }
       await page.waitForTimeout(400);
+    }
+    // The Losses card waits for the turn's fights to finish playing (your team's play one at a time, #2097): wait for
+    // the playback to end, then close the card if it came up after the loop.
+    await expect.poll(() => page.evaluate(() => {
+      const anim = (window as unknown as GameWindow).legatum.getState().anim;
+      if (!anim) return true;
+      if (anim.hold) return false;
+      const total = Math.max(anim.duration, anim.plan?.total ?? 0);
+      return (anim.offset ?? 0) + (performance.now() - anim.start) * Math.max(0.25, anim.rate ?? 1) >= total;
+    }), { timeout: 20000 }).toBe(true);
+    // Then either the Losses card or the advisor comes up (the turn's story waits for the fights too): close what stands
+    // in front of the advisor.
+    for (let i = 0; i < 4; i++) {
+      const losses = page.getByTestId('losses-card'), story = page.locator('.moment-card:not(.losses-card)');
+      await expect(losses.or(story).or(page.getByTestId('advisor')).first()).toBeVisible();
+      if (await losses.isVisible()) await page.getByRole('button', { name: 'Dismiss losses' }).click();
+      else if (await story.isVisible()) await page.keyboard.press('Escape');
+      else break;
     }
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const card = page.locator('[data-testid="advisor"][data-advisor-id="garrisonLock"]');
