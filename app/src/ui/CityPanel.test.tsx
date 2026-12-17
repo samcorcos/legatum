@@ -207,6 +207,27 @@ it('shows public identity but no remembered city health or population under fog'
   expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
 });
 
+it('names a fogged rival\'s Walls with its own name on the panel and the tile card (#2176)', async () => {
+  const { city, view } = await renderCity('India');
+  const swiss = view.players.find((p) => p.team !== view.team)!;
+  swiss.faction = 'Switzerland';
+  const fogged = { ...city, id: 91, owner: swiss.id, name: 'Thun', visible: false, walls: true, walls_level: 2, detail: null };
+  const i = tileIndex(city.pos, view.width, view.height);
+  view.tiles[i] = { ...view.tiles[i], visible: false, owner: swiss.id };
+  view.cities = [fogged];
+  act(() => root.render(<CityPanel city={fogged} view={view} />));
+  expect(container.querySelector('[data-testid="city-fog-walls"]')?.textContent).toBe('Alpine Redoubt II. ');
+  act(() => root.render(<TileCard view={view} hex={city.pos} />));
+  expect(container.textContent).toContain('Thun · Alpine Redoubt II · out of sight');
+});
+
+it('labels the Walls bar with the owner\'s own name in the stat row (#2176)', async () => {
+  const { city, view } = await renderCity('Switzerland');
+  const walled = { ...city, walls: true, walls_level: 1, walls_hp: 100, walls_max_hp: 120 };
+  act(() => root.render(<CityPanel city={walled} view={view} />));
+  expect(container.querySelector('[data-testid="city-walls-label"]')?.textContent).toBe('Alpine Redoubt');
+});
+
 it('queues a nested building upgrade after its prerequisite', async () => {
   const { city, view } = await renderCity('Switzerland');
   const granary = { kind: 'Building', building: 'Granary' } as const;

@@ -2512,16 +2512,22 @@ pub(crate) fn production_check_at_era<R: Reason>(
     starting: bool,
     era: u8,
 ) -> Option<R> {
+    let player = state.player(city.owner);
+    let faction = player.faction;
     if matches!(
         item,
         ProductionItem::Building {
             building: BuildingKind::Castle | BuildingKind::StarFort
         }
     ) {
-        return Some(R::word(|| "Build Upgrade Walls instead.".into()));
+        // Display text only: the faction's own Walls name ("Build Upgrade Alpine Redoubt instead.").
+        return Some(R::word(|| {
+            format!(
+                "Build Upgrade {} instead.",
+                data::building_name_for(faction, BuildingKind::Walls)
+            )
+        }));
     }
-    let player = state.player(city.owner);
-    let faction = player.faction;
     let off = state.setup.rule_experiments.faction_rules_off;
     if !data::available_to_player_rules(off, faction, era, item) {
         return Some(R::word(|| {
@@ -2681,6 +2687,25 @@ mod tests {
             resistance: 0,
             razing: false,
         }
+    }
+
+    #[test]
+    fn castle_refusal_names_the_factions_own_walls() {
+        let mut s = blank_game(&GameSetup::all_ai(1), Map::new(20, 20, Terrain::Grassland));
+        let p = PlayerId(0);
+        s.cities
+            .insert(CityId(1), city(1, p, Hex::from_offset(5, 5), true));
+        let castle = ProductionItem::Building {
+            building: BuildingKind::Castle,
+        };
+        let refusal = |s: &GameState| production_blocker(s, &s.cities[&CityId(1)], castle, true);
+        s.player_mut(p).faction = Faction::Sparta;
+        assert_eq!(refusal(&s).as_deref(), Some("Build Upgrade Walls instead."));
+        s.player_mut(p).faction = Faction::Switzerland;
+        assert_eq!(
+            refusal(&s).as_deref(),
+            Some("Build Upgrade Alpine Redoubt instead.")
+        );
     }
 
     #[test]

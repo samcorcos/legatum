@@ -62,7 +62,8 @@
    then one filled button (Build when idle, + Queue while it makes something), then one line. */
 .m-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .m-build-acts:empty { display: none; }
-.m-build .m-th h2 { font-size: 21px; }
+/* A long name ("Upgrade Alpine Redoubt") wraps to a second line at 320 px rather than lose its end (#2176). */
+.m-build .m-th h2 { font-size: 21px; white-space: normal; line-height: 1.1; padding: 2px 0; text-wrap: balance; }
 .m-x.m-back { margin: -6px 0 -6px -8px; color: var(--ink); position: relative; }
 .m-build-body { display: flex; gap: 10px; align-items: flex-start; margin-top: 4px; }
 .m-build-pic { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--rule-2); }

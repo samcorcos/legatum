@@ -267,6 +267,8 @@ export interface CityAlarm {
   maxHp: number;
   /** The Walls bar in front of the city's health (0 when it has none or they are broken). */
   walls: number;
+  /** The owner's name for that bar ("Walls", Switzerland's "Alpine Redoubt"). */
+  wallsName: string;
   wallsMax: number;
   /** Last turn's hit, when the turn report is at hand (null after a load). */
   hit: CityHit | null;
@@ -405,16 +407,19 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const standing = (city.walls_hp ?? 0) > 0;
   const wallLoss = firstWallLoss;
   const force = forceText(modes.map((m) => ({ kind: m.u.kind, faction: factionOf(view, m.u.owner) })));
-  const lose = potential ? 'could lose' : standing ? 'lose' : 'loses';
+  // The bar under the owner's own name: Walls are plural, a faction's single fort is not ("its Alpine Redoubt loses").
+  const wallsName = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner));
+  const plural = wallsName === 'Walls';
+  const lose = potential ? 'could lose' : standing && plural ? 'lose' : 'loses';
   const ifAttacked = potential ? ' if they attack' : '';
   const sum = standing
-    ? `${city.name}'s Walls ${lose} about ${wallLoss} a turn to ${force}${ifAttacked}. Once they break, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
+    ? `${city.name}'s ${wallsName} ${lose} about ${wallLoss} a turn to ${force}${ifAttacked}. Once ${plural ? 'they break' : 'it breaks'}, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
     : `${city.name} ${lose} about ${first} health a turn to ${force}${ifAttacked}. ${city.name} doesn't heal while enemies stand next to it`;
   // Barbarians never keep a city: they burn it, or loot a capital (`rules::barbarians::burns`).
   const raiders = modes.every((m) => isBarbarian(m.u.owner));
   const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
   const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ' Nothing garrisons it.';
-  const wallsNote = standing ? ' Walls do not repair under attack.' : '';
+  const wallsNote = standing ? ` ${wallsName} ${plural ? 'do' : 'does'} not repair under attack.` : '';
   const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
   if (fell !== null) {
     const when = fell <= 1 ? 'next turn' : `in about ${fell} turns`;
@@ -428,7 +433,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
       text: city.hp <= 0 ? 'At 0 health; no melee unit to take it yet' : potential ? `Could drop to 0 health ${when} if attacked; no melee unit to take it yet` : `Drops to 0 health ${when}; no melee unit to take it yet`,
       detail, level: zeroTurn <= 1 ? 'soon' : 'holding' } };
   }
-  return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null, short: 'holding for now', text: standing ? `Holds for now: its Walls ${lose} about ${wallLoss} a turn` : `Holds for now: it ${potential ? 'could lose' : 'loses'} about ${first} health a turn`, detail, level: 'holding' } };
+  return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null, short: 'holding for now', text: standing ? `Holds for now: its ${wallsName} ${lose} about ${wallLoss} a turn` : `Holds for now: it ${potential ? 'could lose' : 'loses'} about ${first} health a turn`, detail, level: 'holding' } };
 }
 
 /**
@@ -474,7 +479,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
       const potential = !attackedLastTurn;
       const { forecast: alone, perTurn, wallsPerTurn } = captureForecast(view, city.id, attackers, [], potential);
       const forecast = attackers.length && nearby.length ? withJoiners(alone, captureForecast(view, city.id, attackers, nearby, potential).forecast, nearby.length, potential) : alone;
-      out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
+      out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
         force: forceText(attackers.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
         from: fromText(attackers.map((u) => u.owner), (id) => empireOfPlayer(view, id)) });
       continue;
@@ -485,7 +490,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
     const army = [...byOwner.values()].filter((g) => g.length >= ARMY_SIZE).sort((a, b) => b.length - a.length)[0];
     if (!army) continue;
     const nearest = Math.min(...army.map((u) => distance(u.pos, city.pos)));
-    out.push({ kind: 'approach', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsMax: city.walls_max_hp ?? 0, hit: null, attackedLastTurn: false, attackers: [], approaching: army, perTurn: 0, wallsPerTurn: 0,
+    out.push({ kind: 'approach', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit: null, attackedLastTurn: false, attackers: [], approaching: army, perTurn: 0, wallsPerTurn: 0,
       force: forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
       from: fromText(army.map((u) => u.owner), (id) => empireOfPlayer(view, id)),
       forecast: { turns: null, level: 'soon', short: `army ${nearest} tiles away`, text: `Reaches it ${nearest <= 2 ? 'next turn' : 'in about 2 turns'}: reinforce or prepare`,

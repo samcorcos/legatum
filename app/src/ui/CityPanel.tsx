@@ -111,7 +111,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   /** The name of the `nth` (1-based) Upgrade Walls in the plan: each queued copy adds the next +10%. */
   const nthWallsUpgradeName = (nth: number): string => wallsUpgradeName((city.walls_upgrades ?? 0) + nth - 1, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction), repairing && nth === 1);
   const summaryOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemSummary(item, faction)
-    : repairing ? `Repairs the Walls to ${city.walls_max_hp}` : '+10% Walls health (stacks up to +50%)';
+    : repairing ? `Repairs the ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} to ${city.walls_max_hp}` : `+10% ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} health (stacks up to +50%)`;
   const descriptionOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemDescription(item, faction)
     : repairing ? `Restores the Walls to ${city.walls_max_hp} right away. Standing Walls otherwise repair +${WALLS_REPAIR_PER_TURN} a turn after ${WALLS_QUIET_TURNS} quiet turns.`
     : 'Adds +10% to this city\'s era-scaled Walls bar (up to +50%) and repairs damaged Walls right away.';
@@ -296,7 +296,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
           {showWallsMeta && <Tip content={(hasWallsBar ? `${wallsBarLine(city, baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction))} ` : '') + wallsBarRule(city)}>
-            <span className="lbl">Walls</span>
+            <span className="lbl" data-testid="city-walls-label">{baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}</span>
             {hasWallsBar ? <>
               <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
               <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
@@ -372,7 +372,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
               Managed by {owner?.name}.{' '}
             </>
           ) : (
-            <>{city.walls && <span data-testid="city-fog-walls">Walls {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}. </span>}Out of sight: other details may be old.</>
+            <>{city.walls && <span data-testid="city-fog-walls">{baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}. </span>}Out of sight: other details may be old.</>
           )}
         </div>}
         {!teammate && !observerActive && <ForeignCityActions city={city} view={view} />}

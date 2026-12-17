@@ -594,6 +594,8 @@ describe('the siege card line', () => {
   it('says who is hitting what in plain sentences', () => {
     const alarm = { kind: 'attack', attackedLastTurn: true, attackers: [{}], approaching: [{}], walls: 100, wallsPerTurn: 75, perTurn: 30, force: 'a Field Cannon', from: 'Sparta' } as unknown as Parameters<typeof whoLine>[0];
     expect(whoLine(alarm)).toBe('A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles.');
+    // A Swiss city's bar goes by its own name (#2176).
+    expect(whoLine({ ...alarm, wallsName: 'Alpine Redoubt' } as typeof alarm)).toBe('A Field Cannon from Sparta is hitting the Alpine Redoubt for about 75 a turn. One more is within 3 tiles.');
     expect(whoLine({ ...alarm, attackers: [{}, {}, {}], approaching: [], walls: 0, perTurn: 84, force: '3 Spearmen' } as unknown as typeof alarm))
       .toBe('3 Spearmen from Sparta are hitting the city for about 84 health a turn.');
   });

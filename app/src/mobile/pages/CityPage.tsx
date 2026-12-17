@@ -14,7 +14,7 @@ import { tileBuyState } from '../../cityTileBuy';
 import { isGrow, isNoGoldPlayer, itemName, RULES } from '../../data';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
-import { CITY_HEAL_RULE, cityFireStatus, cityHealStatus, cityStrengthRule, wallsBarRule } from '../../format';
+import { CITY_HEAL_RULE, cityFireStatus, cityHealStatus, cityStrengthRule, wallsBarLine, wallsBarRule } from '../../format';
 import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../../goalCities';
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
@@ -54,6 +54,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const d = city.detail!;
   const owner = view.players.find((p) => p.id === city.owner);
   const faction = owner?.faction;
+  /** The Walls bar under the owner's own name ("Alpine Redoubt"), as on every surface that labels it. */
+  const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
   const done = view.finished;
   const noGold = isNoGoldPlayer(view);
   const automated = !!cityAutomationFocus(city.id, view, orders);
@@ -244,9 +246,9 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             {meter(d.food_stored, d.growth_threshold, 'var(--y-food)')}
           </Tip></li>}
           {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left: no Food, Production or growth`} />}
-          <li data-testid="city-defence"><Tip as="div" className="m-row" content={`${cityStrengthRule(city, faction, owner ? owner.era - 1 : 0)} ${(city.walls_max_hp ?? 0) > 0 ? wallsBarRule(city) : ''} ${CITY_HEAL_RULE}`}>
+          <li data-testid="city-defence"><Tip as="div" className="m-row" content={`${cityStrengthRule(city, faction, owner ? owner.era - 1 : 0)} ${(city.walls_max_hp ?? 0) > 0 ? `${wallsBarLine(city, wallsName)} ${wallsBarRule(city)}` : ''} ${CITY_HEAL_RULE}`}>
             <span className="m-row-art m-emblem"><Icon name="building-walls" size={20} /></span>
-            <span className="m-row-text"><span className="m-row-line">{(city.walls_max_hp ?? 0) > 0 ? <>Walls <b>{city.walls_hp ?? 0}</b> · </> : ''}Health <b>{city.hp}</b></span>
+            <span className="m-row-text"><span className="m-row-line" data-testid="city-defence-line">{(city.walls_max_hp ?? 0) > 0 ? <>{wallsName} <b>{city.walls_hp ?? 0}</b> · </> : ''}Health <b>{city.hp}</b></span>
               <small>Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></span>
             {meter(city.hp, city.max_hp, 'var(--good)')}
           </Tip></li>

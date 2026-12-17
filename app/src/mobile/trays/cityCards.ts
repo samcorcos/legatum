@@ -36,7 +36,7 @@ export interface BuildCard {
   rate: string | null;
   /** The same result as an icon and a number, for a card ("+3" with the Gold icon, "4" with the growth mark). */
   fig: { icon: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string } | null;
-  /** A second line the name leaves out ("+10% Walls health" for a Walls upgrade). */
+  /** A second line the name leaves out ("+10% Alpine Redoubt health" for a Swiss Walls upgrade). */
   note: string | null;
   /** Progress an earlier switch kept for it (banked), counted toward its cost; 0 for none or for what is being made. */
   kept: number;
@@ -73,10 +73,11 @@ export interface BuildCard {
 
 export interface CityCtx { view: PlayerView; city: CityView; orders: readonly Order[] }
 
-/** "Upgrade Alpine Redoubt (+10%)" as a name and a second line: "Upgrade Alpine Redoubt", "+10% Walls health". */
+/** "Upgrade Alpine Redoubt (+10%)" as a name and a second line: "Upgrade Alpine Redoubt", "+10% Alpine Redoubt health"
+ * (the bar under the faction's own name, as on every surface that labels it). */
 export function splitWallsName(label: string): { name: string; note: string | null } {
   const m = /^(.*) \((max )?\+(\d+)%\)$/.exec(label);
-  return m ? { name: m[1]!, note: m[2] ? null : `+${WALL_UPGRADE_BONUS_PERCENT}% Walls health` } : { name: label, note: null };
+  return m ? { name: m[1]!, note: m[2] ? null : `+${WALL_UPGRADE_BONUS_PERCENT}% ${m[1]!.replace(/^Upgrade /, '')} health` } : { name: label, note: null };
 }
 
 /** A project's rate as words ("+3 Gold a turn") and as a card's icon and number. */
@@ -339,6 +340,16 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   };
 }
 
+/**
+ * The Now row's second line after its status: what follows, by name, only when the strip doesn't already show it.
+ * Every queued build on a Queued strip card: nothing more. The very next build has no card: "then Forge (and 2 more)".
+ * Otherwise, or when that won't fit whole (`fits` false), a count: "2 more queued". A build name is never cut off.
+ */
+export function nowNext(now: Pick<CityNow, 'rows' | 'next'>, onStrip: (item: ProductionItem) => boolean, fits = true): string | null {
+  if (!now.rows.length || now.rows.every((r) => onStrip(r.item))) return null;
+  return fits && now.next && !onStrip(now.rows[0]!.item) ? now.next : `${now.rows.length} more queued`;
+}
+
 /** Why the head of the queue has not started, in a few words, from what the view says the core checks: supply, the
  * Walls rule under attack, a missing building or population; an item the city can start waits for the turn to end. */
 export function waitReason(city: CityView, item: ProductionItem): string {
@@ -409,7 +420,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   } else if (item.kind === 'Wonder') {
     classLine = isGreatWork(item.building) ? 'World wonder · one in the world' : 'Built on a tile';
   } else if (item.kind === 'Project') classLine = 'Project · runs until you change it';
-  const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the Walls to ${city.walls_max_hp}` : '+10% Walls health, up to +50%')
+  const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
+  const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)
     : itemSummary(item, faction);
   return { classLine, tiles: tiles.slice(0, 5), effect };
 }

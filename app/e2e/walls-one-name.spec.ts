@@ -67,6 +67,21 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }] as
       // The waiting first build is the now row only, like a build in progress: no "Queued" strip card repeats it.
       await expect(card).toHaveCount(0);
       await page.screenshot({ path: `${shots}/tray-${size.width}.png` });
+      // Two upgrades in the plan (#2176): the second has no strip card, so the now row's second line names it whole or
+      // counts it ("1 more queued"); never "then Upgrade Alpine Red…".
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().editOrders((orders) => [
+        ...orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === id)),
+        { type: 'SetProductionQueue', city: id, queue: [{ kind: 'Building', building: 'UpgradeWalls' }, { kind: 'Building', building: 'UpgradeWalls' }] },
+      ]), city!.id);
+      const nextLine = page.getByTestId('city-now-next');
+      await expect(nextLine).toContainText(/then Upgrade Alpine Redoubt$|1 more queued$/);
+      await page.waitForTimeout(100);
+      expect(await nextLine.evaluate((el) => {
+        const range = document.createRange(); range.selectNodeContents(el);
+        return range.getBoundingClientRect().width <= el.getBoundingClientRect().width;
+      }), await nextLine.textContent() ?? '').toBe(true);
+      await expect(card).toHaveCount(0);
+      await page.screenshot({ path: `${shots}/tray-two-upgrades-${size.width}.png` });
       // Queued behind a Forge, the upgrade has its strip card, under the same name, whole in two lines.
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().editOrders((orders) => [
         ...orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === id)),
@@ -75,6 +90,8 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }] as
       await expect(card.locator('b')).toHaveText('Upgrade Alpine Redoubt');
       expect(await card.locator('b').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
       await expect(tray).not.toContainText('Upgrade Walls');
+      // The upgrade is on its Queued card, so the now row's second line doesn't name it again (#2176).
+      await expect(page.getByTestId('city-now-next')).not.toContainText('Alpine Redoubt');
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${shots}/tray-queued-${size.width}.png` });
       await card.first().click();
@@ -82,7 +99,18 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }] as
       await expect(detail.first()).toBeVisible();
       await expect(detail.first()).toContainText('Upgrade Alpine Redoubt');
       await expect(detail.first()).not.toContainText('Upgrade Walls');
+      // The title is whole at 320 px: it wraps rather than cut "Upgrade Alpine Red…" (#2176), at 12 px or more.
+      const title = detail.first().locator('.m-th h2');
+      expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 && parseFloat(getComputedStyle(el).fontSize) >= 12)).toBe(true);
+      // The note names the bar the Swiss way too: "+10% Alpine Redoubt health".
+      await expect(page.getByTestId('build-effect')).toContainText('Alpine Redoubt health');
       await page.screenshot({ path: `${shots}/detail-${size.width}.png` });
+      // The city page's defence row names the bar the same way (#2176).
+      await page.getByTestId('build-detail-back').click();
+      await page.getByTestId('city-tray-page').click();
+      await expect(page.getByTestId('city-defence-line')).toContainText(/^Alpine Redoubt \d+ · Health \d+/);
+      await page.getByTestId('city-defence-line').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${shots}/page-defence-${size.width}.png` });
     });
   });
 }
@@ -102,6 +130,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] 
       await expect(panel).toContainText('Upgrade Alpine Redoubt');
       await expect(panel).not.toContainText('Upgrade Walls');
       await expect(panel).toContainText(/Upgrade Alpine Redoubt (starts|resumes) at \d+\/\d+/);
+      // The stat row labels the bar with the Swiss name, as the tile card does (#2176).
+      await expect(page.getByTestId('city-walls-label')).toHaveText('Alpine Redoubt');
       await page.screenshot({ path: `${shots}/panel-${size.width}.png` });
       // The tile card names the owner's own Walls (#2148), on one line.
       const at = await page.evaluate((id) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CityView, Order, PlayerView, ProductionOption, UnavailableOption } from '../../types';
-import { buildCards, cityNow, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
+import { sameItem } from '../../data';
+import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
+import { buildCards, cityNow, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
 
 const yields = { total: { food: 6, production: 4, gold: 3, science: 2 }, sources: [], focus: 'Balanced', focus_reason: '' };
 const opt = (item: ProductionOption['item'], cost: number, turns: number, extra: Partial<ProductionOption> = {}): ProductionOption =>
@@ -115,7 +116,8 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
   });
 
   it('keeps a Walls upgrade\'s percentage out of its name', () => {
-    expect(splitWallsName('Upgrade Alpine Redoubt (+10%)')).toEqual({ name: 'Upgrade Alpine Redoubt', note: '+10% Walls health' });
+    expect(splitWallsName('Upgrade Alpine Redoubt (+10%)')).toEqual({ name: 'Upgrade Alpine Redoubt', note: '+10% Alpine Redoubt health' });
+    expect(splitWallsName('Upgrade Walls (+20%)')).toEqual({ name: 'Upgrade Walls', note: '+10% Walls health' });
     expect(splitWallsName('Repair Walls')).toEqual({ name: 'Repair Walls', note: null });
   });
 });
@@ -134,6 +136,20 @@ describe('the Now row and the queue', () => {
     // A queued item is done after what is before it: 8 + 15.
     expect(now.rows).toEqual([expect.objectContaining({ index: 1, name: 'Granary', note: 'Done in 23 turns' })]);
     expect(now.next).toBe('then Granary');
+  });
+
+  it('the second line names what follows only when the strip does not, and counts when the name will not fit', () => {
+    const forge = { kind: 'Building', building: 'Forge' } as const;
+    const city = cityWith({ options: [opt(spearman, 40, 10), opt(granary, 60, 15), opt(forge, 60, 15)], producing: spearman, production_queue: [granary, forge], production_cost: 40, turns_to_complete: 8 });
+    const now = cityNow({ view: viewWith(city), city, orders: [] });
+    const on = (...items: ProductionItem[]) => (i: ProductionItem) => items.some((x) => sameItem(x, i));
+    expect(nowNext(now, on())).toBe('then Granary and 1 more');
+    expect(nowNext(now, on(), false)).toBe('2 more queued');
+    // Every queued build has its Queued card: the line says nothing more.
+    expect(nowNext(now, on(granary, forge))).toBeNull();
+    // The next one has its card, a later one doesn't: a count, never a "then" that skips a build.
+    expect(nowNext(now, on(granary))).toBe('2 more queued');
+    expect(nowNext({ rows: [], next: null }, on())).toBeNull();
   });
 
   it('says why the head of the queue waits', () => {

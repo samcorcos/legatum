@@ -4,10 +4,10 @@
 // pick first. A card opens its build detail in the same tray; the
 // quiet City link opens the city page. While a tile is being chosen on the map (a wonder's site, a tile to buy) the tray
 // steps back to the short aim tray (trays/TileAim.tsx).
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
-import { itemName, sameItem } from '../../data';
+import { itemKey, itemName, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
@@ -20,7 +20,7 @@ import { cityOccupiedLine } from '../../ui/forecastWarnings';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { LineIcon } from '../kit/lineIcons';
 import { BuildDetail } from './BuildDetail';
-import { buildCards, cityNow, cityStats, itemLabel, type BuildCard } from './cityCards';
+import { buildCards, cityNow, cityStats, itemLabel, nowNext, type BuildCard } from './cityCards';
 import { pictureArt, pictureIcon } from './itemPicture';
 import { TileAim } from './TileAim';
 import { useCityOrders, type CityOrders } from './useCityOrders';
@@ -88,6 +88,28 @@ function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Fact
   );
 }
 
+/**
+ * The Now row's second line: the status, then what follows when the strip doesn't show it. Whole or not at all: when
+ * "then Upgrade Alpine Redoubt" won't fit, the line says how many are queued instead (#2176).
+ */
+function NowLine({ status, next }: { status: string; next: (fits: boolean) => string | null }) {
+  const full = next(true);
+  const text = `${status}${full ? ` · ${full}` : ''}`;
+  const [tooLong, setTooLong] = useState<string | null>(null);
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || tooLong === text || !full) return;
+    // The text's own width, unrounded (scrollWidth rounds a fraction of a pixel away, and the ellipsis shows).
+    const range = document.createRange();
+    if (typeof range.getBoundingClientRect !== 'function') return;
+    range.selectNodeContents(el);
+    if (range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5) setTooLong(text);
+  });
+  const shown = tooLong === text ? next(false) : full;
+  return <small ref={ref} data-testid="city-now-next">{status}{shown ? ` · ${shown}` : ''}</small>;
+}
+
 export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView; view: PlayerView; act: CityOrders; onDetail: (key: string) => void; onPage: () => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
@@ -98,6 +120,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const occupied = cityOccupiedLine(view, city);
   // The strip: what the city could start; what it makes now is the row above (a waiting first build too, #2152), and older units are on the page.
   const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
+  const strip = new Set(cards.filter((c) => c.queued > 0).map((c) => itemKey(c.item)));
+  const onStrip = (item: ProductionItem) => strip.has(itemKey(item));
   const notice = useGame((s) => s.notice);
   const alarm = useCityAlarms().find((a) => a.cityId === city.id);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
@@ -134,7 +158,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
       {line}
       {now.item && !occupied && <div className="m-now" data-testid="city-now">
         <ItemPicture item={now.item} faction={faction} size={28} className="round" />
-        <span className="m-now-name"><b>{now.name}</b><small>{now.status}{now.next ? ` · ${now.next}` : ''}</small></span>
+        <span className="m-now-name"><b>{now.name}</b><NowLine status={now.status} next={(fits) => nowNext(now, onStrip, fits)} /></span>
         {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: 'var(--y-production)' }} /></span>}
         {!view.finished && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} data-testid="production-stop" onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
       </div>}

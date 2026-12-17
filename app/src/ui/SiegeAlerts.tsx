@@ -17,7 +17,7 @@ export function whoLine(a: CityAlarm): string {
   if (a.attackers.length) {
     const verb = !a.attackedLastTurn ? 'can hit' : a.attackers.length === 1 ? 'is hitting' : 'are hitting';
     const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${verb}`;
-    const loss = a.walls > 0 ? `the Walls for about ${a.wallsPerTurn} a turn` : `the city for about ${a.perTurn} health a turn`;
+    const loss = a.walls > 0 ? `the ${a.wallsName ?? 'Walls'} for about ${a.wallsPerTurn} a turn` : `the city for about ${a.perTurn} health a turn`;
     const k = a.approaching.length;
     const more = k ? ` ${k === 1 ? 'One more is' : `${k} more are`} within 3 tiles.` : '';
     return `${who} ${loss}.${more}`;
@@ -40,7 +40,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
   const walled = a.walls > 0 && a.wallsMax > 0;
   const now = walled ? a.walls : a.hp;
   const max = walled ? a.wallsMax : a.maxHp;
-  const unit = walled ? 'Walls' : 'health';
+  const unit = walled ? a.wallsName ?? 'Walls' : 'health';
   const fill = Math.max(0, Math.min(100, (now / max) * 100));
   const before = walled
     ? (a.hit?.wallsBefore != null ? Math.max(0, Math.min(100, (a.hit.wallsBefore / a.wallsMax) * 100)) : fill)

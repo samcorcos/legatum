@@ -183,8 +183,10 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect.poll(async () => (await cityState(page, id)).queue.length).toBe(2);
     await expect(detail.getByTestId('build-queue')).toHaveText(/^Queued/);
     await detail.getByTestId('build-detail-back').tap();
-    // The now row's second line names what follows; the queue itself is managed on the page.
-    await expect(page.getByTestId('city-now')).toContainText(`then ${queued}`);
+    // What follows has its Queued strip card, so the now row's second line doesn't name it again (#2176); the queue
+    // itself is managed on the page.
+    await expect(tray.locator(`[data-testid="build-card"][data-name="${queued}"] .m-bcard-q`)).toHaveText('Queued');
+    await expect(page.getByTestId('city-now-next')).not.toContainText('then ');
     await expect(tray).not.toContainText('Waiting in queue');
     await expect.poll(() => clearMap(page), { message: 'clear map with a build and a queue' }).toBeGreaterThanOrEqual(size.clear);
     expect((await trayState(page)).height, 'the tray with a build and a queue').toBeLessThanOrEqual(TRAY_MAX);
@@ -219,7 +221,7 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
       await page.getByTestId('build-queue').tap();
       await page.getByTestId('build-detail-back').tap();
     }
-    await expect(page.getByTestId('city-now')).toContainText('then ');
+    await expect(tray.locator('.m-bcard-q').first()).toBeVisible();
     await expect.poll(() => clearMap(page), { message: 'clear map with a grown city\'s tray up, a build and a queue' }).toBeGreaterThanOrEqual(size.clear);
     expect((await trayState(page)).height, 'the tray with a build and a queue').toBeLessThanOrEqual(TRAY_MAX);
     expect(await sideways(page, '[data-testid="city-tray"]')).toEqual([]);
