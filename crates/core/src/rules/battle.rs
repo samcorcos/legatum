@@ -2550,7 +2550,7 @@ mod tests {
         assert_eq!(
             (s.units[&shooter].hp, s.units[&spearman].hp),
             (40, 100),
-            "only the melee infantry unit heals; ranged archers do not"
+            "only the melee unit heals; ranged archers do not"
         );
     }
 
@@ -2606,7 +2606,7 @@ mod tests {
         }
         let mut events = Vec::new();
         capture_city(&mut s, city_id, PlayerId(0), &mut events);
-        assert_eq!(s.units[&melee].hp, 100, "nearby melee infantry heals");
+        assert_eq!(s.units[&melee].hp, 100, "nearby melee unit heals");
         assert_eq!(s.units[&mounted].hp, 30, "mounted does not heal");
         assert_eq!(s.units[&ranged].hp, 30, "ranged does not heal");
         assert_eq!(s.units[&scout].hp, 30, "scout does not heal");

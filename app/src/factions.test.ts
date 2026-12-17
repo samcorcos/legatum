@@ -109,8 +109,8 @@ describe('faction content and setup', () => {
     expect(FACTION_INFO.Mongols.ability).toContain('Horse-mounted units cost 33% less Production and Gold.');
     expect(FACTION_INFO.Mongols.weakness).not.toContain('buy no Siege');
     expect(FACTION_INFO.Mongols.weakness).toContain('The Mongols never build or upgrade Walls');
-    expect(FACTION_INFO.Sparta.ability).toContain('surviving Spartan melee infantry');
-    expect(FACTION_INFO.Sparta.ability).toContain('heals Spartan melee infantry within 2 tiles');
+    expect(FACTION_INFO.Sparta.ability).toContain('surviving Spartan melee units');
+    expect(FACTION_INFO.Sparta.ability).toContain('heals Spartan melee units within 2 tiles');
     expect(FACTION_INFO.Switzerland.ability).toContain('You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).');
     expect(FACTION_INFO.Switzerland.weakness).toContain('Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).');
   });
