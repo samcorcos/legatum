@@ -7,7 +7,10 @@
   added as a requirement in Rules 158; Steam Power for Railways).
 - The engine refuses any queue that holds such an item, so every later edit to that queue failed (issues 2092 and
   2095). A player cannot get there: a real save from another rules version is refused on load.
-- Fix the save, not the game: the queued Castles are now Upgrade Walls and each research queue starts with the
-  missing prerequisite. The phone Research page's `repairQueue`, which existed only for this file, is deleted.
+- The save also predates Sailing, an Ancient technology. No empire knew it, and the engine wants an earlier era
+  finished before a later technology is queued ("queue the rest of the Ancient era before it"), so every research
+  queue in the file was refused whatever its order.
+- Fix the save, not the game: the queued Castles are now Upgrade Walls, every empire knows Sailing, and each
+  research queue starts with the missing prerequisite. The phone Research page's `repairQueue`, which existed only for this file, is deleted.
 - When a test on a recorded save hits a refusal that a new game cannot produce, check the save's own contents
   before adding game code.
