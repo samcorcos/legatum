@@ -159,6 +159,50 @@ describe('an air strike', () => {
   });
 });
 
+describe('a rival air strike on your unit (#2097)', () => {
+  // Player 2's unseen aircraft strikes your Spearman: the report says it was an air strike, not which aircraft.
+  const strike = (over: Partial<Extract<Event, { type: 'Battle' }>> = {}) => battle({ attacker: 77, attacker_owner: 2, attacker_at: undefined, air_strike: true,
+    defender: { kind: 'Unit', unit: 8, owner: 0, unit_kind: 'Spearman' }, at: { q: 3, r: 4 }, ...over });
+  const atEra = (era: number, extra: Partial<PlayerView> = {}) => ({ ...before, players: [{ id: 0, team: 0, era: 3 }, { id: 2, team: 1, era }], ...extra }) as unknown as PlayerView;
+
+  it('is drawn as an aircraft on a bomb run with its lead time, never a shell from nowhere', () => {
+    const v = atEra(7);
+    const shot = buildCombatPlan([strike()], v, v)!.shots[0];
+    expect(shot.kind).toBe('bombs');
+    expect(shot.launch).toBeGreaterThanOrEqual(shot.flight * 1.3);
+    expect(aircraftPassProgress(shot, shot.launch)).toBeCloseTo(0.5);
+  });
+
+  it("flies the striker's bomber for its era when nothing names the aircraft", () => {
+    expect(buildCombatPlan([strike()], atEra(6), atEra(6))!.shots[0].craft).toBe('Biplane');
+    expect(buildCombatPlan([strike()], atEra(7), atEra(7))!.shots[0].craft).toBe('Bomber');
+    expect(buildCombatPlan([strike()], atEra(9), atEra(9))!.shots[0].craft).toBe('StealthBomber');
+  });
+
+  it('flies the aircraft your contacts or sightings name', () => {
+    const contact = atEra(9, { turn: 20, air_contacts: [{ owner: 2, kind: 'JetBomber', turn: 20 }] } as Partial<PlayerView>);
+    expect(buildCombatPlan([strike()], contact, contact)!.shots[0].craft).toBe('JetBomber');
+    const sighted = atEra(9, { turn: 20, air_sightings: [{ owner: 2, kind: 'Bomber', city: 1 }] } as Partial<PlayerView>);
+    expect(buildCombatPlan([strike({ attacker_at: { q: 6, r: 4 } })], sighted, sighted)!.shots[0].craft).toBe('Bomber');
+  });
+});
+
+describe('a loss with no battle behind it (#2097)', () => {
+  it('still falls, after the moves', () => {
+    const events = [moved(8, { q: 3, r: 4 }, { q: 4, r: 4 }), { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Archer', at: { q: 3, r: 3 } } as Event];
+    const plan = buildCombatPlan(events, before, before)!;
+    expect(plan.deaths.map((d) => d.unit.id)).toEqual([7]);
+    expect(plan.deaths[0].t).toBeGreaterThanOrEqual(plan.volley + plan.stepMs);
+    expect(plan.ghosts.has(7)).toBe(true);
+  });
+
+  it('is not a figure on the map when it is an aircraft lost in its hangar, or a unit never seen', () => {
+    const events = [{ type: 'UnitDestroyed', unit: 41, owner: 0, unit_kind: 'Bomber', at: { q: 6, r: 4 } } as Event,
+      { type: 'UnitDestroyed', unit: 99, owner: 2, unit_kind: 'Spearman', at: { q: 9, r: 9 } } as Event];
+    expect(buildCombatPlan(events, before, before)!.deaths).toEqual([]);
+  });
+});
+
 describe('what flies', () => {
   it('scales by the shooter and its era', () => {
     expect(shotKindFor('Archer', 0, null, false)).toBe('arrows');

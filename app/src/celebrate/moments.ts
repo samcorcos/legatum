@@ -20,6 +20,7 @@ const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point
 import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine, wonderRewardText } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech } from '../resources';
+import { LOSSES_KICKER, LOSSES_TIER, lossesCard, type LossEntry } from './losses';
 import { GOAL_CITY_ICON, GOAL_CITY_TITLE, goalCities, goalCitiesAt, goalCityKindOf, tombSites } from '../goalCities';
 
 export type Tier = 'minor' | 'notable' | 'major' | 'legendary';
@@ -88,6 +89,11 @@ export interface Moment {
   place?: string;
   /** The event leaves this city without a build: the card's primary is Choose production there. */
   choose?: number;
+  /**
+   * The turn's Losses card (`losses.ts`): each loss, a tap shows it on the map. It is not part of the story: it stays
+   * beside it until closed or the next turn resolves, owns no Return key and is never folded into "+N more".
+   */
+  losses?: LossEntry[];
 }
 
 /** A treaty that took effect for the viewer's team this turn (an accepted offer), with the Gold its deal moved. */
@@ -900,6 +906,16 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
     at: null, title: 'Barbarians raid your city', effect: '', lore: '', details: [], deltas: [], loss: true, raid: true });
   out.push(...meetingsForTurn(before, after, events.length));
   attachNaturalWondersForTurn(out, before, after, viewer, events.length + 100);
+  // Your units lost this turn: one Losses card names them and any city lost with them (#2097). A city's plain loss card
+  // is folded into it; a card with a point, a wonder or a raid film behind it still tells its own story.
+  const losses = lossesCard(events, viewer, before, after);
+  if (losses && me) {
+    const folded = (m: Moment) => m.owner === viewer && losses.cities.includes(m.eventIndex) && m.loss && m.emblem === 'captured' && !m.vpLost && !m.vp
+      && !out.some((r) => r.raid && r.eventIndex === m.eventIndex);
+    out.splice(0, out.length, ...out.filter((m) => !folded(m)));
+    out.push({ id: `${after.turn}:losses:${viewer}`, eventIndex: losses.eventIndex, tier: LOSSES_TIER, owner: viewer, faction: me.faction, partner: false,
+      at: losses.at, kicker: LOSSES_KICKER, title: losses.title, effect: '', lore: '', details: [], deltas: [], loss: true, losses: losses.entries });
+  }
   return out.sort((a, b) => TIER_ORDER[b.tier] - TIER_ORDER[a.tier] || a.eventIndex - b.eventIndex);
 }
 
@@ -935,7 +951,9 @@ function attachVpCards(out: Moment[], points: { moment: Moment; amount: number; 
  * were scored, and is never folded into "+N more"; then your era-up and the score check; every first meeting follows
  * them (it happens once per empire); then up to three of the rest, a lost point always among them.
  */
-export function planMoments(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
+export function planMoments(all: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
+  // The Losses card stands beside the story (`LossesCard`), never in its queue or its "+N more".
+  const moments = all.filter((m) => !m.losses);
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
   const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.naturalWonder) && !m.vp);
   const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.naturalWonder && !m.vp));

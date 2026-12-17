@@ -138,7 +138,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const show = (l: ReportLine) => {
     if (!l.at) return;
     jumpTo(l.at, true);
-    if (l.category === 'combat') set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
+    if (l.category === 'combat' || l.category === 'losses') set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
   };
 
   return (
