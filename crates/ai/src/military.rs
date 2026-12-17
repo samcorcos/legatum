@@ -870,7 +870,13 @@ impl Planner<'_> {
                 })
                 .filter_map(|e| {
                     let f = self.melee_forecast(u, e.pos)?;
-                    (f.win_chance >= 70 && f.loss_chance <= 15).then_some((f.win_chance, e.pos))
+                    // Safe 1-turn kill OR safe XP hit on a camp/hills Barbarian (+50% vs barbs):
+                    // 2 safe hits reach 16 XP (Level 1) for an early Roman city foundation.
+                    let safe_kill = f.win_chance >= 70 && f.loss_chance <= 15;
+                    let safe_xp_hit =
+                        f.loss_chance <= 10 && u.hp - f.expected_damage_to_attacker >= 35;
+                    (safe_kill || safe_xp_hit)
+                        .then_some((u32::from(safe_kill) * 100 + f.win_chance, e.pos))
                 })
                 .chain(
                     v.barbarian_camps
@@ -879,7 +885,7 @@ impl Planner<'_> {
                             u.pos.distance(c.pos) <= u.max_moves.max(1)
                                 && !self.ctx.enemy_units.iter().any(|e| e.pos == c.pos)
                         })
-                        .map(|c| (100u32, c.pos)),
+                        .map(|c| (200u32, c.pos)),
                 )
                 .filter(|(_, h)| !taken.contains(h) && self.reaches_this_turn(u, *h))
                 .max_by_key(|(w, h)| (*w, std::cmp::Reverse(*h)))
@@ -1177,9 +1183,10 @@ impl Planner<'_> {
             .iter()
             .filter(|m| crate::composition::is_melee_line(m.kind))
             .count();
-        if melee_count < 4 {
+        if melee_count < 2 {
             return;
         }
+        let max_sent = if melee_count >= 4 { 2 } else { 1 };
         let mut candidates: Vec<&UnitView> = self
             .free(army)
             .into_iter()
@@ -1195,7 +1202,7 @@ impl Planner<'_> {
         let home_distance = |h: Hex| homes.iter().map(|c| c.distance(h)).min().unwrap_or(0);
         let mut sent = 0usize;
         for u in candidates {
-            if sent >= 2 {
+            if sent >= max_sent {
                 break;
             }
             let prey = self

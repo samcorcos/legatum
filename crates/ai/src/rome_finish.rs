@@ -138,6 +138,8 @@ impl Planner<'_> {
     pub(crate) fn rome_opening_melee_goal(&self) -> usize {
         if !self.rome_finish() {
             3
+        } else if self.faction == Faction::Rome {
+            if self.rome_victim().is_some() { 6 } else { 5 }
         } else if self.rome_victim().is_some() {
             5
         } else {

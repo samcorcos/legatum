@@ -177,7 +177,7 @@ fn the_war_names_the_victim_and_the_opening_runs_until_it_is_gone() {
     );
     assert!(p.rome_finish_refuses_peace(v.team_of(ENEMY)));
     assert!(p.rome_finish_keeps(Some(ENEMY)) && !p.rome_finish_keeps(Some(OTHER)));
-    assert_eq!(p.rome_opening_melee_goal(), 5);
+    assert_eq!(p.rome_opening_melee_goal(), 6);
     let memory = p.campaigns.clone();
     // The gene off keeps the turn-40 end and makes no such promises.
     let mut off = hard(&v, 0);

@@ -228,7 +228,9 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
             .count();
-        veterans.sort_by_key(|u| u.id);
+        // Spend lowest-level/lowest-XP veterans on ordinary cities first so higher-XP Level-2
+        // veterans naturally stay in the field and reach Level 3 for Colonia Victrix (+2 VP).
+        veterans.sort_by_key(|u| (u.level, u.xp.unwrap_or(0), u.id));
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
         let min_score = if own_cities >= 3 { 15 } else { 0 };
         // Every tile the rules, as far as we know them, let us found on, away from active
@@ -362,7 +364,8 @@ impl Planner<'_> {
                         .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
                         .min_by_key(|&(i, turns)| {
                             let score = self.ctx.site_score[i].unwrap_or(0);
-                            (std::cmp::Reverse(score - turns * 20), turns, i)
+                            let travel_weight = if planned_cities < 3 { 35 } else { 20 };
+                            (std::cmp::Reverse(score - turns * travel_weight), turns, i)
                         })
                         .map(|(i, _)| self.ctx.hex_at(i))
                 })
