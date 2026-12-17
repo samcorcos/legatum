@@ -144,6 +144,10 @@ pub struct BalanceEmpire {
     /// `FRONT_REACH` tiles of one of that player's cities (war-scale measure, #2071).
     #[serde(default)]
     pub at_front: Vec<u32>,
+    /// For each player in `wars`: tiles between the nearest pair of our city and theirs (99
+    /// when either has none).
+    #[serde(default)]
+    pub war_distance: Vec<i32>,
 }
 
 /// Every empire's public standing after one resolved turn (diplomacy system measure, #2071).
@@ -183,6 +187,16 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                         .count() as u32
                 })
                 .collect();
+            let war_distance = wars
+                .iter()
+                .map(|q| {
+                    state
+                        .cities_of(PlayerId(*q))
+                        .flat_map(|c| state.cities_of(p.id).map(move |o| o.pos.distance(c.pos)))
+                        .min()
+                        .unwrap_or(99)
+                })
+                .collect();
             BalanceEmpire {
                 player: p.id.0,
                 team: state.team_of(p.id).0,
@@ -196,6 +210,7 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                 techs: h.and_then(|h| h.techs.last().copied()).unwrap_or(0),
                 units: army(p.id).count() as u32,
                 at_front,
+                war_distance,
                 wars,
             }
         })
