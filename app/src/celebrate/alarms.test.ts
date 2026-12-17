@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
-import { alarmFocus, alarmHeadline, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, threatFrom } from './alarms';
+import { alarmFacts, alarmFocus, alarmHeadline, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
+import { NEAR_RULE } from '../format';
+import { empireTitle } from '../empires';
 import { holdFacts, nearFacts } from './HoldDetail';
 import { formatEvent, contextFromViews } from '../format';
 import { feedbackForTurn } from '../feel/turnFeedback';
@@ -423,3 +425,86 @@ describe('peace refusal alarm', () => {
   });
 });
 
+
+// The phone plate lists at most three rows (issue 2139, UI review of PR 2151): rules and restated lines go first, then
+// the list is ranked so the top fact of each kind survives the cut. The leader screen keeps every line.
+describe('phoneAlarmFacts', () => {
+  const texts = (v: PlayerView, a: Alarm) => phoneAlarmFacts(v, a).map((f) => f.text);
+  const allied = (base: PlayerView, pairs: [number, number][]) => {
+    const v = structuredClone(base);
+    const has = (r: Relation, [a, b]: [number, number]) => (r.a === a && r.b === b) || (r.a === b && r.b === a);
+    v.diplomacy!.relations = v.diplomacy!.relations.map((r) => pairs.some((p) => has(r, p)) ? { ...r, state: 'Alliance' } : r);
+    for (const [a, b] of pairs) if (!v.diplomacy!.relations.some((r) => has(r, [a, b]))) v.diplomacy!.relations.push(relation(Math.min(a, b), Math.max(a, b), [], 1, 'Alliance'));
+    return v;
+  };
+
+  it('a lost city in a combined assault: the VP lost, said once; no battles, no rule, no line that says it fell again', () => {
+    const city = structuredClone(view);
+    city.cities.push({ ...structuredClone(city.cities[0] ?? { id: 0, owner: 1, name: 'Home', pos: { q: 3, r: 3 } } as never), id: 77, owner: 1, name: 'Brasslock', pos: { q: 3, r: 3 } });
+    const hit = (attacker: number, damage: number): Event => ({ type: 'Battle', attacker, attacker_owner: 2, defender: { kind: 'City', city: 77, owner: 1 }, at: { q: 3, r: 3 },
+      attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 15, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
+      attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false } as Event);
+    const events: Event[] = [hit(901, 30), hit(902, 25), hit(903, 20), { type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'GreatWorkLost', player: 1, of: 1, building: 'GreatLibrary', vp: 1 }];
+    const lost = alarmsForTurn(events, city, city).find((a) => a.kind === 'cityLost')!;
+    // The report's own words: one assault line, its battles, then the capture rule.
+    expect(lost.line.text).toMatch(/fell to a combined assault by .*Its counterattack was split, −7 each$/);
+    expect(lost.line.details).toHaveLength(4);
+    expect(lost.vpLost).toMatch(/^You lose 1 VP: its world wonder went with it\. Retake the city/);
+    expect(lost.vpRetake).toBe(true);
+    expect(texts(city, lost)).toEqual([lost.vpLost]);
+    // The leader screen still lists the assault line and its battles; "retake" is said once there too.
+    const desk = alarmFacts(city, lost).map((f) => f.text);
+    expect(desk).toContain(lost.line.text);
+    expect(desk.filter((t) => / dealt \d+ and took /.test(t))).toHaveLength(3);
+    expect(desk.filter((t) => /retake/i.test(t))).toHaveLength(1);
+    // Without a VP line, what to do stays.
+    const plain = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }], city, city)[0];
+    expect(texts(city, plain)).toEqual([plain.line.text, 'Retake it to win back its territory and yields.']);
+    // A faction goal that stood there may be gone with it, so its VP line promises nothing back: the plain line stays.
+    const goal = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'FactionGoalLost', player: 1, faction: 'Switzerland', vp: 2 } as Event], city, city)
+      .find((a) => a.kind === 'cityLost')!;
+    expect(goal.vpLost).not.toMatch(/retake/i);
+    expect(goal.vpRetake).toBe(false);
+    expect(phoneAlarmFacts(city, goal).map((f) => f.text)).toContain('Retake it to win back its territory and yields.');
+  });
+
+  it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {
+    const v = allied(view, [[1, 3]]);
+    const [surprise] = alarmsForTurn([war(0, 1, [1])], allied(prev, [[1, 3]]), v);
+    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${empireTitle(v, 3)}, who may be called to join their war.`]);
+    // Declared for a later turn: "War: X and Y · begins turn N" and "played out at Peace" stay in the report.
+    const [later] = alarmsForTurn([war(0, 1, [1], v.turn)], allied(prev, [[1, 3]]), v);
+    const shown = texts(v, later);
+    expect(shown.some((t) => t.startsWith('War: ') || /played out at Peace|both sides can attack/.test(t))).toBe(false);
+    expect(shown.at(-1)).toMatch(/who may be called to join their war\.$/);
+  });
+
+  it('keeps what stops a team close to victory among its scored lines', () => {
+    const near: Alarm = { kind: 'victoryNear', team: 1, events: [], line: { text: 'x', details: [], tone: 'bad' } as never,
+      near: { stance: 'rival', vp: 8, target: 10, scored: [{ text: 'Gain 4 cities: scored.' }, { text: 'Library of Alexandria built.' }] as never } };
+    const shown = texts(view, near);
+    expect(shown).toHaveLength(3);
+    expect(shown).toContain(NEAR_RULE);
+    expect(shown[1]).toBe('Gain 4 cities: scored.');
+  });
+
+  it('a coalition shows more than its first member', () => {
+    const v = allied(view, [[1, 4], [2, 5]]);
+    const launch: Event = { type: 'Coalition', target: 0, change: { kind: 'Launched', reason: 'Strength' } };
+    const [lead] = alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), launch], allied(prev, [[1, 4], [2, 5]]), v);
+    expect(lead.coalition).toHaveLength(1);
+    const shown = texts(v, lead);
+    expect(shown).toContain(`Allied with ${empireTitle(v, 5)}, who may be called to join their war.`);
+    expect(shown[0]).toBe('War is in effect now.');
+  });
+
+  it('a hold says what to do instead of repeating the subline and the count\'s rules', () => {
+    const [hold] = alarmsForTurn([{ type: 'VictoryHoldStarted', team: 1, vp: 10, target: 10, turns_needed: 10 }], prev, view);
+    expect(texts(view, hold)).toEqual(['Push their VP below 10 and the count restarts.']);
+  });
+
+  it('names an empire by the race\'s label on the phone, with a singular verb', () => {
+    const alarms = alarmsForTurn([war(0, 1, [1])], prev, view);
+    expect(alarmHeadline(view, alarms, RACE_LABELS)).toBe(`${empireTitle(view, 1)} declares war on you`);
+  });
+});

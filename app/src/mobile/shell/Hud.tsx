@@ -6,6 +6,7 @@ import { TECH_NAME } from '../../data';
 import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
+import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
@@ -119,17 +120,21 @@ function Research({ view }: { view: PlayerView }) {
   const C = 2 * Math.PI * 18;
   // A Treatise being written takes all Science: the ring greys and the badge counts the turns until research resumes.
   const pause = tech ? treatisePause(forecastView) : null;
-  const label = pause ? `Research paused for your Treatise${pause.resumes ? `, resumes turn ${pause.resumes}` : ''}: ${TECH_NAME[tech!]}`
+  // Free technologies to choose (a decision the turn waits for): the badge becomes a gilt Free and the tap opens the choice.
+  const grant = freeTechGrant(view, orders);
+  const free = !readOnly && !view.finished && !!grant.free && !grant.ordered;
+  const label = free ? `Research: choose ${techCount(freeTechTarget(view))}, free` : pause ? `Research paused for your Treatise${pause.resumes ? `, resumes turn ${pause.resumes}` : ''}: ${TECH_NAME[tech!]}`
     : tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
   return (
     <button type="button" className="m-fl m-med m-research" data-advisor-target="research" aria-label={label} aria-haspopup="dialog"
-      onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
+      onClick={() => { useGame.getState().set(free ? { freeTechsOpen: true } : { techOpen: true }); feel.select(); }}>
       {art ? <img src={art} alt="" width={28} height={28} draggable={false} /> : <Icon name="milestone-six-techs" size={20} />}
       {tech && <svg className="m-ring" viewBox="0 0 40 40" aria-hidden="true">
         <circle cx="20" cy="20" r="18" fill="none" stroke="var(--panel-3)" strokeWidth="3" />
         <circle cx="20" cy="20" r="18" fill="none" stroke={pause ? 'var(--muted)' : 'var(--y-science)'} strokeWidth="3" strokeDasharray={`${done * C} ${C}`} />
       </svg>}
-      {pause ? <i className="m-badge" aria-hidden="true"><svg width="7" height="9" viewBox="0 0 7 9" style={{ marginRight: pause.turns != null ? 2 : 0 }}><path d="M1 0v9M6 0v9" stroke="currentColor" strokeWidth="2" /></svg>{pause.turns ?? ''}</i>
+      {free ? <i className="m-badge free" aria-hidden="true" data-testid="research-free-badge">Free</i>
+        : pause ? <i className="m-badge" aria-hidden="true"><svg width="7" height="9" viewBox="0 0 7 9" style={{ marginRight: pause.turns != null ? 2 : 0 }}><path d="M1 0v9M6 0v9" stroke="currentColor" strokeWidth="2" /></svg>{pause.turns ?? ''}</i>
         : tech ? turns != null && <i className="m-badge" aria-hidden="true">{turns}</i> : !readOnly && <i className="m-badge alert" aria-hidden="true">!</i>}
     </button>
   );

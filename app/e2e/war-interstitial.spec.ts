@@ -125,21 +125,3 @@ test('War declared on you: Esc closes it where it is; Open diplomacy opens Spart
   await expect(other.getByRole('dialog', { name: 'Diplomacy', exact: true })).toBeVisible();
   await other.close();
 });
-
-test.describe('Phone declaration of war', () => {
-  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-
-  test('the footer shows the nearest force and the separate city stays reachable', async ({ page }) => {
-    await load(page);
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().toggleReady());
-    const screen = alarm(page);
-    const where = screen.locator('.alarm-where');
-    await expect(where).toContainText('Pikeman');
-    await expect(where.getByRole('button', { name: 'Show on map' })).toHaveCount(1);
-    await expect(where.locator('dd', { hasText: 'Oathhold' }).getByRole('button')).toBeVisible();
-    await expect(screen).toHaveAttribute('data-armed', '');
-    await screen.locator('.alarm-primary').tap();
-    await expect(screen).toHaveCount(0);
-    await expectThreatFocus(page);
-  });
-});

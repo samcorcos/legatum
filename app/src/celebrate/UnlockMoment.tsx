@@ -1,10 +1,9 @@
 import { Icon } from '../ui/bits';
 import { Amount, Amounts } from '../ui/Amounts';
 import { feel } from '../feel';
-import { useGame } from '../store';
 import type { Moment } from './moments';
-import { chooseResearch } from './momentActions';
-import type { UnlockCard, UnlockTile } from './unlockCard';
+import { activateUnlock, chooseResearch } from './momentActions';
+import type { UnlockTile } from './unlockCard';
 import { itemArtUrl, slugUrl, unlockEntryArt } from '../unlockArt';
 import { resourceArtUrl } from '../icons';
 import { costInFactionYield, costYield, isGreatWork } from '../data';
@@ -36,14 +35,8 @@ function TileIllustration({ tile, multiple }: { tile: UnlockTile; multiple: bool
 /** Open the tech panel to pick what to research next (`momentActions.ts`). */
 export { chooseResearch };
 
-/** The card's primary action (Return): open the city that builds the unlock first, else pick research, else nothing. */
-export function activateUnlock(card: UnlockCard): void {
-  const s = useGame.getState();
-  if (card.primary === 'show' && card.show) {
-    s.set({ reportOpen: false, techOpen: false });
-    s.select({ kind: 'city', id: card.show.city }, true);
-  } else if (card.primary === 'research') chooseResearch();
-}
+/** The card's primary action (Return), moved to `momentActions.ts` (shared with the phone's unlock plate). */
+export { activateUnlock };
 
 /** A unit's notes that its stat sentence does not already state. */
 const notesBeyond = (notes: string[], sentence: string | null | undefined) => notes.filter((n) => !sentence?.toLowerCase().includes(n.toLowerCase()));

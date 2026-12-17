@@ -4,7 +4,7 @@
 // pending order, the preview rows and the picker's selection rules.
 import { TECH_ERA } from './data';
 import { distance as hexDistance } from './hex';
-import type { CityView, GameAction, Hex, Order, PlayerView, ResearchView, RetireVeteranView, TechId, UnitId, UnitView } from './types';
+import type { CityView, FreeTechsView, GameAction, Hex, Order, PlayerView, ResearchView, RetireVeteranView, TechId, UnitId, UnitView } from './types';
 
 type Kind = GameAction['action'];
 
@@ -161,3 +161,24 @@ export function togglePick(research: ResearchView, chosen: readonly TechId[], te
   if (state === 'open' && chosen.length < limit) return [...chosen, tech];
   return [...chosen];
 }
+
+/** The viewer's free-technology grant, and the choice already ordered this turn (null when none is). */
+export function freeTechGrant(view: PlayerView | null | undefined, orders: readonly Order[]): { free: FreeTechsView | null; ordered: TechId[] | null } {
+  const free = view?.actions?.free_techs ?? null;
+  const o = pendingAction(orders, 'ChooseFreeTechs');
+  return { free, ordered: o?.type === 'Action' && o.action.action === 'ChooseFreeTechs' ? o.action.techs : null };
+}
+
+/** The technologies a captured city's spoils restrict the choice to, or null when any researchable one may be taken. */
+export const freeTechAllowed = (view: PlayerView): TechId[] | null => {
+  const free = view.actions?.free_techs;
+  return free && free.captured != null && free.choices?.length ? free.choices : null;
+};
+
+/** The orders with this free choice in place of any earlier one (core `Action::ChooseFreeTechs`, resolved at turn end). */
+export function chooseFreeTechs(orders: readonly Order[], techs: readonly TechId[]): Order[] {
+  return [...orders.filter((o) => !(o.type === 'Action' && o.action.action === 'ChooseFreeTechs')), { type: 'Action', action: { action: 'ChooseFreeTechs', techs: [...techs] } }];
+}
+
+/** "1 technology", "3 technologies". */
+export const techCount = (n: number): string => `${n} ${n === 1 ? 'technology' : 'technologies'}`;

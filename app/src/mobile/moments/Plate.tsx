@@ -2,6 +2,7 @@
 // painting on its upper part, then a kicker, the title, at most three lines and one filled button in thumb reach.
 // No boxed card, no tracked capitals, no key names. A film plays before it, letterboxed, through the shared player.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { eraArt } from '../../celebrate/eraArt';
 import { FILM_SETTLE_MS } from '../../celebrate/momentActions';
 import { Cinematic } from '../shared';
 
@@ -15,6 +16,8 @@ import { Cinematic } from '../shared';
 export const PAINTING_SIZES = 'max(100vw, 136vh)';
 
 export interface Pic { src: string; x2?: string | null; wide?: boolean }
+/** An era's painting across the plate: the 1280 px and 1920 px files by width (`warmDiplomacyArt` warms the same). */
+export const eraPic = (era: number): Pic | null => { const a = eraArt(era); return a ? { src: a.small, x2: a.large, wide: true } : null; };
 const srcSet = (p: Pic) => !p.x2 || p.x2 === p.src ? undefined : p.wide ? `${p.src} 1280w, ${p.x2} 1920w` : `${p.src} 1x, ${p.x2} 2x`;
 
 /** How long a plate waits for its pictures before it shows anyway (a slow network must never hold a decision). */
@@ -91,8 +94,8 @@ export function Plate({ testId, label, art, figure, kicker, title, children, act
 }
 
 /** The plate's one filled button. */
-export function PlateButton({ onClick, children, testId }: { onClick(): void; children: ReactNode; testId?: string }) {
-  return <button type="button" className="m-plate-go" data-primary-action data-testid={testId} onClick={onClick}>{children}</button>;
+export function PlateButton({ onClick, children, testId, disabled, hostile }: { onClick(): void; children: ReactNode; testId?: string; disabled?: boolean; /** Red: the button itself is hostile (Declare War). */ hostile?: boolean }) {
+  return <button type="button" className={`m-plate-go${hostile ? ' hostile' : ''}`} data-primary-action data-testid={testId} disabled={disabled} onClick={onClick}>{children}</button>;
 }
 
 /** A quiet choice beside it: a word, never a second filled button. */

@@ -192,3 +192,24 @@ it('a World Age line in the report opens the score ledger from its control', () 
   act(() => links[0].click());
   expect(useGame.getState().eraReopen).toEqual({ era: 2, first: false, age: rival });
 });
+
+it('opening a line brings its detail into view (#2174)', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!.id;
+  const heal = report(3, [{ type: 'SpartaKillHeal', player: rival, unit: 9, victim_owner: 0, unit_kind: 'Pikeman', hp_healed: 31, healer_kinds: ['Spearman'] }]);
+  useGame.setState({ report: heal, reportHistory: pushReport([], heal), reportOpen: true });
+  render();
+  const scrolled: Element[] = [];
+  const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+  const row = [...host.querySelectorAll<HTMLElement>('.rline')].find((r) => r.textContent?.includes('healed'))!;
+  const text = row.querySelector<HTMLButtonElement>('.rline-text')!;
+  act(() => text.click());
+  const details = row.querySelector<HTMLElement>('.rline-details')!;
+  expect(details.hidden).toBe(false);
+  expect(scrolled).toContain(details);
+  expect(spy).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'instant' });
+  // Closing it scrolls nothing.
+  spy.mockClear();
+  act(() => text.click());
+  expect(details.hidden).toBe(true);
+  expect(spy).not.toHaveBeenCalled();
+});

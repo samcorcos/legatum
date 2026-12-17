@@ -4,9 +4,10 @@ import { createState, makeStandardSetup } from '../src/test/fixtureEngine';
 import { SIZES, loadFixture, stageHallReport, type GameWindow } from './tour/helpers';
 
 // The first capture can stack seven rivals at zero. Continue must clear the race without a swipe.
-for (const size of [{ name: '390x664', width: 390, height: 664 }, { name: '375x667', width: 375, height: 667 }, ...SIZES]) {
+// A phone's VP scored is the shell's plate (phone-moments-dialogs).
+for (const size of SIZES) {
   test.describe(`VP scored at ${size.name}`, () => {
-    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.width < 700 });
+    test.use({ viewport: { width: size.width, height: size.height } });
     for (const seats of [6, 8]) test(`${seats} empires on the track`, async ({ page }, info) => {
       const setup = makeStandardSetup('1756', 'Sparta', 'Mongols', 'Ada', 'Rival');
       setup.rule_experiments = { start_met: true };

@@ -5,6 +5,7 @@ import type { EmpireLocation } from '../empires';
 import { useGame } from '../store';
 import type { EraUpCard } from './eraUp';
 import type { Moment } from './moments';
+import type { UnlockCard } from './unlockCard';
 import type { NamingCard } from './naming';
 
 /** After a film ends, how long Esc and Return are held back from the card (its title is in by then). */
@@ -18,6 +19,15 @@ export function chooseResearch(): void {
 /** The era-up's primary action (Return): open the research screen when nothing is set, else nothing. */
 export function activateEraUp(card: EraUpCard): void {
   if (card.primary === 'research') chooseResearch();
+}
+
+/** A technology's unlock card primary (Return): open the city that builds the unlock first, else pick research, else nothing. */
+export function activateUnlock(card: UnlockCard): void {
+  const s = useGame.getState();
+  if (card.primary === 'show' && card.show) {
+    s.set({ reportOpen: false, techOpen: false });
+    s.select({ kind: 'city', id: card.show.city }, true);
+  } else if (card.primary === 'research') chooseResearch();
 }
 
 /**

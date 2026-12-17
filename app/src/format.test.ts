@@ -44,7 +44,7 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
 it('tells the side that lost a unit that the Spartans healed from the kill, naming the healer (#2098, #2160)', () => {
   const sparta = { ...ctx, playerFaction: (id: number): Faction => (id === 2 ? 'Sparta' : 'India') };
   const victim = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Pikeman', hp_healed: 31, healer_kinds: ['Spearman'] }, { ...sparta, empireOf: (id) => (id === 2 ? 'Sparta' : 'India') });
-  expect(victim.text).toBe("Sparta's Hoplite healed +31 health by destroying your Pikeman.");
+  expect(victim.text).toBe("Sparta's Spartan Hoplite healed +31 health by destroying your Pikeman.");
   expect(victim.tone).toBe('bad');
   // The healed amount is coloured like a combat line's health changes: bad in the victim's report, good in the healer's.
   expect(victim.hp).toEqual([{ text: '+31 health', tone: 'bad' }]);

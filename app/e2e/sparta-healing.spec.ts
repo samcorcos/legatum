@@ -122,7 +122,8 @@ test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
     const you = tray.getByTestId('strip-you-hp');
     await expect(you).toBeVisible();
     await expect(you.locator('.m-num')).toHaveText('40 → 27 → 100');
-    await expect(you.locator('.m-neg')).toHaveText('−13');
+    // No loss figure after a heal: the chain already shows it (#2174).
+    await expect(you.locator('.m-neg')).toHaveCount(0);
     // The strip says why health jumps to 100 (#2160).
     await expect(tray.getByTestId('strip-why-note')).toBeVisible();
     await expect(tray.getByTestId('strip-why-note')).toHaveText('Your Pikeman heals to full.');
@@ -133,7 +134,7 @@ test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
     const them = tray.getByTestId('strip-them-hp');
     await expect(them).toBeVisible();
     await expect(them.locator('.m-num')).toHaveText('100 → 65 → 100');
-    await expect(them.locator('.m-neg')).toHaveText('−35');
+    await expect(them.locator('.m-neg')).toHaveCount(0);
     // It names the healer, so it never reads as your dying unit healing (UI review of #2170).
     await expect(tray.getByTestId('strip-why-note')).toHaveText('Spartan Hoplite heals to full.');
     await expect(tray.getByTestId('strip-headline')).toBeVisible();
@@ -159,6 +160,13 @@ test.describe('Sparta kill heal on the phone forecast strip at 320x568', () => {
     // Nothing clipped: the button grows to its text, and the strip and Attack stay on screen.
     expect(await why.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     await expect(tray.getByTestId('strip-order')).toBeInViewport({ ratio: 1 });
+    // The rival's health chain stays inside the tray: no "−35" running off its right edge (#2174).
+    const them = tray.getByTestId('strip-them-hp');
+    await expect(them.locator('.m-num')).toHaveText('100 → 65 → 100');
+    await expect(them.locator('.m-neg')).toHaveCount(0);
+    const edge = await tray.evaluate((el) => el.getBoundingClientRect().right);
+    for (const el of await them.locator('span').all()) expect((await el.boundingBox())!.x + (await el.boundingBox())!.width).toBeLessThanOrEqual(edge + 0.5);
+    expect(await them.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('sparta-strip-victim-320x568.png'), animations: 'disabled' });
   });
 });

@@ -17,7 +17,7 @@ import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, resea
 import './research.css';
 
 /** A painting from a file at least twice its size: 64 px (128 on a dense screen), or 128 (256) for the now card. */
-function Art({ entry, faction, size }: { entry: TechCardUnlock | undefined; faction: Faction; size: number }) {
+export function Art({ entry, faction, size }: { entry: TechCardUnlock | undefined; faction: Faction; size: number }) {
   const base = size > 48 ? 128 : 64;
   const one = entry ? unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, base) : null;
   const two = entry ? unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, base === 128 ? 256 : 128) : null;
@@ -26,14 +26,14 @@ function Art({ entry, faction, size }: { entry: TechCardUnlock | undefined; fact
 }
 
 /** The card's own painting: its first benefit that has one (a wonder leads its card). */
-const lead = (entries: TechCardUnlock[], faction: Faction) => entries.find((e) => unlockEntryArt(e.unlock?.item, e.label, e.tech, faction, 64)) ?? entries[0];
+export const lead = (entries: TechCardUnlock[], faction: Faction) => entries.find((e) => unlockEntryArt(e.unlock?.item, e.label, e.tech, faction, 64)) ?? entries[0];
 
-const PLUS = <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>;
-const BACK = <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+export const PLUS = <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>;
+export const BACK = <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 /** One benefit of an open card: its painting and line. A tap opens its slip only when the slip says more than the row
  *  (a strength, notes, or the full rule), and the slip opens above the row, clear of the card's buttons. */
-function Benefit({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {
+export function Benefit({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {
   const line = techCardLine(entry), full = entry.locked ?? entry.label;
   const row = <>
     <Art entry={entry} faction={faction} size={32} />

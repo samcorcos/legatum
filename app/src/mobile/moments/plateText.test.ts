@@ -7,12 +7,13 @@ import { eraBrings, eraProgress, eraTitle, naturalWonderLines, phoneDraws, unitL
 const moment = (extra: Partial<Moment>): Moment => ({ id: 'm', eventIndex: 0, tier: 'major', owner: 0, faction: 'Rome', partner: false, at: null, title: 'T', effect: '', lore: '', details: [], deltas: [], ...extra });
 
 describe('phone moment plates', () => {
-  it('draws the held wonder, era, age, contact, unit and naming cards, and leaves the rest to the lane', () => {
+  it('draws every card the lane shows, and leaves a minor one to the counters', () => {
     expect(phoneDraws(moment({ wonder: 'GreatLibrary' }))).toBe(true);
     expect(phoneDraws(moment({ naturalWonder: 'MountFuji', noReward: true }))).toBe(true);
     expect(phoneDraws(moment({ unitIntro: { id: 'knight', kind: 'Knight', faction: 'Rome' } }))).toBe(true);
-    expect(phoneDraws(moment({ kicker: 'Treaty', treaty: { kind: 'Alliance', ours: { id: 0, faction: 'Rome' }, theirs: { id: 1, faction: 'Egypt' } } }))).toBe(false);
-    expect(phoneDraws(moment({ vp: { how: 'x', total: 1, target: 10 } as Moment['vp'] }))).toBe(false);
+    expect(phoneDraws(moment({ kicker: 'Treaty', treaty: { kind: 'Alliance', ours: { id: 0, faction: 'Rome' }, theirs: { id: 1, faction: 'Egypt' } } }))).toBe(true);
+    expect(phoneDraws(moment({ vp: { how: 'x', total: 1, target: 10 } as Moment['vp'] }))).toBe(true);
+    expect(phoneDraws(moment({ tier: 'minor', title: 'A city grows' }))).toBe(false);
   });
 
   it('a wonder kicker names the event, the city and the VP, never the yield', () => {

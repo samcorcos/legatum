@@ -5,7 +5,7 @@
 // decision, the autosave failure, the engine at work (and the Training AI's search), the Ping aim, and a teammate's
 // ping (Go moves the map to it; the ring stays on the map until the turn ends).
 // MobileShell publishes where it sits (--m-note-bottom).
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { plainOrderError } from '../../format';
 import { feel } from '../../feel';
 import { undoNotice, useNoticeLifetime } from '../../notice';
@@ -56,7 +56,7 @@ function TeammatePings() {
 }
 
 /** G17's line steps back (shell/shared.css) while your city's tray is the bottom surface: its status line carries it and Undo. */
-export function Notices() {
+export function Notices({ children }: { children?: ReactNode }) {
   const error = useGame((s) => s.error);
   const notice = useGame((s) => s.notice);
   const autosave = useGame((s) => s.autosaveNotice);
@@ -73,6 +73,9 @@ export function Notices() {
     {/* The engine is at work: the map takes no orders until it is done, as under the desktop's busy card. */}
     {busy && <div className="m-busy" data-testid="phone-busy-block" />}
     <div className="m-notes" data-testid="phone-notices">
+      {/* The shell's other lines in this one column: a rival's point or era (moments/RivalNotice.tsx); a timed moment's
+          strip comes in by portal (moments/PhoneMoment.tsx MomentStrip). */}
+      {children}
       {busy && <div className={`m-fl m-note${training ? ' plate' : ''}`} role="status" data-testid="phone-busy">
         <span className="spinner" aria-hidden="true" />
         {training ? <TrainingWait /> : <span className="m-note-text">{busy}</span>}

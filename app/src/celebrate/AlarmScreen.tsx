@@ -1,10 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Crest } from '../brand/ornaments';
 import { FACTION_INFO, factionName } from '../data';
-import { empireMembers, empireTitle, headNameIfMet, unmetTeam } from '../empires';
-import { hexEq } from '../hex';
+import { empireMembers, empireTitle, unmetTeam } from '../empires';
 import { EmpireCrest } from '../ui/vpParts';
-import { pendingAlarms, useGame } from '../store';
+import { useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
 import type { Hex, PlayerView, TeamId } from '../types';
 import { Kbd } from '../ui/bits';
@@ -17,26 +16,14 @@ import { closeTips } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
-import { contextFromViews, formatEvent, victoryNearLine } from '../format';
-import { peaceScope } from '../peaceScope';
-import { alarmFocus, alarmHeadline, holdAlarm, holdSubline, nearAlarm, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
+import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, threatFrom, type Alarm } from './alarms';
+import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
 import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
-import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../ui/RivalWin';
-import { joinButtonLabel, rivalWin } from '../rivalWin';
 import './alarm.css';
 import './hold.css';
 
 /** Keys wait this long after the screen appears, so a Return already on its way (ending the turn) can't skip it. */
 const ALARM_ARM_MS = 600;
-
-const KICKER: Record<Exclude<Alarm['kind'], 'victoryHold' | 'victoryNear'>, string> = {
-  war: 'Declaration of war', warByYou: 'Declaration of war', peace: 'Peace signed',
-  peaceDeclined: 'Peace offer declined', peaceExpired: 'Peace offer unanswered',
-  alliance: 'Alliance formed', allianceEnded: 'Alliance ended', callJoined: 'Call to arms answered',
-  callDeclined: 'Call to arms declined', breach: 'A treaty broken', cityLost: 'A city is lost', allyWar: 'Your ally is attacked',
-};
-const NEAR_KICKER = { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' } as const;
-const HOLD_KICKER = { self: 'You near victory', ally: 'An ally nears victory', rival: 'A rival nears victory' } as const;
 
 /**
  * Civ 6's leader screen for the moments a player must never miss (playtest 6): a war declared on
@@ -44,23 +31,8 @@ const HOLD_KICKER = { self: 'You near victory', ally: 'An ally nears victory', r
  * It comes before the turn report and the celebrations, once per local seat. One primary action
  * (Return) closes it and centres the map on the threat; Esc closes it where it is.
  */
-/** `phone`: drawn over the phone shell (GameScreen passes it): smaller crests and the one war's focus in the foot. */
-export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
-  const report = useGame((s) => s.report);
-  const seat = useGame((s) => s.seat);
-  const alarmSeen = useGame((s) => s.alarmSeen);
-  const alarmStep = useGame((s) => s.alarmStep);
-  const views = useGame((s) => s.views);
-  const pending = useMemo(() => pendingAlarms({ report, seat, alarmSeen, alarmStep, views }), [report, seat, alarmSeen, alarmStep, views]);
-  const view = useGame((s) => s.views?.[s.seat]);
-  // A victory-hold card reopened from its report line stands in when nothing is pending.
-  const reopen = useGame((s) => s.holdReopen);
-  const alarms = useMemo<Alarm[]>(() => {
-    if (pending.length || !reopen || !view) return pending;
-    if (reopen.near) return [nearAlarm(view, reopen, victoryNearLine(reopen, contextFromViews(null, view)))];
-    const line = formatEvent({ type: 'VictoryHoldStarted', team: reopen.team, vp: reopen.vp, target: reopen.target, turns_needed: reopen.turnsNeeded }, contextFromViews(null, view));
-    return [holdAlarm(view, reopen, line)];
-  }, [pending, reopen, view]);
+export function AlarmScreen() {
+  const { alarms, pending, view } = useAlarmQueue();
   const reducedMotion = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const motionOff = reducedMotion || !animationsOn;
@@ -87,41 +59,13 @@ export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
   // Re-arm only when the set of alarms really changes, not when the view object is replaced.
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
 
-  const close = (to?: Hex | null) => {
-    const game = useGame.getState();
-    if (pending.length) {
-      const step = (game.alarmStep[seat] ?? 0) + 1;
-      const total = game.report?.alarms?.[seat]?.length ?? 0;
-      game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen: step >= total ? [...game.alarmSeen, seat] : game.alarmSeen, holdReopen: null });
-    }
-    else game.set({ holdReopen: null });
-    // Show on map keeps the Turn report closed, so it can't open over the tile the map just centred on (L reopens it).
-    if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
-  };
+  const close = (to?: Hex | null) => closeAlarm(pending.length, to);
   // One Escape always returns the player to the turn, even if several stories queued up.
-  const dismissAll = () => {
-    const game = useGame.getState();
-    if (pending.length) game.set({ alarmStep: { ...game.alarmStep, [seat]: game.report?.alarms?.[seat]?.length ?? 0 }, alarmSeen: [...game.alarmSeen, seat], holdReopen: null });
-    else game.set({ holdReopen: null });
-  };
-  // A team's countdown opens the race, where every empire's hold is counted.
+  const dismissAll = () => dismissAllAlarms(pending.length);
   const seeRace = () => { close(); useGame.getState().set({ vpExpanded: true }); };
-  // Against a rival close to winning the one primary is Join the coalition when others already fight it and you may ally with
-  // them (War plus those Alliance offers, as on the race strip), else Declare War when it is legal (the dialog confirms it),
-  // else the race panel.
-  const topRival = view && (alarms[0]?.kind === 'victoryHold' || alarms[0]?.kind === 'victoryNear') && (alarms[0].hold ?? alarms[0].near)?.stance === 'rival' ? rivalWin(view, alarms[0].team) : null;
-  const canDeclare = !!topRival?.declare && 'action' in topRival.declare;
-  const allies = useCoalitionAllies(view ?? null, topRival ?? null);
-  const myOrders = useGame((s) => s.orders[s.seat] ?? []);
-  const toArms = () => {
-    const first = alarms[0];
-    if (!first) return close();
-    if (canDeclare && view && allies.length) { close(); return openJoinCoalition(view, first.team, allies); }
-    if (canDeclare && view) { close(); return openDeclareWar(view, first.team); }
-    if (first.kind === 'victoryHold' || first.kind === 'victoryNear') return seeRace();
-    if (pending.length > 1 || first.kind === 'warByYou') return close();
-    close(view ? alarmFocus(view, [first, ...(first.coalition ?? [])]) : null);
-  };
+  const primaryAction = useAlarmPrimary(view, alarms, pending.length);
+  const canDeclare = !!primaryAction?.hostile;
+  const toArms = () => primaryAction?.act();
 
   useEffect(() => {
     // Disarmed while nothing is up, so a card shown again starts disarmed rather than inheriting `armed`.
@@ -165,8 +109,6 @@ export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
   if (!up || !view || !top) return null;
   // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const lead = [top, ...(top.coalition ?? [])];
-  // On phones the pinned map button replaces only its own destination. Queued alarms lead with Continue.
-  const footerFocus = phone && top.kind === 'war' && pending.length === 1 ? alarmFocus(view, lead) : null;
   const rest = alarms.filter((a) => !lead.includes(a));
   const isHold = top.kind === 'victoryHold';
   const isNear = top.kind === 'victoryNear';
@@ -176,16 +118,16 @@ export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
   const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
   const leadTeams = lead.map((a) => a.team);
   const members = leadTeams.flatMap((t) => empireMembers(view, t));
-  const crest = phone ? (members.length > 2 ? 64 : members.length > 1 ? 84 : 108) : members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
+  const crest = members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
   const portraits = members.length <= 2;
   const single = leadTeams.length === 1 && members.length === 1 ? members[0] : null;
   // An empire you haven't met (only a race alarm can be about one): a "?" disc, no portrait, people or motto.
   const hidden = unmetTeam(view, top.team);
-  const primaryLabel = canDeclare && allies.length ? joinButtonLabel(view, top.team, allies, myOrders) : canDeclare ? `Declare War on ${headNameIfMet(view, top.team)}` : isRace ? 'See the race' : pending.length > 1 ? 'Continue' : top.kind === 'cityLost' ? `Show ${top.city!.name}` : top.kind === 'war' ? 'Show on map' : 'Continue';
-  const diplomacyTeam = top.kind === 'cityLost' || isRace ? null : top.team;
+  const primaryLabel = primaryAction?.label ?? 'Continue';
+  const diplomacyTeam = alarmDiplomacyTeam(top);
 
   const art = eraArt(worldEra(view, single?.era ?? members[0]?.era ?? 1));
-  return <div className={`alarm-screen ${variant}${phone ? ' phone' : ''}${motionOff ? ' reduced' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={title}
+  return <div className={`alarm-screen ${variant}${motionOff ? ' reduced' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={title}
     data-game-overlay data-testid="alarm-screen" data-armed={armed ? '' : undefined} data-alarm={top.kind}>
     {art && <div className="alarm-art" aria-hidden="true"><img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" /></div>}
     <div className="alarm-sheet">
@@ -205,7 +147,7 @@ export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
           </span>)}
       </div>
       <div className="alarm-title">
-        <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : 'gilt'} className="alarm-ribbon">{isHold ? HOLD_KICKER[stance!] : isNear ? NEAR_KICKER[stance!] : KICKER[top.kind as keyof typeof KICKER]}</Ribbon>
+        <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : 'gilt'} className="alarm-ribbon">{alarmKicker(top)}</Ribbon>
         <h1 id={title}>{alarmHeadline(view, lead)}</h1>
         {/* The full empire name only where it adds to the headline (a player's name, a shared faction). */}
         {!hidden && leadTeams.some((t) => empireTitle(view, t) !== empireMembers(view, t).map((p) => factionName(p.faction)).join(' & ')) &&
@@ -230,7 +172,7 @@ export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
         {isNear ? <NearDetail alarm={top} view={view} />
           : isHold
           ? lead.map((a) => <HoldDetail key={a.team} alarm={a} view={view} named={lead.length > 1} />)
-          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} footerFocus={footerFocus} onShow={close} />)}
+          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={close} />)}
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
@@ -245,38 +187,10 @@ export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
 }
 
 /** What it means now, and where they are. `shared`: a coalition member after the first, whose War facts the first block already states. */
-function AlarmDetail({ alarm: a, view, named, shared = false, footerFocus, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; footerFocus: Hex | null; onShow: (to: Hex) => void }) {
+function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; onShow: (to: Hex) => void }) {
   const threat = threatFrom(view, a.team);
   const name = (t: TeamId) => empireTitle(view, t);
-  const theirAllies = a.kind === 'war' ? (view.diplomacy?.relations ?? [])
-    .filter((r) => r.state === 'Alliance' && (r.a === a.team || r.b === a.team))
-    .map((r) => (r.a === a.team ? r.b : r.a)).filter((t) => t !== view.team) : [];
-  const facts: { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] = [];
-  if ((a.kind === 'war' || a.kind === 'warByYou') && shared) {
-    if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
-    if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
-  } else if (a.kind === 'war' || a.kind === 'warByYou') {
-    facts.push({ tone: 'bad', strong: true, text: a.surprise ? 'War is in effect now.' : `War is in effect from turn ${a.effectiveTurn}, the turn you are planning.` });
-    // The report's line when it says more than that (who they attacked, where).
-    if (!a.line.text.endsWith('War started this turn')) facts.push({ tone: 'bad', text: a.line.text });
-    for (const d of a.line.details.filter((d) => !d.startsWith('Declared by'))) facts.push({ tone: 'neutral', text: d });
-    facts.push({ tone: 'neutral', text: 'At War, both sides can attack and enter each other’s territory.' });
-    if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
-    if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
-  } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
-    facts.push(...peaceOfferFacts(view, a));
-  } else {
-    facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
-    for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d });
-    if (a.kind === 'peace') {
-      const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
-      if (continuing) facts.push({ tone: 'neutral', text: continuing });
-    }
-    if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
-    if (a.kind === 'cityLost') facts.push({ tone: 'neutral', text: 'Retake it to restore its yields and territory.' });
-    if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
-    if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });
-  }
+  const facts = alarmFacts(view, a, shared);
   const showForces = a.kind === 'war' || a.kind === 'warByYou' || a.kind === 'cityLost';
   return <section className="alarm-block" aria-label={named ? name(a.team) : undefined}>
     {named && <h2 className="alarm-block-head" style={{ ['--pc' as string]: playerColor(empireMembers(view, a.team)[0]?.id) }}>{name(a.team)}</h2>}
@@ -292,10 +206,10 @@ function AlarmDetail({ alarm: a, view, named, shared = false, footerFocus, onSho
             <button className="link alarm-show" onClick={() => onShow(a.city!.pos)}>Show on map</button></dd></>}
           <dt>Forces in sight</dt>
           <dd>{threat.summary ? <span><b>{threat.summary}</b>{threat.nearest && <small>{threat.nearest.text}</small>}</span> : <span>None in sight</span>}
-            {threat.nearest && !hexEq(threat.nearest.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
+            {threat.nearest && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
           <dt>Nearest city</dt>
           <dd>{threat.city ? <span>{threat.city.text}</span> : <span>Not found yet</span>}
-            {threat.city && !hexEq(threat.city.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
+            {threat.city && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
         </dl>
       </div>}
     </div>
