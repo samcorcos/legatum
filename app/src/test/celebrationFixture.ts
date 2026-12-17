@@ -179,3 +179,31 @@ export async function raidCelebrationFixture(): Promise<void> {
     report: { turn: after.turn - 1, hash: 'fixture-raid', events: [events], moments: [moments], lines: [formatEvents(events.slice(1), contextFromViews(before, after))] },
   });
 }
+
+/**
+ * A turn of losses (#2097): rival air strikes destroy two of your units. The strikes play on the map as aircraft on a
+ * bomb run, and the Losses card names what you lost and to whom (on a phone, a one-line notice).
+ */
+export async function lossesCelebrationFixture(): Promise<Event[]> {
+  const { client, before, after } = await startCelebrationFixture();
+  const rival = after.players.find((p) => p.team !== after.team)!;
+  for (const v of [before, after]) v.diplomacy = { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] };
+  const lost = after.units.filter((u) => u.owner === 0).slice(0, 2);
+  const events: Event[] = lost.flatMap((u, i) => [
+    { type: 'Battle', attacker: 900 + i, attacker_owner: rival.id, defender: { kind: 'Unit', unit: u.id, owner: 0, unit_kind: u.kind }, at: u.pos,
+      damage_to_attacker: 0, damage_to_defender: u.hp, defender_hp_after: 0, attacker_hp_after: 100, ranged: true, air_strike: true, meeting: false,
+      attacker_strength: { total: 40, parts: [['Base', 40]] }, defender_strength: { total: 10, parts: [['Base', 10]] }, attacker_roll: 0, defender_roll: 0 } as unknown as Event,
+    { type: 'UnitDestroyed', unit: u.id, owner: 0, unit_kind: u.kind, at: u.pos } as Event,
+  ]);
+  after.units = after.units.filter((u) => !lost.includes(u));
+  const moments = momentsForTurn(events, 0, before, after);
+  const plan = buildCombatPlan(events, before, after);
+  useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
+    reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
+    anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,
+    focus: { hex: lost[0]?.pos ?? after.cities[0].pos, seq: 1 }, net: null, lastHash: 'fixture-losses',
+    report: { turn: after.turn - 1, hash: 'fixture-losses', events: [events], moments: [moments], lines: [formatEvents(events, contextFromViews(before, after))] },
+  });
+  return events;
+}

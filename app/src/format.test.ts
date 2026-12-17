@@ -1292,3 +1292,29 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
   });
 });
 
+
+describe('your losses (#2097)', () => {
+  const bd = (total: number) => ({ total, parts: [['Base', total]] as [string, number][] });
+  const hit = (over: Partial<Extract<Event, { type: 'Battle' }>> = {}): Event => ({
+    type: 'Battle', attacker: 50, attacker_owner: 2, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Scout' }, at: { q: 2, r: 2 },
+    attacker_strength: bd(60), defender_strength: bd(10), attacker_roll: 0, defender_roll: 0, meeting: false,
+    damage_to_attacker: 0, damage_to_defender: 100, attacker_hp_after: 100, defender_hp_after: 0, ranged: true, air_strike: true, ...over,
+  } as Event);
+  const destroyed: Event = { type: 'UnitDestroyed', unit: 9, owner: 0, unit_kind: 'Scout', at: { q: 2, r: 2 } };
+
+  it('is one line under Losses: the air strike that destroyed your unit, never a second "destroyed" line', () => {
+    const lines = formatEvents([hit(), destroyed], { ...ctx, unitHpBefore: (id) => (id === 9 ? 100 : null) });
+    const losses = lines.filter((l) => l.category === 'losses');
+    expect(losses).toHaveLength(1);
+    expect(lines.filter((l) => l.category === 'combat')).toHaveLength(0);
+    expect(losses[0].text).toMatch(/^Hollow Crown's air strike destroyed your Scout .*\(from out of sight\)\.$/);
+    expect(losses[0].text).not.toContain('health');
+    expect(losses[0].text).not.toContain('unit');
+    expect(losses[0].weight).toBe(2);
+  });
+
+  it('keeps the destroyed line, under Losses, when no battle was seen', () => {
+    const lines = formatEvents([destroyed], ctx);
+    expect(lines.map((l) => [l.category, l.weight])).toEqual([['losses', 2]]);
+  });
+});

@@ -127,7 +127,7 @@ export function ThisTurnSheet({ onClose, extras }: { onClose: () => void; extras
     onClose();
     s.set({ reportOpen: false });
     s.jumpTo(l.at, true);
-    if (l.category === 'combat') s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
+    if (l.category === 'combat' || l.category === 'losses') s.set({ reportArrow: { from: l.from ?? null, to: l.at, seq: Date.now() } });
     feel.select();
   };
 
