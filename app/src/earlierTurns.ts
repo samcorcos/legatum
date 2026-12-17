@@ -1,0 +1,31 @@
+// "Load an earlier turn" (local games only): the rules both the desktop dialog (ui/EarlierTurnDialog.tsx) and the phone
+// page (mobile/pages/EarlierTurnPage.tsx) follow. The turns this browser kept for one game, newest first, below the turn
+// being left; choosing one opens it at its start, and the turns after it are discarded (store.ts rewindTo).
+import { AUTOSAVE_SLOTS, listCampaignTurns, readAutosaveText, type AutosaveTurn } from './platform/autosaveStore';
+import { parseAutosave, useGame } from './store';
+
+export { AUTOSAVE_SLOTS, type AutosaveTurn };
+
+/** The kept turns of one game that are earlier than the one being left, newest first. */
+export async function earlierTurns(campaign: string, current: number): Promise<AutosaveTurn[]> {
+  return (await listCampaignTurns(campaign)).filter((t) => t.turn < current);
+}
+
+/** Which turns are played again, and that what was done in them is lost. */
+export function earlierTurnForecast(pick: number, current: number): string {
+  return pick === current - 1 ? `Turn ${pick} is played again. What you did in it is lost.` : `Turns ${pick} to ${current - 1} are played again. What you did in them is lost.`;
+}
+
+/** What the list says when nothing earlier is kept. */
+export const NO_EARLIER_TURN = `No earlier turn is saved yet. The game keeps the last ${AUTOSAVE_SLOTS} turns.`;
+
+/**
+ * Open a kept turn at its start. `problem` is the line to show when the save could not be read; a failed rewind
+ * reports through the store's own error (no line here).
+ */
+export async function openEarlierTurn(campaign: string, pick: AutosaveTurn): Promise<{ ok: boolean; problem: string | null }> {
+  const save = parseAutosave(await readAutosaveText(pick.id));
+  if (!save) return { ok: false, problem: `Turn ${pick.turn} could not be opened. Choose another turn.` };
+  await useGame.getState().rewindTo(campaign, save);
+  return { ok: !useGame.getState().error, problem: null };
+}

@@ -1,33 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { calendarLabel, FACTION_INFO, factionName } from '../data';
-import type { Faction } from '../types';
-import {
-  deleteAccount,
-  deleteCloudSave,
-  findImportableLocalSave,
-  importLocalSaveToAccount,
-  refreshCloudSaves,
-  requestSignInCode,
-  signOut,
-  useAccount,
-  verifySignInCode,
-  type CloudSaveSummary,
-} from '../platform/accounts';
-import type { AutosaveRecord } from '../platform/autosaveStore';
-import { resumeCloudSave as openCloudSave } from '../platform/cloudResume';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { calendarLabel } from '../data';
+import { deleteCloudSave, refreshCloudSaves, signOut } from '../platform/accounts';
+import { cloudPeoplesLabel, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
 import './EndTurnConfirmation.css';
 import './AccountDialog.css';
-
-function cloudPeoplesLabel(save: CloudSaveSummary): string {
-  const peoples = (save.faction ?? '').split(' & ').filter((f): f is Faction => f in FACTION_INFO);
-  if (peoples.length > 0) {
-    const names = peoples.map(factionName);
-    return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(' & ');
-  }
-  return save.label || 'Saved game';
-}
 
 export function AccountDialog({
   onClose,
@@ -36,19 +14,10 @@ export function AccountDialog({
   onClose: () => void;
   onHostSave?: (save: SaveFile) => void;
 }) {
-  const { session, syncState, cloudSaves, loadingSaves } = useAccount();
+  const flow = useAccountFlow({ onClose, onHostSave });
+  const { session, syncState, cloudSaves, loadingSaves, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error } = flow;
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-
-  const [step, setStep] = useState<'email' | 'code'>('email');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [devCode, setDevCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [resumingId, setResumingId] = useState<string | null>(null);
-  const [importable, setImportable] = useState<AutosaveRecord | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useLayoutEffect(() => {
@@ -58,80 +27,13 @@ export function AccountDialog({
     return () => el.close();
   }, []);
 
-  useEffect(() => {
-    if (!session) {
-      setImportable(null);
-      return;
-    }
-    void refreshCloudSaves();
-    let live = true;
-    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
-    return () => { live = false; };
-  }, [session?.account.id]);
+  const sendCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.sendCode(); };
+  const submitCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.submitCode(); };
+  const resumeCloudSave = flow.resume;
+  const handleImportLocal = flow.importLocal;
+  const handleDeleteAccount = async () => { if (await flow.removeAccount()) setConfirmDelete(false); };
 
-  const sendCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) return setError('Enter your email address.');
-    setBusy(true);
-    setError(null);
-    const res = await requestSignInCode(email);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    setDevCode(res.devCode ?? null);
-    setStep('code');
-  };
-
-  const submitCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = code.replace(/\s+/g, '');
-    if (!/^\d{6}$/.test(cleaned)) return setError('Enter the 6-digit code from your email.');
-    setBusy(true);
-    setError(null);
-    const res = await verifySignInCode(email, cleaned);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    setCode('');
-    setDevCode(null);
-    setStep('email');
-  };
-
-  const resumeCloudSave = async (summary: CloudSaveSummary) => {
-    setResumingId(summary.campaignId);
-    setError(null);
-    const result = await openCloudSave(summary, {
-      onHostSave: onHostSave
-        ? (save) => {
-            onClose();
-            onHostSave(save);
-          }
-        : undefined,
-    });
-    setResumingId(null);
-    if (result.ok) onClose();
-    else setError(result.error);
-  };
-
-  const handleImportLocal = async () => {
-    if (!importable) return;
-    setImporting(true);
-    setError(null);
-    const ok = await importLocalSaveToAccount(importable);
-    setImporting(false);
-    if (ok) setImportable(null);
-    else setError('Could not sync this game right now. Check your connection and try again.');
-  };
-
-  const handleDeleteAccount = async () => {
-    setBusy(true);
-    setError(null);
-    const res = await deleteAccount();
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    setConfirmDelete(false);
-  };
-
-  const statusLabel =
-    syncState === 'syncing' ? 'Syncing…' : syncState === 'offline' ? 'Offline' : 'Synced';
+  const statusLabel = syncStatusLabel(syncState);
 
   return (
     <dialog
@@ -252,11 +154,7 @@ export function AccountDialog({
                   type="button"
                   className="btn"
                   disabled={busy}
-                  onClick={() => {
-                    setStep('email');
-                    setCode('');
-                    setError(null);
-                  }}
+                  onClick={flow.changeEmail}
                 >
                   Change email
                 </button>

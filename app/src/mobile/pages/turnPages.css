@@ -1,0 +1,24 @@
+/* The Account page and Load an earlier turn (pages/AccountPage.tsx, pages/EarlierTurnPage.tsx) on the kit's page.
+   tokens.css colours only; no width media queries. */
+
+/* An earlier turn: one row per kept turn; the chosen one is marked in ink (a filled disc with a check), the rest a ring. */
+.m-pick .m-row-line b { font-weight: 600; }
+.m-pick.on .m-row-line b { font-weight: 700; }
+.m-pick-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--ink-2); display: grid; place-items: center; color: var(--panel); }
+.m-pick.on .m-pick-mark { background: var(--ink); border-color: var(--ink); }
+.m-earlier .m-hint { margin: 2px 0 6px; }
+
+/* Account: a field's label over it, a small paper button inside a row, the danger row armed by a second tap. */
+.m-label { display: block; margin: 12px 2px 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+:root .m-input.m-code { letter-spacing: .2em; font-variant-numeric: lining-nums tabular-nums; }
+:root .m-row .m-row-btn.m-btn { flex: none; height: 36px; min-height: 36px; padding: 0 14px; font-size: 14px; position: relative; }
+.m-row-btn::after { content: ''; position: absolute; inset: -4px 0; }
+.m-account-email { margin: 0 0 4px; font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+:root .m-sec .m-sec-link { min-height: 44px; font: 600 13px var(--sans); color: var(--ink-2); }
+.m-account-foot { margin-top: 16px; }
+.m-danger-row .m-row-line { color: var(--bad); }
+.m-danger-row .m-emblem { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.m-danger-row.armed .m-emblem { background: var(--bad); color: var(--spend-ink); box-shadow: none; }
+.m-danger-row.armed .m-row-line { font-weight: 700; }
+:root .m-dock .m-dock-link { align-self: center; min-height: 44px; font-size: 14px; color: var(--ink-2); }
+.m-account .m-foot-line a { color: var(--ink); }

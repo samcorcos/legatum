@@ -2,15 +2,20 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { LegacyMapTools, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
+import { AccountPage } from './pages/AccountPage';
+import { EarlierTurnPage } from './pages/EarlierTurnPage';
 import { EmpireListPage } from './pages/EmpireListPage';
 import { ResearchPage } from './pages/research/ResearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UnitPage } from './pages/UnitPage';
 import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
 import type { MenuDialog } from './sheets/menuRows';
+import { GoalPlate } from './sheets/GoalPlate';
+import { AwayPlaque } from './sheets/TurnExtras';
 import { ThisTurnSheet } from './sheets/ThisTurnSheet';
+import { TurnFailurePlate } from './sheets/TurnFailurePlate';
 import { CommandCluster } from './shell/CommandCluster';
 import { Hud } from './shell/Hud';
 import { useForecastAim } from '../map/forecastAim';
@@ -54,6 +59,10 @@ export default function MobileShell() {
   // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report.
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
   useEffect(() => { if (reportShown) openTurn(); }, [reportShown, openTurn]);
+  // Ready that asks first (pending decisions, or a player away: turnReady.ts::requestReady) opens This turn with its
+  // end-turn button armed and the reason above it; no review dialog (sheets/ThisTurnSheet.tsx).
+  const reviewing = useGame((s) => !!s.endTurnConfirmation);
+  useEffect(() => { if (reviewing) openTurn(); }, [reviewing, openTurn]);
   // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
   const waiting = useStoryHolds();
   // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
@@ -107,7 +116,7 @@ export default function MobileShell() {
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
-      <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<LegacyReadouts view={view} />} />
+      <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<><LegacyReadouts view={view} /><AwayPlaque onOpen={openTurn} /></>} />
       {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
@@ -124,8 +133,11 @@ export default function MobileShell() {
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
       {research && <ResearchPage />}
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
-      {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
-      <LegacyEndTurnReview />
+      {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
+      {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
+      {/* The faction goal's confirm and a turn that will not finish are plates, never the desktop dialogs. */}
+      {!readOnly && <GoalPlate />}
+      <TurnFailurePlate />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>

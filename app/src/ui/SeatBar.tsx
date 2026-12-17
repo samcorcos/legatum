@@ -10,6 +10,7 @@ import { nextStep, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
 import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
+import { seatRows } from '../onlineSeats';
 import { feel, useCombatFx } from '../feel';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
 import { useCelebration } from '../celebrate/MomentLane';
@@ -420,35 +421,26 @@ export function OnlineSeats() {
   const releaseSeat = useGame((s) => s.releaseOnlineSeat);
   const removePlayer = useGame((s) => s.removeOnlinePlayer);
   const conn = net.conn;
-  const mySeat = net.mySeat;
-  const rows = net.seats.map((st) => {
-    const p = view?.players.find((x) => x.id === st.player);
-    return { seat: st.seat, st, p };
-  });
   return (
     <div className="seats">
-      {rows.map(({ seat, st, p }) => {
-        const me = seat === mySeat;
-        const isReady = me ? ready : !!st?.ready;
-        const connected = me ? conn === 'open' : !!st?.connected;
-        const count = me ? orders.length : (st?.orders ?? 0);
+      {seatRows(net, view ?? null, !!ready, orders.length).map((row) => {
+        const { seat, me, connected } = row;
+        const st = net.seats.find((x) => x.seat === seat)!;
         return (
-          <div key={seat} data-testid={`online-seat-${seat}`} className={`seat ${me ? 'on' : ''} ${isReady ? 'ready' : ''}`} style={{ ['--pc' as string]: playerInk(st?.player ?? seat) }}>
-            {p && <CrestMedallion faction={p.faction} color={playerColor(st?.player ?? seat)} size={36} />}
-            <span className="seat-name">
-              {me ? 'You' : st?.name ?? p?.name ?? 'Player'}
-            </span>
+          <div key={seat} data-testid={`online-seat-${seat}`} className={`seat ${me ? 'on' : ''} ${row.ready ? 'ready' : ''}`} style={{ ['--pc' as string]: playerInk(st.player ?? seat) }}>
+            {row.faction && <CrestMedallion faction={row.faction} color={playerColor(st.player ?? seat)} size={36} />}
+            <span className="seat-name">{row.name}</span>
             <span className="seat-meta">
               <span className={`conn-dot ${connected ? 'on' : ''}`} />
-              {connected ? (me ? st?.name ?? p?.name : 'online') : me ? (conn === 'reconnecting' ? 'reconnecting…' : 'offline') : st.reserved === false ? 'open' : 'not connected'}
+              {row.conn}
               {' · '}
-              {count} order{count === 1 ? '' : 's'}
+              {row.orders} order{row.orders === 1 ? '' : 's'}
             </span>
-            <span className={`seat-ready ${isReady ? 'on' : ''}${!me && !connected && p?.alive !== false ? (st?.stand_in ? ' away stand-in' : ' away') : ''}`}>{p?.alive === false ? 'Observing' : !me && !connected ? (st?.stand_in ? 'Away · AI plays' : 'Away') : isReady ? <><Icon name="ui-check" size={12} className="ui-mark" /> Ready</> : 'Planning'}</span>
-            {net.status.is_local && !me && !connected && st.reserved !== false && (
+            <span className={`seat-ready ${row.ready ? 'on' : ''}${row.status.startsWith('Away') ? (st.stand_in ? ' away stand-in' : ' away') : ''}`}>{row.status === 'Ready' ? <><Icon name="ui-check" size={12} className="ui-mark" /> Ready</> : row.status}</span>
+            {row.canOpen && (
               <OpenSeatButton name={st.name} disabled={conn !== 'open'} onOpen={() => releaseSeat(seat)} />
             )}
-            {net.status.is_local && !me && (connected || st.reserved === false) && (
+            {row.canRemove && (
               <RemoveSeatButton name={st.name} disabled={conn !== 'open'} onRemove={() => removePlayer(seat)} />
             )}
           </div>

@@ -6,8 +6,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 import { itemName } from '../data';
 import { Minimap } from '../map/Minimap';
-import { currentCampaign, useGame } from '../store';
-import { confirmEndTurn } from '../turnReady';
+import { useGame } from '../store';
 import type { AircraftView, CityView, PlayerView, UnitView } from '../types';
 import type { ForecastAim } from '../map/forecastAim';
 import { useAdvisor } from '../ui/advisorModel';
@@ -15,32 +14,22 @@ import { AirWing } from '../ui/AirWing';
 import { ForecastCard } from '../ui/ForecastCard';
 import { Icon } from '../ui/index';
 import { CityPanel } from '../ui/CityPanel';
-import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
-import { AccountDialog } from '../ui/AccountDialog';
-import { EarlierTurnDialog } from '../ui/EarlierTurnDialog';
-import { GoalActionRow } from '../ui/GoalActions';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { notePhoneNext } from '../ui/PhoneNextBuild';
 import { PingControl } from '../ui/PingControl';
-import { OnlineSeats } from '../ui/SeatBar';
 import { UnitPanel } from '../ui/UnitPanel';
 
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
 export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
 export { openGuide } from '../ui/guideState';
+/** A turn that will not finish: the desktop dialog's save path (the game file and its history), shared, not copied. */
+export { saveAndReport } from '../ui/TurnFailureDialog';
 /** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
 export { Cinematic } from '../celebrate/Cinematic';
 export { useCelebration };
-
-/** The dialogs a menu row still opens: Account and Load an earlier turn (Settings is a page: pages/SettingsPage.tsx). */
-export function LegacyMenuDialog({ which, onClose }: { which: 'account' | 'earlier'; onClose: () => void }) {
-  const turn = useGame((s) => s.views?.[s.seat]?.turn);
-  if (which === 'account') return <AccountDialog onClose={onClose} />;
-  return turn === undefined ? null : <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={onClose} />;
-}
 
 /** Faction readouts that used to sit in the top bar (Egypt's tomb, Switzerland's reserve), as small plaques on the supply rail. */
 export function LegacyReadouts({ view }: { view: PlayerView }) {
@@ -64,16 +53,9 @@ export function useStoryHolds(): boolean {
   return holding || heldMoment(active);
 }
 
-/** The review that asks before a turn ends without an away player (online). */
-export function LegacyEndTurnReview() {
-  return <EndTurnConfirmation onConfirm={confirmEndTurn} />;
-}
-
-/** Rows This turn still borrows from the older panels: a faction goal's action, campaigns, and the online seats
- * (the race and diplomacy increment gives the goal its own row). */
+/** Campaign rows This turn still borrows from the older panels (the combat leftovers lane gives them their own rows). */
 export function LegacyTurnExtras({ view }: { view: PlayerView }) {
-  const remote = useGame((s) => s.client?.kind === 'remote' && !!s.net);
-  return <div className="m-legacy-extras"><GoalActionRow /><CampaignRows view={view} />{remote && <OnlineSeats />}</div>;
+  return <div className="m-legacy-extras"><CampaignRows view={view} /></div>;
 }
 
 /** The older full unit card, now only for a campaign member's army and Call off (the unit page's Campaign row opens it). */

@@ -60,15 +60,6 @@
 :root:root:root .game.mobile-game:has(.m-shell:not([data-bottom='command'])) .advisor-card:is([data-advisor-id='report'], [data-advisor-control='turn']) { display: none; }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { font-size: 9px; overflow: hidden; }
 
-/* Confirm prompts (faction goal, war): the portrait is small and beside the heading, so the question and its rows
-   get the dialog's full width (a later increment gives prompts their own phone sheet). */
-.mobile-game .war-prompt-grid { display: block; }
-.mobile-game .war-prompt-hero { --pw: 52px; --ph: 65px; float: right; margin: 0 0 6px 10px; padding: 0; gap: 4px; }
-.mobile-game .war-prompt-hero.pair { --pw: 40px; --ph: 50px; }
-.mobile-game .war-prompt-portraits { gap: 6px; }
-.mobile-game .war-prompt-main :is(table, ul, ol, .war-prompt-for-you) { clear: both; }
-.mobile-game .goal-rows :is(th, td) { overflow-wrap: anywhere; }
-
 /* Moment cards (the story lane starts where the supply rail does): the rail steps aside while a card is up. */
 .mobile-game:has(.moment-lane .moment-card) .m-rail { display: none; }
 /* The open lens sheet takes the right edge: the world map button waits behind it. */

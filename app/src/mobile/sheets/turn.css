@@ -1,0 +1,42 @@
+/* This turn's added rows and plates (sheets/TurnExtras.tsx, ThisTurnSheet.tsx's end-turn line, GoalPlate.tsx,
+   TurnFailurePlate.tsx). tokens.css colours only; no width media queries. */
+
+/* The goal row: the VP it scores in the line, muted beside the bold action. */
+.m-row-vp { color: var(--good); font-weight: 600; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.m-rows:empty { display: none; }
+
+/* A seat: the portrait, the name in bold and its status; Ready in good, Away in the accent. */
+.m-seat .m-portrait { width: 40px; height: 40px; }
+.m-seat-status { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-2); font-weight: 600; }
+.m-seat-status.ready { color: var(--good); }
+.m-seat-status.away { color: var(--accent); }
+:root .m-row .m-seat-act { flex: none; min-height: 44px; padding: 0 2px; font-size: 13.5px; white-space: nowrap; }
+.m-seat-act.armed { text-decoration-thickness: 2px; }
+
+/* Why the end-turn button asks a second tap (a player is away, or the host is reconnecting): one line over the foot. */
+.m-foot-why { flex: 1 1 100%; margin: 0 0 2px; font-size: 13px; line-height: 1.35; color: var(--accent); font-weight: 600; }
+/* The armed filled button keeps its fill and takes the accent, as the armed quiet one does. */
+.m-btn.pri.armed { background: var(--accent); border-color: var(--accent); color: var(--spend-ink); box-shadow: none; }
+
+/* The goal plate: the goal's icon in the kicker, then a short row per city it touches. */
+.m-goal-kick { display: inline-flex; align-items: center; gap: 5px; }
+.m-goal-cities { list-style: none; margin: 2px 0 6px; padding: 0; border-top: 1px solid var(--rule); max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+.m-goal-cities li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 30px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 13.5px; line-height: 1.3; }
+.m-goal-cities li b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.m-goal-cities li span { text-align: right; color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
+.m-goal-cities li.cost span { color: var(--bad); }
+.m-goal-cities li.gain span { color: var(--good); }
+:root .m-plate .m-plate-go:disabled { background: var(--panel-3); border-color: var(--rule-2); color: var(--ink-2); cursor: default; }
+/* Long action names ("Kindle the New Fire") wrap inside the button rather than push Not now off the line. */
+:root .m-plate.goal .m-plate-go { min-width: 0; flex: 0 1 auto; height: auto; padding: 8px 20px; line-height: 1.1; text-align: center; }
+:root .m-plate.goal .m-plate-link { flex: none; }
+
+/* The turn-failure plate: × at the top right of the screen, over the painting. */
+:root .m-plate .m-plate-x { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); right: 8px; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--ink); background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; cursor: pointer; z-index: 1; }
+.m-plate.failure .m-plate-lines.one:empty { display: none; }
+
+/* Who is away, on the supply rail: a plaque with a hollow dot (not connected); a tap opens This turn's seat rows. */
+:root .m-extras .m-away.stat { min-height: 32px; height: 32px; color: var(--accent); cursor: pointer; }
+.m-away::before { content: ''; position: absolute; inset: -6px 0; }
+.m-away-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--accent); }
