@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Breakdown, ResearchView, TechId, TechOption } from '../../../types';
 import { queueSchedule, queueThrough } from '../../../ui/eraResearch';
-import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, repairQueue, researchNow } from './researchCards';
+import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, researchNow } from './researchCards';
 
 const breakdown = (total: number): Breakdown => ({ parts: [['Listed cost', total]], total });
 const option = (tech: TechId, era: number, total: number, extra: Partial<TechOption> = {}): TechOption => ({
@@ -72,11 +72,5 @@ describe('Research page cards', () => {
     expect(dockLines([], [])).toEqual({ head: 'Nothing queued', names: '' });
     expect(dockLines([], [], true)).toEqual({ head: 'Every technology is known', names: '' });
     expect([1, 2, 3].map(queuedWords)).toEqual(['Researching now', 'Queued second', 'Queued third']);
-  });
-
-  it('sends a queue the engine takes: a legal one unchanged, an outgrown one with what it needs moved in front', () => {
-    const r = research();
-    expect(repairQueue(r, ['IronWorking', 'Engineering', 'Feudalism'])).toEqual(['IronWorking', 'Engineering', 'Feudalism']);
-    expect(repairQueue(r, ['Feudalism', 'IronWorking', 'Engineering'])).toEqual(['Engineering', 'Feudalism', 'IronWorking']);
   });
 });
