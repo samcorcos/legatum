@@ -21,7 +21,7 @@ describe('a card ready to pay', () => {
   it('names the card, the price, what paying costs and that waiting costs more, and rings its Pay button', () => {
     const t = tip(ageView())!;
     expect(t.id).toBe('tip:card:3');
-    expect(t.title).toBe('+1 VP available');
+    expect(t.title).toBe('+1\u00a0VP available');
     expect(t.why).toBe('You can pay the Tribute now: 450 Gold, for 1 VP kept for good. It leaves you 18 Gold.');
     expect(t.detail).toBe('Every rival sees what you paid. Wait for the next Age and it costs 600 Gold.');
     expect(t.steps).toEqual([{ instruction: 'Click Pay on the Medieval Age card in the Victory race.', target: { kind: 'control', name: 'ageCardPay', value: '3' } }]);
@@ -222,7 +222,7 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
   it('says the VP, the cost and that it can wait, and rings the act', () => {
     const t = tip(scorched())!;
     expect(t.id).toBe('tip:goal:ScorchedEarth');
-    expect(t.title).toBe('+2 VP available');
+    expect(t.title).toBe('+2\u00a0VP available');
     expect(t.why).toBe('You can enact Scorched Earth for 2 VP, kept for good. It destroys all 23 of your tile improvements.');
     expect(t.detail).toBe('You can wait: it stays ready.');
     expect(t.steps).toEqual([{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'goalAction' } }]);
@@ -290,7 +290,7 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     view.actions = { ...view.actions, swarm: { population: 6, spare: 6, blocker: null, cities: [] } };
     const t = tip(view)!;
     expect(t.id).toBe('tip:goal:Swarm');
-    expect(t.title).toBe('+2 VP available');
+    expect(t.title).toBe('+2\u00a0VP available');
     expect(t.why).toMatch(/^You can kindle the New Fire for 2 VP, kept for good\. You give up \d+ population in all, from your biggest cities first\.$/);
     expect(t.steps[0]).toEqual({ instruction: 'Click Kindle the New Fire, then confirm.', target: { kind: 'control', name: 'goalAction' } });
   });

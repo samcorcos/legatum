@@ -95,7 +95,9 @@ export function pointsAvailable(view: PlayerView, orders: readonly Order[] = [],
 }
 
 /** "+2 VP available": the chip's words. */
-export const availableWords = (vp: number): string => `+${vp} VP available`;
+export const availableWords = (vp: number): string => `${vpWords(vp)} available`;
+/** "+2 VP", the number and its unit kept together on one line (a non-breaking space). */
+export const vpWords = (vp: number): string => `+${vp}\u00a0VP`;
 
 /** "pay the Tribute (1 VP) and enact Scorched Earth (2 VP)": each source and its worth, mid-sentence. */
 export function sourceList(points: PointsAvailable): string {

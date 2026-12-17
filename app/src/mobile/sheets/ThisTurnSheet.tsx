@@ -19,7 +19,7 @@ import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useTwoTap } from '../kit/useTwoTap';
 import { openPoints } from '../legacy';
-import { availableWords, pointsAvailable, sourceList } from '../../pointsAvailable';
+import { availableWords, pointsAvailable, vpWords } from '../../pointsAvailable';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
@@ -116,11 +116,20 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, []);
-  // The reason line grows the foot when the end button arms with a player away: keep the away seat's row in view.
-  const whyShown = (armed || review) && away.length > 0 && !ready && !!view && !view.finished;
+  // VP you could still score this turn (pointsAvailable.ts): an Age card to pay is a row below, a faction act its goal
+  // row, and an armed end button says it in ink, one line under the away line (an opportunity, not a problem).
+  const points = view && !view.finished && !isSeatEliminated(view, spectator) ? pointsAvailable(view, orders[seat] ?? [], errors[seat] ?? []) : null;
+  const pointsWhy = points && points.vp > 0
+    ? `${vpWords(points.vp)} waiting: ${points.sources.map((p) => `${p.title.charAt(0).toLowerCase()}${p.title.slice(1)}`).join(' and ')}.` : null;
+  // The reason lines grow the foot when the end button arms: keep the row they are about in view (the away seat, else
+  // the Age card's row, else the faction act's goal row or decision row).
+  const whyShown = (armed || review) && !ready && !!view && !view.finished && (away.length > 0 || !!pointsWhy);
   useLayoutEffect(() => {
     if (!whyShown) return;
-    sheet.current?.querySelector('[data-seats] [data-away]')?.scrollIntoView({ block: 'nearest' });
+    const el = sheet.current;
+    const target = away.length ? el?.querySelector('[data-seats] [data-away]')
+      : el?.querySelector('[data-testid="points-row"]') ?? el?.querySelector('[data-testid="goal-row"]') ?? el?.querySelector('[data-goal-decision]');
+    target?.scrollIntoView({ block: 'nearest' });
   }, [whyShown]);
   if (!view || !ctx) return null;
 
@@ -131,9 +140,6 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Listed in the order Next visits them (class by class, then nearest first), so the first row is where Next goes.
   const decisions = eliminated || view.finished ? [] : queueOrder(pendingDecisions(view, seatOrders, errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report: latest, goalDecisionSeen, selection }), view);
   const rows = decisionRows(view, decisions, alarms);
-  // VP you could still score this turn (pointsAvailable.ts): an Age card to pay is a row here (a faction act has its own
-  // goal row), and a Ready that asks first because of it says so over the foot.
-  const points = eliminated || view.finished ? null : pointsAvailable(view, seatOrders, errors[seat] ?? []);
   const card = points?.sources.find((p) => p.kind === 'age') ?? null;
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
@@ -200,8 +206,10 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
       onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
-  const pointsWhy = points && points.vp > 0 ? `${availableWords(points.vp)}: you can ${sourceList(points)}.` : null;
-  const why = hot && !view.finished && !eliminated && !ready ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : [away.length ? awayLine(away, 'turn') : null, pointsWhy].filter(Boolean).join(' ') || null) : null;
+  // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP waiting) in ink.
+  const asking = hot && !view.finished && !eliminated && !ready;
+  const why = asking ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;
+  const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
     ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
@@ -292,7 +300,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         {everyone && !godView && <button type="button" className="m-link m-more" onClick={() => setEveryone(false)}>Only your team's news</button>}
       </div>}
 
-      {foot && <footer className="m-sheet-foot">{why && <p className="m-foot-why" role="status" data-testid="end-turn-why">{why}</p>}{foot}</footer>}
+      {foot && <footer className="m-sheet-foot">{why && <p className="m-foot-why" role="status" data-testid="end-turn-why">{why}</p>}{whyVp && <p className="m-foot-why m-why-ink" role="status" data-testid="end-turn-why-vp">{whyVp}</p>}{foot}</footer>}
     </section>
   </>;
 }

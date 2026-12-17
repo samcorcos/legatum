@@ -6,6 +6,7 @@ import { test, expect } from './fixtures';
 import { listedGameName } from './listedName';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
+import { withWorldAges } from '../src/test/vpV2Fixture';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
 const SHOTS = process.env.LEGATUM_SHOTS;
@@ -26,6 +27,13 @@ async function startGame(page: Page, people?: string) {
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
   await expect.poll(async () => (await state(page)).turn).toBe(1);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+}
+
+/** Stage a ready Age card (the Tribute, 1 VP) on the live view, render only; returns the view it replaced. */
+async function stageVp(page: Page) {
+  const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]!); });
+  await page.evaluate((v) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, withWorldAges(base));
+  return base;
 }
 
 /** The control at a point is the one we mean to tap (nothing covers it). */
@@ -105,6 +113,28 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await go.tap();
     await expect.poll(async () => (await state(page)).turn, { timeout: 60_000 }).toBe(1);
     await expect(pageEl).toHaveCount(0);
+  });
+
+  test('VP waiting is a row, and an armed end button says so in ink with the row kept in view', async ({ page }) => {
+    test.setTimeout(120_000);
+    await startGame(page);
+    await stageVp(page);
+    await page.locator('.m-turn').tap();
+    const sheet = page.getByTestId('this-turn-sheet');
+    const row = sheet.getByTestId('points-row');
+    await expect(row).toContainText('+1 VP available');
+    await expect(row).toContainText('Pay the Tribute');
+    const anyway = sheet.getByTestId('phone-end-anyway');
+    await anyway.tap();
+    await expect(anyway).toHaveText('Tap again to end turn');
+    const vp = sheet.getByTestId('end-turn-why-vp');
+    await expect(vp).toHaveText('+1 VP waiting: pay the Tribute.');
+    // An opportunity, not a problem: ink, and no accent line beside it when nobody is away.
+    expect(await vp.evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--ink)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
+    await expect(sheet.getByTestId('end-turn-why')).toHaveCount(0);
+    // The foot grew: the row it is about is still in view above it.
+    await expect.poll(async () => { const r = (await row.boundingBox())!, f = (await vp.boundingBox())!; return r.y >= 0 && r.y + r.height <= f.y + 1; }).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/vp-waiting-${size.width}.png` });
   });
 
   test('the faction goal is a This turn row, and its confirm is a plate with one filled button', async ({ page }) => {
@@ -289,6 +319,17 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     await expect(host.getByTestId('away-banner')).toHaveCount(0);
     expect((await plaque.boundingBox())!.x + (await plaque.boundingBox())!.width).toBeLessThanOrEqual(size.width);
     if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-plaque-${size.width}.png` });
+    // One rail: beside a faction readout (Egypt's Tomb while the work is on), the plaque never overlaps it or the edge.
+    const before = await host.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); const v = s.views![s.seat]!;
+      s.set({ views: s.views!.map((x, i) => (i === s.seat ? { ...x, actions: { ...x.actions, tomb: { working: true, turns: 3, target: 15 } } } as typeof x : x)) });
+      return v; });
+    const tomb = host.getByTestId('tomb-readout');
+    await expect(tomb).toBeVisible();
+    const [a, b] = [(await tomb.boundingBox())!, (await plaque.boundingBox())!];
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+    expect(Math.max(a.x + a.width, b.x + b.width)).toBeLessThanOrEqual(size.width);
+    if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-rail-${size.width}.png` });
+    await host.evaluate((v) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, before);
     await uncovered(plaque);
     await plaque.tap();
     await expect(sheet).toBeVisible();
@@ -315,6 +356,22 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-away-${size.width}.png` });
     await host.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+
+    // A player away and VP waiting: two reasons, one line each (the problem in the accent, the opportunity in ink).
+    const unstaged = await stageVp(host);
+    await host.locator('.m-turn').tap();
+    await anyway.tap();
+    await expect(anyway).toHaveText('Tap again to be ready');
+    const awayWhy = sheet.getByTestId('end-turn-why'), vpWhy = sheet.getByTestId('end-turn-why-vp');
+    await expect(awayWhy).toContainText('Alice is not connected');
+    await expect(awayWhy).not.toContainText('VP');
+    await expect(vpWhy).toHaveText('+1 VP waiting: pay the Tribute.');
+    expect((await awayWhy.boundingBox())!.y + (await awayWhy.boundingBox())!.height).toBeLessThanOrEqual((await vpWhy.boundingBox())!.y + 1);
+    expect(await awayWhy.evaluate((el) => getComputedStyle(el).color)).not.toBe(await vpWhy.evaluate((el) => getComputedStyle(el).color));
+    if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-away-vp-${size.width}.png` });
+    await host.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await host.evaluate((v) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) }); }, unstaged);
 
     // Ready on the plaque, with nothing left to decide, opens This turn already armed with the reason: no dialog.
     await clearDecisions(host);
