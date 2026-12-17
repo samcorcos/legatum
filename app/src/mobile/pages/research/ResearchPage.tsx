@@ -133,7 +133,7 @@ function Page({ view }: { view: PlayerView }) {
     const known = c.state === 'known';
     // The headline unlock: a unit, building or wonder by name; a rule in its card wording.
     const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : `unlocks ${entries[0].label}`) : null;
-    const line = c.order !== null ? (c.arrival ? arrivalText(c.arrival, lastTurn, { capital: true }) : 'No Science yet') : head ?? '';
+    const line = c.order !== null ? (c.arrival ? arrivalText(c.arrival, lastTurn) : 'No Science yet') : head ?? '';
     const needs = c.needs.length ? c.needs : [];
     return <div key={c.tech} className={`m-tc ${c.state}${isOpen ? ' open' : ''}`} data-tech={c.tech} data-state={c.state}>
       <button type="button" className="m-tc-hd" data-enter-activates aria-expanded={isOpen}

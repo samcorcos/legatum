@@ -79,7 +79,7 @@ export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot
   if (!queue.length) return { head: complete ? 'Every technology is known' : 'Nothing queued', names: '' };
   const last = schedule[queue.length - 1]?.arrivalTurn;
   // A turn after the last one is never named (legatum-ui, issue 2133).
-  return { head: `${queue.length} queued${!last ? '' : last > lastTurn ? ' · until after the game ends' : ` · until turn ${last}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
+  return { head: `${queue.length} queued${!last ? '' : last > lastTurn ? ' · after the game ends' : ` · until turn ${last}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
 }
 
 /** The ordinal a queued card's open view says (`Queued second`). */
