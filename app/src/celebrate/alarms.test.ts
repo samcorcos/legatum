@@ -459,13 +459,13 @@ describe('phoneAlarmFacts', () => {
     expect(desk.filter((t) => /retake/i.test(t))).toHaveLength(1);
     // Without a VP line, what to do stays.
     const plain = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }], city, city)[0];
-    expect(texts(city, plain)).toEqual([plain.line.text, 'Retake it to restore its yields and territory.']);
+    expect(texts(city, plain)).toEqual([plain.line.text, 'Retake it to win back its territory and yields.']);
     // A faction goal that stood there may be gone with it, so its VP line promises nothing back: the plain line stays.
     const goal = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'FactionGoalLost', player: 1, faction: 'Switzerland', vp: 2 } as Event], city, city)
       .find((a) => a.kind === 'cityLost')!;
     expect(goal.vpLost).not.toMatch(/retake/i);
     expect(goal.vpRetake).toBe(false);
-    expect(phoneAlarmFacts(city, goal).map((f) => f.text)).toContain('Retake it to restore its yields and territory.');
+    expect(phoneAlarmFacts(city, goal).map((f) => f.text)).toContain('Retake it to win back its territory and yields.');
   });
 
   it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {
