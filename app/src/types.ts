@@ -89,6 +89,21 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
+  /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
+  shares?: AssaultShare[];
+}
+/** One attack's part in a city assault: what it takes off the Walls, the city's health and the defenders behind them. */
+export interface AssaultShare {
+  unit: number;
+  kind: UnitKind;
+  /** An air strike from a hangar. */
+  air?: boolean;
+  ranged: boolean;
+  walls: number;
+  city_hp: number;
+  defenders?: number;
+  /** The city's Air Defence stops this strike: it deals nothing. */
+  intercepted?: boolean;
 }
 export type CombinedAttackKind = 'Air' | 'Ranged' | 'Melee';
 export interface CombinedAttackInput {

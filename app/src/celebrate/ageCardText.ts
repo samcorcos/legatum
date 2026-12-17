@@ -27,7 +27,7 @@ export function priceLabel(price: AgePrice): string {
 export const cardTitle = (text: string): string => (text.split(':')[0] ?? '').trim();
 /** The card's rule as one sentence, without its name: "Pay 320 Gold." */
 export const cardRule = (text: string): string => (text.includes(':') ? sentence(upperFirst(text.slice(text.indexOf(':') + 1).trim())) : sentence(text));
-/** A card's name with its article, for a sentence: "the Tribute", "Emigration", "Humble the mighty". */
+/** A card's name with its article, for a sentence: "the Tribute", "the Emigration", "Humble the mighty". */
 export const theCard = (name: string): string => (/^(Humble the mighty|Breach)$/i.test(name) ? name : `the ${name}`);
 /** Cards that score by themselves at turn end (captures); every other card is paid with an order. */
 export const scoresByItself = (kind: AgeCardKind | undefined): boolean => kind === 'Breach' || kind === 'HumbleTheMighty';

@@ -139,7 +139,7 @@ test('opening', async ({ page }) => {
     await endTurn(page, turn);
     for (let i = 0; i < 2; i++) {
       await page.waitForTimeout(1500);
-      if (await page.locator('.moment-card').count()) { await page.waitForTimeout(1500); await page.keyboard.press('Escape'); }
+      if (await page.locator('.moment-card:not(.losses-card)').count()) { await page.waitForTimeout(1500); await page.keyboard.press('Escape'); }
     }
     const closeReport = page.getByRole('button', { name: 'Close report', exact: true });
     if (await closeReport.isVisible()) await closeReport.click();

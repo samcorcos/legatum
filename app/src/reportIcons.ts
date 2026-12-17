@@ -7,7 +7,7 @@ import type { Faction, Event } from './types';
 import type { EventCategory } from './format';
 
 export const CATEGORY_ICON: Record<EventCategory, string> = {
-  attack: 'ui-siege', diplomacy: 'treaty-offer', victory: 'vp', discoveries: 'ruin', combat: 'unit-spearman', cities: 'city',
+  losses: 'ui-alert', attack: 'ui-siege', diplomacy: 'treaty-offer', victory: 'vp', discoveries: 'ruin', combat: 'unit-spearman', cities: 'city',
   science: 'yield-science', economy: 'yield-gold', movement: 'mark-move', orders: 'mark-skip',
 };
 

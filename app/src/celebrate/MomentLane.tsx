@@ -28,6 +28,8 @@ import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
+import { LossesCard } from './LossesCard';
+import { FightStrip, useStoryWaits } from './FightStrip';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
 
@@ -71,6 +73,9 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const reopenedEra = useGame((s) => s.eraReopen);
   const reopenSeq = useGame((s) => s.unlockReopenSeq);
   const dialogOpen = useDialogOpen();
+  // Your fights play first (#2097 Part 2): the turn's story waits for the engagement queue, as the Losses card does, so
+  // no card covers the map's central frame while a fight plays there. A card reopened from the report is asked for.
+  const fightsFirst = useStoryWaits() && !reopened && !reopenedEra;
   // Read once when the turn's report arrives: marking the film seen as it starts must not reshuffle the cards playing.
   const me = view?.me;
   const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(currentCampaign(), me), [report, me, reduced]);
@@ -98,13 +103,13 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const [play, setPlay] = useState<{ report: TurnReport | null; seat: number; client: typeof client; index: number; started: number; released: boolean } | null>(null);
   useEffect(() => {
     // A reopened card is asked for, so it never holds the report back.
-    if (!alarmUp) setPlay({ report, seat, client, index: 0, started: performance.now(), released: !!useGame.getState().unlockReopen || !!useGame.getState().eraReopen });
-  }, [report, seat, client, alarmUp, reopenSeq]);
+    if (!alarmUp && !fightsFirst) setPlay({ report, seat, client, index: 0, started: performance.now(), released: !!useGame.getState().unlockReopen || !!useGame.getState().eraReopen });
+  }, [report, seat, client, alarmUp, reopenSeq, fightsFirst]);
   const playRef = useRef(play);
   playRef.current = play;
   const shownCount = useRef(0);
   shownCount.current = batch.shown.length;
-  const current = !alarmUp && play?.report === report && play?.seat === seat && play?.client === client;
+  const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
   const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && effectiveResearchQueue(s.orders[s.seat] ?? [], v.research).length > 0; });
   const planned = current ? batch.shown[play.index] ?? null : null;
@@ -212,7 +217,8 @@ export function CounterDelta({ counter }: { counter: Counter }) {
   return <span key={active!.id} className={`celebrate-delta ${amount < 0 ? 'cost' : ''} ${reduced ? 'reduced' : ''}`} data-celebrate-delta={counter}>{amount > 0 ? '+' : '−'}{Math.abs(amount)}</span>;
 }
 
-/** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. */
+/** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
+ * shell on, the Losses card is a one-line notice. */
 export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
@@ -282,6 +288,8 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
       </article></MomentCardFilm>}
+      <FightStrip phone={!!phone} />
+      <LossesCard phone={!!phone} />
       {collapsed > 0 && !plate && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>

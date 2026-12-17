@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { useGame } from '../store';
-import { pendingDecisions, queueOrder, reviewDecision } from '../turnFlow';
+import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
 import { closeTips } from './Tip';
 import { Icon } from './bits';
@@ -11,6 +11,32 @@ import { openPoints } from './ageCard/openPoints';
 import './EndTurnConfirmation.css';
 
 export { phoneDecisionLabel } from '../decisionLabel';
+
+/**
+ * Primary button label for the end-turn dialog (pillar 9): names the decision the button opens rather than
+ * letting unhandled kinds fall through to research.
+ */
+export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, away: readonly Pick<AwayPlayer, 'name'>[]): string {
+  if (!first) {
+    const who = namesList(away.map((a) => a.name));
+    return away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning';
+  }
+  switch (first.kind) {
+    case 'diplomacy': return 'Respond to the offer';
+    case 'siege': return 'Go to the city';
+    case 'goal': return first.act ?? first.title;
+    case 'freeTechs': return first.label;
+    case 'promotion': {
+      const unit = (first.label.split(':')[0] ?? '').replace(/^Promote\s+/, '').trim();
+      return unit ? `Promote the ${unit}` : 'Promote the unit';
+    }
+    case 'treasury': return 'Fix the treasury';
+    case 'unit': return `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders`;
+    case 'air': return 'Review the aircraft';
+    case 'city': return 'Choose production';
+    case 'research': return 'Choose research';
+  }
+}
 
 export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const phone = usePhoneLayout();
@@ -56,8 +82,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const who = namesList(away.map((a) => a.name));
   const claim = !first ? points.sources[0] ?? null : null;
   // Name the decision the primary button opens (pillar 9), not just "the first one".
-  const go = claim ? claim.title : !first ? (away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning') : first.kind === 'diplomacy' ? 'Respond to the offer' : first.kind === 'siege' ? 'Go to the city' : first.kind === 'treasury' ? 'Fix the treasury' : first.kind === 'air' ? 'Review the aircraft'
-    : first.kind === 'unit' ? `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders` : first.kind === 'city' ? 'Choose production' : 'Choose research';
+  const go = claim ? claim.title : endTurnPrimaryLabel(first, away);
   return <dialog ref={dialog} className={`modal end-turn-confirmation${phone ? ' phone-bottom-sheet' : ''}`} aria-labelledby={title} aria-describedby={away.length || pending.length ? description : pointsLine}
     onCancel={(e) => { e.preventDefault(); close(); }}>
     <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title={phone ? undefined : 'Keep planning (Esc)'}><Icon name="ui-cross" size={phone ? 18 : 14} /></button>
