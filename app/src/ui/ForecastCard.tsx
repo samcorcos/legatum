@@ -80,7 +80,8 @@ export function forecastHeadline(p: {
   const theirs = walls > 0 ? `${target} loses ${walls} Walls${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
   const pooledTake = [walls > 0 ? `${walls} Walls` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
   const detail = p.pooled && pooledTake
-    ? `Your attacks take ${pooledTake}${p.youLose > 0 ? `; you lose ${p.youLose} health` : ''}.`
+    // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
+    ? `Your attacks take ${pooledTake}.`
     : walls > 0
     ? p.youLose > theyTotal
       ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
@@ -338,6 +339,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
               : null
             : `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack. ${combinedMe.damage_to_attacker >= fullCounter ? `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health to it.` : `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health, not ${fullCounter}.`}`
     : attackers === 1 ? null
+      // None of the counterattack reaches you: no line, or "you lose 0 health" reads against a headline loss from city fire (#2114 review).
+      : sharedCounter === 0 ? null
       : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
         ? 'Until your share is known, this card shows this attack alone.'
         : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
@@ -390,9 +393,9 @@ function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerView) {
 function AssaultBlock({ m, view, unit }: { m: ReturnType<typeof forecastModel>; view: PlayerView; unit: UnitView }) {
   const t = assaultText(m, view);
   if (!t) return null;
-  const shares = assaultShareLines(m.assault!, (x) => shareLabel(view, x, unit.id, m.city!.pos));
-  // A short window (the 1000x600 laptop) folds the list away: the card must fit (#2114 review).
-  const short = !!globalThis.matchMedia?.('(max-height: 700px)').matches;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
+  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id);
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
@@ -402,10 +405,10 @@ function AssaultBlock({ m, view, unit }: { m: ReturnType<typeof forecastModel>; 
           <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.key === 'city' ? 'carry' : undefined} data-testid={r.key === 'city' ? 'forecast-assault-carried' : undefined}> {r.note}</em> : null}</span>
         </div>
       ))}
-      {shares.length > 0 && <details className="forecast-assault-shares" data-testid="forecast-assault-shares" open={!short}>
-        <summary className="forecast-assault-name">Each attack</summary>
-        <ul>{shares.map((line, i) => <li key={i}>{line}</li>)}</ul>
-      </details>}
+      {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
+        <span className="forecast-assault-name">Each attack</span>
+        <ul>{shares.map((line, i) => <li key={i} className={line.startsWith('Not needed') ? 'idle' : undefined}>{line}</li>)}</ul>
+      </div>}
       <div className={`forecast-assault-capture ${t.captureTone}`} data-testid="forecast-assault-capture">{t.capture}</div>
     </div>
   );

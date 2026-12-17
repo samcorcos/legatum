@@ -464,7 +464,7 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   const both = forecastModel(f, false, view, attacker, target, [], pooled);
   expect(both.wallsLoss).toBe(32);
   // The headline is the whole assault, not this attack alone (#2114 review).
-  expect(both.headline.detail).toBe('Your attacks take 32 Walls; you lose 28 health.');
+  expect(both.headline.detail).toBe('Your attacks take 32 Walls.');
   expect(alone.headline.detail).toMatch(/loses 16 Walls/);
 });
 
@@ -492,14 +492,19 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
       { unit: 3, kind: 'Bomber' as const, air: true, ranged: true, walls: 40, city_hp: 0 },
       { unit: 4, kind: 'Bomber' as const, air: true, ranged: true, walls: 0, city_hp: 0, intercepted: true },
     ] };
-  expect(assaultShareLines(a, (x) => x.kind)).toEqual(['Tank: −25 city health', 'Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence']);
+  const L = (x: { kind: string }) => x.kind;
+  const N = (k: string) => k;
+  // Resolution order: air and ranged before melee.
+  expect(assaultShareLines(a, 'Berea', L, N)).toEqual(['Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence', 'Tank: −25 city health']);
   // One attack alone needs no breakdown: the card above is its share.
-  expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, (x) => x.kind)).toEqual([]);
-  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, (x) => x.kind)[0]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');
-  // The unit that walks into a fallen city takes it: never "no damage" (#2114 review).
-  const falls = { ...a, capture_chance: 100, shares: [{ ...a.shares[0], city_hp: 0 }, a.shares[1]] };
-  expect(assaultShareLines(falls, (x) => x.kind)).toEqual(['Tank: takes the city', 'Bomber: −40 Walls']);
-  expect(assaultShareLines({ ...falls, capture_chance: 0 }, (x) => x.kind)[0]).toBe('Tank: no damage');
+  expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, 'Berea', L, N)).toEqual([]);
+  expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, 'Berea', L, N)[1]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');
+  // The unit that walks into a fallen city takes it; attacks that do nothing share one line (#2114 review).
+  const sp = (unit: number) => ({ unit, kind: 'Spearman' as const, ranged: false, walls: 0, city_hp: 0, defenders: 0 });
+  const falls = { ...a, capture_chance: 100, shares: [sp(1), a.shares[1], sp(5), sp(6), { unit: 7, kind: 'Archer' as const, ranged: true, walls: 0, city_hp: 0 }] };
+  expect(assaultShareLines(falls, 'Berea', L, N, 1)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: Archer, 2 Spearmen']);
+  expect(assaultShareLines(falls, 'Berea', L, N, 5)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: this Spearman, Archer, Spearman']);
+  expect(assaultShareLines({ ...falls, capture_chance: 0 }, 'Berea', L, N).at(-1)).toBe('Not needed: Archer, 3 Spearmen');
 });
 
 it('names the direction an attack comes from', () => {
@@ -721,4 +726,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   // A pooled share no smaller than the lone one (the garrison and supporters reply too): no "not N" comparison.
   const more = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: m.fire!.attack + 5 }, partners);
   expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose ${m.fire!.attack + 5} health to it.`);
+  // None of the counterattack reaches this unit: no line, never "you lose 0 health" against a city-fire loss (#2114 review).
+  const none = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: 0 }, partners);
+  expect(none.counterText).toBeNull();
 });

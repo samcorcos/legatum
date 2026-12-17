@@ -12,9 +12,17 @@ import { assaultFixture } from '../src/test/assaultFixture';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const fx = assaultFixture();
+// The largest pooled case (#2114 review): four Spearmen, an Archer and two Bombers on Berea. Aircraft are not map
+// units, so the two Bombers go into the save's hangars as text (the save holds u64 bitsets JSON.parse would round).
+const big = assaultFixture(true);
+const BOMBERS = [900, 901];
+const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
+  .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
+  // The WASM engine boots slowly on a loaded machine.
+  test.setTimeout(120_000);
   await page.addInitScript((game) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({
@@ -22,10 +30,10 @@ test.beforeEach(async ({ page }) => {
       names: ['Explorer'], savedAt: new Date().toISOString(), game,
     }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(fx.fixture));
+  }, info.title.includes('every attack') ? bigSave : coreFixture(fx.fixture));
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
 
@@ -48,7 +56,7 @@ async function hoverAssault(page: Page, c: Case) {
     await page.mouse.move(at.x + 3, at.y + 3);
     await page.mouse.move(at.x, at.y, { steps: 3 });
     return page.getByTestId('forecast-assault').isVisible();
-  }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+  }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
 }
 
 for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const) {
@@ -84,8 +92,38 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       const box = (await card.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
-      expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
       await page.screenshot({ path: path.join(shots, `assault-${kind}-pooled-${width}.png`) });
+    });
+  }
+}
+
+// "Each attack" is always shown (a hover card cannot be clicked), so it must fit with the largest case at both sizes.
+for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spearmen, an Archer and two Bombers', 'all']] as const) {
+  for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+    test(`every attack on Berea fits the card, ${label}, at ${width}x${height}`, async ({ page }) => {
+      const c = big.walled;
+      await page.setViewportSize({ width, height });
+      await page.evaluate(({ c, extra, bombers }) => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const moves = [c.second, ...(extra === 'all' ? c.more : [])].map((unit) => ({ type: 'MoveUnit', unit, to: c.pos }));
+        const strikes = (extra === 'all' ? bombers : bombers.slice(0, 1)).map((plane) => ({ type: 'AirStrike', plane, target: c.pos }));
+        const shot = extra === 'all' ? [{ type: 'RangedAttack', unit: c.archer, target: c.pos }] : [];
+        s.editOrders((o) => [...o, ...moves, ...strikes, ...shot] as typeof o);
+        s.select({ kind: 'unit', id: c.first }, true);
+      }, { c, extra, bombers: BOMBERS });
+      await hoverAssault(page, c);
+      const attacks = extra === 'all' ? 7 : 3;
+      await expect(page.getByTestId('forecast-assault')).toContainText(`${attacks} attacks this turn`);
+      await expect(page.getByTestId('forecast-assault-shares')).toContainText('Each attack');
+      await expect(page.getByTestId('forecast-assault-shares')).toContainText('Bomber');
+      await page.waitForTimeout(200);
+      const card = page.locator('.forecast');
+      const box = (await card.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
+      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}.png`) });
     });
   }
 }
