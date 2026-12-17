@@ -535,7 +535,8 @@ it('shows passive Walls repair status in the walls tooltip', async () => {
   act(() => root.render(<CityPanel city={city} view={view} />));
   const wallsTip = () => container.querySelector('[data-testid="city-walls-bar"]')!.closest<HTMLElement>('.tip-trigger')!;
   act(() => wallsTip().click());
-  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Repair starts in 3 turns.');
+  // Bar first, qualifiers in brackets, under the faction's name for its Walls; two sentences at most (UI review of PR 2118).
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toBe('Alpine Redoubt 60 of 100 (level I, 0 of 5 upgrades). Repair starts in 3 turns.');
 
   Object.assign(city.detail!, { walls_repair_in: 0, walls_repair_blocked: false });
   act(() => root.render(<CityPanel city={city} view={view} />));

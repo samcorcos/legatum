@@ -427,6 +427,16 @@ describe('one decision at a time', () => {
       .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
+  it('a one-time faction act offered at the turn button says to confirm it, as its goal tip does (review of 2107)', async () => {
+    const { view, ctx } = await opening();
+    view.players.find((p) => p.id === view.me)!.faction = 'Russia';
+    view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 22, improvements: 22, strategic_deposits: 0, blocker: null } };
+    const mine = view.standings.find((t) => t.team === view.team)!;
+    mine.vp = mine.target - 2;
+    const s = advisorSuggestion({ ...ctx(), turnLabel: 'Enact Scorched Earth' }, ['welcome', 'report'], []);
+    expect(s).toMatchObject({ id: 'answer:goal:', steps: [{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'turn' } }] });
+  });
+
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
     const { view, city, ctx } = await opening();
     const targetUnit = view.units.find((u) => u.owner === view.me && u.military)!;
