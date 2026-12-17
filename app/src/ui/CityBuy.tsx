@@ -7,44 +7,20 @@ import { useLayoutEffect, useRef } from 'react';
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 import { empireOfPlayer } from '../empires';
-import { freeGold } from '../deals';
 import { revealBelowStickyHead } from './cityPanelScroll';
 import { BreakdownTable, Icon } from './bits';
 import { Amount, Amounts } from './Amounts';
 import { Tip } from './Tip';
 import {
-  PRIOR_PURCHASE_PERCENT, buyBlocker, myCityBuy, priceLines, publicCityBuy, queuedBuy,
+  PRIOR_PURCHASE_PERCENT, buyChoice, buyIsPrimary, myCityBuy, priceLines, publicCityBuy,
   renameSeats, withBuy, withoutBuy,
 } from '../buyCity';
 import './CityBuy.css';
 
 const NO_ORDERS: Order[] = [];
 
-/**
- * What the buy button can do for the viewer now: buy `city` for its current price,
- * or the reason it can't (said once, in place). `free` is the Gold left after this turn's other orders.
- */
-export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[]): { price: number; gold: number; free: number; reason: string | null; queued: boolean; never: boolean } | null {
-  const buy = myCityBuy(view, city.id);
-  if (!buy) return null;
-  const mine = queuedBuy(orders);
-  const queued = mine?.city === city.id;
-  // A capital is never for sale: the panel says so in one quiet line, with no price or button.
-  const never = city.is_capital || !!city.original_capital;
-  const free = freeGold(view, withoutBuy(orders));
-  let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
-  if (!reason && !queued) {
-    if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
-    else if (free < buy.price) reason = `Needs ${buy.price} Gold: you have ${Math.max(0, free)} after this turn's other orders`;
-  }
-  return { price: buy.price, gold: buy.price, free, reason, queued, never };
-}
-
-/** Whether the selected city's purchase is the screen's primary action (the turn's call to action steps back). */
-export const buyIsPrimary = (view: PlayerView, city: CityView, orders: readonly Order[]): boolean => {
-  const c = buyChoice(view, city, orders);
-  return !!c && !c.never && !c.reason && !c.queued;
-};
+/** The buy button's choice lives with the rule's other words (buyCity.ts); re-exported for the panels and tests. */
+export { buyChoice, buyIsPrimary };
 
 export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;

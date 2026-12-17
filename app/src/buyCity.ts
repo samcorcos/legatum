@@ -3,6 +3,7 @@
 // The core owns every rule and number; this file only reads `PlayerView.city_buys` and
 // `byzantine_capitals` and says them in the player's terms.
 import { RULES } from './data';
+import { freeGold } from './deals';
 import { empireOfPlayer } from './empires';
 import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, PlayerView } from './types';
 
@@ -90,3 +91,29 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
   }
   return out;
 }
+
+/**
+ * What the buy button can do for the viewer now: buy `city` for its current price,
+ * or the reason it can't (said once, in place). `free` is the Gold left after this turn's other orders.
+ */
+export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[]): { price: number; gold: number; free: number; reason: string | null; queued: boolean; never: boolean } | null {
+  const buy = myCityBuy(view, city.id);
+  if (!buy) return null;
+  const mine = queuedBuy(orders);
+  const queued = mine?.city === city.id;
+  // A capital is never for sale: the panel says so in one quiet line, with no price or button.
+  const never = city.is_capital || !!city.original_capital;
+  const free = freeGold(view, withoutBuy(orders));
+  let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
+  if (!reason && !queued) {
+    if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
+    else if (free < buy.price) reason = `Needs ${buy.price} Gold: you have ${Math.max(0, free)} after this turn's other orders`;
+  }
+  return { price: buy.price, gold: buy.price, free, reason, queued, never };
+}
+
+/** Whether the selected city's purchase is the screen's primary action (the turn's call to action steps back). */
+export const buyIsPrimary = (view: PlayerView, city: CityView, orders: readonly Order[]): boolean => {
+  const c = buyChoice(view, city, orders);
+  return !!c && !c.never && !c.reason && !c.queued;
+};

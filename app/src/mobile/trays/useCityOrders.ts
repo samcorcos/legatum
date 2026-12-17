@@ -10,7 +10,7 @@ import { answerDecision } from '../../notice';
 import { effectiveProduction, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../../orders';
 import { useGame } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
-import type { BuildingKind, CityView, PlayerView, ProductionItem } from '../../types';
+import type { BuildingKind, CityView, ImprovementKind, PlayerView, ProductionItem } from '../../types';
 import { itemLabel, queueAfterStop } from './cityCards';
 
 /** The queue holds at most this many items (core `cities::MAX_QUEUE`). */
@@ -70,6 +70,15 @@ export function useCityOrders(city: CityView, view: PlayerView) {
     s.jumpTo(city.pos);
     feel.select();
   };
+  /** A terrain improvement with several free tiles: they light on the map, and the tile tapped (then tapped again, or
+   * the aim tray's button) takes the order (trays/TileAim.tsx). */
+  const placeImprovement = (improvement: ImprovementKind, intent: 'build' | 'queue' | 'buy') => {
+    if (intent === 'queue' && queue.length >= QUEUE_MAX) { say(`i:${improvement}`, 'Queue full'); return; }
+    const s = useGame.getState();
+    s.set({ place: { city: city.id, building: null, improvement, intent, pick: null, preview: null } });
+    s.jumpTo(city.pos);
+    feel.select();
+  };
   const buyTile = () => {
     const s = useGame.getState();
     s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null, preview: null } });
@@ -84,7 +93,8 @@ export function useCityOrders(city: CityView, view: PlayerView) {
   useEffect(() => {
     const s = useGame.getState(), placing = s.place;
     if (!pick || !placing || placing.city !== city.id) return;
-    const o = placing.building ? d.options.find((x) => x.item.kind === 'Wonder' && x.item.building === placing.building && hexEq(x.item.tile, pick)) : undefined;
+    const o = placing.improvement ? d.options.find((x) => x.item.kind === 'Improvement' && x.item.improvement === placing.improvement && hexEq(x.item.tile, pick))
+      : placing.building ? d.options.find((x) => x.item.kind === 'Wonder' && x.item.building === placing.building && hexEq(x.item.tile, pick)) : undefined;
     s.set({ place: null });
     if (!o) return;
     if (placing.intent === 'queue') latest.current.append([o.item], itemKey(o.item));
@@ -107,7 +117,7 @@ export function useCityOrders(city: CityView, view: PlayerView) {
     queue, producing, flash, full: queue.length >= QUEUE_MAX,
     /** Build: replacing the current build shows the notice with Undo; otherwise the turn moves on (a wonder waits for its tile). */
     build: (item: ProductionItem) => { if (!build(item) && item.kind !== 'Wonder') advance(); },
-    append, buy, cancelBuy, place, buyTile, stop, remove, moveUp, resume, automate,
+    append, buy, cancelBuy, place, placeImprovement, buyTile, stop, remove, moveUp, resume, automate,
   };
 }
 

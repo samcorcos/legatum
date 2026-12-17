@@ -1,12 +1,13 @@
 // The city page (docs/design/phone-native/02-spec.md, section 8, City page): everything the tray leaves out, as 52 px
 // rows in the sheet's language. What it makes and its queue, Automate, Gold to spend and Buy a tile, every build by
 // kind, then the city itself: growth, defence, tiles, buildings, wonders and whatever its people or its situation add.
-// A build row opens the build's detail in the tray. What the page does not carry yet (Raze, a building's where-to-build
-// list, the upgrades) is one row away, on the older city sheet.
+// A build row opens the build's detail in the tray (where a costly building is compared across your cities and an
+// upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
+// The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
 import { useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
-import { capitalFallLine } from '../../buyCity';
+import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
 import { claimSummary, growthProgress, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
@@ -14,8 +15,10 @@ import { isGrow, isNoGoldPlayer, itemName } from '../../data';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { CITY_HEAL_RULE, cityFireStatus, cityHealStatus, cityStrengthRule, wallsBarRule } from '../../format';
-import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine } from '../../goalCities';
-import { errorsWhere, isProductionOrder, refusalLine, toggleBuyTile } from '../../orders';
+import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../../goalCities';
+import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
+import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
+import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
@@ -23,7 +26,6 @@ import { purchasePreviews } from '../../ui/productionPurchases';
 import { cityOccupiedLine } from '../../ui/forecastWarnings';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderYieldWord } from '../../wonders';
 import { LineIcon } from '../kit/lineIcons';
-import { LegacyCityPanel } from '../legacy';
 import { buildCards, cityNow, KIND_WORD, itemLabel, type BuildCard, type CardKind } from '../trays/cityCards';
 import { CityStats, ItemPicture } from '../trays/CityTray';
 import type { CityOrders } from '../trays/useCityOrders';
@@ -42,10 +44,10 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
-  const [legacy, setLegacy] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // Raze asks first, in place: what it destroys, then Keep or Raze.
+  const [razeAsk, setRazeAsk] = useState(false);
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
-  if (legacy) return <LegacyCityPanel city={city} view={view} onClose={() => setLegacy(false)} />;
 
   const d = city.detail!;
   const owner = view.players.find((p) => p.id === city.owner);
@@ -84,6 +86,16 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
     else singles.push(...list);
   }
   if (singles.length) groups.push({ key: 'other', title: groups.length ? 'Other builds' : 'Builds', list: singles });
+  const otherErrors = errorsWhere(orders, errors, (o) => orderCity(o) === city.id && !isProductionOrder(o, city.id));
+  // A Byzantium that could buy this city now: its price, and what raises it (the old panel's offer line).
+  const offer = publicCityBuy(view, city.id);
+  // Raze (rules 151 and 160): only a city you captured, never an original capital.
+  const raze = razeOffered(city);
+  const step = razeStep(city, orders);
+  const razePop = projectedPopulationForRaze(city, orders, tombWorking(view), view);
+  const razeTurns = Math.max(1, razePop);
+  const razeLeft = `${razeTurns} turn${razeTurns === 1 ? '' : 's'}`;
+  const editOrders = useGame.getState().editOrders;
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
   const kicker = `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
   const gold = purchases.gold.toLocaleString('en-US');
@@ -180,6 +192,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {goalCitiesAt(view, city.id).map((g) => <Row key={g.kind} testId={`city-goal-${g.kind}`} art={<Emblem><Icon name={GOAL_CITY_ICON[g.kind]} size={18} /></Emblem>} line={goalCityLine(view, g)} />)}
           {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={TOMB_CITY_NOTE} />}
           {fall && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={fall} />}
+          {offer && <Row testId="city-buy-owner" art={<Emblem><YieldIcon k="gold" size={18} /></Emblem>} line={<>{empireOfPlayer(view, offer.buyer)} can buy it for <b>{offer.price.toLocaleString('en-US')}</b> Gold</>}
+            sub="Units in or next to it and Walls raise the price" />}
           {city.greece_captive_at_risk && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line="If a rival takes it, they get a free technology" />}
           {based.map((a) => <Row key={a.id} art={<ItemPicture item={{ kind: 'Unit', unit: a.kind }} faction={faction} size={40} className="m-row-art" />} line={<b>{itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>} sub={`In the hangar · health ${a.hp}`}
             onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)} end={<Chev />} />)}
@@ -212,10 +226,43 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           </section>;
         })}
 
-        <ul className="m-rows m-city-more">
-          {d.captured && <Row testId="city-raze-row" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>{city.razing ? 'Being razed' : 'Raze or keep'}</b>} sub="On the full city sheet" onClick={() => setLegacy(true)} end={<Chev />} />}
-          <Row testId="city-page-legacy" art={<Emblem><Icon name="city" size={18} /></Emblem>} line={<b>Full city sheet</b>} sub="Everything else about this city" onClick={() => setLegacy(true)} end={<Chev />} />
-        </ul>
+        {otherErrors.length > 0 && <ul className="m-rows" data-testid="city-order-errors">
+          {otherErrors.map((m, i) => <Row key={i} tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>Order refused</b>} sub={refusalLine(m)} />)}
+        </ul>}
+
+        {raze !== 'no' && <>
+          <h3 className="m-sec">Raze</h3>
+          <ul className="m-rows m-city-raze" data-testid="city-raze">
+            {raze === 'capital'
+              ? <Row testId="city-raze-never" art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Can't be razed</b>}
+                sub={faction === 'Celts' ? 'An original capital is kept, never burnt. A Celtic capture burns any other city.' : 'An original capital is never razed'} />
+              : step === 'on' ? <li data-testid="city-raze-row"><div className="m-row alarm">
+                <span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span>
+                <span className="m-row-text"><span className="m-row-line"><b>Being razed</b></span><small>{razeLeft} left · growth paused{noGold ? '' : ' · +10 Gold a turn'}</small></span>
+                <button type="button" className="m-btn" data-testid="raze-stop" disabled={done} onClick={() => { editOrders((list) => withRaze(list, city.id, false), 'commit'); feel.commit(); }}>Stop</button>
+              </div></li>
+              : step === 'starting' ? <Row testId="city-raze-row" tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>Razing starts this turn</b>}
+                sub={`Loses 1 population a turn, ${razeLeft} left · tap to undo`} onClick={() => editOrders((list) => withoutRaze(list, city.id))} />
+              : step === 'stopping' ? <Row testId="city-raze-row" art={<Emblem><Icon name="ui-check" size={18} /></Emblem>} line={<b>Razing stops this turn</b>}
+                sub={`Keeps its ${city.population} population · tap to undo`} onClick={() => editOrders((list) => withoutRaze(list, city.id))} />
+              : razeAsk ? <li data-testid="raze-confirm" role="group" aria-label={`Raze ${city.name}?`}><div className="m-raze-ask">
+                <p className="m-raze-q"><b>Raze {city.name}?</b> {razePop <= 1 ? 'It is destroyed at the end of this turn, unless retaken.' : `It loses 1 population a turn and is destroyed in ${razeLeft}. Growth stops.`}</p>
+                <p className="m-raze-loses">At 0 population it destroys {(() => { const lines = razeLossLines(razeLosses(view, city, orders)); return lines.length ? lines.join('; ') : 'the city'; })()}.</p>
+                <p className="m-raze-loses">{noGold ? 'Its tiles are released.' : `+10 Gold per population removed (+${razePop * 10} Gold in all).`} Turning Raze off or losing the city stops it.</p>
+                <div className="m-raze-buttons">
+                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={() => setRazeAsk(false)}>Keep it</button>
+                  <button type="button" className="m-btn grow danger" data-testid="raze-confirm-go" disabled={done}
+                    onClick={() => { editOrders((list) => withRaze(list, city.id, true), 'commit'); setRazeAsk(false); feel.commit(); }}>Raze {city.name}</button>
+                </div>
+              </div></li>
+              : <li data-testid="city-raze-row"><button type="button" className="m-row" disabled={done || !!d.raze_blocker} onClick={() => { setRazeAsk(true); feel.select(); }}>
+                <span className="m-row-art m-emblem"><Icon name="ui-alert" size={18} /></span>
+                <span className="m-row-text"><span className="m-row-line"><b>Raze {city.name}</b></span>
+                  <small>{d.raze_blocker ?? `Loses 1 population a turn, gone in ${razeLeft}${noGold ? '' : ' · +10 Gold each'}`}</small></span>
+                {!d.raze_blocker && <Chev />}
+              </button></li>}
+          </ul>
+        </>}
       </div>
     </section>
   </>;

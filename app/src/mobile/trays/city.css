@@ -94,7 +94,24 @@
 .m-switch.on i { left: 19px; background: var(--panel); }
 .m-chip.off { border-style: dashed; color: var(--ink-2); cursor: default; }
 .m-city-buildings .m-chip { cursor: default; }
-.m-city-more { margin-top: 10px; border-top: 1px solid var(--rule); }
+/* Raze on a captured city: a row, then in place the question with what it destroys, Keep it and a red-ruled Raze
+   (never filled: the filled button is never the destructive one). */
+.m-row.alarm .m-btn { flex: none; }
+.m-raze-ask { padding: 8px 0 10px; font-size: 13.5px; line-height: 1.35; }
+.m-raze-ask p { margin: 0 0 6px; }
+.m-raze-loses { color: var(--ink-2); }
+.m-raze-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.m-btn.danger { border-color: var(--bad); color: var(--bad); }
+.m-btn.danger:disabled { border-color: var(--rule-2); color: var(--muted); }
+
+/* Where to build (pages/WherePage.tsx): one row per city, its name a link to it, Queue and Build at its end. */
+.m-sheet.m-where { max-height: 80%; }
+.m-where .m-unit-head h2 { font: 600 26px/1.05 var(--display); margin: 0; }
+.m-where-sum { margin: 4px 0 6px; font-size: 13px; color: var(--ink-2); }
+.m-where-city { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.m-where .m-row { gap: 6px; }
+.m-where .m-row .m-btn { flex: none; padding: 0 12px; }
+.m-where-tag { color: var(--good); font-weight: 600; }
 .m-row.m-row-older { padding-left: 24px; }
 
 /* The aim tray (trays/TileAim.tsx): one short tray while a tile is chosen on the map. The tile's name on one line
@@ -108,3 +125,15 @@
 .m-aim-tray .m-aim p small.m-neg { color: var(--bad); font-weight: 600; }
 .m-aim-tray .m-btn.pri { padding: 0 16px; }
 :root:root .m-aim-tray .m-x { margin: 0 -6px 0 0; position: relative; }
+
+/* The tray for a city that is not yours (trays/CityLookTray.tsx): the owner's portrait in their ink, the name over
+   whose it is with where you stand, the numbers as icons, one line, then the actions in one row. */
+.m-look-head { gap: 10px; align-items: flex-start; }
+.m-look-crest { flex: none; display: grid; place-items: center; width: 44px; height: 44px; }
+.m-look-who { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.m-look-owner { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--ink-2); }
+.m-look-owner > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-look-stats { margin-top: 6px; }
+.m-look-stats .m-meter { width: 40px; }
+.m-look-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.m-look-acts .m-btn.grow { flex: 1 1 0; min-width: max-content; padding: 0 12px; }

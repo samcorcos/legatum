@@ -5,12 +5,13 @@
 import { yieldsText } from '../../cityProgress';
 import { tileWhere } from '../../cityTileBuy';
 import { itemName, theName } from '../../data';
+import { improvementName, improvementSites } from '../../improvements';
 import { hexEq, tileIndex } from '../../hex';
 import { nileYields, tileYields } from '../../resources';
-import type { CityView, Hex, Order, OrderError, PlayerView } from '../../types';
+import type { CityView, Hex, ImprovementKind, Order, OrderError, PlayerView } from '../../types';
 import { tilePurchasePreview } from '../../ui/productionPurchases';
 
-type Place = { city: number; building: string | null; intent: 'build' | 'queue' | 'buy' | 'tile'; preview?: Hex | null };
+type Place = { city: number; building: string | null; intent: 'build' | 'queue' | 'buy' | 'tile'; preview?: Hex | null; improvement?: ImprovementKind | null };
 
 export interface TileAim {
   /** What a tap does now, or the previewed tile. */
@@ -47,6 +48,20 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
     return { title: `Buy ${tileWhere(view, city, at)}`, price: tag.price, confirm: 'Buy', ready: tag.affordable && !view.finished,
       short: !tag.affordable,
       sub: tag.affordable ? `${adds === 'no yield' ? 'No yield' : adds} · tap the tile again to buy` : `You need ${gold(tag.price - buy.funds)} more Gold` };
+  }
+  const verbOf = VERB[place.intent];
+  if (place.improvement) {
+    // A terrain improvement: its free tiles are marked; the tray names the tapped one and what it adds there.
+    const what = improvementName(place.improvement, null);
+    const sites = improvementSites(city, orders, place.improvement);
+    const site = at ? sites.find((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, at)) : undefined;
+    if (!at || !site) {
+      return { title: `Tap a marked tile for ${theName(what)}`, price: null, short: false, confirm: null, ready: false,
+        sub: `${verbOf} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
+    }
+    const gain = site.improvement?.gain ? yieldsText(nileYields(faction, site.improvement.gain)) : 'no yield';
+    return { title: `${what}: ${tileWhere(view, city, at)}`, price: null, confirm: verbOf, ready: !view.finished, short: false,
+      sub: `${gain === 'no yield' ? 'Adds no yield' : `Adds ${gain}`} · tap the tile again to ${verbOf.toLowerCase()}` };
   }
   const name = place.building ? itemName({ kind: 'Building', building: place.building as never }, faction) : 'the build';
   const sites = (city.detail?.options ?? []).filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building);

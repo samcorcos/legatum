@@ -8,6 +8,7 @@ import { useGame } from '../store';
 import { hexEq } from '../hex';
 import { itemName, theName, tileRingPercent } from '../data';
 import { yieldsText } from '../cityProgress';
+import { improvementName, improvementSites } from '../improvements';
 import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
@@ -76,6 +77,11 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
       const preview = own ? tilePurchasePreview(own, view, orders ?? [], orderErrors ?? []) : null;
       return { kind: 'tile' as const, name: 'tile', city: own?.name ?? '', intent: place.intent, faction, sites: (preview?.tags ?? []).map((t) => ({ tile: t.tile, lost: null, price: t.price, ring: t.ring, reason: t.reason, base: d.tile_base_price, funds: preview!.funds, queued: t.queued })) };
     }
+    if (place.improvement && own) {
+      // The phone shell's terrain improvement: its free tiles, nearest first (the card's own tile among them).
+      const sites = improvementSites(own, orders ?? [], place.improvement).map((o) => ({ tile: (o.item as { tile: Hex }).tile, lost: null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
+      return { kind: 'improvement' as const, name: improvementName(place.improvement, null), city: '', intent: place.intent, faction, sites };
+    }
     const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
     return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
   }, [place, selection, view, orders, orderErrors]);
@@ -102,6 +108,7 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     ? placeHover.queued ? `Queued for this turn. ${click} to cancel it.`
       : `${click} to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
     : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
+    : placeSites.kind === 'improvement' ? placeHover ? `${click} to put ${theName(placeSites.name)} here.` : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`
     : placeHover
     ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. ${click} to place it here.`
     : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`;
@@ -187,7 +194,8 @@ export function pickerClick(h: Hex): boolean {
       // A lit tile the treasury cannot pay is refused in place: the mode stays open and the tile card (still under the
       // cursor) says why; on the phone the aim tray does, with its Confirm off.
       if (own && tag) return previewFirst ? mark() : true;
-    } else if (!v.finished && own?.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
+    } else if (!v.finished && own && s.place.improvement ? improvementSites(own, s.orders[s.seat] ?? [], s.place.improvement).some((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, h))
+      : !v.finished && own?.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
       if (previewFirst) return mark();
       s.set({ place: { ...s.place, pick: h } });
       feel.select();

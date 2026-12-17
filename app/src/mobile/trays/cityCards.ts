@@ -6,12 +6,12 @@ import { bearing } from '../../empires';
 import { CLASS_NAME, costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { growthProgress, projectRate } from '../../cityProgress';
 import { tombWorking } from '../../goalCities';
-import { distance, tileIndex } from '../../hex';
-import { improvementName, improvementShortTitle, improvementWhere } from '../../improvements';
+import { tileIndex } from '../../hex';
+import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
-import { isPermanentlyUnavailable, unavailableText, unitLines } from '../../ui/productionChoices';
+import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -57,8 +57,14 @@ export interface BuildCard {
   queued: number;
   /** A build the queue may not hold twice is already in it. */
   duplicate: boolean;
-  /** Every tile left for a terrain improvement (nearest first), every Walls upgrade left: Queue all N. */
+  /** Every tile left for a terrain improvement (nearest first), every Walls upgrade left, or Walls with every upgrade: Queue all N. */
   all: ProductionItem[];
+  /** The Queue all link's words when they are not "Queue all N" ("Queue Walls + 5 upgrades"). */
+  allLabel: string | null;
+  /** An upgrade whose building is missing here: what "+ Queue after <building>" adds (that building, then the upgrade). */
+  chain: ProductionItem[];
+  /** The building an upgrade follows, by name, for "+ Queue after Granary". */
+  after: string | null;
   /** A world wonder or the Yam Relay Station not placed yet: Build, Queue and Buy first ask for its tile on the map. */
   unplaced: boolean;
 }
@@ -148,11 +154,9 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     if (!was || (!placedSite(was) && placedSite(o))) sites.set(o.item.building, o);
   }
   // Terrain improvements are one card per kind, on the nearest free tile, with every free tile behind Queue all.
-  const claimed = new Set([...queue, ...bought.map((b) => b.item)].flatMap((item) => item.kind === 'Improvement' ? [`${item.tile.q},${item.tile.r}`] : []));
   const terrain = new Map<ImprovementKind, ProductionOption[]>();
-  for (const o of d.options) if (o.item.kind === 'Improvement' && o.improvement && !o.improvement.resource && !o.improvement.repair && !claimed.has(`${o.item.tile.q},${o.item.tile.r}`))
-    terrain.set(o.item.improvement, [...(terrain.get(o.item.improvement) ?? []), o]);
-  for (const list of terrain.values()) list.sort((a, b) => distance(city.pos, (a.item as { tile: CityView['pos'] }).tile) - distance(city.pos, (b.item as { tile: CityView['pos'] }).tile));
+  for (const o of d.options) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
+    terrain.set(o.item.improvement, improvementSites(city, orders, o.item.improvement));
 
   // Units by upgrade line (legatum-ui): the best one that can start leads; a newer one short of supply follows it; the
   // older ones only fold under it on the city page.
@@ -180,9 +184,14 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       : walls ? walls.name : itemName(o.item, faction);
     const rate = o.item.kind === 'Project' ? rateParts(projectRate(o.item.project, o.yields, faction, city.population, d)) : null;
     const role = lineRole.get(itemKey(o.item));
+    // Unbuilt Walls queue with every upgrade left (the old panel's "Queue Walls + N upgrades").
+    const wallsUpgrades = o.item.kind === 'Building' && o.item.building === 'Walls' && n === 0 && !repairing
+      && (d.unavailable ?? []).some((u) => isUpgradeWalls(u.item) && u.prerequisite_building === 'Walls')
+      ? Math.max(0, wallsLeft - queue.filter(isUpgradeWalls).length) : 0;
     const all = view.finished || repair || blocked || o.item.kind === 'Wonder' ? []
       : terrainList ? terrainList.map((x) => x.item)
-      : isUpgradeWalls(o.item) && wallsLeft - n > 1 ? Array.from({ length: wallsLeft - n }, () => o.item) : [];
+      : isUpgradeWalls(o.item) && wallsLeft - n > 1 ? Array.from({ length: wallsLeft - n }, () => o.item)
+      : wallsUpgrades > 0 ? [o.item, ...Array.from({ length: wallsUpgrades }, (): ProductionItem => ({ kind: 'Building', building: 'UpgradeWalls' }))] : [];
     cards.push({
       key: itemKey(o.item), item: o.item, option: o, unavailable: null, kind: kindOf(o.item), name,
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
@@ -195,6 +204,8 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       pick: false, queued: n,
       duplicate: !terrainList && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && n >= (isUpgradeWalls(o.item) ? wallsLeft : 1),
       all: all.length > 1 ? all : [],
+      allLabel: wallsUpgrades > 0 && all.length > 1 ? `Queue ${name} + ${all.length - 1} upgrade${all.length === 2 ? '' : 's'}` : isUpgradeWalls(o.item) && all.length > 1 ? `Queue ${all.length} upgrades` : null,
+      chain: [], after: null,
       unplaced: o.item.kind === 'Wonder' && !placedSite(o),
     });
   }
@@ -202,14 +213,17 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     if (isPermanentlyUnavailable(u, faction) || u.reason.startsWith('Already built') || hallStands(u.reason)) continue;
     const label = isUpgradeWalls(u.item) ? itemLabel(view, city, u.item) : itemName(u.item, faction);
     const text = unavailableText(u, city.name, city.population, null, label);
-    // An upgrade whose building is already queued can wait behind it (the desktop panel's "+ Queue after").
+    // An upgrade whose building is already queued can wait behind it; one whose building can be built here queues
+    // behind that building too (the desktop panel's "+ Queue after").
     const before = u.prerequisite_building ? queue.find((q) => q.kind === 'Building' && q.building === u.prerequisite_building) : undefined;
+    const chain = u.prerequisite_building ? upgradeChain(d.options, d.unavailable ?? [], faction, d.buildings, queue, u.item, wallsLeft) : null;
     const n = positions(u.item);
     cards.push({
       key: itemKey(u.item), item: u.item, option: null, unavailable: u, kind: kindOf(u.item), name: label, where: null,
       cost: u.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', u.cost), costUnit: unit, turns: null, rate: null, fig: null, note: null, tiles: 0,
-      olderOf: null, betterOf: null, queueable: !!before && n === 0,
-      state: 'notyet', why: before ? `After ${itemName(before, faction)}` : shortWhy(u.reason, text.short), pick: false, queued: n, duplicate: n > 0, all: [], unplaced: false,
+      olderOf: null, betterOf: null, queueable: (!!before && n === 0) || !!chain?.missing.length,
+      state: 'notyet', why: before ? `After ${itemName(before, faction)}` : shortWhy(u.reason, text.short), pick: false, queued: n, duplicate: n > 0 && !chain?.missing.length,
+      all: [], allLabel: null, chain: chain?.missing.length ? chain.missing : [], after: chain ? itemLabel(view, city, chain.parent) : null, unplaced: false,
     });
   }
   const rank = (c: BuildCard) => (c.pick ? 0 : c.state === 'active' ? 1 : c.state === 'ready' ? 2 : c.state === 'blocked' ? 3 : 4) * 10 + KIND_ORDER.indexOf(c.kind);

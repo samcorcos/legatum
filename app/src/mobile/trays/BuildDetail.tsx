@@ -11,11 +11,12 @@ import type { CityView, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { purchasePreviews } from '../../ui/productionPurchases';
 import { LineIcon } from '../kit/lineIcons';
+import { showsWhereToBuild, whereToBuild } from '../../whereToBuild';
 import { detailFacts, greatWork, shortBuyWhy, type BuildCard } from './cityCards';
 import { ItemPicture } from './CityTray';
-import type { CityOrders } from './useCityOrders';
+import { QUEUE_MAX, type CityOrders } from './useCityOrders';
 
-export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard; city: CityView; view: PlayerView; act: CityOrders; onBack: () => void }) {
+export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: BuildCard; city: CityView; view: PlayerView; act: CityOrders; onBack: () => void; onWhere?: () => void }) {
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
@@ -28,24 +29,38 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
   const headOnly = act.queue.length === 0;
   const replacing = !!act.producing && !sameItem(act.producing, card.item);
   const site = card.item.kind === 'Wonder' ? card.item.building : null;
+  // A terrain improvement with several free tiles: Build, + Queue and Buy first ask for its tile on the map.
+  const aim = card.item.kind === 'Improvement' && card.tiles > 1 ? card.item.improvement : null;
+  // A costly building is worth comparing across your cities (the old panel's Where to build).
+  const where = useMemo(() => (card.item.kind === 'Building' && onWhere ? whereToBuild(view, card.item, orders) : null), [card.item, view, orders, onWhere]);
+  const compare = !!where && showsWhereToBuild(where);
 
   // Build: an item not ready says why in its place; a tile-placed build asks for its tile first.
   const canBuild = !done && !active && card.state === 'ready';
   const build = () => {
     if (!canBuild) return;
     if (site && card.unplaced) { act.place(site, 'build'); return; }
+    if (aim) { act.placeImprovement(aim, 'build'); return; }
     act.build(card.item);
     feel.commit();
     onBack();
   };
   // + Queue: a build short of supply can wait behind other work, never at the head of an empty queue.
-  const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly);
+  const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly)
+    && act.queue.length + card.chain.length <= QUEUE_MAX;
   // The city is making something else: queueing behind it is the safe default.
   const busy = !!act.producing && !active;
   const buildFilled = canBuild && !busy;
   const queueFilled = canQueue && (busy || card.state === 'notyet');
   const notYet = card.state === 'notyet';
-  const queue = () => { if (!canQueue) return; if (site && card.unplaced) act.place(site, 'queue'); else act.append([card.item], card.key); };
+  // An upgrade whose building is missing here queues behind it, with it when it is not queued yet ("+ Queue after Granary").
+  const queue = () => {
+    if (!canQueue) return;
+    if (site && card.unplaced) act.place(site, 'queue');
+    else if (aim) act.placeImprovement(aim, 'queue');
+    else act.append(card.chain.length ? card.chain : [card.item], card.key);
+  };
+  const queueWord = card.chain.length > 1 && card.after ? `+ Queue after ${card.after}` : '+ Queue';
   const flash = act.flash?.key === card.key ? act.flash.label : null;
   const allFlash = act.flash?.key === `all:${card.key}` ? act.flash.label : null;
 
@@ -58,6 +73,7 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
     if (purchase.selected) { act.cancelBuy(card.item); return; }
     if (buyWhy) return;
     if (site && card.unplaced) { act.place(site, 'buy'); return; }
+    if (aim) { act.placeImprovement(aim, 'buy'); return; }
     act.buy(card.item, price);
     onBack();
   };
@@ -66,6 +82,7 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
   const why = card.state === 'notyet' || card.state === 'blocked' ? card.why
     : active ? `${city.name} is building it`
     : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
+    : aim ? `${card.tiles} tiles to choose from on the map`
     : null;
   const after = buyable && !buyWhy && price !== null && !purchase!.selected ? `${purchase!.gold.toLocaleString('en-US')} → ${(purchase!.gold - price).toLocaleString('en-US')} Gold if you buy` : null;
 
@@ -95,8 +112,8 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
       <div className="m-build-acts" data-advisor-actions="">
         {!notYet && <button type="button" className={`m-btn${buildFilled ? ' pri' : ''} grow`} data-primary-action={buildFilled || undefined} data-advisor-action="build" data-testid="build-now"
           aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && card.state === 'ready' ? 'Build now' : 'Build'}</button>}
-        {(!notYet || card.queueable) && <button type="button" className={`m-btn${queueFilled ? ' pri' : ''} grow`} data-primary-action={queueFilled || undefined} data-advisor-action="queueBuild" data-testid="build-queue" aria-label={`Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
-          {flash ?? (card.duplicate ? 'Queued' : act.full ? 'Queue full' : '+ Queue')}
+        {(!notYet || card.queueable) && <button type="button" className={`m-btn${queueFilled ? ' pri' : ''} grow`} data-primary-action={queueFilled || undefined} data-advisor-action="queueBuild" data-testid="build-queue" aria-label={card.chain.length > 1 && card.after ? `Queue ${card.name} after ${card.after}` : `Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
+          {flash ?? (card.duplicate ? 'Queued' : act.full ? 'Queue full' : queueWord)}
         </button>}
         {buyable && <button type="button" className={`m-btn grow${purchase!.selected ? ' on' : ''}`} data-advisor-action="buyItem" data-testid="build-buy" aria-pressed={purchase!.selected}
           aria-label={purchase!.selected ? `Cancel buying ${card.name}` : `Buy ${card.name}${price === null ? '' : ` for ${price} Gold`}`} disabled={done || (!purchase!.selected && !!buyWhy)} onClick={buy}>
@@ -106,7 +123,9 @@ export function BuildDetail({ card, city, view, act, onBack }: { card: BuildCard
       <p className={`m-build-why${(card.state === 'notyet' && !card.queueable) || card.state === 'blocked' ? ' bad' : ''}`} data-testid="build-why">
         {why ?? after ?? ' '}
         {card.all.length > 1 && !done && <button type="button" className="m-link m-all" data-testid="queue-all" disabled={act.full}
-          onClick={() => act.append(card.all, `all:${card.key}`)}>{allFlash ?? `Queue all ${card.all.length}`}</button>}
+          onClick={() => act.append(card.all, `all:${card.key}`)}>{allFlash ?? card.allLabel ?? `Queue all ${card.all.length}`}</button>}
+        {compare && <button type="button" className="m-link m-all" data-testid="build-where" aria-label={`Where to build ${card.name}: compare your cities`}
+          onClick={() => { onWhere!(); feel.select(); }}>Compare<span aria-hidden="true"> ›</span></button>}
       </p>
     </section>
   );

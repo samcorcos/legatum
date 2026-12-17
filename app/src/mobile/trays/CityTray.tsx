@@ -24,6 +24,7 @@ import { pictureArt, pictureIcon } from './itemPicture';
 import { TileAim } from './TileAim';
 import { useCityOrders, type CityOrders } from './useCityOrders';
 import { CityPage } from '../pages/CityPage';
+import { WherePage } from '../pages/WherePage';
 import './city.css';
 
 /** A build's painting: a unit's figure, a building's or improvement's miniature; an engraved icon while unpainted. */
@@ -148,6 +149,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
 export function CitySurface({ city, view }: { city: CityView; view: PlayerView }) {
   const [detail, setDetail] = useState<string | null>(null);
   const [page, setPage] = useState<'player' | 'advisor' | null>(null);
+  // Where to build a costly building, over its detail (pages/WherePage.tsx).
+  const [where, setWhere] = useState<ProductionItem | null>(null);
   const placing = useGame((s) => s.place?.city === city.id);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const act = useCityOrders(city, view);
@@ -161,7 +164,8 @@ export function CitySurface({ city, view }: { city: CityView; view: PlayerView }
     return () => { host.removeEventListener('advisor-expand', open); host.removeEventListener('advisor-release', release); };
   }, [host]);
   // A placement or a purchase from the page goes to the map: the page steps aside for it.
-  useEffect(() => { if (placing) { setPage(null); setDetail(null); } }, [placing]);
+  useEffect(() => { if (placing) { setPage(null); setDetail(null); setWhere(null); } }, [placing]);
+  useEffect(() => setWhere(null), [detail]);
   // A card's key can move on as its tile is queued (a terrain improvement, a wonder's site): it is found again by kind.
   const cards = detail ? buildCards({ view, city, orders }, null) : [];
   const card = detail ? cards.find((c) => c.key === detail)
@@ -170,7 +174,10 @@ export function CitySurface({ city, view }: { city: CityView; view: PlayerView }
     <div ref={setHost} className="m-city-host" data-advisor-expand="">
       {placing ? <TileAim city={city} view={view} />
         : page ? <CityPage city={city} view={view} act={act} onClose={() => setPage(null)} onDetail={(key) => { setPage(null); setDetail(key); }} />
-        : card ? <BuildDetail key={card.key} card={card} city={city} view={view} act={act} onBack={() => setDetail(null)} />
+        : card ? <>
+          <BuildDetail key={card.key} card={card} city={city} view={view} act={act} onBack={() => setDetail(null)} onWhere={() => setWhere(card.item)} />
+          {where && <WherePage item={where} here={city.id} view={view} onClose={() => setWhere(null)} />}
+        </>
         : <CityTray city={city} view={view} act={act} onDetail={setDetail} onPage={() => setPage('player')} />}
     </div>
   );

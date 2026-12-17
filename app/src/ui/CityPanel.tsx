@@ -9,6 +9,7 @@ import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { projectedPopulationForRaze, razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
+import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
 import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, greatWorkRequirement, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -36,7 +37,7 @@ import { hallCardText, hallStands } from './goalText';
 import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../goalCities';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
-import { isPermanentlyUnavailable, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
+import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText } from '../resources';
@@ -317,9 +318,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   // Egypt's Royal Tomb work: none of its cities builds or grows (core `economy`), and every panel says so.
   const tombStopped = city.owner === view.me && tombWorking(view);
   const fallLine = capitalFallLine(view, city);
-  const queuedRaze = city.owner === view.me
-    ? orders.find((o): o is Extract<Order, { type: 'Raze' }> => o.type === 'Raze' && o.city === city.id)
-    : undefined;
+  const queuedRaze = city.owner === view.me ? queuedRazeOrder(orders, city.id) : undefined;
   const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
   const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped, view) : city.population;
@@ -393,18 +392,18 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       if (queuedRaze && queuedRaze.razing === false) {
         return <div className="raze-row">
           <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
-          <button className="btn" onClick={() => editOrders((list) => list.filter((o) => !(o.type === 'Raze' && o.city === city.id)))}>Stop ordered · Undo</button>
+          <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
         </div>;
       }
       return <div className="raze-row">
         <p>Razing is on: loses 1 population each turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
-        <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => [...list.filter((o) => !(o.type === 'Raze' && o.city === city.id)), { type: 'Raze', city: city.id, razing: false }], 'commit')}>Stop razing</button>
+        <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => withRaze(list, city.id, false), 'commit')}>Stop razing</button>
       </div>;
     }
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
         <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
-        <button className="btn" onClick={() => editOrders((list) => list.filter((o) => !(o.type === 'Raze' && o.city === city.id)))}>Raze ordered · Undo</button>
+        <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
@@ -429,7 +428,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       <div className="raze-buttons">
         <button className="btn" onClick={() => setRazeConfirm(false)}>Cancel</button>
         <button className="btn danger confirm" autoFocus onClick={() => {
-          editOrders((list) => [...list.filter((o) => !(o.type === 'Raze' && o.city === city.id)), { type: 'Raze', city: city.id, razing: true }], 'commit');
+          editOrders((list) => withRaze(list, city.id, true), 'commit');
           setRazeConfirm(false);
         }}>Confirm Raze</button>
       </div>
@@ -952,7 +951,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     if (!parentItem) return null;
     const parentName = itemName(parentItem, faction);
     const path = [...ancestors, upgrade.item];
-    const missing = path.filter((item) => item.kind === 'Building' && !d?.buildings.includes(item.building) && (isUpgradeWalls(item) ? queue.filter(isUpgradeWalls).length < wallsUpgradesLeft : !queue.some((queued) => sameItem(queued, item))));
+    const missing = missingForQueue(path, d?.buildings ?? [], queue, wallsUpgradesLeft);
     const next = [...queue, ...missing];
     if (next.length === queue.length) return;
     changeQueue(next);
@@ -969,7 +968,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     const name = itemName(locked.item, faction);
     const parentName = itemName(parent, faction);
     const path = [...ancestors, locked.item];
-    const missing = path.filter((item) => item.kind === 'Building' && !d?.buildings.includes(item.building) && (isUpgradeWalls(item) ? queue.filter(isUpgradeWalls).length < wallsUpgradesLeft : !queue.some((queued) => sameItem(queued, item))));
+    const missing = missingForQueue(path, d?.buildings ?? [], queue, wallsUpgradesLeft);
     return <div className="upgrade-branch" key={itemKey(locked.item)}>
       <div className="upgrade-line">
         <Tip as="span" className="upgrade-detail" placement="right" summary={`${name} · ${locked.cost} Production`} content={<><p><Amounts text={`${descriptionOf(locked.item, faction)} ${whyUnavailable(locked).full}`} /></p><WhereToBuildLine item={locked.item} /></>}>

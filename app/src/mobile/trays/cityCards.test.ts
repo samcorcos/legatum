@@ -88,13 +88,24 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     expect(cards.filter((c) => !c.olderOf).map((c) => c.key).slice(0, 2)).toEqual(['b:Granary', 'u:Crossbowman']);
   });
 
-  it('lets an upgrade wait in the queue behind its building when that is queued', () => {
+  it('queues an upgrade after its building: with the building when that can be built, alone once it is queued', () => {
     const mill = { kind: 'Building', building: 'Mill' } as const;
     const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });
     const free = buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Mill')!;
-    expect(free).toMatchObject({ state: 'notyet', queueable: false, why: 'Needs Granary' });
+    expect(free).toMatchObject({ state: 'notyet', queueable: true, why: 'Needs Granary', chain: [granary, mill], after: 'Granary' });
     const queued = buildCards({ view: viewWith(city), city, orders: [{ type: 'SetProductionQueue', city: 10, queue: [granary] }] }, null).find((c) => c.key === 'b:Mill')!;
-    expect(queued).toMatchObject({ state: 'notyet', queueable: true, why: 'After Granary' });
+    expect(queued).toMatchObject({ state: 'notyet', queueable: true, why: 'After Granary', chain: [mill] });
+    // An upgrade of a building that is neither here nor buildable cannot be queued.
+    const lone = cityWith({ options: [], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });
+    expect(buildCards({ view: viewWith(lone), city: lone, orders: [] }, null).find((c) => c.key === 'b:Mill')).toMatchObject({ queueable: false, chain: [] });
+  });
+
+  it('offers unbuilt Walls with every upgrade left, worded for what it queues', () => {
+    const walls = { kind: 'Building', building: 'Walls' } as const, up = { kind: 'Building', building: 'UpgradeWalls' } as const;
+    const city = cityWith({ options: [opt(walls, 80, 8)], unavailable: [{ ...notYet(up, 'Requires Walls'), prerequisite_building: 'Walls' }] });
+    const card = buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Walls')!;
+    expect(card.all).toEqual([walls, up, up, up, up, up]);
+    expect(card.allLabel).toBe(`Queue ${card.name} + 5 upgrades`);
   });
 
   it('says a rate in words with "a turn" and gives a card its icon and number', () => {

@@ -6,7 +6,8 @@ import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type Cit
 import { itemName, unitEraTier } from '../../data';
 import { placeName } from '../../empires';
 import { tombOnAfterOrders } from '../../goalCities';
-import type { Order, PlayerView, ProductionItem, UnitKind } from '../../types';
+import { armyRows, type ArmyOffer } from '../../armyUpgrades';
+import type { Order, OrderError, PlayerView, ProductionItem, UnitKind } from '../../types';
 import { cityNow } from '../trays/cityCards';
 
 /** The orders a tap on the city list's sort control steps through, each in its natural direction (the desktop
@@ -96,19 +97,32 @@ export interface ArmyRow {
   where: string | null;
   era: number;
   level: number;
+  /** The upgrade it can take now (`armyUpgrades.ts`): the row's Upgrade button. Null when there is none to take, or
+   * one it cannot afford; a queued one stays, pressed. */
+  upgrade: { offer: ArmyOffer; to: string; cost: number | null; queued: boolean } | null;
+}
+
+/** The upgrade a row offers: the first it can take now, or the one already queued. */
+function rowUpgrade(offers: ArmyOffer[], orders: Order[]): ArmyRow['upgrade'] {
+  const queued = offers.find((o) => orders.some((x) => JSON.stringify(x) === JSON.stringify(o.order)));
+  const pick = queued ?? offers.find((o) => !o.blocker);
+  return pick ? { offer: pick, to: pick.name, cost: pick.cost, queued: !!queued } : null;
 }
 
 /** One row per unit and aircraft of yours. */
-export function armyList(view: PlayerView, orders: Order[]): ArmyRow[] {
+export function armyList(view: PlayerView, orders: Order[], errors: OrderError[] = []): ArmyRow[] {
+  const offers = new Map(armyRows(view, orders, errors).map((r) => [`${r.air}-${r.id}`, r.offers]));
+  const upgradeOf = (air: boolean, id: number) => rowUpgrade(offers.get(`${air}-${id}`) ?? [], orders);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = (kind: UnitKind) => itemName({ kind: 'Unit', unit: kind }, faction);
   const at = (pos: { q: number; r: number }) => { const p = placeName(view, pos); return p && !/ of /.test(p) ? `In ${p}` : p; };
   const ground = view.units.filter((u) => u.owner === view.me).map((u): ArmyRow => ({
     id: u.id, air: false, kind: u.kind, name: name(u.kind), named: u.name ?? null, hp: u.hp, status: unitStatus(u, orders), where: at(u.pos), era: unitEraTier(u.kind), level: u.level ?? 0,
+    upgrade: upgradeOf(false, u.id),
   }));
   const air = (view.aircraft ?? []).filter((a) => a.owner === view.me).map((a): ArmyRow => {
     const base = view.cities.find((c) => c.id === a.city);
-    return { id: a.id, air: true, kind: a.kind, name: name(a.kind), named: null, hp: a.hp, status: aircraftStatus(a, orders), where: base ? `In ${base.name}` : null, era: unitEraTier(a.kind), level: a.level ?? 0 };
+    return { id: a.id, air: true, kind: a.kind, name: name(a.kind), named: null, hp: a.hp, status: aircraftStatus(a, orders), where: base ? `In ${base.name}` : null, era: unitEraTier(a.kind), level: a.level ?? 0, upgrade: upgradeOf(true, a.id) };
   });
   return [...ground, ...air];
 }

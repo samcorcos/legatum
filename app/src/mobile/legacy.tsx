@@ -1,7 +1,6 @@
 // The bridge to screens the phone shell has not rebuilt yet. This is the ONLY file under mobile/ that may import
 // the game's older panels (mobile/boundary.test.ts enforces it). Each increment of docs/design/phone-native/03-plan.md
 // replaces something here with a phone-native part and deletes the import; the file goes when nothing is left.
-import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 import { itemName } from '../data';
@@ -10,11 +9,9 @@ import { currentCampaign, useGame } from '../store';
 import { confirmEndTurn } from '../turnReady';
 import type { AircraftView, CityView, PlayerView, UnitView } from '../types';
 import type { ForecastAim } from '../map/forecastAim';
-import { useAdvisor } from '../ui/advisorModel';
 import { AirWing } from '../ui/AirWing';
 import { ForecastCard } from '../ui/ForecastCard';
 import { Icon } from '../ui/index';
-import { CityPanel } from '../ui/CityPanel';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { AccountDialog } from '../ui/AccountDialog';
@@ -82,43 +79,8 @@ export function LegacyUnitCard({ unit, view, onClose }: { unit: UnitView; view: 
   return <PhoneSheet label={name} onClose={onClose}><UnitPanel unit={unit} view={view} /></PhoneSheet>;
 }
 
-/** The older full city sheet, for what the city page does not carry yet (Raze, where to build, upgrade chains, offers). */
 /** The shell's Next pill, like the old layout's: remember the city it opened, so the advisor's pick there is ringed (ui/PhoneNextBuild.tsx). */
 export { notePhoneNext };
-
-export function LegacyCityPanel({ city, view, onClose }: { city: CityView; view: PlayerView; onClose: () => void }) {
-  // Escape puts it away, back to the city page it was opened from (an open dialog above it, or the raze question inside it, takes Escape first).
-  useEffect(() => {
-    // Capture phase, ahead of the map's Escape, which would put the whole city away.
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [role="alertdialog"]')) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', close, true);
-    return () => window.removeEventListener('keydown', close, true);
-  }, [onClose]);
-  return <PhoneSheet label={city.name} onClose={onClose}><CityPanel city={city} view={view} /></PhoneSheet>;
-}
-
-/** A city that is not yours to run still opens its old phone sheet (aircraft have their tray: trays/AirTray.tsx). */
-export function LegacySelectionSheet({ view }: { view: PlayerView }) {
-  const selection = useGame((s) => s.selection);
-  const placing = useGame((s) => !!s.place);
-  const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
-  const [, force] = useState(0);
-  useEffect(() => force((n) => n + 1), [selection?.kind, selection?.id]);
-  const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
-  if (!city) return null;
-  return (
-    <PhoneSheet key={`${selection?.kind}-${selection?.id}`} label={city.name} onClose={() => useGame.getState().select(null)}
-      collapse={yieldsLesson || placing}
-      peek={(expand) => <CityPanel city={city} view={view} peek={() => { if (yieldsLesson) useAdvisor.getState().skip('mapYields', view.turn); expand(); }} />}>
-      <CityPanel city={city} view={view} />
-    </PhoneSheet>
-  );
-}
 
 /** "Why?" on the forecast strip (trays/ForecastStrip.tsx): the full forecast card, strength tables and notes, until
  * the breakdown page is rebuilt for the phone. */

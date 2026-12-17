@@ -5,8 +5,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { isGreatWork, itemKey, itemName } from '../data';
-import { effectiveProduction, productionQueue, queueAfterBuild, setProductionQueue } from '../orders';
-import { showsWhereToBuild, turnsWord, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
+import { showsWhereToBuild, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
 import type { ProductionItem } from '../types';
 import { feel } from '../feel';
 import './whereToBuild.css';
@@ -51,14 +50,7 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
   const edit = (site: BuildSite, mode: 'build' | 'queue', from: Element) => {
     onEdit?.(from);
     feel.select();
-    editOrders((orders, view) => {
-      const city = view.cities.find((c) => c.id === site.cityId);
-      const d = city?.detail;
-      if (!d) return orders;
-      const queue = productionQueue(orders, site.cityId, d.producing, d.production_queue);
-      const next = mode === 'build' ? queueAfterBuild(queue, effectiveProduction(orders, site.cityId, d.producing), item) : [...queue, item];
-      return setProductionQueue(orders, site.cityId, next);
-    }, 'queue');
+    editOrders((orders, view) => whereOrders(orders, view, site.cityId, item, mode), 'queue');
   };
   const goTo = (site: BuildSite) => useGame.getState().select({ kind: 'city', id: site.cityId }, true);
   return (

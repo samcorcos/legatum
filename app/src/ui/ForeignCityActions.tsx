@@ -1,38 +1,16 @@
 import { useGame } from '../store';
-import type { CityView, Order, PlayerView, UnitId } from '../types';
-import { isBarbarian } from '../barbarians';
-import { relationWith } from '../diplomacy';
+import type { CityView, PlayerView } from '../types';
 import { empireTitle } from '../empires';
-import { attacksInMelee, itemName } from '../data';
-import { distance } from '../hex';
-import { moveSelected, promptWar, rangedSelected, warDeclaration } from '../commands';
+import { itemName } from '../data';
+import { foreignCityChoice } from '../foreignCity';
+import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
 import { RelationBadge } from './ringMedallion';
 import { cityFireStatus } from '../format';
 import { CityBuy } from './CityBuy';
 
-/** Where you stand with a rival city's empire and whether the selected unit can attack it; null for other cities. */
-export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: UnitId | null, orders: Order[]) {
-  const owner = view.players.find((p) => p.id === city.owner);
-  if (!owner || owner.team === view.team || isBarbarian(city.owner) || view.finished) return null;
-  const team = owner.team;
-  const relation = relationWith(view, team);
-  const state = view.diplomacy?.legacy ? 'War' : relation?.state ?? 'Peace';
-  const atWar = state === 'War';
-  const war = warDeclaration(view, team);
-  const declared = !atWar && 'action' in war && orders.some((o) => o.type === 'DeclareWar' && o.against === team);
-  const unit = attackerId === null ? undefined : view.units.find((u) => u.id === attackerId && u.owner === view.me && u.military);
-  // A Keshig shoots or charges; the card's attack is the charge (it can take the city), the shot a second button.
-  const bow = !!unit && unit.ranged > 0 && attacksInMelee(unit.kind);
-  const ranged = !!unit && unit.ranged > 0 && !bow;
-  const tiles = unit ? distance(unit.pos, city.pos) : 0;
-  const reach = ranged ? unit!.range : Math.max(1, unit?.max_moves ?? 0);
-  const inRange = !!unit && tiles <= reach;
-  const canShoot = bow && tiles <= unit!.range && (atWar || declared || 'action' in war);
-  return { team, relation, state, atWar, war, declared, unit, ranged, bow, canShoot, tiles, reach, inRange,
-    /** An attack at hand: the card's primary action, so the turn's own call to action steps back. */
-    canAttack: inRange && (atWar || declared || 'action' in war) };
-}
+/** Where you stand with a rival city's empire, and the attack at hand (foreignCity.ts, shared with the phone's city tray). */
+export { foreignCityChoice };
 
 /**
  * A foreign city's card actions (playtest 6): where you stand with its empire, and what you can do
