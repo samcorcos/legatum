@@ -14,6 +14,7 @@ import { coreFixture } from '../src/test/coreFixture';
 import { captureOrdersFixture } from '../src/test/captureOrdersFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { spawnUnit } from '../src/test/fixtureEngine';
+import { warPromptCoreSave } from '../src/test/warPromptFixture';
 
 // The shell's floors (02-spec.md, section 4): a unit selected leaves at least 65% of the map clear at 390 while aiming, and
 // 57% at 320 (the floor phone-promotion-tray.spec.ts holds the unit tray to there).
@@ -109,6 +110,9 @@ const centre = (page: Page, hex: Hex) => page.evaluate((hex) => {
 async function reveal(page: Page, hex: Hex) {
   let at = await onScreen(page, hex);
   for (let i = 0; i < 4 && !at.map; i++) { await page.waitForTimeout(500); await centre(page, hex); await page.waitForTimeout(300); at = await onScreen(page, hex); }
+  // A selection's camera glide can still be running: tap only once the hex holds still on screen.
+  let last = { x: NaN, y: NaN };
+  await expect.poll(async () => { at = await onScreen(page, hex); const still = Math.hypot(at.x - last.x, at.y - last.y) < 0.5; last = at; return still; }, { intervals: [150] }).toBe(true);
   return at;
 }
 
@@ -358,6 +362,38 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await centre(page, own.pos);
     await page.waitForTimeout(600);
     await snap(page, size.width, '11-siege-tags');
+  });
+
+  test('On the turn War is declared, an Archer tapping the enemy city gets the Ranged Attack strip its tag promised', async ({ page }) => {
+    test.skip(size.width !== 390, 'one size is enough for the order flow');
+    test.setTimeout(150_000);
+    // The Celts at Peace with the Swiss, an Archer in range of Harmonia (#2099: a surprise War opens before the shots land).
+    await openFixture(page, warPromptCoreSave(false, true), 1);
+    const city = { q: 19, r: 8 }; // Harmonia, fromOffset(23, 8)
+    const archer = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      s.editOrders((o) => [...o, { type: 'DeclareWar', against: 1, breach: false }]);
+      const u = v.units.find((u) => u.owner === v.me && u.kind === 'Archer')!;
+      s.select({ kind: 'unit', id: u.id }, true);
+      return u.id;
+    });
+    await expect.poll(async () => (await tags(page))?.find((t) => t.hex.q === city.q && t.hex.r === city.r)?.text ?? null).toMatch(/^−\d+$/);
+    const tag = (await tags(page))!.find((t) => t.hex.q === city.q && t.hex.r === city.r)!;
+    // The tray offers the shot, not only a charge.
+    await expect(page.getByTestId('mobile-unit-tray').locator('.m-orb', { hasText: 'Ranged Attack' })).toBeVisible();
+    const at = await reveal(page, city);
+    expect(at.map).toBe(true);
+    await page.touchscreen.tap(at.x, at.y);
+    const strip = page.getByTestId('forecast-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip.getByTestId('strip-order')).toHaveText('Ranged Attack');
+    await expect(strip.getByTestId('strip-them-hp').locator('.m-neg')).toHaveText(tag.text);
+    await page.waitForTimeout(300);
+    await snap(page, size.width, '12-war-shot');
+    await strip.getByTestId('strip-order').tap();
+    const orders = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]; });
+    await expect.poll(async () => (await orders()).some((o) => o.type === 'RangedAttack' && o.unit === archer && o.target.q === city.q && o.target.r === city.r)).toBe(true);
+    expect((await orders()).some((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === archer)).toBe(false);
   });
 
   test('A Celtic capture says the sack on the strip', async ({ page }) => {

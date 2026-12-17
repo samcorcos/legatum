@@ -411,10 +411,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // A unit that fights only at range previews a shot at an enemy it can hit (commands.moveSelected shoots there), so the
   // preview, the forecast and the cursor read as in ranged mode without entering it.
   const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
-  const aim: typeof mode = view && ownSel && shotTarget && shootsOnTap(view, ownSel, shotTarget, mode) ? 'ranged' : mode;
-  // A War declared this turn opens before the attacks resolve (#2099): hovering its target is an attack with a forecast, not a Peace hint.
+  // A War declared this turn opens before the attacks resolve (#2099): hovering its target is an attack with a forecast, not a Peace hint,
+  // and a unit that fights only at range shoots it (the shot is tested on the war view too).
   const queuedWars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
   const warView = useMemo(() => (view ? withQueuedWars(view, queuedWars) : view), [view, queuedWars]);
+  const aim: typeof mode = warView && ownSel && shotTarget && shootsOnTap(warView, ownSel, shotTarget, mode) ? 'ranged' : mode;
   const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
   const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
