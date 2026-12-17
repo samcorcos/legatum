@@ -3,6 +3,7 @@ import { canQuoteDeal } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useLossesShown } from '../celebrate/LossesCard';
 import { useCombatFx } from '../feel';
 import { hexToPixel, pixelToHex } from '../hex';
 import { centerOnWorld, mapViewport } from '../map/camera';
@@ -555,6 +556,8 @@ export function Advisor() {
   const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
+  // The turn's Losses card sits where the advisor's card does: it stands down until the card is closed.
+  const lossesShown = useLossesShown((s) => s.shown);
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
   usePractice();
   const overlays = useOverlays();
@@ -571,7 +574,7 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || !enabled || !view || view.finished;
+  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || !enabled || !view || view.finished;
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('.phone-turn-dock button[aria-label^="Next decision"]')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;

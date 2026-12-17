@@ -5,8 +5,8 @@ mod cities;
 mod combined;
 
 pub use assault::{
-    AlongsideAttack, AssaultGarrison, AssaultSupporter, CityAssaultForecast, forecast_city_assault,
-    forecast_city_assault_supported,
+    AlongsideAttack, AssaultGarrison, AssaultShare, AssaultSupporter, CityAssaultForecast,
+    forecast_city_assault, forecast_city_assault_supported,
 };
 pub(crate) use cities::forecast_cities;
 pub use cities::{BankruptcyForecast, DisbandForecast, ProductionStall};
@@ -477,6 +477,25 @@ pub fn forecast_air_strike(
     plane: UnitId,
     target: Hex,
 ) -> Option<BattleForecast> {
+    let temporary = aircraft_strike_unit(view, plane, target)?;
+    let mut with_plane = view.clone();
+    let mut units = view.units.to_vec();
+    units.push(temporary.clone());
+    with_plane.units = units.into();
+    let mut forecast = forecast_attack_mode(&with_plane, plane, target, AttackMode::Ranged)?;
+    forecast.air_defence = air_defence_forecast(view, &temporary, target);
+    forecast.spill = spill_forecast(view, &forecast, target);
+    Some(forecast)
+}
+
+/// The viewer's aircraft `plane` as the temporary unit that strikes `target` from its city, as
+/// resolution stands it in (`rules::air::ghost`). `None` when it is not the viewer's, has no
+/// strike, or `target` is out of its range.
+pub(crate) fn aircraft_strike_unit(
+    view: &PlayerView,
+    plane: UnitId,
+    target: Hex,
+) -> Option<crate::view::UnitView> {
     let a = view
         .aircraft
         .iter()
@@ -495,7 +514,7 @@ pub fn forecast_air_strike(
         return None;
     }
     // The plane as a temporary unit standing in its city, as resolution does.
-    let temporary = crate::view::UnitView {
+    Some(crate::view::UnitView {
         id: a.id,
         owner: a.owner,
         kind: a.kind,
@@ -542,15 +561,7 @@ pub fn forecast_air_strike(
         resting_heal: None,
         disband_saves: None,
         pillage: None,
-    };
-    let mut with_plane = view.clone();
-    let mut units = view.units.to_vec();
-    units.push(temporary.clone());
-    with_plane.units = units.into();
-    let mut forecast = forecast_attack_mode(&with_plane, plane, target, AttackMode::Ranged)?;
-    forecast.air_defence = air_defence_forecast(view, &temporary, target);
-    forecast.spill = spill_forecast(view, &forecast, target);
-    Some(forecast)
+    })
 }
 
 /// Rules 147: an air strike whose damage outlasts the visible garrison of a fallen city kills

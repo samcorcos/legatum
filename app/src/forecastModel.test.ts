@@ -131,7 +131,7 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const held = { ...take, sack_gold: undefined };
     const heldModel = forecastModel(held, false, v, spear, city.pos, [], capture);
     expect(forecastStrip(held, heldModel, { ranged: false })).toMatchObject({ line: null, title: 'You will capture Geneva' });
-    expect(heldModel.lockWarning).toMatch(/^Occupation: /);
+    expect(heldModel.lockWarning).toMatch(/^Your .+ stays as .+'s garrison until Peace\.$/);
     // A city you founded comes home whole (#2105): with the capture, or "If you take it" while it holds.
     city.founder = 0;
     city.occupation_lock = null as never;

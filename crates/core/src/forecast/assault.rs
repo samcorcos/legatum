@@ -53,6 +53,32 @@ pub struct AssaultSupporter {
     pub destroyed_chance: u32,
 }
 
+/// One attack's part in the combined assault (#2106): what it takes off the Walls bar, the city's
+/// health and the defenders behind them, in fight order, the ranged stage (air strikes included)
+/// before the melee round.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssaultShare {
+    /// The unit, or the aircraft striking from its hangar.
+    pub unit: UnitId,
+    pub kind: UnitKind,
+    /// An air strike (`Order::AirStrike`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub air: bool,
+    /// A ranged attack or air strike: it fires in the ranged stage and takes no counterattack.
+    pub ranged: bool,
+    /// Expected damage to the Walls bar.
+    pub walls: i32,
+    /// Expected damage to the city's health.
+    pub city_hp: i32,
+    /// Expected damage that gets past the city to the garrison and supporters.
+    #[serde(default)]
+    pub defenders: i32,
+    /// The city's Air Defence meets this strike, so it does not land (`rules::air`: once a turn,
+    /// the first strike in aircraft-id order; a Stealth Bomber passes it).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub intercepted: bool,
+}
+
 /// What this attack and the other queued attacks on the city do together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityAssaultForecast {
@@ -81,13 +107,23 @@ pub struct CityAssaultForecast {
     pub capture_chance: u32,
     /// A melee attack is among the pooled ones, so a fallen city can be taken.
     pub can_capture: bool,
+    /// Each pooled attack's part, this one first, then the others as queued; a strike the Air
+    /// Defence stops is listed with `intercepted` and no damage.
+    #[serde(default)]
+    pub shares: Vec<AssaultShare>,
 }
 
 #[derive(Clone)]
 struct Hit {
     unit: UnitId,
+    kind: UnitKind,
     hp: i32,
     ranged: bool,
+    /// An aircraft's strike: full damage to the Walls bar (`combat::wall_damage_percent`).
+    air: bool,
+    /// Percent of its normal damage the attack deals to a city (`combat::city_damage_percent`:
+    /// half for a Biplane).
+    city_percent: i32,
     /// Attack strength against the city's HP (a ranged strike adds its siege bonus).
     to_city: i32,
     /// Attack strength against the garrison once the city has fallen.
@@ -339,10 +375,14 @@ fn hit_for(
         .collect();
     let tier = u8::from(city.walls) + city.fort_tier();
     let covered = siege_cover(view, u);
+    let air = crate::data::is_aircraft(u.kind);
     Hit {
         unit: u.id,
+        kind: u.kind,
         hp: u.hp,
         ranged,
+        air,
+        city_percent: combat::city_damage_percent(u.kind),
         to_city,
         to_garrison,
         garrison_defense_bonus,
@@ -356,7 +396,7 @@ fn hit_for(
             view.era_of(city.owner),
         )
         .total,
-        percent: combat::wall_damage_percent(tier, covered, false),
+        percent: combat::wall_damage_percent(tier, covered, air),
         vs_supporters,
     }
 }
@@ -369,6 +409,14 @@ fn alongside_hit(
     a: &AlongsideAttack,
     supporters: &[&UnitView],
 ) -> Option<Hit> {
+    // An air strike ordered on the city: the plane strikes from its hangar city like a shot.
+    if a.mode == AttackMode::Ranged
+        && !view.units.iter().any(|u| u.id == a.unit)
+        && let Some(plane) = super::aircraft_strike_unit(view, a.unit, city.pos)
+    {
+        return (plane.hp > 0 && plane.id != primary)
+            .then(|| hit_for(view, city, &plane, true, supporters));
+    }
     let u = view
         .units
         .iter()
@@ -411,6 +459,8 @@ struct Outcome {
     carried: i32,
     /// The primary attacker's share of the pooled reply, summed over the 41 defending rolls.
     reply: i64,
+    /// Per attack: (unit, Walls damage, city health damage, damage past the city).
+    shares: Vec<(UnitId, i32, i32, i32)>,
 }
 
 /// Simulate the stages once with the primary attacker's roll `roll` (every other attack at 100%).
@@ -427,6 +477,7 @@ fn run(
     let mut g = defenders.garrison.map(|(hp, _)| hp);
     let mut sup: Vec<i32> = defenders.supporters.iter().map(|(_, hp)| *hp).collect();
     let (mut capture_rolls, mut carried_total, mut reply) = (0, 0, 0i64);
+    let mut shares: Vec<(UnitId, i32, i32, i32)> = hits.iter().map(|h| (h.unit, 0, 0, 0)).collect();
     for ranged in [true, false] {
         let stage: Vec<(usize, &Hit)> = hits
             .iter()
@@ -450,11 +501,13 @@ fn run(
             });
             let to_city = || combat::damage(h.to_city, h.city_defense, r);
             let (base, past, empties) = if city > 0 || walls > 0 {
-                let d = to_city();
+                let d = combat::damage_to_city_hp(h.city_percent, to_city());
                 // The Walls bar first, then the city's HP (`combat::city_hit`).
                 let hit = combat::city_hit(walls, city, d, h.percent);
                 walls -= hit.walls;
                 city -= hit.hp;
+                shares[*i].1 += hit.walls;
+                shares[*i].2 += hit.hp;
                 (d, if hit.past > 0 { hit.past } else { -1 }, true)
             } else if let Some(d) = direct_g {
                 (d, d, false)
@@ -465,6 +518,7 @@ fn run(
             if past <= 0 || base <= 0 {
                 continue;
             }
+            let mut dealt_past = 0;
             let mut living: Vec<Option<usize>> = Vec::new();
             if g.is_some_and(|hp| hp > 0) {
                 living.push(None);
@@ -480,15 +534,19 @@ fn run(
                         if empties {
                             carried_total += share.min(hp.max(0));
                         }
+                        dealt_past += share.min(hp.max(0));
                         g = Some(hp - share);
                     }
                     Some(s) => {
                         let (attack, defense) = h.vs_supporters[s];
                         let direct = combat::damage(attack, defense, r);
-                        sup[s] -= combat::carried_share(direct, part, base);
+                        let share = combat::carried_share(direct, part, base);
+                        dealt_past += share.min(sup[s].max(0));
+                        sup[s] -= share;
                     }
                 }
             }
+            shares[*i].3 += dealt_past;
         }
         if ranged {
             continue;
@@ -556,6 +614,7 @@ fn run(
         capture_rolls,
         carried: carried_total,
         reply,
+        shares,
     }
 }
 
@@ -625,6 +684,19 @@ pub fn forecast_city_assault_supported(
             others.push(h);
         }
     }
+    // The city's Air Defence meets the first strike in aircraft-id order, once a turn; a Stealth
+    // Bomber passes it (`rules::air::air_defence_at`). That strike does not land.
+    let intercepted = city
+        .has_air_defence
+        .then(|| {
+            others
+                .iter()
+                .filter(|h| h.air && h.kind != UnitKind::StealthBomber)
+                .min_by_key(|h| h.unit)
+                .map(|h| (h.unit, h.kind))
+        })
+        .flatten();
+    others.retain(|h| Some(h.unit) != intercepted.map(|(unit, _)| unit));
     let shot_rolls: Vec<Option<(UnitId, i32)>> = super::city_strike_target(view, city)
         .and_then(|id| {
             let target = view.units.iter().find(|u| u.id == id)?;
@@ -648,6 +720,8 @@ pub fn forecast_city_assault_supported(
     let (mut city_sum, mut garrison_sum, mut captured, mut destroyed, mut carried_sum) =
         (0i64, 0i64, 0i64, 0i64, 0i64);
     let mut reply_sum = 0i64;
+    // Per attack, in `primary, others` order: Walls, city health and past-the-city damage.
+    let mut share_sum: Vec<(i64, i64, i64)> = vec![(0, 0, 0); 1 + others.len()];
     let mut sup_sum = vec![0i64; backers.len()];
     let mut sup_dead = vec![0i64; backers.len()];
     for shot in &shot_rolls {
@@ -694,6 +768,16 @@ pub fn forecast_city_assault_supported(
             carried_sum += i64::from(out.carried) * defender_rolls;
             destroyed += i64::from(out.garrison.is_some_and(|hp| hp <= 0)) * defender_rolls;
             reply_sum += out.reply;
+            for (unit, w, hp, past) in &out.shares {
+                let k = if *unit == att.id {
+                    0
+                } else {
+                    1 + others.iter().position(|h| h.unit == *unit).unwrap_or(0)
+                };
+                share_sum[k].0 += i64::from(*w) * defender_rolls;
+                share_sum[k].1 += i64::from(*hp) * defender_rolls;
+                share_sum[k].2 += i64::from(*past) * defender_rolls;
+            }
             for (k, hp) in out.supporters.iter().enumerate() {
                 sup_sum[k] += i64::from(*hp) * defender_rolls;
                 sup_dead[k] += i64::from(*hp <= 0) * defender_rolls;
@@ -735,6 +819,30 @@ pub fn forecast_city_assault_supported(
         reply: (reply_sum / rolls) as i32,
         capture_chance: (captured * 100 / rolls) as u32,
         can_capture,
+        shares: std::iter::once((att.id, att.kind, ranged, false))
+            .chain(others.iter().map(|h| (h.unit, h.kind, h.ranged, h.air)))
+            .zip(&share_sum)
+            .map(|((unit, kind, ranged, air), (w, hp, past))| AssaultShare {
+                unit,
+                kind,
+                air,
+                ranged,
+                walls: (w / rolls) as i32,
+                city_hp: (hp / rolls) as i32,
+                defenders: (past / rolls) as i32,
+                intercepted: false,
+            })
+            .chain(intercepted.map(|(unit, kind)| AssaultShare {
+                unit,
+                kind,
+                air: true,
+                ranged: true,
+                walls: 0,
+                city_hp: 0,
+                defenders: 0,
+                intercepted: true,
+            }))
+            .collect(),
     })
 }
 
@@ -747,6 +855,123 @@ mod tests {
     use crate::view::tests::{P0, P2, add_city, at, test_state};
     use crate::{Order, UnitKind, resolve_turn, visibility};
     use std::collections::BTreeMap;
+
+    /// #2106: a Tank's assault on a walled city counts the two Bombers ordered on it this turn,
+    /// matches resolution, and gives each attack its share.
+    #[test]
+    fn assault_forecast_counts_air_strikes_on_the_city_and_splits_the_shares() {
+        let mut s = test_state(16, 12);
+        let city_pos = at(8, 5);
+        let cid = add_city(&mut s, P2, city_pos, 4);
+        s.cities
+            .get_mut(&cid)
+            .unwrap()
+            .buildings
+            .insert(crate::BuildingKind::Walls);
+        let home = add_city(&mut s, P0, at(3, 5), 3);
+        crate::rules::air::base_new(&mut s, home, UnitKind::Bomber);
+        crate::rules::air::base_new(&mut s, home, UnitKind::Bomber);
+        let planes: Vec<UnitId> = s.aircraft.iter().map(|a| a.id).collect();
+        let tank = spawn_unit(&mut s, P0, UnitKind::Tank, at(7, 5));
+        visibility::update_explored(&mut s);
+        let view = player_view(&s, P0);
+        let walls_before = view.cities.iter().find(|c| c.id == cid).unwrap().walls_hp;
+        assert!(walls_before > 0, "the city has a Walls bar");
+
+        let alone =
+            forecast_city_assault(&view, tank, city_pos, AttackMode::Melee, &[]).expect("alone");
+        let alongside: Vec<AlongsideAttack> = planes
+            .iter()
+            .map(|&unit| AlongsideAttack {
+                unit,
+                mode: AttackMode::Ranged,
+            })
+            .collect();
+        let pooled = forecast_city_assault(&view, tank, city_pos, AttackMode::Melee, &alongside)
+            .expect("pooled");
+        assert_eq!(pooled.attacks, 3, "both strikes are pooled with the Tank");
+        assert!(
+            pooled.walls_hp_after + pooled.city_hp_after
+                < alone.walls_hp_after + alone.city_hp_after,
+            "the strikes add damage: {pooled:?} vs {alone:?}"
+        );
+        assert_eq!(pooled.shares.len(), 3);
+        assert_eq!(pooled.shares[0].unit, tank);
+        assert!(
+            pooled.shares[1..]
+                .iter()
+                .all(|x| x.air && x.ranged && !x.intercepted)
+        );
+        let walls_dealt: i32 = pooled.shares.iter().map(|x| x.walls).sum();
+        let hp_dealt: i32 = pooled.shares.iter().map(|x| x.city_hp).sum();
+        assert_eq!(walls_dealt, pooled.walls_hp - pooled.walls_hp_after);
+        assert_eq!(hp_dealt, pooled.city_hp - pooled.city_hp_after);
+
+        let mut orders = vec![Order::MoveUnit {
+            unit: tank,
+            to: city_pos,
+        }];
+        orders.extend(planes.iter().map(|&plane| Order::AirStrike {
+            plane,
+            target: city_pos,
+        }));
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+        let after = player_view(&next, P0);
+        let city = after.cities.iter().find(|c| c.id == cid).expect("city");
+        assert_eq!(
+            (city.walls_hp, city.hp),
+            (pooled.walls_hp_after, pooled.city_hp_after),
+            "the pooled forecast matches resolution"
+        );
+    }
+
+    /// #2106: the city's Air Defence stops the first strike (lowest aircraft id); the pooled
+    /// forecast leaves it out, lists it as stopped, and still matches resolution.
+    #[test]
+    fn assault_forecast_leaves_out_the_strike_an_air_defence_stops() {
+        let mut s = test_state(16, 12);
+        let city_pos = at(8, 5);
+        let cid = add_city(&mut s, P2, city_pos, 4);
+        let c = s.cities.get_mut(&cid).unwrap();
+        c.buildings.insert(crate::BuildingKind::Walls);
+        c.buildings.insert(crate::BuildingKind::AirDefence);
+        let home = add_city(&mut s, P0, at(3, 5), 3);
+        crate::rules::air::base_new(&mut s, home, UnitKind::Bomber);
+        crate::rules::air::base_new(&mut s, home, UnitKind::Bomber);
+        let planes: Vec<UnitId> = s.aircraft.iter().map(|a| a.id).collect();
+        let tank = spawn_unit(&mut s, P0, UnitKind::Tank, at(7, 5));
+        visibility::update_explored(&mut s);
+        let view = player_view(&s, P0);
+        let alongside: Vec<AlongsideAttack> = planes
+            .iter()
+            .map(|&unit| AlongsideAttack {
+                unit,
+                mode: AttackMode::Ranged,
+            })
+            .collect();
+        let pooled = forecast_city_assault(&view, tank, city_pos, AttackMode::Melee, &alongside)
+            .expect("pooled");
+        assert_eq!(pooled.attacks, 2, "one strike is stopped");
+        let stopped: Vec<_> = pooled.shares.iter().filter(|x| x.intercepted).collect();
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(stopped[0].unit, *planes.iter().min().unwrap());
+
+        let mut orders = vec![Order::MoveUnit {
+            unit: tank,
+            to: city_pos,
+        }];
+        orders.extend(planes.iter().map(|&plane| Order::AirStrike {
+            plane,
+            target: city_pos,
+        }));
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+        let after = player_view(&next, P0);
+        let city = after.cities.iter().find(|c| c.id == cid).expect("city");
+        assert_eq!(
+            (city.walls_hp, city.hp),
+            (pooled.walls_hp_after, pooled.city_hp_after)
+        );
+    }
 
     #[test]
     fn assault_forecast_matches_resolution_for_deadeye_vs_wounded_garrison() {
