@@ -972,13 +972,17 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490, #2063, #2068): preserve field units (no Gold rush-buy), fortify frontiers,
-    // avoid 2nd fronts, and add modern Hard siege/close-out, science, and wide-expansion genes.
+    // Hard Inca (#1490, #2063, #2068, #2140): preserve field units (no Gold rush-buy), fortify
+    // frontiers, avoid 2nd fronts, and add modern Hard siege/close-out, science, and wide-expansion
+    // genes.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
     (Faction::Inca, "storm_forecast", 2),
-    (Faction::Inca, "war_siege", 180),
+    (Faction::Inca, "war_siege", 220),
+    (Faction::Inca, "conquest_walled_forecast", 1),
+    (Faction::Inca, "early_campaign_value", 160),
+    (Faction::Inca, "campaign_persist", 150),
     (Faction::Inca, "chain_press", 1),
     (Faction::Inca, "open_followup", 1),
     (Faction::Inca, "walled_prize", 1),
@@ -2858,7 +2862,10 @@ mod tests {
         assert_eq!(hard.walls_near_enemy_bonus, 150);
         assert_eq!(hard.second_front_temperament, -50);
         assert_eq!(hard.storm_forecast, 2);
-        assert_eq!(hard.war_siege, 180);
+        assert_eq!(hard.war_siege, 220);
+        assert_eq!(hard.conquest_walled_forecast, 1);
+        assert_eq!(hard.early_campaign_value, 160);
+        assert_eq!(hard.campaign_persist, 150);
         assert_eq!(hard.chain_press, 1);
         assert_eq!(hard.open_followup, 1);
         assert_eq!(hard.walled_prize, 1);

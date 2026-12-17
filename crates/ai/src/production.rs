@@ -4449,9 +4449,24 @@ impl Planner<'_> {
                         } else {
                             0
                         };
-                        (air_value + byz_fighter_guard + byz_bomber_push
-                            - self.decisions.industry_priority * oil_alternative)
-                            .max(0)
+                        let air_ground_cap = self.no_gold()
+                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && !data::is_fighter(unit)
+                            && t.army < cities + 2
+                            && self
+                                .view()
+                                .aircraft
+                                .iter()
+                                .filter(|a| a.owner == self.view().me)
+                                .count()
+                                >= 4;
+                        if air_ground_cap {
+                            0
+                        } else {
+                            (air_value + byz_fighter_guard + byz_bomber_push
+                                - self.decisions.industry_priority * oil_alternative)
+                                .max(0)
+                        }
                     }
                 }
                 unit if composition::is_combat(unit) => {
@@ -5569,6 +5584,16 @@ impl Planner<'_> {
                     && self.difficulty == AiDifficulty::Hard
                     && data::is_aircraft(unit),
                 160,
+            )
+            + class(
+                self.faction == Faction::Inca
+                    && self.difficulty == AiDifficulty::Hard
+                    && data::is_warakaq_rules(
+                        self.view().rule_experiments.faction_rules_off,
+                        self.faction,
+                        unit,
+                    ),
+                220,
             )
     }
 
