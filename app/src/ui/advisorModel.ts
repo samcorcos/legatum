@@ -26,7 +26,7 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'makeDeal' | 'giveGold'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'makeDeal' | 'giveGold'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -70,6 +70,8 @@ export interface AdvisorContext {
   placingTile?: number | null;
   /** Active map placement for a world wonder, if any. */
   placingBuild?: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' } | null;
+  /** The phone shell's previewed tile while placing (its aim tray then offers the one filled button), if any. */
+  placePreview?: Hex | null;
   /** The latest resolved turn finished a technology and left no next technology. */
   researchQueueDrained?: boolean;
   /** This turn's own era-entry event, with the turn hash to keep lessons separate across games. */
@@ -298,9 +300,13 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
       ? [{ instruction: `${press} the marked tile.`, target: tile(item.tile) }]
       : []),
   ];
+  // The phone previews the tile first: once the advised tile is previewed, the last step is the aim tray's button,
+  // named as the tray names it.
+  const previewed = placingThis && item?.kind === 'Wonder' && !!ctx.placePreview && hexEq(ctx.placePreview, item.tile);
+  if (previewed) steps.push({ instruction: `Tap ${ctx.placingBuild!.intent === 'queue' ? 'Queue' : ctx.placingBuild!.intent === 'buy' ? 'Buy' : 'Build'}.`, target: control('buyConfirm') });
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
-    current: placingThis ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
+    current: previewed ? 3 : placingThis ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
@@ -522,7 +528,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, !!ctx.phone, ctx.shell ? { team: ctx.diplomacyTeam ?? null } : null);
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, !!ctx.phone, ctx.shell ? { team: ctx.diplomacyTeam ?? null } : null, ctx.placePreview ?? null);
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
     const first = tip?.steps[0]?.target;

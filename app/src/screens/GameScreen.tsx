@@ -349,7 +349,8 @@ export function GameScreen() {
       <MemoEraNotice />
       {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
       {!mobile && <MemoTechPanel />}
-      <MemoCitiesOverview />
+      {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
+      {!mobile && <MemoCitiesOverview />}
       {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}

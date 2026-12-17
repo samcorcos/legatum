@@ -228,6 +228,11 @@ it('rings the city panel\'s Buy a tile button', () => {
   expect(targetElement({ kind: 'control', name: 'buyTile' })?.textContent).toBe('Buy a tile · from 50 Gold');
 });
 
+it('rings the phone aim tray\'s filled button once a tile is previewed', () => {
+  render(<section data-testid="city-placement"><button data-testid="city-placement-cancel">Cancel</button><button data-testid="aim-confirm">Buy</button></section>);
+  expect(targetElement({ kind: 'control', name: 'buyConfirm' })?.textContent).toBe('Buy');
+});
+
 it('rings the Buy button of a city purchase', () => {
   render(<div className="city-panel"><button data-testid="buy-city-offer">Buy Pylos (400 Gold)</button></div>);
   expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Buy Pylos (400 Gold)');
