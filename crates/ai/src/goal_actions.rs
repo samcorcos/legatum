@@ -318,7 +318,35 @@ fn wild_now(
     }
     if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
     {
-        return w.with_camp + w.sites.len() as i32 >= w.cities;
+        if w.with_camp + (w.sites.len() as i32) < w.cities {
+            return false;
+        }
+        // On Hard, wait on Raise the Warbands (unless late-game) if an at-war rival unit can
+        // immediately clear a new camp site or if Feed the Warbands would bankrupt the hold.
+        if hard && !is_late(view, decisions.celts_wild_late as u32, open_end) {
+            let exposed = w.sites.iter().any(|site| {
+                view.units.iter().any(|u| {
+                    u.military
+                        && !u.owner.is_barbarian()
+                        && view.at_war(view.me, u.owner)
+                        && u.pos.distance(site.at) <= 2
+                })
+            });
+            let added = (w.cities - w.with_camp).max(0);
+            let feed_bankrupt = !view
+                .rule_experiments
+                .rule_off(legatum_core::experiments::FactionRule::CeltsFeedWarbands)
+                && added > 0
+                && view.economy.gold
+                    + (view.economy.gold_per_turn.total
+                        - added * legatum_core::data::CELTS_WARBAND_FEED_GOLD)
+                        * (hold_turns(view) as i32)
+                    < 0;
+            if exposed || feed_bankrupt {
+                return false;
+            }
+        }
+        return true;
     }
     // A call that can't give every city a camp would only add raiders: wait until each has room.
     (w.sites.len() as i32) >= w.cities
