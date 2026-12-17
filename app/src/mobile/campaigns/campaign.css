@@ -2,7 +2,8 @@
    plates. Tokens only; no width media queries. */
 .m-camp { margin-top: 8px; }
 .m-camp-head { display: flex; align-items: center; gap: 6px; }
-.m-camp-head > span:first-of-type { flex: 1 1 auto; min-width: 0; color: var(--ink); }
+.m-camp-head > .m-camp-title { flex: 1 1 auto; min-width: 0; color: var(--ink); }
+.m-camp-head > .mask-icon { flex: none; }
 .m-camp-head .m-mut { font-weight: 500; }
 .m-camp-track { list-style: none; display: flex; gap: 4px; margin: 6px 0 0; padding: 0; }
 .m-camp-track li { flex: 1 1 0; min-width: 0; padding-top: 4px; border-top: 3px solid var(--rule-2); font: 500 12px/1.2 var(--sans); color: var(--ink-2); text-align: center; }

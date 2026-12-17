@@ -54,9 +54,9 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
   if (!c || !c.target) return null;
   const d = defence(c.target);
   const foes = inTheWay(view, orders, c.target);
-  return <section className="campaign-card" data-testid="campaign-card" aria-label={`Campaign of ${c.target.name}`}>
-    <div className="campaign-kicker">Campaign{c.record ? ` · turn ${view.turn - c.record.started + 1}` : ' · starts this turn'}</div>
-    <h4 className="campaign-title">Campaign of {c.target.name}</h4>
+  return <section className="campaign-card" data-testid="campaign-card" aria-label={`Campaign against ${c.target.name}`}>
+    <div className="campaign-kicker">Campaign{c.record ? ` · turn ${view.turn - c.record.started + 1}` : ' · begins at turn end'}</div>
+    <h4 className="campaign-title">Campaign against {c.target.name}</h4>
     {canTakeCity(c.members)
       ? <><Track c={c} /><p className="campaign-line">{stageLine(c)}</p></>
       : <NeedsMelee view={view} city={c.target.name} reinforcement={nearestReinforcement(view, orders, c.target.pos)} />}
@@ -75,7 +75,7 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
       <button className="btn" onClick={() => edit([unit.id], null)}>Leave campaign</button>
       <button className="btn danger" onClick={() => edit(c.members.map((u) => u.id), null)}>Call off</button>
     </div>
-    <p className="campaign-note">To add a unit, send it at {c.target.name}.</p>
+    <p className="campaign-note">To add a unit, send it to attack {c.target.name}.</p>
   </section>;
 }
 
@@ -100,7 +100,7 @@ export function CampaignRows({ view }: { view: PlayerView }) {
   if (!list.length) return null;
   return <div className="campaign-rows" data-testid="campaign-rows">
     {list.map((c) => <button key={c.city} className="campaign-this-turn" onClick={() => st().select({ kind: 'unit', id: c.members[0]!.id }, true)}>
-      <span className="campaign-lbl">Campaign of {c.target!.name}</span>
+      <span className="campaign-lbl">Campaign against {c.target!.name}</span>
       <span>{phaseLabel(c)} · {c.members.length} unit{c.members.length === 1 ? '' : 's'}</span>
     </button>)}
   </div>;
@@ -177,7 +177,7 @@ export function CampaignLaunch() {
       <div className="campaign-head">
         <Icon name="mark-campaign" size={26} className="campaign-seal" />
         <div>
-          <div className="campaign-kicker">{joining ? `Campaign of ${city.name}` : 'Campaign'}</div>
+          <div className="campaign-kicker">{joining ? `Campaign against ${city.name}` : 'Campaign'}</div>
           <h3 id="campaign-launch-title" className="campaign-launch-title">{joining ? 'Join the campaign?' : `Take ${city.name}?`}</h3>
         </div>
       </div>
@@ -194,7 +194,7 @@ export function CampaignLaunch() {
         <div className="campaign-pair"><span>City health</span><span>{d.now} of {d.max} · {walls}</span></div>
         <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
       </section>
-      {!joining && <p className="campaign-note">Gathered within {CAMPAIGN_GATHER_RADIUS} tiles first: +{PREPARED_PERCENT}% attack strength for {PREPARED_TURNS} turns.</p>}
+      {!joining && <p className="campaign-note">They gather within {CAMPAIGN_GATHER_RADIUS} tiles first, then attack with +{PREPARED_PERCENT}% strength for {PREPARED_TURNS} turns.</p>}
     </div>
     <div className="campaign-launch-actions">
       <button className="campaign-go" onClick={() => edit(units.map((u) => u.id), city.id)}>{joining ? 'Add them to the campaign' : 'Launch campaign'}</button>

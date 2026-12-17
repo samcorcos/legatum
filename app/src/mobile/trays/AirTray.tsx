@@ -5,7 +5,7 @@
 // second tap (or Strike) orders it. What it can be told and which answer leads is the desktop card's own rule
 // (airWing.ts::airChoices). More opens the air wing page (pages/AirWingPage.tsx): the base's aircraft, range and strength,
 // rebase, the upgrade, the name, the record and Disband.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { airChoices, aircraftAsUnit, strikeTargets, type StrikeTarget } from '../../airWing';
 import { distance, hexEq } from '../../hex';
 import { RULES, itemName } from '../../data';
@@ -58,6 +58,8 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   const readOnly = useGame(isReadOnlyObserver);
   const [more, setMore] = useState(false);
   const [list, setList] = useState(false);
+  // An order from the page that aims on the map (Recon, Strike, Rebase) puts the page away, as the unit page does.
+  useEffect(() => { if (air.what && air.plane === plane.id) setMore(false); }, [air.what, air.plane, plane.id]);
   const city = view.cities.find((c) => c.id === plane.city);
   if (!city) return null;
   const shown = air.plane === plane.id ? air.what : null;
@@ -72,7 +74,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
     const aimed = shown === 'strike' && air.hover ? air.hover : null;
     if (aimed && c.reach.hostile.some((s) => hexEq(s.at, aimed))) return <AirStrikeStrip plane={plane} city={city} view={view} target={aimed} />;
     const hostile = c.reach.hostile.length;
-    const line = shown === 'strike' ? { title: 'Tap a target to strike', sub: `${hostile} in reach · ${name} from ${city.name}` }
+    const line = shown === 'strike' ? { title: 'Tap a target to strike', sub: `${reachWords(hostile, c.reach.peaceful.length)} · ${name} from ${city.name}` }
       : shown === 'recon' ? { title: 'Tap a tile to scout', sub: `You see ${RULES.reconRadius} tiles around it next turn` }
       : { title: 'Tap a city to move it there', sub: `${c.rebases.filter((r) => r.available).length} with room · ${name} from ${city.name}` };
     return <>
@@ -97,7 +99,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
     if (promote) orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', primary: true, onClick: () => useGame.getState().set({ promotionModalOpen: true }) });
     if (ordered) orbs.push({ key: 'cancel', label: 'Cancel order', icon: 'ui-cross', onClick: () => s.editOrders((o) => clearAirOrder(o, plane.id)) });
     else {
-      if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}`, icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
+      if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: c.reach.hostile.length || !c.reach.peaceful.length ? `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}` : `${c.reach.peaceful.length} at Peace`, icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
       if (c.healOffered && c.healPrimary) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', primary: !promote, on: c.healing, onClick: () => s.healAir(plane.id) });
       if (c.showHold) orbs.push({ key: 'hold', label: holdWord(c.holdLabel), icon: c.fighter && !c.asleep ? 'fortify' : 'mark-sleep', primary: !promote && c.holdPrimary, on: c.answered,
         onClick: () => (c.holdSleeps ? s.sleepAir(plane.id) : s.holdAir(plane.id)) });
@@ -110,8 +112,9 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   const shownOrbs = orbs.slice(0, 4);
   shownOrbs.push({ key: 'more', label: 'More', icon: 'ui-chevron-up', onClick: () => { setMore(true); feel.select(); } });
 
-  // The page takes the tray's place (one bottom surface), as the unit page does for a unit.
-  if (more) return <AirWingPage plane={plane} city={city} view={view} onClose={() => setMore(false)} />;
+  // The page takes the tray's place (one bottom surface), as the unit page does for a unit, with the orders the tray had
+  // no room for (Recon past the fourth orb, say) at its foot.
+  if (more) return <AirWingPage plane={plane} city={city} view={view} rest={orbs.slice(4)} onClose={() => setMore(false)} />;
   return <>
     <section className="m-fl m-tray m-air" data-testid="air-tray" data-advisor-actions aria-label={`${city.name} aircraft`} data-plane={plane.id} data-air-state={c.state.kind}>
       <ul className="m-rows m-hangar" aria-label={`Aircraft based in ${city.name}`}>
@@ -141,6 +144,12 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
       <div className="m-orbs">{shownOrbs.map((o) => <OrbButton key={o.key} o={o} finished={view.finished} />)}</div>
     </section>
   </>;
+}
+
+/** "3 in reach", or "1 at Peace" when only targets at Peace are in reach (they need War first), or both. */
+function reachWords(hostile: number, peaceful: number): string {
+  if (!peaceful) return `${hostile} in reach`;
+  return hostile ? `${hostile} in reach, ${peaceful} at Peace` : `${peaceful} at Peace`;
 }
 
 /** An aimed strike: the forecast strip, with its interception line in the headline when an Air Defence meets it. */

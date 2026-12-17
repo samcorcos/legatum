@@ -57,7 +57,7 @@ export function CampaignRows({ view, onGo }: { view: PlayerView; onGo: () => voi
     <ul className="m-rows" data-testid="campaign-rows">
       {list.map((c) => <li key={c.city}><button type="button" className="m-row" data-testid="campaign-row" onClick={() => { onGo(); selectUnit(c.members[0]!.id); }}>
         <span className="m-row-art m-emblem"><Icon name="mark-campaign" size={20} /></span>
-        <span className="m-row-text"><span className="m-row-line">Campaign of <b>{c.target!.name}</b></span>
+        <span className="m-row-text"><span className="m-row-line">Campaign against <b>{c.target!.name}</b></span>
           <small className={canTakeCity(c.members) ? undefined : 'm-neg'}>{phaseLabel(c)} · {c.members.length} unit{c.members.length === 1 ? '' : 's'}</small></span>
         <Icon name="ui-chevron-down" size={14} className="m-chev" />
       </button></li>)}
@@ -81,11 +81,13 @@ export function CampaignSection({ view, unit, onClose }: { view: PlayerView; uni
     edit(c.members.map((u) => u.id), null);
     onClose();
   };
-  return <section className="m-camp" data-testid="campaign-section" aria-label={`Campaign of ${c.target.name}`}>
-    <h3 className="m-sec m-camp-head"><Icon name="mark-campaign" size={16} /><span>Campaign of {c.target.name}</span>
-      <span className="m-mut">{c.record ? `Turn ${view.turn - c.record.started + 1}` : 'Starts this turn'}</span></h3>
+  // The track already names the stage; the stage line adds only what March does not (who has gathered, the bonus).
+  const marching = campaignPhase(c).phase === 'March';
+  return <section className="m-camp" data-testid="campaign-section" aria-label={`Campaign against ${c.target.name}`}>
+    <h3 className="m-sec m-camp-head"><Icon name="mark-campaign" size={16} /><span className="m-camp-title">Campaign against {c.target.name}</span>
+      <span className="m-mut">{c.record ? `Turn ${view.turn - c.record.started + 1}` : 'Begins at turn end'}</span></h3>
     {canTakeCity(c.members)
-      ? <><Track c={c} /><p className="m-line" data-testid="campaign-stage">{stageLine(c)}</p></>
+      ? <><Track c={c} />{!marching && <p className="m-line" data-testid="campaign-stage">{stageLine(c)}</p>}</>
       : <NeedsMelee view={view} city={c.target.name} reinforcement={nearestReinforcement(view, orders, c.target.pos)} onPick={onClose} />}
     <ul className="m-rows" aria-label={`Army, ${c.members.length}`} data-testid="campaign-army">
       {c.members.map((u) => {
@@ -106,7 +108,7 @@ export function CampaignSection({ view, unit, onClose }: { view: PlayerView; uni
     </ul>
     <div className="m-unit-foot">
       <button type="button" className={`m-link m-danger${armed ? ' armed' : ''}`} data-testid="campaign-call-off" onClick={callOff}>{armed ? 'Tap again to call off' : 'Call off'}</button>
-      <span className="m-mut">{armed ? 'Every unit waits for your orders' : `To add a unit, send it at ${c.target.name}`}</span>
+      <span className="m-mut">{armed ? 'Every unit waits for your orders' : `To add a unit, send it to attack ${c.target.name}.`}</span>
     </div>
   </section>;
 }
@@ -145,10 +147,10 @@ function LaunchPlate({ view }: { view: PlayerView }) {
   const stop = () => { useCampaignOffers.getState().setEnabled(false); feel.select(); };
   const launch = () => { edit(units.map((u) => u.id), city.id); feel.commit(); };
   const takes = canTakeCity(units) || canTakeCity(joining?.members ?? []);
-  return <Plate testid="campaign-launch" kicker={joining ? `Campaign of ${city.name}` : 'Campaign'} title={joining ? 'Join the campaign?' : `Take ${city.name}?`} onDim={decline}
+  return <Plate testid="campaign-launch" kicker={joining ? `Campaign against ${city.name}` : 'Campaign'} title={joining ? 'Join the campaign?' : `Take ${city.name}?`} onDim={decline}
     dock={<>
       <button type="button" className="m-btn grow" data-testid="campaign-not-now" onClick={decline}>Not now</button>
-      <button type="button" className="m-btn pri grow" data-primary-action data-testid="campaign-go" onClick={launch}>{joining ? 'Add them' : 'Launch campaign'}</button>
+      <button type="button" className="m-btn pri grow" data-primary-action data-testid="campaign-go" onClick={launch}>{joining ? 'Add them to the campaign' : 'Launch campaign'}</button>
     </>}>
     {takes ? <p className="m-line">{joining ? `They join the army and attack ${city.name} with it.` : `These units march on ${city.name} and attack together until it falls, without your orders.`}</p>
       : <NeedsMelee view={view} city={city.name} />}
@@ -165,7 +167,7 @@ function LaunchPlate({ view }: { view: PlayerView }) {
         <span className="m-row-val"><Icon name="ui-siege" size={14} /><b>{d.now}</b><span className="m-mut">/{d.max}</span></span>
       </div></li>
     </ul>
-    {!joining && <p className="m-line">Gathered within {CAMPAIGN_GATHER_RADIUS} tiles first: +{PREPARED_PERCENT}% attack strength for {PREPARED_TURNS} turns.</p>}
+    {!joining && <p className="m-line">They gather within {CAMPAIGN_GATHER_RADIUS} tiles first, then attack with +{PREPARED_PERCENT}% strength for {PREPARED_TURNS} turns.</p>}
     <button type="button" className="m-link m-camp-stop" data-testid="campaign-stop" onClick={stop}>Stop offering campaigns</button>
   </Plate>;
 }

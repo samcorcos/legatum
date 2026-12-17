@@ -115,6 +115,9 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
       await expect(t.locator('.m-num')).toHaveText(/^[+−]?\d+$/);
     }
     expect(await why.getByTestId('why-health').count()).toBeGreaterThanOrEqual(2);
+    // Only this attack on the city: its garrison joins Health and the result sits under it, with no whole-fight block.
+    await expect(why.getByTestId('why-assault')).toHaveCount(0);
+    await expect(why.getByTestId('why-result')).toBeVisible();
     await phoneRules(page, '[data-testid="forecast-why"]');
     const box = (await why.boundingBox())!;
     expect(Math.abs(box.y + box.height - size.height)).toBeLessThanOrEqual(2);
@@ -143,7 +146,8 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(plate).toBeVisible();
     await expect(page.locator('.map-touch-card')).toHaveCount(0);
     await expect(plate.getByRole('heading', { level: 1 })).toHaveText(/^Declare War on .+\?$/);
-    // What it costs, as icon rows, and one filled answer.
+    // What the attack does, as the strip would say it at War, then what it costs, as icon rows, and one filled answer.
+    await expect(plate.locator('.m-war-rows > li').first()).toContainText(/^War starts now\. Your Archer fires on their Harmonia: Harmonia.*(health|unhurt|Walls lose \d+), you lose (\d+ health|nothing)\./);
     expect(await plate.locator('.m-war-rows > li').count()).toBeGreaterThan(0);
     expect(await filled(page)).toBe(1);
     await snap(page, size.width, '2-war-plate');
@@ -213,6 +217,12 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(page.locator('.phone-sheet, [data-testid="air-wing"]')).toHaveCount(0);
     expect(await wing.getByTestId('air-stat-tiles').locator('.m-tile').count()).toBeGreaterThanOrEqual(4);
     await expect(wing.getByTestId('air-rules')).toContainText('tiles from Astra');
+    // Supply is a cost: −1 Oil. Each tile's icon keeps its 4 px from the number, as on the unit page.
+    await expect(wing.getByTestId('air-stat-tiles').locator('.m-tile').last()).toContainText('−1');
+    for (const gap of await wing.getByTestId('air-stat-tiles').locator('.m-tile-num').evaluateAll((els) => els.map((e) => {
+      const icon = e.firstElementChild!.getBoundingClientRect(), num = e.querySelector('b')!.getBoundingClientRect();
+      return Math.round(num.left - icon.right);
+    }))) expect(gap).toBeGreaterThanOrEqual(4);
     expect(await filled(page)).toBe(0);
     await phoneRules(page, '[data-testid="air-wing-page"]');
     await snap(page, size.width, '5-air-wing-page');
@@ -264,10 +274,23 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(section.getByTestId('campaign-army').locator('li')).toHaveCount(4);
     await expect(page.locator('.phone-sheet, [data-testid="campaign-card"]')).toHaveCount(0);
     await section.scrollIntoViewIfNeeded();
+    // The title takes the header's free width, the seal keeps its size; in March the track alone names the stage.
+    await expect(section.locator('.m-camp-title')).toHaveText(/^Campaign against .+$/);
+    const head = await section.locator('.m-camp-head').evaluate((h) => {
+      const icon = h.querySelector('.mask-icon')!.getBoundingClientRect(), title = h.querySelector('.m-camp-title')!.getBoundingClientRect();
+      return { icon: icon.width, gap: title.left - icon.right, title: title.width };
+    });
+    expect(head.icon).toBe(16);
+    expect(head.gap).toBeLessThanOrEqual(8);
+    expect(head.title).toBeGreaterThan(100);
+    await expect(section.getByTestId('campaign-stage')).toHaveCount(0);
     await snap(page, size.width, '8-campaign-section');
     const callOff = section.getByTestId('campaign-call-off');
     await callOff.tap();
     await expect(callOff).toHaveText('Tap again to call off');
+    // Armed, the link stays on one line; the hint beside it wraps instead.
+    expect((await callOff.boundingBox())!.height).toBeLessThanOrEqual(44.5);
+    await snap(page, size.width, '8b-campaign-call-off-armed');
     await callOff.tap();
     await expect.poll(async () => (await S(page)).orders.filter((o) => o.type === 'SetCampaign')).toEqual([]);
 

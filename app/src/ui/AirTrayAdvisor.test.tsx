@@ -11,6 +11,7 @@ import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
 import { targetElement } from './Advisor';
+import type { PlayerView } from '../types';
 import { AirTray } from '../mobile/trays/AirTray';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -37,13 +38,14 @@ describe.skipIf(!available)('the air tray', () => {
     vi.unstubAllGlobals();
   });
 
-  function render(planeId: number, quiet = false) {
+  function render(planeId: number, quiet = false, edit?: (view: PlayerView) => void) {
     const s = siegeFixture({ fresh: true });
     const aircraft = JSON.stringify([{ id: 900, kind: 'Bomber', city: s.own, hp: 100 }, { id: 901, kind: 'Fighter', city: s.own, hp: 60 }]);
     const save = coreFixture(s.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901');
     client.load(save.replace(/^\{/, `{"aircraft":${aircraft},`));
     const view = client.view(0);
     if (quiet) { view.units = view.units.filter((u) => u.owner === 0); view.cities = view.cities.filter((c) => c.owner === 0); }
+    edit?.(view);
     useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[]], errors: [[]], ready: [false], air: { plane: null, what: null, hover: null }, airHeld: {}, selection: { kind: 'air', id: planeId } });
     const plane = view.aircraft!.find((a) => a.id === planeId)!;
     act(() => root.render(<div className="m-shell"><AirTray plane={plane} view={view} /></div>));
@@ -61,6 +63,21 @@ describe.skipIf(!available)('the air tray', () => {
     const recon = targetElement({ kind: 'control', name: 'airRecon' });
     expect(['recon', 'more']).toContain(recon?.dataset.advisorAction);
     expect(tray.contains(recon)).toBe(true);
+  });
+
+  it('rings Recon on the air wing page when it is past the fourth orb: More opens the page with it (issue 2142)', () => {
+    // A damaged Fighter with a target in reach and a promotion waiting: Promote, Strike, Guard and Heal fill the tray.
+    render(901, false, (view) => { view.aircraft!.find((a) => a.id === 901)!.promotion_choices = ['Dogfighter', 'Ace']; });
+    const tray = container.querySelector('[data-testid="air-tray"]')!;
+    expect(tray.querySelector('[data-advisor-action="recon"]')).toBeNull();
+    const more = targetElement({ kind: 'control', name: 'airRecon' })!;
+    expect(more.dataset.advisorAction).toBe('more');
+    act(() => more.click());
+    const page = container.querySelector('[data-testid="air-wing-page"]')!;
+    expect(page).not.toBeNull();
+    const recon = targetElement({ kind: 'control', name: 'airRecon' });
+    expect(recon?.dataset.advisorAction).toBe('recon');
+    expect(page.querySelector('[data-testid="air-page-orders"]')!.contains(recon)).toBe(true);
   });
 
   it('says Ready once: the Strike orb carries the target count', () => {

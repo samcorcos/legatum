@@ -46,13 +46,14 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
     <section ref={sheet} tabIndex={-1} className="m-fl m-sheet m-why-sheet" role="dialog" aria-label={`Why: ${why.title}`} data-testid="forecast-why">
       <header className="m-sh">
         <h2 className={`m-fhead ${why.tone}`}>{why.title}</h2><span className="m-grow" />
-        <button type="button" className="m-x" aria-label="Close why" data-testid="forecast-why-close" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
+        <button type="button" className="m-x" aria-label="Close Why?" data-testid="forecast-why-close" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>
       <div className="m-sheet-body">
         {why.detail && <p className={`m-line m-why-detail ${why.detailTone}`} data-testid="why-detail">{why.detail}</p>}
         {why.health.length > 0 && <section className="m-why-sec" aria-label="Health">
           <h3 className="m-sec">Health</h3>
           <ul className="m-why-terms m-why-health">{why.health.map((h) => <Health key={h.label} h={h} />)}</ul>
+          {why.result && <p className={`m-line m-why-result ${why.result.tone}`} data-testid="why-result">{why.result.text}</p>}
         </section>}
         {why.strength && <div className="m-why-pair">
           <Strength who="Your" total={why.strength.you.total} terms={why.strength.you.terms} />

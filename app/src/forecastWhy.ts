@@ -40,6 +40,8 @@ export interface ForecastWhy {
   /** Strength on each side, total and terms. Null when no fight is forecast (a later attack, a bombardment). */
   strength: { you: { total: number; terms: WhyTerm[] }; them: { total: number; terms: WhyTerm[] } } | null;
   health: WhyHealth[];
+  /** Whether the city is captured this turn, under Health (the whole-fight result when only this attack hits it). */
+  result: { text: string; tone: 'good' | 'bad' | 'plain' } | null;
   blocks: WhyBlock[];
   notes: WhyNote[];
   /** The rules the forecast rests on, quiet, last. */
@@ -107,14 +109,14 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (killHeals(view, unit, m)) note('sparta', 'A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.', 'good', 'mark-heal');
 
   const rules: WhyRule[] = [];
-  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', lead: 'City fire', text: `It fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
+  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `City fire hits the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
   else if (m.strike) rules.push({ key: 'city-fire-how', lead: 'City fire', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   if (city && (m.assault || !f.spill?.destroys)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
   if (!o.ranged) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
-      : `One attack this turn, then your ${m.unitLabel} needs orders.${!city && m.defUnit ? ` It targets the ${m.defName}, not its tile: if the ${m.defName} moves this turn, your ${m.unitLabel} pursues it and attacks where it stops, if it can reach it.` : ''}` });
-    rules.push({ key: 'visible', text: 'Based on visible positions. Incoming units can change the defender and fight without terrain or fortify bonuses.' });
+      : `One attack this turn, then your ${m.unitLabel} needs orders.${!city && m.defUnit ? ` It targets the ${m.defName}, not its tile. If the ${m.defName} moves, your ${m.unitLabel} follows it and attacks where it stops, if it can reach it.` : ''}` });
+    rules.push({ key: 'visible', text: 'Based on visible positions. Incoming units can change the defender, and fight without terrain or Fortified bonuses.' });
   }
   return { notes, rules };
 }
@@ -126,9 +128,10 @@ export function termIcon(label: string, value: number, base: boolean, kind: Unit
   if (l.includes('wounded')) return 'mark-heal';
   if (l.includes('fortif')) return 'fortify';
   if (l.includes('wall') || l.includes('siege') || l.includes('masonry')) return 'ui-siege';
+  if (l.includes('population')) return 'title-most-populous';
   if (l === 'city' || l.includes('city') || l.includes('capital')) return 'city';
   if (l.includes('terrain') || l.includes('river') || l.includes('hills') || l.includes('forest')) return 'mark-move';
-  if (l.includes('rank') || l.includes('veteran') || l.includes('promot') || l.includes('elite')) return 'effect-insight';
+  if (l.includes('level') || l.includes('rank') || l.includes('veteran') || l.includes('promot') || l.includes('elite')) return 'effect-insight';
   if (l.includes('supply') || l.includes('unsupplied')) return 'ui-alert';
   return value < 0 ? 'ui-trend-down' : 'ui-trend-up';
 }
@@ -145,14 +148,14 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   // Rules 141: nothing left to defend it, so no strengths to compare.
   const bomb = bombardText(f, city?.name ?? null, air);
   if (f.bombard && bomb) {
-    return { title: bomb.title, tone: 'good', detail: bomb.detail, detailTone: 'even', strength: null, health: [], blocks: [],
+    return { title: bomb.title, tone: 'good', detail: bomb.detail, detailTone: 'even', strength: null, health: [], result: null, blocks: [],
       notes: bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain', icon: 'ui-alert' }] : [], rules: [] };
   }
   // A melee route that arrives on a later turn: no fight this turn, so no numbers (#1551); only the shot and the route.
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
     const later = forecastLines(f, m, view, unit, target, o).notes.filter((n) => n.key === 'shot' || n.key === 'route');
     return { title: laterAttackTitle(!!o.shot), tone: 'even', detail: o.doomed ? null : laterAttackText(m.unitLabel, city ? city.name : `the enemy ${m.defName}`, o.reachTurns), detailTone: 'even',
-      strength: null, health: [], blocks: [], notes: later, rules: [] };
+      strength: null, health: [], result: null, blocks: [], notes: later, rules: [] };
   }
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
@@ -168,8 +171,15 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
+  let result: ForecastWhy['result'] = null;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
-  if (a) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  // Only this attack on the city: Health already has the city, so its garrison joins Health and the result sits under
+  // it. Other attacks share the target: the whole fight is its own block.
+  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  else if (a) {
+    for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
+    result = { text: a.capture, tone: a.captureTone };
+  }
   if (!city && o.combined) {
     const c = combinedSummary(o.combined);
     blocks.push({ key: 'combined', title: `${c.title}: health ${o.combined.defender_hp} → ${o.combined.hp_after}`, rows: c.rows.map((r) => ({ key: r.key, label: r.label, value: r.detail, note: r.note })), result: c.outcome, tone: c.tone === 'good' ? 'good' : 'plain' });
@@ -178,6 +188,6 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,
     strength: { you: { total: f.attacker_strength.total, terms: terms(f.attacker_strength, unit.kind as UnitKind, faction) }, them: { total: f.defender_strength.total, terms: terms(f.defender_strength, cityHeld ? null : (m.defUnit?.kind as UnitKind | undefined) ?? null, defFaction) } },
-    health, blocks, notes, rules,
+    health, result, blocks, notes, rules,
   };
 }

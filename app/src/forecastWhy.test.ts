@@ -53,6 +53,16 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     const m = forecastModel(take, false, v, spear, city.pos, [], capture);
     const w = forecastWhy(take, m, v, spear, city.pos, { ranged: false });
     expect(w.notes.find((n) => n.key === 'lock')).toMatchObject({ tone: 'bad', icon: 'mark-lock', text: occupationLockWarning(v, spear, city) });
+    // Only this attack on the city: no whole-fight block; its garrison joins Health and the result sits under it.
+    const held = { ...capture, garrison: { unit: 77, owner: 2, kind: 'Archer' as const, hp: 40, hp_after: 0, destroyed_chance: 100 } };
+    const g = forecastWhy(take, forecastModel(take, false, v, spear, city.pos, [], held), v, spear, city.pos, { ranged: false });
+    expect(g.blocks).toEqual([]);
+    expect(g.health.at(-1)).toMatchObject({ label: expect.stringMatching(/ garrison$/), hp: 40, after: null });
+    expect(g.result).toEqual({ text: 'Geneva is captured this turn.', tone: 'good' });
+    // With another attack on it, the whole fight is its own block.
+    const both = forecastWhy(take, forecastModel(take, false, v, spear, city.pos, [], { ...held, attacks: 2 }), v, spear, city.pos, { ranged: false });
+    expect(both.blocks.map((b) => b.key)).toEqual(['assault']);
+    expect(both.result).toBeNull();
     // Melee: one attack, then orders; based on what you can see.
     expect(w.rules.some((r) => r.key === 'pursuit' && r.text.startsWith('One attack this turn'))).toBe(true);
     expect(occupationLockShort(v, spear, city)).toMatch(/^Your unit stays in Geneva as its garrison until Peace with .+\.$/);
@@ -76,5 +86,7 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(termIcon('Something new', 2, false, null)).toBe('ui-trend-up');
     expect(termIcon('Something new', -2, false, null)).toBe('ui-trend-down');
     expect(termIcon('City', 20, true, null)).toBe('city');
+    expect(termIcon('Level 1: +10%', 6, false, null)).toBe('effect-insight');
+    expect(termIcon('Population', 6, false, null)).toBe('title-most-populous');
   });
 });

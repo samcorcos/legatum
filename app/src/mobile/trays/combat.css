@@ -14,7 +14,7 @@
 .m-why-terms { list-style: none; margin: 0; padding: 0; }
 .m-why-terms > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 30px; padding: 3px 0; font: 500 13px/1.3 var(--sans); color: var(--ink); }
 .m-why-terms > li + li { border-top: 1px solid var(--rule); }
-.m-why-terms > li > svg, .m-why-terms > li > img, .m-why-hp-name > svg, .m-why-hp-name > img { flex: none; color: var(--ink-2); }
+.m-why-terms > li > .mask-icon, .m-why-terms > li > img, .m-why-hp-name > .mask-icon, .m-why-hp-name > img { flex: none; color: var(--ink-2); }
 .m-why-label { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .m-why-terms .m-num { flex: none; font-variant-numeric: lining-nums tabular-nums; }
 .m-why-terms > li > small { flex: 1 1 100%; font-size: 12px; padding-left: 24px; }
